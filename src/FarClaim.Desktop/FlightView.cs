@@ -575,7 +575,7 @@ internal sealed partial class FarClaimGame
         Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 355, 818, ship.Shield / ship.MaximumShield, new(114, 183, 243));
         Gauge("HOLD", $"{ship.Cargo.Total}/{ship.Capacity} T", 610, 769, (float)ship.Cargo.Total / ship.Capacity, tint);
         var output = FlightPerformance.ThrustOutput(ship.Heat);
-        var thermal = output < .995f ? $"{ship.Heat:0}% / {output:0%} THRUST" : $"{ship.Heat:0}%";
+        var thermal = output < .995f ? $"{ship.Heat:0}% / MAX {output:0%}" : $"{ship.Heat:0}%";
         Gauge("HEAT", thermal, 610, 818, ship.Heat / 100, output < .995f ? Ink.Red : Ink.Amber);
         draw.Rect(867, 756, 1, 88, Ink.Line);
         DrawRadar(938, 802, sector, ship);

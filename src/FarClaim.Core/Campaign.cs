@@ -806,6 +806,7 @@ public sealed partial class Campaign
             SwitchFlagship change => ChangeFlagship(change.Ship),
             Repair repair => RepairShip(repair.Ship),
             SetRelation policy => ChangeRelation(policy),
+            SetBatteryPolicy battery => PrepareBattery(battery.At, battery.Policy),
             ServicePlant recipe => RunPlant(recipe.Material),
             DeliverFuel supply => SupplyCrewShip(supply.Ship),
             _ => ActionResult.Reject("Unknown instruction.")

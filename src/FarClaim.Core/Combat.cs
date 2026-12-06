@@ -171,8 +171,9 @@ public sealed partial class Campaign
 {
     private readonly TacticalRuntime tacticalRuntime = new();
 
-    private bool Protects(Ship ship, SectorId sector) => ship.Order.Duty is Duty.Patrol or Duty.Assault or Duty.Escort &&
-        (ship.Order.Source == sector || ship.Order.Duty != Duty.Assault && ship.Order.Destination == sector);
+    private bool Protects(Ship ship, SectorId sector) => ship.Order.IsCombat() &&
+        (ship.Order.Ward is { } ward ? Find(ward) is { Alive: true, TransitSeconds: 0 } protectee && protectee.Sector == sector :
+            ship.Order.Source == sector || ship.Order.Duty != Duty.Assault && ship.Order.Destination == sector);
     private static int Firepower(Ship ship) => Catalog.Part(ship.Fit.Gun).Rating + Catalog.Ship(ship.Hull).GunScale;
     internal const float MaximumShipRadius = 43;
     public static float ShipRadius(Ship ship) => ship.Hull switch
@@ -218,7 +219,8 @@ public sealed partial class Campaign
             var hostileCombatNearby = 0;
             Ship? nearestFriendlyProtector = null;
             var nearestProtectorSq = float.PositiveInfinity;
-            Ship? escortWard = null;
+            Ship? escortWard = ship.Order.Ward is { } named && Find(named) is { Alive: true, TransitSeconds: 0 } ward &&
+                ward.Sector == sector.Id && CanWard(ship, ward) ? ward : null;
             var bestWardScore = float.NegativeInfinity;
             var separation = Vector2.Zero;
             var myRadius = ShipRadius(ship);
@@ -255,7 +257,7 @@ public sealed partial class Campaign
                         }
                     }
 
-                    if (ship.Order.Duty == Duty.Escort)
+                    if (ship.Order is { Duty: Duty.Escort, Ward: null })
                     {
                         var wardPriority = other.Id == flagship.Id ? 2.4f
                             : other.Order.Duty is Duty.Haul or Duty.Mine ? 1.8f
@@ -524,9 +526,10 @@ public sealed partial class Campaign
     }
 
     private void Damage(Ship ship, int amount, Vector2 impact, Banner attacker, ShipId? source = null,
-        ImpactOutcome contact = ImpactOutcome.None)
+        ImpactOutcome contact = ImpactOutcome.None, bool allowEscort = true)
     {
         if (!ship.Alive || amount <= 0) return;
+        if (allowEscort && IsWard(ship) && Hostile(ship.Banner, attacker)) amount -= ShareWardHit(ship, amount, attacker, source);
         var previousShield = ship.Shield;
         var shield = Math.Min(previousShield, amount);
         ship.Shield = previousShield - shield;
@@ -536,6 +539,8 @@ public sealed partial class Campaign
         if (previousShield > 0 && ship.Shield == 0)
         {
             delay = TacticalRuntime.ShieldCollapseDelay;
+            if (ship.Assault is { Interrupted: false } committed)
+                ship.Assault = committed with { DueAt = State.Tick + 2 * TicksPerSecond, Interrupted = true };
         }
         else if (previousShield > 0)
         {
@@ -684,7 +689,8 @@ public sealed partial class Campaign
                 var vulnBonus = b.Shield == 0 ? 1.25f : 1f;
                 vulnBonus += (1f - TacticalRuntime.HullRatio(b)) * 0.22f;
                 var commitNoise = 0.86f + 0.28f * TacticalRuntime.Hash01(a.Id.Value, b.Id.Value, clock / 4);
-                var score = screenFactor * matchup * vulnBonus * commitNoise;
+                var counterAssault = a.Order.Duty == Duty.Patrol && b.Assault is { Interrupted: false } ? 1.5f : 1f;
+                var score = screenFactor * matchup * vulnBonus * commitNoise * counterAssault;
                 if (score > bestScore)
                 {
                     bestScore = score;
@@ -732,75 +738,7 @@ public sealed partial class Campaign
         }
 
         if (sector.Port is { } port)
-        {
-            var defendersPower = tacticalRuntime.GetBannerScreen(port.Owner);
-            var screenMitigation = defendersPower / (defendersPower + TacticalRuntime.PortScreenHalfWeight);
-            var portRatio = port.MaximumIntegrity > 0 ? Math.Clamp((float)port.Integrity / port.MaximumIntegrity, 0f, 1f) : 0f;
-
-            Ship? batteryTarget = null;
-            var bestThreat = float.NegativeInfinity;
-            var inRangeAttackers = 0;
-            for (var i = 0; i < ships.Count; i++)
-            {
-                var attacker = ships[i];
-                if (!attacker.Alive || attacker.Docked || !Protects(attacker, sector.Id) ||
-                    attacker.Order.Duty != Duty.Assault || !Hostile(attacker.Banner, port.Owner)) continue;
-                warHere = true;
-                if (local && attacker.Position.LengthSquared() > TacticalRuntime.PortSiegeRange * TacticalRuntime.PortSiegeRange) continue;
-                inRangeAttackers++;
-                var threat = Firepower(attacker) * (0.6f + 0.4f * TacticalRuntime.HullRatio(attacker));
-                if (threat > bestThreat)
-                {
-                    bestThreat = threat;
-                    batteryTarget = attacker;
-                }
-            }
-
-            var batteryActive = port.Has(Facility.Battery) && port.Stock.Cells > 0;
-            var batteryCadence = portRatio > 0.5f && inRangeAttackers >= 2 ? 2 : 3;
-            if (batteryActive && batteryTarget is not null && clock % batteryCadence == 0)
-            {
-                port.Stock = port.Stock.Add(Material.Cells, -1);
-                RecordStockFlow(port, Material.Cells, StockPool.Depot, -1);
-                var batteryDamage = Math.Max(10, (int)MathF.Round(13f + 13f * portRatio));
-                if (local)
-                {
-                    var shotDir = TacticalRuntime.NormalizeOrZero(batteryTarget.Position);
-                    var muzzle = shotDir * BerthRadius;
-                    Emit(NoticeKind.Shot, muzzle, muzzle + shotDir * 44f, port.Owner);
-                }
-                struckShips.Add(batteryTarget.Id.Value);
-                Damage(batteryTarget, batteryDamage, batteryTarget.Position, port.Owner);
-            }
-
-            for (var i = 0; i < ships.Count; i++)
-            {
-                var attacker = ships[i];
-                if (!attacker.Alive || attacker.Docked || !Protects(attacker, sector.Id) ||
-                    attacker.Order.Duty != Duty.Assault || !Hostile(attacker.Banner, port.Owner)) continue;
-                if (local && attacker.Position.LengthSquared() > TacticalRuntime.PortSiegeRange * TacticalRuntime.PortSiegeRange) continue;
-
-                var siegeWeaponScale = attacker.Fit.Gun switch
-                {
-                    Module.ArcLance => 1.20f,
-                    Module.Scattergun => 0.80f,
-                    _ => 1f
-                };
-                var batterySuppression = batteryActive ? 0.54f : 1f;
-                var siegeBase = (Firepower(attacker) * 0.25f) * siegeWeaponScale * (0.6f + 0.4f * TacticalRuntime.HullRatio(attacker));
-                var siegeDamage = Math.Max(2, (int)MathF.Round(siegeBase * batterySuppression * (1f - 0.72f * screenMitigation)));
-                port.Integrity -= siegeDamage;
-                if (port.Integrity > 0) continue;
-
-                if (!attacker.Alive)
-                {
-                    port.Integrity = 1;
-                    continue;
-                }
-                Capture(sector, port, attacker.Banner);
-                break;
-            }
-        }
+            warHere = ResolveStationSiege(sector, port, ships, local, clock) || warHere;
 
         sector.HostileSeconds = warHere ? Math.Min(30, sector.HostileSeconds + 3) : Math.Max(0, sector.HostileSeconds - 1);
         if (warHere) sector.LastBattle = State.Tick;
@@ -1041,7 +979,8 @@ public sealed partial class Campaign
             else if (ship.Order.Duty == Duty.Patrol && sector.Port is { } port && port.Owner == ship.Banner)
             {
                 if (candidate.Position.LengthSquared() < 650f * 650f) roleBonus *= 1.25f;
-                if (candidate.Order.Duty == Duty.Assault) roleBonus *= 1.20f;
+                if (candidate.Assault is { Interrupted: false }) roleBonus *= 1.5f;
+                else if (candidate.Order.Duty == Duty.Assault) roleBonus *= 1.20f;
             }
 
             var inRangeBonus = dist <= weapon.MaxFireRange ? 1.22f : 0.85f;

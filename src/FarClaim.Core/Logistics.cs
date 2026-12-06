@@ -51,6 +51,8 @@ public sealed partial class Campaign
             return ActionResult.Reject("Set a haul stock target from 1 to 250 t, or choose bulk freight.");
         if (order.Duty == Duty.Found)
             return ActionResult.Reject("Deploy a frontier station from the flagship's construction hold.");
+        if (order.Ward is { } ward && (order.Duty != Duty.Escort || !CanEscort(ship) || !CanWard(ship, Find(ward))))
+            return ActionResult.Reject("Name a living Freehold freighter or flagship for a crewed armed escort.");
         if (ship.Order == order) return ActionResult.Reject("That standing order is already active.");
         if (ship.Shipment is not null)
         {
@@ -58,6 +60,7 @@ public sealed partial class Campaign
             ship.Status = "Reassigned. Cargo retained for delivery.";
         }
         ship.Order = order;
+        ship.Assault = null;
         ship.ProspectingSector = null;
         ship.OutboundWatch = false;
         ship.WatchSeconds = 0;
@@ -113,7 +116,7 @@ public sealed partial class Campaign
     {
         foreach (var ship in State.Ships)
             if (ship.Alive && ship.Banner == banner && ship.TransitSeconds == 0 && ship.Sector == sector &&
-                ship.Order.Duty == Duty.Escort && ship.Order.Source != ship.Order.Destination)
+                ship.Order is { Duty: Duty.Escort, Ward: null } && ship.Order.Source != ship.Order.Destination)
                 return true;
         return false;
     }
@@ -218,7 +221,8 @@ public sealed partial class Campaign
                 break;
             case Duty.Patrol:
             case Duty.Escort:
-                RunWatch(ship);
+                if (ship.Order.Ward is { } ward) RunNamedEscort(ship, ward);
+                else RunWatch(ship);
                 break;
             default:
                 if (!Move(ship, ship.Order.Source, true)) break;

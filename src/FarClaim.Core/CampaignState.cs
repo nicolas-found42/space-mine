@@ -133,6 +133,8 @@ public sealed class Port
     public Banner? FrameOrigin { get; set; }
     public YardProject? Build { get; set; }
     public ShipId? LastLaunchedHull { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public BatteryPolicy BatteryPolicy { get; set; }
     public Facilities Facilities { get; set; }
     public int Level { get; set; } = 1;
     public int Integrity { get; set; } = 220;
@@ -227,6 +229,10 @@ public sealed class Ship
     public SectorId Next { get; set; }
     public int WatchSeconds { get; set; }
     public bool OutboundWatch { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long WardReadyTick { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public AssaultCommitment? Assault { get; set; }
     public int TransitSeconds { get; set; }
     public Shipment? Shipment { get; set; }
     public int Deliveries { get; set; }

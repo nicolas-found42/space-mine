@@ -503,7 +503,9 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
 }
 
 public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destination, Material Material = Material.Ore, bool SettleAtExchange = false,
-    bool ProspectNearby = false, int StockTarget = 0)
+    bool ProspectNearby = false, int StockTarget = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    ShipId? Ward = null)
 {
     public static Order StandbyAt(SectorId sector) => new(Duty.Standby, sector, sector);
 
@@ -523,6 +525,7 @@ public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destina
     public ActionResult ValidateShape() =>
         !DomainGuard.IsDefined(Duty) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Duty), (int)Duty))
         : !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material))
+        : Ward is not null && Duty != Duty.Escort ? ActionResult.Reject("Only an escort can name a ward.")
         : ActionResult.Accept(string.Empty);
 }
 
@@ -568,6 +571,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(SwitchFlagship), "SwitchFlagship")]
 [JsonDerivedType(typeof(Repair), "Repair")]
 [JsonDerivedType(typeof(SetRelation), "SetRelation")]
+[JsonDerivedType(typeof(SetBatteryPolicy), "SetBatteryPolicy")]
 [JsonDerivedType(typeof(ServicePlant), "ServicePlant")]
 [JsonDerivedType(typeof(DeliverFuel), "DeliverFuel")]
 public abstract record Command
@@ -624,6 +628,7 @@ public sealed record QueueHull(Hull Hull, SectorId At) : Command
         DomainGuard.IsDefined(Hull) ? WellFormed : ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)Hull));
 }
 public sealed record CancelHull(SectorId At, YardProjectId Project) : Command;
+public sealed record SetBatteryPolicy(SectorId At, BatteryPolicy Policy) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();

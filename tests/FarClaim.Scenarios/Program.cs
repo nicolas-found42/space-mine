@@ -16,6 +16,7 @@ var scenarios = new (string Name, Action Run)[]
     ("depot forecasts and buyer capacity follow physical bookings", SupplyAndBuyer),
     ("reservation cancellation and deterministic recovery", Reservation),
     ("patrol endpoints and manual fuel rescue", WatchAndFuel),
+    ("named wards share a bounded hit with exactly one ready escort", NamedWard),
     ("plotted standing orders share lane rules and preserve committed transit", PlottedRoute),
     ("diplomatic reviews price the envoy fee and show real lane and freight effects", DiplomacyReview),
     ("prospecting from a depleted belt", Prospecting),
@@ -25,6 +26,7 @@ var scenarios = new (string Name, Action Run)[]
     ("rival expansion, industry, trade, and combat", RivalSoak),
     ("relay warnings follow actual depot fuel", RelayWarnings),
     ("supported claims, combat capture, and victory", Strategy),
+    ("committed assaults and battery cells resolve in the same strategic tick", CommittedAssault),
     ("tactical bolts resolve the first hull intersection", ProjectileImpact),
     ("malformed and interrupted save recovery", Persistence),
     ("legacy save migration and active feedback histories", HistorySave),
@@ -251,6 +253,7 @@ static void PlayFurther(Pilot pilot, bool tradeLed, bool recovery)
     pilot.Mark("11-frigate-fleet");
 
     var expeditions = new int[Catalog.SectorCount];
+    var garrisons = new Dictionary<SectorId, ShipId>();
     for (var attempts = 0; attempts < 14 && OwnedCorridor(game).Count < 7; attempts++)
     {
         var target = BestFront(game, preferCapture: game.State.Progress.Captures == 0, expeditions);
@@ -267,17 +270,16 @@ static void PlayFurther(Pilot pilot, bool tradeLed, bool recovery)
             while (wing.Count < 2)
             {
                 var replacement = Catalog.Ship(Hull.Frigate);
-                Await(pilot, () => game.Credits >= replacement.Price + replacement.Crew * 58 &&
+                Await(pilot, () => game.Credits >= replacement.Price + replacement.Crew * 58 + 325 &&
                     house.Stock.Covers(replacement.Materials), 310, "replacement line frigate");
                 wing.Add(CreateCrew(pilot, Hull.Frigate));
             }
-            TakeClaim(pilot, target, wing, stageFirst: tradeLed);
+            TakeClaim(pilot, target, wing);
             var threats = game.State.Diplomacy.Where(pair => pair.A == Banner.Freehold && pair.Status == Relation.War)
                 .Select(pair => pair.B).ToArray();
             foreach (var enemy in threats)
             {
-                Await(pilot, () => game.Credits >= 325 && game.State.Diplomacy.Any(pair => pair.A == Banner.Freehold &&
-                    pair.B == enemy && game.State.Tick >= pair.ChangedAt + 30 * 60), 100, "ceasefire envoy");
+                Await(pilot, () => game.QuotePosture(enemy, Relation.Neutral).Blocker is null, 100, "ceasefire envoy");
                 pilot.Command(new SetRelation(enemy, Relation.Neutral));
             }
             var secured = game.At(target).Port;
@@ -285,6 +287,20 @@ static void PlayFurther(Pilot pilot, bool tradeLed, bool recovery)
             if (secured is { Owner: Banner.Freehold } && !secured.Has(Facility.Battery) &&
                 secured.Stock.Covers(battery.Cost) && game.Credits >= battery.Price + 325)
                 pilot.Command(new Construct(target, Facility.Battery));
+            if (secured is { Owner: Banner.Freehold, Stock.Cells: > 0 } && secured.Has(Facility.Battery))
+                pilot.Command(new SetBatteryPolicy(target, BatteryPolicy.HoldForAssaults));
+            var patrol = Catalog.Ship(Hull.Escort);
+            var anchor = OwnedCorridor(game).Where(id => id != Catalog.Home &&
+                (!garrisons.TryGetValue(id, out var guard) || game.Find(guard) is not { Alive: true }))
+                .OrderByDescending(id => Catalog.Lanes.Count(lane => lane.A == id || lane.B == id))
+                .ThenBy(id => id.Value).FirstOrDefault();
+            if (anchor != Catalog.Home && garrisons.Count < 3 && house.Stock.Covers(patrol.Materials) &&
+                game.Credits >= patrol.Price + patrol.Crew * 58 + 325)
+            {
+                var guard = CreateCrew(pilot, Hull.Escort);
+                pilot.Command(new Assign(guard, new(Duty.Patrol, anchor, anchor)));
+                garrisons[anchor] = guard;
+            }
         }
         pilot.FileAll();
     }
@@ -357,6 +373,25 @@ static void PlayFurther(Pilot pilot, bool tradeLed, bool recovery)
         house.Stock.Covers(Campaign.UpgradeCost(house.Level)), 310, "level III shipyard");
     pilot.Command(new Upgrade(Catalog.Home));
     var capital = Catalog.Ship(Hull.Capital);
+    if (house.Stock.Alloy < capital.Materials.Alloy)
+    {
+        var producer = game.State.Ships.FirstOrDefault(ship => ship is { Alive: true, Banner: Banner.Freehold } &&
+            ship.Order is { Duty: Duty.Mine, Material: Material.Ore, ProspectNearby: false });
+        if (producer is not null)
+            pilot.Command(new Assign(producer.Id, producer.Order with { ProspectNearby = true }));
+        if (tradeLed)
+        {
+            var tender = game.State.Ships.FirstOrDefault(ship => ship is { Alive: true, Banner: Banner.Freehold, Hull: Hull.Hauler } &&
+                ship.Id != game.Flagship.Id && ship.Order.Duty == Duty.Standby);
+            var supplier = game.State.Sectors.Where(sector => sector.Port is { Owner: not Banner.Freehold } foreign &&
+                foreign.Has(Facility.Exchange) && foreign.MarketStock.Alloy > 0 && game.Accessible(Banner.Freehold, sector.Id) &&
+                game.FindLane(Catalog.Home, sector.Id, Banner.Freehold, false, out _, out _))
+                .OrderByDescending(sector => sector.Port!.MarketStock.Alloy).FirstOrDefault();
+            if (tender is not null && supplier is not null)
+                pilot.Command(new Assign(tender.Id, new(Duty.Haul, supplier.Id, Catalog.Home, Material.Alloy,
+                    StockTarget: capital.Materials.Alloy + 5)));
+        }
+    }
     Await(pilot, () => game.Credits >= capital.Price + capital.Crew * 58 && house.Stock.Covers(capital.Materials),
         310, "capital hull and crew");
     var flagship = CreateCrew(pilot, Hull.Capital);
@@ -565,32 +600,26 @@ static SectorId BestFront(Campaign game, bool preferCapture = false, int[]? expe
     return candidates[0].Id;
 }
 
-static void TakeClaim(Pilot pilot, SectorId at, IReadOnlyList<ShipId> wing, bool stageFirst)
+static void TakeClaim(Pilot pilot, SectorId at, IReadOnlyList<ShipId> wing)
 {
     var game = pilot.Game;
     if (game.At(at).Port is not { Owner: not Banner.Freehold } port) return;
     var enemy = port.Owner;
-    if (stageFirst)
+    var order = new Order(Duty.Assault, at, Catalog.Home);
+    foreach (var id in wing)
     {
-        foreach (var id in wing)
-            if (game.Find(id) is { Alive: true }) pilot.Command(new Assign(id, new(Duty.Assault, at, Catalog.Home)));
-        Await(pilot, () => wing.Any(id => game.Find(id) is { Alive: true, TransitSeconds: 0 } ship && ship.Sector == at),
-            70, $"staging at {Catalog.Sector(at).Name}");
-        if (game.At(at).Port?.Owner != enemy) return;
+        if (game.Find(id) is { Alive: true } ship && ship.Order != order)
+            pilot.Command(new Assign(id, order));
     }
+    Await(pilot, () => wing.Any(id => game.Find(id) is { Alive: true, TransitSeconds: 0 } ship && ship.Sector == at),
+        70, $"staging at {Catalog.Sector(at).Name}");
+    if (game.At(at).Port?.Owner != enemy) return;
     if (game.Between(Banner.Freehold, enemy) != Relation.War)
     {
         var channel = game.State.Diplomacy.Single(pair => pair.A == Banner.Freehold && pair.B == enemy);
         Await(pilot, () => channel.ChangedAt == 0 || game.State.Tick >= channel.ChangedAt + 30 * 60, 40, "war posture cooldown");
         pilot.Command(new SetRelation(enemy, Relation.War));
-        if (!stageFirst)
-            Await(pilot, () => game.State.Tick >= channel.ChangedAt + 30 * 60, 40, "envoys ready to secure the conquest");
         if (game.At(at).Port?.Owner != enemy) return;
-    }
-    foreach (var id in wing)
-    {
-        if (game.Find(id) is not { Alive: true } ship || ship.Order.Duty == Duty.Assault && ship.Order.Source == at) continue;
-        pilot.Command(new Assign(id, new(Duty.Assault, at, Catalog.Home)));
     }
     pilot.ConfirmResume(7 * 60);
     pilot.Mark($"13-war-{at.Value}");
@@ -923,6 +952,53 @@ static void WatchAndFuel()
     Check.Tick(game, 22 * 60);
     Check.That(ship.Sector == Catalog.Home, "Escort did not return.");
     Check.That(dock.Stock.Cells < 30, "Fuel transfer did not debit the origin cargo.");
+}
+
+static void NamedWard()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    game.Of(Banner.Freehold).Credits = 6500;
+    game.Local.Port!.Stock = new(Alloy: 54, Cells: 50);
+    Check.Give(game, new SetRelation(Banner.Meridian, Relation.War));
+    var escort = new Ship[2];
+    for (var i = 0; i < escort.Length; i++)
+    {
+        Check.Give(game, new Commission(Hull.Escort, Catalog.Home));
+        escort[i] = game.State.Ships[^1];
+        Check.Give(game, new Recruit(escort[i].Id, escort[i].RequiredCrew));
+        Check.Give(game, new Assign(escort[i].Id, new(Duty.Escort, Catalog.Home, Catalog.Home, Ward: game.Flagship.Id)));
+        escort[i].Position = new(-640 + i * 30, 210 + i * 30);
+    }
+    var player = game.Flagship;
+    player.Docked = false;
+    player.Position = new(-660, 0);
+    player.Velocity = default;
+    var attacker = game.State.Ships.First(ship => ship.Banner == Banner.Meridian);
+    game.State.Shots.Add(new() { Owner = attacker.Id, Banner = attacker.Banner, Position = new(-710, 0),
+        Damage = 26, TicksLeft = 30, Velocity = new(3700, 0) });
+    var baseline = Campaign.Deserialize(game.Serialize());
+    foreach (var source in escort) baseline.Find(source.Id)!.Order = Order.StandbyAt(Catalog.Home);
+    var reopened = Campaign.Deserialize(game.Serialize());
+    reopened.State.Ships.Reverse();
+    var shieldBefore = player.Shield;
+    var escortBefore = escort[0].Shield;
+    var otherBefore = escort[1].Shield;
+    Check.Tick(game, 1);
+    Check.Tick(reopened, 1);
+    Check.Tick(baseline, 1);
+    var unguarded = shieldBefore - baseline.Flagship.Shield;
+    var saved = shieldBefore - player.Shield;
+    var transfer = escortBefore - escort[0].Shield;
+    Check.That(unguarded > saved && transfer > 0 && transfer <= 12 && saved + transfer == unguarded &&
+        escort[1].Shield == otherBefore && game.AssessWard(escort[0]).Condition == WardCondition.Recovering &&
+        reopened.Find(escort[0].Id)!.Shield == escort[0].Shield && reopened.Flagship.Shield == player.Shield,
+        $"Ward intercept was duplicated, changed by registry ordering, or created damage ({unguarded}/{saved}/{transfer}).");
+    var durable = Campaign.Deserialize(game.Serialize());
+    Check.That(durable.AssessWard(durable.Find(escort[0].Id)!).Condition == WardCondition.Recovering,
+        "Escort cooldown reset on reopening the campaign.");
+    escort[1].Shield = 0;
+    Check.That(game.AssessWard(escort[1]).Condition == WardCondition.ShieldEmpty, "Depleted guard advertised a ready shield link.");
 }
 
 static void DiplomacyReview()
@@ -1329,6 +1405,66 @@ static void Strategy()
     cut.Port.Stock = new(Cells: 12);
     Check.Tick(game, 40 * 60);
     Check.That(cut.Controller == Banner.Freehold && game.Supplied(cut.Id), "Restored supply did not reassert control.");
+}
+
+static void CommittedAssault()
+{
+    var game = Campaign.New(41702);
+    Check.Park(game, Catalog.Home);
+    var at = new SectorId(4);
+    var place = game.At(at);
+    place.Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Battery, Integrity = 380, Stock = new(Cells: 1) };
+    Check.Give(game, new SetRelation(Banner.Cinder, Relation.War));
+    Check.Give(game, new SetBatteryPolicy(at, BatteryPolicy.HoldForAssaults));
+    var attacker = game.State.Ships.First(ship => ship.Banner == Banner.Cinder && ship.Hull == Hull.Escort);
+    game.State.Ships.RemoveAll(ship => ship.Id != attacker.Id && ship.Id != game.Flagship.Id);
+    attacker.Sector = at;
+    attacker.Next = at;
+    attacker.Order = new(Duty.Assault, at, at);
+    attacker.Shield = 12;
+    attacker.ShieldDelay = 4 * Campaign.TicksPerSecond;
+    var initial = place.Port.Integrity;
+    Check.Tick(game, Campaign.TicksPerSecond);
+    Check.That(attacker.Assault is { Interrupted: false } commit && commit.DueAt == 3 * Campaign.TicksPerSecond &&
+        place.Port.Stock.Cells == 1 && place.Port.Integrity == initial &&
+        game.AssessBattery(at) is { Threats: 1, NextStrikeSeconds: 2 },
+        "Assault struck early or the hold policy spent a reserve during alignment.");
+
+    var saved = Campaign.Deserialize(game.Serialize());
+    var dry = Campaign.Deserialize(game.Serialize());
+    dry.At(at).Port!.Stock = default;
+    var aboveBreak = Campaign.Deserialize(game.Serialize());
+    aboveBreak.Find(attacker.Id)!.Shield = aboveBreak.Find(attacker.Id)!.MaximumShield;
+    Check.Tick(game, 2 * Campaign.TicksPerSecond);
+    Check.Tick(saved, 2 * Campaign.TicksPerSecond);
+    Check.Tick(dry, 2 * Campaign.TicksPerSecond);
+    Check.Tick(aboveBreak, 2 * Campaign.TicksPerSecond);
+    var mitigated = aboveBreak.At(at).Port!;
+    Check.That(place.Port.Stock.Cells == 0 && place.Port.Integrity == initial && attacker.Assault is { Interrupted: true } &&
+        attacker.Shield == 0 && game.Digest() == saved.Digest(),
+        "The paid battery shot failed to interrupt the due strike or its result changed after reloading.");
+    Check.That(dry.At(at).Port!.Integrity < mitigated.Integrity && mitigated.Integrity < initial && mitigated.Stock.Cells == 0,
+        "The last funded burst failed to reduce damage, or an empty battery mitigated a strike.");
+
+    var supply = Campaign.Deserialize(game.Serialize());
+    supply.Of(Banner.Freehold).Credits = 2000;
+    supply.At(Catalog.Home).Port!.Stock = new(Alloy: 40, Cells: 40);
+    Check.Give(supply, new Commission(Hull.Hauler, Catalog.Home));
+    var freighter = supply.State.Ships[^1];
+    Check.Give(supply, new Recruit(freighter.Id, freighter.RequiredCrew));
+    Check.Give(supply, new Assign(freighter.Id, new(Duty.Haul, Catalog.Home, at, Material.Cells)));
+    freighter.Sector = at;
+    freighter.Next = at;
+    freighter.Fuel = 23;
+    freighter.Cargo = new(Cells: 1);
+    freighter.Shipment = new(Catalog.Home, at, Banner.Freehold, Material.Cells, 1, 0, 0, 3, false);
+    var threat = supply.Find(attacker.Id)!;
+    threat.Shield = 12;
+    threat.Assault = new(at, Banner.Freehold, supply.State.Tick + Campaign.TicksPerSecond);
+    Check.Tick(supply, Campaign.TicksPerSecond);
+    Check.That(freighter.Deliveries == 1 && freighter.Cargo.Cells == 0 && supply.At(at).Port?.Stock.Cells == 0 &&
+        supply.At(at).Port?.Integrity == initial && threat.Assault is { Interrupted: true },
+        "The due battery ignored a physical same-tick delivery or debited a second cell.");
 }
 
 static void Persistence()

@@ -245,6 +245,26 @@ internal sealed partial class FarClaimGame
                 break;
             case 424:
                 Console.WriteLine($"Helm berth and lane controls presented one committed clamp, release and reveal; zero false confirmations. Reduced motion {reducedMotion}.");
+                PrepareEscortProbe();
+                break;
+            case 445: ProbeClick(1167, 544); break;
+            case 447: ProbeClick(1208, 633); break;
+            case 449: ProbeClick(604, 697); break;
+            case 451:
+                if (campaign.Find(selectedShip) is not { Order: { Duty: Duty.Escort, Ward: { } guarded } } protecting ||
+                    guarded != campaign.Flagship.Id || campaign.AssessWard(protecting).Condition != WardCondition.Ready)
+                    throw new InvalidOperationException("Fleet did not commit the selected escort to the flagship.");
+                captureNext = "31-named-ward";
+                break;
+            case 453: ProbeClick(740, 42); break;
+            case 473: ProbeClick(1184, 719); break;
+            case 475:
+                if (campaign.AssessBattery(Catalog.Home).Policy != BatteryPolicy.HoldForAssaults)
+                    throw new InvalidOperationException("Battery policy control did not authorize the defensive hold mode.");
+                captureNext = "32-battery-reserve";
+                break;
+            case 477:
+                Console.WriteLine("Fleet linked a crew escort to its named flagship and the station authorized a battery hold.");
                 Exit();
                 break;
         }
@@ -317,6 +337,24 @@ internal sealed partial class FarClaimGame
         tickDebt = 0;
         Array.Clear(presentedTransitions);
         Navigate(Deck.Cockpit);
+    }
+
+    private void PrepareEscortProbe()
+    {
+        campaign = Campaign.New();
+        campaign.Of(Banner.Freehold).Credits = 4200;
+        campaign.Local.Port!.Stock = new(Alloy: 48, Cells: 42);
+        if (!Apply(new Commission(Hull.Escort, Catalog.Home)).Ok || !Apply(new Construct(Catalog.Home, Facility.Battery)).Ok)
+            throw new InvalidOperationException("The escort fixture could not commission its ship and battery.");
+        var escort = campaign.State.Ships[^1];
+        if (!Apply(new Recruit(escort.Id, escort.RequiredCrew)).Ok)
+            throw new InvalidOperationException("The escort fixture could not recruit its crew.");
+        campaign.Flagship.Position = new(0, 205);
+        escort.Position = new(120, 205);
+        selectedSector = Catalog.Home;
+        service = ServicePage.Facilities;
+        SelectShip(escort);
+        Navigate(Deck.Fleet);
     }
 
     private void PrepareAtlasDraft()

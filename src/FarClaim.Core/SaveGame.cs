@@ -31,7 +31,7 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 2;
+    private const int SaveVersion = 3;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -226,7 +226,7 @@ public sealed partial class Campaign
             foreach (var (material, pressure) in sector.TradePressure)
                 if (!Enum.IsDefined(material) || !ValidPressure(pressure, 1, state.Tick))
                     throw new InvalidDataException("Save has invalid exchange pressure.");
-            if (sector.Port is { } port && (!Enum.IsDefined(port.Owner) || port.Level is < 1 or > 3 ||
+            if (sector.Port is { } port && (!Enum.IsDefined(port.Owner) || !Enum.IsDefined(port.BatteryPolicy) || port.Level is < 1 or > 3 ||
                 port.FrameOrigin is { } origin && !Enum.IsDefined(origin) ||
                 (port.Facilities & ~(Facilities.Exchange | Facilities.Shipyard | Facilities.Depot | Facilities.Refinery |
                     Facilities.Battery | Facilities.Relay)) != 0 || port.Funds < 0 ||
@@ -270,6 +270,10 @@ public sealed partial class Campaign
                 !Enum.IsDefined(ship.Banner) || !Enum.IsDefined(ship.Hull) || !Enum.IsDefined(ship.Order.Duty) ||
                 !Enum.IsDefined(ship.Order.Material) || ship.Order.StockTarget is < 0 or > 250 ||
                 ship.Order.StockTarget > 0 && ship.Order.Duty != Duty.Haul || !Enum.IsDefined(ship.Voyage) || !Valid(ship.Sector) ||
+                ship.WardReadyTick < 0 || ship.Order.Ward is { } ward &&
+                (ship.Order.Duty != Duty.Escort || ward == ship.Id || ward.Value < 1 || ward.Value >= state.NextShip) ||
+                ship.Assault is { } siege && (ship.Order.Duty != Duty.Assault || !Valid(siege.Target) ||
+                    !Enum.IsDefined(siege.Owner) || siege.DueAt < 0) ||
                 !Valid(ship.Next) || ship.ProspectingSector is { } prospect && !Valid(prospect) || !Valid(ship.Order.Source) || !Valid(ship.Order.Destination) ||
                 !Finite(ship.Position) || !Finite(ship.Velocity) || !float.IsFinite(ship.Heading) ||
                 !float.IsFinite(ship.TurnSpeed) || !float.IsFinite(ship.Heat) || !float.IsFinite(ship.HitPoints) ||

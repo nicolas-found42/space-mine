@@ -58,6 +58,18 @@ internal sealed partial class FarClaimGame
                 Label(Campaign.MaterialName(material).ToUpperInvariant(), 1035, 510 + i * 27, Procedural.Materials[i]);
                 draw.Right($"{port.Stock[material],3} T", 1379, 510 + i * 27, 15, Ink.Text);
             }
+            if (port.Has(Facility.Battery))
+            {
+                var defense = campaign.AssessBattery(sector.Id);
+                var outlook = defense.NextStrikeSeconds is { } strike ? $" · STRIKE IN {strike}s" :
+                    defense.Supply.ArrivalSeconds is { } eta ? $" · CELLS ETA {eta}s" : "";
+                DrawTrimmed($"{defense.Cells} CELLS · {defense.Threats} ASSAULTERS{outlook}", 1035, 674, 345, 13,
+                    defense.Cells == 0 ? Ink.Red : Ink.Amber);
+                var fire = defense.Policy == BatteryPolicy.FireWhenReady;
+                Button(new(1035, 701, 346, 36), fire ? "BATTERY · FIRE WHEN READY" : "BATTERY · HOLD FOR ASSAULTS",
+                    () => Apply(new SetBatteryPolicy(sector.Id, fire ? BatteryPolicy.HoldForAssaults : BatteryPolicy.FireWhenReady)),
+                    port.Owner == Banner.Freehold);
+            }
         }
         else
         {

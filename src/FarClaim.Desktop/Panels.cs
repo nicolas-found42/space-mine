@@ -252,17 +252,21 @@ internal sealed partial class FarClaimGame
         Button(new(857, 305, 519, 45), reducedMotion ? "REDUCED MOTION ON" : "REDUCED MOTION OFF", () => reducedMotion = !reducedMotion);
         Button(new(857, 367, 519, 45), mouseSteering ? "CURSOR STEERING ON" : "CURSOR STEERING OFF", () => mouseSteering = !mouseSteering);
         Button(new(857, 429, 519, 45), muted ? "SOUND MUTED" : "SOUND ON", () => muted = !muted);
-        Label("In panels, use arrow keys and Enter", 858, 520);
-        Label("or select a highlighted control with the mouse.", 858, 548);
+        Button(new(857, 491, 252, 43), $"DRIVE {audio.DriveLevel:P0}", () => audio.DriveLevel = NextMixLevel(audio.DriveLevel));
+        Button(new(1124, 491, 252, 43), $"AMBIENCE {audio.BedLevel:P0}", () => audio.BedLevel = NextMixLevel(audio.BedLevel));
+        Label("In panels, use arrow keys and Enter", 858, 563);
+        Label("or select a highlighted control with the mouse.", 858, 591);
         var storage = saveProtection switch
         {
             SaveProtection.Unreadable => "AUTO SAVE OFF · F5 REPLACES THE UNREADABLE SAVE",
             SaveProtection.NewerVersion => "AUTO SAVE OFF · CAMPAIGN NEEDS A NEWER BUILD",
             _ => $"AUTO SAVE IN {Math.Max(0, 90 - autosave):0} s  ·  F5 SAVES NOW"
         };
-        Label(storage, 858, 596, saveProtection == SaveProtection.None ? Ink.Dim : Ink.Red);
+        Label(storage, 858, 639, saveProtection == SaveProtection.None ? Ink.Dim : Ink.Red);
         Button(new(857, 717, 519, 45), "BACK TO PILOT [ESC]", () => Navigate(Deck.Cockpit), true, true);
     }
+
+    private static float NextMixLevel(float level) => level >= 1 ? .55f : level > 0 ? 0 : 1;
 
     private void DrawFleet()
     {
@@ -296,6 +300,14 @@ internal sealed partial class FarClaimGame
         Label($"DELIVERIES {ship.Deliveries}    DELIVERED {ship.TonsDelivered} T    MARGIN {ship.LifetimeMargin:N0} CR", 489, 405);
         if (ship.Shipment is { } itemShipment)
             Label($"RESERVED {itemShipment.Units} T → {Catalog.Sector(itemShipment.Destination).Name}   {itemShipment.Payout:N0} CR", 489, 436, Ink.Mint);
+        else if (ship.Order.Ward is { } ward)
+            Label($"WARD {campaign.Find(ward)?.Name ?? "LOST"}  /  {WardReadout(campaign.AssessWard(ship))}", 489, 436, Ink.Mint);
+        else if (ship.Assault is { } assault)
+        {
+            var time = (int)Math.Ceiling(Math.Max(0, assault.DueAt - campaign.State.Tick) / (double)Campaign.TicksPerSecond);
+            Label(assault.Interrupted ? $"ASSAULT INTERRUPTED · SHIELD BREAK · RETRY IN {time}s" :
+                $"ASSAULT WINDING · {Catalog.Sector(assault.Target).Name} · STRIKE IN {time}s", 489, 436, Ink.Amber);
+        }
         else if (ship.ProspectingSector is { } belt && belt != ship.Order.Source)
             Label($"PROSPECTING / {Catalog.Sector(belt).Name}", 489, 436, Ink.Mint);
         else if (!owner && orderDuty != Duty.Standby)
@@ -326,12 +338,15 @@ internal sealed partial class FarClaimGame
             }
             Label("WORK SECTOR / ORIGIN", 489, 587);
             Label("DELIVERY / RETURN PORT", 789, 587);
-            Label("COMMODITY", 1090, 587);
+            Label(orderDuty == Duty.Escort ? "ESCORT WARD" : "COMMODITY", 1090, 587);
             CycleSector(488, 615, orderStart, id => orderStart = id);
             CycleSector(788, 615, orderEnd, id => orderEnd = id);
-            CycleMaterial(1089, 615, orderMaterial, material => orderMaterial = material);
+            if (orderDuty == Duty.Escort)
+                Button(new(1089, 615, 264, 39), orderWard is { } wardId ? campaign.Find(wardId)?.Name ?? "WARD LOST" : "LANE SCREEN",
+                    () => CycleWard(ship), orderWard is not null || fleet.Any(candidate => campaign.CanEscortWard(ship, candidate)));
+            else CycleMaterial(1089, 615, orderMaterial, material => orderMaterial = material);
             var captured = ship.Id;
-            Button(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo, orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul ? deliveryStockTarget : 0))),
+            Button(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo, orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul ? deliveryStockTarget : 0, orderDuty == Duty.Escort ? orderWard : null))),
                 orderDuty == Duty.Standby || ship.Crew >= ship.RequiredCrew && (orderDuty != Duty.Haul || orderStart != orderEnd), true);
             Button(new(775, 677, 271, 44), "RECRUIT CREW", () => Apply(new Recruit(captured, ship.RequiredCrew)), ship.Crew < ship.RequiredCrew);
             Button(new(1062, 677, 271, 44), "TAKE HELM", () => Apply(new SwitchFlagship(captured)), campaign.Flagship.Docked);
@@ -355,6 +370,23 @@ internal sealed partial class FarClaimGame
         Button(new(775, 765, 271, 43), "REFIT SHIP", () => { selectedSector = ship.Sector; service = ServicePage.Fittings; Navigate(Deck.Station); });
         Button(new(1062, 765, 271, 43), "LOCATE ON ATLAS", () => { selectedSector = ship.Sector; Navigate(Deck.Atlas); });
     }
+
+    private void CycleWard(Ship escort)
+    {
+        var candidates = OwnedFleet().Where(ship => campaign.CanEscortWard(escort, ship)).ToArray();
+        var index = Array.FindIndex(candidates, ship => ship.Id == orderWard) + 1;
+        orderWard = index < candidates.Length ? candidates[index].Id : null;
+    }
+
+    private static string WardReadout(WardCoverage coverage) => coverage.Condition switch
+    {
+        WardCondition.Ready => "SHIELD LINK READY",
+        WardCondition.InTransit => "RENDEZVOUS IN TRANSIT",
+        WardCondition.OutOfRange => "OUTSIDE SHIELD RANGE",
+        WardCondition.ShieldEmpty => "ESCORT SHIELDS DEPLETED",
+        WardCondition.Recovering => $"LINK RECOVERS IN {coverage.RecoverySeconds}s",
+        _ => "UNAVAILABLE"
+    };
 
     private void CycleSector(int x, int y, SectorId id, Action<SectorId> set)
     {

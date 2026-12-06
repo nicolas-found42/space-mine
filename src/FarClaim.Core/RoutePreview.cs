@@ -25,6 +25,16 @@ public sealed partial class Campaign
         var dangerous = order.Duty is Duty.Patrol or Duty.Escort or Duty.Assault;
         SectorId? committed = ship.TransitSeconds > 0 ? ship.Next : null;
         var start = committed ?? ship.Sector;
+        if (order.Ward is { } wardId)
+        {
+            if (order.Duty != Duty.Escort || Find(wardId) is not { } ward || !CanEscortWard(ship, ward))
+                return new(start, start, [], [], committed, ship.Fuel, 0, RouteCondition.Invalid);
+            var rendezvous = ward.TransitSeconds > 0 ? ward.Next : ward.Sector;
+            var reachable = TryPlanLane(start, rendezvous, ship.Banner, true, out var rendezvousPath, proposal);
+            var status = !reachable ? RouteCondition.WaitingForLane : rendezvousPath.Length > ship.Fuel
+                ? RouteCondition.WaitingForFuel : RouteCondition.Ready;
+            return new(start, rendezvous, rendezvousPath, [], committed, ship.Fuel, rendezvousPath.Length, status);
+        }
         var target = order.Duty switch
         {
             Duty.Haul when ship.Cargo[order.Material] > 0 => order.Destination,

@@ -74,6 +74,7 @@ internal sealed partial class FarClaimGame : Game
     private bool sellFleetCargo;
     private bool prospectNearby;
     private int deliveryStockTarget;
+    private ShipId? orderWard;
     private Duty orderDuty = Duty.Mine;
     private Branch branch = Branch.Passage;
     private Deck deck = Deck.Cockpit;
@@ -176,6 +177,7 @@ internal sealed partial class FarClaimGame : Game
         }
         effects.Update(dt);
         var ship = campaign.Flagship;
+        audio.Update(dt, ship.DriveOutput, deck == Deck.Cockpit && !ship.Docked, muted || !IsActive);
         var target = X(ship.Position) + (reducedMotion ? Vector2.Zero : X(ship.Velocity) * 0.21f);
         camera = Vector2.DistanceSquared(target, camera) > 1400 * 1400 ? target :
             Vector2.Lerp(camera, target, 1 - MathF.Exp(-9 * dt));
@@ -320,7 +322,7 @@ internal sealed partial class FarClaimGame : Game
                 presentedTransitions[(int)signal.Kind]++;
             var playerHit = signal.Subject == campaign.Flagship.Id;
             if (deck == Deck.Cockpit || signal.Kind is NoticeKind.Trade or NoticeKind.Claim or NoticeKind.Dock or NoticeKind.Undock)
-                audio.Play(signal, campaign.Flagship.Position, worldTime, muted);
+                audio.Play(signal, campaign.Flagship.Position, worldTime, muted, playerHit);
             effects.Receive(signal, reducedMotion, playerHit);
             if (signal.Kind == NoticeKind.Hit && playerHit && signal.Impact != ImpactOutcome.Scrape)
                 hudBump = Math.Max(hudBump, 0.9f);
@@ -524,6 +526,7 @@ internal sealed partial class FarClaimGame : Game
         sellFleetCargo = ship.Order.SettleAtExchange;
         prospectNearby = ship.Order.ProspectNearby;
         deliveryStockTarget = ship.Order.StockTarget;
+        orderWard = ship.Order.Ward;
     }
 
     private void SaveGrayDiagnostic(string name)
