@@ -100,8 +100,8 @@ internal sealed partial class FarClaimGame
             Label("This anchor does not have an exchange.", 61, 310);
             return;
         }
-        var labels = new (string Name, int X)[] { ("COMMODITY", 64), ("ON HAND", 290), ("INBOUND", 414),
-            ("BID / ASK", 534), ("DEPOT / HOLD", 665) };
+        var labels = new (string Name, int X)[] { ("COMMODITY", 64), ("EXCHANGE", 290), ("INBOUND", 414),
+            ("BID / ASK", 534), ("DEPOT / SHIP", 665) };
         foreach (var pair in labels) Label(pair.Name, pair.X, 311, Ink.Amber);
         var ship = campaign.Flagship;
         var y = 348;

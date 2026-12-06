@@ -7,6 +7,10 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly Rectangle DockAction = new(1040, 814, 340, 38);
+    private const int BerthRingBounds = Campaign.BerthRadius + 3;
+    private const int BerthBeaconBounds = 24;
+
     private readonly (Vector2 Point, byte Tone, byte Layer)[] stars = MakeStars();
     private readonly record struct SectorVista(Vector2 Anchor, float Diameter, float Drift, float Glow);
     private readonly record struct HullSockets(Vector2 Scanner, Vector2 Tool, Vector2 Gun, Vector2 Cargo, Vector2 Engine);
@@ -123,9 +127,14 @@ internal sealed partial class FarClaimGame
             draw.Line(new(-2200, n), new(2200, n), Ink.Alpha(Ink.Faint, gridAlpha), 0.62f);
         }
         draw.Circle(Vector2.Zero, Campaign.Radius, Ink.Alpha(Ink.Dim, 72), 2.3f, 96);
-        if (current.Port is { } port &&
-            ClearFlightBounds(Numerics.Zero, Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 32)))
-            DrawStationModel(port, current);
+        if (current.Port is { } port)
+        {
+            var radius = VisibleStationRadius(port, current, ship);
+            berthCuePresented = radius > 0;
+            if (radius > BerthRingBounds) DrawStationModel(port, current);
+            else if (radius > 0) DrawBerthApproach(port, radius == BerthRingBounds);
+        }
+        else berthCuePresented = false;
         foreach (var lane in Catalog.Lanes)
         {
             var at = lane.A == current.Id ? lane.B : lane.B == current.Id ? lane.A : new SectorId(-1);
@@ -299,6 +308,25 @@ internal sealed partial class FarClaimGame
         }
     }
 
+    private static float StationRadius(Port port) => Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 32);
+
+    private float VisibleStationRadius(Port port, Sector sector, Ship ship)
+    {
+        var fullRadius = StationRadius(port);
+        if (ClearFlightBounds(Numerics.Zero, fullRadius)) return fullRadius;
+        if (!ShowDockAction(ship, sector)) return 0;
+        if (ClearFlightBounds(Numerics.Zero, BerthRingBounds)) return BerthRingBounds;
+        return ClearFlightBounds(Numerics.Zero, BerthBeaconBounds) ? BerthBeaconBounds : 0;
+    }
+
+    private void DrawBerthApproach(Port port, bool showRing)
+    {
+        var paint = Procedural.Banners[(int)port.Owner];
+        if (showRing) draw.Circle(Vector2.Zero, Campaign.BerthRadius, Ink.Alpha(paint, 160), 1.5f, 48);
+        draw.Circle(Vector2.Zero, 21, paint, 1.6f, 24);
+        Glyph(port.Owner, Vector2.Zero, 10, paint);
+    }
+
     private void DrawStationModel(Port port, Sector current)
     {
         var paint = Procedural.Banners[(int)port.Owner];
@@ -329,7 +357,7 @@ internal sealed partial class FarClaimGame
     private void DrawStationCallout(Sector sector)
     {
         if (sector.Port is not { } port) return;
-        var radius = Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 32);
+        var radius = StationRadius(port);
         if (!ClearFlightBounds(Numerics.Zero, radius)) return;
         var position = Project(Numerics.Zero);
         var distance = radius * zoom + 118;
@@ -579,16 +607,26 @@ internal sealed partial class FarClaimGame
         Gauge("HEAT", thermal, 610, 818, ship.Heat / 100, output < .995f ? Ink.Red : Ink.Amber);
         draw.Rect(867, 756, 1, 88, Ink.Line);
         DrawRadar(938, 802, sector, ship);
-        var instruction = FlightInstruction(ship, sector);
-        draw.Text(instruction.Topic, 1040, 763, 15, Ink.Amber);
-        draw.Head(instruction.Action, 1040, 782, 25, Ink.Text);
-        draw.Text(instruction.Hint, 1040, 821, 13, Ink.Dim);
-        DrawRadioAlert();
+        if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
+        else
+        {
+            var instruction = FlightInstruction(ship, sector);
+            draw.Text(instruction.Topic, 1040, 763, 15, Ink.Amber);
+            draw.Head(instruction.Action, 1040, 782, 25, Ink.Text);
+            draw.Text(instruction.Hint, 1040, 821, 13, Ink.Dim);
+        }
+        DrawRadioAlert(sector);
         if (ShowCharterAward)
             Button(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), true, true);
+    }
+
+    private void DrawDockAction(Ship ship, Sector sector)
+    {
+        draw.Text("BERTH", 1040, 763, 15, Ink.Amber);
+        draw.Head(PortName(sector.Id), 1040, 779, 25, Ink.Text);
         if (ship.Docked)
-            Button(new(550, 654, 340, 43), "OPEN STATION SERVICES [F4]", () => Navigate(Deck.Station), true, true);
-        else if (ShowDockAction(ship, sector))
+            Button(DockAction, "OPEN STATION SERVICES [F4]", () => Navigate(Deck.Station), true, true);
+        else
         {
             var inRing = ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius;
             var slowEnough = ship.Velocity.LengthSquared() <= Campaign.MaximumDockSpeed * Campaign.MaximumDockSpeed;
@@ -596,22 +634,32 @@ internal sealed partial class FarClaimGame
             var canDock = inRing && slowEnough && accessible;
             var label = !accessible ? "BERTH CLOSED" : !inRing ? "APPROACH THE BERTH RING" :
                 !slowEnough ? $"BRAKE TO {Campaign.MaximumDockSpeed} U/S TO DOCK" : "REQUEST DOCK [E]";
-            Button(new(550, 654, 340, 43), label, ToggleHelmBerth, canDock, canDock);
+            Button(DockAction, label, ToggleHelmBerth, canDock, canDock);
         }
     }
 
-    private void DrawRadioAlert()
+    private void DrawRadioAlert(Sector sector)
     {
         foreach (var notice in campaign.State.Log)
         {
             if (campaign.State.Tick - notice.Tick > 6 * Campaign.TicksPerSecond) break;
             if (notice.Kind != NoticeKind.Alert) continue;
-            draw.Text("RADIO", 53, 878, 13, Ink.Red);
-            var width = draw.Mono.Measure(notice.Text, 15);
-            var size = Math.Min(15, 1245 * 15 / Math.Max(1, width));
-            draw.Text(notice.Text, 116, 877, size, Ink.Dim);
-            break;
+            DrawRadioLine("RADIO", notice.Text);
+            return;
         }
+        if (campaign.HasCriticalRelayReserve(sector.Id) && sector.Port is { } port)
+        {
+            var status = port.SupplySeconds > 0 ? $"relay has {port.SupplySeconds}s of reserve" : "relay is offline";
+            DrawRadioLine("RELAY", $"{Catalog.Sector(sector.Id).Name} {status}. Deliver flux cells to its depot.");
+        }
+    }
+
+    private void DrawRadioLine(string label, string message)
+    {
+        draw.Text(label, 53, 878, 13, Ink.Red);
+        var width = draw.Mono.Measure(message, 15);
+        var size = Math.Min(15, 1245 * 15 / Math.Max(1, width));
+        draw.Text(message, 116, 877, size, Ink.Dim);
     }
 
     private (string Topic, string Action, string Hint) FlightInstruction(Ship ship, Sector sector)
@@ -623,7 +671,7 @@ internal sealed partial class FarClaimGame
             SortieTask.Cut => ("FIRST SORTIE", "Cut a surveyed seam",
                 mouseSteering ? "Hold R or click and hold on the seam" : "Aim the bow, then hold R"),
             SortieTask.Collect => ("FIRST SORTIE", "Collect loose ore", "Thrust toward the sample · W"),
-            SortieTask.Berth => ("FIRST SALE", "Return to the exchange", "Brake inside the berth ring · E"),
+            SortieTask.Berth => ("FIRST SALE", "Return to the exchange", "SPACE brakes · E requests dock"),
             SortieTask.Sell => ("FIRST SALE", "Sell your cargo", "Open Exchange · Sell Hold"),
             SortieTask.Depart => ("FIRST SORTIE", "Leave the berth", "E · release clamps"),
             SortieTask.FindExchange => ("FIRST SALE", "Find an open exchange",

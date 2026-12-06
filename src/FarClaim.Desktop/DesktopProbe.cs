@@ -18,10 +18,12 @@ internal sealed partial class FarClaimGame
     private int openingClick;
     private int openingActions;
     private bool sortieTargetPresented;
+    private bool berthCuePresented;
     private enum CaptureLayer { Scene, Sky, Hulls }
     private CaptureLayer captureLayer;
     private SectorId? openFrontierOrder;
     private Banner probeEnvoy;
+    private Point probeOriginalClient;
     private int probeEnvoyBalance;
     private string? requestedSaveDigest;
     private readonly int[] presentedTransitions = new int[Enum.GetValues<NoticeKind>().Length];
@@ -205,7 +207,7 @@ internal sealed partial class FarClaimGame
                 campaign.Flagship.Velocity = Numerics.Zero;
                 break;
             case 377:
-                ProbeClick(720, 675);
+                ProbeClick(DockAction.Center.X, DockAction.Center.Y);
                 if (!campaign.Flagship.Docked || deck != Deck.Station || presentedTransitions[(int)NoticeKind.Dock] != 1)
                     throw new InvalidOperationException("The helm berth control failed to commit exactly one clamp.");
                 captureNext = "24-berth-committed";
@@ -443,6 +445,8 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Freight blocked unfueled crews and opened their fleet record. The lost relay opened Security and let the Charter button replace the invalid pledge while preserving the hold.");
                 PrepareBerthProbe();
                 toastSeconds = 0;
+                var originalClient = Window.ClientBounds;
+                probeOriginalClient = new(originalClient.Width, originalClient.Height);
                 ResizeProbeWindow(1280, 560);
                 break;
             case 775:
@@ -482,6 +486,36 @@ internal sealed partial class FarClaimGame
             case 848: captureNext = "49-resized-tall-atlas"; break;
             case 850:
                 Console.WriteLine("Resized the DesktopGL client to 1280×560 and 820×700. Gutters ignored aim, clicks and the wheel. Canvas clicks opened Handbook and Atlas, and keyboard fire still worked.");
+                ResizeProbeWindow(probeOriginalClient.X, probeOriginalClient.Y);
+                PrepareBerthProbe();
+                campaign.Flagship.Position = new(90, -51);
+                campaign.Flagship.Cargo = new(Ore: 20);
+                var homePort = campaign.Local.Port!;
+                homePort.Stock = homePort.Stock.Add(Material.Cells, -homePort.Stock.Cells);
+                homePort.SupplySeconds = 4;
+                camera = X(campaign.Flagship.Position);
+                desiredZoom = zoom = 1.06f;
+                break;
+            case 873:
+                if (!berthCuePresented || !hotspots.Any(item => item.Enabled && item.Rect == DockAction) || FlightSafe.Intersects(DockAction))
+                    throw new InvalidOperationException("The close berth approach had no physical cue or covered the flight region with the dock button.");
+                captureNext = "50-close-berth-approach";
+                break;
+            case 875:
+                ProbeClick(DockAction.Center.X, DockAction.Center.Y);
+                if (deck != Deck.Station || !campaign.Flagship.Docked)
+                    throw new InvalidOperationException("The cockpit HUD did not dock at the visible berth.");
+                break;
+            case 898:
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Down), default, true);
+                if (focus < 0 || !hotspots[focus].Rect.Contains(new Point(780, 161)))
+                    throw new InvalidOperationException("The first keyboard focus did not reach the selected Exchange tab.");
+                captureNext = "51-exchange-keyboard-focus";
+                break;
+            case 900:
+                ProbeKeyboardSale();
+                Console.WriteLine($"Kept a physical berth cue on close approach. Opened the berth from the HUD and sold {campaign.State.Progress.Sold} t using only Down and Enter.");
                 Exit();
                 break;
         }
@@ -497,6 +531,23 @@ internal sealed partial class FarClaimGame
             }
             RunTicks(Campaign.StepTime, new(0, 0, true, false, false, false));
         }
+    }
+
+    private void ProbeKeyboardSale()
+    {
+        var sellHold = new Point(519, 753);
+        for (var step = 0; step < hotspots.Count && !hotspots[focus].Rect.Contains(sellHold); step++)
+        {
+            ReadInput(0, default, default, true);
+            ReadInput(0, new KeyboardState(Keys.Down), default, true);
+        }
+        if (!hotspots[focus].Rect.Contains(sellHold))
+            throw new InvalidOperationException("The keyboard could not reach Sell Hold in the Exchange.");
+        ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+        var sold = campaign.State.Progress.Sold;
+        if (sold < Campaign.FirstSaleTons || sold + campaign.Flagship.Cargo.Ore != 20)
+            throw new InvalidOperationException($"Enter on Sell Hold failed to settle the first sale: {sold} t sold, " +
+                $"{campaign.Flagship.Cargo.Ore} t aboard. {toast}");
     }
 
     private void ResizeProbeWindow(int width, int height)
@@ -897,7 +948,7 @@ internal sealed partial class FarClaimGame
         // Coordinates are in the same logical canvas used for live pointer hit testing.
         (int X, int Y)[] clicks = command switch
         {
-            Dock => [(720, 676)],
+            Dock => [(DockAction.Center.X, DockAction.Center.Y)],
             TradeHold => [(740, 41), (780, 161), (519, 753)],
             ClaimContract => [(871, 41), (195, 785)],
             FileCharter filing => [(871, 41), (550 + (int)filing.Use * 331, 763)],

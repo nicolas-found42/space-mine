@@ -28,7 +28,6 @@ internal sealed partial class FarClaimGame
     private static readonly Rectangle FlightSafe = new(42, 105, 1356, 598);
     private static readonly Rectangle ContactSummary = new(47, 111, 319, 82);
     private static readonly Rectangle CharterAction = new(1150, 110, 258, 38);
-    private static readonly Rectangle DockAction = new(544, 647, 352, 55);
     private const int ContactColumns = 3;
     private const int ContactRows = 2;
     private readonly List<(Ship Ship, Vector2 Screen, Rectangle Hit, float Score)> contacts = new(Campaign.MaximumShips);
@@ -195,8 +194,7 @@ internal sealed partial class FarClaimGame
         var box = WorldBox(point, worldRadius);
         return FlightSafe.Contains(box) && (deck != Deck.Cockpit ||
             (!ShowCharterAward || !box.Intersects(CharterAction)) &&
-            (sectorContactCount == detailContacts.Count || !box.Intersects(ContactSummary)) &&
-            (!ShowDockAction(campaign.Flagship, campaign.Local) || !box.Intersects(DockAction)));
+            (sectorContactCount == detailContacts.Count || !box.Intersects(ContactSummary)));
     }
 
     private bool ShowDockAction(Ship ship, Sector sector)
@@ -235,13 +233,12 @@ internal sealed partial class FarClaimGame
         view.Origin = ownCenter;
         pilotHit = Around(ownCenter, Campaign.ShipRadius(flagship) * 2.45f * zoom + 16);
         Protect(pilotHit, 18);
-        if (ShowDockAction(flagship, sector)) Protect(DockAction, 6);
         if (ShowCharterAward) Protect(CharterAction, 6);
         Protect(ContactSummary, 10);
         if (sector.Port is { } port)
         {
-            var orbital = WorldBox(Numerics.Zero, Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 32));
-            if (FlightSafe.Contains(orbital)) Protect(orbital, 8);
+            var radius = VisibleStationRadius(port, sector, flagship);
+            if (radius > 0) Protect(WorldBox(Numerics.Zero, radius), 8);
         }
         foreach (var rock in sector.Rocks)
         {
@@ -452,8 +449,7 @@ internal sealed partial class FarClaimGame
         {
             var box = detailContacts[i].Hit;
             if (!FlightSafe.Contains(box) || box.Intersects(pilotHit) ||
-                ShowCharterAward && box.Intersects(CharterAction) ||
-                ShowDockAction(campaign.Flagship, campaign.Local) && box.Intersects(DockAction))
+                ShowCharterAward && box.Intersects(CharterAction))
                 throw new InvalidOperationException("Contact hull crossed an occupied flight region.");
             for (var j = 0; j < i; j++)
                 if (box.Intersects(detailContacts[j].Hit)) throw new InvalidOperationException("Contact hulls overlap.");
@@ -463,7 +459,7 @@ internal sealed partial class FarClaimGame
             var box = contactGroups[i].Box;
             if (!FlightSafe.Contains(box) || box.Intersects(pilotHit) ||
                 ShowCharterAward && box.Intersects(CharterAction) ||
-                ShowDockAction(campaign.Flagship, campaign.Local) && box.Intersects(DockAction) || detailContacts.Any(contact => box.Intersects(contact.Hit)))
+                detailContacts.Any(contact => box.Intersects(contact.Hit)))
                 throw new InvalidOperationException("Tactical group crossed an occupied flight region.");
             for (var j = 0; j < i; j++)
                 if (box.Intersects(contactGroups[j].Box)) throw new InvalidOperationException("Contact group markers overlap.");

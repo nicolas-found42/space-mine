@@ -77,7 +77,7 @@ internal sealed partial class FarClaimGame
         var tone = !enabled ? Ink.Faint : selected ? Ink.Amber : hover || keyed ? Ink.Text : Ink.Dim;
         var fill = selected ? new Color(58, 47, 34) : hover && enabled ? new Color(34, 52, 68) : Ink.Raised;
         if (enabled || selected) draw.Box(box, fill);
-        draw.Outline(box, selected ? Ink.Amber : keyed && enabled ? Ink.Text : Ink.Border);
+        draw.Outline(box, keyed && enabled ? Ink.Text : selected ? Ink.Amber : Ink.Border);
         draw.Center(Trim(label, box.Width - 10, 15), new(box.Center.X, box.Center.Y - 8), 15, tone);
         nextHotspots.Add(new(box, action, enabled));
     }

@@ -1409,6 +1409,9 @@ public sealed partial class Campaign
         UpdateRemoteFleetTelemetry(tick);
     }
 
+    public bool HasCriticalRelayReserve(SectorId at) => Valid(at) &&
+        At(at).Port is { Owner: Banner.Freehold } port && RelayReserveCritical(port);
+
     private static bool RelayReserveCritical(Port port) =>
         port.Has(Facility.Relay) && port.Integrity > 0 &&
         port.SupplySeconds <= PortSupplyCriticalSeconds && port.Stock.Cells == 0;
