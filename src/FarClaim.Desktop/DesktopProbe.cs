@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 using Numerics = System.Numerics.Vector2;
 
 namespace FarClaim.Desktop;
@@ -440,6 +441,47 @@ internal sealed partial class FarClaimGame
                     campaign.State.Progress.CampaignHolds != 12 || replacement.SecondRecharged)
                     throw new InvalidOperationException("The displayed replacement did not clear the obsolete pledge and preserve its live hold.");
                 Console.WriteLine("Freight blocked unfueled crews and opened their fleet record. The lost relay opened Security and let the Charter button replace the invalid pledge while preserving the hold.");
+                PrepareBerthProbe();
+                toastSeconds = 0;
+                ResizeProbeWindow(1280, 560);
+                break;
+            case 775:
+                if (Window.ClientBounds is not { Width: 1280, Height: 560 } || viewport.X <= 0)
+                    throw new InvalidOperationException("The native client did not reach 1280×560 with side gutters.");
+                var outside = ProbePointer(-100, 350, wheel: 120, left: ButtonState.Pressed, right: ButtonState.Pressed);
+                var originalZoom = desiredZoom;
+                var originalHeading = campaign.Flagship.Heading;
+                ReadInput(Campaign.StepTime, new KeyboardState(Keys.LeftShift), outside, true);
+                if (cursor != cursorInitial || campaign.Flagship.FireCooldown != 0 ||
+                    campaign.Flagship.Heading != originalHeading || originalZoom != desiredZoom)
+                    throw new InvalidOperationException("The wide resize gutter sent pointer input to the active flight view.");
+                ReadInput(Campaign.StepTime, new KeyboardState(Keys.F), ProbePointer(-100, 350, wheel: 120), true);
+                if (campaign.Flagship.FireCooldown == 0)
+                    throw new InvalidOperationException("The keyboard could not fire while the pointer was in a resize gutter.");
+                captureNext = "47-resized-wide-cockpit";
+                break;
+            case 777:
+                ReadInput(0, default, ProbePointer(1378, 41, wheel: 120, left: ButtonState.Pressed), true);
+                if (deck != Deck.Help)
+                    throw new InvalidOperationException("The canvas-scale click did not open the handbook after the wide resize.");
+                break;
+            case 800: captureNext = "48-resized-wide-handbook"; break;
+            case 802: ResizeProbeWindow(820, 700); break;
+            case 825:
+                if (Window.ClientBounds is not { Width: 820, Height: 700 } || viewport.Y <= 0)
+                    throw new InvalidOperationException("The native client did not reach 820×700 with top and bottom gutters.");
+                ReadInput(0, default, ProbePointer(495, -100, wheel: 120), true);
+                ReadInput(0, default, ProbePointer(495, -100, wheel: 120, left: ButtonState.Pressed), true);
+                if (deck != Deck.Help || cursor != cursorInitial)
+                    throw new InvalidOperationException("The top gutter activated a control after the tall resize.");
+                ReadInput(0, default, ProbePointer(495, 41, wheel: 120), true);
+                ReadInput(0, default, ProbePointer(495, 41, wheel: 120, left: ButtonState.Pressed), true);
+                if (deck != Deck.Atlas)
+                    throw new InvalidOperationException("The canvas-scale click did not open the Atlas after the tall resize.");
+                break;
+            case 848: captureNext = "49-resized-tall-atlas"; break;
+            case 850:
+                Console.WriteLine("Resized the DesktopGL client to 1280×560 and 820×700. Gutters ignored aim, clicks and the wheel. Canvas clicks opened Handbook and Atlas, and keyboard fire still worked.");
                 Exit();
                 break;
         }
@@ -455,6 +497,24 @@ internal sealed partial class FarClaimGame
             }
             RunTicks(Campaign.StepTime, new(0, 0, true, false, false, false));
         }
+    }
+
+    private void ResizeProbeWindow(int width, int height)
+    {
+        graphics.PreferredBackBufferWidth = width;
+        graphics.PreferredBackBufferHeight = height;
+        graphics.ApplyChanges();
+    }
+
+    private MouseState ProbePointer(int x, int y, int wheel, ButtonState left = ButtonState.Released, ButtonState right = ButtonState.Released)
+    {
+        var bounds = Window.ClientBounds;
+        var buffer = GraphicsDevice.PresentationParameters;
+        var clientX = (int)MathF.Round((viewport.X + x * viewport.Width / (float)Width) * bounds.Width / buffer.BackBufferWidth);
+        var clientY = (int)MathF.Round((viewport.Y + y * viewport.Height / (float)Height) * bounds.Height / buffer.BackBufferHeight);
+        if (clientX < 0 || clientX >= bounds.Width || clientY < 0 || clientY >= bounds.Height)
+            throw new InvalidOperationException("The resize case pointed outside the native client.");
+        return new(clientX, clientY, wheel, left, ButtonState.Released, right, ButtonState.Released, ButtonState.Released);
     }
 
     private void CaptureVista(SectorId sector, string name, Numerics position = default)

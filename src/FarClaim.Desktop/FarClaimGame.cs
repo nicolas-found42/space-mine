@@ -203,15 +203,20 @@ internal sealed partial class FarClaimGame : Game
 
     private void ReadInput(double elapsed)
     {
-        var keyboard = Keyboard.GetState();
-        var mouse = Mouse.GetState();
+        ReadInput(elapsed, Keyboard.GetState(), Mouse.GetState(), IsActive);
+    }
+
+    private void ReadInput(double elapsed, KeyboardState keyboard, MouseState mouse, bool active)
+    {
         var bounds = Window.ClientBounds;
         var offset = new Vector2(mouse.X * (float)GraphicsDevice.PresentationParameters.BackBufferWidth / Math.Max(1, bounds.Width),
             mouse.Y * (float)GraphicsDevice.PresentationParameters.BackBufferHeight / Math.Max(1, bounds.Height));
-        cursor = new((offset.X - viewport.X) * Width / Math.Max(1, viewport.Width),
-            (offset.Y - viewport.Y) * Height / Math.Max(1, viewport.Height));
+        var onCanvas = offset.X >= viewport.Left && offset.X < viewport.Right &&
+            offset.Y >= viewport.Top && offset.Y < viewport.Bottom;
+        cursor = onCanvas ? new((offset.X - viewport.X) * Width / viewport.Width,
+            (offset.Y - viewport.Y) * Height / viewport.Height) : cursorInitial;
         bool Press(Keys key) => keyboard.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
-        if (!IsActive)
+        if (!active)
         {
             lastKeyboard = keyboard;
             lastMouse = mouse;
@@ -235,29 +240,32 @@ internal sealed partial class FarClaimGame : Game
         if (deck == Deck.Cockpit && Press(Keys.K))
             Apply(new ServicePlant(campaign.Flagship.Fit.Plant == Module.Fractionator ? Material.Ice : Material.Ore));
         if (deck == Deck.Cockpit && Press(Keys.C)) ChooseNearestGate();
-        if (deck == Deck.Fleet && mouse.ScrollWheelValue != lastMouse.ScrollWheelValue)
-            fleetOffset = Math.Clamp(fleetOffset + Math.Sign(lastMouse.ScrollWheelValue - mouse.ScrollWheelValue), 0,
-                Math.Max(0, OwnedFleet().Length - 10));
-        if (deck == Deck.Cockpit && mouse.ScrollWheelValue != lastMouse.ScrollWheelValue)
+        if (onCanvas && mouse.ScrollWheelValue != lastMouse.ScrollWheelValue)
         {
             var change = Math.Sign(mouse.ScrollWheelValue - lastMouse.ScrollWheelValue);
-            if (desiredZoom < 0.47f && change < 0) Navigate(Deck.Atlas);
-            else desiredZoom = Math.Clamp(desiredZoom * (change > 0 ? 1.13f : 1f / 1.13f), 0.44f, 2.1f);
+            if (deck == Deck.Fleet)
+                fleetOffset = Math.Clamp(fleetOffset - change, 0, Math.Max(0, OwnedFleet().Length - 10));
+            else if (deck == Deck.Cockpit)
+            {
+                if (desiredZoom < 0.47f && change < 0) Navigate(Deck.Atlas);
+                else desiredZoom = Math.Clamp(desiredZoom * (change > 0 ? 1.13f : 1f / 1.13f), 0.44f, 2.1f);
+            }
         }
         if (deck != Deck.Cockpit && (Press(Keys.Down) || Press(Keys.Up))) MoveFocus(Press(Keys.Down) ? 1 : -1);
         if (deck != Deck.Cockpit && Press(Keys.Enter) && focus >= 0 && focus < hotspots.Count && hotspots[focus].Enabled)
             hotspots[focus].Activate();
-        var usedClick = mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released &&
+        var usedClick = onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released &&
             ActivateAt(cursor);
         var turn = (keyboard.IsKeyDown(Keys.D) || keyboard.IsKeyDown(Keys.Right) ? 1 : 0) -
             (keyboard.IsKeyDown(Keys.A) || keyboard.IsKeyDown(Keys.Left) ? 1 : 0);
         var thrust = keyboard.IsKeyDown(Keys.W) || keyboard.IsKeyDown(Keys.Up);
         var brake = keyboard.IsKeyDown(Keys.Space) || keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down);
-        var mouseMine = !usedClick && mouse.LeftButton == ButtonState.Pressed && cursor.Y is > 90 and < 747;
-        var mouseFire = mouse.RightButton == ButtonState.Pressed && cursor.Y is > 90 and < 747;
+        var overFlight = onCanvas && cursor.Y is > 90 and < 747;
+        var mouseMine = overFlight && !usedClick && mouse.LeftButton == ButtonState.Pressed;
+        var mouseFire = overFlight && mouse.RightButton == ButtonState.Pressed;
         var mine = mouseMine || keyboard.IsKeyDown(Keys.R);
         var fire = mouseFire || keyboard.IsKeyDown(Keys.F);
-        var aim = mouseSteering && (mouseMine || mouseFire || keyboard.IsKeyDown(Keys.LeftShift))
+        var aim = mouseSteering && onCanvas && (mouseMine || mouseFire || keyboard.IsKeyDown(Keys.LeftShift))
             ? N(Unproject(cursor)) : (Numerics?)null;
         var controls = deck == Deck.Cockpit && navCooldown == 0
             ? new FlightInput(turn, thrust ? 1 : 0, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z))
@@ -580,9 +588,9 @@ internal sealed partial class FarClaimGame : Game
         if (captureNext is { } name && probeDirectory is not null)
         {
             using var output = File.Create(Path.Combine(probeDirectory, name + ".png"));
-            if (compactProbe)
+            var size = GraphicsDevice.PresentationParameters;
+            if (size.BackBufferWidth != Width || size.BackBufferHeight != Height)
             {
-                var size = GraphicsDevice.PresentationParameters;
                 using var scaled = new RenderTarget2D(GraphicsDevice, size.BackBufferWidth, size.BackBufferHeight);
                 GraphicsDevice.SetRenderTarget(scaled);
                 GraphicsDevice.Clear(Ink.Background);
