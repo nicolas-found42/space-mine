@@ -398,7 +398,10 @@ internal sealed partial class FarClaimGame
                 Button(new(922, 297, 284, 34), $"WITHDRAW TO {Catalog.Sector(yard).Mark}",
                     () => Apply(new Withdraw(ship.Id, yard)), ship.Crew >= ship.RequiredCrew);
         }
-        Label(Trim(ship.Status, 720, 18), 489, 335, ship.Voyage == Voyage.Waiting ? Ink.Red : Ink.Text);
+        var peaceBlocker = campaign.AssaultAwaitingWar(ship);
+        var status = peaceBlocker is { } atPeace
+            ? $"Staged for assault · {Catalog.Faction(atPeace).Name} is at peace" : ship.Status;
+        Label(Trim(status, 720, 18), 489, 335, peaceBlocker is not null ? Ink.Amber : ship.Voyage == Voyage.Waiting ? Ink.Red : Ink.Text);
         Label($"CREW {ship.Crew}/{ship.RequiredCrew}   FUEL {ship.Fuel} HOPS   HOLD {ship.Cargo.Total}/{ship.Capacity} T   HULL {ship.HitPoints:0}/{ship.MaximumHull}", 489, 372);
         Label($"DELIVERIES {ship.Deliveries}    DELIVERED {ship.TonsDelivered} T    MARGIN {ship.LifetimeMargin:N0} CR", 489, 405);
         if (ship.Withdrawal is { Phase: WithdrawalPhase.AtYard } && ship.HitPoints < ship.MaximumHull && repair.Blocker is { } reason)
@@ -478,7 +481,14 @@ internal sealed partial class FarClaimGame
             repair.Price > 0 ? $"REPAIR HULL / {repair.Price:N0} CR" : "REPAIR HULL";
         Button(new(488, 765, 271, 43), repairLabel, () => Apply(new Repair(id, repair.Price, repair.Alloy)), repair.Blocker is null);
         Button(new(775, 765, 271, 43), "REFIT SHIP", () => { selectedSector = ship.Sector; service = ServicePage.Fittings; Navigate(Deck.Station); });
-        Button(new(1062, 765, 271, 43), "LOCATE ON ATLAS", () => { selectedSector = ship.Sector; Navigate(Deck.Atlas); });
+        Button(new(1062, 765, 271, 43), peaceBlocker is null ? "LOCATE ON ATLAS" : "REVIEW DIPLOMACY", () =>
+        {
+            selectedSector = ship.Sector;
+            Navigate(Deck.Atlas);
+            if (campaign.AssaultAwaitingWar(ship) is not { } banner) return;
+            ChooseAtlasLayer(ChartLayer.Markets);
+            OpenPostureReview(ship.Sector, banner, Relation.War);
+        });
     }
 
     private void CycleWard(Ship escort)

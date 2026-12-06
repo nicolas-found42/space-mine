@@ -979,8 +979,9 @@ internal sealed partial class FarClaimGame
             }
             draw.Right(tw.Span, 1383, y, 13, tagColor);
 
-            var statusColor = ship.Voyage == Voyage.Waiting ? Ink.Red : Ink.Faint;
-            DrawTrimmed(ship.Status.AsSpan(), 1036, y + 15f, 347f, 12f, statusColor);
+            var peaceBlocker = campaign.AssaultAwaitingWar(ship);
+            var statusColor = peaceBlocker is not null ? Ink.Amber : ship.Voyage == Voyage.Waiting ? Ink.Red : Ink.Faint;
+            DrawTrimmed(peaceBlocker is not null ? "Assault staged · at peace" : ship.Status, 1036, y + 15f, 347f, 12f, statusColor);
             y += 30;
         }
 

@@ -617,6 +617,33 @@ internal sealed partial class FarClaimGame
                 break;
             case 1115:
                 Console.WriteLine("The real remote helm rejection fit in the Fleet footer and cockpit status band without covering controls or flight instruments.");
+                var staged = campaign.Find(selectedShip)!;
+                staged.Sector = staged.Next = campaign.Flagship.Sector;
+                if (!Apply(new Assign(staged.Id, new(Duty.Assault, staged.Sector, staged.Sector, Material.Ore, false))).Ok)
+                    throw new InvalidOperationException("The Fleet scheduler rejected a staged assault during peace.");
+                SelectShip(staged);
+                RunTicks(Campaign.StepTime, default);
+                probeEnvoyBalance = campaign.Credits;
+                toastSeconds = 0;
+                Navigate(Deck.Fleet);
+                break;
+            case 1138:
+                if (campaign.Find(selectedShip) is not { Assault: null } peaceShip || campaign.AssaultAwaitingWar(peaceShip) != Banner.Vesper)
+                    throw new InvalidOperationException("The staged assault did not identify the peace-time restriction.");
+                captureNext = "59-assault-staged-at-peace";
+                break;
+            case 1140:
+                ProbeClick(1195, 786);
+                if (deck != Deck.Atlas || postureDraft is not { Target: Relation.War, Banner: Banner.Vesper } ||
+                    campaign.Credits != probeEnvoyBalance || campaign.Between(Banner.Freehold, Banner.Vesper) == Relation.War)
+                    throw new InvalidOperationException("Review Diplomacy did not show the intended war terms without enacting them.");
+                break;
+            case 1163: captureNext = "60-assault-diplomacy-review"; break;
+            case 1165:
+                ProbeClick(1115, 730);
+                if (postureDraft is not null || campaign.Credits != probeEnvoyBalance || campaign.Between(Banner.Freehold, Banner.Vesper) == Relation.War)
+                    throw new InvalidOperationException("Cancelling Fleet's war review changed the posture or treasury.");
+                Console.WriteLine("The staged assault named the neutral faction and opened its exact war terms without starting a war or charging credits.");
                 Exit();
                 break;
         }

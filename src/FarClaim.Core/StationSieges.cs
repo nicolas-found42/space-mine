@@ -40,9 +40,15 @@ public sealed partial class Campaign
             "Battery fires on assaulters in range when ready.");
     }
 
-    private bool CanSiege(Ship ship, SectorId at, Banner owner) => ship.Alive && !ship.Docked && ship.Withdrawal is null && ship.Sector == at &&
-        ship.TransitSeconds == 0 && ship.Crew >= ship.RequiredCrew && ship.Order is { Duty: Duty.Assault } order &&
-        order.Source == at && Hostile(ship.Banner, owner);
+    public Banner? AssaultAwaitingWar(Ship ship) =>
+        IsStagedForSiege(ship, ship.Sector) && At(ship.Sector).Port is { } port && port.Owner != ship.Banner &&
+        !Hostile(ship.Banner, port.Owner) ? port.Owner : null;
+
+    private bool CanSiege(Ship ship, SectorId at, Banner owner) =>
+        IsStagedForSiege(ship, at) && Hostile(ship.Banner, owner);
+
+    private static bool IsStagedForSiege(Ship ship, SectorId at) => ship.Alive && !ship.Docked && ship.Withdrawal is null && ship.Sector == at &&
+        ship.TransitSeconds == 0 && ship.Crew >= ship.RequiredCrew && ship.Order is { Duty: Duty.Assault } order && order.Source == at;
 
     private static bool InSiegeRange(Ship ship, bool local) => !local ||
         ship.Position.LengthSquared() <= TacticalRuntime.PortSiegeRange * TacticalRuntime.PortSiegeRange;
