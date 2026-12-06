@@ -120,7 +120,7 @@ internal sealed partial class FarClaimGame
             if (!ship.Alive || ship.Id == campaign.Flagship.Id ||
                 ship.Order.Duty is Duty.Standby or Duty.Patrol || drawn >= 45) continue;
             var source = ship.Sector;
-            var dest = ship.TransitSeconds > 0 ? ship.Next : ship.Shipment?.Destination ?? ship.Order.Source;
+            var dest = ship.TransitSeconds > 0 ? ship.Next : ship.Shipment?.Destination ?? ship.ProspectingSector ?? ship.Order.Source;
             if (source == dest || !campaign.FindLane(source, dest, ship.Banner, ship.Order.Duty == Duty.Assault, out var hop, out _))
                 continue;
             var a = MapPoint(source);

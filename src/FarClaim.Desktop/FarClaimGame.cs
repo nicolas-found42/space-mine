@@ -58,6 +58,8 @@ internal sealed partial class FarClaimGame : Game
     private Material commodity = Material.Ore;
     private Material orderMaterial = Material.Ore;
     private bool sellFleetCargo;
+    private bool prospectNearby;
+    private int deliveryStockTarget;
     private Duty orderDuty = Duty.Mine;
     private Branch branch = Branch.Passage;
     private Deck deck = Deck.Cockpit;
@@ -421,6 +423,8 @@ internal sealed partial class FarClaimGame : Game
         orderDuty = ship.Order.Duty == Duty.Standby ? Duty.Mine : ship.Order.Duty;
         orderMaterial = ship.Order.Material;
         sellFleetCargo = ship.Order.SettleAtExchange;
+        prospectNearby = ship.Order.ProspectNearby;
+        deliveryStockTarget = ship.Order.StockTarget;
     }
 
     private void SaveGrayDiagnostic(string name)

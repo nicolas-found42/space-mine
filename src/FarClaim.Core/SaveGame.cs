@@ -129,11 +129,24 @@ public sealed partial class Campaign
     private static bool ValidPressure(MarketPressure entry, int range, long tick) =>
         entry.Tick >= 0 && entry.Tick <= tick && double.IsFinite(entry.Pressure) && Math.Abs(entry.Pressure) <= range;
 
+    private static bool ValidTelemetry(CampaignTelemetry? telemetry)
+    {
+        if (telemetry is null || telemetry.Sectors is not { Length: Catalog.SectorCount } ||
+            telemetry.Vessels is not { Length: MaximumShips } || telemetry.VesselCount is < 0 or > MaximumShips ||
+            telemetry.Diplomacy?.Length != Catalog.Banners.Length * Catalog.Banners.Length)
+            return false;
+
+        foreach (var sector in telemetry.Sectors)
+            if (sector.PeakRocks is < 0 or > MaximumRocks) return false;
+        return true;
+    }
+
     private static void Validate(CampaignState state)
     {
         if (state.Tick < 0 || state.Random == 0 || state.Sectors is not { Count: Catalog.SectorCount } || state.Factions is not { Count: 4 } ||
             state.Diplomacy is not { Count: 6 } || state.Ships is not { Count: > 0 and <= MaximumShips } ||
-            state.Log is not { Count: <= 10 } || state.Shots is not { Count: <= 1024 } || state.Progress is null)
+            state.Log is not { Count: <= 10 } || state.Shots is not { Count: <= 1024 } ||
+            state.Progress?.Ratification is null || !ValidTelemetry(state.Telemetry))
             throw new InvalidDataException("Save has invalid campaign counts.");
 
         var rockIds = new HashSet<RockId>();
@@ -142,7 +155,7 @@ public sealed partial class Campaign
             var sector = state.Sectors[i];
             if (sector is null || sector.Id.Value != i || sector.Controller is { } banner && !Enum.IsDefined(banner) ||
                 sector.CivilianSpend < 0 || sector.ControlSeconds is < 0 or > 22 || sector.HostileSeconds is < 0 or > 30 ||
-                sector.TradePressure is not { Count: <= 6 } || !ValidPressure(sector.LaborPressure, 2, state.Tick) ||
+                sector.Jurisdiction is null || sector.TradePressure is not { Count: <= 6 } || !ValidPressure(sector.LaborPressure, 2, state.Tick) ||
                 sector.Rocks is not { Count: <= MaximumRocks } || sector.Flotsam is not { Count: <= MaximumDebris })
                 throw new InvalidDataException("Save has invalid sector state.");
             foreach (var (material, pressure) in sector.TradePressure)
@@ -152,11 +165,11 @@ public sealed partial class Campaign
                 (port.Facilities & ~(Facilities.Exchange | Facilities.Shipyard | Facilities.Depot | Facilities.Refinery |
                     Facilities.Battery | Facilities.Relay)) != 0 || port.Funds < 0 ||
                 !Nonnegative(port.Stock) || !Nonnegative(port.MarketStock) || (port.Stock.Total > port.WarehouseCapacity || port.MarketStock.Total > port.MarketCapacity) || port.Integrity is < 1 ||
-                port.Integrity > port.MaximumIntegrity || port.SupplySeconds is < 0 or > 18))
+                port.Integrity > port.MaximumIntegrity || port.SupplySeconds is < 0 or > 20 || port.Processing is null))
                 throw new InvalidDataException("Save has invalid port state.");
             foreach (var rock in sector.Rocks)
                 if (rock is null || !Finite(rock.Position) || rock.Id.Value <= 0 || rock.Id.Value >= state.NextRock ||
-                    !rockIds.Add(rock.Id) || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 3 || !float.IsFinite(rock.Fracture) ||
+                    !rockIds.Add(rock.Id) || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
                     rock.Radius is < 1 or > 100 || !Enum.IsDefined(rock.Material))
                     throw new InvalidDataException("Save has invalid asteroid state.");
             foreach (var debris in sector.Flotsam)
@@ -179,8 +192,9 @@ public sealed partial class Campaign
         {
             if (ship is null || ship.Id.Value <= 0 || ship.Id.Value >= state.NextShip || !ships.Add(ship.Id) ||
                 !Enum.IsDefined(ship.Banner) || !Enum.IsDefined(ship.Hull) || !Enum.IsDefined(ship.Order.Duty) ||
-                !Enum.IsDefined(ship.Order.Material) || !Enum.IsDefined(ship.Voyage) || !Valid(ship.Sector) ||
-                !Valid(ship.Next) || !Valid(ship.Order.Source) || !Valid(ship.Order.Destination) ||
+                !Enum.IsDefined(ship.Order.Material) || ship.Order.StockTarget is < 0 or > 250 ||
+                ship.Order.StockTarget > 0 && ship.Order.Duty != Duty.Haul || !Enum.IsDefined(ship.Voyage) || !Valid(ship.Sector) ||
+                !Valid(ship.Next) || ship.ProspectingSector is { } prospect && !Valid(prospect) || !Valid(ship.Order.Source) || !Valid(ship.Order.Destination) ||
                 !Finite(ship.Position) || !Finite(ship.Velocity) || !float.IsFinite(ship.Heading) ||
                 !float.IsFinite(ship.TurnSpeed) || !float.IsFinite(ship.Heat) || !float.IsFinite(ship.HitPoints) ||
                 !float.IsFinite(ship.Shield) || ship.TransitSeconds is < 0 or > 20 ||

@@ -300,6 +300,7 @@ internal sealed partial class FarClaimGame
         draw.Text(instruction.Topic, 1040, 763, 15, Ink.Amber);
         draw.Head(instruction.Action, 1040, 782, 25, Ink.Text);
         draw.Text(instruction.Hint, 1040, 821, 13, Ink.Dim);
+        DrawRadioAlert();
         if (campaign.State.Progress.Won)
         {
             RectPanel(new(446, 114, 548, 55));
@@ -318,6 +319,20 @@ internal sealed partial class FarClaimGame
                 campaign.Accessible(ship.Banner, ship.Sector) &&
                     ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius,
                 ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius);
+    }
+
+    private void DrawRadioAlert()
+    {
+        foreach (var notice in campaign.State.Log)
+        {
+            if (campaign.State.Tick - notice.Tick > 6 * Campaign.TicksPerSecond) break;
+            if (notice.Kind != NoticeKind.Alert) continue;
+            draw.Text("RADIO", 53, 878, 13, Ink.Red);
+            var width = draw.Mono.Measure(notice.Text, 15);
+            var size = Math.Min(15, 1245 * 15 / Math.Max(1, width));
+            draw.Text(notice.Text, 116, 877, size, Ink.Dim);
+            break;
+        }
     }
 
     private (string Topic, string Action, string Hint) FlightInstruction(Ship ship, Sector sector)

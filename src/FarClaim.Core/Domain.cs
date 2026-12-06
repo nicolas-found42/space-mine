@@ -81,7 +81,7 @@ public readonly record struct Radio(string Text, NoticeKind Kind, long Tick);
 public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner, Material Material = Material.Ore);
 public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, bool Scan, bool Mine, bool Fire,
     Vector2? Aim = null, bool Assay = false);
-public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destination, Material Material = Material.Ore, bool SettleAtExchange = false);
+public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destination, Material Material = Material.Ore, bool SettleAtExchange = false, bool ProspectNearby = false, int StockTarget = 0);
 public readonly record struct ActionResult(bool Ok, string Message)
 {
     public static ActionResult Reject(string message) => new(false, message);

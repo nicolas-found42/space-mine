@@ -17,6 +17,7 @@ public sealed class CampaignState
     public List<Radio> Log { get; set; } = [];
     public List<Projectile> Shots { get; set; } = [];
     public Ledger Progress { get; set; } = new();
+    public CampaignTelemetry Telemetry { get; set; } = new();
 }
 
 public sealed class Ledger
@@ -50,6 +51,7 @@ public sealed class Ledger
     public int Defeated { get; set; }
     public int CampaignHolds { get; set; }
     public bool Won { get; set; }
+    public RatificationHistory Ratification { get; set; } = new();
 }
 
 public sealed class Faction
@@ -86,6 +88,7 @@ public sealed class Sector
     public Dictionary<Material, MarketPressure> TradePressure { get; set; } = [];
     public MarketPressure LaborPressure { get; set; }
     public long DriftedTons { get; set; }
+    public SectorJurisdiction Jurisdiction { get; set; } = new();
 }
 
 public sealed class Port
@@ -103,6 +106,7 @@ public sealed class Port
     public int MaintenancePaid { get; set; }
     public int MarketVolume { get; set; }
     public int Hired { get; set; }
+    public PortProcessing Processing { get; set; } = new();
     public int Capacity => 365 + Level * 110 + (Has(Facility.Depot) ? 400 : 0);
     public int MarketCapacity => 147 + Level * 32 + (Has(Facility.Depot) ? 110 : 0);
     public int MarketQuota => 20 + Level * 6 + (Has(Facility.Depot) ? 15 : 0);
@@ -158,6 +162,7 @@ public sealed class Ship
     public int ShieldDelay { get; set; }
     public int ActiveTicks { get; set; }
     public Order Order { get; set; }
+    public SectorId? ProspectingSector { get; set; }
     public Voyage Voyage { get; set; }
     public SectorId Next { get; set; }
     public int WatchSeconds { get; set; }

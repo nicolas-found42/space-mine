@@ -4,23 +4,84 @@ namespace FarClaim.Core;
 
 public sealed partial class Campaign
 {
-    public static Load UpgradeCost(int level) => new(Alloy: level * 9, Cells: level * 4);
-    public static int UpgradePrice(int level) => 480 * level;
+    private const float AnchorRange = 450f;
+    private const float AnchorRangeSq = AnchorRange * AnchorRange;
+    private const float AnchorSpeed = 110f;
+    private const float AnchorSpeedSq = AnchorSpeed * AnchorSpeed;
+
+    private const int MaxPortLevel = 3;
+    private const int MaxControlSeconds = 22;
+    private const int ClaimThresholdSeconds = 16;
+
+    // Thermal hysteresis band prevents rapid furnace throttling oscillation.
+    private const float ThermalThrottleOn = 0.92f;
+    private const float ThermalThrottleOff = 0.70f;
+    private const float OptimalThermalLow = 0.45f;
+    private const float OptimalThermalPeak = 0.65f;
+    private const float OptimalThermalHigh = 0.82f;
+
+    // Super-linear expansion scaling: Tier II matches baseline (9/4, 480), Tier III reflects heavier structural trusses.
+    public static Load UpgradeCost(int level)
+    {
+        var l = Math.Clamp(level, 1, 16);
+        var tierDelta = l - 1;
+        return new(
+            Alloy: l * 9 + tierDelta * tierDelta * 3,
+            Cells: l * 4 + tierDelta * tierDelta * 2);
+    }
+
+    public static int UpgradePrice(int level)
+    {
+        var l = Math.Clamp(level, 1, 16);
+        var tierDelta = l - 1;
+        return 480 * l + tierDelta * tierDelta * 140;
+    }
 
     private ActionResult BuildPlayer(SectorId at, Facility facility)
     {
         if (!Valid(at) || !Enum.IsDefined(facility)) return ActionResult.Reject("Select a facility and sector.");
         var ship = Flagship;
-        var port = At(at).Port;
-        if (port is null && (ship.Sector != at || ship.Position.LengthSquared() > 450 * 450 ||
-                            ship.Velocity.LengthSquared() > 110 * 110))
-            return ActionResult.Reject("Carry the kit into the sector. Brake near the orbital anchor.");
+        var sector = At(at);
+        var port = sector.Port;
+        if (port is null)
+        {
+            if (ship.Sector != at)
+                return ActionResult.Reject("Carry the kit into the sector. Brake near the orbital anchor.");
+            if (!IsFinite(ship.Position) || !IsFinite(ship.Velocity))
+                return ActionResult.Reject("Stabilize navigation telemetry before deploying an orbital anchor.");
+            var distSq = ship.Position.LengthSquared();
+            if (distSq > AnchorRangeSq)
+            {
+                var distance = (int)MathF.Ceiling(MathF.Sqrt(distSq));
+                return ActionResult.Reject($"Close within 450 m of the orbital anchor ({distance} m out).");
+            }
+            var speedSq = ship.Velocity.LengthSquared();
+            if (speedSq > AnchorSpeedSq)
+            {
+                var speed = (int)MathF.Ceiling(MathF.Sqrt(speedSq));
+                return ActionResult.Reject($"Brake below 110 m/s near the orbital anchor ({speed} m/s drift).");
+            }
+        }
         if (port is { Owner: not Banner.Freehold })
             return ActionResult.Reject("The foreign station contests this anchor.");
-        var result = Build(Banner.Freehold, at, facility, ship.Sector == at && (port is null || ship.Docked) ? ship : null);
+
+        var carrier = ship.Sector == at && (port is null || ship.Docked) ? ship : null;
+        if (port is not null && !port.Has(facility) && carrier is null && ship.Sector == at && !ship.Docked)
+        {
+            var spec = Catalog.Station(facility);
+            if (Of(Banner.Freehold).Credits >= Math.Max(0, spec.Price) &&
+                !port.Stock.Covers(spec.Cost) &&
+                (port.Stock + ship.Cargo).Covers(spec.Cost))
+            {
+                return ActionResult.Reject($"Dock to supply {spec.Name} construction materials from flagship cargo.");
+            }
+        }
+
+        var result = Build(Banner.Freehold, at, facility, carrier);
         if (result.Ok)
         {
-            State.Progress.FacilityMask |= 1 << (int)facility;
+            var bit = (int)facility;
+            if ((uint)bit < 32u) State.Progress.FacilityMask |= 1 << bit;
             if (port is null) State.Progress.FieldPorts++;
         }
         return result;
@@ -28,38 +89,93 @@ public sealed partial class Campaign
 
     private ActionResult Build(Banner owner, SectorId at, Facility facility, Ship? carrier = null)
     {
+        if (!Valid(at) || !Enum.IsDefined(facility))
+            return ActionResult.Reject("Select a facility and sector.");
+
         var sector = At(at);
         var port = sector.Port;
         var spec = Catalog.Station(facility);
-        if (port is not null && (port.Owner != owner || port.Has(facility)))
-            return ActionResult.Reject("The facility is already present or the port belongs to another banner.");
+
+        if (port is not null && port.Owner != owner)
+            return ActionResult.Reject("The port belongs to another banner.");
+        if (port is not null && port.Has(facility))
+            return ActionResult.Reject($"{spec.Name} is already online at {Catalog.Sector(at).Name}.");
+        if (port is not null && port.Integrity <= 0)
+            return ActionResult.Reject("Station hull is disabled; repair before installing new facilities.");
+
         var treasury = Of(owner);
+        var price = Math.Max(0, spec.Price);
         var warehouse = port?.Stock ?? default;
         var hold = carrier?.Cargo ?? default;
-        if (treasury.Credits < spec.Price || !(warehouse + hold).Covers(spec.Cost))
-            return ActionResult.Reject($"Needs {spec.Cost.Alloy} alloy, {spec.Cost.Cells} cells and {spec.Price} cr here.");
+
+        // Validate credits and every required material atomically before mutating any state.
+        var combined = warehouse + hold;
+        var materialsCovered = combined.Covers(spec.Cost);
+        if (materialsCovered)
+        {
+            foreach (var material in Catalog.Materials)
+            {
+                var required = Math.Max(0, spec.Cost[material]);
+                var available = (long)Math.Max(0, warehouse[material]) + Math.Max(0, hold[material]);
+                if (available < required)
+                {
+                    materialsCovered = false;
+                    break;
+                }
+            }
+        }
+
+        if (treasury.Credits < price || !materialsCovered)
+            return ActionResult.Reject($"Needs {spec.Cost.Alloy} alloy, {spec.Cost.Cells} cells and {price} cr here.");
+
         foreach (var material in Catalog.Materials)
         {
-            var fromStock = Math.Min(warehouse[material], spec.Cost[material]);
-            warehouse = warehouse.Add(material, -fromStock);
-            hold = hold.Add(material, fromStock - spec.Cost[material]);
+            var required = Math.Max(0, spec.Cost[material]);
+            if (required == 0) continue;
+            var availableStock = Math.Max(0, warehouse[material]);
+            var fromStock = Math.Min(availableStock, required);
+            var fromHold = required - fromStock;
+            if (fromStock > 0) warehouse = warehouse.Add(material, -fromStock);
+            if (fromHold > 0) hold = hold.Add(material, -fromHold);
         }
+
         if (carrier is not null) carrier.Cargo = hold;
-        treasury.Credits -= spec.Price;
+        treasury.Credits -= price;
+
+        var isNewPort = port is null;
         if (port is null)
         {
-            port = new() { Owner = owner, Funds = spec.Price, Stock = warehouse };
+            port = new() { Owner = owner, Funds = price, Stock = warehouse };
             sector.Port = port;
             sector.ControlSeconds = 0;
+            sector.Controller = null;
+
+            var sectorState = sector.Jurisdiction;
+            sectorState.ControlAccumulator = 0f;
+            sectorState.JammingPressure = sector.HostileSeconds > 0 ? 0.35f : 0f;
+            sectorState.CivicConfidence = sector.HostileSeconds > 0 ? 0.45f : 0.72f;
+            sectorState.LastPortOwner = owner;
         }
         else
         {
             port.Stock = warehouse;
-            port.Funds += spec.Price;
+            port.Funds = SafeAdd(port.Funds, price);
         }
-        var damage = port.MaximumIntegrity - port.Integrity;
+
+        var priorMax = Math.Max(0, port.MaximumIntegrity);
+        var damage = Math.Clamp(priorMax - port.Integrity, 0, priorMax);
         port.Facilities |= Catalog.Flag(facility);
-        port.Integrity = port.MaximumIntegrity - damage;
+        var updatedMax = Math.Max(0, port.MaximumIntegrity);
+        port.Integrity = Math.Clamp(updatedMax - damage, 0, updatedMax);
+
+        var portState = port.Processing;
+        if (facility == Facility.Shipyard)
+            portState.DrydockReadiness = Math.Max(portState.DrydockReadiness, 0.65f);
+        else if (facility == Facility.Refinery)
+            portState.ThermalLoad = Math.Max(portState.ThermalLoad, 0.20f);
+        else if (isNewPort)
+            portState.IndustrialWear = 0f;
+
         return ActionResult.Accept($"{spec.Name} online at {Catalog.Sector(at).Name}.");
     }
 
@@ -67,71 +183,378 @@ public sealed partial class Campaign
     {
         if (!Valid(id) || At(id).Port is not { Owner: Banner.Freehold } port)
             return ActionResult.Reject("Select a Freehold station.");
+
         var result = ExpandPort(port);
-        if (result.Ok) State.Progress.PortUpgrades++;
+        if (result.Ok)
+        {
+            State.Progress.PortUpgrades++;
+            return result;
+        }
+
+        if (port.Level < MaxPortLevel &&
+            port.Integrity > 0 &&
+            (port.MaximumIntegrity <= 0 || port.Integrity * 4 >= port.MaximumIntegrity) &&
+            Flagship.Sector == id)
+        {
+            var cost = UpgradeCost(port.Level);
+            var price = UpgradePrice(port.Level);
+            if (Of(Banner.Freehold).Credits >= price &&
+                !port.Stock.Covers(cost) &&
+                (port.Stock + Flagship.Cargo).Covers(cost))
+            {
+                return ActionResult.Reject($"Transfer expansion materials ({cost.Alloy} alloy, {cost.Cells} cells) into station stock.");
+            }
+        }
+
         return result;
     }
 
     private ActionResult ExpandPort(Port port)
     {
-        if (port.Level >= 3) return ActionResult.Reject("Station is level III.");
-        var cost = UpgradeCost(port.Level);
-        var price = UpgradePrice(port.Level);
+        if (port.Level >= MaxPortLevel) return ActionResult.Reject("Station is level III.");
+        if (port.Integrity <= 0 || (port.MaximumIntegrity > 0 && port.Integrity * 4 < port.MaximumIntegrity))
+            return ActionResult.Reject("Stabilize hull integrity above 25% before expanding.");
+
+        var currentLevel = Math.Max(1, port.Level);
+        var cost = UpgradeCost(currentLevel);
+        var price = UpgradePrice(currentLevel);
         var account = Of(port.Owner);
         if (!port.Stock.Covers(cost) || account.Credits < price)
-            return ActionResult.Reject($"Expansion needs {cost.Alloy} alloy, {cost.Cells} cells and {price} cr.");
+        {
+            var shortAlloy = Math.Max(0, cost.Alloy - port.Stock.Alloy);
+            var shortCells = Math.Max(0, cost.Cells - port.Stock.Cells);
+            var shortCredits = Math.Max(0, price - account.Credits);
+            return ActionResult.Reject(
+                $"Expansion needs {cost.Alloy} alloy, {cost.Cells} cells and {price} cr (short {shortAlloy} alloy, {shortCells} cells, {shortCredits} cr).");
+        }
+
         account.Credits -= price;
-        port.Funds += price;
+        port.Funds = SafeAdd(port.Funds, price);
         port.Stock -= cost;
-        port.Level++;
-        port.Integrity += 50;
+        var prevIntegrity = Math.Max(0, port.Integrity);
+        port.Level = currentLevel + 1;
+        var maxIntegrity = Math.Max(0, port.MaximumIntegrity);
+        port.Integrity = maxIntegrity > 0 ? Math.Clamp(prevIntegrity + 50, 0, maxIntegrity) : prevIntegrity + 50;
+
+        // Structural refit cleans industrial wear, eases thermal load, and upgrades service bays.
+        var state = port.Processing;
+        state.IndustrialWear = Math.Max(0f, state.IndustrialWear - 0.25f);
+        state.ThermalLoad = Math.Max(0f, state.ThermalLoad - 0.15f);
+        if (state.ThermalLoad <= ThermalThrottleOff) state.ThermalThrottled = false;
+        if (port.Has(Facility.Shipyard))
+            state.DrydockReadiness = Math.Min(1f, state.DrydockReadiness + 0.20f);
+
         return ActionResult.Accept($"Station expanded to level {port.Level}.");
     }
 
     private void OperatePort(Sector sector, long clock)
     {
         if (sector.Port is not { } port) return;
-        if (port.Has(Facility.Refinery) && (clock + sector.Id.Value) % 4 == 0)
+
+        var portState = port.Processing;
+        var sectorState = sector.Jurisdiction;
+        var dt = AdvanceClock(ref portState.LastOperateClock, clock);
+        if (dt == 0) return;
+
+        // Seed phase offsets lazily on first simulation tick so stations stagger deterministically.
+        if (portState.ExchangeCycles == 0 && portState.ExchangeWork == 0f && portState.MaintenanceWork == 0f && portState.RepairWork == 0f)
         {
-            for (var i = 0; i < port.Level; i++)
+            portState.ExchangeWork = PositiveMod(clock - sector.Id.Value, 6) / 6f;
+            portState.RepairWork = PositiveMod(clock - sector.Id.Value, 9) / 9f;
+            portState.MaintenanceWork = PositiveMod(clock, 20) / 20f;
+            if (port.Has(Facility.Shipyard) && port.MaintenancePaid > 0)
+                portState.DrydockReadiness = 0.75f;
+        }
+
+        var level = Math.Max(1, port.Level);
+        var hullRatio = ComputeHullRatio(port);
+        var underFire = sector.HostileSeconds > 0;
+        var relayOnline = port.Has(Facility.Relay) && port.SupplySeconds > 0 && port.Integrity > 0;
+
+        UpdateCivicConfidence(sectorState, level, hullRatio, underFire, relayOnline, dt);
+        OperateShipyardMaintenance(port, portState, dt);
+        OperateRefinery(port, portState, level, hullRatio, underFire, relayOnline, dt);
+        OperateExchange(sector, port, portState, sectorState, level, underFire, dt);
+        OperateHullRepairs(port, portState, level, underFire, dt);
+    }
+
+    private void OperateShipyardMaintenance(Port port, PortProcessing state, int dt)
+    {
+        if (!port.Has(Facility.Shipyard) || port.Integrity <= 0)
+        {
+            state.DrydockReadiness = Math.Max(0f, state.DrydockReadiness - 0.02f * dt);
+            return;
+        }
+
+        state.MaintenanceWork = Math.Min(2f, state.MaintenanceWork + (dt / 20f));
+        while (state.MaintenanceWork >= 1f)
+        {
+            state.MaintenanceWork -= 1f;
+            if (port.Stock.Cells > 3 && port.Stock.Silica > 1)
             {
-                Refine(port, Material.Ore, 2, Material.Alloy);
-                Refine(port, Material.Ice, 2, Material.Cells);
+                port.Stock = port.Stock.Add(Material.Cells, -1).Add(Material.Silica, -1);
+                port.MaintenancePaid++;
+                state.DrydockReadiness = Math.Min(1f, state.DrydockReadiness + 0.35f);
+                state.IndustrialWear = Math.Max(0f, state.IndustrialWear - 0.12f);
+            }
+            else
+            {
+                state.DrydockReadiness = Math.Max(0f, state.DrydockReadiness - 0.25f);
             }
         }
-        if (port.Has(Facility.Exchange) && clock % 6 == sector.Id.Value % 6)
+    }
+
+    private void OperateRefinery(
+        Port port,
+        PortProcessing state,
+        int level,
+        float hullRatio,
+        bool underFire,
+        bool relayOnline,
+        int dt)
+    {
+        if (!port.Has(Facility.Refinery))
         {
-            // Local merchants list a small amount of industrial surplus each market cycle.
+            state.ThermalLoad = Math.Max(0f, state.ThermalLoad - 0.06f * dt);
+            if (state.ThermalLoad <= ThermalThrottleOff) state.ThermalThrottled = false;
+            return;
+        }
+
+        // Disabled hull halts smelting while radiators bleed residual heat.
+        if (port.Integrity <= 0)
+        {
+            state.ThermalLoad = Math.Max(0f, state.ThermalLoad - 0.08f * dt);
+            if (state.ThermalLoad <= ThermalThrottleOff) state.ThermalThrottled = false;
+            return;
+        }
+
+        var cap = ProductCap(port);
+        var alloyStock = Math.Max(0, port.Stock[Material.Alloy]);
+        var cellsStock = Math.Max(0, port.Stock[Material.Cells]);
+        var canSmeltAlloy = port.Stock[Material.Ore] >= 2 && alloyStock < cap;
+        var canSmeltCells = port.Stock[Material.Ice] >= 2 && cellsStock < cap;
+        var activeLines = (canSmeltAlloy ? 1 : 0) + (canSmeltCells ? 1 : 0);
+
+        // Smooth nonlinear degradation below 75% hull integrity; avoids abrupt binary cliff.
+        var hullEff = hullRatio >= 0.75f
+            ? 1f
+            : 0.25f + 0.75f * (hullRatio / 0.75f) * (hullRatio / 0.75f);
+
+        // Furnace thermal curve: cold warm-up -> resonant peak band -> heat stress -> hysteresis throttle.
+        float thermalEff;
+        if (state.ThermalThrottled)
+        {
+            thermalEff = 0.45f;
+        }
+        else if (state.ThermalLoad < OptimalThermalLow)
+        {
+            thermalEff = 0.72f + 0.28f * (state.ThermalLoad / OptimalThermalLow);
+        }
+        else if (state.ThermalLoad <= OptimalThermalHigh)
+        {
+            var delta = (state.ThermalLoad - OptimalThermalPeak) / 0.20f;
+            thermalEff = 1.15f - 0.15f * Math.Min(1f, delta * delta);
+        }
+        else
+        {
+            var overheatFrac = (state.ThermalLoad - OptimalThermalHigh) / (ThermalThrottleOn - OptimalThermalHigh);
+            thermalEff = 1f - 0.20f * Math.Clamp(overheatFrac, 0f, 1f);
+        }
+
+        var wearEff = 1f - 0.35f * state.IndustrialWear;
+        var gridEff = relayOnline ? 1.10f : 1f;
+        var combatEff = underFire ? 0.68f : 1f;
+        // Single active line redirects unused bus power for +25% throughput.
+        var focusBoost = activeLines == 1 ? 1.25f : 1f;
+        var baseRate = 0.25f * level * hullEff * thermalEff * wearEff * gridEff * combatEff * focusBoost;
+
+        var smeltedThisStep = 0;
+        if (canSmeltAlloy)
+        {
+            var backpressure = StorageBackpressure(alloyStock, cap);
+            state.AlloyWork = Math.Min(2f, state.AlloyWork + baseRate * backpressure * dt);
+            while (state.AlloyWork >= 1f && port.Stock[Material.Ore] >= 2 && port.Stock[Material.Alloy] < cap)
+            {
+                Refine(port, Material.Ore, 2, Material.Alloy);
+                state.AlloyWork -= 1f;
+                smeltedThisStep++;
+            }
+        }
+        else
+        {
+            state.AlloyWork = Math.Min(state.AlloyWork, 0.5f);
+        }
+
+        if (canSmeltCells)
+        {
+            var backpressure = StorageBackpressure(cellsStock, cap);
+            state.CellsWork = Math.Min(2f, state.CellsWork + baseRate * backpressure * dt);
+            while (state.CellsWork >= 1f && port.Stock[Material.Ice] >= 2 && port.Stock[Material.Cells] < cap)
+            {
+                Refine(port, Material.Ice, 2, Material.Cells);
+                state.CellsWork -= 1f;
+                smeltedThisStep++;
+            }
+        }
+        else
+        {
+            state.CellsWork = Math.Min(state.CellsWork, 0.5f);
+        }
+
+        // Coupled thermal balance: active heat scales with wear & combat; radiators scale with temperature & shipyard coolant.
+        var heatGain = activeLines == 0
+            ? 0f
+            : (0.032f + 0.018f * activeLines)
+              * (1f + 0.45f * state.IndustrialWear)
+              * (underFire ? 1.25f : 1f)
+              * (state.ThermalThrottled ? 0.45f : 1f);
+        var cooling = (state.ThermalThrottled ? 0.075f : 0.048f)
+                      + 0.035f * state.ThermalLoad
+                      + 0.012f * state.DrydockReadiness;
+
+        state.ThermalLoad = Math.Clamp(state.ThermalLoad + (heatGain - cooling) * dt, 0f, 1f);
+        if (!state.ThermalThrottled && state.ThermalLoad >= ThermalThrottleOn)
+            state.ThermalThrottled = true;
+        else if (state.ThermalThrottled && state.ThermalLoad <= ThermalThrottleOff)
+            state.ThermalThrottled = false;
+
+        // Industrial wear increases with smelting and combat vibration; cleared by idle crew & shipyard servicing.
+        var wearDelta = smeltedThisStep * (relayOnline ? 0.0040f : 0.0048f)
+                        + (underFire ? 0.0025f * dt : 0f)
+                        - (activeLines == 0 ? 0.0025f : 0.0008f) * dt
+                        - 0.009f * state.DrydockReadiness * dt;
+        state.IndustrialWear = Math.Clamp(state.IndustrialWear + wearDelta, 0f, 1f);
+    }
+
+    private void OperateExchange(
+        Sector sector,
+        Port port,
+        PortProcessing portState,
+        SectorJurisdiction sectorState,
+        int level,
+        bool underFire,
+        int dt)
+    {
+        if (!port.Has(Facility.Exchange) || port.Integrity <= 0) return;
+
+        portState.ExchangeWork = Math.Min(2f, portState.ExchangeWork + (dt / 6f));
+        while (portState.ExchangeWork >= 1f)
+        {
+            portState.ExchangeWork -= 1f;
+            portState.ExchangeCycles++;
+
+            // Dynamic market cap grows modestly with station tier while respecting MarketIntake bounds.
+            var marketTarget = 20 + level * 3;
+            var hullDamage = Math.Max(0, port.MaximumIntegrity - port.Integrity);
+            var repairAlloyReserve = hullDamage > 0 ? Math.Min(12, (hullDamage + 19) / 20) : 0;
+            var relayCellsReserve = port.Has(Facility.Relay) && port.SupplySeconds < 10 ? 6 : 0;
+            var shipyardReserve = port.Has(Facility.Shipyard) ? 4 : 0;
+            var wartimeReserve = underFire ? 10 : 0;
+
             foreach (var material in Catalog.Materials)
             {
-                var reserve = material is Material.Alloy or Material.Cells ? 30 : 33;
-                var room = MarketIntake(sector.Id, material);
-                var listing = Math.Min(Math.Min(3 + port.Level, room), Math.Max(0, port.Stock[material] - reserve));
-                if (listing == 0 || port.MarketStock[material] >= 23) continue;
+                var reserve = material switch
+                {
+                    Material.Alloy => 30 + repairAlloyReserve + wartimeReserve,
+                    Material.Cells => 30 + relayCellsReserve + shipyardReserve + wartimeReserve,
+                    Material.Silica => 33 + shipyardReserve,
+                    _ => 33
+                };
+
+                var currentMarket = Math.Max(0, port.MarketStock[material]);
+                if (currentMarket >= marketTarget) continue;
+
+                var surplus = Math.Max(0, port.Stock[material] - reserve);
+                // Deadband prevents 1-unit churn around strategic reserve unless market stall is empty.
+                if (surplus == 0 || (surplus == 1 && currentMarket > 0)) continue;
+
+                var intakeRoom = Math.Max(0, MarketIntake(sector.Id, material));
+                var depthRoom = marketTarget - currentMarket;
+                var listing = Math.Min(Math.Min(3 + level, Math.Min(intakeRoom, depthRoom)), surplus);
+                if (listing <= 0) continue;
+
                 port.Stock = port.Stock.Add(material, -listing);
                 port.MarketStock = port.MarketStock.Add(material, listing);
             }
-            ConsumeCivilian(sector, port, Material.Ore, 2 + port.Level);
-            ConsumeCivilian(sector, port, Material.Silica, 1 + port.Level);
-            ConsumeCivilian(sector, port, Material.Ice, 1 + port.Level);
-            ConsumeCivilian(sector, port, Material.Relics, 1);
-            if (clock % 12 == sector.Id.Value % 12) ConsumeCivilian(sector, port, Material.Alloy, port.Level);
+
+            var confidence = sectorState.CivicConfidence;
+            var oreRate = ScaleDemand(2 + level, confidence, minFloor: 1);
+            var iceRate = ScaleDemand(1 + level, confidence, minFloor: 1);
+            var silicaRate = ScaleDemand(1 + level, confidence, minFloor: underFire ? 0 : 1);
+
+            ConsumeCivilian(sector, port, Material.Ore, oreRate);
+            ConsumeCivilian(sector, port, Material.Silica, silicaRate);
+            ConsumeCivilian(sector, port, Material.Ice, iceRate);
+
+            // Non-essential relics and industrial alloy demand pauses during active hostile fire.
+            if (!underFire)
+            {
+                var relicRate = confidence >= 1.12f ? 2 : 1;
+                ConsumeCivilian(sector, port, Material.Relics, relicRate);
+                if ((portState.ExchangeCycles & 1) == 0)
+                {
+                    var alloyRate = ScaleDemand(level, confidence, minFloor: 1);
+                    ConsumeCivilian(sector, port, Material.Alloy, alloyRate);
+                }
+            }
         }
-        if (clock % 9 == sector.Id.Value % 9 && port.Integrity < port.MaximumIntegrity && port.Stock.Alloy > 0)
+    }
+
+    private static void OperateHullRepairs(
+        Port port,
+        PortProcessing state,
+        int level,
+        bool underFire,
+        int dt)
+    {
+        var missing = port.MaximumIntegrity - port.Integrity;
+        if (missing <= 0)
         {
+            state.RepairWork = 0f;
+            return;
+        }
+
+        // Disabled stations cannot self-repair while actively under fire.
+        if (port.Integrity <= 0 && underFire) return;
+
+        var speedFactor = (1f + 0.12f * (level - 1) + 0.35f * state.DrydockReadiness)
+                          * (underFire ? 0.50f : 1f)
+                          * (port.Integrity <= 0 ? 0.40f : 1f);
+        state.RepairWork = Math.Min(2f, state.RepairWork + (dt / 9f) * speedFactor);
+
+        while (state.RepairWork >= 1f && port.Integrity < port.MaximumIntegrity)
+        {
+            if (port.Stock.Alloy <= 0)
+            {
+                state.RepairWork = 0.99f;
+                break;
+            }
+
+            missing = port.MaximumIntegrity - port.Integrity;
+            // Conserve scarce alloy rather than spending a full ingot on minor hull scratches.
+            if (port.Stock.Alloy <= 3 && missing < 10 && port.Integrity * 2 >= port.MaximumIntegrity)
+            {
+                state.RepairWork = 0.99f;
+                break;
+            }
+
+            state.RepairWork -= 1f;
+            var repairYield = underFire
+                ? 14
+                : (state.DrydockReadiness >= 0.50f ? 24 : 20);
+
             port.Stock = port.Stock.Add(Material.Alloy, -1);
-            port.Integrity = Math.Min(port.MaximumIntegrity, port.Integrity + 20);
-        }
-        if (port.Has(Facility.Shipyard) && clock % 20 == 0 && port.Stock.Cells > 3 && port.Stock.Silica > 1)
-        {
-            port.Stock = port.Stock.Add(Material.Cells, -1).Add(Material.Silica, -1);
-            port.MaintenancePaid++;
+            port.Integrity = Math.Min(port.MaximumIntegrity, port.Integrity + repairYield);
+            state.IndustrialWear = Math.Max(0f, state.IndustrialWear - 0.03f);
+            state.ThermalLoad = Math.Max(0f, state.ThermalLoad - 0.02f);
         }
     }
 
     private void Refine(Port port, Material raw, int quantity, Material product)
     {
-        if (port.Stock[raw] < quantity || port.Stock[product] >= 105 + port.Level * 20) return;
+        if (quantity <= 0) return;
+        var cap = ProductCap(port);
+        if (port.Stock[raw] < quantity || port.Stock[product] >= cap) return;
         port.Stock = port.Stock.Add(raw, -quantity).Add(product, 1);
         port.IndustrialCycles++;
         if (port.Owner == Banner.Freehold) State.Progress.Smelted++;
@@ -139,37 +562,168 @@ public sealed partial class Campaign
 
     private static void ConsumeCivilian(Sector sector, Port port, Material material, int rate)
     {
-        var quantity = Math.Min(port.MarketStock[material], rate);
-        if (quantity == 0 || sector.CivilianSpend == 0) return;
-        var value = Math.Min(sector.CivilianSpend, Cost(port, material, quantity, false));
+        if (rate <= 0 || sector.CivilianSpend <= 0) return;
+        var available = Math.Max(0, port.MarketStock[material]);
+        var maxQuantity = Math.Min(available, rate);
+        if (maxQuantity <= 0) return;
+
+        // Enforce strict financial conservation: never transfer goods for less than their market cost.
+        var quantity = 0;
+        var value = 0;
+        for (var q = maxQuantity; q >= 1; q--)
+        {
+            var cost = Cost(port, material, q, false);
+            if (cost > 0 && cost <= sector.CivilianSpend)
+            {
+                quantity = q;
+                value = cost;
+                break;
+            }
+        }
+
+        if (quantity == 0) return;
+
         sector.CivilianSpend -= value;
-        port.Funds += value;
+        port.Funds = SafeAdd(port.Funds, value);
         port.MarketStock = port.MarketStock.Add(material, -quantity);
     }
 
-    public bool Supplied(SectorId id) => At(id).Port is { SupplySeconds: > 0, Integrity: > 0 } port && port.Has(Facility.Relay);
+    public bool Supplied(SectorId id) =>
+        Valid(id) && At(id).Port is { SupplySeconds: > 0, Integrity: > 0 } port && port.Has(Facility.Relay);
 
     private void ResolveClaim(Sector sector, long clock)
     {
+        var sectorState = sector.Jurisdiction;
         if (sector.Port is not { } port || !port.Has(Facility.Relay))
         {
             sector.Controller = null;
             sector.ControlSeconds = 0;
+            sectorState.ControlAccumulator = 0f;
+            sectorState.JammingPressure = 0f;
+            sectorState.LastPortOwner = null;
             return;
         }
-        if (port.SupplySeconds > 0) port.SupplySeconds--;
-        if (clock % 16 == sector.Id.Value % 16 && port.Stock.Cells > 0)
+
+        if (sectorState.LastPortOwner != port.Owner)
         {
-            port.Stock = port.Stock.Add(Material.Cells, -1);
-            port.SupplySeconds = 18;
+            sectorState.ControlAccumulator = 0f;
+            sectorState.LastPortOwner = port.Owner;
         }
-        // Starter relays retain a short commissioning reserve.
-        if (clock < 16 && sector.Controller == port.Owner)
+
+        var portState = port.Processing;
+        var dt = AdvanceClock(ref portState.LastClaimClock, clock);
+        if (dt == 0) return;
+
+        var level = Math.Max(1, port.Level);
+        var hullRatio = ComputeHullRatio(port);
+
+        if (port.SupplySeconds > 0)
+            port.SupplySeconds = Math.Max(0, port.SupplySeconds - dt);
+
+        // Damaged relays leak capacitor charge; healthy relays cycle cells on schedule or low-charge hysteresis.
+        if (port.Integrity > 0)
+        {
+            if (hullRatio < 0.50f && port.SupplySeconds > 0)
+            {
+                portState.RelayCapacitorLeak += (0.50f - hullRatio) * 0.45f * dt;
+                if (portState.RelayCapacitorLeak >= 1f)
+                {
+                    var extraDrain = (int)MathF.Truncate(portState.RelayCapacitorLeak);
+                    portState.RelayCapacitorLeak -= extraDrain;
+                    port.SupplySeconds = Math.Max(0, port.SupplySeconds - extraDrain);
+                }
+            }
+            else
+            {
+                portState.RelayCapacitorLeak = 0f;
+            }
+
+            if (portState.RelayRechargeCooldown > 0)
+                portState.RelayRechargeCooldown = Math.Max(0, portState.RelayRechargeCooldown - dt);
+
+            var scheduledCycle = PositiveMod(clock, 16) == PositiveMod(sector.Id.Value, 16) && port.SupplySeconds <= 6;
+            var lowChargeTrigger = port.SupplySeconds <= 2 && portState.RelayRechargeCooldown == 0;
+            if (port.Stock.Cells > 0 && (scheduledCycle || lowChargeTrigger))
+            {
+                port.Stock = port.Stock.Add(Material.Cells, -1);
+                var chargeSeconds = hullRatio >= 0.60f
+                    ? 18 + Math.Min(2, level - 1)
+                    : (int)MathF.Round(12f + 6f * (hullRatio / 0.60f));
+                port.SupplySeconds = Math.Max(port.SupplySeconds, chargeSeconds);
+                portState.RelayRechargeCooldown = 12;
+            }
+        }
+        else
+        {
+            portState.RelayCapacitorLeak = 0f;
+        }
+
+        // Starter relays retain a short commissioning reserve while intact.
+        if (clock < 16 && sector.Controller == port.Owner && port.Integrity > 0)
             port.SupplySeconds = Math.Max(4, port.SupplySeconds);
+
         var contested = sector.HostileSeconds > 0;
-        sector.ControlSeconds = Math.Clamp(sector.ControlSeconds + (port.SupplySeconds > 0 && !contested ? 1 : -1), 0, 22);
-        if (sector.ControlSeconds == 0) sector.Controller = null;
-        if (sector.ControlSeconds < 16 || sector.Controller == port.Owner) return;
+        var relayOnline = port.SupplySeconds > 0 && port.Integrity > 0;
+
+        // Jamming pressure ramps under sustained hostile activity and clears with inertia afterward.
+        sectorState.JammingPressure = contested
+            ? Math.Min(1f, sectorState.JammingPressure + 0.18f * dt)
+            : Math.Max(0f, sectorState.JammingPressure - 0.14f * dt);
+
+        float controlRate;
+        if (relayOnline && !contested)
+        {
+            var signalStrength = 0.75f + 0.25f * hullRatio + 0.08f * (level - 1);
+            controlRate = signalStrength * (1f - 0.45f * sectorState.JammingPressure);
+        }
+        else if (contested && !relayOnline)
+        {
+            controlRate = -1.45f;
+        }
+        else if (contested)
+        {
+            // Higher-tier powered relays resist brief skirmish blips before losing signal lock.
+            controlRate = -(0.65f + 0.45f * sectorState.JammingPressure) / (1f + 0.10f * (level - 1));
+        }
+        else
+        {
+            controlRate = port.Integrity <= 0 ? -1.25f : -1.0f;
+        }
+
+        sectorState.ControlAccumulator = Math.Clamp(sectorState.ControlAccumulator + controlRate * dt, -4f, 4f);
+        var wholeDelta = (int)MathF.Truncate(sectorState.ControlAccumulator);
+        if (wholeDelta != 0)
+        {
+            sectorState.ControlAccumulator -= wholeDelta;
+            sector.ControlSeconds = Math.Clamp(sector.ControlSeconds + wholeDelta, 0, MaxControlSeconds);
+        }
+
+        // Prevent accumulator windup at clamp boundaries.
+        if ((sector.ControlSeconds == 0 && sectorState.ControlAccumulator < 0f) ||
+            (sector.ControlSeconds == MaxControlSeconds && sectorState.ControlAccumulator > 0f))
+        {
+            sectorState.ControlAccumulator = 0f;
+        }
+
+        var previousController = sector.Controller;
+        if (sector.ControlSeconds == 0)
+        {
+            sector.Controller = null;
+            if (previousController == Banner.Freehold)
+            {
+                var cause = port.Integrity <= 0
+                    ? "station hull disabled"
+                    : contested && port.SupplySeconds <= 0
+                        ? "hostile jamming and depleted relay cells"
+                        : contested
+                            ? "sustained hostile jamming"
+                            : "depleted relay fuel cells";
+                Report($"Freehold relay claim lost at {Catalog.Sector(sector.Id).Name} ({cause}).", NoticeKind.Claim);
+            }
+        }
+
+        if (sector.ControlSeconds < ClaimThresholdSeconds || sector.Controller == port.Owner) return;
+
         sector.Controller = port.Owner;
         if (port.Owner == Banner.Freehold)
         {
@@ -177,6 +731,82 @@ public sealed partial class Campaign
             Report($"Relay recognizes the Freehold claim at {Catalog.Sector(sector.Id).Name}.", NoticeKind.Claim);
             if (sector.Id == Flagship.Sector) Emit(NoticeKind.Claim, Vector2.Zero, default, port.Owner);
         }
-        else Of(port.Owner).Expansion++;
+        else
+        {
+            Of(port.Owner).Expansion++;
+        }
     }
+
+    private static void UpdateCivicConfidence(
+        SectorJurisdiction state,
+        int level,
+        float hullRatio,
+        bool underFire,
+        bool relayOnline,
+        int dt)
+    {
+        var target = 0.85f
+                     + (relayOnline ? 0.20f : 0f)
+                     + 0.08f * (level - 1)
+                     - (underFire ? 0.50f : 0f)
+                     - 0.35f * (1f - hullRatio);
+        target = Math.Clamp(target, 0.15f, 1.25f);
+
+        // Asymmetric economic inertia: merchant confidence collapses fast under fire and recovers gradually.
+        var blend = target < state.CivicConfidence ? 0.08f : 0.025f;
+        var step = Math.Min(1f, blend * dt);
+        state.CivicConfidence = Math.Clamp(state.CivicConfidence + (target - state.CivicConfidence) * step, 0.15f, 1.25f);
+    }
+
+    private static int AdvanceClock(ref long lastClock, long clock)
+    {
+        if (lastClock == long.MinValue || clock < lastClock)
+        {
+            lastClock = clock;
+            return 1;
+        }
+        if (clock == lastClock) return 1;
+        var delta = clock - lastClock;
+        lastClock = clock;
+        return delta > 16 ? 16 : (int)delta;
+    }
+
+    private static float ComputeHullRatio(Port port)
+    {
+        if (port.Integrity <= 0) return 0f;
+        if (port.MaximumIntegrity <= 0) return 1f;
+        return Math.Clamp((float)port.Integrity / port.MaximumIntegrity, 0f, 1f);
+    }
+
+    private static float StorageBackpressure(int stock, int cap)
+    {
+        if (cap <= 0 || stock >= cap) return 0f;
+        var fill = (float)stock / cap;
+        if (fill <= 0.75f) return 1f;
+        return 1f - 0.55f * ((fill - 0.75f) / 0.25f);
+    }
+
+    private static int ProductCap(Port port) => 105 + Math.Max(1, port.Level) * 20;
+
+    private static int ScaleDemand(int baseRate, float confidence, int minFloor)
+    {
+        if (baseRate <= 0) return 0;
+        var scaled = (int)MathF.Round(baseRate * confidence);
+        return Math.Max(minFloor, scaled);
+    }
+
+    private static int PositiveMod(long value, int modulus)
+    {
+        var rem = (int)(value % modulus);
+        return rem < 0 ? rem + modulus : rem;
+    }
+
+    private static int SafeAdd(int a, int b)
+    {
+        var sum = (long)a + b;
+        if (sum >= int.MaxValue) return int.MaxValue;
+        if (sum <= 0) return 0;
+        return (int)sum;
+    }
+
 }

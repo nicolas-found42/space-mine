@@ -49,7 +49,8 @@ internal sealed class Pilot(int seed)
             if (distance < radius && velocity < speed) return;
             var aim = target - Ship.Velocity * (distance > 100 ? 0.35f : 0.17f);
             var bearing = Campaign.Wrap(Campaign.Angle(aim - Ship.Position) - Ship.Heading);
-            var brake = distance < 42 + velocity * 0.24f && velocity > 38 ||
+            var brakingSpeed = Math.Min(38, speed * 0.85f);
+            var brake = distance < radius + 20 + velocity * 0.24f && velocity > brakingSpeed ||
                 velocity > 48 && Math.Abs(bearing) > 0.85f;
             var throttle = !brake && Math.Abs(bearing) < 0.58f && distance > radius * .68f ? distance < 70 ? 0.54f : 1 : 0;
             Tick(7, new(0, throttle, brake, false, false, false, aim));
