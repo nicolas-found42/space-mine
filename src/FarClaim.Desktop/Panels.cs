@@ -357,6 +357,8 @@ internal sealed partial class FarClaimGame
     private void DrawFleet()
     {
         var fleet = OwnedFleet();
+        var maxOffset = Math.Max(0, fleet.Length - FleetVisibleRows);
+        fleetOffset = Math.Clamp(fleetOffset, 0, maxOffset);
         var ship = campaign.Find(selectedShip);
         if (ship is null || !ship.Alive || ship.Banner != Banner.Freehold) { ship = campaign.Flagship; SelectShip(ship); }
         Heading("Fleet operations", $"{fleet.Length} commissioned · {fleet.Count(value => value.Crew >= value.RequiredCrew)} crewed · {campaign.State.Progress.Delivered} t delivered");
@@ -364,17 +366,17 @@ internal sealed partial class FarClaimGame
         RectPanel(new(455, 218, 950, 625));
         draw.Head("Active registry", 59, 246, 35, Ink.Text);
         var y = 304;
-        foreach (var item in fleet.Skip(fleetOffset).Take(10))
+        foreach (var item in fleet.Skip(fleetOffset).Take(FleetVisibleRows))
         {
             var next = item;
             var flag = item.Id == campaign.State.Flagship ? " / HELM" : $" / {item.Crew}/{item.RequiredCrew}";
             Button(new(59, y, 360, 43), item.Name.ToUpperInvariant() + flag, () => SelectShip(next), true, item.Id == ship.Id);
             y += 47;
         }
-        if (fleet.Length > 10)
+        if (maxOffset > 0)
         {
             Button(new(59, 788, 172, 35), "PREVIOUS", () => fleetOffset = Math.Max(0, fleetOffset - 7), fleetOffset > 0);
-            Button(new(241, 788, 177, 35), "MORE", () => fleetOffset = Math.Min(fleet.Length - 10, fleetOffset + 7), fleetOffset < fleet.Length - 10);
+            Button(new(241, 788, 177, 35), "MORE", () => fleetOffset = Math.Min(maxOffset, fleetOffset + 7), fleetOffset < maxOffset);
         }
 
         var owner = ship.Id == campaign.State.Flagship;

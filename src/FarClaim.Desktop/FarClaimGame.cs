@@ -26,6 +26,7 @@ internal sealed partial class FarClaimGame : Game
 {
     private const int Width = 1440;
     private const int Height = 900;
+    private const int FleetVisibleRows = 10;
     private readonly GraphicsDeviceManager graphics;
     private readonly string saveFile;
     private readonly string? probeDirectory;
@@ -255,7 +256,7 @@ internal sealed partial class FarClaimGame : Game
         {
             var change = Math.Sign(mouse.ScrollWheelValue - lastMouse.ScrollWheelValue);
             if (deck == Deck.Fleet)
-                fleetOffset = Math.Clamp(fleetOffset - change, 0, Math.Max(0, OwnedFleet().Length - 10));
+                fleetOffset = Math.Clamp(fleetOffset - change, 0, Math.Max(0, OwnedFleet().Length - FleetVisibleRows));
             else if (deck == Deck.Cockpit)
             {
                 if (desiredZoom < 0.47f && change < 0) Navigate(Deck.Atlas);

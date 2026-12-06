@@ -665,6 +665,39 @@ internal sealed partial class FarClaimGame
                 break;
             case 1192:
                 Console.WriteLine("The Charter Office disclosed Home backing and the ordinary redemption control settled a real 740 cr from the port when the civic reserve was empty.");
+                campaign = Campaign.New();
+                for (var i = 0; i < 10; i++)
+                    campaign.State.Ships.Add(new()
+                    {
+                        Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Rig, Name = $"Wren test {i + 1}",
+                        Sector = Catalog.Home, Next = Catalog.Home, Fit = Catalog.DefaultFit(Hull.Rig),
+                        HitPoints = Catalog.Ship(Hull.Rig).HullPoints, Crew = Catalog.Ship(Hull.Rig).Crew,
+                        Order = new(Duty.Standby, Catalog.Home, Catalog.Home)
+                    });
+                SelectShip(campaign.Flagship);
+                toastSeconds = 0;
+                Navigate(Deck.Fleet);
+                break;
+            case 1215: ProbeClick(331, 806); break;
+            case 1217:
+                if (fleetOffset != 1 || OwnedFleet().Length != 11)
+                    throw new InvalidOperationException("Fleet did not advance to the second registry slice before the loss.");
+                captureNext = "63-fleet-second-slice";
+                break;
+            case 1219: OwnedFleet()[^1].HitPoints = 0; break;
+            case 1221:
+                captureNext = "64-fleet-after-loss";
+                break;
+            case 1223:
+                focus = -1;
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Down), default, true);
+                if (focus < 0 || !hotspots[focus].Rect.Contains(new Point(244, 327)))
+                    throw new InvalidOperationException("Keyboard navigation could not reach the first Fleet registry row.");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (fleetOffset != 0 || OwnedFleet().Length != 10 || selectedShip != campaign.Flagship.Id)
+                    throw new InvalidOperationException("A lost hull left the flagship hidden behind an unreachable registry slice.");
+                Console.WriteLine("Losing a hull on the second Fleet slice restored the first row and Down and Enter selected the flagship.");
                 Exit();
                 break;
         }
