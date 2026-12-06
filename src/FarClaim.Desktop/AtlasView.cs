@@ -322,6 +322,9 @@ internal sealed partial class FarClaimGame
         var spec = Catalog.Sector(id);
         var port = sector.Port;
         var hops = validIdx ? atlasBoard.Hops[idx] : -1;
+        var pledge = layer == ChartLayer.Claims && campaign.State.Progress is { Won: false, CorridorProof: { } proof } &&
+            (proof.Offer.First == id || proof.Offer.Second == id) ? proof : null;
+        var pledgeNeedsRecovery = pledge is not null && !campaign.ProofEndpointsInCorridor(pledge.Offer);
 
         draw.Head(spec.Name, 1035, 245, 38, Ink.Text);
 
@@ -347,7 +350,13 @@ internal sealed partial class FarClaimGame
             DrawPortAccessTag(id, port);
         }
 
-        DrawClaimStatusLine(sector, idx, validIdx, port);
+        if (pledgeNeedsRecovery && sector.HostileSeconds == 0)
+        {
+            var status = port is { Owner: Banner.Freehold } && port.Has(Facility.Relay) ?
+                "PLEDGED RELAYS DISCONNECTED" : "PLEDGED RELAY LOST";
+            Label(status, 1036, 353, Ink.Amber);
+        }
+        else DrawClaimStatusLine(sector, idx, validIdx, port);
         draw.Rect(1035, 384, 349, 1, Ink.Line);
 
         if (layer == ChartLayer.Markets && port is not null && port.Has(Facility.Exchange))
@@ -408,12 +417,10 @@ internal sealed partial class FarClaimGame
             Navigate(Deck.Cockpit);
             Toast("Lane locked · " + spec.Name, true);
         }, connected, connected);
-        if (layer == ChartLayer.Claims && campaign.State.Progress.CorridorProof is { } proof &&
-            (proof.Offer.First == id || proof.Offer.Second == id))
-        {
-            var (description, tint) = CorridorProofStatus(proof);
-            DrawTrimmed(description, 1036, 826, 347, 12, tint);
-        }
+        if (pledgeNeedsRecovery)
+            Button(new(1035, 817, 349, 24), "REVIEW PLEDGE", () => { branch = Branch.Security; Navigate(Deck.Charter); }, selected: true);
+        else if (pledge is not null)
+            DrawTrimmed(DescribeCorridorProof(pledge), 1036, 826, 347, 12, Ink.Mint);
         else if (layer == ChartLayer.Claims && campaign.PostedSurveyAt(id) is { } bulletin)
             DrawTrimmed($"ASSAY BULLETIN · {Catalog.Sector(bulletin.Site).Name} / {ShortMaterial(bulletin.Trace)}",
                 1036, 826, 347, 12, Ink.Mint);

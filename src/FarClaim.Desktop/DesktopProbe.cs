@@ -401,6 +401,11 @@ internal sealed partial class FarClaimGame
                 captureNext = "44-freight-insufficient-fuel";
                 break;
             case 670:
+                ProbeClick(564, 691);
+                if (deck != Deck.Fleet || selectedShip != freightCarrier)
+                    throw new InvalidOperationException("The blocked freight office did not open the selected crew's fleet record.");
+                break;
+            case 672:
                 PreparePledgeProbe();
                 break;
             case 692: ProbeClick(181, 502); break;
@@ -423,14 +428,18 @@ internal sealed partial class FarClaimGame
                 break;
             case 722: ClickChartSector(campaign.State.Progress.CorridorProof!.Offer.Second); break;
             case 724: captureNext = "46-atlas-pledged-relay-lost"; break;
-            case 726: Navigate(Deck.Charter); break;
+            case 726:
+                ProbeClick(1209, 829);
+                if (deck != Deck.Charter || branch != Branch.Security)
+                    throw new InvalidOperationException("The lost relay's Atlas action did not open the Security pledge.");
+                break;
             case 748: ProbeClick(626, 757); break;
             case 750:
                 if (campaign.State.Progress.CorridorProof is not { } replacement ||
                     campaign.QuoteCorridorProof(CorridorEvidence.FrontierDelivery) != replacement.Offer ||
                     campaign.State.Progress.CampaignHolds != 12 || replacement.SecondRecharged)
                     throw new InvalidOperationException("The displayed replacement did not clear the obsolete pledge and preserve its live hold.");
-                Console.WriteLine("Freight blocked unfueled crews. Charter and Claims surfaced the lost relay and the Charter button replaced the invalid pledge while preserving the hold.");
+                Console.WriteLine("Freight blocked unfueled crews and opened their fleet record. The lost relay opened Security and let the Charter button replace the invalid pledge while preserving the hold.");
                 Exit();
                 break;
         }

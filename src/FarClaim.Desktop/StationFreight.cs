@@ -53,6 +53,8 @@ internal sealed partial class FarClaimGame
         var blocker = campaign.FreightCarrierBlocker(ship, first);
         if (blocker is not null) DrawTrimmed(blocker, 64, 633, 880, 15, Ink.Amber);
         Button(new(64, 671, 338, 42), "SIGN FREIGHT CONTRACT", () => Apply(new SignFreight(ship.Id, first)), blocker is null, blocker is null);
+        if (blocker is not null && ship.Id != campaign.Flagship.Id)
+            Button(new(421, 671, 286, 42), "OPEN CARRIER IN FLEET", () => { SelectShip(ship); Navigate(Deck.Fleet); });
     }
 
     private void DrawActiveFreight(Ship ship, FreightContract contract, SectorId sector, bool docked)
