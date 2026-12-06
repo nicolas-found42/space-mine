@@ -55,10 +55,14 @@ internal sealed partial class FarClaimGame
             case 175:
                 PrintRenderSamples();
                 PrintFlightLayout();
-                Exit();
+                PrepareHandlingView();
                 break;
+            case 192: captureNext = "06-loaded-refit"; break;
+            case 195: ProbeClick(1200, 790); break;
+            case 210: captureNext = "07-hot-helm"; break;
+            case 212: Exit(); break;
         }
-        if (probeFrame > 63)
+        if (probeFrame is > 63 and < 175)
         {
             if (probeFrame % 15 == 0)
             {
@@ -70,6 +74,26 @@ internal sealed partial class FarClaimGame
             }
             RunTicks(Campaign.StepTime, new(0, 0, true, false, false, false));
         }
+    }
+
+    private void PrepareHandlingView()
+    {
+        campaign = Campaign.New();
+        effects.Clear();
+        var ship = campaign.Flagship;
+        ship.Position = new(0, 95);
+        ship.Docked = true;
+        ship.Fit = Catalog.Standard with { Drive = Module.Torch, Core = Module.HotCore, Hold = Module.ShieldedRack };
+        ship.Cargo = new(Ore: 34);
+        ship.Heat = 100;
+        camera = X(ship.Position);
+        selectedSector = ship.Sector;
+        SelectShip(ship);
+        service = ServicePage.Fittings;
+        slot = Slot.Drive;
+        desiredZoom = 1.06f;
+        Navigate(Deck.Station);
+        Console.WriteLine("Handling view uses a 34 t loaded Wren at 100 percent heat and 62 percent thrust.");
     }
 
     private void PrepareStressView()

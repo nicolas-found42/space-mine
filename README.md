@@ -26,6 +26,8 @@ If the SDK lives in `~/.dotnet` and your shell cannot find it, use `~/.dotnet/do
 | **F2**, **F3**, **F4** | Fleet, charter office, station services. |
 | **F5**, **F8**, **F10** | Save, restore, handbook and settings. |
 
+A loaded hull takes longer to brake, and rising heat gradually reduces thrust. Outfitting compares acceleration, braking time and net thrust heat with your current cargo.
+
 Earned charter awards can be redeemed from the charter office. Configure a crewed second ship with Mine and select its work sector, commodity, and receiving port. Enable nearby prospecting if the crew should seek another reachable belt when the assigned source is dry. Freehold depots hold construction and production stock. Exchange orders sell to public inventory for credits. The routes and markets atlas views show each port's stock and inbound commitments. Use a haul stock target for relay supply so neighboring depots share a refinery's output.
 
 Place a relay from a physical construction kit near the center of an unoccupied sector. Stored flux cells keep a relay powered. Loss of supply or sustained hostile presence can break a claim. The final charter requires seven connected, defensible claims, five crewed ships, and an operating logistics network.

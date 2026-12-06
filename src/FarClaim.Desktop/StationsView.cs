@@ -177,7 +177,11 @@ internal sealed partial class FarClaimGame
         }
         var drawRating = Catalog.Draw(ship.Fit);
         var power = Catalog.Part(ship.Fit.Core).Rating;
-        Label($"CURRENT  ·  MASS {Catalog.Mass(ship.Hull, ship.Fit)} T  ·  POWER {drawRating}/{power}  ·  SLOTS {Catalog.Ship(ship.Hull).Slots}", 62, 379, Ink.Amber);
+        var cargo = ship.Cargo.Total;
+        var fitted = Campaign.DescribeFlight(ship.Hull, ship.Fit, cargo);
+        Label($"CURRENT  ·  LOADED {fitted.LoadedMass:0.#} T  ·  POWER {drawRating}/{power}  ·  SLOTS {Catalog.Ship(ship.Hull).Slots}", 62, 375, Ink.Amber);
+        Label($"ACCEL {fitted.ColdAcceleration:0} U/S^2   TURN {fitted.TurnRate * 180 / MathF.PI:0} DEG/S   " +
+            $"BRAKE {fitted.BrakeSeconds:0.00} S   THRUST HEAT {fitted.ThrustHeatPerSecond:+0;-0;0}%/S", 62, 399);
         var y = 434;
         foreach (var module in Catalog.Modules)
         {
@@ -189,20 +193,24 @@ internal sealed partial class FarClaimGame
             var plan = offer.Plan;
             var newDraw = Catalog.Draw(plan);
             var newPower = Catalog.Part(plan.Core).Rating;
+            var predicted = Campaign.DescribeFlight(ship.Hull, plan, cargo);
             draw.Rect(62, y - 9, 899, 1, Ink.Line);
             draw.Head(spec.Name, 62, y + 1, 29, Ink.Text);
             Label(spec.Effect, 64, y + 41);
-            Label($"MASS {Catalog.Mass(ship.Hull, plan)} T  /  POWER {newDraw}/{newPower}  /  HEAT {spec.Heat:+0;-0;0}", 418, y + 9,
+            Label($"LOADED {predicted.LoadedMass:0.#} T  /  POWER {newDraw}/{newPower}  /  HEAT {spec.Heat:+0;-0;0}", 418, y + 9,
                 newDraw > newPower ? Ink.Red : Ink.Dim);
             var price = offer.NetCost;
             Label(installed ? "IN SERVICE" : price < 0 ? $"REFUND {-price:N0} CR" : $"AFTER TRADE-IN {price:N0} CR",
                 418, y + 40, Ink.Amber);
-            if (!installed && atYard && offer.Blocker is { } blocker) Label(blocker, 64, y + 64, Ink.Red);
+            if (!installed && slot is Slot.Drive or Slot.Hold or Slot.Core)
+                Label($"ACCEL {predicted.ColdAcceleration:0} U/S^2   BRAKE {predicted.BrakeSeconds:0.00} S   NET THRUST HEAT {predicted.ThrustHeatPerSecond:+0;-0;0}%/S",
+                    418, y + 59);
+            if (!installed && atYard && offer.Blocker is { } blocker) Label(blocker, 64, y + 77, Ink.Red);
             Button(new(801, y + 7, 159, 44), installed ? "INSTALLED" : "INSTALL", () => Apply(new Equip(ship.Id, current)),
                 atYard && !installed && offer.Blocker is null, installed);
-            y += 90;
+            y += 102;
         }
-        Label(atYard ? "Ratings show the prospective fit with this component installed." :
+        Label(atYard ? "Cool thrust at current load. Brake time to 10% speed, thrust released." :
             "Bring this ship to a Freehold yard. The flagship must dock.", 63, 770, atYard ? Ink.Dim : Ink.Red);
         Button(new(783, 765, 181, 42), "SELECT SHIP", () => Navigate(Deck.Fleet));
     }

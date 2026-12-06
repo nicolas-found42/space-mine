@@ -386,7 +386,9 @@ internal sealed partial class FarClaimGame
             hudBump > .15f ? Ink.Red : Ink.Mint);
         Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 355, 818, ship.Shield / ship.MaximumShield, new(114, 183, 243));
         Gauge("HOLD", $"{ship.Cargo.Total}/{ship.Capacity} T", 610, 769, (float)ship.Cargo.Total / ship.Capacity, tint);
-        Gauge("THERMAL", $"{ship.Heat:0}%", 610, 818, ship.Heat / 100, ship.Heat > 82 ? Ink.Red : Ink.Amber);
+        var output = FlightPerformance.ThrustOutput(ship.Heat);
+        var thermal = output < .995f ? $"{ship.Heat:0}% / {output:0%} THRUST" : $"{ship.Heat:0}%";
+        Gauge("HEAT", thermal, 610, 818, ship.Heat / 100, output < .995f ? Ink.Red : Ink.Amber);
         draw.Rect(867, 756, 1, 88, Ink.Line);
         DrawRadar(938, 802, sector, ship);
         var instruction = FlightInstruction(ship, sector);
@@ -464,6 +466,8 @@ internal sealed partial class FarClaimGame
 
     private void Gauge(string label, string readout, float x, float y, float amount, Color color)
     {
+        if (probeDirectory is not null && draw.Mono.Measure(label, 14) + draw.Mono.Measure(readout, 15) > 203)
+            throw new InvalidOperationException($"The cockpit gauge {label} could not fit its reading {readout}.");
         draw.Text(label, x, y, 14, Ink.Dim);
         draw.Right(readout, x + 209, y, 15, Ink.Text);
         Bar(x, y + 20, 209, 5, amount, color);
