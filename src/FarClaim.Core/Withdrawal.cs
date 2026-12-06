@@ -25,14 +25,18 @@ public sealed partial class Campaign
         return yard;
     }
 
-    private bool IsRepairYard(SectorId at, Banner owner) => Valid(at) && At(at).Port is { } port && port.Owner == owner &&
-        port.Has(Facility.Shipyard) && port.Integrity > 0;
+    public bool IsHostedYard(SectorId at) => Valid(at) && At(at).Port is { Owner: not Banner.Freehold, Integrity: > 0 } port &&
+        port.Has(Facility.Shipyard) && Accessible(Banner.Freehold, at) && !State.Sectors.Any(sector =>
+            sector.Port is { Owner: Banner.Freehold, Integrity: > 0 } own && own.Has(Facility.Shipyard));
+
+    private bool IsRepairYard(SectorId at, Banner owner) => Valid(at) && At(at).Port is { Integrity: > 0 } port &&
+        port.Has(Facility.Shipyard) && (port.Owner == owner || owner == Banner.Freehold && IsHostedYard(at));
 
     private ActionResult BeginWithdrawal(Banner banner, ShipId id, SectorId yard)
     {
         if (Find(id) is not { Alive: true } ship || ship.Id == State.Flagship || ship.Banner != banner ||
             ship.Crew < ship.RequiredCrew || !IsRepairYard(yard, banner))
-            return ActionResult.Reject("Select a crew ship and a faction-owned repair yard.");
+            return ActionResult.Reject("Select a crew ship and an available repair yard.");
         if (ship.Withdrawal is { } current && current.Yard == yard && current.Phase != WithdrawalPhase.YardLost)
             return ActionResult.Reject("That withdrawal is already active.");
         ClosePosting(ship, PostingOutcome.Emergency);

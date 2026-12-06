@@ -25,6 +25,7 @@ var scenarios = new (string Name, Action Run)[]
     ("regional postings sample surveyed ore and prioritize a real packet load", RegionalPostings),
     ("stock target shares a depot with other routes", HaulTarget),
     ("shipyard work funds once and launches after supply and siege recover", FundedYard),
+    ("a hosted yard can rebuild a fleet after the last owned yard falls", HostedYardRecovery),
     ("displaced rival founder delivers its construction kit back home", RivalFounding),
     ("rival expansion, industry, trade, and combat", RivalSoak),
     ("relay warnings follow actual depot fuel", RelayWarnings),
@@ -1533,6 +1534,56 @@ static void RivalFounding()
     Check.That(occupied.Port.Owner == originalOwner && Check.Money(game) == credits && game.Digest() == restored.Digest(),
         "Cancelling contested construction changed the rival port, credit supply, or replay consistency.");
     Check.World(game);
+}
+
+static void HostedYardRecovery()
+{
+    var game = Campaign.New();
+    var refuge = new SectorId(9);
+    Check.Park(game, refuge);
+    var host = game.Local.Port!;
+    host.Stock = new(Alloy: 60, Cells: 40);
+    game.Of(Banner.Freehold).Credits = 4000;
+    Check.That(!game.IsHostedYard(refuge) && !game.Execute(new QueueHull(Hull.Escort, refuge)).Ok,
+        "The foreign yard opened regular military procurement while an owned yard survived.");
+    game.At(Catalog.Home).Port!.Facilities &= ~Facilities.Shipyard;
+    game.Flagship.HitPoints = 22;
+    var repair = game.QuoteRepair(game.Flagship);
+    var beforeRepair = (game.Credits, host.Funds, host.Stock);
+    Check.That(game.IsHostedYard(refuge) && repair is { Blocker: null, Alloy: > 0 }, "The open refuge could not quote paid repair.");
+    Check.Give(game, new Repair(game.Flagship.Id, repair.Price, repair.Alloy));
+    Check.That(game.Flagship.HitPoints == game.Flagship.MaximumHull && game.Credits == beforeRepair.Credits - repair.Price &&
+        host.Funds == beforeRepair.Funds + repair.Price && host.Stock.Alloy == beforeRepair.Stock.Alloy - repair.Alloy,
+        "The host repaired without settling paid parts and credits exactly.");
+
+    var hull = Catalog.Ship(Hull.Escort);
+    var beforeBuild = (game.Credits, host.Funds, host.Stock);
+    game.Flagship.Docked = false;
+    Check.That(!game.Execute(new QueueHull(Hull.Escort, refuge)).Ok && host.Build is null && game.Credits == beforeBuild.Credits,
+        "An undocked flagship could commit foreign yard resources.");
+    game.Flagship.Docked = true;
+    Check.Give(game, new QueueHull(Hull.Escort, refuge));
+    Check.That(host.Build is { Buyer: Banner.Freehold, Phase: YardPhase.Building } && host.Stock == beforeBuild.Stock - hull.Materials &&
+        game.Credits == beforeBuild.Credits - hull.Price && host.Funds == beforeBuild.Funds + hull.Price,
+        "An open berth did not charge the guest and consume the host's stock exactly once.");
+
+    var reopened = Campaign.Deserialize(game.CaptureSave().Bytes);
+    var embargoed = Campaign.Deserialize(game.CaptureSave().Bytes);
+    Check.Give(embargoed, new SetRelation(Banner.Vesper, Relation.War));
+    Check.That(embargoed.AssessYard(refuge).Condition == YardCondition.AccessClosed && !embargoed.CanServiceAtYard(embargoed.Flagship),
+        "A host still admitted work and repairs after diplomacy closed access.");
+    var halted = embargoed.Local.Port!.Build;
+    Check.Tick(embargoed, 2 * Campaign.TicksPerSecond);
+    Check.That(embargoed.Local.Port?.Build == halted, "Embargoed shipyard work continued without access.");
+    Check.Tick(game, 25 * Campaign.TicksPerSecond);
+    Check.Tick(reopened, 25 * Campaign.TicksPerSecond);
+    var commissioned = game.Find(host.LastLaunchedHull!.Value);
+    Check.That(commissioned is { Banner: Banner.Freehold, Hull: Hull.Escort, Alive: true } && game.Digest() == reopened.Digest(),
+        "The host did not launch exactly one guest hull, or resuming changed the result.");
+    Check.Give(game, new Recruit(commissioned!.Id, commissioned.RequiredCrew));
+    Check.That(commissioned.Crew == commissioned.RequiredCrew, "The rebuilt ship could not recruit at its host.");
+    game.At(Catalog.Home).Port!.Facilities |= Facilities.Shipyard;
+    Check.That(!game.IsHostedYard(refuge), "Guest emergency services remained open after the owned yard returned.");
 }
 
 static void RivalSoak()

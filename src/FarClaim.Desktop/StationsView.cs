@@ -31,7 +31,8 @@ internal sealed partial class FarClaimGame
             case ServicePage.Shipyard: DrawYard(sector); break;
             case ServicePage.Fittings: DrawFittings(); break;
         }
-        if (service == ServicePage.Shipyard && port is { Owner: Banner.Freehold } && port.Has(Facility.Shipyard))
+        if (service == ServicePage.Shipyard && port is not null && port.Has(Facility.Shipyard) &&
+            (port.Owner == Banner.Freehold || campaign.IsHostedYard(sector.Id) || port.Build?.Buyer == Banner.Freehold))
             DrawYardSummary(sector.Id, port);
         else if (service == ServicePage.Fittings)
         {
@@ -214,6 +215,7 @@ internal sealed partial class FarClaimGame
         draw.Head("Commission a hull", 59, 245, 35, Ink.Text);
         var y = 315;
         var port = sector.Port;
+        var hosted = campaign.IsHostedYard(sector.Id);
         foreach (var hull in Catalog.Hulls)
         {
             var current = hull;
@@ -224,8 +226,9 @@ internal sealed partial class FarClaimGame
             Label($"CREW {spec.Crew}   HOLD {spec.Cargo} T   HULL {spec.HullPoints}", 160, y + 37);
             Label($"{spec.Materials.Alloy} ALLOY / {spec.Materials.Cells} CELLS", 488, y + 6);
             draw.Right($"{spec.Price:N0} CR", 756, y + 31, 16, Ink.Amber);
-            var starter = current == Hull.Miner && campaign.State.Progress.Commissioned == 0;
-            var canLayKeel = port is { Owner: Banner.Freehold, Build: null } && port.Has(Facility.Shipyard) &&
+            var starter = port?.Owner == Banner.Freehold && current == Hull.Miner && campaign.State.Progress.Commissioned == 0;
+            var canLayKeel = port is { Build: null } && port.Has(Facility.Shipyard) &&
+                (port.Owner == Banner.Freehold || hosted && campaign.Flagship.Docked && campaign.Flagship.Sector == sector.Id) &&
                 (current != Hull.Frigate || port.Level >= 2) && (current != Hull.Capital || port.Level >= 3);
             Button(new(783, y + 7, 181, 42), starter ? "COMMISSION" : "ORDER BUILD", () =>
             {
@@ -234,13 +237,14 @@ internal sealed partial class FarClaimGame
             }, canLayKeel);
             y += 69;
         }
-        Label("Frigates need level II. Capitals need level III. Recruit new crew from Fleet.", 64, 771);
+        Label(hosted ? "Dock at this yard to order a hull. Recruit the new crew from Fleet." :
+            "Frigates need level II. Capitals need level III. Recruit new crew from Fleet.", 64, 771);
         Button(new(783, 765, 181, 42), "OPEN FLEET", () => Navigate(Deck.Fleet), true, true);
     }
 
     private void DrawYardSummary(SectorId at, Port port)
     {
-        draw.Head("Build berth", 1034, 245, 34, Ink.Text);
+        draw.Head(port.Owner == Banner.Freehold ? "Build berth" : "Host shipyard", 1034, 245, 34, Ink.Text);
         var yard = campaign.AssessYard(at);
         if (yard.Project is not { } project)
             Label("BERTH AVAILABLE", 1035, 317, Ink.Mint);
@@ -259,6 +263,7 @@ internal sealed partial class FarClaimGame
                 Label($"MISSING {yard.MissingCredits} CR", 1035, 440, Ink.Amber);
             var status = yard.Condition switch
             {
+                YardCondition.AccessClosed => "HOST ACCESS CLOSED · BUILD PAUSED",
                 YardCondition.HaltedBySiege => "CONSTRUCTION PAUSED BY SIEGE",
                 YardCondition.Damaged => "REPAIR THE YARD TO RESUME",
                 YardCondition.RegistryFull => "FINISHED · REGISTRY FULL",
@@ -269,9 +274,9 @@ internal sealed partial class FarClaimGame
                 _ => "AWAITING FUNDING"
             };
             Label(status, 1035, 478, waiting ? Ink.Amber : Ink.Dim);
-            if (waiting)
+            if (waiting && project.Buyer == Banner.Freehold)
                 Button(new(1035, 518, 346, 41), "CANCEL UNFUNDED ORDER", () => Apply(new CancelHull(at, project.Id)));
-            else
+            else if (!waiting)
                 Label("MATERIALS COMMITTED TO THE HULL", 1035, 526, Ink.Dim);
         }
         if (port.LastLaunchedHull is { } id && campaign.Find(id) is { Alive: true, Banner: Banner.Freehold } ship)
@@ -283,9 +288,7 @@ internal sealed partial class FarClaimGame
     {
         var ship = campaign.Find(selectedShip) ?? campaign.Flagship;
         draw.Head($"Outfitting / {ship.Name}", 59, 245, 35, Ink.Text);
-        var atYard = ship.Sector == selectedSector && ship.TransitSeconds == 0 &&
-            campaign.At(ship.Sector).Port is { Owner: Banner.Freehold } port && port.Has(Facility.Shipyard) &&
-            (ship.Id != campaign.State.Flagship || ship.Docked);
+        var atYard = ship.Sector == selectedSector && campaign.CanServiceAtYard(ship);
         var x = 59;
         foreach (var group in Catalog.Slots)
         {
@@ -329,7 +332,7 @@ internal sealed partial class FarClaimGame
             y += 102;
         }
         Label(atYard ? "Cool thrust at current load. Brake time to 10% speed, thrust released." :
-            "Bring this ship to a Freehold yard. The flagship must dock.", 63, 770, atYard ? Ink.Dim : Ink.Red);
+            "Bring this ship to an available service yard. The flagship must dock.", 63, 770, atYard ? Ink.Dim : Ink.Red);
         Button(new(783, 765, 181, 42), "SELECT SHIP", () => Navigate(Deck.Fleet));
     }
 }

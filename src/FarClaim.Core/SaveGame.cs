@@ -293,7 +293,8 @@ public sealed partial class Campaign
                 !ValidStockHistory(port.Processing.StockHistory, state.Tick)))
                 throw new InvalidDataException("Save has invalid port state.");
             if (sector.Port?.Build is { } build &&
-                (!sector.Port.Has(Facility.Shipyard) || build.Buyer != sector.Port.Owner ||
+                (!sector.Port.Has(Facility.Shipyard) || !Enum.IsDefined(build.Buyer) ||
+                build.Buyer != sector.Port.Owner && build.Buyer != Banner.Freehold ||
                 build.Id.Value < 1 || build.Id.Value >= state.NextYardProject || !yardIds.Add(build.Id) ||
                 !Enum.IsDefined(build.Hull) || !Enum.IsDefined(build.Phase) || build.Price <= 0 || !Nonnegative(build.Materials) ||
                 build.WorkTarget is < 1 or > 1000 || build.Work < 0 || build.Work > build.WorkTarget ||

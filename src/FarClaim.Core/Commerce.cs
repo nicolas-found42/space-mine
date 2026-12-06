@@ -740,8 +740,7 @@ public sealed partial class Campaign
         return ActionResult.Accept($"Onboard plant produced 1 t {MaterialName(product)}.");
     }
 
-    private bool AtYard(Ship ship) => ship.TransitSeconds == 0 && At(ship.Sector).Port is { } port &&
-        port.Has(Facility.Shipyard) && port.Owner == ship.Banner &&
+    public bool CanServiceAtYard(Ship ship) => ship.TransitSeconds == 0 && IsRepairYard(ship.Sector, ship.Banner) &&
         (ship.Id != State.Flagship || ship.Docked);
 
     public RefitOffer QuoteRefit(Ship ship, Module module) => QuoteRefit(ship, module, Credits, 0);
@@ -763,8 +762,8 @@ public sealed partial class Campaign
         };
         var credit = old is { } prior ? Catalog.Part(prior).Price * salvagePercent / 100 : 0;
         var cost = part.Price - credit - discount;
-        if (ship is not { Banner: Banner.Freehold, Alive: true } || !AtYard(ship))
-            return new(fitting, cost, "A Freehold ship in a friendly shipyard is required.");
+        if (ship is not { Banner: Banner.Freehold, Alive: true } || !CanServiceAtYard(ship))
+            return new(fitting, cost, "Bring the Freehold ship to an available service yard.");
         if (part.Slot == Slot.Plant && Catalog.Ship(ship.Hull).Slots < 8)
             return new(fitting, cost, "This hull has no processing slot.");
         if (Catalog.Draw(fitting) > Catalog.Part(fitting.Core).Rating)
@@ -832,8 +831,8 @@ public sealed partial class Campaign
 
     private ActionResult Hire(ShipId id, int count)
     {
-        if (Find(id) is not { Banner: Banner.Freehold, Alive: true } ship || !AtYard(ship))
-            return ActionResult.Reject("Bring the ship to a Freehold shipyard to recruit.");
+        if (Find(id) is not { Banner: Banner.Freehold, Alive: true } ship || !CanServiceAtYard(ship))
+            return ActionResult.Reject("Bring the ship to an available shipyard to recruit.");
         if (count < 1)
             return ActionResult.Reject("Choose at least 1 crew member to recruit.");
 
@@ -866,6 +865,7 @@ public sealed partial class Campaign
         }
 
         var cost = (int)totalCost;
+        if ((long)port.Funds + cost > int.MaxValue) return ActionResult.Reject("The yard treasury is full.");
         Of(ship.Banner).Credits -= cost;
         port.Funds += cost;
         port.Hired += count;
@@ -879,14 +879,14 @@ public sealed partial class Campaign
     private ActionResult RepairShip(Repair repair)
     {
         if (Find(repair.Ship) is not { Banner: Banner.Freehold, Alive: true } ship)
-            return ActionResult.Reject("Bring the ship to a Freehold shipyard for repairs.");
+            return ActionResult.Reject("Select a living Freehold ship for repairs.");
 
         return RepairVessel(ship, repair.ExpectedCost, repair.ExpectedAlloy);
     }
 
     public RepairOffer QuoteRepair(Ship ship)
     {
-        if (!AtYard(ship)) return new(0, 0, "Return to an accessible faction shipyard.");
+        if (!CanServiceAtYard(ship)) return new(0, 0, "Return to an available service yard.");
         var damage = (double)(ship.MaximumHull - ship.HitPoints);
         if (damage <= 0.0)
             return new(0, 0, "Hull is already sound.");
@@ -911,9 +911,10 @@ public sealed partial class Campaign
 
         var rawPrice = Math.Ceiling(damage * BaseRepairRate * yardFactor * materialFactor);
         var price = (int)Math.Clamp(rawPrice, 1.0, int.MaxValue);
-        var parts = ship.Withdrawal is not null ? (int)Math.Ceiling(damage / 38) : 0;
+        var parts = ship.Withdrawal is not null || port.Owner != ship.Banner ? (int)Math.Ceiling(damage / 38) : 0;
         var blocker = Of(ship.Banner).Credits < price ? $"Repairs need {price:N0} cr." : port.Stock.Alloy < parts ?
-            $"Deposit {parts - port.Stock.Alloy} t more alloy at the yard." : (long)port.Funds + price > int.MaxValue ?
+            port.Owner == ship.Banner ? $"Deposit {parts - port.Stock.Alloy} t more alloy at the yard." : "The host yard is short of repair alloy." :
+            (long)port.Funds + price > int.MaxValue ?
             "The yard treasury is full." : null;
         return new(price, parts, blocker);
     }

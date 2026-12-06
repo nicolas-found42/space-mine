@@ -573,6 +573,28 @@ internal sealed partial class FarClaimGame
                 if (deck != Deck.Station || campaign.State.Progress.LastRecovery is not { Acknowledged: true })
                     throw new InvalidOperationException("Reopening the acknowledged receipt showed the rescue a second time.");
                 Console.WriteLine("A real bolt destroyed the flagship while Atlas was open. Rescue survived save and restore, then Enter resumed at the refuge berth exactly once.");
+                PrepareHostedYardProbe();
+                break;
+            case 1053:
+                ProbeClick(620, 787);
+                if (campaign.Flagship.HitPoints != campaign.Flagship.MaximumHull || campaign.Local.Port?.Stock.Alloy >= 60)
+                    throw new InvalidOperationException("The hosted Fleet repair did not consume alloy and restore the ship.");
+                ProbeClick(740, 41);
+                break;
+            case 1076: ProbeClick(1125, 160); break;
+            case 1078: captureNext = "55-hosted-yard"; break;
+            case 1080:
+                ProbeClick(875, 552);
+                if (campaign.Local.Port?.Build is not { Hull: Hull.Escort, Buyer: Banner.Freehold, Phase: YardPhase.Building })
+                    throw new InvalidOperationException("The hosted yard did not start the paid guest hull.");
+                for (var tick = 0; tick < 25 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                break;
+            case 1084: ProbeClick(1200, 692); break;
+            case 1107: ProbeClick(909, 697); break;
+            case 1109:
+                if (campaign.Find(selectedShip) is not { Banner: Banner.Freehold, Hull: Hull.Escort } guest || guest.Crew != guest.RequiredCrew)
+                    throw new InvalidOperationException("The launched guest ship could not recruit from the host yard.");
+                Console.WriteLine("Hosted services repaired a hull and built and crewed a paid Freehold escort at the foreign berth.");
                 Exit();
                 break;
         }
@@ -588,6 +610,23 @@ internal sealed partial class FarClaimGame
             }
             RunTicks(Campaign.StepTime, new(0, 0, true, false, false, false));
         }
+    }
+
+    private void PrepareHostedYardProbe()
+    {
+        campaign = Campaign.New();
+        var ship = campaign.Flagship;
+        ship.Sector = ship.Next = new(9);
+        ship.Docked = true;
+        ship.HitPoints = 36;
+        campaign.At(Catalog.Home).Port!.Facilities &= ~Facilities.Shipyard;
+        campaign.Local.Port!.Stock = new(Alloy: 60, Cells: 40);
+        campaign.Of(Banner.Freehold).Credits = 4200;
+        service = ServicePage.Exchange;
+        selectedSector = ship.Sector;
+        SelectShip(ship);
+        Navigate(Deck.Fleet);
+        flightClock.Reset();
     }
 
     private void PrepareRescueProbe()

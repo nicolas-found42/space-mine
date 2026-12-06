@@ -2,7 +2,7 @@ namespace FarClaim.Core;
 
 public readonly record struct YardProjectId(int Value);
 public enum YardPhase { AwaitingFunding, Building, ReadyToLaunch }
-public enum YardCondition { Idle, MissingInputs, MissingFunds, TreasuryFull, Working, HaltedBySiege, Damaged, RegistryFull }
+public enum YardCondition { Idle, MissingInputs, MissingFunds, TreasuryFull, Working, HaltedBySiege, Damaged, RegistryFull, AccessClosed }
 public sealed record YardProject(YardProjectId Id, Banner Buyer, Hull Hull, Load Materials, int Price, int WorkTarget,
     int Work, YardPhase Phase);
 public readonly record struct YardAssessment(YardProject? Project, Load Missing, int MissingCredits, int WorkPerSecond,
@@ -15,7 +15,8 @@ public sealed partial class Campaign
     public YardAssessment AssessYard(SectorId at)
     {
         if (!Valid(at) || At(at).Port is not { Build: { } project } port) return default;
-        var condition = At(at).HostileSeconds > 0 ? YardCondition.HaltedBySiege :
+        var condition = project.Buyer != port.Owner && !Accessible(project.Buyer, at) ? YardCondition.AccessClosed :
+            At(at).HostileSeconds > 0 ? YardCondition.HaltedBySiege :
             port.Integrity * 100 < port.MaximumIntegrity * MinimumYardConditionPercent ? YardCondition.Damaged :
             YardCondition.Working;
         if (project.Phase == YardPhase.AwaitingFunding)
@@ -38,8 +39,10 @@ public sealed partial class Campaign
     private ActionResult QueueYardHull(Banner buyer, Hull hull, SectorId at)
     {
         if (!Valid(at) || !Enum.IsDefined(hull) || At(at).Port is not { } port ||
-            port.Owner != buyer || !port.Has(Facility.Shipyard))
-            return ActionResult.Reject("A faction-owned shipyard is required.");
+            !port.Has(Facility.Shipyard) || (port.Owner != buyer && (buyer != Banner.Freehold || !IsHostedYard(at))))
+            return ActionResult.Reject("An owned or available host shipyard is required.");
+        if (port.Owner != buyer && (!Flagship.Docked || Flagship.Sector != at))
+            return ActionResult.Reject("Dock at the host yard to order a hull there.");
         if (port.Build is not null) return ActionResult.Reject("The yard is occupied by another project.");
         if (hull == Hull.Frigate && port.Level < 2 || hull == Hull.Capital && port.Level < 3)
             return ActionResult.Reject("The yard needs level II for frigates or level III for capitals.");
@@ -59,8 +62,7 @@ public sealed partial class Campaign
 
     private ActionResult CancelYardHull(Banner buyer, SectorId at, YardProjectId id)
     {
-        if (!Valid(at) || At(at).Port is not { Build: { } project } port || project.Id != id || project.Buyer != buyer ||
-            port.Owner != buyer)
+        if (!Valid(at) || At(at).Port is not { Build: { } project } port || project.Id != id || project.Buyer != buyer)
             return ActionResult.Reject("Select your current yard project.");
         if (project.Phase != YardPhase.AwaitingFunding)
             return ActionResult.Reject("Construction has begun. The materials are already in the hull.");
