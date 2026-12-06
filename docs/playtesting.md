@@ -9,6 +9,19 @@ Give the participant a fresh Apple Silicon playtest archive without this guide, 
 - Keep a private timeline. Note elapsed real time, the first asteroid and sale, first fitting they chose, first successful crew delivery, a meaningful investment, a supply interruption or battle, and final ratification. Record failed attempts, repeated work, dead time and points when they might have quit. Capture the player’s explanation of what happened before supplying an interpretation.
 - Avoid hints during the unaided portion. If the participant wants to stop and asks for help, record the timestamp, what they were doing and the assistance given. Keep the unaided and assisted evidence identifiable.
 
+## Retest and continue
+
+- Keep the original screenshots, timeline, and closed save generations together with the exact build revision, archive checksum, and evidence type. Record the game binary and assembly hashes when verifying a local extraction. Use observed responses to distinguish an interface failure, an unclear outcome, and a failed in-game decision.
+- Link each finding to its reproduction, repair revision, and visible before-and-after outcomes. Retest the repair in a separate candidate extraction with a copy of the original save. Keep the participant's original run and the repaired continuation in the timeline. Use a fresh participant and empty slot to check first-time discovery on the candidate.
+- Label outcomes as observed, corroborated by the save, uncertain, or missing. Mark assistance where it affects a milestone. A saved result can prove a state such as a ratified corridor. An ordered observation record establishes how the player got there.
+
+## Operate in the background
+
+- Check that the host allows process-targeted events. Confirm the intended executable, PID, named game window, and canvas bounds before sending a bounded key or pointer action. Pair the press and release, and observe the frontmost app before and after. Stop posting events when the target, geometry, permissions, or foreground situation is uncertain. Re-establish the exact target before resuming and preserve the user's control of the desktop.
+- Verify a fresh game response after input. A successful event-post call can arrive without an observable action. Before repeating an uncertain operation, inspect the current game state for evidence that it already applied. This is especially important for trades, hiring, orders, and helm transfers.
+
+The [feedback loop research](research/17-playtest-feedback.md) records the sources and trial evidence behind these checks.
+
 ## Debrief in order
 
 1. Ask for their overall impression in their own words and what they think produced that impression. Then ask how the production quality felt beside games they know, before revealing the team.
