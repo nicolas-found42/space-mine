@@ -5,6 +5,9 @@ using System.Text.Json;
 namespace FarClaim.Core;
 
 public readonly record struct LoadResult(Campaign Campaign, string Path, bool Recovered);
+public sealed class NewerCampaignSaveException(int version)
+    : IOException($"This campaign uses save version {version}. Open it with a newer Far Claim build.");
+
 public sealed record ReplaySegment(int Ticks, FlightInput Input, Command[] Commands, string? Capture = null);
 public sealed record ReplayRecording(int Seed, ReplaySegment[] Segments, string FinalDigest)
 {
@@ -57,8 +60,13 @@ public sealed partial class Campaign
     {
         if (bytes.IsEmpty || bytes.Length > MaximumSaveBytes) throw new InvalidDataException("Save size is invalid.");
         Envelope? envelope;
-        try { envelope = JsonSerializer.Deserialize<Envelope>(bytes, SaveOptions); }
+        try
+        {
+            RejectNewerVersion(ReadSaveVersion(bytes, complete: true));
+            envelope = JsonSerializer.Deserialize<Envelope>(bytes, SaveOptions);
+        }
         catch (JsonException error) { throw new InvalidDataException("Save file is unreadable.", error); }
+        RejectNewerVersion(envelope?.Version);
         if (envelope is not { Version: SaveVersion, State: not null }) throw new InvalidDataException("Save version is unsupported.");
         Validate(envelope.State);
         return new(envelope.State);
@@ -69,15 +77,26 @@ public sealed partial class Campaign
         var file = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName(file)!;
         Directory.CreateDirectory(directory);
+        var backup = file + ".bak";
+        if (File.Exists(backup))
+        {
+            using var priorBackup = File.OpenRead(backup);
+            CheckVersionHeader(priorBackup);
+        }
+        var hasPrevious = TryRead(file, out _, out var previous);
+        Validate(State);
+        var bytes = Serialize();
+        if (bytes.Length > MaximumSaveBytes) throw new InvalidDataException("Campaign is too large to save.");
+
         var pending = Path.Combine(directory, $".farclaim-{Guid.NewGuid():N}.pending");
         var pendingBackup = pending + ".bak";
         try
         {
-            WriteExact(pending, Serialize());
-            if (File.Exists(file) && TryRead(file, out _, out var previous))
+            WriteExact(pending, bytes);
+            if (hasPrevious)
             {
                 WriteExact(pendingBackup, previous!);
-                File.Move(pendingBackup, file + ".bak", overwrite: true);
+                File.Move(pendingBackup, backup, overwrite: true);
             }
             File.Move(pending, file, overwrite: true);
         }
@@ -109,15 +128,58 @@ public sealed partial class Campaign
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            if (file.Length is < 1 or > MaximumSaveBytes) return false;
+            if (file.Length is < 1 or > MaximumSaveBytes)
+            {
+                CheckVersionHeader(file);
+                return false;
+            }
             bytes = new byte[checked((int)file.Length)];
             file.ReadExactly(bytes);
             campaign = Deserialize(bytes);
             return true;
         }
+        catch (NewerCampaignSaveException) { throw; }
         catch (IOException) { return false; }
         catch (InvalidDataException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private static void CheckVersionHeader(Stream file)
+    {
+        // Far Claim writes the version before its state. Inspect the header even when the payload is oversized.
+        Span<byte> header = stackalloc byte[4096];
+        var count = file.ReadAtLeast(header, header.Length, false);
+        try
+        {
+            var version = ReadSaveVersion(header[..count], complete: false);
+            if (version is null && count < file.Length && file.Length <= MaximumSaveBytes)
+            {
+                var bytes = new byte[checked((int)file.Length)];
+                header[..count].CopyTo(bytes);
+                file.ReadExactly(bytes.AsSpan(count));
+                version = ReadSaveVersion(bytes, complete: true);
+            }
+            RejectNewerVersion(version);
+        }
+        catch (JsonException) { } // A malformed header is treated as corruption by the ordinary reader.
+    }
+
+    private static int? ReadSaveVersion(ReadOnlySpan<byte> bytes, bool complete)
+    {
+        var reader = new Utf8JsonReader(bytes, complete, default);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return null;
+        while (reader.Read())
+        {
+            if (reader is { TokenType: JsonTokenType.PropertyName, CurrentDepth: 1 } && reader.ValueTextEquals("Version"u8))
+                return reader.Read() && reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var version)
+                    ? version : null;
+        }
+        return null;
+    }
+
+    private static void RejectNewerVersion(int? version)
+    {
+        if (version is { } number && number > SaveVersion) throw new NewerCampaignSaveException(number);
     }
 
     private static bool Nonnegative(Load load) => load.Ore is >= 0 and <= 10000 && load.Silica is >= 0 and <= 10000 &&

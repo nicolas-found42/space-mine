@@ -1022,8 +1022,45 @@ static void Persistence()
             catch (InvalidDataException) { continue; }
             throw new InvalidOperationException("Corrupted save decoded.");
         }
+
+        var backup = path + ".bak";
+        var previousBackup = File.ReadAllBytes(backup);
+        var currentVersion = JsonNode.Parse(game.Serialize())!["Version"]!.GetValue<int>();
+        var future = Encoding.UTF8.GetBytes($"{{\"Version\":{currentVersion + 1},\"State\":[]}}");
+        File.WriteAllBytes(path, future);
+        RejectNewer(() => Campaign.Open(path));
+        RejectNewer(() => game.Save(path));
+        Check.That(File.ReadAllBytes(path).SequenceEqual(future) && File.ReadAllBytes(backup).SequenceEqual(previousBackup),
+            "Refusing a newer primary changed a save generation.");
+
+        File.WriteAllBytes(path, game.Serialize());
+        future = Encoding.UTF8.GetBytes($"{{\"Metadata\":\"{new string('x', 5000)}\",\"Version\":{currentVersion + 1}}}");
+        File.WriteAllBytes(backup, future);
+        RejectNewer(() => game.Save(path));
+        Check.That(Campaign.Open(path).Campaign.Digest() == after && File.ReadAllBytes(backup).SequenceEqual(future),
+            "Refusing a newer backup changed a save generation.");
+
+        File.WriteAllBytes(backup, previousBackup);
+        var nextShip = game.State.NextShip;
+        game.State.NextShip = 0;
+        try
+        {
+            game.Save(path);
+            throw new InvalidOperationException("An invalid campaign was published.");
+        }
+        catch (InvalidDataException) { }
+        finally { game.State.NextShip = nextShip; }
+        Check.That(Campaign.Open(path).Campaign.Digest() == after && File.ReadAllBytes(backup).SequenceEqual(previousBackup),
+            "Rejecting an invalid snapshot changed a save generation.");
     }
     finally { Directory.Delete(folder, true); }
+
+    static void RejectNewer(Action useSave)
+    {
+        try { useSave(); }
+        catch (NewerCampaignSaveException) { return; }
+        throw new InvalidOperationException("The newest generation was treated as a corrupt save.");
+    }
 }
 
 static void HistorySave()

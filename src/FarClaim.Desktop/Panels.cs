@@ -202,8 +202,13 @@ internal sealed partial class FarClaimGame
         Button(new(857, 429, 519, 45), muted ? "SOUND MUTED" : "SOUND ON", () => muted = !muted);
         Label("In panels, use arrow keys and Enter", 858, 520);
         Label("or select a highlighted control with the mouse.", 858, 548);
-        Label(noSaveOnExit ? "AUTOSAVE OFF: the save file was unreadable. F5 replaces it." :
-            $"AUTOSAVE IN {Math.Max(0, 90 - autosave):0} s  ·  F5 saves now", 858, 596, noSaveOnExit ? Ink.Red : Ink.Dim);
+        var storage = saveProtection switch
+        {
+            SaveProtection.Unreadable => "AUTO SAVE OFF · F5 REPLACES THE UNREADABLE SAVE",
+            SaveProtection.NewerVersion => "AUTO SAVE OFF · CAMPAIGN NEEDS A NEWER BUILD",
+            _ => $"AUTO SAVE IN {Math.Max(0, 90 - autosave):0} s  ·  F5 SAVES NOW"
+        };
+        Label(storage, 858, 596, saveProtection == SaveProtection.None ? Ink.Dim : Ink.Red);
         Button(new(857, 717, 519, 45), "BACK TO PILOT [ESC]", () => Navigate(Deck.Cockpit), true, true);
     }
 

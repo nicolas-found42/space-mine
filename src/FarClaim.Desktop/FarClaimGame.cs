@@ -16,6 +16,7 @@ using Numerics = System.Numerics.Vector2;
 namespace FarClaim.Desktop;
 
 internal enum ProbeMode { None, Capture, Campaign, Opening }
+internal enum SaveProtection { None, Unreadable, NewerVersion }
 internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help }
 internal enum ChartLayer { Claims, Routes, Markets }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
@@ -58,7 +59,7 @@ internal sealed partial class FarClaimGame : Game
     private bool reducedMotion;
     private bool mouseSteering = true;
     private bool muted;
-    private bool noSaveOnExit;
+    private SaveProtection saveProtection;
     private SectorId selectedSector = Catalog.Home;
     private SectorId selectedJump = new(1);
     private ShipId selectedShip;
@@ -127,10 +128,16 @@ internal sealed partial class FarClaimGame : Game
                 campaign = loaded.Campaign;
                 Toast(loaded.Recovered ? "Restored the previous campaign save." : "Campaign restored.", true);
             }
+            catch (NewerCampaignSaveException error)
+            {
+                campaign = Campaign.New();
+                saveProtection = SaveProtection.NewerVersion;
+                Toast(error.Message, false, 20);
+            }
             catch (InvalidDataException error)
             {
                 campaign = Campaign.New();
-                noSaveOnExit = true;
+                saveProtection = SaveProtection.Unreadable;
                 Toast(error.Message + " F5 to replace with this campaign.", false, 20);
             }
         }
@@ -167,7 +174,7 @@ internal sealed partial class FarClaimGame : Game
             Vector2.Lerp(camera, target, 1 - MathF.Exp(-9 * dt));
         zoom = MathHelper.Lerp(zoom, desiredZoom, 1 - MathF.Exp(-11 * dt));
         KeepPilotInFrame(ship);
-        if (probeDirectory is null && !noSaveOnExit)
+        if (probeDirectory is null && saveProtection == SaveProtection.None)
         {
             autosave += dt;
             if (autosave >= 90)
@@ -411,10 +418,15 @@ internal sealed partial class FarClaimGame : Game
             campaign.Save(saveFile);
             lastSavedTick = campaign.State.Tick;
             campaignDirty = false;
-            noSaveOnExit = false;
+            saveProtection = SaveProtection.None;
             if (announce) Toast("Campaign saved.", true);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (NewerCampaignSaveException error)
+        {
+            saveProtection = SaveProtection.NewerVersion;
+            Toast(error.Message, false, 12);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         { Toast("Save failed · " + error.Message, false, 10); }
     }
 
@@ -435,7 +447,13 @@ internal sealed partial class FarClaimGame : Game
             focus = -1;
             lastSavedTick = campaign.State.Tick;
             campaignDirty = false;
+            saveProtection = SaveProtection.None;
             Toast(loaded.Recovered ? "Recovered the previous save." : "Campaign restored.", true);
+        }
+        catch (NewerCampaignSaveException error)
+        {
+            saveProtection = SaveProtection.NewerVersion;
+            Toast(error.Message, false, 12);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         { Toast("Restore failed · " + error.Message, false, 8); }
@@ -443,7 +461,7 @@ internal sealed partial class FarClaimGame : Game
 
     protected override void OnExiting(object sender, ExitingEventArgs args)
     {
-        if (campaign is not null && probeDirectory is null && !noSaveOnExit) Save(announce: false);
+        if (campaign is not null && probeDirectory is null && saveProtection == SaveProtection.None) Save(announce: false);
         base.OnExiting(sender, args);
     }
 
