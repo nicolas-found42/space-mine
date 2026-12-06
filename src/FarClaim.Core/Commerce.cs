@@ -872,6 +872,11 @@ public sealed partial class Campaign
         ship.Crew += count;
         State.Progress.CrewHired += count;
         AddLaborPressure(ship.Sector, count / laborPool);
+        if (ship.Crew == ship.RequiredCrew && ship.Voyage == Voyage.Waiting && ship.Status == CrewShortfall)
+        {
+            ship.Voyage = Voyage.Idle;
+            ship.Status = "Crew ready";
+        }
 
         return ActionResult.Accept($"{ship.Name} signed {count} crew / {cost:N0} cr.");
     }

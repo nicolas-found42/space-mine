@@ -592,23 +592,28 @@ internal sealed partial class FarClaimGame
             case 1084: ProbeClick(1200, 692); break;
             case 1107: ProbeClick(909, 697); break;
             case 1109:
-                if (campaign.Find(selectedShip) is not { Banner: Banner.Freehold, Hull: Hull.Escort } guest || guest.Crew != guest.RequiredCrew)
-                    throw new InvalidOperationException("The launched guest ship could not recruit from the host yard.");
+                if (campaign.Find(selectedShip) is not { Banner: Banner.Freehold, Hull: Hull.Escort } guest || guest.Crew != guest.RequiredCrew ||
+                    guest is not { Voyage: Voyage.Idle, Status: "Crew ready" })
+                    throw new InvalidOperationException("The hosted ship did not clear its shortfall immediately after recruitment.");
                 Console.WriteLine("Hosted services repaired a hull and built and crewed a paid Freehold escort at the foreign berth.");
-                guest.Sector = guest.Next = Catalog.Home;
+                captureNext = "56-hosted-crew-ready";
+                break;
+            case 1110:
+                var remoteShip = campaign.Find(selectedShip)!;
+                remoteShip.Sector = remoteShip.Next = Catalog.Home;
                 break;
             case 1111:
                 ProbeClick(1195, 699);
                 if (toastGood || !toast.Contains("same sector", StringComparison.Ordinal) || ToastBounds().Top < 843 ||
                     hotspots.Any(item => item.Rect.Intersects(ToastBounds())))
                     throw new InvalidOperationException("The remote helm denial did not fit the status area beneath Fleet.");
-                captureNext = "56-fleet-feedback";
+                captureNext = "57-fleet-feedback";
                 break;
             case 1113:
                 Navigate(Deck.Cockpit);
                 if (FlightSafe.Intersects(ToastBounds()) || ToastBounds().Bottom > 733)
                     throw new InvalidOperationException("The cockpit status area crossed the flight or instrument panel.");
-                captureNext = "57-flight-feedback";
+                captureNext = "58-flight-feedback";
                 break;
             case 1115:
                 Console.WriteLine("The real remote helm rejection fit in the Fleet footer and cockpit status band without covering controls or flight instruments.");

@@ -5,6 +5,7 @@ namespace FarClaim.Core;
 public sealed partial class Campaign
 {
     private const int ShipmentExpirySeconds = 130;
+    private const string CrewShortfall = "Crew shortfall · recruit at a yard";
     private readonly List<Ship>[] sectorFleets = Enumerable.Range(0, Catalog.SectorCount).Select(_ => new List<Ship>(24)).ToArray();
     private readonly HashSet<ShipId> priorityPacketShips = [];
 
@@ -216,7 +217,7 @@ public sealed partial class Campaign
         }
         if (ship.Crew < ship.RequiredCrew)
         {
-            Wait(ship, "Crew shortfall · recruit at a yard");
+            Wait(ship, CrewShortfall);
             return;
         }
         if (ship.Withdrawal is { } withdrawal)

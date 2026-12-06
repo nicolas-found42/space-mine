@@ -1580,8 +1580,12 @@ static void HostedYardRecovery()
     var commissioned = game.Find(host.LastLaunchedHull!.Value);
     Check.That(commissioned is { Banner: Banner.Freehold, Hull: Hull.Escort, Alive: true } && game.Digest() == reopened.Digest(),
         "The host did not launch exactly one guest hull, or resuming changed the result.");
-    Check.Give(game, new Recruit(commissioned!.Id, commissioned.RequiredCrew));
-    Check.That(commissioned.Crew == commissioned.RequiredCrew, "The rebuilt ship could not recruit at its host.");
+    Check.Give(game, new Recruit(commissioned!.Id, commissioned.RequiredCrew - 1));
+    Check.That(commissioned.Voyage == Voyage.Waiting && commissioned.Status.StartsWith("Crew shortfall", StringComparison.Ordinal),
+        "An undermanned hosted ship did not disclose its crew shortage.");
+    Check.Give(game, new Recruit(commissioned.Id, 1));
+    Check.That(commissioned.Crew == commissioned.RequiredCrew && commissioned is { Voyage: Voyage.Idle, Status: "Crew ready" },
+        "A fully crewed hosted ship still reported the recruitment blocker before the next logistics tick.");
     game.At(Catalog.Home).Port!.Facilities |= Facilities.Shipyard;
     Check.That(!game.IsHostedYard(refuge), "Guest emergency services remained open after the owned yard returned.");
 }
