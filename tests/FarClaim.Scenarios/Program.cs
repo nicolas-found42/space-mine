@@ -16,6 +16,7 @@ var scenarios = new (string Name, Action Run)[]
     ("prospecting from a depleted belt", Prospecting),
     ("stock target shares a depot with other routes", HaulTarget),
     ("rival expansion, industry, trade, and combat", RivalSoak),
+    ("relay warnings follow actual depot fuel", RelayWarnings),
     ("supported claims, combat capture, and victory", Strategy),
     ("tactical bolts resolve the first hull intersection", ProjectileImpact),
     ("malformed and interrupted save recovery", Persistence),
@@ -700,6 +701,34 @@ static void RivalSoak()
         Check.That(ports > initialPorts && shipped > 150 && losses > 0, "AI activity did not expand, ship, and fight.");
         Check.That(game.State.Sectors.Sum(sector => sector.Port?.IndustrialCycles ?? 0) > 100, "Industry starved in the soak.");
     }
+}
+
+static void RelayWarnings()
+{
+    var game = Campaign.New(41702);
+    Check.Park(game, Catalog.Home);
+    var wake = game.Local.Port!;
+    var warning = $"{Catalog.Sector(Catalog.Home).Name} relay low. Deliver flux cells to its depot.";
+    for (var second = 0; second < 45; second++)
+    {
+        Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(!game.State.Log.Any(notice => notice.Kind == NoticeKind.Alert &&
+            (notice.Text == warning || notice.Text.Contains("Supply reserve critical", StringComparison.Ordinal))),
+            "A stocked capacitor cycle issued a critical supply warning.");
+    }
+    Check.That(wake.Stock.Cells > 0 && game.Supplied(Catalog.Home), "The stocked starting relay actually starved.");
+
+    // Keep the fault local to the relay; remove the last usable depot fuel through berth services.
+    wake.Stock = wake.Stock.Add(Material.Cells, 3 - wake.Stock.Cells);
+    Check.Give(game, new Store(Material.Cells, 3));
+    Check.Tick(game, 18 * Campaign.TicksPerSecond);
+    var firstWarning = game.State.Log.Single(notice => notice.Text == warning);
+    Check.That(firstWarning.Kind == NoticeKind.Alert, "A depleted depot and short buffer issued no named alert.");
+    Check.Give(game, new Store(Material.Cells, -2));
+    Check.Tick(game, 35 * Campaign.TicksPerSecond);
+    var latestWarning = game.State.Log.Where(notice => notice.Text == warning).MaxBy(notice => notice.Tick);
+    Check.That(latestWarning.Tick > firstWarning.Tick, "A real refill failed to rearm the next supply warning.");
+    Console.WriteLine("  stocked relay cycles stayed quiet; the exhausted Wake depot warned again only after resupply.");
 }
 
 static void Strategy()

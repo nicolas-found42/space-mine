@@ -918,7 +918,7 @@ public sealed partial class Campaign
             Banner? controller = sector.Controller;
             var hasPort = sector.Port is not null;
             Banner? portOwner = sector.Port is { } port ? port.Owner : null;
-            var supplyCritical = sector.Port is { } p && p.SupplySeconds <= PortSupplyCriticalSeconds;
+            var supplyCritical = sector.Port is { } p && RelayReserveCritical(p);
 
             Telemetry.Sectors[i] = new SectorTelemetry
             {
@@ -1175,16 +1175,15 @@ public sealed partial class Campaign
 
                 if (port.Owner == Banner.Freehold)
                 {
-                    double supply = port.SupplySeconds;
-                    if (!snapshot.SupplyCriticalLatched
-                        && supply <= PortSupplyCriticalSeconds
+                    if (!snapshot.SupplyCriticalLatched && RelayReserveCritical(port)
                         && tick - snapshot.LastSupplyAlertTick >= PortSupplyCooldownTicks)
                     {
                         snapshot.SupplyCriticalLatched = true;
                         snapshot.LastSupplyAlertTick = tick;
-                        Report($"Supply reserve critical at sector {sector.Id.Value + 1} port.", NoticeKind.Alert);
+                        Report($"{Catalog.Sector(sector.Id).Name} relay low. Deliver flux cells to its depot.", NoticeKind.Alert);
                     }
-                    else if (snapshot.SupplyCriticalLatched && supply >= PortSupplyRearmSeconds)
+                    else if (snapshot.SupplyCriticalLatched &&
+                        (port.Stock.Cells > 0 || port.SupplySeconds >= PortSupplyRearmSeconds || !port.Has(Facility.Relay)))
                     {
                         snapshot.SupplyCriticalLatched = false;
                     }
@@ -1205,6 +1204,10 @@ public sealed partial class Campaign
         CheckExternalDiplomacyShifts();
         UpdateRemoteFleetTelemetry(tick);
     }
+
+    private static bool RelayReserveCritical(Port port) =>
+        port.Integrity > 0 && port.Has(Facility.Relay) && port.Stock.Cells == 0 &&
+        port.SupplySeconds <= PortSupplyCriticalSeconds;
 
     private void SyncDiplomacySnapshot()
     {
