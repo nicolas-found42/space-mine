@@ -2,11 +2,16 @@ using System.Numerics;
 
 namespace FarClaim.Core;
 
+public readonly record struct AnchorApproach(int Distance, int Speed, bool InRange, bool BelowSpeedLimit)
+{
+    public bool Ready => InRange && BelowSpeedLimit;
+}
+
 public sealed partial class Campaign
 {
-    private const float AnchorRange = 450f;
+    public const int AnchorRange = 450;
     private const float AnchorRangeSq = AnchorRange * AnchorRange;
-    private const float AnchorSpeed = 110f;
+    public const int AnchorSpeed = 110;
     private const float AnchorSpeedSq = AnchorSpeed * AnchorSpeed;
 
     private const int MaxPortLevel = 3;
@@ -37,6 +42,18 @@ public sealed partial class Campaign
         return 480 * l + tierDelta * tierDelta * 140;
     }
 
+    public AnchorApproach? AssessAnchor(SectorId at)
+    {
+        var ship = Flagship;
+        if (!Valid(at) || ship.Sector != at || At(at).Port is not null ||
+            !DomainGuard.IsFinite(ship.Position) || !DomainGuard.IsFinite(ship.Velocity)) return null;
+        var distance = ship.Position.LengthSquared();
+        var speed = ship.Velocity.LengthSquared();
+        if (!float.IsFinite(distance) || !float.IsFinite(speed)) return null;
+        return new((int)Math.Min(int.MaxValue, Math.Ceiling(Math.Sqrt(distance))), (int)Math.Min(int.MaxValue, Math.Ceiling(Math.Sqrt(speed))),
+            distance <= AnchorRangeSq, speed <= AnchorSpeedSq);
+    }
+
     private ActionResult BuildPlayer(SectorId at, Facility facility)
     {
         if (!Valid(at) || !Enum.IsDefined(facility)) return ActionResult.Reject("Select a facility and sector.");
@@ -47,20 +64,12 @@ public sealed partial class Campaign
         {
             if (ship.Sector != at)
                 return ActionResult.Reject("Carry the kit into the sector. Brake near the orbital anchor.");
-            if (!DomainGuard.IsFinite(ship.Position) || !DomainGuard.IsFinite(ship.Velocity))
+            if (AssessAnchor(at) is not { } approach)
                 return ActionResult.Reject("Stabilize navigation telemetry before deploying an orbital anchor.");
-            var distSq = ship.Position.LengthSquared();
-            if (distSq > AnchorRangeSq)
-            {
-                var distance = (int)MathF.Ceiling(MathF.Sqrt(distSq));
-                return ActionResult.Reject($"Close within 450 m of the orbital anchor ({distance} m out).");
-            }
-            var speedSq = ship.Velocity.LengthSquared();
-            if (speedSq > AnchorSpeedSq)
-            {
-                var speed = (int)MathF.Ceiling(MathF.Sqrt(speedSq));
-                return ActionResult.Reject($"Brake below 110 m/s near the orbital anchor ({speed} m/s drift).");
-            }
+            if (!approach.InRange)
+                return ActionResult.Reject($"Close within {AnchorRange} u of the orbital anchor ({approach.Distance} u out).");
+            if (!approach.BelowSpeedLimit)
+                return ActionResult.Reject($"Brake to {AnchorSpeed} u/s near the orbital anchor ({approach.Speed} u/s drift).");
         }
         if (port is { Owner: not Banner.Freehold })
             return ActionResult.Reject("The foreign station contests this anchor.");

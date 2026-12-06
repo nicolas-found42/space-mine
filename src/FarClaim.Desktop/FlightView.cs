@@ -518,6 +518,11 @@ internal sealed partial class FarClaimGame
 
     private void DrawWaypoint(Ship ship, Sector sector, SortieTask sortie)
     {
+        if (constructionAnchor == sector.Id && sector.Port is null)
+        {
+            DrawWaypointMarker(ship, Numerics.Zero, "ORBITAL ANCHOR", 16, true);
+            return;
+        }
         if (sortie == SortieTask.Cut)
         {
             var aimed = campaign.AimedRock();
@@ -664,6 +669,12 @@ internal sealed partial class FarClaimGame
 
     private (string Topic, string Action, string Hint) FlightInstruction(Ship ship, Sector sector)
     {
+        if (constructionAnchor == sector.Id && campaign.AssessAnchor(sector.Id) is { } approach)
+        {
+            if (!approach.InRange) return ("CONSTRUCTION", "Approach the anchor", $"{approach.Distance} u away · build within {Campaign.AnchorRange} u");
+            if (!approach.BelowSpeedLimit) return ("CONSTRUCTION", "Brake near the anchor", $"SPACE brakes · {Campaign.AnchorSpeed} u/s limit");
+            return ("CONSTRUCTION", "Ready to place an orbital", "F4 · Facilities");
+        }
         if (compressedContacts) return ("TACTICAL VIEW", "Fleet contacts", "Wheel up for local detail · TAB atlas");
         return SortieTaskFor(ship, sector) switch
         {

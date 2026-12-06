@@ -66,6 +66,7 @@ internal sealed partial class FarClaimGame : Game
     private SaveProtection saveProtection;
     private SectorId selectedSector = Catalog.Home;
     private SectorId selectedJump = new(1);
+    private SectorId? constructionAnchor;
     private ShipId selectedShip;
     private SectorId orderStart = Catalog.Home;
     private SectorId orderEnd = Catalog.Home;
@@ -431,6 +432,7 @@ internal sealed partial class FarClaimGame : Game
             Toast("No charted lane leaves this sector.", false);
             return;
         }
+        constructionAnchor = null;
         Toast("Lane locked · " + Catalog.Sector(selectedJump).Name, true);
     }
 
@@ -444,6 +446,7 @@ internal sealed partial class FarClaimGame : Game
             saveRevision++;
             if (command is Jump)
             {
+                constructionAnchor = null;
                 effects.Clear();
                 var ship = campaign.Flagship;
                 camera = X(ship.Position + (reducedMotion ? Numerics.Zero : ship.Velocity * .21f));
@@ -483,6 +486,7 @@ internal sealed partial class FarClaimGame : Game
             selectedShip = campaign.Flagship.Id;
             selectedSector = campaign.Flagship.Sector;
             selectedJump = FirstLane(selectedSector);
+            constructionAnchor = null;
             effects.Clear();
             flightClock.Reset();
             hudBump = 0;

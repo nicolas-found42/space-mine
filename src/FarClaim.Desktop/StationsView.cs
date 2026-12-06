@@ -77,8 +77,17 @@ internal sealed partial class FarClaimGame
         {
             draw.Head("Port summary", 1034, 245, 34, Ink.Text);
             Label("NO ORBITAL BUILT", 1035, 307, Ink.Amber);
-            Label("Approach the sector center with alloy", 1035, 345);
-            Label("and cells aboard. Use Facilities to build.", 1035, 373);
+            if (campaign.AssessAnchor(sector.Id) is { } approach)
+            {
+                Label($"ANCHOR {approach.Distance} U · WITHIN {Campaign.AnchorRange} U TO BUILD", 1035, 345, approach.InRange ? Ink.Mint : Ink.Amber);
+                Label($"DRIFT {approach.Speed} U/S · LIMIT {Campaign.AnchorSpeed} U/S", 1035, 373, approach.BelowSpeedLimit ? Ink.Dim : Ink.Amber);
+                Button(new(1035, 400, 346, 38), "LOCATE ANCHOR", () =>
+                {
+                    constructionAnchor = sector.Id;
+                    Navigate(Deck.Cockpit);
+                });
+            }
+            else Label("Carry alloy and cells into this sector.", 1035, 345);
         }
         if (docked)
             Button(new(1035, 768, 346, 43), "DEPART BERTH [E]", () => { if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit); }, true, true);
@@ -173,6 +182,7 @@ internal sealed partial class FarClaimGame
     {
         draw.Head("Orbital facilities", 59, 245, 35, Ink.Text);
         var port = sector.Port;
+        var buildable = port is { Owner: Banner.Freehold } || port is null && local && campaign.AssessAnchor(sector.Id) is { Ready: true };
         var y = 314;
         foreach (var facility in Catalog.Facilities)
         {
@@ -185,7 +195,7 @@ internal sealed partial class FarClaimGame
             Label($"{spec.Cost.Alloy} ALLOY + {spec.Cost.Cells} CELLS", 490, y + 10);
             draw.Right($"{spec.Price} CR", 754, y + 10, 16, Ink.Amber);
             Button(new(783, y + 3, 183, 39), installed ? "ONLINE" : "BUILD", () => Apply(new Construct(sector.Id, item)),
-                !installed && (port?.Owner == Banner.Freehold || port is null && local), installed);
+                !installed && buildable, installed);
             y += 71;
         }
         if (port is { } existing)

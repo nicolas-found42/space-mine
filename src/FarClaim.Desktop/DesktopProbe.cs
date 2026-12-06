@@ -516,6 +516,36 @@ internal sealed partial class FarClaimGame
             case 900:
                 ProbeKeyboardSale();
                 Console.WriteLine($"Kept a physical berth cue on close approach. Opened the berth from the HUD and sold {campaign.State.Progress.Sold} t using only Down and Enter.");
+                PrepareAnchorProbe();
+                break;
+            case 923:
+                if (campaign.AssessAnchor(campaign.Flagship.Sector) is not { Distance: 800, InRange: false } ||
+                    hotspots.LastOrDefault(item => item.Rect.Contains(new Point(875, 689))) is not { Enabled: false })
+                    throw new InvalidOperationException("Construction did not disclose the range and withhold deployment at the distant anchor.");
+                captureNext = "52-anchor-out-of-range";
+                break;
+            case 925: ProbeClick(1208, 419); break;
+            case 950:
+                if (deck != Deck.Cockpit || constructionAnchor != campaign.Flagship.Sector || !sortieTargetPresented)
+                    throw new InvalidOperationException("Locate Anchor did not show a bearing in the cockpit.");
+                captureNext = "53-anchor-bearing";
+                break;
+            case 952:
+                campaign.Flagship.Position = new(Campaign.AnchorRange, 0);
+                campaign.Flagship.Velocity = new(0, Campaign.AnchorSpeed + 1);
+                ProbeClick(740, 41);
+                break;
+            case 976:
+                if (campaign.AssessAnchor(campaign.Flagship.Sector) is not { InRange: true, BelowSpeedLimit: false } ||
+                    hotspots.LastOrDefault(item => item.Rect.Contains(new Point(875, 689))) is not { Enabled: false })
+                    throw new InvalidOperationException("Construction at the range edge allowed a ship with excess drift.");
+                campaign.Flagship.Velocity = new(0, Campaign.AnchorSpeed);
+                break;
+            case 978: ProbeClick(875, 689); break;
+            case 980:
+                if (campaign.Local.Port is not { Owner: Banner.Freehold } built || !built.Has(Facility.Relay) || campaign.Flagship.Cargo.Total != 0)
+                    throw new InvalidOperationException("The same orbital kit could not build at the actual range and velocity limits.");
+                Console.WriteLine("Facilities showed the unbuilt anchor's range and drift. Locate Anchor produced a cockpit bearing, and the physical kit built at the exact limits.");
                 Exit();
                 break;
         }
@@ -531,6 +561,20 @@ internal sealed partial class FarClaimGame
             }
             RunTicks(Campaign.StepTime, new(0, 0, true, false, false, false));
         }
+    }
+
+    private void PrepareAnchorProbe()
+    {
+        campaign = Campaign.New();
+        var ship = campaign.Flagship;
+        ship.Sector = ship.Next = new(1);
+        ship.Position = new(800, 0);
+        ship.Cargo = Catalog.Station(Facility.Relay).Cost;
+        campaign.Of(Banner.Freehold).Credits = 1600;
+        selectedSector = ship.Sector;
+        service = ServicePage.Facilities;
+        camera = X(ship.Position);
+        toastSeconds = 0;
     }
 
     private void ProbeKeyboardSale()

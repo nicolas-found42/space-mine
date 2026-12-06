@@ -414,6 +414,7 @@ internal sealed partial class FarClaimGame
         Button(new(1035, 771, 349, 42), jumpLabel, () =>
         {
             selectedJump = id;
+            constructionAnchor = null;
             Navigate(Deck.Cockpit);
             Toast("Lane locked · " + spec.Name, true);
         }, connected, connected);
@@ -1130,7 +1131,9 @@ internal sealed partial class FarClaimGame
 
         if (sector.Id == campaign.Flagship.Sector)
         {
-            draw.Text("FLAGSHIP ON SITE — READY TO ANCHOR", 1036, emptyY + 82, 13, Ink.Mint);
+            if (campaign.AssessAnchor(sector.Id) is { Ready: true })
+                draw.Text("FLAGSHIP IN ANCHOR RANGE", 1036, emptyY + 82, 13, Ink.Mint);
+            else draw.Text("APPROACH THE ANCHOR IN FLIGHT", 1036, emptyY + 82, 13, Ink.Amber);
         }
         else if (hops > 0 && validIdx && Campaign.Valid(atlasBoard.FirstHop[idx]))
         {
