@@ -127,6 +127,7 @@ internal sealed partial class FarClaimGame
         if (deck != Deck.Cockpit) return;
         draw.Begin();
         DrawContactMarkers();
+        DrawStationCallout(current);
         DrawFlightLabels(ship, current);
         DrawWaypoint(ship, current);
         draw.End();
@@ -173,8 +174,29 @@ internal sealed partial class FarClaimGame
         }
         if (current.HostileSeconds > 0)
             draw.Circle(Vector2.Zero, Campaign.BerthRadius + 29, Ink.Alpha(Ink.Red, 145), 2.6f, 24);
-        draw.Center(PortName(current.Id), new(0, -size * .62f), 19, paint);
-        draw.Center($"BERTH {port.Level}  /  {port.Integrity}/{port.MaximumIntegrity}", new(0, -size * .62f + 24), 13, Ink.Dim);
+    }
+
+    private void DrawStationCallout(Sector sector)
+    {
+        if (sector.Port is not { } port) return;
+        var radius = Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 26);
+        if (!ClearFlightBounds(Numerics.Zero, radius)) return;
+        var position = Project(Numerics.Zero);
+        var distance = radius * zoom + 118;
+        ReadOnlySpan<Vector2> sides = [new(1, 0), new(-1, 0), new(0, 1)];
+        var name = PortName(sector.Id);
+        var width = (int)MathF.Ceiling(draw.Mono.Measure(name, 17)) + 28;
+        foreach (var offset in sides)
+        {
+            var center = position + offset * distance;
+            var card = new Rectangle((int)center.X - width / 2, (int)center.Y - 24, width, 48);
+            if (!Reserve(card, 7)) continue;
+            draw.Box(card, Ink.Alpha(Ink.Background, 239));
+            draw.Outline(card, Ink.Border);
+            draw.Center(name, new(card.Center.X, card.Top + 7), 17, Procedural.Banners[(int)port.Owner]);
+            draw.Center($"BERTH {port.Level} / {port.Integrity}/{port.MaximumIntegrity}", new(card.Center.X, card.Top + 27), 13, Ink.Dim);
+            break;
+        }
     }
 
     private void DrawShipModel(Ship ship, bool player)
