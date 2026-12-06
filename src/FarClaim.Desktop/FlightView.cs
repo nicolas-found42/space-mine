@@ -60,7 +60,7 @@ internal sealed partial class FarClaimGame
         }
         draw.Circle(Vector2.Zero, Campaign.Radius, Ink.Alpha(Ink.Dim, 72), 2.3f, 96);
         if (current.Port is { } port &&
-            ClearFlightBounds(Numerics.Zero, Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 26)))
+            ClearFlightBounds(Numerics.Zero, Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 32)))
             DrawStationModel(port, current);
         foreach (var lane in Catalog.Lanes)
         {
@@ -216,7 +216,7 @@ internal sealed partial class FarClaimGame
     private void DrawStationCallout(Sector sector)
     {
         if (sector.Port is not { } port) return;
-        var radius = Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 26);
+        var radius = Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 32);
         if (!ClearFlightBounds(Numerics.Zero, radius)) return;
         var position = Project(Numerics.Zero);
         var distance = radius * zoom + 118;
@@ -338,16 +338,8 @@ internal sealed partial class FarClaimGame
         draw.Head(instruction.Action, 1040, 782, 25, Ink.Text);
         draw.Text(instruction.Hint, 1040, 821, 13, Ink.Dim);
         DrawRadioAlert();
-        if (campaign.State.Progress.Won)
-        {
-            RectPanel(new(446, 114, 548, 55));
-            draw.Center("THE FAR CLAIM IS RATIFIED", new(720, 132), 22, Ink.Amber);
-        }
-        else
-        {
-            var tag = campaign.State.Progress.Earned & ~campaign.State.Progress.Settled;
-            if (tag != 0) Button(new(1150, 110, 258, 38), "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), true, true);
-        }
+        if (ShowCharterAward)
+            Button(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), true, true);
         if (ship.Docked)
             Button(new(550, 654, 340, 43), "OPEN STATION SERVICES [F4]", () => Navigate(Deck.Station), true, true);
         else if (sector.Port is not null && ship.Position.LengthSquared() < 315 * 315)
