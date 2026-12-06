@@ -6,11 +6,25 @@ namespace FarClaim.Desktop;
 
 internal sealed class Procedural : IDisposable
 {
-    private readonly Texture2D[,] ships = new Texture2D[4, 6];
-    private readonly Texture2D[] stations = new Texture2D[4];
-    private readonly Texture2D[,] rocks = new Texture2D[5, 12];
-    private readonly Texture2D[] worlds = new Texture2D[5];
-    private readonly Texture2D[] skies = new Texture2D[5];
+    private const int BannerSlots = 4;
+    private const int HullSlots = 6;
+    private const int BiomeSlots = 5;
+    private const int RockVariants = 12;
+
+    // Key light for hull plating and rocks (unit vectors, screen space, +Y down): the authored art is top-lit.
+    private const float KeyX = -.431f, KeyY = -.902f;
+    private const float RockKeyX = -.37f, RockKeyY = -.77f, RockKeyZ = .52f;
+    // Planet sun keeps the authored (deliberately un-normalised) coefficients so the terminator stays where it was.
+    private const float SunX = -.77f, SunY = -.45f, SunZ = .34f;
+    private const int DitherSeed = 0x5EED;
+    private const float NoiseBound = 100000f;
+
+    private readonly Texture2D[,] ships = new Texture2D[BannerSlots, HullSlots];
+    private readonly Texture2D[] stations = new Texture2D[BannerSlots];
+    private readonly Texture2D[,] rocks = new Texture2D[BiomeSlots, RockVariants];
+    private readonly Texture2D[] worlds = new Texture2D[BiomeSlots];
+    private readonly Texture2D[] skies = new Texture2D[BiomeSlots];
+    private bool disposed;
     public static readonly Color[] Banners = [new(245, 190, 91), new(110, 216, 210), new(245, 97, 82), new(189, 152, 243)];
     public static readonly Color[] Materials = [new(245, 176, 95), new(220, 152, 196), new(109, 211, 244),
         new(202, 219, 226), new(128, 232, 165), new(223, 173, 252)];
@@ -19,85 +33,411 @@ internal sealed class Procedural : IDisposable
 
     public Procedural(GraphicsDevice graphics)
     {
-        foreach (var banner in Catalog.Banners)
+        ArgumentNullException.ThrowIfNull(graphics);
+        try
         {
-            foreach (var hull in Catalog.Hulls) ships[(int)banner, (int)hull] = ShipTile(graphics, banner, hull);
-            stations[(int)banner] = StationTile(graphics, banner);
+            // `??=` keeps aliased or repeated catalog entries from orphaning an already-built GPU texture.
+            foreach (var banner in Catalog.Banners)
+            {
+                var b = (int)banner;
+                if ((uint)b >= BannerSlots) continue;
+                foreach (var hull in Catalog.Hulls)
+                {
+                    var h = (int)hull;
+                    if ((uint)h < HullSlots) ships[b, h] ??= ShipTile(graphics, banner, hull);
+                }
+                stations[b] ??= StationTile(graphics, banner);
+            }
+            foreach (var biome in Enum.GetValues<Biome>())
+            {
+                var slot = (int)biome;
+                if ((uint)slot < BiomeSlots) BuildBiome(graphics, biome, slot);
+            }
+            // Back-fill any slot the catalogs skipped so lookups never hand a null texture to the renderer.
+            for (var b = 0; b < BannerSlots; b++)
+            {
+                for (var h = 0; h < HullSlots; h++) ships[b, h] ??= ShipTile(graphics, (Banner)b, (Hull)h);
+                stations[b] ??= StationTile(graphics, (Banner)b);
+            }
+            for (var slot = 0; slot < BiomeSlots; slot++) BuildBiome(graphics, (Biome)slot, slot);
         }
-        foreach (var biome in Enum.GetValues<Biome>())
+        catch
         {
-            skies[(int)biome] = SkyTile(graphics, biome);
-            worlds[(int)biome] = PlanetTile(graphics, biome);
-            for (var v = 0; v < 12; v++) rocks[(int)biome, v] = RockTile(graphics, biome, v);
+            Dispose(); // a failed bake must not strand the textures that were already uploaded
+            throw;
         }
     }
 
-    public Texture2D Ship(Banner banner, Hull hull) => ships[(int)banner, (int)hull];
-    public Texture2D Station(Banner banner) => stations[(int)banner];
-    public Texture2D Rock(Biome biome, int serial) => rocks[(int)biome, serial % 12];
-    public Texture2D Sky(Biome biome) => skies[(int)biome];
-    public Texture2D Planet(Biome biome) => worlds[(int)biome];
+    private void BuildBiome(GraphicsDevice graphics, Biome biome, int slot)
+    {
+        skies[slot] ??= SkyTile(graphics, biome);
+        worlds[slot] ??= PlanetTile(graphics, biome);
+        for (var v = 0; v < RockVariants; v++) rocks[slot, v] ??= RockTile(graphics, biome, v);
+    }
+
+    // Lookups wrap instead of throwing: negative rock serials and out-of-range enum values from old saves stay valid.
+    public Texture2D Ship(Banner banner, Hull hull) => ships[Wrap((int)banner, BannerSlots), Wrap((int)hull, HullSlots)];
+    public Texture2D Station(Banner banner) => stations[Wrap((int)banner, BannerSlots)];
+    public Texture2D Rock(Biome biome, int serial) => rocks[Wrap((int)biome, BiomeSlots), Wrap(serial, RockVariants)];
+    public Texture2D Sky(Biome biome) => skies[Wrap((int)biome, BiomeSlots)];
+    public Texture2D Planet(Biome biome) => worlds[Wrap((int)biome, BiomeSlots)];
 
     public static Texture2D Texture(GraphicsDevice device, int width, int height, Func<int, int, Color> paint)
     {
-        var pixels = new Color[width * height];
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(paint);
+        if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width), width, "Texture width must be positive.");
+        if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height), height, "Texture height must be positive.");
+        // Caller-supplied painters may carry state, so this path stays sequential and row-major.
+        var pixels = new Color[checked(width * height)];
         for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++) pixels[y * width + x] = paint(x, y);
+        {
+            var row = y * width;
+            for (var x = 0; x < width; x++) pixels[row + x] = paint(x, y);
+        }
+        return Commit(device, width, height, pixels);
+    }
+
+    // Internal shaders are pure functions of (x, y), so rows bake in parallel with bit-identical output.
+    private static Texture2D Bake(GraphicsDevice device, int width, int height, Func<int, int, Color> shade)
+    {
+        var pixels = new Color[width * height];
+        System.Threading.Tasks.Parallel.For(0, height, y =>
+        {
+            var row = y * width;
+            for (var x = 0; x < width; x++) pixels[row + x] = shade(x, y);
+        });
+        return Commit(device, width, height, pixels);
+    }
+
+    private static Texture2D Commit(GraphicsDevice device, int width, int height, Color[] pixels)
+    {
         var texture = new Texture2D(device, width, height);
-        texture.SetData(pixels);
+        try
+        {
+            texture.SetData(pixels);
+        }
+        catch
+        {
+            texture.Dispose();
+            throw;
+        }
         return texture;
     }
 
-    private sealed class Tile(int size)
+    // Linear-light RGB. Palette ramps stay in authored sRGB; lighting, coverage and glow are composited here.
+    private readonly struct Lin(float r, float g, float b)
     {
-        private readonly Color[] pixels = new Color[size * size];
+        private static readonly float[] Table = BuildTable();
+        public readonly float R = r, G = g, B = b;
+
+        public float Luma => .2126f * R + .7152f * G + .0722f * B;
+
+        public static Lin From(Color color) => new(Table[color.R], Table[color.G], Table[color.B]);
+
+        public static Lin From(int red, int green, int blue) =>
+            new(Table[Math.Clamp(red, 0, 255)], Table[Math.Clamp(green, 0, 255)], Table[Math.Clamp(blue, 0, 255)]);
+
+        // sRGB electro-optical transfer for a 0..255 channel value.
+        public static float Decode(float channel)
+        {
+            if (!(channel > 0f)) return 0f;
+            var v = MathF.Min(channel * (1f / 255f), 1f);
+            return v <= .04045f ? v * (1f / 12.92f) : MathF.Pow((v + .055f) * (1f / 1.055f), 2.4f);
+        }
+
+        public static Lin Mix(Lin a, Lin b, float t) =>
+            new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t);
+
+        public static Lin operator +(Lin a, Lin b) => new(a.R + b.R, a.G + b.G, a.B + b.B);
+        public static Lin operator *(Lin a, float k) => new(a.R * k, a.G * k, a.B * k);
+
+        private static float[] BuildTable()
+        {
+            var table = new float[256];
+            for (var i = 0; i < table.Length; i++) table[i] = Decode(i);
+            return table;
+        }
+    }
+
+    // Coverage goes through Ink.Alpha so the project's existing straight/premultiplied convention is honoured.
+    private static Color Encode(Lin color, float coverage, int x, int y)
+    {
+        if (!(coverage > 0f)) return Color.Transparent; // also rejects NaN
+        var alpha = coverage >= 1f ? 255 : (int)(coverage * 255f + .5f);
+        if (alpha <= 0) return Color.Transparent;
+        // Sub-LSB luminance dither breaks 8-bit banding in dark gradients; kept under half a step so exact
+        // palette values round-trip unchanged.
+        var dither = (Hash(x, y, DitherSeed) - .5f) * .996f;
+        var solid = new Color(Quantize(color.R, dither), Quantize(color.G, dither), Quantize(color.B, dither));
+        return alpha >= 255 ? solid : Ink.Alpha(solid, alpha);
+    }
+
+    private static int Quantize(float linear, float dither)
+    {
+        if (!(linear > 0f)) return 0;
+        if (linear >= 1f) return 255;
+        var s = linear <= .0031308f ? linear * 12.92f : 1.055f * MathF.Pow(linear, 1f / 2.4f) - .055f;
+        return Math.Clamp((int)MathF.Floor(s * 255f + .5f + dither), 0, 255);
+    }
+
+    // Layered signed-distance compositor: analytic edge coverage, bevel relief, contact shadows and light spill
+    // accumulated in premultiplied linear light.
+    private sealed class Tile(int size, int seed)
+    {
+        private const float HighlightGain = .55f;
+        private const float ShadeGain = .42f;
+        private const float ShadowGain = .38f;
+        private const float SheenGain = .07f;
+        private const float GrainGain = .09f;
+
+        private readonly float[] red = new float[size * size];
+        private readonly float[] green = new float[size * size];
+        private readonly float[] blue = new float[size * size];
+        private readonly float[] alpha = new float[size * size];
+        private readonly float texel = 2f / size;
+        private readonly float reach = MathF.Max(5f / size, .022f); // contact-shadow throw
 
         public void Polygon(Color tint, params (float X, float Y)[] path)
         {
-            for (var y = 0; y < size; y++)
-            for (var x = 0; x < size; x++)
+            if (path is null || path.Length < 3) return;
+            float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+            for (var i = 0; i < path.Length; i++)
             {
-                var px = (x + 0.5f) * 2 / size - 1;
-                var py = (y + 0.5f) * 2 / size - 1;
-                var inside = false;
-                for (int i = 0, j = path.Length - 1; i < path.Length; j = i++)
+                var (vx, vy) = path[i];
+                if (!float.IsFinite(vx) || !float.IsFinite(vy)) return;
+                minX = MathF.Min(minX, vx); maxX = MathF.Max(maxX, vx);
+                minY = MathF.Min(minY, vy); maxY = MathF.Max(maxY, vy);
+            }
+            if (!Window(minX, minY, maxX, maxY, out var left, out var top, out var right, out var bottom)) return;
+            var ink = Lin.From(tint);
+            var tone = MathF.Sqrt(ink.Luma);
+            var opacity = tint.A / 255f;
+            var bevel = Bevel(MathF.Min(maxX - minX, maxY - minY));
+            for (var y = top; y <= bottom; y++)
+            {
+                var py = (y + .5f) * texel - 1f;
+                for (var x = left; x <= right; x++)
                 {
-                    var a = path[i];
-                    var b = path[j];
-                    if ((a.Y > py) != (b.Y > py) && px < (b.X - a.X) * (py - a.Y) / (b.Y - a.Y) + a.X)
-                        inside = !inside;
+                    var px = (x + .5f) * texel - 1f;
+                    var inside = false;
+                    var best = float.MaxValue;
+                    float bx = 0f, by = 0f;
+                    for (int i = 0, j = path.Length - 1; i < path.Length; j = i++)
+                    {
+                        var a = path[i];
+                        var b = path[j];
+                        var ex = b.X - a.X;
+                        var ey = b.Y - a.Y;
+                        var wx = px - a.X;
+                        var wy = py - a.Y;
+                        var span = ex * ex + ey * ey;
+                        var t = span > 1e-12f ? Math.Clamp((wx * ex + wy * ey) / span, 0f, 1f) : 0f;
+                        var dx = wx - ex * t;
+                        var dy = wy - ey * t;
+                        var dd = dx * dx + dy * dy;
+                        if (dd < best) { best = dd; bx = dx; by = dy; }
+                        // Even-odd crossing; the straddle test guarantees ey != 0 before the divide.
+                        if ((a.Y > py) != (b.Y > py) && px < ex * (py - a.Y) / ey + a.X) inside = !inside;
+                    }
+                    var dist = MathF.Sqrt(best);
+                    var sign = inside ? -1f : 1f;
+                    var inv = dist > 1e-6f ? sign / dist : 0f;
+                    Stamp(y * size + x, px, py, dist * sign, bx * inv, by * inv, ink, tone, opacity, bevel);
                 }
-                if (inside) pixels[y * size + x] = tint;
             }
         }
 
         public void Ring(float radius, float thick, Color tint, float x0 = 0, float y0 = 0)
         {
-            for (var y = 0; y < size; y++)
-            for (var x = 0; x < size; x++)
+            if (!float.IsFinite(radius) || !float.IsFinite(thick) || !float.IsFinite(x0) || !float.IsFinite(y0)) return;
+            if (radius <= 0f || thick <= 0f) return;
+            if (!Window(x0 - radius, y0 - radius, x0 + radius, y0 + radius,
+                    out var left, out var top, out var right, out var bottom)) return;
+            var inner = radius - thick; // <= 0 collapses the annulus into a disc
+            var ink = Lin.From(tint);
+            var tone = MathF.Sqrt(ink.Luma);
+            var opacity = tint.A / 255f;
+            var bevel = Bevel(inner > 0f ? thick : radius * 2f);
+            for (var y = top; y <= bottom; y++)
             {
-                var px = (x + 0.5f) * 2 / size - 1 - x0;
-                var py = (y + 0.5f) * 2 / size - 1 - y0;
-                var length = MathF.Sqrt(px * px + py * py);
-                if (length < radius && length >= radius - thick) pixels[y * size + x] = tint;
+                var py = (y + .5f) * texel - 1f;
+                var dy = py - y0;
+                for (var x = left; x <= right; x++)
+                {
+                    var px = (x + .5f) * texel - 1f;
+                    var dx = px - x0;
+                    var length = MathF.Sqrt(dx * dx + dy * dy);
+                    var inv = length > 1e-6f ? 1f / length : 0f;
+                    var rim = length - radius;
+                    var bore = inner - length;
+                    if (inner <= 0f || rim >= bore)
+                        Stamp(y * size + x, px, py, rim, dx * inv, dy * inv, ink, tone, opacity, bevel);
+                    else
+                        Stamp(y * size + x, px, py, bore, -dx * inv, -dy * inv, ink, tone, opacity, bevel);
+                }
             }
         }
 
-        public void Plate(float x, float y, float w, float h, Color tint) =>
-            Polygon(tint, (x, y), (x + w, y), (x + w, y + h), (x, y + h));
+        public void Plate(float x, float y, float w, float h, Color tint)
+        {
+            if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(w) || !float.IsFinite(h)) return;
+            var hw = MathF.Abs(w) * .5f;
+            var hh = MathF.Abs(h) * .5f;
+            if (hw <= 0f || hh <= 0f) return;
+            var cx = x + w * .5f;
+            var cy = y + h * .5f;
+            if (!Window(cx - hw, cy - hh, cx + hw, cy + hh, out var left, out var top, out var right, out var bottom)) return;
+            var ink = Lin.From(tint);
+            var tone = MathF.Sqrt(ink.Luma);
+            var opacity = tint.A / 255f;
+            var bevel = Bevel(MathF.Min(hw, hh) * 2f);
+            for (var row = top; row <= bottom; row++)
+            {
+                var py = (row + .5f) * texel - 1f;
+                var dy = py - cy;
+                var qy = MathF.Abs(dy) - hh;
+                for (var col = left; col <= right; col++)
+                {
+                    var px = (col + .5f) * texel - 1f;
+                    var dx = px - cx;
+                    var qx = MathF.Abs(dx) - hw;
+                    float sd, nx, ny;
+                    if (qx > 0f || qy > 0f)
+                    {
+                        var ox = MathF.Max(qx, 0f);
+                        var oy = MathF.Max(qy, 0f);
+                        sd = MathF.Sqrt(ox * ox + oy * oy);
+                        var inv = sd > 1e-12f ? 1f / sd : 0f;
+                        nx = MathF.CopySign(ox, dx) * inv;
+                        ny = MathF.CopySign(oy, dy) * inv;
+                    }
+                    else if (qx > qy) { sd = qx; nx = MathF.CopySign(1f, dx); ny = 0f; }
+                    else { sd = qy; nx = 0f; ny = MathF.CopySign(1f, dy); }
+                    Stamp(row * size + col, px, py, sd, nx, ny, ink, tone, opacity, bevel);
+                }
+            }
+        }
+
+        // Emissive bounce: adds light to surfaces already present without ever widening the silhouette.
+        public void Spill(float x0, float y0, float radius, Color tint, float strength)
+        {
+            if (!float.IsFinite(x0) || !float.IsFinite(y0) || !float.IsFinite(radius)) return;
+            if (radius <= 0f || !(strength > 0f)) return;
+            if (!Window(x0 - radius, y0 - radius, x0 + radius, y0 + radius,
+                    out var left, out var top, out var right, out var bottom)) return;
+            var ink = Lin.From(tint);
+            var rr = radius * radius;
+            for (var y = top; y <= bottom; y++)
+            {
+                var dy = (y + .5f) * texel - 1f - y0;
+                for (var x = left; x <= right; x++)
+                {
+                    var dx = (x + .5f) * texel - 1f - x0;
+                    var dd = dx * dx + dy * dy;
+                    if (dd >= rr) continue;
+                    var i = y * size + x;
+                    var under = alpha[i];
+                    if (under <= 0f) continue;
+                    var fall = 1f - dd / rr;
+                    fall = fall * fall * strength * under; // premultiplied add
+                    red[i] += ink.R * fall;
+                    green[i] += ink.G * fall;
+                    blue[i] += ink.B * fall;
+                }
+            }
+        }
 
         public Texture2D Upload(GraphicsDevice device)
         {
-            var texture = new Texture2D(device, size, size);
-            texture.SetData(pixels);
-            return texture;
+            var pixels = new Color[size * size];
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var a = alpha[i];
+                if (a <= 1e-4f) continue; // default(Color) is already fully transparent
+                var inv = 1f / a;
+                pixels[i] = Encode(new Lin(red[i] * inv, green[i] * inv, blue[i] * inv), a, i % size, i / size);
+            }
+            return Commit(device, size, size, pixels);
+        }
+
+        // Clipped pixel window of a shape plus its anti-alias and shadow margin; untouched pixels cost nothing.
+        private bool Window(float minX, float minY, float maxX, float maxY,
+            out int left, out int top, out int right, out int bottom)
+        {
+            var pad = reach + texel;
+            var half = size * .5f;
+            left = Math.Max(0, (int)MathF.Floor((Math.Clamp(minX, -2f, 2f) - pad + 1f) * half));
+            top = Math.Max(0, (int)MathF.Floor((Math.Clamp(minY, -2f, 2f) - pad + 1f) * half));
+            right = Math.Min(size - 1, (int)MathF.Ceiling((Math.Clamp(maxX, -2f, 2f) + pad + 1f) * half));
+            bottom = Math.Min(size - 1, (int)MathF.Ceiling((Math.Clamp(maxY, -2f, 2f) + pad + 1f) * half));
+            return left <= right && top <= bottom;
+        }
+
+        // Bevel width tracks feature size so slats and lamps keep a flat face instead of turning into pillows.
+        private float Bevel(float extent) =>
+            Math.Clamp(extent * .22f, 1.2f * texel, MathF.Max(2.2f * texel, .03f));
+
+        // sd: signed distance (negative inside); (nx, ny): outward unit normal of the nearest edge.
+        private void Stamp(int i, float px, float py, float sd, float nx, float ny, Lin ink, float tone,
+            float opacity, float bevel)
+        {
+            var under = alpha[i];
+            // Relative-albedo relief: a layer lighter than what it lands on reads as raised plating, a darker one
+            // as a recessed well, and a matching one stays seamless.
+            var rise = 1f;
+            if (under > 1e-4f)
+            {
+                var below = MathF.Sqrt(MathF.Max(0f, (red[i] * .2126f + green[i] * .7152f + blue[i] * .0722f) / under));
+                rise = Math.Clamp((tone - below) * 8f, -1f, 1f);
+            }
+            var facing = nx * KeyX + ny * KeyY;
+            var cover = Math.Clamp(.5f - sd / texel, 0f, 1f) * opacity;
+            if (rise > 0f && under > 1e-4f && cover < 1f && sd < reach)
+            {
+                // Contact shadow thrown onto the surface beneath, on the side facing away from the key light.
+                var fall = 1f - MathF.Max(sd, 0f) / reach;
+                var occlude = 1f - ShadowGain * fall * fall * (.5f - .5f * facing) * rise * opacity * (1f - cover);
+                red[i] *= occlude;
+                green[i] *= occlude;
+                blue[i] *= occlude;
+            }
+            if (cover <= 0f) return;
+
+            var edge = 1f - Smooth(-sd / bevel);
+            var relief = facing * edge * rise;
+            var sheen = 1f + SheenGain * (px * KeyX + py * KeyY);
+            var grain = 1f + GrainGain * (Fractal(px * 6f + seed, py * 6f, seed, 3) - .5f); // plate weathering
+            var gain = sheen * grain;
+            var r = ink.R * gain;
+            var g = ink.G * gain;
+            var b = ink.B * gain;
+            if (relief > 0f)
+            {
+                var lift = relief * HighlightGain;
+                r += (r * .6f + .05f) * lift;
+                g += (g * .6f + .05f) * lift;
+                b += (b * .6f + .05f) * lift;
+            }
+            else
+            {
+                var sink = 1f + relief * ShadeGain;
+                r *= sink;
+                g *= sink;
+                b *= sink;
+            }
+            var keep = 1f - cover; // Porter-Duff "over" in premultiplied space conserves coverage exactly
+            red[i] = r * cover + red[i] * keep;
+            green[i] = g * cover + green[i] * keep;
+            blue[i] = b * cover + blue[i] * keep;
+            alpha[i] = cover + under * keep;
         }
     }
 
     private static Texture2D ShipTile(GraphicsDevice device, Banner banner, Hull hull)
     {
-        var tile = new Tile(104);
-        var paint = Banners[(int)banner];
+        var tile = new Tile(104, (int)banner * 31 + (int)hull * 7 + 5);
+        var paint = Banners[Wrap((int)banner, Banners.Length)];
         var shell = Color.Lerp(new Color(27, 43, 59), paint, 0.27f);
         var dark = new Color(16, 26, 40);
         var light = Color.Lerp(paint, Ink.Text, 0.25f);
@@ -150,14 +490,16 @@ internal sealed class Procedural : IDisposable
         }
         tile.Polygon(dark,(-.43f,-.25f),(.27f,-.19f),(.43f,0),(.27f,.19f),(-.43f,.24f));
         tile.Polygon(light,(-.07f,-.14f),(.20f,-.11f),(.32f,0),(.20f,.11f),(-.07f,.14f),(-.14f,0));
+        tile.Spill(.10f,-.04f,.22f,Ink.Text,.20f);   // canopy glint, biased toward the key light
         tile.Plate(-.49f,-.065f,.26f,.13f,paint);
+        tile.Spill(-.36f,0f,.30f,paint,.14f);        // banner marker light bleeding onto the spine
         return tile.Upload(device);
     }
 
     private static Texture2D StationTile(GraphicsDevice device, Banner banner)
     {
-        var tile = new Tile(296);
-        var color = Banners[(int)banner];
+        var tile = new Tile(296, (int)banner * 53 + 17);
+        var color = Banners[Wrap((int)banner, Banners.Length)];
         var baseTint = Color.Lerp(new Color(43, 55, 72), color, .20f);
         var side = Color.Lerp(baseTint, color, .22f);
         var dark = new Color(25, 31, 44);
@@ -168,7 +510,7 @@ internal sealed class Procedural : IDisposable
                     (.47f,.81f),(-.67f,.78f),(-.88f,.47f));
                 tile.Polygon(dark,(-.64f,-.48f),(.59f,-.56f),(.69f,-.32f),(.68f,.36f),(.48f,.56f),(-.61f,.55f));
                 tile.Plate(-.97f,-.16f,1.87f,.32f,baseTint); tile.Plate(-.14f,-.92f,.28f,1.82f,side);
-                foreach (var pole in new[] { -1f, 1f })
+                for (var pole = -1f; pole <= 1f; pole += 2f)
                 {
                     var y = pole * .665f;
                     tile.Plate(-.58f, y - .045f, 1.02f, .09f, dark);
@@ -202,6 +544,7 @@ internal sealed class Procedural : IDisposable
         tile.Ring(.39f,.031f,dark);
         tile.Ring(.36f,.34f,baseTint);
         tile.Ring(.35f,.053f,side); tile.Ring(.266f,.046f,dark); tile.Ring(.19f,.036f,color);
+        tile.Spill(0f,0f,.40f,color,.20f);           // reactor glow washing the hub deck
         tile.Plate(-.09f,-.09f,.18f,.18f,dark);
         tile.Plate(-.057f,-.057f,.114f,.114f,Ink.Text);
         for (var i = 0; i < 8; i++)
@@ -209,6 +552,7 @@ internal sealed class Procedural : IDisposable
             var angle = i * MathF.PI / 4f;
             var x = MathF.Cos(angle) * 0.67f;
             var y = MathF.Sin(angle) * 0.67f;
+            tile.Spill(x,y,.085f,color,.30f);        // docking beacons light their own mounts
             tile.Plate(x - .045f,y - .019f,.09f,.038f,color);
         }
         return tile.Upload(device);
@@ -216,103 +560,548 @@ internal sealed class Procedural : IDisposable
 
     private static Texture2D RockTile(GraphicsDevice device, Biome biome, int index)
     {
-        var rng = new Random(index * 45 + (int)biome * 97 + 12);
-        var radius = Enumerable.Range(0, 11).Select(_ => .70f + rng.NextSingle() * .24f).ToArray();
-        var color = Color.Lerp(new Color(35, 38, 47), Biomes[(int)biome], .5f);
-        return Texture(device, 88, 88, (x, y) =>
+        const int Lobes = 11;
+        const float Half = 43.5f;
+        const float Grid = 3.1f; // facet cells across the rock radius
+        var slot = (int)biome;
+        var seed = unchecked(index * 45 + slot * 97 + 12);
+        var tone = Biomes[Wrap(slot, Biomes.Length)];
+        var toneLin = Lin.From(tone);
+        var body = Color.Lerp(new Color(35, 38, 47), tone, .5f);
+        float bodyR = body.R, bodyG = body.G, bodyB = body.B;
+
+        // Hash-derived silhouette lobes: no System.Random, so shapes are identical on every runtime.
+        var radius = new float[Lobes];
+        for (var k = 0; k < Lobes; k++) radius[k] = .70f + Hash(k, 0, seed) * .24f;
+
+        var craters = 1 + (int)(Bits(index, slot, seed + 41) % 3u);
+        var craterX = new float[craters];
+        var craterY = new float[craters];
+        var craterR = new float[craters];
+        for (var c = 0; c < craters; c++)
         {
-            var p = new Vector2(x / 43.5f - 1, y / 43.5f - 1);
-            var angle = (MathF.Atan2(p.Y, p.X) + MathF.PI) * 11 / MathF.Tau;
-            var a = (int)angle % 11;
-            var edge = MathHelper.Lerp(radius[a], radius[(a + 1) % 11], angle - (int)angle);
-            var d = p.Length() / edge;
-            if (d > 1) return Color.Transparent;
-            var n = Fractal(p.X * 5 + index, p.Y * 5, index * 71 + 4);
-            var facets = (int)(n * 6) / 6f;
-            var lighting = Math.Clamp(.25f - p.Y * .38f - p.X * .18f + facets * .35f, 0, 1);
-            var lit = Color.Lerp(color, new Color(193, 171, 151), lighting * .66f);
-            var mineral = Fractal(p.Y * 2.6f + index * 7, p.X * 8.5f, index * 83 + 23);
-            if (mineral > .68f) lit = Color.Lerp(lit, Biomes[(int)biome], .42f);
-            var facetEdge = MathF.Abs(n * 6 - MathF.Round(n * 6));
-            if (facetEdge < .034f) lit = Color.Lerp(lit, color, .59f);
-            if (d > .89f) lit = Color.Lerp(lit, color, p.Y > 0 ? .64f : .14f);
-            return Ink.Alpha(lit, (int)(Math.Clamp((1 - d) * 58, 0, 1) * 255));
+            var turn = Hash(c, 1, seed + 43) * MathF.Tau;
+            var reach = MathF.Sqrt(Hash(c, 2, seed + 43)) * .46f; // sqrt keeps impacts uniform over the disc
+            craterX[c] = MathF.Cos(turn) * reach;
+            craterY[c] = MathF.Sin(turn) * reach;
+            craterR[c] = .11f + Hash(c, 3, seed + 43) * .12f;
+        }
+        var shiftX = index * 1.37f + 40f;
+        var shiftY = slot * 2.71f + 40f;
+
+        return Bake(device, 88, 88, (x, y) =>
+        {
+            var px = x / Half - 1f;
+            var py = y / Half - 1f;
+            var length = MathF.Sqrt(px * px + py * py);
+
+            // Periodic Catmull-Rom through the lobes removes the kinks of the old linear outline; a fine
+            // fractal term chips the rim.
+            var around = (MathF.Atan2(py, px) + MathF.PI) * Lobes / MathF.Tau;
+            var whole = MathF.Floor(around);
+            var a = Wrap((int)whole, Lobes);
+            var edge = Spline(radius[Wrap(a - 1, Lobes)], radius[a], radius[(a + 1) % Lobes], radius[(a + 2) % Lobes],
+                around - whole);
+            var ux = length > 1e-5f ? px / length : 1f;
+            var uy = length > 1e-5f ? py / length : 0f;
+            edge += (Fractal(ux * 2.6f + index * 3.1f, uy * 2.6f + 9f, seed + 7, 3) - .5f) * .10f;
+            edge = Math.Clamp(edge, .60f, .985f);
+
+            var cover = Math.Clamp((edge - length) * Half + .5f, 0f, 1f);
+            if (cover <= 0f) return Color.Transparent;
+            var d = MathF.Min(length / edge, 1f);
+
+            // Voronoi facets: each cell is a cleaved plane whose normal is the dome normal at the cell site plus
+            // a hashed tilt, so facets catch the key light individually.
+            Facet(px * Grid + shiftX, py * Grid + shiftY, seed + 3, out var gap, out var siteX, out var siteY, out var id);
+            var fx = (siteX - shiftX) / Grid;
+            var fy = (siteY - shiftY) / Grid;
+            var nx = fx * .9f + ((id & 0xFFFF) * (1f / 65535f) - .5f) * .55f;
+            var ny = fy * .9f + ((id >> 16) * (1f / 65535f) - .5f) * .55f;
+            var nz = MathF.Sqrt(MathF.Max(.08f, 1f - fx * fx - fy * fy));
+            nx += (px / edge - nx) * .28f; // a little true curvature inside each facet
+            ny += (py / edge - ny) * .28f;
+            var scale = 1f / MathF.Sqrt(nx * nx + ny * ny + nz * nz);
+            var ndl = (nx * RockKeyX + ny * RockKeyY + nz * RockKeyZ) * scale;
+
+            var floor = 1f;
+            for (var c = 0; c < craterR.Length; c++)
+            {
+                var cx = px - craterX[c];
+                var cy = py - craterY[c];
+                var span = MathF.Sqrt(cx * cx + cy * cy);
+                var q = span / craterR[c];
+                if (q >= 1.3f) continue;
+                // Bowl walls slope toward the centre (the sun-side wall falls into shadow); the raised lip
+                // outside q = 1 slopes outward and catches light instead.
+                var toward = span > 1e-5f ? (cx * KeyX + cy * KeyY) / span : 0f;
+                var lip = Smooth((q - .80f) / .20f);
+                var wall = -q * MathF.Sqrt(q) * (1f - lip);
+                var crest = lip * (1f - Math.Clamp((q - 1f) / .3f, 0f, 1f));
+                ndl += toward * (wall * .50f + crest * .22f);
+                floor *= 1f - .14f * (1f - Smooth(q));
+            }
+
+            // Authored ramp (body tone -> warm sunlit dust) stays in sRGB; occlusion terms multiply in linear light.
+            var diffuse = Math.Clamp(ndl, 0f, 1f);
+            var wrap = Math.Clamp(ndl * .5f + .5f, 0f, 1f);
+            var sun = Math.Clamp(ndl * .75f + .03f, 0f, 1f) * .66f;
+            var grain = .88f + .24f * Fractal(px * 9f + index * 5.3f, py * 9f, seed + 19, 3);
+            var lit = new Lin(Lin.Decode(bodyR + (193f - bodyR) * sun), Lin.Decode(bodyG + (171f - bodyG) * sun),
+                Lin.Decode(bodyB + (151f - bodyB) * sun));
+            lit *= (.62f + .38f * wrap) * grain * floor;
+
+            var vein = Smooth((Fractal(py * 2.6f + index * 7, px * 8.5f, seed + 23) - .60f) / .12f);
+            if (vein > 0f)
+            {
+                lit = Lin.Mix(lit, toneLin * (.45f + .8f * wrap), vein * .5f);
+                lit += toneLin * (vein * diffuse * diffuse * .18f); // crystalline glint on sun-facing ore
+            }
+            lit *= 1f - .26f * (1f - Smooth(gap / .16f));      // creases between facets
+            lit *= .70f + .30f * Smooth((1f - d) / .22f);      // limb occlusion
+            return Encode(lit, cover, x, y);
         });
     }
 
     private static Texture2D SkyTile(GraphicsDevice device, Biome biome)
     {
-        var bias = (int)biome * 1727 + 199;
-        var tone = Biomes[(int)biome];
-        return Texture(device, 500, 310, (x, y) =>
+        const int Width = 500;
+        const int Height = 310;
+        const int StarCell = 9;
+        var slot = (int)biome;
+        var bias = slot * 1727 + 199;
+        var tone = Biomes[Wrap(slot, Biomes.Length)];
+        float toneR = tone.R, toneG = tone.G, toneB = tone.B;
+        // A channel-rotated companion stands in for a second emission line, so each nebula is two-toned yet
+        // still dominated by its biome hue.
+        var twinR = toneR + (toneB - toneR) * .55f;
+        var twinG = toneG + (toneR - toneG) * .55f;
+        var twinB = toneB + (toneG - toneB) * .55f;
+        var coal = Lin.From(7, 12, 22);
+        var core = new Lin(1f, .93f, .82f);
+        var cool = new Lin(.72f, .82f, 1f);
+        var amber = new Lin(1f, .84f, .66f);
+        return Bake(device, Width, Height, (x, y) =>
         {
             var u = x / 499f;
             var v = y / 309f;
-            var flow = v - .68f + MathF.Sin(u * 4.3f + bias * .01f) * .23f + u * .13f;
-            var n = Fractal(u * 5.1f + bias, v * 4.2f, bias);
-            var shape = MathF.Exp(-flow * flow * 29) * MathF.Pow(n, 2.0f);
-            var light = Math.Clamp(shape * .60f, 0, .58f);
-            var coal = new Color(7, 12, 22);
-            return Color.Lerp(coal, tone, light);
+            var ax = u * (Width / (float)Height); // aspect-corrected so structures stay isotropic
+
+            // Domain warp folds the gas into filaments instead of the old axis-aligned blobs.
+            var wx = Fractal(ax * 2.3f + bias * .13f, v * 2.3f, bias + 11, 3) - .5f;
+            var wy = Fractal(ax * 2.3f - 5.7f, v * 2.3f + bias * .07f, bias + 29, 3) - .5f;
+            var flow = v - .68f + MathF.Sin(u * 4.3f + bias * .01f) * .23f + u * .13f + wy * .14f;
+            var envelope = MathF.Exp(-flow * flow * 29f);
+
+            var light = 0f;
+            var color = coal;
+            if (envelope > .01f)
+            {
+                var body = (envelope - .01f) * (1f / .99f); // fades to exactly zero where the band is skipped
+                var n = Fractal(u * 5.1f + bias + wx * 1.5f, v * 4.2f + wy * 1.5f, bias, 5);
+                var ridge = 1f - MathF.Abs(2f * Fractal(ax * 6.4f + wx * 2.4f + 91f, v * 6.4f + wy * 2.4f - bias * .05f,
+                    bias + 53) - 1f);
+                ridge *= ridge * ridge;
+                ridge *= ridge; // ^6: bright shock fronts along the noise ridgeline
+                var emission = body * n * n * (.85f + .95f * ridge);
+                // Dust lanes absorb rather than emit, carving dark rifts through the band.
+                var lane = Smooth((Fractal(ax * 4.6f - wy * 2f + 13f, v * 4.6f + wx * 2f + bias * .03f, bias + 97) - .55f) / .16f);
+                emission *= 1f - .55f * lane;
+                light = MathF.Min(emission * .60f, .58f); // authored brightness ceiling: UI contrast depends on it
+
+                // Authored coal -> tone ramp, evaluated in sRGB exactly as before, then decoded.
+                var hue = Smooth((Fractal(ax * 1.4f + 3f, v * 1.4f + bias * .011f, bias + 201, 2) - .40f) / .25f) * .45f;
+                var glowR = toneR + (twinR - toneR) * hue;
+                var glowG = toneG + (twinG - toneG) * hue;
+                var glowB = toneB + (twinB - toneB) * hue;
+                color = new Lin(Lin.Decode(7f + (glowR - 7f) * light), Lin.Decode(12f + (glowG - 12f) * light),
+                    Lin.Decode(22f + (glowB - 22f) * light));
+                color += core * (light * light * light * .22f); // dense knots bleach toward white
+            }
+
+            // Stars: one candidate per grid cell, power-law magnitudes, dimmed behind dense gas.
+            var gx = x / StarCell;
+            var gy = y / StarCell;
+            var extinction = 1f - .7f * Math.Clamp(light / .58f, 0f, 1f);
+            for (var oy = -1; oy <= 1; oy++)
+            for (var ox = -1; ox <= 1; ox++)
+            {
+                var cx = gx + ox;
+                var cy = gy + oy;
+                var bits = Bits(cx, cy, bias + 733);
+                if ((bits & 0xFF) > 19) continue; // roughly 8% of cells host a star
+                var sx = (cx + ((bits >> 8) & 0xFF) * (1f / 255f)) * StarCell;
+                var sy = (cy + ((bits >> 16) & 0xFF) * (1f / 255f)) * StarCell;
+                var dx = x - sx;
+                var dy = y - sy;
+                var dd = dx * dx + dy * dy;
+                if (dd > 6.25f) continue;
+                var magnitude = (bits >> 24) * (1f / 255f);
+                magnitude *= magnitude;
+                magnitude *= magnitude;
+                magnitude *= magnitude; // ^8: many faint, few bright
+                var glow = MathF.Exp(-dd * (1.9f - magnitude)) * (.015f + .22f * magnitude) * extinction;
+                color += Lin.Mix(cool, amber, Hash(cx, cy, bias + 734)) * glow;
+            }
+            return Encode(color, 1f, x, y);
         });
     }
 
     private static Texture2D PlanetTile(GraphicsDevice device, Biome biome)
     {
-        var tone = Biomes[(int)biome];
-        var bias = (int)biome * 65 + 481;
-        return Texture(device, 336, 336, (x, y) =>
+        const int Size = 336;
+        const float Half = 167.5f;
+        const float Disc = .91f;
+        const float Halo = 1.10f;
+        const float Grain = 2.3f;   // terrain base frequency on the unit sphere
+        const float Step = .04f;    // wide finite-difference step: relief follows landforms, not pixel noise
+        var slot = (int)biome;
+        var bias = slot * 65 + 481;
+        var gas = biome == Biome.Gas;
+        var tone = Biomes[Wrap(slot, Biomes.Length)];
+        var toneLin = Lin.From(tone);
+        var night = Lin.From(8, 12, 23);
+        var halo = Lin.Mix(toneLin, new Lin(1f, 1f, 1f), .16f);
+        float toneR = tone.R, toneG = tone.G, toneB = tone.B;
+
+        // Per-biome axis: roll about the view axis, nod toward the camera, spin for a unique face. Sampling
+        // 3D noise on the rotated unit normal is seamless and free of the old planar-projection stretch.
+        var roll = (Hash(slot, 1, bias) - .5f) * .9f;
+        var nod = .18f + Hash(slot, 2, bias) * .32f;
+        var spin = Hash(slot, 3, bias) * MathF.Tau;
+        float sr = MathF.Sin(roll), cr = MathF.Cos(roll);
+        float sn = MathF.Sin(nod), cn = MathF.Cos(nod);
+        float ss = MathF.Sin(spin), cs = MathF.Cos(spin);
+        float m00 = cs * cr - ss * sr * sn, m01 = cs * sr + ss * cr * sn, m02 = ss * cn;
+        float m10 = -sr * cn, m11 = cr * cn, m12 = -sn;
+        float m20 = -ss * cr - cs * sr * sn, m21 = -ss * sr + cs * cr * sn, m22 = cs * cn;
+
+        var cloudCover = gas ? 0f : .25f + Hash(slot, 4, bias) * .45f;
+        var relief = .07f + Hash(slot, 5, bias) * .07f;
+        // Sun direction in sample space: cloud shadows are found by stepping toward it.
+        var sunX = m00 * SunX + m01 * SunY + m02 * SunZ;
+        var sunY = m10 * SunX + m11 * SunY + m12 * SunZ;
+        var sunZ = m20 * SunX + m21 * SunY + m22 * SunZ;
+
+        // Anticyclones are placed on the visible hemisphere, then carried into sample space.
+        const int Storms = 3;
+        var stormX = new float[Storms];
+        var stormY = new float[Storms];
+        var stormZ = new float[Storms];
+        var stormSize = new float[Storms];
+        for (var s = 0; s < Storms; s++)
         {
-            var p = new Vector2(x / 167.5f - 1, y / 167.5f - 1) / .91f;
-            var d = p.Length();
-            if (d > 1)
+            // The great storm sits on the sunward limb so it is never lost in the night side.
+            var vx = s == 0 ? -.15f - Hash(s, 6, bias) * .35f : Hash(s, 6, bias) - .5f;
+            var vy = (Hash(s, 7, bias) - .5f) * .8f;
+            var vz = MathF.Sqrt(MathF.Max(.05f, 1f - vx * vx - vy * vy));
+            stormX[s] = m00 * vx + m01 * vy + m02 * vz;
+            stormY[s] = m10 * vx + m11 * vy + m12 * vz;
+            stormZ[s] = m20 * vx + m21 * vy + m22 * vz;
+            stormSize[s] = s == 0 ? .26f : .10f + Hash(s, 8, bias) * .08f;
+        }
+
+        return Bake(device, Size, Size, (x, y) =>
+        {
+            var px = (x / Half - 1f) / Disc;
+            var py = (y / Half - 1f) / Disc;
+            var d = MathF.Sqrt(px * px + py * py);
+            if (d >= Halo) return Color.Transparent;
+
+            // Atmosphere beyond the limb: density falls off exponentially with height and is brighter sunward.
+            var day = Math.Clamp(.45f - px * .23f - py * .12f, 0f, 1f);
+            var height = Math.Clamp((d - 1f) / (Halo - 1f), 0f, 1f);
+            var haze = MathF.Exp(-height * 3.4f) * (1f - height) * (1f - height) * day * .46f;
+            var cover = Math.Clamp((1f - d) * (Half * Disc) + .5f, 0f, 1f); // analytic limb anti-aliasing
+            if (cover <= 0f) return Encode(halo, haze, x, y);
+
+            var dn = MathF.Min(d, .9995f);
+            var squeeze = d > 1e-6f ? dn / d : 0f;
+            var nx = px * squeeze;
+            var ny = py * squeeze;
+            var nz = MathF.Sqrt(MathF.Max(0f, 1f - dn * dn));
+            var sx = m00 * nx + m01 * ny + m02 * nz;
+            var sy = m10 * nx + m11 * ny + m12 * nz;
+            var sz = m20 * nx + m21 * ny + m22 * nz;
+
+            float field;
+            float lx = nx, ly = ny, lz = nz; // shading normal
+            var veil = 0f;
+            var ember = 0f; // storm upwelling: shifts the palette toward its warm anchor
+            var shade = 1f;
+            if (gas)
             {
-                if (d > 1.10f) return Color.Transparent;
-                var rim = (1.10f - d) * (.45f - p.X * .23f - p.Y * .12f);
-                return Ink.Alpha(tone, (int)(rim * 410));
+                // Zonal jets: belts keyed to latitude, sheared by latitude-stretched turbulence that is
+                // strongest at belt boundaries where real jets shear hardest.
+                var turbulence = Fractal3(sx * 2.4f + 9f, sy * 8.5f, sz * 2.4f - 4f, bias + 9, 4) - .5f;
+                var eddies = Fractal3(sx * 6f - 3f, sy * 17f + 5f, sz * 6f, bias + 23, 3) - .5f;
+                var belt = MathF.Sin(sy * 27f + turbulence * 4.4f + bias);
+                field = .57f + .24f * belt + .09f * MathF.Sin(sy * 63f + eddies * 6f) + eddies * .16f * (1f - belt * belt);
+                field -= .10f * sy * sy * sy * sy; // polar hoods
+                for (var s = 0; s < stormSize.Length; s++)
+                {
+                    var ex = sx - stormX[s];
+                    var ey = sy - stormY[s];
+                    var ez = sz - stormZ[s];
+                    var size = stormSize[s];
+                    var e = (ex * ex + ez * ez) / (size * size) + ey * ey / (size * size * .22f); // zonally stretched oval
+                    if (e >= 6f) continue;
+                    // Bright spiral core inside a dark collar where the vortex strips the surrounding belt.
+                    var spot = MathF.Min(1f, MathF.Exp(-e * 1.5f) * 1.25f);
+                    var swirl = MathF.Sin(MathF.Sqrt(e) * 6.5f - turbulence * 5f);
+                    var collar = e - 2.4f;
+                    field += (.84f + .12f * swirl - field) * spot - .22f * MathF.Exp(-collar * collar * 1.1f);
+                    ember = MathF.Max(ember, spot);
+                }
+                shade = .78f + .22f * MathF.Sqrt(nz); // deep-atmosphere limb darkening
             }
-            var n = MathF.Sqrt(1 - d * d);
-            var field = Fractal((p.X + n * .32f) * 4 + bias, (p.Y - n * .15f) * 4, bias);
-            if (biome == Biome.Gas)
-                field = .57f + .24f * MathF.Sin(p.Y * 53 + field * 4) + .09f * MathF.Sin(p.Y * 112);
-            var light = Math.Clamp(-p.X * .77f - p.Y * .45f + n * .34f - .03f, 0, 1);
-            var color = Color.Lerp(new Color(15, 20, 33), tone, field * .74f + .11f);
-            var bright = Color.Lerp(color, new Color(218, 161, 118), .16f + field * .17f);
-            return Color.Lerp(new Color(8, 12, 23), bright, MathF.Pow(light, .76f));
+            else
+            {
+                var warp = Fractal3(sx * 1.6f + 11f, sy * 1.6f - 5f, sz * 1.6f + 3f, bias + 5, 3) - .5f;
+                var qx = sx + warp * .55f;
+                var qy = sy - warp * .40f;
+                var qz = sz + warp * .45f;
+                field = Fractal3(qx * Grain, qy * Grain, qz * Grain, bias, 5);
+
+                // Relief: slope the normal against the height gradient measured along two surface tangents.
+                var tl = MathF.Sqrt(nz * nz + nx * nx);
+                var t1x = tl > 1e-4f ? nz / tl : 1f;
+                var t1z = tl > 1e-4f ? -nx / tl : 0f;
+                var t2x = ny * t1z;
+                var t2y = nz * t1x - nx * t1z;
+                var t2z = -ny * t1x;
+                var ax = (m00 * t1x + m02 * t1z) * Step;
+                var ay = (m10 * t1x + m12 * t1z) * Step;
+                var az = (m20 * t1x + m22 * t1z) * Step;
+                var bx = (m00 * t2x + m01 * t2y + m02 * t2z) * Step;
+                var by = (m10 * t2x + m11 * t2y + m12 * t2z) * Step;
+                var bz = (m20 * t2x + m21 * t2y + m22 * t2z) * Step;
+                var g1 = (Fractal3((qx + ax) * Grain, (qy + ay) * Grain, (qz + az) * Grain, bias, 5) - field) / Step * relief;
+                var g2 = (Fractal3((qx + bx) * Grain, (qy + by) * Grain, (qz + bz) * Grain, bias, 5) - field) / Step * relief;
+                lx = nx - g1 * t1x - g2 * t2x;
+                ly = ny - g2 * t2y;
+                lz = nz - g1 * t1z - g2 * t2z;
+                var inv = 1f / MathF.Sqrt(MathF.Max(1e-12f, lx * lx + ly * ly + lz * lz));
+                lx *= inv; ly *= inv; lz *= inv;
+
+                // Latitude-stretched cloud streaks, and the shadow they cast one short step toward the sun.
+                var drift = warp * .9f;
+                var streak = Fractal3(sx * 2.1f + 31f + drift, sy * 5.4f - 7f, sz * 2.1f - 17f, bias + 71, 4);
+                veil = Smooth((streak - .52f) / .16f) * cloudCover;
+                var above = Fractal3((sx + sunX * .035f) * 2.1f + 31f + drift, (sy + sunY * .035f) * 5.4f - 7f,
+                    (sz + sunZ * .035f) * 2.1f - 17f, bias + 71, 4);
+                shade = 1f - .45f * Smooth((above - .52f) / .16f) * cloudCover * (1f - veil);
+            }
+
+            // Authored palette ramp, evaluated in sRGB exactly as before, then decoded for linear lighting.
+            field = Math.Clamp(field, 0f, 1f);
+            var ramp = Math.Clamp(field * .74f + .11f, 0f, 1f);
+            var glowMix = .16f + field * .17f + ember * .38f;
+            var r = 15f + (toneR - 15f) * ramp;
+            var g = 20f + (toneG - 20f) * ramp;
+            var b = 33f + (toneB - 33f) * ramp;
+            r += (218f - r) * glowMix;
+            g += (161f - g) * glowMix;
+            b += (118f - b) * glowMix;
+            if (veil > 0f)
+            {
+                var k = veil * .85f;
+                r += (toneR + (236f - toneR) * .62f - r) * k;
+                g += (toneG + (236f - toneG) * .62f - g) * k;
+                b += (toneB + (236f - toneB) * .62f - b) * k;
+            }
+            var albedo = new Lin(Lin.Decode(r), Lin.Decode(g), Lin.Decode(b));
+
+            var light = Math.Clamp(lx * SunX + ly * SunY + lz * SunZ - .03f, 0f, 1f);
+            var energy = light * MathF.Sqrt(light) * shade; // ^1.5 reproduces the authored soft terminator in linear light
+            var surface = night + albedo * energy;
+            // Limb in-scatter: grazing sightlines cross more air, veiling the surface with sunlit haze that
+            // reaches slightly past the terminator.
+            var rim = 1f - nz;
+            rim *= rim * rim;
+            var twilight = Math.Clamp(nx * SunX + ny * SunY + nz * SunZ + .12f, 0f, 1f);
+            surface = surface * (1f - rim * .30f) + halo * (rim * .60f * twilight);
+
+            if (cover >= 1f) return Encode(surface, 1f, x, y);
+            // Limb pixel: disc over halo, resolved back to straight colour plus combined coverage.
+            var behind = haze * (1f - cover);
+            var total = cover + behind;
+            var blend = new Lin((surface.R * cover + halo.R * behind) / total, (surface.G * cover + halo.G * behind) / total,
+                (surface.B * cover + halo.B * behind) / total);
+            return Encode(blend, total, x, y);
         });
     }
 
-    private static float Fractal(float x, float y, int seed)
+    private static int Wrap(int value, int count)
     {
-        var f = 0f;
-        var weight = .55f;
-        for (var i = 0; i < 4; i++)
-        {
-            var ax = (int)MathF.Floor(x);
-            var ay = (int)MathF.Floor(y);
-            var fx = x - ax; var fy = y - ay;
-            fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-            var top = MathHelper.Lerp(Hash(ax, ay, seed), Hash(ax + 1, ay, seed), fx);
-            var bottom = MathHelper.Lerp(Hash(ax, ay + 1, seed), Hash(ax + 1, ay + 1, seed), fx);
-            f += MathHelper.Lerp(top, bottom, fy) * weight;
-            x *= 2.13f; y *= 2.07f; weight *= .46f;
-        }
-        return f;
+        var m = value % count;
+        return m < 0 ? m + count : m;
     }
 
-    private static float Hash(int x, int y, int seed)
+    private static float Smooth(float t)
     {
-        var n = unchecked((uint)(x * 1274126177 + y * 4194319 + seed * 9349));
-        n = (n ^ n >> 15) * 2246822519u;
-        return (n ^ n >> 13) / (float)uint.MaxValue;
+        t = Math.Clamp(t, 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    private static float Fade(float t) => t * t * t * (t * (t * 6f - 15f) + 10f); // quintic: C2 across lattice cells
+
+    private static float Lerp(float a, float b, float t) => a + (b - a) * t;
+
+    private static float Spline(float p0, float p1, float p2, float p3, float t) =>
+        .5f * (2f * p1 + (p2 - p0) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t * t
+               + (3f * p1 - p0 - 3f * p2 + p3) * t * t * t);
+
+    // Normalised value-noise fBm in [0, 1). Each octave is rotated (3-4-5 triangle, so the doubling is exact)
+    // and offset so lattice axes never line up between octaves.
+    private static float Fractal(float x, float y, int seed, int octaves = 4)
+    {
+        if (!float.IsFinite(x) || !float.IsFinite(y)) return .5f;
+        x = Math.Clamp(x, -NoiseBound, NoiseBound);
+        y = Math.Clamp(y, -NoiseBound, NoiseBound);
+        var sum = 0f;
+        var norm = 0f;
+        var weight = 1f;
+        for (var i = 0; i < octaves; i++)
+        {
+            var bx = MathF.Floor(x);
+            var by = MathF.Floor(y);
+            var ax = (int)bx;
+            var ay = (int)by;
+            var fx = Fade(x - bx);
+            var fy = Fade(y - by);
+            var layer = seed + i * 131;
+            var top = Lerp(Hash(ax, ay, layer), Hash(ax + 1, ay, layer), fx);
+            var bottom = Lerp(Hash(ax, ay + 1, layer), Hash(ax + 1, ay + 1, layer), fx);
+            sum += Lerp(top, bottom, fy) * weight;
+            norm += weight;
+            var rx = x * 1.6f - y * 1.2f + 17.3f;
+            y = x * 1.2f + y * 1.6f - 9.1f;
+            x = rx;
+            weight *= .5f;
+        }
+        return norm > 0f ? sum / norm : .5f;
+    }
+
+    // 3D counterpart used on sphere normals; the per-octave turn is an exact orthonormal rotation scaled by 2.
+    private static float Fractal3(float x, float y, float z, int seed, int octaves)
+    {
+        if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z)) return .5f;
+        x = Math.Clamp(x, -NoiseBound, NoiseBound);
+        y = Math.Clamp(y, -NoiseBound, NoiseBound);
+        z = Math.Clamp(z, -NoiseBound, NoiseBound);
+        const float Turn = 2f / 3f;
+        var sum = 0f;
+        var norm = 0f;
+        var weight = 1f;
+        for (var i = 0; i < octaves; i++)
+        {
+            var bx = MathF.Floor(x);
+            var by = MathF.Floor(y);
+            var bz = MathF.Floor(z);
+            var ax = (int)bx;
+            var ay = (int)by;
+            var az = (int)bz;
+            var fx = Fade(x - bx);
+            var fy = Fade(y - by);
+            var fz = Fade(z - bz);
+            var layer = seed + i * 131;
+            var near = Lerp(
+                Lerp(Hash3(ax, ay, az, layer), Hash3(ax + 1, ay, az, layer), fx),
+                Lerp(Hash3(ax, ay + 1, az, layer), Hash3(ax + 1, ay + 1, az, layer), fx), fy);
+            var far = Lerp(
+                Lerp(Hash3(ax, ay, az + 1, layer), Hash3(ax + 1, ay, az + 1, layer), fx),
+                Lerp(Hash3(ax, ay + 1, az + 1, layer), Hash3(ax + 1, ay + 1, az + 1, layer), fx), fy);
+            sum += Lerp(near, far, fz) * weight;
+            norm += weight;
+            var rx = (2f * x - y + 2f * z) * Turn + 13.7f;
+            var ry = (2f * x + 2f * y - z) * Turn - 6.3f;
+            z = (2f * y + 2f * z - x) * Turn + 4.9f;
+            x = rx;
+            y = ry;
+            weight *= .5f;
+        }
+        return norm > 0f ? sum / norm : .5f;
+    }
+
+    // Worley cell lookup: nearest feature site, its identity bits, and the F2 - F1 gap that marks cell borders.
+    private static void Facet(float x, float y, int seed, out float gap, out float siteX, out float siteY, out uint id)
+    {
+        gap = 1f; siteX = x; siteY = y; id = 0u;
+        if (!float.IsFinite(x) || !float.IsFinite(y)) return;
+        x = Math.Clamp(x, -NoiseBound, NoiseBound);
+        y = Math.Clamp(y, -NoiseBound, NoiseBound);
+        var bx = (int)MathF.Floor(x);
+        var by = (int)MathF.Floor(y);
+        var first = float.MaxValue;
+        var second = float.MaxValue;
+        for (var oy = -1; oy <= 1; oy++)
+        for (var ox = -1; ox <= 1; ox++)
+        {
+            var cx = bx + ox;
+            var cy = by + oy;
+            var bits = Bits(cx, cy, seed);
+            var jx = cx + (bits & 0xFFFF) * (1f / 65536f);
+            var jy = cy + (bits >> 16) * (1f / 65536f);
+            var dx = jx - x;
+            var dy = jy - y;
+            var dd = dx * dx + dy * dy;
+            if (dd < first)
+            {
+                second = first;
+                first = dd;
+                siteX = jx;
+                siteY = jy;
+                id = Bits(cx, cy, seed + 1);
+            }
+            else if (dd < second) second = dd;
+        }
+        gap = MathF.Sqrt(second) - MathF.Sqrt(first);
+    }
+
+    // Top 24 bits only: the old divide by (float)uint.MaxValue could round up to exactly 1.0.
+    private static float Hash(int x, int y, int seed) => (Bits(x, y, seed) >> 8) * (1f / 16777216f);
+
+    private static float Hash3(int x, int y, int z, int seed)
+    {
+        unchecked
+        {
+            var n = (uint)x * 0x9E3779B1u + (uint)y * 0x85EBCA77u + (uint)z * 0x27D4EB2Fu + (uint)seed * 0xC2B2AE3Du;
+            return (Avalanche(n) >> 8) * (1f / 16777216f);
+        }
+    }
+
+    private static uint Bits(int x, int y, int seed)
+    {
+        unchecked
+        {
+            return Avalanche((uint)x * 0x9E3779B1u + (uint)y * 0x85EBCA77u + (uint)seed * 0xC2B2AE3Du);
+        }
+    }
+
+    // Full-avalanche integer finaliser (lowbias32): every input bit flips about half the output bits, which
+    // removes the diagonal correlation the previous two-round mix left in the lattice.
+    private static uint Avalanche(uint n)
+    {
+        unchecked
+        {
+            n ^= n >> 16;
+            n *= 0x7FEB352Du;
+            n ^= n >> 15;
+            n *= 0x846CA68Bu;
+            n ^= n >> 16;
+            return n;
+        }
     }
 
     public void Dispose()
     {
-        foreach (var texture in ships) texture.Dispose();
-        foreach (var texture in stations) texture.Dispose();
-        foreach (var texture in rocks) texture.Dispose();
-        foreach (var texture in worlds) texture.Dispose();
-        foreach (var texture in skies) texture.Dispose();
+        if (disposed) return; // idempotent, and safe on a partially built instance
+        disposed = true;
+        foreach (var texture in ships) texture?.Dispose();
+        foreach (var texture in stations) texture?.Dispose();
+        foreach (var texture in rocks) texture?.Dispose();
+        foreach (var texture in worlds) texture?.Dispose();
+        foreach (var texture in skies) texture?.Dispose();
     }
 }
