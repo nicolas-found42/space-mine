@@ -161,7 +161,9 @@ internal sealed partial class FarClaimGame
             draw.Head(charter.Name, 398, y + 1, 27, opened ? Ink.Text : Ink.Dim);
             Label(charter.Requirement, 398, y + 38);
             draw.Right(claimed ? "FILED" : earned ? "EARNED" : opened ? "OPEN" : "LOCKED", 1355, y + 8, 15, tint);
-            draw.Right(charter.Reward > 0 ? $"{charter.Reward:N0} CR" : "CAMPAIGN", 1355, y + 37, 15, tint);
+            var reward = i == Campaign.WakeAward ? $"{charter.Reward:N0} CR BASE" :
+                charter.Reward > 0 ? $"{charter.Reward:N0} CR" : "CAMPAIGN";
+            draw.Right(reward, 1355, y + 37, 15, tint);
             y += 78;
         }
         if (branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0)

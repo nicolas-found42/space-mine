@@ -351,6 +351,7 @@ internal sealed partial class FarClaimGame
         {
             var mount = At(sockets.Scanner);
             var tip = mount - across * .13f;
+            draw.Line(At(new(sockets.Scanner.X, sockets.Scanner.Y * .54f)), mount, tint, size * .041f);
             draw.Line(mount, tip, Ink.Mint, size * .026f);
             draw.Line(tip - forward * .07f, tip + forward * .07f, Ink.Mint, size * .018f);
             draw.Glow(tip, size * .15f, Ink.Alpha(Ink.Mint, 76));
@@ -370,6 +371,9 @@ internal sealed partial class FarClaimGame
         if (ship.Fit.Hold != Module.Rack || ship.Cargo.Total > ship.Capacity / 2)
         {
             var cargo = At(sockets.Cargo);
+            var support = At(new(sockets.Cargo.X, sockets.Cargo.Y * .57f));
+            draw.Line(support - forward * .099f, cargo - forward * .099f, tint, size * .047f);
+            draw.Line(support + forward * .039f, cargo + forward * .039f, tint, size * .047f);
             draw.Line(cargo - forward * .17f, cargo + forward * .09f, Ink.Alpha(tint, 170), size * .064f);
             draw.Line(cargo - forward * .14f, cargo + forward * .043f, Ink.Text, size * .018f);
         }

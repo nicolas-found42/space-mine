@@ -956,6 +956,11 @@ static void PlottedRoute()
         "The preview replaced a committed hop.");
     Check.Give(game, new Assign(carrier.Id, redirect));
     Check.That(carrier.TransitSeconds > 0 && carrier.Next == committed, "Transmission replaced a committed hop.");
+    carrier.Sector = target;
+    carrier.TransitSeconds = 0;
+    preview = game.PreviewOrder(carrier.Id, order);
+    Check.That(preview.NextHops == 0 && preview.Condition == RouteCondition.Ready,
+        "A loaded carrier at its buyer was told it needed fuel before unloading.");
 }
 
 static void SupplyAndBuyer()

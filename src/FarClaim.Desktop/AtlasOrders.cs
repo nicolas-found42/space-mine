@@ -110,7 +110,8 @@ internal sealed partial class FarClaimGame
 
         var condition = routePreview.Condition switch
         {
-            RouteCondition.Ready => $"NEXT LEG {routePreview.NextHops} HOPS · {routePreview.Fuel} FUEL",
+            RouteCondition.Ready => routePreview.NextHops == 0 ? $"ON STATION · {routePreview.Fuel} FUEL ABOARD" :
+                $"{routePreview.NextHops} HOPS · USE {routePreview.NextHops}/{routePreview.Fuel} FUEL",
             RouteCondition.WaitingForFuel => $"NEEDS {routePreview.NextHops} FUEL · CARRIES {routePreview.Fuel}",
             RouteCondition.WaitingForLane => "ROUTE WAITS FOR A SAFE LANE",
             RouteCondition.MissingPort => "ROUTE WAITS FOR ACCESSIBLE PORTS",

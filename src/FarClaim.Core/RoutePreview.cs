@@ -4,10 +4,9 @@ public enum RouteCondition { Ready, WaitingForLane, WaitingForFuel, MissingPort,
 
 public readonly record struct OrderRoutePreview(
     SectorId Start, SectorId Target, SectorId[] Approach, SectorId[] Transfer,
-    SectorId? CommittedHop, int Fuel, RouteCondition Condition)
+    SectorId? CommittedHop, int Fuel, int NextHops, RouteCondition Condition)
 {
     public bool CanTransmit => Condition is not (RouteCondition.Invalid or RouteCondition.MissingCrew);
-    public int NextHops => Approach.Length == 0 && Target == Start ? Transfer.Length : Approach.Length;
 }
 
 public sealed partial class Campaign
@@ -19,7 +18,7 @@ public sealed partial class Campaign
             !Valid(order.Source) || !Valid(order.Destination) || !Enum.IsDefined(order.Material) ||
             order.Duty is not (Duty.Haul or Duty.Mine or Duty.Patrol or Duty.Escort or Duty.Assault) ||
             order.Duty == Duty.Haul && order.Source == order.Destination)
-            return new(default, default, [], [], null, 0, RouteCondition.Invalid);
+            return new(default, default, [], [], null, 0, 0, RouteCondition.Invalid);
 
         var dangerous = order.Duty is Duty.Patrol or Duty.Escort or Duty.Assault;
         SectorId? committed = ship.TransitSeconds > 0 ? ship.Next : null;
@@ -40,12 +39,14 @@ public sealed partial class Campaign
         var missingPorts = order.Duty == Duty.Haul &&
             (At(order.Source).Port is null || !Accessible(ship.Banner, order.Source) || deliveryMissing) ||
             order.Duty == Duty.Mine && deliveryMissing;
-        var fuelNeeded = approach.Length == 0 && target == start ? transfer.Length : approach.Length;
+        var waitingAtOrigin = start == target && target == order.Source && target != order.Destination &&
+            order.Duty is Duty.Haul or Duty.Mine or Duty.Patrol or Duty.Escort;
+        var fuelNeeded = waitingAtOrigin ? transfer.Length : approach.Length;
         var condition = ship.Crew < ship.RequiredCrew ? RouteCondition.MissingCrew :
             missingPorts ? RouteCondition.MissingPort :
             !hasApproach || !hasTransfer ? RouteCondition.WaitingForLane :
             fuelNeeded > ship.Fuel ? RouteCondition.WaitingForFuel : RouteCondition.Ready;
-        return new(start, target, approach, transfer, committed, ship.Fuel, condition);
+        return new(start, target, approach, transfer, committed, ship.Fuel, fuelNeeded, condition);
     }
 
     private bool TryPlanLane(SectorId from, SectorId target, Banner banner, bool dangerous, out SectorId[] path)
