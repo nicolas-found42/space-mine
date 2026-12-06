@@ -129,6 +129,7 @@ public sealed class Port
     private const int MaximumTier = 1_000_000;
 
     public Banner Owner { get; set; }
+    public Banner? FrameOrigin { get; set; }
     public Facilities Facilities { get; set; }
     public int Level { get; set; } = 1;
     public int Integrity { get; set; } = 220;

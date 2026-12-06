@@ -517,7 +517,7 @@ internal sealed partial class FarClaimGame : Game
         var began = Stopwatch.GetTimestamp();
         var capture = captureNext is not null;
         nextHotspots.Clear();
-        var transition = !captureSkyOnly && deck != Deck.Cockpit && deckBlend < 1 && !reducedMotion;
+        var transition = captureLayer == CaptureLayer.Scene && deck != Deck.Cockpit && deckBlend < 1 && !reducedMotion;
         if (transition)
         {
             GraphicsDevice.SetRenderTarget(deckFrame);
@@ -528,8 +528,9 @@ internal sealed partial class FarClaimGame : Game
         }
         GraphicsDevice.SetRenderTarget(frame);
         GraphicsDevice.Clear(Ink.Background);
-        DrawSky();
-        if (!captureSkyOnly)
+        if (captureLayer == CaptureLayer.Hulls) DrawHullPlate();
+        else DrawSky();
+        if (captureLayer == CaptureLayer.Scene)
         {
             if (deck == Deck.Cockpit || transition) DrawFlight();
             draw.Begin();
@@ -565,7 +566,7 @@ internal sealed partial class FarClaimGame : Game
                 scaled.SaveAsPng(output, scaled.Width, scaled.Height);
             }
             else frame.SaveAsPng(output, Width, Height);
-            if (name == "05-tactical-battle" && !compactProbe) SaveGrayDiagnostic(name);
+            if (name is "05-tactical-battle" or "15-faction-hulls" && !compactProbe) SaveGrayDiagnostic(name);
             captureNext = null;
         }
         GraphicsDevice.Clear(new Color(5, 8, 15));

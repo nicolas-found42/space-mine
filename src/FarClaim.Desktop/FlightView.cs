@@ -9,6 +9,15 @@ internal sealed partial class FarClaimGame
 {
     private readonly (Vector2 Point, byte Tone, byte Layer)[] stars = MakeStars();
     private readonly record struct SectorVista(Vector2 Anchor, float Diameter, float Drift, float Glow);
+    private readonly record struct HullSockets(Vector2 Scanner, Vector2 Tool, Vector2 Gun, Vector2 Cargo, Vector2 Engine);
+
+    private static readonly HullSockets[] Sockets =
+    [
+        new(new(-.14f, -.30f), new(.33f, -.16f), new(.29f, .17f), new(-.17f, .34f), new(-.32f, .16f)),
+        new(new(-.11f, -.29f), new(.29f, -.11f), new(.34f, .12f), new(-.07f, .32f), new(-.40f, .13f)),
+        new(new(-.21f, -.29f), new(.30f, -.17f), new(.29f, .20f), new(-.14f, .31f), new(-.36f, .10f)),
+        new(new(-.18f, -.34f), new(.24f, -.20f), new(.26f, .23f), new(-.15f, .36f), new(-.33f, .23f))
+    ];
 
     private static readonly SectorVista[] Vistas =
     [
@@ -254,18 +263,22 @@ internal sealed partial class FarClaimGame
         draw.Circle(Vector2.Zero, Campaign.BerthRadius, Ink.Alpha(paint, 145), 1.4f, 48);
         draw.Circle(Vector2.Zero, Campaign.BerthRadius + 18, Ink.Alpha(paint, 49), 1.2f, 48);
         if (ClearFlightBounds(Numerics.Zero, 224)) draw.Glow(Vector2.Zero, 445, Ink.Alpha(paint, 42));
-        draw.Sprite(art.Station(port.Owner), Vector2.Zero, size, size, reducedMotion ? 0 : worldTime * .075f, Color.White);
+        var original = port.FrameOrigin ?? port.Owner;
+        var rotation = reducedMotion ? 0 : worldTime * .075f;
+        draw.Sprite(art.Station(original), Vector2.Zero, size, size, rotation, Color.White);
         foreach (var facility in Catalog.Facilities)
         {
             if (!port.Has(facility)) continue;
-            var angle = (int)facility * MathF.PI / 3 + (reducedMotion ? 0 : worldTime * .075f);
+            var angle = (int)facility * MathF.PI / 3 + rotation;
             var axis = X(Campaign.Unit(angle));
-            var end = axis * (size * .57f);
-            draw.Line(axis * (size * .31f), end, Ink.Alpha(paint, 170), 1.6f);
-            draw.Box(new((int)end.X - 4, (int)end.Y - 4, 8, 8), paint);
-            if (facility == Facility.Refinery && port.Stock.Ore + port.Stock.Ice > 0)
-                draw.Glow(end, 36, Ink.Alpha(Ink.Mint, 130));
+            var mount = axis * (size * .47f);
+            draw.Sprite(art.PortModule(original, facility), mount, size * .32f, size * .32f, angle, Color.White);
+            if (facility == Facility.Refinery && port.Processing.LastRefinedAt >= 0 &&
+                campaign.State.Tick - port.Processing.LastRefinedAt < Campaign.TicksPerSecond)
+                draw.Glow(mount + axis * 12, 37, Ink.Alpha(Ink.Mint, 112));
         }
+        draw.Circle(Vector2.Zero, 21, Ink.Background, 20f, 20);
+        Glyph(port.Owner, Vector2.Zero, 12, paint);
         if (current.HostileSeconds > 0)
             draw.Circle(Vector2.Zero, Campaign.BerthRadius + 29, Ink.Alpha(Ink.Red, 145), 2.6f, 24);
     }
@@ -302,8 +315,9 @@ internal sealed partial class FarClaimGame
         var moving = ship.Docked ? 0 : Math.Clamp(ship.Velocity.Length() / 235f, 0, 1);
         if (moving > .04f && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.95f))
         {
-            var engine = position - aim * size * .43f;
-            var flank = new Vector2(-aim.Y, aim.X) * size * 0.23f;
+            var socket = Sockets[(int)ship.Banner].Engine;
+            var engine = position + aim * size * socket.X;
+            var flank = new Vector2(-aim.Y, aim.X) * size * socket.Y;
             var engineTint = ship.Banner switch { Banner.Cinder => Ink.Red, Banner.Vesper => new(214, 160, 255),
                 Banner.Meridian => new(112, 232, 240), _ => new(255, 189, 105) };
             var length = (.36f + moving * .91f) * size;
@@ -313,16 +327,7 @@ internal sealed partial class FarClaimGame
             if (!reducedMotion && (player || worldTime % .1f < .017f))
                 effects.Exhaust(engine + flank, aim, engineTint, moving);
         }
-        draw.Sprite(art.Ship(ship.Banner, ship.Hull), position, size, size, ship.Heading, Color.White);
-        if (ship.Fit.Scanner == Module.SurveyArray || ship.Fit.Gun == Module.ArcLance || ship.Cargo.Total > ship.Capacity / 2)
-        {
-            var rail = new Vector2(-aim.Y, aim.X);
-            var mount = position - aim * size * .18f;
-            if (ship.Fit.Scanner == Module.SurveyArray) draw.Line(mount, mount + rail * size * .39f, Ink.Mint, 2);
-            if (ship.Fit.Gun == Module.ArcLance) draw.Line(position + aim * size * .25f, position + aim * size * .55f, tint, 3);
-            if (ship.Cargo.Total > ship.Capacity / 2)
-                draw.Line(mount + rail * size * .22f, mount - aim * size * .2f + rail * size * .22f, Ink.Text, 2.6f);
-        }
+        DrawShipAssembly(ship, position, size, ship.Heading, player || !compressedContacts);
         if (ship.ShieldDelay > 164 && ship.Shield > 0 && (!compressedContacts || player))
             draw.Circle(position, size * .57f, Ink.Alpha(tint, (ship.ShieldDelay - 164) * 3), 2, 24);
         if (player)
@@ -330,6 +335,43 @@ internal sealed partial class FarClaimGame
             draw.Circle(position, size * .67f, Ink.Alpha(tint, 86), 1.25f, 24);
             var carat = position + aim * (size * .84f);
             draw.Line(carat - aim * 9, carat, tint, 1.4f);
+        }
+    }
+
+    private void DrawShipAssembly(Ship ship, Vector2 center, float size, float heading, bool detail)
+    {
+        draw.Sprite(art.Ship(ship.Banner, ship.Hull), center, size, size, heading, Color.White);
+        if (!detail) return;
+        var forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading)) * size;
+        var across = new Vector2(-forward.Y, forward.X);
+        var sockets = Sockets[(int)ship.Banner];
+        var tint = Procedural.Banners[(int)ship.Banner];
+        Vector2 At(Vector2 point) => center + forward * point.X + across * point.Y;
+        if (ship.Fit.Scanner == Module.SurveyArray)
+        {
+            var mount = At(sockets.Scanner);
+            var tip = mount - across * .13f;
+            draw.Line(mount, tip, Ink.Mint, size * .026f);
+            draw.Line(tip - forward * .07f, tip + forward * .07f, Ink.Mint, size * .018f);
+            draw.Glow(tip, size * .15f, Ink.Alpha(Ink.Mint, 76));
+        }
+        if (ship.Fit.Beam != Module.StarterBeam)
+        {
+            var mount = At(sockets.Tool);
+            draw.Line(mount, mount + forward * .15f, Ink.Alpha(tint, 192), size * .06f);
+            draw.Line(mount + forward * .12f, mount + forward * .18f, Ink.Text, size * .034f);
+        }
+        if (ship.Fit.Gun == Module.ArcLance)
+        {
+            var mount = At(sockets.Gun);
+            draw.Line(mount, mount + forward * .20f, tint, size * .052f);
+            draw.Line(mount + forward * .10f, mount + forward * .24f, Ink.Text, size * .022f);
+        }
+        if (ship.Fit.Hold != Module.Rack || ship.Cargo.Total > ship.Capacity / 2)
+        {
+            var cargo = At(sockets.Cargo);
+            draw.Line(cargo - forward * .17f, cargo + forward * .09f, Ink.Alpha(tint, 170), size * .064f);
+            draw.Line(cargo - forward * .14f, cargo + forward * .043f, Ink.Text, size * .018f);
         }
     }
 

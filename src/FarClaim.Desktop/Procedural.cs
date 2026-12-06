@@ -8,6 +8,7 @@ internal sealed class Procedural : IDisposable
 {
     private const int BannerSlots = 4;
     private const int HullSlots = 6;
+    private const int FacilitySlots = 6;
     private const int BiomeSlots = 5;
     private const int RockVariants = 12;
 
@@ -21,6 +22,7 @@ internal sealed class Procedural : IDisposable
 
     private readonly Texture2D[,] ships = new Texture2D[BannerSlots, HullSlots];
     private readonly Texture2D[] stations = new Texture2D[BannerSlots];
+    private readonly Texture2D[,] facilities = new Texture2D[BannerSlots, FacilitySlots];
     private readonly Texture2D[,] rocks = new Texture2D[BiomeSlots, RockVariants];
     private readonly Texture2D[] worlds = new Texture2D[BiomeSlots];
     private readonly Texture2D[] skies = new Texture2D[BiomeSlots];
@@ -58,6 +60,8 @@ internal sealed class Procedural : IDisposable
             {
                 for (var h = 0; h < HullSlots; h++) ships[b, h] ??= ShipTile(graphics, (Banner)b, (Hull)h);
                 stations[b] ??= StationTile(graphics, (Banner)b);
+                for (var i = 0; i < FacilitySlots; i++)
+                    facilities[b, i] = FacilityTile(graphics, (Banner)b, (Facility)i);
             }
             for (var slot = 0; slot < BiomeSlots; slot++) BuildBiome(graphics, (Biome)slot, slot);
         }
@@ -78,6 +82,8 @@ internal sealed class Procedural : IDisposable
     // Lookups wrap instead of throwing: negative rock serials and out-of-range enum values from old saves stay valid.
     public Texture2D Ship(Banner banner, Hull hull) => ships[Wrap((int)banner, BannerSlots), Wrap((int)hull, HullSlots)];
     public Texture2D Station(Banner banner) => stations[Wrap((int)banner, BannerSlots)];
+    public Texture2D PortModule(Banner banner, Facility facility) =>
+        facilities[Wrap((int)banner, BannerSlots), Wrap((int)facility, FacilitySlots)];
     public Texture2D Rock(Biome biome, int serial) => rocks[Wrap((int)biome, BiomeSlots), Wrap(serial, RockVariants)];
     public Texture2D Sky(Biome biome) => skies[Wrap((int)biome, BiomeSlots)];
     public Texture2D Planet(Biome biome) => worlds[Wrap((int)biome, BiomeSlots)];
@@ -442,52 +448,56 @@ internal sealed class Procedural : IDisposable
         var dark = new Color(16, 26, 40);
         var light = Color.Lerp(paint, Ink.Text, 0.25f);
         var trim = Color.Lerp(shell, light, 0.46f);
-        var hefty = hull is Hull.Hauler or Hull.Capital;
+        var scale = hull switch
+        {
+            Hull.Rig => new Vector2(.73f, .67f),
+            Hull.Miner => new Vector2(.74f, .76f),
+            Hull.Hauler => new Vector2(.97f, .55f),
+            Hull.Escort => new Vector2(.82f, .64f),
+            Hull.Frigate => new Vector2(.93f, .85f),
+            _ => new Vector2(1f, .97f)
+        };
+        void Body(Color tint, params (float X, float Y)[] outline)
+        {
+            for (var i = 0; i < outline.Length; i++)
+                outline[i] = (outline[i].X * scale.X, outline[i].Y * scale.Y);
+            tile.Polygon(tint, outline);
+        }
+        void Panel(float x, float y, float width, float height, Color tint) =>
+            tile.Plate(x * scale.X, y * scale.Y, width * scale.X, height * scale.Y, tint);
+
         switch (banner)
         {
             case Banner.Freehold:
-                tile.Polygon(shell, (-.92f,-.68f),(.59f,-.64f),(.82f,-.38f),(.19f,-.24f),(.34f,0),(.19f,.24f),
-                    (.82f,.38f),(.59f,.64f),(-.92f,.68f),(-.73f,.24f),(-.95f,0),(-.73f,-.24f));
-                tile.Polygon(trim,(-.80f,-.61f),(.61f,-.54f),(.67f,-.44f),(-.72f,-.38f));
-                tile.Polygon(dark,(-.8f,.42f),(.7f,.43f),(.51f,.58f),(-.82f,.62f));
-                tile.Plate(-.82f,-.53f,.24f,.16f,paint); tile.Plate(-.82f,.37f,.24f,.16f,paint);
+                Body(shell, (-.92f,-.68f),(.59f,-.64f),(.83f,-.34f),(.16f,-.33f),(.16f,.27f),
+                    (.83f,.28f),(.82f,.38f),(.59f,.64f),(-.92f,.68f),(-.73f,.24f),(-.95f,0),(-.73f,-.24f));
+                Body(trim,(-.80f,-.61f),(.61f,-.54f),(.67f,-.44f),(-.72f,-.38f));
+                Body(dark,(-.8f,.42f),(.7f,.43f),(.51f,.58f),(-.82f,.62f));
+                Panel(-.82f,-.53f,.24f,.16f,paint); Panel(-.82f,.37f,.24f,.16f,paint);
                 break;
             case Banner.Meridian:
-                tile.Polygon(shell,(-.95f,-.36f),(-.52f,-.58f),(.26f,-.55f),(.33f,-.31f),(.86f,-.24f),(.92f,0),
-                    (.86f,.24f),(.33f,.31f),(.26f,.55f),(-.52f,.58f),(-.95f,.36f));
-                tile.Plate(-.76f,-.20f,1.59f,.4f,trim);
-                tile.Plate(-.81f,-.44f,.89f,.12f,dark); tile.Plate(-.81f,.32f,.89f,.12f,dark);
-                tile.Plate(-.89f,-.16f,.22f,.32f,paint);
+                Body(shell,(-.95f,-.36f),(-.52f,-.58f),(.26f,-.55f),(.33f,-.31f),(.89f,-.24f),(.89f,.24f),(.33f,.31f),(.26f,.55f),(-.52f,.58f),(-.95f,.36f));
+                Panel(-.76f,-.20f,1.59f,.4f,trim);
+                Panel(-.81f,-.44f,.89f,.12f,dark); Panel(-.81f,.32f,.89f,.12f,dark);
+                Panel(-.89f,-.16f,.22f,.32f,paint);
                 break;
             case Banner.Cinder:
-                tile.Polygon(shell,(-.92f,-.69f),(-.25f,-.55f),(.97f,0),(-.25f,.55f),(-.92f,.69f),
+                Body(shell,(-.92f,-.69f),(-.25f,-.55f),(.97f,0),(-.25f,.55f),(-.92f,.69f),
                     (-.60f,.13f),(-.82f,0),(-.60f,-.13f));
-                tile.Polygon(trim,(-.80f,-.58f),(.81f,0),(-.64f,-.17f));
-                tile.Polygon(dark,(-.81f,.58f),(.81f,0),(-.64f,.14f));
-                tile.Polygon(paint,(-.85f,-.59f),(-.50f,-.47f),(-.59f,-.27f));
-                tile.Polygon(paint,(-.85f,.59f),(-.50f,.47f),(-.59f,.27f));
+                Body(trim,(-.80f,-.58f),(.81f,0),(-.64f,-.17f));
+                Body(dark,(-.81f,.58f),(.81f,0),(-.64f,.14f));
+                Body(paint,(-.85f,-.59f),(-.50f,-.47f),(-.59f,-.27f));
+                Body(paint,(-.85f,.59f),(-.50f,.47f),(-.59f,.27f));
                 break;
             case Banner.Vesper:
-                tile.Polygon(shell,(-.88f,-.52f),(-.39f,-.71f),(.29f,-.56f),(.81f,-.30f),(.92f,-.08f),
+                Body(shell,(-.88f,-.52f),(-.39f,-.71f),(.29f,-.56f),(.81f,-.30f),(.92f,-.08f),
                     (.15f,-.25f),(-.35f,0),(.15f,.25f),(.92f,.08f),(.81f,.30f),(.29f,.56f),(-.39f,.71f),(-.88f,.52f),(-.94f,0));
-                tile.Polygon(trim,(-.73f,-.49f),(-.36f,-.61f),(.70f,-.30f),(-.25f,-.37f));
-                tile.Polygon(dark,(-.73f,.49f),(-.36f,.61f),(.70f,.30f),(-.25f,.37f));
-                tile.Plate(-.82f,-.20f,.19f,.4f,paint);
+                Body(trim,(-.73f,-.49f),(-.36f,-.61f),(.70f,-.30f),(-.25f,-.37f));
+                Body(dark,(-.73f,.49f),(-.36f,.61f),(.70f,.30f),(-.25f,.37f));
+                Panel(-.82f,-.20f,.19f,.4f,paint);
                 break;
         }
-        if (hefty)
-        {
-            tile.Plate(-.55f,-.49f,.61f,.23f,dark); tile.Plate(-.55f,.26f,.61f,.23f,dark);
-            for (var i = 0; i < 3; i++)
-            {
-                tile.Plate(-.50f + i * .19f,-.45f,.14f,.16f,trim);
-                tile.Plate(-.50f + i * .19f,.29f,.14f,.16f,trim);
-            }
-        }
-        if (hull is Hull.Frigate or Hull.Capital or Hull.Escort)
-        {
-            tile.Plate(.34f,-.44f,.38f,.095f,light); tile.Plate(.34f,.345f,.38f,.095f,light);
-        }
+        AddHullStructure(tile, banner, hull, shell, trim, dark, paint);
         tile.Polygon(dark,(-.43f,-.25f),(.27f,-.19f),(.43f,0),(.27f,.19f),(-.43f,.24f));
         tile.Polygon(light,(-.07f,-.14f),(.20f,-.11f),(.32f,0),(.20f,.11f),(-.07f,.14f),(-.14f,0));
         tile.Spill(.10f,-.04f,.22f,Ink.Text,.20f);   // canopy glint, biased toward the key light
@@ -510,6 +520,63 @@ internal sealed class Procedural : IDisposable
             tile.Polygon(trim,(.41f,.26f),(.71f,.37f),(.63f,.23f),(.49f,.19f));
         }
         return tile.Upload(device);
+    }
+
+    private static void AddHullStructure(Tile tile, Banner banner, Hull hull, Color frame, Color metal, Color recess, Color paint)
+    {
+        if (hull == Hull.Rig) return;
+        var stagger = banner switch
+        {
+            Banner.Freehold => .06f,
+            Banner.Cinder => -.13f,
+            Banner.Vesper => .12f,
+            _ => 0
+        };
+        for (var side = -1; side <= 1; side += 2)
+        {
+            var offset = stagger * side;
+            switch (hull)
+            {
+                case Hull.Miner:
+                    tile.Polygon(frame,(.18f,side*.28f),(.90f,side*.42f),(.84f,side*.66f),(.38f,side*.56f));
+                    tile.Polygon(metal,(.63f,side*.42f),(.93f,side*.44f),(.86f,side*.54f),(.65f,side*.54f));
+                    tile.Plate(.53f, side * .47f - .027f, .17f, .054f, paint);
+                    break;
+                case Hull.Hauler:
+                    tile.Plate(-.76f+offset, side * .41f - .13f, 1.34f, .26f, frame);
+                    tile.Plate(-.69f+offset, side * .42f - .085f, 1.19f, .17f, recess);
+                    for (var bay = 0; bay < 3; bay++)
+                    {
+                        var x = -.64f + offset + bay * .36f;
+                        tile.Plate(x, side * .42f - .062f, .29f, .124f, metal);
+                        tile.Plate(x + .015f, side * .42f - .043f, .047f, .086f, paint);
+                    }
+                    break;
+                case Hull.Escort:
+                    tile.Polygon(frame,(-.18f,side*.30f),(-.79f+offset,side*.72f),(-.82f+offset,side*.53f),(-.69f,side*.29f));
+                    tile.Polygon(metal,(-.34f,side*.31f),(-.81f+offset,side*.64f),(-.72f+offset,side*.45f));
+                    tile.Plate(.24f, side * .39f - .048f, .42f, .096f, recess);
+                    tile.Plate(.43f, side * .39f - .022f, .25f, .044f, paint);
+                    break;
+                case Hull.Frigate:
+                    tile.Polygon(frame,(-.68f+offset,side*.42f),(-.49f,side*.72f),(.28f,side*.79f),(.63f,side*.43f));
+                    tile.Polygon(recess,(-.41f,side*.50f),(.30f,side*.54f),(.35f,side*.68f),(-.39f,side*.64f));
+                    tile.Plate(-.30f, side * .59f - .036f, .52f, .072f, metal);
+                    tile.Plate(.13f, side * .59f - .027f, .17f, .054f, paint);
+                    break;
+                case Hull.Capital:
+                    for (var deck = 0; deck < 3; deck++)
+                    {
+                        var x = -.81f + offset + deck * .38f;
+                        var y = side * (.57f + (deck == 1 ? .09f : 0f));
+                        tile.Plate(x, y - .178f, .29f, .356f, frame);
+                        tile.Plate(x + .039f, y - .114f, .21f, .228f, recess);
+                        tile.Plate(x + .059f, y - .081f, .17f, .16f, metal);
+                        tile.Plate(x + .071f, y - .032f, .026f, .064f, paint);
+                    }
+                    break;
+            }
+        }
     }
 
     private static Texture2D StationTile(GraphicsDevice device, Banner banner)
@@ -594,6 +661,61 @@ internal sealed class Procedural : IDisposable
         }
         tile.Plate(-.54f,-.47f,.32f,.09f, rail);
         tile.Plate(.21f,-.47f,.32f,.09f, side);
+    }
+
+    private static Texture2D FacilityTile(GraphicsDevice device, Banner frame, Facility facility)
+    {
+        var tile = new Tile(70, 900 + (int)frame * 17 + (int)facility);
+        var tint = Banners[(int)frame];
+        var steel = Ink.Mix(new Color(60, 77, 92), tint, .28f);
+        var dark = new Color(18, 28, 42);
+        var marker = Ink.Mix(tint, Ink.Text, .43f);
+        tile.Plate(-.88f,-.135f,.82f,.27f,steel);
+        switch (facility)
+        {
+            case Facility.Exchange:
+                tile.Plate(-.28f,-.60f,.43f,1.20f,steel);
+                tile.Plate(.05f,-.56f,.63f,.28f,steel);
+                tile.Plate(.05f,.28f,.63f,.28f,steel);
+                tile.Plate(.43f,-.48f,.23f,.12f,marker);
+                tile.Plate(.43f,.36f,.23f,.12f,marker);
+                break;
+            case Facility.Refinery:
+                tile.Polygon(steel,(-.40f,-.57f),(.36f,-.57f),(.68f,-.37f),(.54f,.40f),(.30f,.57f),(-.40f,.57f));
+                tile.Ring(.25f,.22f,dark,.21f,-.28f);
+                tile.Ring(.25f,.22f,dark,.21f,.28f);
+                tile.Ring(.16f,.042f,marker,.21f,-.28f);
+                tile.Ring(.16f,.042f,marker,.21f,.28f);
+                break;
+            case Facility.Depot:
+                for (var row = -1; row <= 1; row++)
+                {
+                    var y = row * .40f - .17f;
+                    tile.Plate(-.38f,y,.99f,.34f,steel);
+                    tile.Plate(-.27f,y+.065f,.68f,.21f,dark);
+                    tile.Plate(.37f,y+.072f,.16f,.19f,marker);
+                }
+                break;
+            case Facility.Shipyard:
+                tile.Plate(-.40f,-.68f,.28f,1.36f,steel);
+                tile.Plate(-.22f,-.68f,.89f,.19f,steel);
+                tile.Plate(-.22f,.49f,.89f,.19f,steel);
+                tile.Plate(.55f,-.65f,.19f,.30f,marker);
+                tile.Plate(.55f,.35f,.19f,.30f,marker);
+                break;
+            case Facility.Battery:
+                tile.Polygon(steel,(-.48f,-.46f),(.22f,-.49f),(.56f,0),(.22f,.49f),(-.48f,.46f));
+                tile.Ring(.24f,.23f,dark,.15f,0);
+                tile.Plate(.17f,-.14f,.61f,.096f,marker);
+                tile.Plate(.17f,.045f,.61f,.096f,marker);
+                break;
+            case Facility.Relay:
+                tile.Polygon(steel,(-.52f,-.47f),(-.06f,-.50f),(.39f,0),(-.06f,.50f),(-.52f,.47f));
+                tile.Plate(-.06f,-.057f,.83f,.11f,marker);
+                tile.Ring(.32f,.068f,marker,.45f,0);
+                break;
+        }
+        return tile.Upload(device);
     }
 
     private static Texture2D RockTile(GraphicsDevice device, Biome biome, int index)
@@ -1164,6 +1286,7 @@ internal sealed class Procedural : IDisposable
         disposed = true;
         foreach (var texture in ships) texture?.Dispose();
         foreach (var texture in stations) texture?.Dispose();
+        foreach (var texture in facilities) texture?.Dispose();
         foreach (var texture in rocks) texture?.Dispose();
         foreach (var texture in worlds) texture?.Dispose();
         foreach (var texture in skies) texture?.Dispose();

@@ -826,6 +826,7 @@ public sealed partial class Campaign
         sector.Controller = null;
         sector.ControlSeconds = 0;
         port.SupplySeconds = 0;
+        port.FrameOrigin ??= port.Owner;
         port.Owner = winner;
         var baseIntegrity = Math.Max(34, port.MaximumIntegrity / 3);
         port.Integrity = port.MaximumIntegrity > 0 ? Math.Min(port.MaximumIntegrity, baseIntegrity) : baseIntegrity;

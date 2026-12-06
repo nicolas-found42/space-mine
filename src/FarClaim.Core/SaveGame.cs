@@ -224,11 +224,13 @@ public sealed partial class Campaign
                 if (!Enum.IsDefined(material) || !ValidPressure(pressure, 1, state.Tick))
                     throw new InvalidDataException("Save has invalid exchange pressure.");
             if (sector.Port is { } port && (!Enum.IsDefined(port.Owner) || port.Level is < 1 or > 3 ||
+                port.FrameOrigin is { } origin && !Enum.IsDefined(origin) ||
                 (port.Facilities & ~(Facilities.Exchange | Facilities.Shipyard | Facilities.Depot | Facilities.Refinery |
                     Facilities.Battery | Facilities.Relay)) != 0 || port.Funds < 0 ||
                 !Nonnegative(port.Stock) || !Nonnegative(port.MarketStock) || (port.Stock.Total > port.WarehouseCapacity || port.MarketStock.Total > port.MarketCapacity) || port.Integrity is < 1 ||
                 port.Integrity > port.MaximumIntegrity || port.SupplySeconds is < 0 or > 20 ||
-                port.Processing is null || !ValidStockHistory(port.Processing.StockHistory, state.Tick)))
+                port.Processing is null || port.Processing.LastRefinedAt < -1 || port.Processing.LastRefinedAt > state.Tick ||
+                !ValidStockHistory(port.Processing.StockHistory, state.Tick)))
                 throw new InvalidDataException("Save has invalid port state.");
             foreach (var rock in sector.Rocks)
                 if (rock is null || !Finite(rock.Position) || rock.Id.Value <= 0 || rock.Id.Value >= state.NextRock ||

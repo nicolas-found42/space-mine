@@ -238,6 +238,7 @@ public sealed partial class Campaign
         RecordDepotUse(port, cost);
         var prevIntegrity = Math.Max(0, port.Integrity);
         port.Level = currentLevel + 1;
+        port.FrameOrigin = null;
         var maxIntegrity = Math.Max(0, port.MaximumIntegrity);
         port.Integrity = maxIntegrity > 0 ? Math.Clamp(prevIntegrity + 50, 0, maxIntegrity) : prevIntegrity + 50;
 
@@ -555,6 +556,7 @@ public sealed partial class Campaign
         port.Stock = port.Stock.Add(raw, -quantity).Add(product, 1);
         RecordStockFlow(port, raw, StockPool.Depot, -quantity);
         port.IndustrialCycles++;
+        port.Processing.LastRefinedAt = State.Tick;
         if (port.Owner == Banner.Freehold) State.Progress.Smelted++;
     }
 

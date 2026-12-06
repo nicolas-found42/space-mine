@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using FarClaim.Core;
+using Microsoft.Xna.Framework;
 using Numerics = System.Numerics.Vector2;
 
 namespace FarClaim.Desktop;
@@ -16,7 +17,8 @@ internal sealed partial class FarClaimGame
     private int openingClick;
     private int openingActions;
     private bool sortieTargetPresented;
-    private bool captureSkyOnly;
+    private enum CaptureLayer { Scene, Sky, Hulls }
+    private CaptureLayer captureLayer;
     private SectorId? openFrontierOrder;
     private const string FrontierRouteMarker = "20-claim-routes-";
     private readonly List<double> renderSamples = new(3600);
@@ -93,6 +95,13 @@ internal sealed partial class FarClaimGame
             case 261:
                 if (routeDraft is not null || selectedSector != new SectorId(4))
                     throw new InvalidOperationException("Cancelling the Atlas plot did not restore the selected sector.");
+                break;
+            case 263:
+                VerifyHullSilhouettes();
+                captureLayer = CaptureLayer.Hulls;
+                captureNext = "15-faction-hulls";
+                break;
+            case 265:
                 Exit();
                 break;
         }
@@ -112,7 +121,7 @@ internal sealed partial class FarClaimGame
 
     private void CaptureVista(SectorId sector, string name, Numerics position = default)
     {
-        captureSkyOnly = true;
+        captureLayer = CaptureLayer.Sky;
         campaign.Flagship.Sector = sector;
         campaign.Flagship.Next = sector;
         campaign.Flagship.Position = position;
@@ -123,7 +132,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareAtlasDraft()
     {
-        captureSkyOnly = false;
+        captureLayer = CaptureLayer.Scene;
         campaign = Campaign.New();
         campaign.Flagship.Position = new(0, 95);
         campaign.Flagship.Docked = true;
@@ -145,6 +154,55 @@ internal sealed partial class FarClaimGame
     {
         var point = MapPoint(id);
         ProbeClick((int)point.X, (int)point.Y);
+    }
+
+    private void VerifyHullSilhouettes()
+    {
+        var signatures = new HashSet<ulong>();
+        foreach (var banner in Catalog.Banners)
+        foreach (var hull in Catalog.Hulls)
+        {
+            var texture = art.Ship(banner, hull);
+            var pixels = new Color[texture.Width * texture.Height];
+            texture.GetData(pixels);
+            ulong hash = 14695981039346656037;
+            for (var y = 0; y < texture.Height; y++)
+            for (var x = 0; x < texture.Width; x++)
+            {
+                var opaque = pixels[y * texture.Width + x].A >= 128;
+                if (opaque && (x == 0 || y == 0 || x == texture.Width - 1 || y == texture.Height - 1))
+                    throw new InvalidOperationException($"Hull art crosses its texture edge. {banner} / {hull}");
+                hash = unchecked((hash ^ (opaque ? 1UL : 0UL)) * 1099511628211);
+            }
+            if (!signatures.Add(hash)) throw new InvalidOperationException($"Hull silhouette was reused. {banner} / {hull}");
+        }
+        Console.WriteLine($"Faction art has {signatures.Count} distinct alpha silhouettes within their texture bounds.");
+    }
+
+    private void DrawHullPlate()
+    {
+        draw.Begin();
+        draw.Head("Faction hulls", 64, 43, 44, Ink.Text);
+        Label("FLIGHT ART · LARGE AND TACTICAL SIZES", 65, 99, Ink.Dim);
+        foreach (var hull in Catalog.Hulls)
+        {
+            var x = 254 + (int)hull * 205;
+            draw.Center(hull.ToString().ToUpperInvariant(), new(x, 154), 16, Ink.Dim);
+        }
+        foreach (var banner in Catalog.Banners)
+        {
+            var y = 211 + (int)banner * 161;
+            Label(Catalog.Faction(banner).ShortName, 65, y + 49, Procedural.Banners[(int)banner]);
+            draw.Rect(64, y - 8, 1307, 1, Ink.Line);
+            foreach (var hull in Catalog.Hulls)
+            {
+                var x = 254 + (int)hull * 205;
+                var texture = art.Ship(banner, hull);
+                draw.Sprite(texture, new(x, y + 48), 114, 114, 0, Color.White);
+                draw.Sprite(texture, new(x, y + 121), 24, 24, 0, Color.White);
+            }
+        }
+        draw.End();
     }
 
     private void PrepareHandlingView()

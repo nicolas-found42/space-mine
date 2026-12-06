@@ -31,9 +31,18 @@ internal sealed partial class FarClaimGame
             case ServicePage.Shipyard: DrawYard(sector); break;
             case ServicePage.Fittings: DrawFittings(); break;
         }
-        draw.Head("Port summary", 1034, 245, 34, Ink.Text);
-        if (port is not null)
+        if (service == ServicePage.Fittings)
         {
+            var outfitted = campaign.Find(selectedShip) ?? ship;
+            draw.Head("Hull and fittings", 1034, 245, 34, Ink.Text);
+            Label(Catalog.Ship(outfitted.Hull).Name, 1035, 304, Ink.Amber);
+            DrawShipAssembly(outfitted, new(1204, 493), 254, -.21f, true);
+            Label($"MASS {Campaign.DescribeFlight(outfitted.Hull, outfitted.Fit, outfitted.Cargo.Total).LoadedMass:0.#} T", 1035, 654);
+            Label($"HOLD {outfitted.Cargo.Total}/{outfitted.Capacity} T", 1035, 682);
+        }
+        else if (port is not null)
+        {
+            draw.Head("Port summary", 1034, 245, 34, Ink.Text);
             Label($"DEPOT {port.Stock.Total}/{port.WarehouseCapacity} T", 1035, 306);
             Bar(1035, 331, 345, 4, (float)port.Stock.Total / port.WarehouseCapacity, Ink.Mint);
             Label($"EXCHANGE STOCK {port.MarketStock.Total}/{port.MarketCapacity} T", 1035, 344);
@@ -50,6 +59,7 @@ internal sealed partial class FarClaimGame
         }
         else
         {
+            draw.Head("Port summary", 1034, 245, 34, Ink.Text);
             Label("NO ORBITAL BUILT", 1035, 307, Ink.Amber);
             Label("Approach the sector center with alloy", 1035, 345);
             Label("and cells aboard. Use Facilities to build.", 1035, 373);

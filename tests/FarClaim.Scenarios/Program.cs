@@ -1115,7 +1115,10 @@ static void Strategy()
     }
     Check.Give(game, new SetRelation(Banner.Cinder, Relation.War));
     Check.Tick(game, 70 * 60);
-    Check.That(game.At(new(5)).Port?.Owner == Banner.Freehold, "Assault group did not capture and transfer the station.");
+    Check.That(game.At(new(5)).Port is { Owner: Banner.Freehold, FrameOrigin: Banner.Cinder },
+        "Assault group did not capture the station while preserving its construction frame.");
+    Check.That(Campaign.Deserialize(game.Serialize()).At(new(5)).Port?.FrameOrigin == Banner.Cinder,
+        "Restoring a captured station dropped the original frame.");
     Check.That(game.State.Progress.Captures > 0, "Campaign did not record military success.");
 
     var fixtureClaims = new SectorId[] { new(0), new(1), new(2), new(3), new(5), new(6), new(7) };
@@ -1219,11 +1222,13 @@ static void HistorySave()
     Check.Give(game, new Construct(Catalog.Home, Facility.Refinery));
     Check.Tick(game, 22 * Campaign.TicksPerSecond);
     var state = JsonNode.Parse(game.Serialize())!["State"]!.AsObject();
-    Check.That(game.Local.Port!.Processing.ExchangeCycles > 0 && game.State.Telemetry.Initialized,
+    Check.That(game.Local.Port!.Processing.ExchangeCycles > 0 && game.Local.Port.Processing.LastRefinedAt > 0 &&
+        game.State.Telemetry.Initialized,
         "Fixture did not exercise industry and telemetry histories.");
 
     var roundTrip = Campaign.Deserialize(game.Serialize());
     Check.That(roundTrip.Local.Port!.Processing.LastOperateClock == game.Local.Port.Processing.LastOperateClock &&
+        roundTrip.Local.Port.Processing.LastRefinedAt == game.Local.Port.Processing.LastRefinedAt &&
         roundTrip.State.Progress.Ratification.EvaluationTick == game.State.Progress.Ratification.EvaluationTick,
         "Save dropped live industry or charter history.");
     Check.Tick(game, 90);
