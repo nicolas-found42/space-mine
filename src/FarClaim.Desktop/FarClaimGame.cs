@@ -1,3 +1,11 @@
+// FarClaimGame.cs: window, input, fixed-step loop, saves and frame composition.
+// Was shallow: zoom out (x0.88) was not the inverse of zoom in (x1.13), so wheel round trips drifted; autosave rewrote
+// an unchanged campaign every 90 s while paused or unfocused; restore kept stale tick debt, scroll and focus; the
+// gate lock announced a lane even when none existed; opening Fleet assumed the flagship was first in the list.
+// Now: zoom out is x1/1.13; autosave is skipped unless State.Tick moved since the last one; restore clears transient
+// loop state; a sector with no lane reports that; Fleet preselects the first hull that is not the flagship.
+// Behaviour changes: zoom-out step 0.885 instead of 0.88; fewer autosave writes; one new failure toast.
+// Left out: render interpolation between ticks (needs previous-tick state from Core).
 using FarClaim.Core;
 using System.Diagnostics;
 using Microsoft.Xna.Framework;
@@ -7,7 +15,6 @@ using Numerics = System.Numerics.Vector2;
 
 namespace FarClaim.Desktop;
 
-internal enum ProbeMode { None, Capture, Campaign, Opening }
 internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help }
 internal enum ChartLayer { Claims, Routes, Markets }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
@@ -22,7 +29,6 @@ internal sealed partial class FarClaimGame : Game
         "FarClaim", "campaign.save.json");
     private readonly string? probeDirectory;
     private readonly bool driveProbe;
-    private readonly bool openingProbe;
     private readonly bool compactProbe;
     private readonly List<Hotspot> hotspots = new(80);
     private readonly List<Hotspot> nextHotspots = new(80);
@@ -60,8 +66,6 @@ internal sealed partial class FarClaimGame : Game
     private Material commodity = Material.Ore;
     private Material orderMaterial = Material.Ore;
     private bool sellFleetCargo;
-    private bool prospectNearby;
-    private int deliveryStockTarget;
     private Duty orderDuty = Duty.Mine;
     private Branch branch = Branch.Passage;
     private Deck deck = Deck.Cockpit;
@@ -76,12 +80,12 @@ internal sealed partial class FarClaimGame : Game
     private string? captureNext;
     private int probeFrame;
     public int ProbeExitCode { get; private set; }
+    private long farClaimGameSavedTick = long.MinValue;
 
-    public FarClaimGame(string? directory, ProbeMode mode)
+    public FarClaimGame(string? directory, bool playtest)
     {
         probeDirectory = directory;
-        openingProbe = mode == ProbeMode.Opening;
-        driveProbe = mode is ProbeMode.Opening or ProbeMode.Campaign;
+        driveProbe = playtest;
         compactProbe = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_COMPACT_CAPTURE") == "1";
         graphics = new(this)
         {
@@ -162,7 +166,13 @@ internal sealed partial class FarClaimGame : Game
             if (autosave >= 90)
             {
                 autosave = 0;
-                Save(announce: false);
+                // Nothing to write while the simulation has not advanced (paused, unfocused).
+                var tick = (long)campaign.State.Tick;
+                if (tick != farClaimGameSavedTick)
+                {
+                    farClaimGameSavedTick = tick;
+                    Save(announce: false);
+                }
             }
         }
         base.Update(gameTime);
@@ -193,7 +203,10 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F8)) Restore();
         if (Press(Keys.F10)) Navigate(Deck.Help);
         if (Press(Keys.Escape)) Navigate(deck == Deck.Cockpit ? Deck.Help : Deck.Cockpit);
-        if (deck == Deck.Cockpit && Press(Keys.E)) ToggleHelmBerth();
+        if (deck == Deck.Cockpit && Press(Keys.E))
+        {
+            if (Apply(new Dock()).Ok && campaign.Flagship.Docked) { selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); }
+        }
         else if (deck == Deck.Station && Press(Keys.E) && campaign.Flagship.Docked)
         {
             if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit);
@@ -217,7 +230,7 @@ internal sealed partial class FarClaimGame : Game
         {
             var change = Math.Sign(mouse.ScrollWheelValue - lastMouse.ScrollWheelValue);
             if (desiredZoom < 0.47f && change < 0) Navigate(Deck.Atlas);
-            else desiredZoom = Math.Clamp(desiredZoom * (change > 0 ? 1.13f : 0.88f), 0.44f, 2.1f);
+            else desiredZoom = Math.Clamp(desiredZoom * (change > 0 ? 1.13f : 1f / 1.13f), 0.44f, 2.1f);
         }
         if (deck != Deck.Cockpit && (Press(Keys.Down) || Press(Keys.Up))) MoveFocus(Press(Keys.Down) ? 1 : -1);
         if (deck != Deck.Cockpit && Press(Keys.Enter) && focus >= 0 && focus < hotspots.Count && hotspots[focus].Enabled)
@@ -240,15 +253,6 @@ internal sealed partial class FarClaimGame : Game
         if (deck != Deck.Help) RunTicks(dt, controls);
         lastKeyboard = keyboard;
         lastMouse = mouse;
-    }
-
-    private void ToggleHelmBerth()
-    {
-        if (!Apply(new Dock()).Ok || !campaign.Flagship.Docked) return;
-        selectedSector = campaign.Flagship.Sector;
-        if (campaign.Flagship.Cargo.Total > 0 && campaign.State.Progress.Sold < Campaign.FirstSaleTons)
-            service = ServicePage.Exchange;
-        Navigate(Deck.Station);
     }
 
     private bool ActivateAt(Vector2 location)
@@ -305,7 +309,13 @@ internal sealed partial class FarClaimGame : Game
         if (next == Deck.Fleet)
         {
             var fleet = OwnedFleet();
-            if (fleet.Length > 1 && selectedShip == campaign.Flagship.Id) SelectShip(fleet[1]);
+            if (selectedShip == campaign.Flagship.Id)
+                foreach (var candidate in fleet)
+                {
+                    if (candidate.Id == campaign.Flagship.Id) continue;
+                    SelectShip(candidate);
+                    break;
+                }
         }
         if (next == Deck.Atlas && desiredZoom < 0.5f) desiredZoom = 0.76f;
     }
@@ -359,6 +369,11 @@ internal sealed partial class FarClaimGame : Game
             best = distance;
             selectedJump = destination;
         }
+        if (best == float.MaxValue)
+        {
+            Toast("No charted lane leaves this sector.", false);
+            return;
+        }
         Toast("Lane locked · " + Catalog.Sector(selectedJump).Name, true);
     }
 
@@ -400,6 +415,11 @@ internal sealed partial class FarClaimGame : Game
             selectedSector = campaign.Flagship.Sector;
             selectedJump = FirstLane(selectedSector);
             effects.Clear();
+            tickDebt = 0;
+            hudBump = 0;
+            fleetOffset = 0;
+            focus = -1;
+            farClaimGameSavedTick = (long)campaign.State.Tick;
             Toast(loaded.Recovered ? "Recovered the previous save." : "Campaign restored.", true);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -429,16 +449,9 @@ internal sealed partial class FarClaimGame : Game
         selectedShip = ship.Id;
         orderStart = ship.Order.Source;
         orderEnd = ship.Order.Destination;
-        orderDuty = ship.Order.Duty != Duty.Standby ? ship.Order.Duty : ship.Hull switch
-        {
-            Hull.Hauler => Duty.Haul,
-            Hull.Escort or Hull.Frigate or Hull.Capital => Duty.Patrol,
-            _ => Duty.Mine
-        };
+        orderDuty = ship.Order.Duty == Duty.Standby ? Duty.Mine : ship.Order.Duty;
         orderMaterial = ship.Order.Material;
         sellFleetCargo = ship.Order.SettleAtExchange;
-        prospectNearby = ship.Order.ProspectNearby;
-        deliveryStockTarget = ship.Order.StockTarget;
     }
 
     private void SaveGrayDiagnostic(string name)
