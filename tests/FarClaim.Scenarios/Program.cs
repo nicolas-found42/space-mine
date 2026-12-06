@@ -82,7 +82,30 @@ static void Opening()
     Check.That(game.State.Progress is { Surveyed: > 0, Collected: >= 12, Sold: >= 12, Refit: 1, Commissioned: 1, Delivered: >= 18 },
         "Opening skipped a required milestone.");
     Check.That(game.Flagship.Fit.Drive == Module.Torch && game.Flagship.Docked, "Fitting or docking did not persist.");
+    var crew = game.State.Ships.Single(ship => ship.Banner == Banner.Freehold && ship.Id != game.Flagship.Id);
+    Check.That(crew.Status.Contains("depot limit") && crew.Status.Contains("add a depot or reroute"),
+        $"The first constrained delivery should identify its material limit and a recovery action. Got: {crew.Status}");
+    Console.WriteLine($"  first crew waits at {crew.Status}");
     Check.World(game);
+
+    var buyer = Campaign.New();
+    buyer.Of(Banner.Freehold).Credits = 3000;
+    Check.Park(buyer, Catalog.Home);
+    Check.Give(buyer, new Commission(Hull.Miner, Catalog.Home));
+    var seller = buyer.State.Ships[^1];
+    Check.Give(buyer, new Recruit(seller.Id, seller.RequiredCrew));
+    Check.Give(buyer, new Assign(seller.Id, new(Duty.Mine, Catalog.Home, Catalog.Home, Material.Ore, true)));
+    seller.Cargo = new(Ore: seller.Capacity);
+    buyer.Local.CivilianSpend = 0;
+    buyer.Local.Port!.Funds = 0;
+    Check.Tick(buyer, 60);
+    Check.That(seller.Status.StartsWith("Exchange cannot fund this load") && seller.Cargo.Total == seller.Capacity,
+        "Unfunded market and full depot paths must remain distinct and keep stranded cargo aboard.");
+    buyer.Local.Port.Funds = 2000;
+    Check.Tick(buyer, 60);
+    Check.That(seller.Deliveries == 1 && seller.Cargo.Total < seller.Capacity,
+        "A restored exchange treasury did not unblock a booked delivery.");
+    Console.WriteLine("  unfunded exchange preserved cargo and resumed after treasury funding.");
 }
 
 static void PlayFurther(Pilot pilot, bool tradeLed)

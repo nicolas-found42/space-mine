@@ -336,8 +336,11 @@ public sealed partial class Campaign
             Wait(ship, "Delivery port inaccessible");
             return;
         }
+        Material? blockedCargo = null;
         foreach (var material in Catalog.Materials)
         {
+            if (ship.Cargo[material] == 0) continue;
+            blockedCargo ??= material;
             var amount = Math.Min(ship.Cargo[material], Receiving(ship, to, material, port));
             if (amount == 0) continue;
             if (Book(ship, ship.Sector, to, material, amount, 0, clock))
@@ -346,7 +349,7 @@ public sealed partial class Campaign
                 return;
             }
         }
-        Wait(ship, "Warehouse full or buyer unfunded");
+        Wait(ship, blockedCargo is { } cargo ? DeliveryBlocker(ship, to, cargo, port) : "Hold is empty");
     }
 
     private void HaulOrder(Ship ship, long clock)
@@ -369,7 +372,7 @@ public sealed partial class Campaign
         {
             if (Book(ship, ship.Sector, to, material, Math.Min(ship.Cargo[material], Receiving(ship, to, material, target)), 0, clock))
                 Carry(ship, ship.Shipment!, clock);
-            else Wait(ship, "Destination cannot receive current cargo");
+            else Wait(ship, DeliveryBlocker(ship, to, material, target));
             return;
         }
         var remaining = Receiving(ship, to, material, target);
@@ -424,6 +427,25 @@ public sealed partial class Campaign
             return;
         }
         Carry(ship, ship.Shipment!, clock);
+    }
+
+    private string DeliveryBlocker(Ship ship, SectorId at, Material material, Port receiver)
+    {
+        var sells = receiver.Owner != ship.Banner || ship.Order.SettleAtExchange;
+        var stock = Inventory(at, material);
+        if (StockGap(ship, stock, sells) == 0)
+            return "Destination stock target met · raise it or change ports";
+        if (sells)
+        {
+            if (!receiver.Has(Facility.Exchange)) return "No exchange at destination · choose another port";
+            if (MarketIntake(at, material) == 0) return "Exchange intake full · choose another buyer";
+            return "Exchange cannot fund this load · choose another buyer";
+        }
+
+        var remedy = receiver.Has(Facility.Depot) ? "withdraw stock or reroute" : "add a depot or reroute";
+        return AvailableCapacity(at, false) == 0
+            ? $"Depot has no free space · {remedy}"
+            : $"{MaterialName(material)} depot limit · {remedy}";
     }
 
     private int Receiving(Ship ship, SectorId at, Material material, Port receiver)
