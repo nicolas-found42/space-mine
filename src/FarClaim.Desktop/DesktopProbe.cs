@@ -67,7 +67,34 @@ internal sealed partial class FarClaimGame
             case 219: CaptureVista(new(4), "11-morrow-sound"); break;
             case 221: CaptureVista(new(6), "12-lacuna"); break;
             case 223: CaptureVista(new(0), "13-needles-wake-pan", new(1430, 380)); break;
-            case 225: Exit(); break;
+            case 225: PrepareAtlasDraft(); break;
+            case 242: ProbeClick(1200, 731); break;
+            case 244: ProbeClick(1102, 364); break;
+            case 246: ClickChartSector(Catalog.Home); break;
+            case 248: ClickChartSector(new(4)); break;
+            case 249:
+                ProbeClick(1200, 707);
+                if (routeDraft is not { Order: { Destination.Value: not 4 } } alternate ||
+                    campaign.Find(alternate.Ship) is not { Order.Duty: Duty.Mine })
+                    throw new InvalidOperationException("The alternate buyer did not edit only the draft.");
+                break;
+            case 250: ClickChartSector(new(4)); break;
+            case 251: captureNext = "14-atlas-order"; break;
+            case 253: ProbeClick(1290, 778); break;
+            case 255:
+                if (routeDraft is not null || campaign.Find(selectedShip) is not { Order: { Duty: Duty.Haul } } hauler ||
+                    hauler.Order.Source != Catalog.Home || hauler.Order.Destination != new SectorId(4))
+                    throw new InvalidOperationException("The Atlas plot did not transmit the selected standing order.");
+                Console.WriteLine("Atlas plot transmitted a freight order using visible ship, duty and map controls.");
+                ProbeClick(1200, 731);
+                break;
+            case 257: ClickChartSector(new(6)); break;
+            case 259: ProbeClick(1100, 779); break;
+            case 261:
+                if (routeDraft is not null || selectedSector != new SectorId(4))
+                    throw new InvalidOperationException("Cancelling the Atlas plot did not restore the selected sector.");
+                Exit();
+                break;
         }
         if (probeFrame is > 63 and < 175)
         {
@@ -92,6 +119,32 @@ internal sealed partial class FarClaimGame
         campaign.Flagship.Velocity = default;
         camera = X(position);
         captureNext = name;
+    }
+
+    private void PrepareAtlasDraft()
+    {
+        captureSkyOnly = false;
+        campaign = Campaign.New();
+        campaign.Flagship.Position = new(0, 95);
+        campaign.Flagship.Docked = true;
+        campaign.Of(Banner.Freehold).Credits = 4500;
+        if (!Apply(new Commission(Hull.Hauler, Catalog.Home)).Ok)
+            throw new InvalidOperationException("The Atlas fixture could not commission a hauler.");
+        var hauler = campaign.State.Ships[^1];
+        if (!Apply(new Recruit(hauler.Id, hauler.RequiredCrew)).Ok)
+            throw new InvalidOperationException("The Atlas fixture could not crew its hauler.");
+        if (!Apply(new Assign(hauler.Id, new(Duty.Mine, Catalog.Home, Catalog.Home))).Ok)
+            throw new InvalidOperationException("The Atlas fixture could not stage its starting order.");
+        SelectShip(hauler);
+        selectedSector = Catalog.Home;
+        ChooseAtlasLayer(ChartLayer.Routes);
+        Navigate(Deck.Atlas);
+    }
+
+    private void ClickChartSector(SectorId id)
+    {
+        var point = MapPoint(id);
+        ProbeClick((int)point.X, (int)point.Y);
     }
 
     private void PrepareHandlingView()

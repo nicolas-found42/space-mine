@@ -51,9 +51,9 @@ internal sealed partial class FarClaimGame
                 _ => "Inspect claims, relay supply health, and Home corridor links."
             };
         Heading("Sector atlas", caption);
-        Button(new(1022, 142, 112, 39), "CLAIMS", () => layer = ChartLayer.Claims, true, layer == ChartLayer.Claims);
-        Button(new(1142, 142, 112, 39), "ROUTES", () => layer = ChartLayer.Routes, true, layer == ChartLayer.Routes);
-        Button(new(1263, 142, 142, 39), "MARKETS", () => layer = ChartLayer.Markets, true, layer == ChartLayer.Markets);
+        Button(new(1022, 142, 112, 39), "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims);
+        Button(new(1142, 142, 112, 39), "ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), true, layer == ChartLayer.Routes);
+        Button(new(1263, 142, 142, 39), "MARKETS", () => ChooseAtlasLayer(ChartLayer.Markets), true, layer == ChartLayer.Markets);
         RectPanel(new(38, 218, 960, 625));
         RectPanel(new(1014, 218, 391, 625));
 
@@ -130,7 +130,8 @@ internal sealed partial class FarClaimGame
             }
         }
 
-        if (layer == ChartLayer.Routes) DrawRouteLines();
+        if (routeDraft is not null) DrawDraftPath();
+        else if (layer == ChartLayer.Routes) DrawRouteLines();
         else if (layer == ChartLayer.Markets) DrawMarketArbitrageLanes();
 
         foreach (var sector in campaign.State.Sectors) DrawMapSector(sector);
@@ -300,6 +301,11 @@ internal sealed partial class FarClaimGame
 
     private void DrawSectorInspector(Sector sector)
     {
+        if (routeDraft is { } draft)
+        {
+            DrawRouteDraft(draft);
+            return;
+        }
         var id = sector.Id;
         var idx = id.Value;
         var validIdx = atlasBoard.IsValidSector(idx);
@@ -365,8 +371,11 @@ internal sealed partial class FarClaimGame
             else DrawInspectorCorridorBlock(sector, idx, validIdx, port);
         }
 
-        Button(new(1035, 709, 349, 42), port is null ? "ANCHOR / CONSTRUCTION" : "OPEN STATION RECORD",
-            () => { service = port is null ? ServicePage.Facilities : ServicePage.Exchange; Navigate(Deck.Station); });
+        if (layer == ChartLayer.Routes)
+            Button(new(1035, 709, 349, 42), "PLOT FLEET ORDER", OpenRouteDraft);
+        else
+            Button(new(1035, 709, 349, 42), port is null ? "ANCHOR / CONSTRUCTION" : "OPEN STATION RECORD",
+                () => { service = port is null ? ServicePage.Facilities : ServicePage.Exchange; Navigate(Deck.Station); });
 
         var connected = Campaign.Connected(campaign.Flagship.Sector, id);
         var jumpLabel = atlasBoard.GetJumpButtonLabel(connected, id == campaign.Flagship.Sector, id == selectedJump, hops);
@@ -1359,9 +1368,9 @@ internal sealed partial class FarClaimGame
         public Action GetSectorAction(FarClaimGame owner, SectorId id)
         {
             var idx = id.Value;
-            if (!IsValidSector(idx)) return () => owner.selectedSector = id;
+            if (!IsValidSector(idx)) return () => owner.SelectChartSector(id);
             if (sectorActions.Length < SectorCount) Array.Resize(ref sectorActions, SectorCount);
-            return sectorActions[idx] ??= () => owner.selectedSector = id;
+            return sectorActions[idx] ??= () => owner.SelectChartSector(id);
         }
 
         public Action GetMaterialAction(FarClaimGame owner, Material material)

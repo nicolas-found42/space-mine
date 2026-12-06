@@ -13,6 +13,10 @@ public readonly record struct RefitOffer(Fitting Plan, int NetCost, string? Bloc
 public enum BuyerStatus { NoExchange, Closed, CapacityCommitted, Unfunded, Open }
 public readonly record struct BuyerQuote(int Bid, int Intake, int RivalInbound, Banner? LeadingRival,
     int ExecutableUnits, int ExecutableValue, BuyerStatus Status);
+public readonly record struct BuyerAlternative(SectorId Destination, int Units, int Revenue, int Cost, int Hops, int? HopChange)
+{
+    public int Net => Revenue - Cost;
+}
 
 public sealed partial class Campaign
 {
@@ -110,6 +114,39 @@ public sealed partial class Campaign
             else limit = middle - 1;
         }
         return lower;
+    }
+
+    public BuyerAlternative? FindAlternateBuyer(ShipId id, Order order)
+    {
+        if (Find(id) is not { Alive: true, Banner: Banner.Freehold } ship || order.Duty != Duty.Haul ||
+            !Valid(order.Source) || !Valid(order.Destination) || !Enum.IsDefined(order.Material)) return null;
+
+        var material = order.Material;
+        var loaded = ship.Cargo[material] > 0;
+        var start = loaded ? ship.TransitSeconds > 0 ? ship.Next : ship.Sector : order.Source;
+        var source = At(order.Source).Port;
+        if (!loaded && (source is null || !Accessible(ship.Banner, order.Source))) return null;
+        var units = loaded ? ship.Cargo[material] : Math.Min(ship.Capacity - ship.Cargo.Total,
+            (source!.Owner == ship.Banner ? source.Stock : source.MarketStock)[material]);
+        var buys = !loaded && source!.Owner != ship.Banner;
+        if (units <= 0 || buys && !source!.Has(Facility.Exchange)) return null;
+
+        BuyerAlternative? best = null;
+        var hasCurrentPath = FindLane(start, order.Destination, ship.Banner, false, out _, out var currentHops);
+        foreach (var sector in State.Sectors)
+        {
+            if (sector.Id == order.Destination || sector.Id == order.Source ||
+                !FindLane(start, sector.Id, ship.Banner, false, out _, out var hops)) continue;
+            var quote = QuoteBuyer(sector.Id, material, units);
+            if (quote.ExecutableUnits == 0) continue;
+            var cost = buys ? TradeQuote(order.Source, material, quote.ExecutableUnits) : 0;
+            if (cost > Credits) continue;
+            var candidate = new BuyerAlternative(sector.Id, quote.ExecutableUnits, quote.ExecutableValue,
+                cost, hops, hasCurrentPath ? hops - currentHops : null);
+            if (best is null || candidate.Net > best.Value.Net ||
+                candidate.Net == best.Value.Net && hops < best.Value.Hops) best = candidate;
+        }
+        return best;
     }
 
     private int MarketCost(SectorId sector, Port port, Material material, int units, bool buy, Banner trader)

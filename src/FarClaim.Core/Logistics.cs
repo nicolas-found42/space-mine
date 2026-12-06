@@ -65,7 +65,11 @@ public sealed partial class Campaign
         return ActionResult.Accept($"{ship.Name} / {order.Duty}: {Catalog.Sector(order.Source).Name} → {Catalog.Sector(order.Destination).Name}.");
     }
 
-    public bool FindLane(SectorId from, SectorId target, Banner banner, bool dangerous, out SectorId first, out int hops)
+    public bool FindLane(SectorId from, SectorId target, Banner banner, bool dangerous, out SectorId first, out int hops) =>
+        FindLane(from, target, banner, dangerous, Span<SectorId>.Empty, out first, out hops);
+
+    private bool FindLane(SectorId from, SectorId target, Banner banner, bool dangerous,
+        Span<SectorId> path, out SectorId first, out int hops)
     {
         first = from;
         hops = 0;
@@ -96,10 +100,12 @@ public sealed partial class Campaign
         var back = target;
         while (back != from)
         {
+            if (!path.IsEmpty) path[hops] = back;
             hops++;
             first = back;
             back = new(previous[back.Value]);
         }
+        if (!path.IsEmpty) path[..hops].Reverse();
         return true;
     }
 

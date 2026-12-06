@@ -316,6 +316,7 @@ internal sealed partial class FarClaimGame : Game
     private void Navigate(Deck next)
     {
         if (deck == next) return;
+        if (deck == Deck.Atlas) CancelRouteDraft();
         deck = next;
         deckBlend = 0;
         focus = -1;
@@ -436,6 +437,7 @@ internal sealed partial class FarClaimGame : Game
         {
             var loaded = Campaign.Open(saveFile);
             campaign = loaded.Campaign;
+            CancelRouteDraft();
             camera = X(campaign.Flagship.Position);
             selectedShip = campaign.Flagship.Id;
             selectedSector = campaign.Flagship.Sector;

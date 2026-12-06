@@ -16,6 +16,7 @@ var scenarios = new (string Name, Action Run)[]
     ("depot forecasts and buyer capacity follow physical bookings", SupplyAndBuyer),
     ("reservation cancellation and deterministic recovery", Reservation),
     ("patrol endpoints and manual fuel rescue", WatchAndFuel),
+    ("plotted standing orders share lane rules and preserve committed transit", PlottedRoute),
     ("prospecting from a depleted belt", Prospecting),
     ("stock target shares a depot with other routes", HaulTarget),
     ("displaced rival founder delivers its construction kit back home", RivalFounding),
@@ -921,6 +922,40 @@ static void HaulTarget()
     Check.That(destination.Port.Stock.Cells == 15 && game.Inventory(new(2), Material.Cells).PrivateInbound == 0,
         "Stock target delivery did not settle the intended quantity.");
     Check.World(game);
+}
+
+static void PlottedRoute()
+{
+    var game = Campaign.New(41702);
+    var home = Catalog.Home;
+    var target = new SectorId(4);
+    Check.Park(game, home);
+    game.Of(Banner.Freehold).Credits = 4500;
+    Check.Give(game, new Commission(Hull.Hauler, home));
+    var carrier = game.State.Ships[^1];
+    Check.Give(game, new Recruit(carrier.Id, carrier.RequiredCrew));
+    var order = new Order(Duty.Haul, home, target, Material.Alloy);
+    var digest = game.Digest();
+    var preview = game.PreviewOrder(carrier.Id, order);
+    Check.That(game.FindLane(home, target, carrier.Banner, false, out var first, out var hops) &&
+        preview.Transfer.Length == hops && preview.Transfer[0] == first && preview.Transfer[^1] == target &&
+        preview.NextHops == hops && game.Digest() == digest, "The preview used a different route or changed the sim.");
+    var alternate = game.FindAlternateBuyer(carrier.Id, order);
+    Check.That(alternate is { } quote && quote.Destination != target && quote.Cost == 0 &&
+        game.QuoteBuyer(quote.Destination, order.Material, quote.Units).ExecutableValue == quote.Revenue &&
+        game.Digest() == digest, "The alternate buyer did not use the live funded quote.");
+
+    carrier.Cargo = new(Alloy: 5);
+    Check.Give(game, new Assign(carrier.Id, order));
+    Check.Tick(game, Campaign.TicksPerSecond);
+    Check.That(carrier.TransitSeconds > 0 && carrier.Next == first, "The first freight hop went off the plotted route.");
+    var committed = carrier.Next;
+    var redirect = new Order(Duty.Patrol, new SectorId(6), home);
+    preview = game.PreviewOrder(carrier.Id, redirect);
+    Check.That(preview.Start == committed && preview.CommittedHop == committed,
+        "The preview replaced a committed hop.");
+    Check.Give(game, new Assign(carrier.Id, redirect));
+    Check.That(carrier.TransitSeconds > 0 && carrier.Next == committed, "Transmission replaced a committed hop.");
 }
 
 static void SupplyAndBuyer()
