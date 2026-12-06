@@ -10,6 +10,7 @@ var scenarios = new (string Name, Action Run)[]
 {
     ("first ore through automated delivery", Opening),
     ("opening award funds distinct legal sorties and settles once", WakeAwardRoutes),
+    ("earned charters use uncommitted Home funds after civilian exhaustion", CharterFundingRecovery),
     ("precision assay and mass balance", Assay),
     ("handling trade-offs and denial preserve state", Handling),
     ("braking and thermal thrust match the helm profile", FlightProfile),
@@ -1534,6 +1535,40 @@ static void RivalFounding()
     Check.That(occupied.Port.Owner == originalOwner && Check.Money(game) == credits && game.Digest() == restored.Digest(),
         "Cancelling contested construction changed the rival port, credit supply, or replay consistency.");
     Check.World(game);
+}
+
+static void CharterFundingRecovery()
+{
+    var game = Campaign.New();
+    var home = game.At(Catalog.Home);
+    var treasury = home.Port!;
+    var index = Enumerable.Range(0, Campaign.Charters.Count).Single(i => Campaign.Charters[i].Name == "Freehold corridor");
+    var award = Campaign.Charters[index];
+    var awardBit = 1UL << index;
+    game.State.Progress.Earned = (awardBit << 1) - 1;
+    game.State.Progress.Settled = awardBit - 1;
+    home.CivilianSpend = 0;
+    var carrier = game.State.Ships.First(ship => ship.Banner != Banner.Freehold);
+    const int reserved = 200;
+    carrier.Shipment = new(carrier.Sector, Catalog.Home, Banner.Freehold, Material.Ore, 10, 0, reserved, 0, true);
+    treasury.Funds = award.Reward + reserved + 249;
+    var before = game.Credits;
+    Check.That(!game.Execute(new ClaimContract()).Ok && game.Credits == before && (game.State.Progress.Settled & awardBit) == 0,
+        "The charter used money reserved for freight or the port's operating reserve.");
+    treasury.Funds++;
+    treasury.Owner = Banner.Meridian;
+    Check.That(!game.Execute(new ClaimContract()).Ok && game.Credits == before,
+        "The charter used the rival's treasury while Home was occupied.");
+    treasury.Owner = Banner.Freehold;
+
+    var money = Check.Money(game);
+    var result = game.Execute(new ClaimContract());
+    Check.That(result.Ok && result.Message.Contains("from Home treasury", StringComparison.Ordinal) &&
+        game.Credits == before + award.Reward && treasury.Funds == reserved + 250 && home.CivilianSpend == 0 &&
+        carrier.Shipment?.Payout == reserved && Check.Money(game) == money && (game.State.Progress.Settled & awardBit) != 0,
+        "The earned commission did not settle exactly once with existing uncommitted Treasury funds.");
+    Check.That(!game.Execute(new ClaimContract()).Ok && game.Credits == before + award.Reward && Check.Money(game) == money,
+        "The same commission paid twice after changing its funding source.");
 }
 
 static void HostedYardRecovery()

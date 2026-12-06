@@ -644,6 +644,27 @@ internal sealed partial class FarClaimGame
                 if (postureDraft is not null || campaign.Credits != probeEnvoyBalance || campaign.Between(Banner.Freehold, Banner.Vesper) == Relation.War)
                     throw new InvalidOperationException("Cancelling Fleet's war review changed the posture or treasury.");
                 Console.WriteLine("The staged assault named the neutral faction and opened its exact war terms without starting a war or charging credits.");
+                campaign = Campaign.New();
+                var awardIndex = Enumerable.Range(0, Campaign.Charters.Count).Single(i => Campaign.Charters[i].Name == "Freehold corridor");
+                var awardBit = 1UL << awardIndex;
+                campaign.State.Progress.Earned = (awardBit << 1) - 1;
+                campaign.State.Progress.Settled = awardBit - 1;
+                campaign.Local.CivilianSpend = 0;
+                campaign.Local.Port!.Funds = 1100;
+                probeEnvoyBalance = campaign.Credits;
+                branch = Branch.Security;
+                Navigate(Deck.Charter);
+                break;
+            case 1188: captureNext = "61-civic-charter-backing"; break;
+            case 1190:
+                ProbeClick(194, 785);
+                if (!toastGood || !toast.Contains("740 cr from Home treasury", StringComparison.Ordinal) ||
+                    campaign.Local.Port is not { Funds: 360 } || campaign.Credits != probeEnvoyBalance + 740)
+                    throw new InvalidOperationException("The visible Charter Office could not settle an earned award from eligible Home treasury funds.");
+                captureNext = "62-charter-backed-redeemed";
+                break;
+            case 1192:
+                Console.WriteLine("The Charter Office disclosed Home backing and the ordinary redemption control settled a real 740 cr from the port when the civic reserve was empty.");
                 Exit();
                 break;
         }

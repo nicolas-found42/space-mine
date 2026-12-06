@@ -18,6 +18,7 @@ public sealed record Charter(string Name, Branch Branch, int Reward, string Requ
 
 public readonly record struct CorridorAssessment(int Connected, int Supplied, int Contested, int Claims,
     int Crewed, int Delivered, int Hold, bool Won, string Status);
+public readonly record struct CharterFunding(int Reserve, int HomeTreasury);
 
 public sealed partial class Campaign
 {
@@ -184,6 +185,13 @@ public sealed partial class Campaign
         runtime.LastObservedSettled = logs.Settled;
     }
 
+    public CharterFunding QuoteCharterFunding()
+    {
+        var home = At(Catalog.Home);
+        var backing = home.Port is { Owner: Banner.Freehold } ? Math.Max(0, FreeFunds(Catalog.Home) - (int)Charter_CivicReserveFloor) : 0;
+        return new(home.CivilianSpend, backing);
+    }
+
     private ActionResult SettleCharter()
     {
         AdvanceCharters();
@@ -200,11 +208,11 @@ public sealed partial class Campaign
             return ActionResult.Reject("No earned charter awards to redeem.");
         }
 
-        var rawReserve = (double)At(Catalog.Home).CivilianSpend;
-        if (!double.IsFinite(rawReserve) || rawReserve < 0.0)
+        var funding = QuoteCharterFunding();
+        if (funding.Reserve < 0)
             return ActionResult.Reject("The charter office's reserve ledger is unavailable.");
 
-        var reserveCredits = rawReserve >= int.MaxValue ? (long)int.MaxValue : (long)Math.Floor(rawReserve);
+        var reserveCredits = (long)funding.Reserve;
 
         // Select the earliest affordable charter so an expensive earned award never deadlocks smaller payouts.
         var selectedIndex = -1;
@@ -229,14 +237,18 @@ public sealed partial class Campaign
                 selectedIndex = idx;
         }
 
+        var availableCredits = reserveCredits + funding.HomeTreasury;
+        if (selectedIndex < 0 && cheapestIndex >= 0 && cheapestCost <= availableCredits)
+            selectedIndex = cheapestIndex;
+
         if (selectedIndex < 0)
         {
             if (cheapestIndex >= 0)
             {
                 var cheapest = Charters[cheapestIndex];
-                var shortfall = Math.Max(1L, cheapestCost - reserveCredits);
+                var shortfall = cheapestCost - availableCredits;
                 return ActionResult.Reject(
-                    $"The charter office's finite reserve is depleted ({reserveCredits} cr on hand; '{cheapest.Name}' needs {cheapestCost} cr, short {shortfall} cr).");
+                    $"Charter funding has {availableCredits:N0} cr available. '{cheapest.Name}' needs {cheapestCost:N0} cr, short {shortfall:N0} cr.");
             }
             return ActionResult.Reject("The charter office's finite reserve is depleted.");
         }
@@ -245,13 +257,18 @@ public sealed partial class Campaign
         var (baseReward, dividend, completesBranch) = CharterPayout(selectedIndex, validEarned, validSettled, reserveCredits);
         var selectedBit = 1UL << selectedIndex;
         var totalPayout = baseReward + dividend;
-        if (totalPayout < 0 || At(Catalog.Home).CivilianSpend < totalPayout)
+        if (totalPayout < 0 || totalPayout > availableCredits)
             return ActionResult.Reject("The charter office's finite reserve is depleted.");
+        if (totalPayout > int.MaxValue - (long)Credits)
+            return ActionResult.Reject("The Freehold treasury is full.");
 
-        // Atomic conservation: every credit granted to Freehold is deducted 1:1 from the home civic reserve.
+        // Honor civilian funding first. The owned port can cover base rewards with uncommitted money when needed.
+        var home = At(Catalog.Home);
+        var treasuryPayout = Math.Max(0, totalPayout - funding.Reserve);
         if (totalPayout > 0)
         {
-            At(Catalog.Home).CivilianSpend -= totalPayout;
+            home.CivilianSpend -= totalPayout - treasuryPayout;
+            if (treasuryPayout > 0) home.Port!.Funds -= treasuryPayout;
             Of(Banner.Freehold).Credits += totalPayout;
         }
 
@@ -262,6 +279,9 @@ public sealed partial class Campaign
 
         if (baseReward == 0)
             return ActionResult.Accept($"{charter.Name} ratified in the registry.");
+
+        if (treasuryPayout > 0)
+            return ActionResult.Accept($"{charter.Name} filed / {totalPayout:N0} cr ({treasuryPayout:N0} cr from Home treasury).");
 
         if (dividend > 0 && completesBranch)
             return ActionResult.Accept(

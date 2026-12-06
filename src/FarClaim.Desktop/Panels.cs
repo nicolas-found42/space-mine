@@ -169,7 +169,11 @@ internal sealed partial class FarClaimGame
         Label($"{corridor.Supplied}/{corridor.Claims} supplied", 61, 696);
         Label($"{corridor.Hold} / 30 hold ticks", 61, 721);
         var log = campaign.State.Progress;
-        Button(new(61, 760, 265, 48), "REDEEM NEXT AWARD", () => Apply(new ClaimContract()), (log.Earned & ~log.Settled) != 0, (log.Earned & ~log.Settled) != 0);
+        var canRedeem = (log.Earned & ~log.Settled) != 0;
+        Button(new(61, 760, 265, 48), "REDEEM NEXT AWARD", () => Apply(new ClaimContract()), canRedeem, canRedeem);
+        if (canRedeem && campaign.QuoteCharterFunding() is { Reserve: 0 } funding)
+            DrawTrimmed(funding.HomeTreasury > 0 ? $"HOME BACKING {funding.HomeTreasury:N0} CR" : "CHARTER FUNDS EXHAUSTED",
+                61, 819, 265, 13, Ink.Amber);
         draw.Head(branch.ToString(), 395, 244, 36, Ink.Text);
         if (branch == Branch.Security) Label(Trim(corridor.Status, 971, 15), 398, 288, Ink.Mint);
         y = 320;
