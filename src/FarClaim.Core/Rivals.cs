@@ -66,11 +66,11 @@ public sealed partial class Campaign
                     port.Stock = port.Stock.Add(Material.Cells, -1);
                     ship.Fuel = 12;
                 }
-                if (ship.Hull == Hull.Hauler && SellRoute(banner, home) is { } trade) ship.Order = trade;
+                if (ship.Hull == Hull.Hauler && SellRoute(banner, home) is { } trade) SetStandingOrder(ship, trade);
                 else if (ship.Hull is Hull.Escort or Hull.Frigate && (ship.Order.Source == ship.Sector || ship.Voyage == Voyage.Waiting))
-                    ship.Order = RivalGuard(ship, home);
+                    SetStandingOrder(ship, RivalGuard(ship, home));
                 else if (ship.Order.Duty == Duty.Mine && ship.Sector == home)
-                    ship.Order = ExtractRoute(banner, home, port);
+                    SetStandingOrder(ship, ExtractRoute(banner, home, port));
             }
 
             if (clock % 48 == (int)banner * 8 && port.Stock.Alloy > 3)
@@ -139,7 +139,7 @@ public sealed partial class Campaign
         if (target is null) return false;
         port.Stock -= kit;
         founder.Cargo = kit;
-        founder.Order = new(Duty.Found, target.Id, home);
+        SetStandingOrder(founder, new(Duty.Found, target.Id, home));
         founder.Status = "Carrying a frontier construction kit";
         return true;
     }

@@ -1561,6 +1561,9 @@ static void RivalSoak()
             }
             Check.World(game);
             Check.That(Check.Money(game) == start, $"Currency drift in seed {seed} / phase {i}");
+            var snapshot = game.CaptureSave();
+            Check.That(Campaign.Deserialize(snapshot.Bytes).Digest() == game.Digest(),
+                $"Rival activity could not round-trip through a saved generation in seed {seed} / phase {i}.");
         }
         var ports = game.State.Sectors.Count(sector => sector.Port is not null);
         var factions = game.State.Factions.Skip(1).ToArray();

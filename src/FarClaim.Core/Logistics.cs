@@ -74,13 +74,19 @@ public sealed partial class Campaign
             ship.Shipment = null;
             ship.Status = "Reassigned. Cargo retained for delivery.";
         }
-        ship.Order = order;
-        ship.Assault = null;
+        SetStandingOrder(ship, order);
         ship.ProspectingSector = null;
         ship.OutboundWatch = false;
         ship.WatchSeconds = 0;
         if (ship.TransitSeconds == 0) ship.Voyage = Voyage.Departing;
         return ActionResult.Accept($"{ship.Name} / {order.Duty}: {Catalog.Sector(order.Source).Name} → {Catalog.Sector(order.Destination).Name}.");
+    }
+
+    private static void SetStandingOrder(Ship ship, Order order)
+    {
+        if (ship.Order == order) return;
+        ship.Order = order;
+        ship.Assault = null;
     }
 
     public bool FindLane(SectorId from, SectorId target, Banner banner, bool dangerous, out SectorId first, out int hops) =>
@@ -617,7 +623,7 @@ public sealed partial class Campaign
         if (At(at).Port is not null)
         {
             var home = ship.Order.Destination;
-            ship.Order = new(Duty.Mine, home, home, Catalog.Sector(home).Ore);
+            SetStandingOrder(ship, new(Duty.Mine, home, home, Catalog.Sector(home).Ore));
             if (ship.Cargo.Total > 0) DepositMine(ship, clock);
             return;
         }
@@ -633,7 +639,7 @@ public sealed partial class Campaign
         ship.Cargo = ship.Cargo.Add(Material.Cells, -cells);
         port.Stock = port.Stock.Add(Material.Cells, cells);
         if (ship.Banner != Banner.Freehold) Of(ship.Banner).Expansion++;
-        ship.Order = new(Duty.Mine, at, ship.Order.Destination, Catalog.Sector(at).Ore);
+        SetStandingOrder(ship, new(Duty.Mine, at, ship.Order.Destination, Catalog.Sector(at).Ore));
         ship.Status = "Frontier relay founded";
     }
 }
