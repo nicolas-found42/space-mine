@@ -41,7 +41,8 @@ internal sealed partial class FarClaimGame
 
     private void DrawDeck()
     {
-        draw.Box(new(0, 84, Width, Height - 84), Ink.Alpha(Ink.Background, (int)(175 + deckBlend * 49)));
+        var opacity = reducedMotion ? 224 : (int)MathHelper.SmoothStep(185, 224, deckBlend);
+        draw.Box(new(0, 84, Width, Height - 84), Ink.Alpha(Ink.Background, opacity));
         switch (deck)
         {
             case Deck.Atlas: DrawAtlas(); break;

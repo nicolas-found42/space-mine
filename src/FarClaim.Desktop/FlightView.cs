@@ -86,6 +86,29 @@ internal sealed partial class FarClaimGame
 
     private static float Loop(float point, float cycle) => point - MathF.Floor(point / cycle) * cycle;
 
+    private void DrawBerthClamps()
+    {
+        var remaining = clampLeft / ClampSeconds;
+        var distance = MathHelper.SmoothStep(0, 1, clamping ? remaining : 1 - remaining);
+        var pilot = campaign.Flagship;
+        var center = clamping ? new Vector2(Width / 2, 115) : Project(pilot.Position);
+        var span = clamping ? (Math.Clamp((int)draw.Mono.Measure(toast, 17) + 54, 282, 1240) / 2f) + 3 :
+            Campaign.ShipRadius(pilot) * zoom + 13;
+        var depth = clamping ? 19 : span * .74f;
+        var edges = new Vector2(span + distance * 17, depth);
+        if (!clamping && (!FlightSafe.Contains((center - edges).ToPoint()) || !FlightSafe.Contains((center + edges).ToPoint()))) return;
+        var ink = Ink.Alpha(clamping ? Ink.Mint : Ink.Amber, (int)(216 * Math.Min(1, remaining * 4)));
+        for (var side = -1; side <= 1; side += 2)
+        {
+            var rail = center + new Vector2(side * edges.X, 0);
+            var upper = rail - new Vector2(0, edges.Y);
+            var lower = rail + new Vector2(0, edges.Y);
+            draw.Line(upper, lower, ink, 2.4f);
+            draw.Line(upper, upper - new Vector2(side * 12, 0), ink, 2.4f);
+            draw.Line(lower, lower - new Vector2(side * 12, 0), ink, 2.4f);
+        }
+    }
+
     private void DrawFlight()
     {
         var current = campaign.Local;

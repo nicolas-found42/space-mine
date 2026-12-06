@@ -34,7 +34,7 @@ public enum Facilities { None = 0, Exchange = 1, Refinery = 2, Depot = 4, Shipya
 public enum Duty { Standby, Mine, Haul, Patrol, Assault, Escort, Salvage, Found }
 public enum Voyage { Idle, Departing, InLane, Working, Delivering, Waiting }
 public enum Relation { Trade, Neutral, War }
-public enum NoticeKind { Info, Dock, Scan, Beam, Shot, Hit, Break, Collect, Trade, Jump, Alert, Claim }
+public enum NoticeKind { Info, Dock, Scan, Beam, Shot, Hit, Break, Collect, Trade, Jump, Alert, Claim, Undock }
 
 // NOTE: everything added to the value types below is a method or a static member on purpose. Instance
 // properties would leak into System.Text.Json payloads and record ToString() output; methods cannot.

@@ -39,7 +39,6 @@ internal sealed partial class FarClaimGame : Game
     private Drawing draw = null!;
     private Procedural art = null!;
     private RenderTarget2D frame = null!;
-    private RenderTarget2D deckFrame = null!;
     private FlightEffects effects = null!;
     private FlightAudio audio = null!;
     private KeyboardState lastKeyboard;
@@ -50,6 +49,11 @@ internal sealed partial class FarClaimGame : Game
     private float zoom = 1.06f;
     private float desiredZoom = 1.06f;
     private float deckBlend = 1;
+    private const float LaneRevealSeconds = .16f;
+    private float laneRevealLeft;
+    private const float ClampSeconds = .18f;
+    private float clampLeft;
+    private bool clamping;
     private float worldTime;
     private float tickDebt;
     private float toastSeconds;
@@ -94,11 +98,13 @@ internal sealed partial class FarClaimGame : Game
         probeDirectory = directory;
         openingProbe = mode == ProbeMode.Opening;
         driveProbe = mode is ProbeMode.Opening or ProbeMode.Campaign;
-        compactProbe = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_COMPACT_CAPTURE") == "1";
+        var wideProbe = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_WIDE_CAPTURE") == "1";
+        compactProbe = wideProbe || directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_COMPACT_CAPTURE") == "1";
+        reducedMotion = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_REDUCED_CAPTURE") == "1";
         graphics = new(this)
         {
-            PreferredBackBufferWidth = compactProbe ? 1024 : Width,
-            PreferredBackBufferHeight = compactProbe ? 640 : Height,
+            PreferredBackBufferWidth = wideProbe ? 1280 : compactProbe ? 1024 : Width,
+            PreferredBackBufferHeight = wideProbe ? 720 : compactProbe ? 640 : Height,
             GraphicsProfile = GraphicsProfile.Reach,
             SynchronizeWithVerticalRetrace = directory is null
         };
@@ -116,7 +122,6 @@ internal sealed partial class FarClaimGame : Game
         draw = new(GraphicsDevice);
         art = new(GraphicsDevice);
         frame = new(GraphicsDevice, Width, Height, false, SurfaceFormat.Color, DepthFormat.None);
-        deckFrame = new(GraphicsDevice, Width, Height, false, SurfaceFormat.Color, DepthFormat.None);
         effects = new();
         audio = new(probeDirectory is not null);
         cursor = cursorInitial;
@@ -159,6 +164,8 @@ internal sealed partial class FarClaimGame : Game
         navCooldown = Math.Max(0, navCooldown - dt);
         hudBump = Math.Max(0, hudBump - dt * 3);
         deckBlend = Math.Min(1, deckBlend + dt * (reducedMotion ? 20 : 5.5f));
+        laneRevealLeft = Math.Max(0, laneRevealLeft - dt);
+        clampLeft = Math.Max(0, clampLeft - dt);
         if (probeDirectory is not null)
         {
             RunProbeFrame();
@@ -216,15 +223,7 @@ internal sealed partial class FarClaimGame : Game
         {
             if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit);
         }
-        if (deck == Deck.Cockpit && Press(Keys.J))
-        {
-            var origin = campaign.Flagship.Sector;
-            if (Apply(new Jump(selectedJump)).Ok)
-            {
-                selectedSector = campaign.Flagship.Sector;
-                selectedJump = origin;
-            }
-        }
+        if (deck == Deck.Cockpit && Press(Keys.J)) JumpFromHelm();
         if (deck == Deck.Cockpit && Press(Keys.K))
             Apply(new ServicePlant(campaign.Flagship.Fit.Plant == Module.Fractionator ? Material.Ice : Material.Ore));
         if (deck == Deck.Cockpit && Press(Keys.C)) ChooseNearestGate();
@@ -269,6 +268,14 @@ internal sealed partial class FarClaimGame : Game
         Navigate(Deck.Station);
     }
 
+    private void JumpFromHelm()
+    {
+        var origin = campaign.Flagship.Sector;
+        if (!Apply(new Jump(selectedJump)).Ok) return;
+        selectedSector = campaign.Flagship.Sector;
+        selectedJump = origin;
+    }
+
     private bool ActivateAt(Vector2 location)
     {
         for (var i = hotspots.Count - 1; i >= 0; i--)
@@ -301,11 +308,18 @@ internal sealed partial class FarClaimGame : Game
             campaign.Step(input);
             tickDebt -= Campaign.StepTime;
         }
+        PresentSignals();
+    }
+
+    private void PresentSignals()
+    {
         if (campaign.Signals.Count == 0) return;
         foreach (var signal in campaign.Signals)
         {
+            if (probeDirectory is not null && signal.Kind is NoticeKind.Dock or NoticeKind.Undock or NoticeKind.Jump)
+                presentedTransitions[(int)signal.Kind]++;
             var playerHit = signal.Subject == campaign.Flagship.Id;
-            if (deck == Deck.Cockpit || signal.Kind is NoticeKind.Trade or NoticeKind.Claim or NoticeKind.Dock)
+            if (deck == Deck.Cockpit || signal.Kind is NoticeKind.Trade or NoticeKind.Claim or NoticeKind.Dock or NoticeKind.Undock)
                 audio.Play(signal, campaign.Flagship.Position, worldTime, muted);
             effects.Receive(signal, reducedMotion, playerHit);
             if (signal.Kind == NoticeKind.Hit && playerHit && signal.Impact != ImpactOutcome.Scrape)
@@ -323,7 +337,7 @@ internal sealed partial class FarClaimGame : Game
             postureDraft = null;
         }
         deck = next;
-        deckBlend = 0;
+        deckBlend = reducedMotion ? 1 : 0;
         focus = -1;
         navCooldown = 0.16f;
         if (next == Deck.Fleet)
@@ -404,8 +418,20 @@ internal sealed partial class FarClaimGame : Game
         if (result.Ok)
         {
             campaignDirty = true;
-            if (command is Jump) effects.Clear();
-            audio.Play(command is Exchange or TradeHold ? NoticeKind.Trade : NoticeKind.Info, worldTime, muted);
+            if (command is Jump)
+            {
+                effects.Clear();
+                var ship = campaign.Flagship;
+                camera = X(ship.Position + (reducedMotion ? Numerics.Zero : ship.Velocity * .21f));
+                laneRevealLeft = reducedMotion ? 0 : LaneRevealSeconds;
+            }
+            else if (command is Dock)
+            {
+                clamping = campaign.Flagship.Docked;
+                clampLeft = reducedMotion ? 0 : ClampSeconds;
+            }
+            if (command is Jump or Dock) PresentSignals();
+            else audio.Play(command is Exchange or TradeHold ? NoticeKind.Trade : NoticeKind.Info, worldTime, muted);
         }
         return result;
     }
@@ -479,7 +505,6 @@ internal sealed partial class FarClaimGame : Game
         draw.Dispose();
         art.Dispose();
         frame.Dispose();
-        deckFrame.Dispose();
         base.UnloadContent();
     }
 
@@ -522,34 +547,26 @@ internal sealed partial class FarClaimGame : Game
         var began = Stopwatch.GetTimestamp();
         var capture = captureNext is not null;
         nextHotspots.Clear();
-        var transition = captureLayer == CaptureLayer.Scene && deck != Deck.Cockpit && deckBlend < 1 && !reducedMotion;
-        if (transition)
-        {
-            GraphicsDevice.SetRenderTarget(deckFrame);
-            GraphicsDevice.Clear(Color.Transparent);
-            draw.Begin();
-            DrawDeck();
-            draw.End();
-        }
         GraphicsDevice.SetRenderTarget(frame);
         GraphicsDevice.Clear(Ink.Background);
         if (captureLayer == CaptureLayer.Hulls) DrawHullPlate();
         else DrawSky();
         if (captureLayer == CaptureLayer.Scene)
         {
-            if (deck == Deck.Cockpit || transition) DrawFlight();
+            if (laneRevealLeft > 0 && !reducedMotion)
+            {
+                draw.Begin();
+                draw.Rect(0, 0, Width, Height, Ink.Alpha(Ink.Background,
+                    (int)(155 * MathHelper.SmoothStep(0, 1, laneRevealLeft / LaneRevealSeconds))));
+                draw.End();
+            }
+            if (deck == Deck.Cockpit) DrawFlight();
             draw.Begin();
             if (deck == Deck.Cockpit) DrawCockpit();
-            else if (transition)
-            {
-                var reveal = MathHelper.SmoothStep(0, 1, deckBlend);
-                var size = 1 - (1 - reveal) * .012f;
-                draw.Sprite(deckFrame, new(Width * .5f, Height * .5f), Width * size, Height * size, 0,
-                    Ink.Alpha(Color.White, (int)(255 * reveal)));
-            }
             else DrawDeck();
             DrawTop();
             DrawToast();
+            if (clampLeft > 0 && !reducedMotion && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
             draw.End();
         }
         hotspots.Clear();

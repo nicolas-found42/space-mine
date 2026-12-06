@@ -779,7 +779,7 @@ public sealed partial class Campaign
         EnsureTelemetryInitialized();
         if (ValidateCommand(command) is { } rejection)
         {
-            Report(rejection.Message, NoticeKind.Alert);
+            Report(rejection.Message, command is Dock or Jump ? NoticeKind.Info : NoticeKind.Alert);
             return rejection;
         }
 
@@ -811,7 +811,7 @@ public sealed partial class Campaign
             _ => ActionResult.Reject("Unknown instruction.")
         };
 
-        Report(result.Message, result.Ok ? NoticeKind.Info : NoticeKind.Alert);
+        Report(result.Message, result.Ok || command is Dock or Jump ? NoticeKind.Info : NoticeKind.Alert);
         if (result.Ok)
         {
             HandleCommandSideEffects(command, prevFlagship, prevRelation);

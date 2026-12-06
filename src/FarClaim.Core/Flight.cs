@@ -369,7 +369,7 @@ public sealed partial class Campaign
         {
             ship.Docked = false;
             ship.Position = Unit(ship.Heading) * (BerthRadius - 22);
-            Emit(NoticeKind.Dock, ship.Position, default, ship.Banner);
+            Emit(NoticeKind.Undock, ship.Position, default, ship.Banner);
             return ActionResult.Accept("Clamps clear. Fly safe.");
         }
         if (!Accessible(ship.Banner, ship.Sector)) return ActionResult.Reject("No accessible berth in this sector.");

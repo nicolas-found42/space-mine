@@ -88,7 +88,6 @@ internal sealed class FlightEffects
                 Add(from, Vector2.Zero, tint, 0.85f, to.X, NoticeKind.Scan);
                 break;
             case NoticeKind.Claim:
-            case NoticeKind.Jump:
                 Add(from, Vector2.Zero, tint, 0.7f, 210, NoticeKind.Scan);
                 break;
         }
@@ -327,7 +326,8 @@ internal sealed class FlightAudio : IDisposable
             Create(NoticeKind.Hit, 0.17f, 230, 0.28f, 0.35f);
             Create(NoticeKind.Break, 0.35f, 78, 0.46f, 0.63f);
             Create(NoticeKind.Collect, 0.13f, 1000, 1.5f, 0.02f);
-            Create(NoticeKind.Dock, 0.33f, 104, 0.67f, 0.17f);
+            Create(NoticeKind.Dock, 0.24f, 146, 0.75f, 0.31f, doubleClack: true);
+            Create(NoticeKind.Undock, 0.23f, 64, 0.59f, 0.83f);
             Create(NoticeKind.Jump, 0.68f, 76, 3.6f, 0.21f);
             Create(NoticeKind.Trade, 0.21f, 550, 1.36f, 0.01f);
             Create(NoticeKind.Claim, 0.53f, 217, 1.11f, 0.01f);
@@ -339,7 +339,7 @@ internal sealed class FlightAudio : IDisposable
         }
     }
 
-    private void Create(NoticeKind kind, float length, float pitch, float end, float grain)
+    private void Create(NoticeKind kind, float length, float pitch, float end, float grain, bool doubleClack = false)
     {
         const int rate = 24000;
         if (!(length > 0f) || !float.IsFinite(length) || !(pitch > 0f) || !float.IsFinite(pitch)) return;
@@ -361,6 +361,14 @@ internal sealed class FlightAudio : IDisposable
             if (phase > Math.PI * 4) phase -= Math.PI * 4; // common period of both partials: no precision drift
             var rise = i < attack ? 0.5f - 0.5f * MathF.Cos(MathF.PI * i / attack) : 1f;
             var envelope = rise * MathF.Pow(1 - ratio, 2.1f);
+            if (doubleClack)
+            {
+                var seconds = i / (float)rate;
+                var elapsed = Math.Max(0, seconds - .094f);
+                envelope = rise * MathF.Exp(-seconds * 67) +
+                    Math.Min(1, elapsed / AttackSeconds) * .79f * MathF.Exp(-elapsed * 58);
+                envelope *= Math.Clamp((length - seconds) / .01f, 0, 1);
+            }
             var tonal = (float)Math.Sin(phase) * 0.66f;
             if (frequency * 1.5f < rate * NyquistGuard)
                 tonal += (float)Math.Sin(phase * 1.5) * 0.20f * MathF.Pow(1 - ratio, OvertoneDamping);
@@ -399,7 +407,8 @@ internal sealed class FlightAudio : IDisposable
         if (muted || !cues.TryGetValue(kind, out var sound)) return;
         var cooldown = kind == NoticeKind.Beam ? BeamCooldown : CueCooldown;
         // A clock that ran backwards (or is not a number) cannot hold a cue muted.
-        if (last.TryGetValue(kind, out var prior) && time >= prior && time - prior < cooldown)
+        if (kind is not (NoticeKind.Dock or NoticeKind.Undock or NoticeKind.Jump) &&
+            last.TryGetValue(kind, out var prior) && time >= prior && time - prior < cooldown)
         {
             swallowed[kind] = Math.Min(CrowdLimit, swallowed.GetValueOrDefault(kind) + 1);
             return;
@@ -434,9 +443,9 @@ internal sealed class FlightAudio : IDisposable
     internal static int Probe()
     {
         using var audio = new FlightAudio(silent: false);
-        if (audio.cues.Count != 12)
+        if (audio.cues.Count != 13)
         {
-            Console.Error.WriteLine($"Loaded {audio.cues.Count}/12 sound cues.");
+            Console.Error.WriteLine($"Loaded {audio.cues.Count}/13 sound cues.");
             return 1;
         }
         foreach (var (kind, cue) in audio.cues)
@@ -451,7 +460,7 @@ internal sealed class FlightAudio : IDisposable
             }
             System.Threading.Thread.Sleep(38);
         }
-        Console.WriteLine("Started playback for all 12 synthesized sound cues.");
+        Console.WriteLine("Started playback for all 13 synthesized sound cues.");
         return 0;
     }
 

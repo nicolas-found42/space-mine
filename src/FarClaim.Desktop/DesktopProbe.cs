@@ -22,6 +22,7 @@ internal sealed partial class FarClaimGame
     private SectorId? openFrontierOrder;
     private Banner probeEnvoy;
     private int probeEnvoyBalance;
+    private readonly int[] presentedTransitions = new int[Enum.GetValues<NoticeKind>().Length];
     private const string FrontierRouteMarker = "20-claim-routes-";
     private readonly List<double> renderSamples = new(3600);
 
@@ -190,6 +191,60 @@ internal sealed partial class FarClaimGame
                     campaign.Between(Banner.Freehold, probeEnvoy) != Relation.Trade)
                     throw new InvalidOperationException("Trade review did not apply the exact fee and relation.");
                 Console.WriteLine("Atlas diplomacy reviewed a real closure, cancelled it without changes, and then enacted the quoted trade fee.");
+                PrepareBerthProbe();
+                break;
+            case 375:
+                ToggleHelmBerth();
+                campaign.Flagship.Position = new(0, 104);
+                campaign.Flagship.Velocity = new(Campaign.MaximumDockSpeed + 1, 0);
+                ToggleHelmBerth();
+                if (campaign.Flagship.Docked || clampLeft != 0 || presentedTransitions[(int)NoticeKind.Dock] != 0)
+                    throw new InvalidOperationException("A rejected helm request presented a berth confirmation.");
+                campaign.Flagship.Velocity = Numerics.Zero;
+                break;
+            case 377:
+                ProbeClick(720, 675);
+                if (!campaign.Flagship.Docked || deck != Deck.Station || presentedTransitions[(int)NoticeKind.Dock] != 1)
+                    throw new InvalidOperationException("The helm berth control failed to commit exactly one clamp.");
+                captureNext = "24-berth-committed";
+                break;
+            case 382: captureNext = "25-berth-midpoint"; break;
+            case 392:
+                if (!hotspots.Any(spot => spot.Enabled && spot.Rect.Contains(new Point(1193, 788))))
+                    throw new InvalidOperationException("The dock service did not have a control in its displayed berth slot.");
+                captureNext = "26-berth-settled";
+                break;
+            case 394:
+                ProbeClick(1193, 788);
+                if (campaign.Flagship.Docked || deck != Deck.Cockpit || presentedTransitions[(int)NoticeKind.Undock] != 1)
+                    throw new InvalidOperationException("Berth release did not commit exactly one undock.");
+                captureNext = "27-berth-release";
+                break;
+            case 408:
+                JumpFromHelm();
+                if (presentedTransitions[(int)NoticeKind.Jump] != 0 || laneRevealLeft != 0 || campaign.Flagship.Sector != Catalog.Home)
+                    throw new InvalidOperationException("A rejected lane attempt presented an arrival.");
+                campaign.Flagship.Position = Campaign.Gate(Catalog.Home, selectedJump);
+                break;
+            case 410:
+                JumpFromHelm();
+                var ship = campaign.Flagship;
+                if (ship.Sector != new SectorId(1) || selectedJump != Catalog.Home ||
+                    presentedTransitions[(int)NoticeKind.Jump] != 1 || (laneRevealLeft == 0) != reducedMotion ||
+                    Numerics.DistanceSquared(N(Unproject(Project(ship.Position))), ship.Position) > .01f ||
+                    Vector2.DistanceSquared(camera, X(ship.Position)) > 1600)
+                    throw new InvalidOperationException("The committed jump did not preserve immediate destination focus and picking.");
+                captureNext = "28-lane-arrival";
+                break;
+            case 415: captureNext = "29-lane-midpoint"; break;
+            case 422:
+                if (laneRevealLeft != 0 || presentedTransitions[(int)NoticeKind.Dock] != 1 ||
+                    presentedTransitions[(int)NoticeKind.Undock] != 1 || presentedTransitions[(int)NoticeKind.Jump] != 1)
+                    throw new InvalidOperationException("Berth or jump replay failed to settle or repeated a committed cue.");
+                captureNext = "30-lane-settled";
+                break;
+            case 424:
+                Console.WriteLine($"Helm berth and lane controls presented one committed clamp, release and reveal; zero false confirmations. Reduced motion {reducedMotion}.");
                 Exit();
                 break;
         }
@@ -247,6 +302,21 @@ internal sealed partial class FarClaimGame
         marketQuantity = 5;
         tickDebt = 0;
         Navigate(Deck.Station);
+    }
+
+    private void PrepareBerthProbe()
+    {
+        campaign = Campaign.New();
+        campaign.Flagship.Position = new(430, 0);
+        selectedJump = new(1);
+        selectedSector = Catalog.Home;
+        service = ServicePage.Exchange;
+        camera = X(campaign.Flagship.Position);
+        desiredZoom = zoom = 1;
+        effects.Clear();
+        tickDebt = 0;
+        Array.Clear(presentedTransitions);
+        Navigate(Deck.Cockpit);
     }
 
     private void PrepareAtlasDraft()
