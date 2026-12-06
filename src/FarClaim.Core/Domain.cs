@@ -3,9 +3,19 @@ using System.Text.Json.Serialization;
 
 namespace FarClaim.Core;
 
-public readonly record struct SectorId(int Value);
-public readonly record struct ShipId(int Value);
-public readonly record struct RockId(int Value);
+// Identifiers expose a stable total order so simulation code can sort keys instead of leaning on hash order.
+public readonly record struct SectorId(int Value)
+{
+    public int CompareTo(SectorId other) => Value.CompareTo(other.Value);
+}
+public readonly record struct ShipId(int Value)
+{
+    public int CompareTo(ShipId other) => Value.CompareTo(other.Value);
+}
+public readonly record struct RockId(int Value)
+{
+    public int CompareTo(RockId other) => Value.CompareTo(other.Value);
+}
 
 public enum Banner { Freehold, Meridian, Cinder, Vesper }
 public enum Material { Ore, Silica, Ice, Alloy, Cells, Relics }
@@ -26,9 +36,19 @@ public enum Voyage { Idle, Departing, InLane, Working, Delivering, Waiting }
 public enum Relation { Trade, Neutral, War }
 public enum NoticeKind { Info, Dock, Scan, Beam, Shot, Hit, Break, Collect, Trade, Jump, Alert, Claim }
 
+// NOTE: everything added to the value types below is a method or a static member on purpose. Instance
+// properties would leak into System.Text.Json payloads and record ToString() output; methods cannot.
 public readonly record struct Load(int Ore = 0, int Silica = 0, int Ice = 0, int Alloy = 0, int Cells = 0, int Relics = 0)
 {
-    public int Total => Ore + Silica + Ice + Alloy + Cells + Relics;
+    // Material values are contiguous 0..KindCount-1, so `for (i < KindCount) load[(Material)i]` is the
+    // allocation-free, deterministically ordered way to walk a load.
+    public const int KindCount = 6;
+
+    public static Load Empty => default;
+
+    // Saturates rather than wraps: a wrapped total reads as a negative (i.e. empty) hold and would let
+    // capacity checks wave through unlimited cargo.
+    public int Total => Saturate(Sum());
 
     public int this[Material material] => material switch
     {
@@ -37,14 +57,16 @@ public readonly record struct Load(int Ore = 0, int Silica = 0, int Ice = 0, int
         _ => throw new ArgumentOutOfRangeException(nameof(material))
     };
 
+    // Signed on purpose (negative quantity withdraws). Arithmetic saturates at the int range so an
+    // overflowing deposit can never flip a stockpile negative.
     public Load Add(Material material, int quantity) => material switch
     {
-        Material.Ore => this with { Ore = Ore + quantity },
-        Material.Silica => this with { Silica = Silica + quantity },
-        Material.Ice => this with { Ice = Ice + quantity },
-        Material.Alloy => this with { Alloy = Alloy + quantity },
-        Material.Cells => this with { Cells = Cells + quantity },
-        Material.Relics => this with { Relics = Relics + quantity },
+        Material.Ore => this with { Ore = Saturate((long)Ore + quantity) },
+        Material.Silica => this with { Silica = Saturate((long)Silica + quantity) },
+        Material.Ice => this with { Ice = Saturate((long)Ice + quantity) },
+        Material.Alloy => this with { Alloy = Saturate((long)Alloy + quantity) },
+        Material.Cells => this with { Cells = Saturate((long)Cells + quantity) },
+        Material.Relics => this with { Relics = Saturate((long)Relics + quantity) },
         _ => throw new ArgumentOutOfRangeException(nameof(material))
     };
 
@@ -52,9 +74,227 @@ public readonly record struct Load(int Ore = 0, int Silica = 0, int Ice = 0, int
         Alloy >= cost.Alloy && Cells >= cost.Cells && Relics >= cost.Relics;
 
     public static Load operator +(Load a, Load b) =>
-        new(a.Ore + b.Ore, a.Silica + b.Silica, a.Ice + b.Ice, a.Alloy + b.Alloy, a.Cells + b.Cells, a.Relics + b.Relics);
+        new(Saturate((long)a.Ore + b.Ore), Saturate((long)a.Silica + b.Silica), Saturate((long)a.Ice + b.Ice),
+            Saturate((long)a.Alloy + b.Alloy), Saturate((long)a.Cells + b.Cells), Saturate((long)a.Relics + b.Relics));
     public static Load operator -(Load a, Load b) =>
-        new(a.Ore - b.Ore, a.Silica - b.Silica, a.Ice - b.Ice, a.Alloy - b.Alloy, a.Cells - b.Cells, a.Relics - b.Relics);
+        new(Saturate((long)a.Ore - b.Ore), Saturate((long)a.Silica - b.Silica), Saturate((long)a.Ice - b.Ice),
+            Saturate((long)a.Alloy - b.Alloy), Saturate((long)a.Cells - b.Cells), Saturate((long)a.Relics - b.Relics));
+
+    // Batch pricing (unit cost x count); saturates so an absurd count cannot wrap into a cheap or negative bill.
+    public static Load operator *(Load a, int count) =>
+        new(Saturate((long)a.Ore * count), Saturate((long)a.Silica * count), Saturate((long)a.Ice * count),
+            Saturate((long)a.Alloy * count), Saturate((long)a.Cells * count), Saturate((long)a.Relics * count));
+
+    public static Load Of(Material material, int quantity) => default(Load).Add(material, quantity);
+
+    public static Load Min(Load a, Load b) =>
+        new(Math.Min(a.Ore, b.Ore), Math.Min(a.Silica, b.Silica), Math.Min(a.Ice, b.Ice),
+            Math.Min(a.Alloy, b.Alloy), Math.Min(a.Cells, b.Cells), Math.Min(a.Relics, b.Relics));
+    public static Load Max(Load a, Load b) =>
+        new(Math.Max(a.Ore, b.Ore), Math.Max(a.Silica, b.Silica), Math.Max(a.Ice, b.Ice),
+            Math.Max(a.Alloy, b.Alloy), Math.Max(a.Cells, b.Cells), Math.Max(a.Relics, b.Relics));
+
+    public bool IsEmpty() => (Ore | Silica | Ice | Alloy | Cells | Relics) == 0;
+
+    // OR-ing the components propagates any sign bit, so one comparison checks all six.
+    public bool IsNonNegative() => (Ore | Silica | Ice | Alloy | Cells | Relics) >= 0;
+
+    // Repairs a load read from an old or hand-edited save: debts become zero, nothing else changes.
+    public Load ClampNonNegative() =>
+        new(Math.Max(Ore, 0), Math.Max(Silica, 0), Math.Max(Ice, 0), Math.Max(Alloy, 0), Math.Max(Cells, 0), Math.Max(Relics, 0));
+
+    public Load WithAmount(Material material, int quantity) => material switch
+    {
+        Material.Ore => this with { Ore = quantity },
+        Material.Silica => this with { Silica = quantity },
+        Material.Ice => this with { Ice = quantity },
+        Material.Alloy => this with { Alloy = quantity },
+        Material.Cells => this with { Cells = quantity },
+        Material.Relics => this with { Relics = quantity },
+        _ => throw new ArgumentOutOfRangeException(nameof(material))
+    };
+
+    // What is still missing to pay `cost`, per material (never negative). Empty means the cost is covered.
+    public Load Shortfall(Load cost) =>
+        new(Missing(Ore, cost.Ore), Missing(Silica, cost.Silica), Missing(Ice, cost.Ice),
+            Missing(Alloy, cost.Alloy), Missing(Cells, cost.Cells), Missing(Relics, cost.Relics));
+
+    // Atomic payment: either the whole cost leaves or nothing does. A cost with a negative component is
+    // refused outright, because "paying" it would mint that material out of thin air.
+    public bool TryPay(Load cost, out Load remainder)
+    {
+        if (!cost.IsNonNegative() || !Covers(cost))
+        {
+            remainder = this;
+            return false;
+        }
+        remainder = this - cost;
+        return true;
+    }
+
+    // Atomic single-material withdrawal; never drives the component below zero.
+    public bool TryRemove(Material material, int quantity, out Load remainder)
+    {
+        remainder = this;
+        if (quantity < 0 || !DomainGuard.IsDefined(material) || this[material] < quantity) return false;
+        remainder = Add(material, -quantity);
+        return true;
+    }
+
+    // All-or-nothing deposit against a total capacity.
+    public bool TryAdd(Material material, int quantity, int capacity, out Load result)
+    {
+        result = this;
+        if (quantity < 0 || !DomainGuard.IsDefined(material)) return false;
+        if (Sum() + quantity > capacity || (long)this[material] + quantity > int.MaxValue) return false;
+        result = Add(material, quantity);
+        return true;
+    }
+
+    // Partial deposit: accepts as much of `requested` as fits under `capacity` and reports the accepted
+    // amount, so the caller can leave the exact remainder at the source instead of silently dropping it.
+    public Load AddUpTo(Material material, int requested, int capacity, out int accepted)
+    {
+        accepted = 0;
+        if (requested <= 0 || !DomainGuard.IsDefined(material)) return this;
+        long fit = Math.Min(requested, Math.Min(capacity - Sum(), (long)int.MaxValue - this[material]));
+        if (fit <= 0) return this;
+        accepted = (int)fit;
+        return Add(material, accepted);
+    }
+
+    // Conserving move between two loads: the amount leaving `from` is exactly the amount entering `to`,
+    // limited by the request, the source stock, the destination's free capacity and the int range.
+    // Pass int.MaxValue as toCapacity for an uncapped destination. Returns the amount moved.
+    public static int Transfer(ref Load from, ref Load to, Material material, int requested, int toCapacity)
+    {
+        if (requested <= 0 || !DomainGuard.IsDefined(material)) return 0;
+        long room = Math.Min(toCapacity - to.Sum(), (long)int.MaxValue - to[material]);
+        long moved = Math.Min(Math.Min(requested, from[material]), room);
+        if (moved <= 0) return 0;
+        int amount = (int)moved;
+        from = from.Add(material, -amount);
+        to = to.Add(material, amount);
+        return amount;
+    }
+
+    // How many whole copies of `unitCost` this load can pay for. A free cost returns int.MaxValue;
+    // a malformed (negative) cost returns 0 so it can never be bought in bulk.
+    public int MaxMultiples(Load unitCost)
+    {
+        if (!unitCost.IsNonNegative()) return 0;
+        int best = int.MaxValue;
+        for (int i = 0; i < KindCount; i++)
+        {
+            var material = (Material)i;
+            int cost = unitCost[material];
+            if (cost == 0) continue;
+            int have = this[material];
+            if (have < cost) return 0;
+            best = Math.Min(best, have / cost);
+        }
+        return best;
+    }
+
+    // Exact rational scaling (numerator/denominator), truncating toward zero so scaling can only ever
+    // lose a fraction of a unit, never fabricate one. Integer math keeps it bit-identical everywhere.
+    public Load Scale(int numerator, int denominator)
+    {
+        if (numerator < 0) throw new ArgumentOutOfRangeException(nameof(numerator));
+        if (denominator <= 0) throw new ArgumentOutOfRangeException(nameof(denominator));
+        return new(Part(Ore, numerator, denominator), Part(Silica, numerator, denominator), Part(Ice, numerator, denominator),
+            Part(Alloy, numerator, denominator), Part(Cells, numerator, denominator), Part(Relics, numerator, denominator));
+    }
+
+    // Splits off at most `limit` units, spread proportionally across materials (largest-remainder method,
+    // ties resolved in Material order). Invariants: taken + left == this, and taken.Total == min(limit, Total).
+    // Suits capped pickups, partial jettison and proportional cargo loss.
+    public void Apportion(int limit, out Load taken, out Load left)
+    {
+        taken = default;
+        left = this;
+        if (limit <= 0 || !IsNonNegative()) return;
+
+        long total = Sum();
+        if (total <= limit)
+        {
+            taken = this;
+            left = default;
+            return;
+        }
+
+        Span<int> have = stackalloc int[KindCount] { Ore, Silica, Ice, Alloy, Cells, Relics };
+        Span<int> take = stackalloc int[KindCount];
+        Span<long> remainder = stackalloc long[KindCount];
+        long assigned = 0;
+        for (int i = 0; i < KindCount; i++)
+        {
+            long share = (long)have[i] * limit; // < 2^62, cannot overflow
+            take[i] = (int)(share / total);
+            remainder[i] = share % total;
+            assigned += take[i];
+        }
+
+        // Floor shares leave fewer than KindCount units unassigned; hand them to the largest remainders.
+        for (long spare = limit - assigned; spare > 0; spare--)
+        {
+            int best = -1;
+            for (int i = 0; i < KindCount; i++)
+            {
+                if (remainder[i] > 0 && (best < 0 || remainder[i] > remainder[best])) best = i;
+            }
+            if (best < 0) break;
+            take[best]++;
+            remainder[best] = 0;
+        }
+
+        taken = new Load(take[0], take[1], take[2], take[3], take[4], take[5]);
+        left = this - taken;
+    }
+
+    // Largest positive component; ties resolve to the lowest Material value.
+    public bool TryGetDominant(out Material material)
+    {
+        material = default;
+        int best = 0;
+        for (int i = 0; i < KindCount; i++)
+        {
+            int quantity = this[(Material)i];
+            if (quantity > best)
+            {
+                best = quantity;
+                material = (Material)i;
+            }
+        }
+        return best > 0;
+    }
+
+    // Player-facing summary such as "12 Ore, 3 Ice". Allocates; meant for notices and results, not ticks.
+    public string Describe()
+    {
+        if (IsEmpty()) return "nothing";
+        var text = new System.Text.StringBuilder(48);
+        for (int i = 0; i < KindCount; i++)
+        {
+            var material = (Material)i;
+            int quantity = this[material];
+            if (quantity == 0) continue;
+            if (text.Length > 0) text.Append(", ");
+            text.Append(quantity.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append(' ').Append(DomainGuard.Name(material));
+        }
+        return text.ToString();
+    }
+
+    private long Sum() => (long)Ore + Silica + Ice + Alloy + Cells + Relics;
+
+    private static int Saturate(long value) =>
+        value > int.MaxValue ? int.MaxValue : value < int.MinValue ? int.MinValue : (int)value;
+
+    private static int Missing(int have, int cost) => Saturate(Math.Max(0L, (long)cost - have));
+
+    private static int Part(int quantity, int numerator, int denominator) =>
+        Saturate((long)quantity * numerator / denominator);
 }
 
 public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Module Core, Module Scanner,
@@ -67,6 +307,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
         _ => throw new ArgumentOutOfRangeException(nameof(slot))
     };
 
+    // Unchecked by contract: places any part in any slot. Use TryInstall when the part comes from input.
     public Fitting With(Slot slot, Module part) => slot switch
     {
         Slot.Drive => this with { Drive = part }, Slot.Beam => this with { Beam = part },
@@ -75,18 +316,232 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
         Slot.Gun => this with { Gun = part }, Slot.Plant => this with { Plant = part },
         _ => throw new ArgumentOutOfRangeException(nameof(slot))
     };
+
+    // Each module belongs to exactly one slot; the grouping follows the Module declaration order
+    // (drives, beams, holds, cores, scanners, shields, guns, plants).
+    public static bool TrySlotOf(Module part, out Slot slot)
+    {
+        switch (part)
+        {
+            case Module.Vernier: case Module.Torch: case Module.VectorDrive:
+                slot = Slot.Drive; return true;
+            case Module.StarterBeam: case Module.SplitBeam: case Module.DeepBeam:
+                slot = Slot.Beam; return true;
+            case Module.Rack: case Module.ExpandedRack: case Module.ShieldedRack:
+                slot = Slot.Hold; return true;
+            case Module.Dynamo: case Module.HotCore: case Module.FluxCore:
+                slot = Slot.Core; return true;
+            case Module.Echo: case Module.SurveyArray:
+                slot = Slot.Scanner; return true;
+            case Module.Bubble: case Module.Bulwark:
+                slot = Slot.Shield; return true;
+            case Module.Coilgun: case Module.ArcLance: case Module.Scattergun:
+                slot = Slot.Gun; return true;
+            case Module.Smelter: case Module.Fractionator:
+                slot = Slot.Plant; return true;
+            default:
+                slot = default; return false;
+        }
+    }
+
+    public static bool Fits(Slot slot, Module part) => TrySlotOf(part, out var home) && home == slot;
+
+    // Routes the part to its own slot. An unknown module leaves the fitting untouched and returns false,
+    // so a bad Equip command can never overwrite a drive with a gun.
+    public bool TryInstall(Module part, out Fitting result)
+    {
+        if (!TrySlotOf(part, out var slot))
+        {
+            result = this;
+            return false;
+        }
+        result = With(slot, part);
+        return true;
+    }
+
+    public bool Has(Module part) =>
+        Drive == part || Beam == part || Hold == part || Core == part || Scanner == part ||
+        Shield == part || Gun == part || Plant == part;
+
+    public bool HasPlant() => Plant.HasValue;
+
+    public Fitting WithoutPlant() => this with { Plant = null };
+
+    // True when every slot holds a module of its own class. default(Fitting) is NOT coherent (it reads as
+    // a Vernier in all seven mandatory slots), which makes this a cheap check for an uninitialised fitting.
+    public bool IsCoherent() => !TryFindMisfit(out _);
+
+    // First slot, in Slot order, whose module does not belong there.
+    public bool TryFindMisfit(out Slot slot)
+    {
+        if (!Fits(Slot.Drive, Drive)) { slot = Slot.Drive; return true; }
+        if (!Fits(Slot.Beam, Beam)) { slot = Slot.Beam; return true; }
+        if (!Fits(Slot.Hold, Hold)) { slot = Slot.Hold; return true; }
+        if (!Fits(Slot.Core, Core)) { slot = Slot.Core; return true; }
+        if (!Fits(Slot.Scanner, Scanner)) { slot = Slot.Scanner; return true; }
+        if (!Fits(Slot.Shield, Shield)) { slot = Slot.Shield; return true; }
+        if (!Fits(Slot.Gun, Gun)) { slot = Slot.Gun; return true; }
+        if (Plant is { } plant && !Fits(Slot.Plant, plant)) { slot = Slot.Plant; return true; }
+        slot = default;
+        return false;
+    }
+
+    // Number of slots that differ; refit cost and time scale with this, not with the whole loadout.
+    public int CountDifferences(Fitting other) =>
+        (Drive != other.Drive ? 1 : 0) + (Beam != other.Beam ? 1 : 0) + (Hold != other.Hold ? 1 : 0) +
+        (Core != other.Core ? 1 : 0) + (Scanner != other.Scanner ? 1 : 0) + (Shield != other.Shield ? 1 : 0) +
+        (Gun != other.Gun ? 1 : 0) + (Plant != other.Plant ? 1 : 0);
 }
 
-public readonly record struct Radio(string Text, NoticeKind Kind, long Tick);
-public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner,
-    Material Material = Material.Ore, ShipId? Source = null);
+public readonly record struct Radio(string Text, NoticeKind Kind, long Tick)
+{
+    // default(Radio) carries a null Text; this never does.
+    public string TextOrEmpty() => Text ?? string.Empty;
+
+    public bool IsBlank() => string.IsNullOrWhiteSpace(Text);
+
+    public bool IsUrgent() => Kind == NoticeKind.Alert;
+
+    // Ticks since the notice was raised. A notice stamped in the future (clock rewound by a reload) reads
+    // as age 0, and an overflowing difference saturates, so log pruning never sees a negative age.
+    public long Age(long now)
+    {
+        if (now <= Tick) return 0;
+        long age = unchecked(now - Tick);
+        return age < 0 ? long.MaxValue : age;
+    }
+
+    public bool IsStale(long now, long lifetime) => Age(now) > Math.Max(lifetime, 0);
+}
+
+public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner, Material Material = Material.Ore)
+{
+    public ShipId? Source { get; init; }
+
+    public bool IsFinite() => DomainGuard.IsFinite(From) && DomainGuard.IsFinite(To);
+
+    public float LengthSquared() => Vector2.DistanceSquared(From, To);
+
+    // Unit vector From -> To, or Vector2.Zero when the endpoints coincide or are not finite.
+    public Vector2 Direction()
+    {
+        DomainGuard.TryNormalize(To - From, out var unit);
+        return unit;
+    }
+
+    // Collapses non-finite endpoints onto the other endpoint (or the origin) so a single NaN position
+    // cannot poison every renderer and listener downstream.
+    public Signal Sanitized()
+    {
+        bool fromOk = DomainGuard.IsFinite(From), toOk = DomainGuard.IsFinite(To);
+        if (fromOk && toOk) return this;
+        var from = fromOk ? From : toOk ? To : Vector2.Zero;
+        return this with { From = from, To = toOk ? To : from };
+    }
+}
+
 public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, bool Scan, bool Mine, bool Fire,
-    Vector2? Aim = null, bool Assay = false);
-public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destination, Material Material = Material.Ore, bool SettleAtExchange = false, bool ProspectNearby = false, int StockTarget = 0);
+    Vector2? Aim = null, bool Assay = false)
+{
+    public static FlightInput Neutral => default;
+
+    public bool IsFinite() =>
+        float.IsFinite(Turn) && float.IsFinite(Thrust) && (Aim is not { } aim || DomainGuard.IsFinite(aim));
+
+    // Input boundary hardening: NaN axes become 0, axes clamp to [-1, 1] (so +/-Infinity is full
+    // deflection), and a non-finite aim point is dropped. Idempotent.
+    public FlightInput Sanitized() => this with
+    {
+        Turn = Axis(Turn),
+        Thrust = Axis(Thrust),
+        Aim = Aim is { } aim && DomainGuard.IsFinite(aim) ? Aim : null
+    };
+
+    // Rescaled deadzone: output is 0 inside the zone and ramps continuously from 0 at its edge to full
+    // deflection at 1. A plain cutoff would step from 0 straight to `deadzone` and make fine trim impossible.
+    public FlightInput WithDeadzone(float deadzone)
+    {
+        float zone = float.IsNaN(deadzone) ? 0f : Math.Clamp(deadzone, 0f, 0.95f);
+        return this with { Turn = Rescale(Axis(Turn), zone), Thrust = Rescale(Axis(Thrust), zone) };
+    }
+
+    public bool IsIdle() =>
+        Axis(Turn) == 0f && Axis(Thrust) == 0f && !Brake && !Scan && !Mine && !Fire && !Assay;
+
+    public bool TryGetAim(out Vector2 aim)
+    {
+        if (Aim is { } point && DomainGuard.IsFinite(point))
+        {
+            aim = point;
+            return true;
+        }
+        aim = default;
+        return false;
+    }
+
+    // Unit vector from `origin` toward the aim point. False (and Vector2.Zero) when there is no usable aim
+    // or the aim sits on the origin, so callers keep their previous heading instead of normalising zero.
+    public bool TryGetAimDirection(Vector2 origin, out Vector2 direction)
+    {
+        if (TryGetAim(out var aim)) return DomainGuard.TryNormalize(aim - origin, out direction);
+        direction = Vector2.Zero;
+        return false;
+    }
+
+    private static float Axis(float value) => float.IsNaN(value) ? 0f : Math.Clamp(value, -1f, 1f);
+
+    private static float Rescale(float value, float zone)
+    {
+        float magnitude = MathF.Abs(value);
+        return magnitude <= zone ? 0f : MathF.CopySign((magnitude - zone) / (1f - zone), value);
+    }
+}
+
+public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destination, Material Material = Material.Ore, bool SettleAtExchange = false,
+    bool ProspectNearby = false, int StockTarget = 0)
+{
+    public static Order StandbyAt(SectorId sector) => new(Duty.Standby, sector, sector);
+
+    public bool IsLocal() => Source == Destination;
+
+    public bool Touches(SectorId sector) => Source == sector || Destination == sector;
+
+    public bool IsCombat() => Duty is Duty.Patrol or Duty.Assault or Duty.Escort;
+
+    public bool IsIndustrial() => Duty is Duty.Mine or Duty.Haul or Duty.Salvage;
+
+    // The return leg of a route.
+    public Order Reversed() => this with { Source = Destination, Destination = Source };
+
+    // Structural check only: catches enum values outside the declared range (tampered or newer saves)
+    // before they reach a switch that would throw halfway through a state change.
+    public ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Duty) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Duty), (int)Duty))
+        : !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material))
+        : ActionResult.Accept(string.Empty);
+}
+
 public readonly record struct ActionResult(bool Ok, string Message)
 {
-    public static ActionResult Reject(string message) => new(false, message);
-    public static ActionResult Accept(string message) => new(true, message);
+    public static ActionResult Reject(string message) => new(false, message ?? string.Empty);
+    public static ActionResult Accept(string message) => new(true, message ?? string.Empty);
+
+    public static ActionResult Require(bool condition, string failure) =>
+        condition ? Accept(string.Empty) : Reject(failure);
+
+    // Names exactly what is missing, e.g. "Short 5 Alloy, 2 Cells." A negative cost is rejected as invalid.
+    public static ActionResult RequireCovers(Load have, Load cost)
+    {
+        if (!cost.IsNonNegative()) return Reject("Invalid cost.");
+        return have.Covers(cost) ? Accept(string.Empty) : Reject("Short " + have.Shortfall(cost).Describe() + ".");
+    }
+
+    // default(ActionResult) carries a null Message; this never does.
+    public string MessageOrEmpty() => Message ?? string.Empty;
+
+    // Short-circuit chaining for precondition lists: the first rejection wins and later checks are
+    // skipped, so every check runs before any state is mutated.
+    public ActionResult Then(ActionResult next) => Ok ? next : this;
 }
 
 [JsonPolymorphic]
@@ -107,22 +562,164 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(SetRelation), "SetRelation")]
 [JsonDerivedType(typeof(ServicePlant), "ServicePlant")]
 [JsonDerivedType(typeof(DeliverFuel), "DeliverFuel")]
-public abstract record Command;
+public abstract record Command
+{
+    protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
+
+    // World-independent validation: enum members inside their declared range and amounts that can be
+    // negated safely. JSON happily deserialises Material = 99 or Amount = int.MinValue; rejecting those
+    // here keeps a handler from throwing, or overflowing a negation, after it has begun mutating state.
+    // Game rules (ownership, funds, docking, relations) stay with the handlers.
+    public virtual ActionResult ValidateShape() => WellFormed;
+}
 public sealed record Dock : Command;
 public sealed record Jump(SectorId Destination) : Command;
-public sealed record Exchange(Material Material, int Amount) : Command;
-public sealed record Store(Material Material, int Amount) : Command;
+public sealed record Exchange(Material Material, int Amount) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material))
+        : Amount == int.MinValue ? ActionResult.Reject("Exchange amount is out of range.")
+        : WellFormed;
+
+    // |Amount| without the Math.Abs(int.MinValue) overflow trap.
+    public int Magnitude() => DomainGuard.Magnitude(Amount);
+}
+public sealed record Store(Material Material, int Amount) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material))
+        : Amount == int.MinValue ? ActionResult.Reject("Store amount is out of range.")
+        : WellFormed;
+
+    public int Magnitude() => DomainGuard.Magnitude(Amount);
+}
 public sealed record TradeHold : Command;
 public sealed record ClaimContract : Command;
-public sealed record Equip(ShipId Ship, Module Module) : Command;
-public sealed record Commission(Hull Hull, SectorId At) : Command;
-public sealed record Assign(ShipId Ship, Order Order) : Command;
-public sealed record Construct(SectorId At, Facility Facility) : Command;
+public sealed record Equip(ShipId Ship, Module Module) : Command
+{
+    public override ActionResult ValidateShape() =>
+        Fitting.TrySlotOf(Module, out _) ? WellFormed : ActionResult.Reject(DomainGuard.UnknownMember(nameof(Module), (int)Module));
+
+    // The slot this module occupies; false for a module outside the declared range.
+    public bool TryGetSlot(out Slot slot) => Fitting.TrySlotOf(Module, out slot);
+}
+public sealed record Commission(Hull Hull, SectorId At) : Command
+{
+    public override ActionResult ValidateShape() =>
+        DomainGuard.IsDefined(Hull) ? WellFormed : ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)Hull));
+}
+public sealed record Assign(ShipId Ship, Order Order) : Command
+{
+    public override ActionResult ValidateShape() => Order.ValidateShape();
+}
+public sealed record Construct(SectorId At, Facility Facility) : Command
+{
+    public override ActionResult ValidateShape() =>
+        DomainGuard.IsDefined(Facility) ? WellFormed : ActionResult.Reject(DomainGuard.UnknownMember(nameof(Facility), (int)Facility));
+
+    // The Facilities bit this build would set (None for a facility outside the declared range).
+    public Facilities ToFlag() => DomainGuard.ToFlag(Facility);
+}
 public sealed record Upgrade(SectorId At) : Command;
-public sealed record Recruit(ShipId Ship, int Count) : Command;
+public sealed record Recruit(ShipId Ship, int Count) : Command
+{
+    public override ActionResult ValidateShape() =>
+        Count == int.MinValue ? ActionResult.Reject("Recruit count is out of range.") : WellFormed;
+}
 public sealed record SwitchFlagship(ShipId Ship) : Command;
 public sealed record Repair(ShipId Ship) : Command;
-public sealed record SetRelation(Banner Banner, Relation Relation) : Command;
-public sealed record ServicePlant(Material Material) : Command;
+public sealed record SetRelation(Banner Banner, Relation Relation) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Banner) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Banner), (int)Banner))
+        : !DomainGuard.IsDefined(Relation) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Relation), (int)Relation))
+        : WellFormed;
+}
+public sealed record ServicePlant(Material Material) : Command
+{
+    public override ActionResult ValidateShape() =>
+        DomainGuard.IsDefined(Material) ? WellFormed : ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material));
+}
 
 public sealed record DeliverFuel(ShipId Ship) : Command;
+
+// Boundary checks and small pure helpers for the domain enums and vectors. Deliberately plain static
+// methods rather than extension methods, so they can never become ambiguous with helpers declared elsewhere.
+public static class DomainGuard
+{
+    public const Facilities AllFacilities = Facilities.Exchange | Facilities.Refinery | Facilities.Depot |
+        Facilities.Shipyard | Facilities.Battery | Facilities.Relay;
+
+    // Range checks instead of Enum.IsDefined: no boxing, no reflection. The unsigned cast folds the
+    // "negative" and "too large" cases into one comparison.
+    public static bool IsDefined(Banner value) => unchecked((uint)value) <= (uint)Banner.Vesper;
+    public static bool IsDefined(Material value) => unchecked((uint)value) <= (uint)Material.Relics;
+    public static bool IsDefined(Biome value) => unchecked((uint)value) <= (uint)Biome.Dark;
+    public static bool IsDefined(Hull value) => unchecked((uint)value) <= (uint)Hull.Capital;
+    public static bool IsDefined(Slot value) => unchecked((uint)value) <= (uint)Slot.Plant;
+    public static bool IsDefined(Module value) => unchecked((uint)value) <= (uint)Module.Fractionator;
+    public static bool IsDefined(Facility value) => unchecked((uint)value) <= (uint)Facility.Relay;
+    public static bool IsDefined(Duty value) => unchecked((uint)value) <= (uint)Duty.Found;
+    public static bool IsDefined(Voyage value) => unchecked((uint)value) <= (uint)Voyage.Waiting;
+    public static bool IsDefined(Relation value) => unchecked((uint)value) <= (uint)Relation.War;
+    public static bool IsDefined(NoticeKind value) => unchecked((uint)value) <= (uint)NoticeKind.Claim;
+    public static bool IsDefined(Facilities value) => (value & ~AllFacilities) == 0;
+
+    // Facility n maps to bit n of Facilities (Exchange = 1 << 0 ... Relay = 1 << 5).
+    public static Facilities ToFlag(Facility facility) =>
+        IsDefined(facility) ? (Facilities)(1 << (int)facility) : Facilities.None;
+
+    public static bool Has(Facilities set, Facility facility)
+    {
+        var flag = ToFlag(facility);
+        return flag != Facilities.None && (set & flag) == flag;
+    }
+
+    public static Facilities With(Facilities set, Facility facility) => set | ToFlag(facility);
+
+    public static Facilities Without(Facilities set, Facility facility) => set & ~ToFlag(facility);
+
+    // Strips bits that no Facility maps to (stale or corrupt save data).
+    public static Facilities Sanitize(Facilities set) => set & AllFacilities;
+
+    public static int Count(Facilities set) => BitOperations.PopCount((uint)(set & AllFacilities));
+
+    public static bool IsHostile(Relation relation) => relation == Relation.War;
+
+    // Relations form a ladder Trade <-> Neutral <-> War; this moves along it and clamps at both ends.
+    public static Relation Shift(Relation relation, int steps)
+    {
+        long rung = Math.Clamp((long)(int)relation + steps, (long)(int)Relation.Trade, (long)(int)Relation.War);
+        return (Relation)(int)rung;
+    }
+
+    // Constant strings: Enum.ToString() reflects and allocates on every call.
+    public static string Name(Material material) => material switch
+    {
+        Material.Ore => nameof(Material.Ore), Material.Silica => nameof(Material.Silica), Material.Ice => nameof(Material.Ice),
+        Material.Alloy => nameof(Material.Alloy), Material.Cells => nameof(Material.Cells), Material.Relics => nameof(Material.Relics),
+        _ => "Unknown"
+    };
+
+    public static string UnknownMember(string kind, int value) =>
+        "Unknown " + kind + " #" + value.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".";
+
+    // Absolute value that saturates: Math.Abs(int.MinValue) throws, and -int.MinValue is still negative.
+    public static int Magnitude(int value) => value == int.MinValue ? int.MaxValue : value < 0 ? -value : value;
+
+    public static bool IsFinite(Vector2 value) => float.IsFinite(value.X) && float.IsFinite(value.Y);
+
+    // Normalises without ever producing NaN: zero-length, vanishingly short and non-finite vectors
+    // yield Vector2.Zero and false. The 1e-12 floor is on squared length (1e-6 units).
+    public static bool TryNormalize(Vector2 value, out Vector2 unit)
+    {
+        float lengthSquared = value.LengthSquared();
+        if (!(lengthSquared > 1e-12f) || !float.IsFinite(lengthSquared))
+        {
+            unit = Vector2.Zero;
+            return false;
+        }
+        unit = value / MathF.Sqrt(lengthSquared);
+        return true;
+    }
+}

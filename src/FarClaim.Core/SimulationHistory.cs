@@ -55,6 +55,15 @@ public sealed class CampaignTelemetry
     public bool CriticalHullWarning;
     public long LastShieldAlert = long.MinValue / 4;
     public long LastHullAlert = long.MinValue / 4;
+    public double FlagshipHullLossRate;
+    public bool HullTrendWarning;
+    public bool CriticalHullTrendWarning;
+    public long LastCriticalHullAlert = long.MinValue / 4;
+    public string? LastReportText;
+    public NoticeKind LastReportKind;
+    public long LastReportTick;
+    public int LastReportRepeats;
+    public Radio LastReportEntry;
 
     public SectorTelemetry[] Sectors = new SectorTelemetry[Catalog.SectorCount];
     public TrackedVessel[] Vessels = new TrackedVessel[Campaign.MaximumShips];
@@ -82,4 +91,5 @@ public struct TrackedVessel
     public long LastDistressTick;
     public int LastSeenGeneration;
     public string Name;
+    public double LossRate;
 }

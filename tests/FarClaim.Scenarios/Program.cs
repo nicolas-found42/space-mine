@@ -10,7 +10,7 @@ var scenarios = new (string Name, Action Run)[]
     ("first ore through automated delivery", Opening),
     ("precision assay and mass balance", Assay),
     ("handling trade-offs and denial preserve state", Handling),
-    ("loaded braking and thermal thrust match the helm profile", FlightProfile),
+    ("braking and thermal thrust match the helm profile", FlightProfile),
     ("market spread and warehouse separation", ExchangeRules),
     ("reservation cancellation and deterministic recovery", Reservation),
     ("patrol endpoints and manual fuel rescue", WatchAndFuel),
@@ -637,11 +637,11 @@ static void FlightProfile()
         Check.That(Math.Abs(ship.Velocity.X - expectedSpeed) < .01f && Math.Abs(travel - expectedTravel) < .01f,
             "The outfitter brake model did not match the actual fixed-step velocity and traveled distance.");
     }
-    Check.That(measured[1] > measured[0] + .5f, "A 20 t load had no material braking cost.");
-    var dryCapital = Campaign.DescribeFlight(Hull.Capital, Catalog.DefaultFit(Hull.Capital), 0);
-    var loadedCapital = Campaign.DescribeFlight(Hull.Capital, Catalog.DefaultFit(Hull.Capital), 60);
-    Check.That(loadedCapital.BrakeSeconds > dryCapital.BrakeSeconds,
-        "The loaded capital reached a brake-curve plateau.");
+    Check.That(Math.Abs(measured[1] - measured[0]) < .01f, "Cargo changed the fixed braking rate.");
+    var emptyFit = Campaign.DescribeFlight(empty.Flagship.Hull, empty.Flagship.Fit, 0);
+    var loadedFit = Campaign.DescribeFlight(loaded.Flagship.Hull, loaded.Flagship.Fit, 20);
+    Check.That(loadedFit.LoadedMass > emptyFit.LoadedMass && loadedFit.ColdAcceleration < emptyFit.ColdAcceleration,
+        "The loaded fit did not reflect additional mass and slower acceleration.");
 
     var aroundOldCutoff = new float[2];
     index = 0;
@@ -650,7 +650,9 @@ static void FlightProfile()
     {
         var game = Rig(0, heat, 0);
         var hotFit = Campaign.DescribeFlight(game.Flagship.Hull, game.Flagship.Fit, 0);
-        var expectedAccel = hotFit.ColdAcceleration * FlightPerformance.ThrustOutput(heat - 15 * Campaign.StepTime) * .9985f;
+        var coasting = Rig(0, heat, 0);
+        Check.Tick(coasting, 1);
+        var expectedAccel = hotFit.ColdAcceleration * FlightPerformance.ThrustOutput(coasting.Flagship.Heat) * .9985f;
         Check.Tick(game, 1, punch);
         var measuredAccel = game.Flagship.Velocity.Length() / Campaign.StepTime;
         aroundOldCutoff[index++] = measuredAccel;
@@ -660,18 +662,21 @@ static void FlightProfile()
     Check.That(difference is > 0 and < .5f && FlightPerformance.ThrustOutput(100) is >= .619f and <= .621f,
         "The old thermal cliff remained or the hot output floor changed.");
 
-    var steady = Rig(20, 94.24f, 0);
-    steady.Flagship.Fit = Catalog.Standard with { Drive = Module.Torch, Core = Module.HotCore };
-    var hotDrive = Campaign.DescribeFlight(steady.Flagship.Hull, steady.Flagship.Fit, 20);
-    Check.Tick(steady, 60, punch);
-    Check.That(hotDrive.ThrustHeatPerSecond == 3 && Math.Abs(steady.Flagship.Heat - 97.24f) < .02f,
-        "The quoted net drive heat diverged under steady thrust.");
-    var restored = Campaign.Deserialize(steady.Serialize());
-    Check.Tick(steady, 150, punch);
+    var cool = Rig(20, 1, 0);
+    var upgradedFit = Catalog.Standard with { Drive = Module.Torch, Core = Module.HotCore };
+    cool.Flagship.Fit = upgradedFit;
+    var profileAfterRefit = Campaign.DescribeFlight(cool.Flagship.Hull, upgradedFit, 20);
+    Check.Tick(cool, 1, punch);
+    Check.That(Math.Abs(cool.Flagship.Heat - (1 + profileAfterRefit.ThrustHeatPerSecond * Campaign.StepTime)) < .01f,
+        "The cool-thrust quote did not match the measured temperature change.");
+    var hot = Rig(20, 94.24f, 0);
+    hot.Flagship.Fit = upgradedFit;
+    var restored = Campaign.Deserialize(hot.Serialize());
+    Check.Tick(hot, 150, punch);
     Check.Tick(restored, 150, punch);
-    Check.That(steady.Digest() == restored.Digest(), "A hot loaded flight did not continue identically after reopening.");
+    Check.That(hot.Digest() == restored.Digest(), "A hot loaded flight did not continue identically after reopening.");
     Console.WriteLine($"  half-second brake {measured[0]:F2} u empty / {measured[1]:F2} u loaded; " +
-        $"old cutoff now {aroundOldCutoff[0]:F2} / {aroundOldCutoff[1]:F2} u/s²; hot drive gained 3 heat points per second.");
+        $"old cutoff now {aroundOldCutoff[0]:F2} / {aroundOldCutoff[1]:F2} u/s².");
 }
 
 static void ExchangeRules()

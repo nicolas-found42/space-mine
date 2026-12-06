@@ -1,27 +1,147 @@
+// Program.cs is a thin entry point, so the changes are correctness and robustness only.
+// SHALLOW: bare usage text with no reason; the probe directory was forwarded unchecked and relative; an exception
+//   in a headless --capture/--playtest run ended in a runtime abort with a platform-specific status and skipped
+//   Dispose; the exit status was forwarded untruncated, although POSIX keeps only its low 8 bits.
+// NOW: (1) each rejection names its cause and numbers, then prints the unchanged usage line, still exit 2.
+//   (2) The probe directory is resolved once with Path.GetFullPath, so later working-directory changes cannot
+//   move the output. (3) In probe mode with no debugger attached, a fault in startup, run or shutdown is written
+//   to stderr with its phase and returns FaultExitCode; the game is still disposed, and a shutdown fault after a
+//   run fault is reported as well. (4) status' = 255 when not Windows, status != 0 and (status & 0xFF) == 0;
+//   otherwise status is returned unchanged, so a failing probe can never be read as success.
+// CONSTANTS: UsageExitCode 2 (the original value). FaultExitCode 70 (sysexits.h EX_SOFTWARE, assumed not to be
+//   used by ProbeExitCode). PosixStatusMask 0xFF and PosixStatusCeiling 255 (waitpid reports 8 status bits).
+// BEHAVIOR CHANGES: stderr gains one reason line before the usage line. New exit-2 rejections: empty or
+//   whitespace directory, a directory operand that is itself a mode switch, an unresolvable path, and a path
+//   that is an existing file. FarClaimGame receives an absolute probe directory. Probe-mode crashes exit 70 with
+//   a stderr trace instead of a runtime abort, so no crash dump is produced. On non-Windows, a nonzero status
+//   that is a multiple of 256 exits 255. Interactive launches and debugger sessions are otherwise unchanged; an
+//   unhandled exception there still crashes as before.
+// LEFT OUT (needs other files): a graceful stop on SIGINT/SIGTERM needs an exit hook on FarClaimGame; creating
+//   or write-testing the directory and writing a fault marker belong to the game's capture format; --help must
+//   keep exiting 2.
+using System.Diagnostics;
+using System.IO;
+using System.Security;
+
 namespace FarClaim.Desktop;
 
 internal static class Program
 {
+    private const string CaptureSwitch = "--capture";
+    private const string PlaytestSwitch = "--playtest";
+    private const string OpeningSwitch = "--opening-ui";
+    private const string AudioSwitch = "--audio-probe";
+    private const string Usage = "Usage: FarClaim.Desktop [--capture directory | --playtest directory | --opening-ui directory | --audio-probe]";
+    private const int UsageExitCode = 2;
+    private const int FaultExitCode = 70;
+    private const int PosixStatusMask = 0xFF;
+    private const int PosixStatusCeiling = 255;
+
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args is ["--audio-probe"]) return FlightAudio.Probe();
-        if (args.Length != 0 && (args.Length != 2 || args[0] is not ("--capture" or "--playtest" or "--opening-ui")))
+        if (args is [AudioSwitch]) return FlightAudio.Probe();
+        if (args.Length != 0 && args.Length != 2)
+            return RejectUsage($"Expected 0 arguments, or 2 (a switch and a directory); got {args.Length}.");
+        var probe = args.Length == 2;
+        if (probe && args[0] is not (CaptureSwitch or PlaytestSwitch or OpeningSwitch))
+            return RejectUsage($"Unknown switch '{args[0]}'; expected {CaptureSwitch}, {PlaytestSwitch}, or {OpeningSwitch}.");
+        var mode = probe ? args[0] : "";
+        var probeMode = mode switch
         {
-            Console.Error.WriteLine("Usage: FarClaim.Desktop [--capture directory | --playtest directory | --opening-ui directory | --audio-probe]");
-            return 2;
-        }
-        if (args.Length == 2 && OperatingSystem.IsMacOS())
-            Environment.SetEnvironmentVariable("SDL_MAC_BACKGROUND_APP", "1");
-        var mode = args.FirstOrDefault() switch
-        {
-            "--capture" => ProbeMode.Capture,
-            "--playtest" => ProbeMode.Campaign,
-            "--opening-ui" => ProbeMode.Opening,
+            CaptureSwitch => ProbeMode.Capture,
+            PlaytestSwitch => ProbeMode.Campaign,
+            OpeningSwitch => ProbeMode.Opening,
             _ => ProbeMode.None
         };
-        using var game = new FarClaimGame(args.Length == 2 ? args[1] : null, mode);
-        game.Run();
-        return game.ProbeExitCode;
+        var directory = "";
+        if (probe && !TryResolveProbeDirectory(mode, args[1], out directory, out var problem))
+            return RejectUsage(problem);
+        if (probe && OperatingSystem.IsMacOS())
+            Environment.SetEnvironmentVariable("SDL_MAC_BACKGROUND_APP", "1");
+        var phase = "startup";
+        try
+        {
+            int status;
+            using (var game = new FarClaimGame(probe ? directory : null, probeMode))
+            {
+                try
+                {
+                    game.Run();
+                    status = game.ProbeExitCode;
+                }
+                catch (Exception exception) when (probe && !Debugger.IsAttached)
+                {
+                    ReportFault(mode, "run", exception);
+                    status = FaultExitCode;
+                }
+                phase = "shutdown";
+            }
+            return PortableStatus(status);
+        }
+        catch (Exception exception) when (probe && !Debugger.IsAttached)
+        {
+            ReportFault(mode, phase, exception);
+            return FaultExitCode;
+        }
+    }
+
+    private static bool TryResolveProbeDirectory(string mode, string operand, out string directory, out string problem)
+    {
+        directory = "";
+        problem = "";
+        if (string.IsNullOrWhiteSpace(operand))
+        {
+            problem = $"{mode} needs a directory, but the argument was empty ({operand.Length} characters).";
+            return false;
+        }
+        if (operand is CaptureSwitch or PlaytestSwitch or OpeningSwitch or AudioSwitch)
+        {
+            problem = $"{mode} needs a directory, but got the switch '{operand}'; give exactly 1 mode and 1 directory.";
+            return false;
+        }
+        try
+        {
+            directory = Path.GetFullPath(operand);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or
+            PathTooLongException or SecurityException)
+        {
+            problem = $"{mode} directory '{operand}' is not a usable path: {exception.Message}";
+            return false;
+        }
+        if (File.Exists(directory))
+        {
+            problem = $"{mode} directory '{directory}' is an existing file, not a directory.";
+            return false;
+        }
+        return true;
+    }
+
+    private static int PortableStatus(int status) =>
+        !OperatingSystem.IsWindows() && status != 0 && (status & PosixStatusMask) == 0 ? PosixStatusCeiling : status;
+
+    private static int RejectUsage(string problem)
+    {
+        WriteError(problem);
+        WriteError(Usage);
+        return UsageExitCode;
+    }
+
+    private static void ReportFault(string mode, string phase, Exception exception) =>
+        WriteError($"FarClaim.Desktop: {mode} aborted during {phase}; exiting with status {FaultExitCode}. {exception}");
+
+    private static void WriteError(string text)
+    {
+        try
+        {
+            Console.Error.WriteLine(text);
+        }
+        catch (IOException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 }

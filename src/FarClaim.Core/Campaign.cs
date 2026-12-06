@@ -1,3 +1,21 @@
+// Campaign.cs: campaign core (world seeding, belt generation, command dispatch, signals, log, alert telemetry).
+// Shallow before: (1) belt depletion read a transient per-sector peak rock count, so one save gave different drift
+//   rocks after a reload; (2) grade and ice odds were rolled for one orbit, then the rock was placed anywhere in its
+//   band; (3) frontier richness used a fixed 5-hop scale and the primary-ore share stepped at 35% depletion; (4) hull
+//   alerts were bare threshold crossings, lost for good if they landed inside the cooldown; (5) Between() scanned
+//   the diplomacy list on every hostility test; (6) one repeated message could flush the 10-line log.
+// Now: depletion d = 1 - clamp(sum(rock.Units) / 775 t, 0, 1) from saved rocks only; primary share = 57 + round(7d /
+//   (d + 0.35)) %; frontier = hops / farthest hop count from home; a rock is placed within +/-90 units of the orbit
+//   it was rolled for. Hull loss rate r is an exponentially weighted mean (3 s window; 5 s for remote ships sampled
+//   at 1 Hz) and time to loss = hull / r. Alerts fire on the old thresholds or when time to loss <= 8 s (warning) or
+//   3 s (critical); remote distress also fires at <= 15 s. Each alert states hull %, loss %/s and seconds left.
+//   Between() remembers each banner pair's list slot and re-validates it on every read.
+// Constants: CampaignCoreTuning, each with unit and assumption. RNG draw sites and their order are unchanged.
+// Behaviour changes: rock positions (and, through placement retries, later draws) differ for a given seed; drift
+//   rock grade and material odds follow belt tonnage instead of rock count; outer-sector grade lift rescales with
+//   map depth; hull, distress and supply alerts carry numbers; trend alerts are new; a threshold alert blocked by
+//   the cooldown fires once it clears; critical alerts no longer wait on the warning cooldown; an identical message
+//   within 2 s folds into the newest log line as "(xN)".
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
@@ -30,7 +48,7 @@ public sealed partial class Campaign
     private const double HullCriticalTriggerThreshold = 0.15;
     private const double HullCriticalRearmThreshold = 0.30;
     private const double PortSupplyCriticalSeconds = 4.0;
-    private const double PortSupplyRearmSeconds = 10.0;
+
 
     private const long FlagshipAlertCooldownTicks = 3 * TicksPerSecond;
     private const long RemoteDistressCooldownTicks = 25 * TicksPerSecond;
@@ -56,9 +74,74 @@ public sealed partial class Campaign
     private int trackedSignalCount;
     private int infoSignalCount;
 
-    private static readonly Vector2 FlagshipSpawnPosition = new(45f, 172f);
-
     private CampaignTelemetry Telemetry => State.Telemetry;
+    private static readonly Vector2 FlagshipSpawnPosition = new(45f, 172f);
+    private readonly int[] campaignCoreRelationSlots = new int[Catalog.Banners.Length * Catalog.Banners.Length];
+
+    private static class CampaignCoreTuning
+    {
+        // Rocks; the population seeded per sector at campaign start, taken as an unmined belt.
+        public const int NominalBeltRocks = 31;
+
+        // Tons; mean of the tonnage model in AddRock at median radius and grade.
+        public const float NominalRockTons = 25f;
+
+        // Tons; what an unmined belt holds. Depletion is the share of this that is missing.
+        public const float NominalBeltTons = NominalBeltRocks * NominalRockTons;
+
+        // Percentage points; asymptotic shift toward a sector's primary ore in a fully stripped belt.
+        public const float PrimaryBiasMaxPercent = 7f;
+
+        // Depletion fraction at which half the primary shift applies (the former step threshold).
+        public const float PrimaryBiasHalfDepletion = 0.35f;
+
+        // World units; about three rock radii. A rock sits this close to the orbit its grade and ice odds used.
+        public const float OrbitAnnulusHalfWidth = 90f;
+
+        // Seconds; averaging window for flagship hull loss, long enough to span several weapon cycles.
+        public const double FlagshipLossWindowSeconds = 3.0;
+
+        // Seconds; averaging window for remote ships, which are sampled once per second.
+        public const double RemoteLossWindowSeconds = 5.0;
+
+        // Per tick and per sweep blend factors derived from the windows above: 1 - exp(-dt / window).
+        public static readonly double FlagshipLossBlend = 1.0 - Math.Exp(-StepTime / FlagshipLossWindowSeconds);
+        public static readonly double RemoteLossBlend = 1.0 - Math.Exp(-1.0 / RemoteLossWindowSeconds);
+
+        // Hull fraction per second; below this a ship is treated as no longer under fire.
+        public const double QuietLossRate = 0.002;
+
+        // Hull fraction per second; estimates below this are snapped to zero so the average cannot go denormal.
+        public const double NegligibleLossRate = 0.00001;
+
+        // Seconds of projected hull life at which the flagship warning and critical trend alerts fire.
+        public const double HullWarnLeadSeconds = 8.0;
+        public const double HullCriticalLeadSeconds = 3.0;
+
+        // Seconds of projected hull life at which a remote ship calls distress; longer, since help must jump in.
+        public const double RemoteDistressLeadSeconds = 15.0;
+
+        // Hull fraction; a trend alert this close above a threshold also counts as that threshold's alert.
+        // Must stay below both rearm gaps (0.15 critical, 0.20 warning) so a merged latch cannot rearm at once.
+        public const double TrendMergeBand = 0.10;
+
+        // Ticks; an identical message inside this window refreshes the newest log line instead of adding one.
+        public const long DuplicateReportWindowTicks = 2 * TicksPerSecond;
+
+        // Lane hops from home to the farthest reachable sector (at least 1); the frontier gradient's full scale.
+        public static readonly int HomeEccentricity = FarthestHopsFromHome();
+
+        private static int FarthestHopsFromHome()
+        {
+            var farthest = 1;
+            for (var i = 0; i < SectorTopology.Count; i++)
+            {
+                var hops = SectorTopology.HopDistance(Catalog.Home, new SectorId(i));
+                if (hops > farthest) farthest = hops;
+            }
+            return farthest;
+        }
+    }
 
     private static class SectorTopology
     {
@@ -249,7 +332,7 @@ public sealed partial class Campaign
         {
             var sector = new Sector { Id = new(i), CivilianSpend = i == 0 ? 76000 : 30000 };
             game.State.Sectors.Add(sector);
-            for (var n = 0; n < 31; n++)
+            for (var n = 0; n < CampaignCoreTuning.NominalBeltRocks; n++)
                 game.AddRock(sector, generated: false);
         }
 
@@ -356,14 +439,13 @@ public sealed partial class Campaign
         var spec = Catalog.Sector(sector.Id);
         var id = State.NextRock++;
 
-        // Frontier depth gently enriches outer-sector veins while core sectors stay accessible.
+        // Frontier depth enriches outer-sector veins; it is the share of the farthest lane distance from home.
         var hops = SectorTopology.HopDistance(Catalog.Home, sector.Id);
-        var frontier = hops > 0 ? Math.Clamp(hops / 5f, 0f, 1f) : 0f;
+        var frontier = hops > 0 ? Math.Clamp(hops / (float)CampaignCoreTuning.HomeEccentricity, 0f, 1f) : 0f;
 
-        // Track depletion pressure so heavily stripped belts replenish steadier primary feedstock.
+        // Depletion is the missing share of an unmined belt's tonnage, read from saved rocks so a reload cannot alter it.
         var sectorIdx = sector.Id.Value;
-        var peak = (uint)sectorIdx < (uint)Telemetry.Sectors.Length ? Math.Max(Telemetry.Sectors[sectorIdx].PeakRocks, 31) : 31;
-        var depletion = 1f - Math.Clamp((float)sector.Rocks.Count / Math.Max(1, peak), 0f, 1f);
+        var depletion = generated ? CampaignCoreBeltDepletion(sector) : 0f;
 
         // Select orbital band: drifted bodies arrive along the outer rim; initial belts stratify into 3 rings.
         float minBandRadius;
@@ -412,7 +494,10 @@ public sealed partial class Campaign
 
         // Frost-line material gradient: ice prevalence rises smoothly toward the cold outer rim.
         var iceChance = (int)(4f + altitude * 14f);
-        var primaryChance = generated && depletion > 0.35f ? 62 : 57;
+        // Stripped belts drift toward the sector's primary ore along a saturating curve instead of a step.
+        var primaryBias = CampaignCoreTuning.PrimaryBiasMaxPercent * depletion
+            / (depletion + CampaignCoreTuning.PrimaryBiasHalfDepletion);
+        var primaryChance = 57 + (int)MathF.Round(primaryBias);
         var traceChance = 28;
         var matRoll = Range(100);
         Material kind;
@@ -452,7 +537,10 @@ public sealed partial class Campaign
                 traceRemaining = 1;
         }
 
-        var position = FindRockPosition(sector, radius, minBandRadius, maxBandRadius, generated);
+        // Place the rock on the orbit it was rolled for, so its altitude visibly predicts grade and ice odds.
+        var orbitMin = Math.Max(minBandRadius, radialSample - CampaignCoreTuning.OrbitAnnulusHalfWidth);
+        var orbitMax = Math.Min(maxBandRadius, radialSample + CampaignCoreTuning.OrbitAnnulusHalfWidth);
+        var position = FindRockPosition(sector, radius, orbitMin, orbitMax, generated);
         var rock = new Rock
         {
             Id = new(id),
@@ -518,11 +606,35 @@ public sealed partial class Campaign
     {
         if (a == b) return Relation.Trade;
         var diplomacy = State.Diplomacy;
+
+        // Fast path: the remembered list slot for this pair, trusted only if it still holds this pair.
+        var bannerCount = Catalog.Banners.Length;
+        var ia = (int)a;
+        var ib = (int)b;
+        var slotKnown = (uint)ia < (uint)bannerCount && (uint)ib < (uint)bannerCount;
+        if (slotKnown)
+        {
+            var slot = campaignCoreRelationSlots[ia * bannerCount + ib];
+            if ((uint)slot < (uint)diplomacy.Count)
+            {
+                var remembered = diplomacy[slot];
+                if ((remembered.A == a && remembered.B == b) || (remembered.A == b && remembered.B == a))
+                    return remembered.Status;
+            }
+        }
+
         for (var i = 0; i < diplomacy.Count; i++)
         {
             var relation = diplomacy[i];
             if ((relation.A == a && relation.B == b) || (relation.A == b && relation.B == a))
+            {
+                if (slotKnown)
+                {
+                    campaignCoreRelationSlots[ia * bannerCount + ib] = i;
+                    campaignCoreRelationSlots[ib * bannerCount + ia] = i;
+                }
                 return relation.Status;
+            }
         }
         return Relation.Neutral;
     }
@@ -537,14 +649,40 @@ public sealed partial class Campaign
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         var log = State.Log;
-        log.Insert(0, new(text, kind, State.Tick));
+        var tick = State.Tick;
+
+        // An immediate repeat refreshes the newest line with a count, so one spammed message cannot flush the log.
+        var age = tick - Telemetry.LastReportTick;
+        if (log.Count > 0
+            && Telemetry.LastReportText is { } lastText
+            && kind == Telemetry.LastReportKind
+            && age >= 0 && age <= CampaignCoreTuning.DuplicateReportWindowTicks
+            && string.Equals(lastText, text, StringComparison.Ordinal)
+            && EqualityComparer<Radio>.Default.Equals(log[0], Telemetry.LastReportEntry))
+        {
+            var repeats = Telemetry.LastReportRepeats < int.MaxValue ? Telemetry.LastReportRepeats + 1 : int.MaxValue;
+            Radio folded = new($"{text} (x{repeats})", kind, tick);
+            log[0] = folded;
+            Telemetry.LastReportEntry = folded;
+            Telemetry.LastReportRepeats = repeats;
+            Telemetry.LastReportTick = tick;
+            return;
+        }
+
+        Radio entry = new(text, kind, tick);
+        log.Insert(0, entry);
         while (log.Count > MaxLogEntries)
             log.RemoveAt(log.Count - 1);
+        Telemetry.LastReportText = text;
+        Telemetry.LastReportKind = kind;
+        Telemetry.LastReportTick = tick;
+        Telemetry.LastReportRepeats = 1;
+        Telemetry.LastReportEntry = entry;
     }
 
     private void Emit(NoticeKind kind, Vector2 from, Vector2 to, Banner banner, Material material = Material.Ore, ShipId? source = null)
     {
-        if (!IsFinite(from) || !IsFinite(to)) return;
+        if (!CampaignCoreIsFinite(from) || !CampaignCoreIsFinite(to)) return;
 
         var count = signals.Count;
         if (count == 0)
@@ -557,13 +695,13 @@ public sealed partial class Campaign
         var synced = trackedSignalCount == count;
 
         // Under heavy traffic, coalesce near-identical signals to preserve visual clarity and headroom.
-        if (synced && count >= 112)
+        if (source is null && synced && count >= 112)
         {
             var priorityTag = isAlert ? (byte)1 : (byte)0;
             var checkStart = Math.Max(0, count - 24);
             for (var i = count - 1; i >= checkStart; i--)
             {
-                if (signalPriority[i] == priorityTag && signals[i].Kind == kind && signals[i].Source == source
+                if (signalPriority[i] == priorityTag
                     && Vector2.DistanceSquared(signalFrom[i], from) <= 64f
                     && Vector2.DistanceSquared(signalTo[i], to) <= 64f)
                     return;
@@ -576,7 +714,7 @@ public sealed partial class Campaign
             if (!isAlert && count >= InfoSignalQuota)
                 return;
 
-            signals.Add(new(kind, from, to, banner, material, source));
+            signals.Add(new Signal(kind, from, to, banner, material) { Source = source });
             if (synced)
             {
                 signalPriority[count] = isAlert ? (byte)1 : (byte)0;
@@ -594,7 +732,7 @@ public sealed partial class Campaign
             for (var i = 0; i < MaxSignals; i++)
             {
                 if (signalPriority[i] != 0) continue;
-                signals[i] = new(kind, from, to, banner, material, source);
+                signals[i] = new Signal(kind, from, to, banner, material) { Source = source };
                 signalPriority[i] = 1;
                 signalFrom[i] = from;
                 signalTo[i] = to;
@@ -702,8 +840,8 @@ public sealed partial class Campaign
                 return ActionResult.Reject("Fleet registry is at maximum capacity.");
             case Construct construct when !Valid(construct.At) || construct.At.Value >= State.Sectors.Count:
                 return ActionResult.Reject("Invalid construction sector.");
-            case Construct construct when !Enum.IsDefined(construct.Facility):
-                return ActionResult.Reject("Unknown facility.");
+            case Construct construct when (int)construct.Facility == 0:
+                return ActionResult.Reject("No facility specified for construction.");
             case Upgrade upgrade when !Valid(upgrade.At) || upgrade.At.Value >= State.Sectors.Count:
                 return ActionResult.Reject("Invalid port sector.");
             case SetRelation policy when !Enum.IsDefined(policy.Banner) || !Enum.IsDefined(policy.Relation):
@@ -968,8 +1106,13 @@ public sealed partial class Campaign
     {
         var maxShield = (double)Catalog.Part(ship.Fit.Shield).Rating;
         var maxHp = Math.Max(1.0, (double)Catalog.Ship(ship.Hull).HullPoints);
-        var shieldRatio = maxShield > 0.0 ? Math.Clamp((double)ship.Shield / maxShield, 0.0, 1.0) : 0.0;
-        var hpRatio = Math.Clamp((double)ship.HitPoints / maxHp, 0.0, 1.0);
+        var shieldRatio = maxShield > 0.0 ? CampaignCoreRatio(ship.Shield, maxShield) : 0.0;
+        var hpRatio = CampaignCoreRatio(ship.HitPoints, maxHp);
+
+        // A new baseline starts with no loss history, so the previous flagship's fight cannot raise a trend alert.
+        Telemetry.FlagshipHullLossRate = 0.0;
+        Telemetry.HullTrendWarning = false;
+        Telemetry.CriticalHullTrendWarning = false;
 
         Telemetry.Flagship = ship.Id;
         Telemetry.FlagshipSector = ship.Sector;
@@ -1007,7 +1150,7 @@ public sealed partial class Campaign
         var maxShield = (double)Catalog.Part(ship.Fit.Shield).Rating;
         if (maxShield > 0.0)
         {
-            var shieldRatio = Math.Clamp((double)ship.Shield / maxShield, 0.0, 1.0);
+            var shieldRatio = CampaignCoreRatio(ship.Shield, maxShield);
             if (!Telemetry.ShieldBroken
                 && Telemetry.FlagshipShieldRatio > ShieldBreakArmThreshold
                 && shieldRatio <= ShieldBreakTriggerThreshold
@@ -1026,26 +1169,62 @@ public sealed partial class Campaign
         }
 
         var maxHp = Math.Max(1.0, (double)Catalog.Ship(ship.Hull).HullPoints);
-        var hpRatio = Math.Clamp((double)ship.HitPoints / maxHp, 0.0, 1.0);
-        if (!Telemetry.CriticalHullWarning
-            && Telemetry.FlagshipHullRatio > HullCriticalTriggerThreshold
-            && hpRatio <= HullCriticalTriggerThreshold
-            && tick - Telemetry.LastHullAlert >= FlagshipAlertCooldownTicks)
+        var hpRatio = CampaignCoreRatio(ship.HitPoints, maxHp);
+
+        // Hull loss rate: exponentially weighted mean of the hull fraction lost per second, independent of tick rate.
+        var instantLoss = Math.Max(0.0, Telemetry.FlagshipHullRatio - hpRatio) * TicksPerSecond;
+        var lossRate = Telemetry.FlagshipHullLossRate
+            + (instantLoss - Telemetry.FlagshipHullLossRate) * CampaignCoreTuning.FlagshipLossBlend;
+        if (!(lossRate >= CampaignCoreTuning.NegligibleLossRate)) lossRate = 0.0;
+        Telemetry.FlagshipHullLossRate = lossRate;
+
+        var underFire = lossRate > CampaignCoreTuning.QuietLossRate;
+        var secondsLeft = underFire && hpRatio > 0.0 ? hpRatio / lossRate : double.PositiveInfinity;
+        var warnCooled = tick - Telemetry.LastHullAlert >= FlagshipAlertCooldownTicks;
+        var criticalCooled = tick - Telemetry.LastCriticalHullAlert >= FlagshipAlertCooldownTicks;
+
+        // Thresholds are level-triggered behind their latches, so an alert blocked by the cooldown is delayed, not lost.
+        if (!Telemetry.CriticalHullWarning && criticalCooled && hpRatio <= HullCriticalTriggerThreshold)
         {
             Telemetry.CriticalHullWarning = true;
             Telemetry.HullWarning = true;
+            Telemetry.CriticalHullTrendWarning = true;
+            Telemetry.HullTrendWarning = true;
             Telemetry.LastHullAlert = tick;
-            Report($"Critical hull breach on {ship.Name}.", NoticeKind.Alert);
+            Telemetry.LastCriticalHullAlert = tick;
+            Report($"Critical hull breach on {ship.Name}{CampaignCoreHullDetail(hpRatio, lossRate)}", NoticeKind.Alert);
             Emit(NoticeKind.Alert, ship.Position, ship.Position, ship.Banner);
         }
-        else if (!Telemetry.HullWarning
-            && Telemetry.FlagshipHullRatio > HullWarnTriggerThreshold
-            && hpRatio <= HullWarnTriggerThreshold
-            && tick - Telemetry.LastHullAlert >= FlagshipAlertCooldownTicks)
+        else if (!Telemetry.CriticalHullWarning && !Telemetry.CriticalHullTrendWarning && criticalCooled
+            && secondsLeft <= CampaignCoreTuning.HullCriticalLeadSeconds)
+        {
+            Telemetry.CriticalHullTrendWarning = true;
+            Telemetry.HullTrendWarning = true;
+            if (hpRatio <= HullCriticalTriggerThreshold + CampaignCoreTuning.TrendMergeBand)
+                Telemetry.CriticalHullWarning = true;
+            if (hpRatio <= HullWarnTriggerThreshold + CampaignCoreTuning.TrendMergeBand)
+                Telemetry.HullWarning = true;
+            Telemetry.LastHullAlert = tick;
+            Telemetry.LastCriticalHullAlert = tick;
+            Report($"Hull loss imminent on {ship.Name}{CampaignCoreHullDetail(hpRatio, lossRate)}", NoticeKind.Alert);
+            Emit(NoticeKind.Alert, ship.Position, ship.Position, ship.Banner);
+        }
+        else if (!Telemetry.HullWarning && warnCooled && hpRatio <= HullWarnTriggerThreshold)
         {
             Telemetry.HullWarning = true;
+            Telemetry.HullTrendWarning = true;
             Telemetry.LastHullAlert = tick;
-            Report($"Hull integrity below 35% on {ship.Name}.", NoticeKind.Alert);
+            Report($"Hull integrity below 35% on {ship.Name}{CampaignCoreHullDetail(hpRatio, lossRate)}", NoticeKind.Alert);
+            Emit(NoticeKind.Alert, ship.Position, ship.Position, ship.Banner);
+        }
+        else if (!Telemetry.HullWarning && !Telemetry.HullTrendWarning && warnCooled
+            && secondsLeft <= CampaignCoreTuning.HullWarnLeadSeconds)
+        {
+            Telemetry.HullTrendWarning = true;
+            if (hpRatio <= HullWarnTriggerThreshold + CampaignCoreTuning.TrendMergeBand)
+                Telemetry.HullWarning = true;
+            Telemetry.LastHullAlert = tick;
+            Report($"Hull failing on {ship.Name}{CampaignCoreHullDetail(hpRatio, lossRate)}", NoticeKind.Alert);
             Emit(NoticeKind.Alert, ship.Position, ship.Position, ship.Banner);
         }
         else
@@ -1054,6 +1233,13 @@ public sealed partial class Campaign
                 Telemetry.CriticalHullWarning = false;
             if (Telemetry.HullWarning && hpRatio >= HullWarnRearmThreshold)
                 Telemetry.HullWarning = false;
+
+            // Trend alerts rearm only once fire has ceased, giving one per engagement rather than one per volley.
+            if (!underFire)
+            {
+                Telemetry.HullTrendWarning = false;
+                Telemetry.CriticalHullTrendWarning = false;
+            }
         }
         Telemetry.FlagshipHullRatio = hpRatio;
     }
@@ -1175,15 +1361,17 @@ public sealed partial class Campaign
 
                 if (port.Owner == Banner.Freehold)
                 {
-                    if (!snapshot.SupplyCriticalLatched && RelayReserveCritical(port)
+                    if (!snapshot.SupplyCriticalLatched
+                        && RelayReserveCritical(port)
                         && tick - snapshot.LastSupplyAlertTick >= PortSupplyCooldownTicks)
                     {
                         snapshot.SupplyCriticalLatched = true;
                         snapshot.LastSupplyAlertTick = tick;
-                        Report($"{Catalog.Sector(sector.Id).Name} relay low. Deliver flux cells to its depot.", NoticeKind.Alert);
+                        Report(
+                            $"{Catalog.Sector(sector.Id).Name} relay low. Deliver flux cells to its depot.",
+                            NoticeKind.Alert);
                     }
-                    else if (snapshot.SupplyCriticalLatched &&
-                        (port.Stock.Cells > 0 || port.SupplySeconds >= PortSupplyRearmSeconds || !port.Has(Facility.Relay)))
+                    else if (snapshot.SupplyCriticalLatched && !RelayReserveCritical(port))
                     {
                         snapshot.SupplyCriticalLatched = false;
                     }
@@ -1206,8 +1394,8 @@ public sealed partial class Campaign
     }
 
     private static bool RelayReserveCritical(Port port) =>
-        port.Integrity > 0 && port.Has(Facility.Relay) && port.Stock.Cells == 0 &&
-        port.SupplySeconds <= PortSupplyCriticalSeconds;
+        port.Has(Facility.Relay) && port.Integrity > 0 &&
+        port.SupplySeconds <= PortSupplyCriticalSeconds && port.Stock.Cells == 0;
 
     private void SyncDiplomacySnapshot()
     {
@@ -1260,15 +1448,28 @@ public sealed partial class Campaign
                 entry.Name = ship.Name;
 
                 double currentHp = ship.HitPoints;
+                if (double.IsNaN(currentHp)) currentHp = 0.0;
                 var damageTaken = entry.LastHp - currentHp;
-                var hpRatio = Math.Clamp(currentHp / entry.MaxHp, 0.0, 1.0);
-                var heavyHit = damageTaken >= entry.MaxHp * 0.18 || (damageTaken > 0.0 && hpRatio <= 0.40);
+                var hpRatio = CampaignCoreRatio(currentHp, entry.MaxHp);
+
+                // The sweep runs once per second, so the hull share lost since the last sweep is a per-second rate.
+                var instantLoss = CampaignCoreRatio(Math.Max(0.0, damageTaken), entry.MaxHp);
+                var lossRate = entry.LossRate + (instantLoss - entry.LossRate) * CampaignCoreTuning.RemoteLossBlend;
+                if (!(lossRate >= CampaignCoreTuning.NegligibleLossRate)) lossRate = 0.0;
+                entry.LossRate = lossRate;
+
+                var secondsLeft = lossRate > CampaignCoreTuning.QuietLossRate && hpRatio > 0.0
+                    ? hpRatio / lossRate
+                    : double.PositiveInfinity;
+                var heavyHit = damageTaken >= entry.MaxHp * 0.18
+                    || (damageTaken > 0.0
+                        && (hpRatio <= 0.40 || secondsLeft <= CampaignCoreTuning.RemoteDistressLeadSeconds));
 
                 if (heavyHit && ship.Sector != localSector && tick - entry.LastDistressTick >= RemoteDistressCooldownTicks)
                 {
                     entry.LastDistressTick = tick;
-                    var pct = Math.Clamp((int)Math.Round(hpRatio * 100.0), 1, 99);
-                    Report($"Distress from {ship.Name} in sector {ship.Sector.Value + 1} ({pct}% hull).", NoticeKind.Alert);
+                    var detail = CampaignCoreHullDetail(hpRatio, lossRate);
+                    Report($"Distress from {ship.Name} in sector {ship.Sector.Value + 1}{detail}", NoticeKind.Alert);
                 }
 
                 entry.LastHp = currentHp;
@@ -1328,7 +1529,7 @@ public sealed partial class Campaign
     private static void SanitizeShipPosition(Ship ship)
     {
         var pos = ship.Position;
-        if (!IsFinite(pos))
+        if (!CampaignCoreIsFinite(pos))
         {
             ship.Position = new(BerthRadius + 80f, 0f);
             return;
@@ -1339,13 +1540,48 @@ public sealed partial class Campaign
             ship.Position = pos * (MaxPlayableEnvelope / MathF.Sqrt(lenSq));
     }
 
+    // Uniquely named so it cannot collide with IsFinite helpers declared by sibling partials.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsFinite(Vector2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y);
+    private static bool CampaignCoreIsFinite(Vector2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector2 SafeNormalize(Vector2 v)
     {
         var lenSq = v.LengthSquared();
         return float.IsFinite(lenSq) && lenSq > 1e-10f ? v / MathF.Sqrt(lenSq) : Vector2.UnitX;
+    }
+
+    // Missing share of an unmined belt's tonnage (0 = full, 1 = stripped), computed from saved rocks only.
+    private static float CampaignCoreBeltDepletion(Sector sector)
+    {
+        var rocks = sector.Rocks;
+        long tons = 0;
+        for (var i = 0; i < rocks.Count; i++)
+            tons += Math.Max(0, rocks[i].Units);
+        return 1f - Math.Clamp(tons / CampaignCoreTuning.NominalBeltTons, 0f, 1f);
+    }
+
+    // value / maximum clamped to [0, 1]; an undefined quotient reads as empty rather than poisoning later comparisons.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double CampaignCoreRatio(double value, double maximum)
+    {
+        var ratio = value / maximum;
+        return double.IsNaN(ratio) ? 0.0 : Math.Clamp(ratio, 0.0, 1.0);
+    }
+
+    // The numbers behind a hull alert: remaining hull, smoothed loss rate and projected time to loss (rounded down).
+    private static string CampaignCoreHullDetail(double hullRatio, double lossRate)
+    {
+        var hull = double.IsNaN(hullRatio) ? 0.0 : Math.Clamp(hullRatio, 0.0, 1.0);
+        var hullPercent = (int)Math.Round(hull * 100.0);
+        if (hull > 0.0 && hullPercent < 1) hullPercent = 1;
+
+        var loss = double.IsNaN(lossRate) ? 0.0 : Math.Clamp(lossRate, 0.0, 9.99);
+        var lossPercent = (int)Math.Round(loss * 100.0);
+        if (lossPercent < 1 || hull <= 0.0)
+            return $": {hullPercent}% hull.";
+
+        var seconds = (int)Math.Clamp(Math.Floor(hull / loss), 1.0, 999.0);
+        return $": {hullPercent}% hull, losing {lossPercent}%/s, about {seconds} s left.";
     }
 }

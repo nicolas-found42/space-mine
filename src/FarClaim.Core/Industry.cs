@@ -47,7 +47,7 @@ public sealed partial class Campaign
         {
             if (ship.Sector != at)
                 return ActionResult.Reject("Carry the kit into the sector. Brake near the orbital anchor.");
-            if (!IsFinite(ship.Position) || !IsFinite(ship.Velocity))
+            if (!DomainGuard.IsFinite(ship.Position) || !DomainGuard.IsFinite(ship.Velocity))
                 return ActionResult.Reject("Stabilize navigation telemetry before deploying an orbital anchor.");
             var distSq = ship.Position.LengthSquared();
             if (distSq > AnchorRangeSq)
