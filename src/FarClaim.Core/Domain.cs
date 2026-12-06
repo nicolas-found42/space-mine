@@ -559,6 +559,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(Store), "Store")]
 [JsonDerivedType(typeof(TradeHold), "TradeHold")]
 [JsonDerivedType(typeof(ClaimContract), "ClaimContract")]
+[JsonDerivedType(typeof(FileRatification), "FileRatification")]
 [JsonDerivedType(typeof(FileCharter), "FileCharter")]
 [JsonDerivedType(typeof(Equip), "Equip")]
 [JsonDerivedType(typeof(Commission), "Commission")]
@@ -617,6 +618,7 @@ public sealed record Store(Material Material, int Amount) : Command
 }
 public sealed record TradeHold : Command;
 public sealed record ClaimContract : Command;
+public sealed record FileRatification : Command;
 public enum AwardUse { Cash, SurveyArray, SpotFreight }
 public sealed record FileCharter(int Award, AwardUse Use, WakeAwardTerms Terms) : Command;
 public sealed record Equip(ShipId Ship, Module Module) : Command

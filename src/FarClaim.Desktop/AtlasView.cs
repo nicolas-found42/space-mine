@@ -137,12 +137,13 @@ internal sealed partial class FarClaimGame
         var tint = controller is { } owner ? AtlasBoard.BannerColor(owner) : Ink.Dim;
         var hotspotRect = new Rectangle((int)position.X - 36, (int)position.Y - 20, 72, 63);
         var hovered = hotspotRect.Contains(cursor.ToPoint());
+        var keyed = HasKeyboardFocus(hotspotRect, spec.Name);
         var spot = new Rectangle((int)position.X - 19, (int)position.Y - 19, 38, 38);
 
         CheckAtlasMark(spot);
         var fill = selected ? Ink.Raised : hovered ? Ink.Mix(Ink.Background, Ink.Raised, 0.65f) : Ink.Background;
         draw.Box(spot, fill);
-        if (selected) draw.Outline(spot, Ink.Text, 2);
+        if (selected || keyed) draw.Outline(spot, Ink.Text, 2);
         else draw.Outline(spot, hovered ? Ink.Mix(tint, Ink.Text, 0.5f) : Ink.Alpha(tint, 165));
 
         if (selected) DrawNodeCollar(position, 29f, Ink.Alpha(Ink.Text, 155), 1.6f);
@@ -180,7 +181,7 @@ internal sealed partial class FarClaimGame
         DrawAtlasLabel(spec.Name, position + new Vector2(0, 25f), 15f, selected || hovered ? Ink.Text : Ink.Dim);
         DrawMapSectorSubLabel(sector, idx, validIdx, position);
 
-        nextHotspots.Add(new(hotspotRect, atlasBoard.GetSectorAction(this, id), true));
+        nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true));
     }
 
     private void DrawNodeCollar(Vector2 position, float space, Color tint, float weight)
@@ -339,8 +340,8 @@ internal sealed partial class FarClaimGame
 
         if (port is not null && sector.Controller != port.Owner)
         {
-            var control = sector.Controller is { } banner ? $"CONTROL {Catalog.Faction(banner).ShortName}" : "UNCLAIMED";
-            DrawTrimmed($"{control} / PORT {Catalog.Faction(port.Owner).ShortName}", 1036, 325, 274, 13, Ink.Text);
+            var control = sector.Controller is { } banner ? $"CONTROL {Catalog.Faction(banner).ShortName}" : "CLAIM PENDING";
+            DrawTrimmed($"PORT {Catalog.Faction(port.Owner).ShortName} · {control}", 1036, 325, 274, 13, Ink.Text);
             var accessible = campaign.Accessible(Banner.Freehold, id);
             draw.Right(accessible ? "OPEN" : "CLOSED", 1383, 326, 13, accessible ? Ink.Mint : Ink.Red);
         }
@@ -413,10 +414,8 @@ internal sealed partial class FarClaimGame
         var jumpLabel = atlasBoard.GetJumpButtonLabel(connected, id == campaign.Flagship.Sector, id == selectedJump, hops);
         Button(new(1035, 771, 349, 42), jumpLabel, () =>
         {
-            selectedJump = id;
-            constructionAnchor = null;
+            LockLane(id);
             Navigate(Deck.Cockpit);
-            Toast("Lane locked · " + spec.Name, true);
         }, connected, connected);
         if (pledgeNeedsRecovery)
             Button(new(1035, 817, 349, 24), "REVIEW PLEDGE", () => { branch = Branch.Security; Navigate(Deck.Charter); }, selected: true);
@@ -860,6 +859,7 @@ internal sealed partial class FarClaimGame
         for (var i = 0; i < Catalog.Materials.Length; i++)
         {
             var material = Catalog.Materials[i];
+            var materialLabel = ShortMaterial(material);
             var rowBox = new Rectangle(1034, y - 3, 350, 25);
             var isSelected = material == commodity;
             var hovered = rowBox.Contains(cursor.ToPoint());
@@ -873,10 +873,11 @@ internal sealed partial class FarClaimGame
             {
                 draw.Box(rowBox, Ink.Alpha(Ink.Raised, 145));
             }
+            if (HasKeyboardFocus(rowBox, materialLabel)) draw.Outline(rowBox, Ink.Text);
 
             var quote = campaign.Market(sector.Id, material);
             var inv = campaign.Inventory(sector.Id, material);
-            draw.Text(ShortMaterial(material), 1042, y + 1, 15, matColor);
+            draw.Text(materialLabel, 1042, y + 1, 15, matColor);
 
             var w = new AtlasBoard.SpanWriter(buf);
             w.Append(AtlasBoard.ToWhole(quote.Bid));
@@ -893,7 +894,7 @@ internal sealed partial class FarClaimGame
             w.Append(AtlasBoard.ToWhole(inv.PublicInbound));
             draw.Right(w.Span, 1381, y + 1, 15, AtlasBoard.ToWhole(inv.OnHand) > 0 ? Ink.Text : Ink.Faint);
 
-            nextHotspots.Add(new(rowBox, atlasBoard.GetMaterialAction(this, material), true));
+            nextHotspots.Add(new(rowBox, materialLabel, atlasBoard.GetMaterialAction(this, material), true));
             y += 28;
         }
 

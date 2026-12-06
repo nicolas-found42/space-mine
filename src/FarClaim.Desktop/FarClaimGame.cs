@@ -20,7 +20,7 @@ internal enum SaveProtection { None, Unreadable, NewerVersion }
 internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help, Recovery }
 internal enum ChartLayer { Claims, Routes, Markets }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
-internal sealed record Hotspot(Rectangle Rect, Action Activate, bool Enabled);
+internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled);
 
 internal sealed partial class FarClaimGame : Game
 {
@@ -67,6 +67,7 @@ internal sealed partial class FarClaimGame : Game
     private SaveProtection saveProtection;
     private SectorId selectedSector = Catalog.Home;
     private SectorId selectedJump = new(1);
+    private bool laneLocked;
     private SectorId? constructionAnchor;
     private ShipId selectedShip;
     private SectorId orderStart = Catalog.Home;
@@ -264,6 +265,7 @@ internal sealed partial class FarClaimGame : Game
             }
         }
         if (deck != Deck.Cockpit && (Press(Keys.Down) || Press(Keys.Up))) MoveFocus(Press(Keys.Down) ? 1 : -1);
+        if (deck != Deck.Cockpit && (Press(Keys.Right) || Press(Keys.Left))) MoveFocusAcross(Press(Keys.Right) ? 1 : -1);
         if (deck != Deck.Cockpit && Press(Keys.Enter) && focus >= 0 && focus < hotspots.Count && hotspots[focus].Enabled)
             hotspots[focus].Activate();
         var usedClick = onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released &&
@@ -290,6 +292,7 @@ internal sealed partial class FarClaimGame : Game
     private void ToggleHelmBerth()
     {
         if (!Apply(new Dock()).Ok || !campaign.Flagship.Docked) return;
+        laneLocked = false;
         selectedSector = campaign.Flagship.Sector;
         if (campaign.Flagship.Cargo.Total > 0 && campaign.State.Progress.Sold < Campaign.FirstSaleTons)
             service = ServicePage.Exchange;
@@ -299,7 +302,9 @@ internal sealed partial class FarClaimGame : Game
     private void JumpFromHelm()
     {
         var origin = campaign.Flagship.Sector;
+        laneLocked = Campaign.Connected(origin, selectedJump);
         if (!Apply(new Jump(selectedJump)).Ok) return;
+        laneLocked = false;
         selectedSector = campaign.Flagship.Sector;
         selectedJump = origin;
     }
@@ -328,6 +333,32 @@ internal sealed partial class FarClaimGame : Game
         }
     }
 
+    private void MoveFocusAcross(int direction)
+    {
+        if (focus < 0 || focus >= hotspots.Count)
+        {
+            MoveFocus(direction);
+            return;
+        }
+
+        var origin = hotspots[focus].Rect;
+        var best = int.MaxValue;
+        for (var i = 0; i < hotspots.Count; i++)
+        {
+            var item = hotspots[i];
+            if (!item.Enabled || item.Rect.Top >= origin.Bottom || item.Rect.Bottom <= origin.Top) continue;
+            var distance = direction * (item.Rect.Center.X - origin.Center.X);
+            if (distance <= 0) continue;
+            var score = distance + 2 * Math.Abs(item.Rect.Center.Y - origin.Center.Y);
+            if (score >= best) continue;
+            best = score;
+            focus = i;
+        }
+    }
+
+    private bool HasKeyboardFocus(Rectangle bounds, string label) => deck != Deck.Cockpit && focus >= 0 && focus < hotspots.Count &&
+        hotspots[focus].Rect == bounds && hotspots[focus].Label == label;
+
     private void RunTicks(double elapsed, FlightInput input, int maxSteps = int.MaxValue)
     {
         var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
@@ -354,6 +385,7 @@ internal sealed partial class FarClaimGame : Game
         if (deck == Deck.Recovery || campaign.State.Progress.LastRecovery is not { Acknowledged: false }) return;
         selectedSector = campaign.Flagship.Sector;
         selectedJump = FirstLane(selectedSector);
+        laneLocked = false;
         SelectShip(campaign.Flagship);
         constructionAnchor = null;
         camera = X(campaign.Flagship.Position);
@@ -471,8 +503,15 @@ internal sealed partial class FarClaimGame : Game
             Toast("No charted lane leaves this sector.", false);
             return;
         }
+        LockLane(selectedJump);
+    }
+
+    private void LockLane(SectorId destination)
+    {
+        selectedJump = destination;
+        laneLocked = true;
         constructionAnchor = null;
-        Toast("Lane locked · " + Catalog.Sector(selectedJump).Name, true);
+        Toast("Lane locked · " + Catalog.Sector(destination).Name, true);
     }
 
     private ActionResult Apply(Command command)
@@ -525,6 +564,7 @@ internal sealed partial class FarClaimGame : Game
             selectedShip = campaign.Flagship.Id;
             selectedSector = campaign.Flagship.Sector;
             selectedJump = FirstLane(selectedSector);
+            laneLocked = false;
             constructionAnchor = null;
             effects.Clear();
             flightClock.Reset();
@@ -626,6 +666,9 @@ internal sealed partial class FarClaimGame : Game
             if (clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
             draw.End();
         }
+        var previous = focus >= 0 && focus < hotspots.Count ? hotspots[focus] : null;
+        focus = previous is null ? -1 : nextHotspots.FindIndex(item =>
+            item.Enabled && item.Rect == previous.Rect && item.Label == previous.Label);
         hotspots.Clear();
         hotspots.AddRange(nextHotspots);
         GraphicsDevice.SetRenderTarget(null);

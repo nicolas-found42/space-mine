@@ -441,24 +441,29 @@ public sealed partial class Campaign
             return;
         }
         var remaining = Receiving(ship, to, material, target);
-        if (ship.Order.StockTarget > 0 && remaining < Math.Max(1, Math.Min(9, ship.Order.StockTarget / 3)))
+        var loadMinimum = Math.Max(1, Math.Min(9, ship.Order.StockTarget / 3));
+        if (ship.Order.StockTarget > 0 && remaining < loadMinimum)
         {
             var sellsToMarket = target.Owner != ship.Banner || ship.Order.SettleAtExchange;
             var gap = StockGap(ship, Inventory(to, material), sellsToMarket);
-            var status = gap < Math.Max(1, Math.Min(9, ship.Order.StockTarget / 3))
+            var status = gap < loadMinimum
                 ? $"Holding {Catalog.Sector(to).Name} stock target · {ship.Order.StockTarget} t"
-                : "Waiting for enough destination space";
+                : $"Destination accepts {remaining} t · needs {loadMinimum} t to load";
             Wait(ship, status);
             return;
         }
         if (!Move(ship, from)) return;
         var sourceLoad = source.Owner == ship.Banner ? source.Stock : source.MarketStock;
         var stockFloor = source.Owner == ship.Banner ? material is Material.Alloy or Material.Cells ? 10 : 4 : 0;
-        var amount = Math.Min(Math.Min(ship.Capacity - ship.Cargo.Total, Math.Max(0, sourceLoad[material] - stockFloor)),
-            remaining);
+        var holdRoom = ship.Capacity - ship.Cargo.Total;
+        var originStock = sourceLoad[material];
+        var amount = Math.Min(Math.Min(holdRoom, Math.Max(0, originStock - stockFloor)), remaining);
         if (amount == 0)
         {
-            Wait(ship, sourceLoad[material] <= stockFloor ? "Waiting for origin stock above reserve" : "Waiting for hold or destination space");
+            var status = holdRoom == 0 ? $"Hold full · {ship.Cargo.Total}/{ship.Capacity} t" :
+                originStock <= stockFloor ? $"Origin stock {originStock} t · reserve {stockFloor} t" :
+                DeliveryBlocker(ship, to, material, target);
+            Wait(ship, status);
             return;
         }
         var buyCost = 0;
@@ -504,7 +509,7 @@ public sealed partial class Campaign
         if (sells)
         {
             if (!receiver.Has(Facility.Exchange)) return "No exchange at destination · choose another port";
-            if (MarketIntake(at, material) == 0) return "Exchange intake full · choose another buyer";
+            if (MarketIntake(at, material) == 0) return "Exchange intake full · buyer accepts 0 t";
             return "Exchange cannot fund this load · choose another buyer";
         }
 

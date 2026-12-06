@@ -196,6 +196,7 @@ internal sealed partial class FarClaimGame
         draw.End();
         if (deck != Deck.Cockpit) return;
         sortieTargetPresented = false;
+        lockedGateCuePresented = false;
         draw.Begin();
         DrawContactMarkers();
         DrawStationCallout(current);
@@ -523,6 +524,11 @@ internal sealed partial class FarClaimGame
             DrawWaypointMarker(ship, Numerics.Zero, "ORBITAL ANCHOR", 16, true);
             return;
         }
+        if (LockedGate(ship) is { } gate)
+        {
+            lockedGateCuePresented = DrawWaypointMarker(ship, gate, Catalog.Sector(selectedJump).Mark, 211, false);
+            return;
+        }
         if (sortie == SortieTask.Cut)
         {
             var aimed = campaign.AimedRock();
@@ -540,17 +546,22 @@ internal sealed partial class FarClaimGame
         }
         if (sortie == SortieTask.Berth)
         {
-            DrawWaypointMarker(ship, Numerics.Zero, "EXCHANGE BERTH", 212, false);
+            DrawWaypointMarker(ship, Numerics.Zero, "EXCHANGE BERTH", Campaign.BerthRadius, !berthCuePresented);
             return;
         }
         if (sortie != SortieTask.Complete) return;
-        if (sector.Port is not null && ship.Position.LengthSquared() > 670 * 670)
+        if (sector.Port is not null && !berthCuePresented)
+            DrawWaypointMarker(ship, Numerics.Zero, "BERTH", Campaign.BerthRadius, true);
+        else if (sector.Port is not null && ship.Position.LengthSquared() > 670 * 670)
             DrawWaypointMarker(ship, Numerics.Zero, "ANCHOR", 212, false);
         else if (selectedJump != sector.Id && Campaign.Connected(sector.Id, selectedJump))
             DrawWaypointMarker(ship, Campaign.Gate(sector.Id, selectedJump), Catalog.Sector(selectedJump).Mark, 211, false);
     }
 
-    private void DrawWaypointMarker(Ship ship, Numerics target, string label, float targetRadius, bool markVisible)
+    private Numerics? LockedGate(Ship ship) => laneLocked && !ship.Docked && Campaign.Connected(ship.Sector, selectedJump)
+        ? Campaign.Gate(ship.Sector, selectedJump) : null;
+
+    private bool DrawWaypointMarker(Ship ship, Numerics target, string label, float targetRadius, bool markVisible)
     {
         var pt = Project(target);
         if (markVisible && ClearFlightBounds(target, targetRadius * 1.24f + 8))
@@ -565,13 +576,13 @@ internal sealed partial class FarClaimGame
                 draw.Line(edge, edge - new Vector2(0, corner.Y * arm), Ink.Amber, 1.6f);
             }
             sortieTargetPresented = true;
-            return;
+            return true;
         }
-        if (!markVisible && ClearFlightBounds(target, targetRadius)) return;
+        if (!markVisible && ClearFlightBounds(target, targetRadius)) return true;
 
         var origin = Project(ship.Position);
         var delta = pt - origin;
-        if (delta.LengthSquared() < 1) return;
+        if (delta.LengthSquared() < 1) return false;
         var direction = Vector2.Normalize(delta);
         var pin = Vector2.Clamp(origin + direction * 500, new(115, 225), new(1327, 633));
         var labelText = $"{label} {Numerics.Distance(target, ship.Position):0} u";
@@ -590,8 +601,9 @@ internal sealed partial class FarClaimGame
             draw.Line(tip - direction * 7 - normal * 5, tip, Ink.Amber, 1.65f);
             draw.Text(labelText, box.Left + 29, box.Top + 7, 15, Ink.Amber);
             sortieTargetPresented = markVisible;
-            break;
+            return true;
         }
+        return false;
     }
 
     private void DrawCockpit()
@@ -669,6 +681,14 @@ internal sealed partial class FarClaimGame
 
     private (string Topic, string Action, string Hint) FlightInstruction(Ship ship, Sector sector)
     {
+        if (LockedGate(ship) is { } gate)
+        {
+            var direction = gate - ship.Position;
+            var bearing = ((int)MathF.Round(MathF.Atan2(direction.Y, direction.X) * 180 / MathF.PI) + 360) % 360;
+            var remaining = MathF.Ceiling(direction.Length() - Campaign.JumpRadius);
+            var hint = remaining > 0 ? $"{remaining:0} U TO GATE · BEARING {bearing:000}" : "IN RANGE · J JUMPS";
+            return ("LOCKED GATE", Catalog.Sector(selectedJump).Name, hint);
+        }
         if (constructionAnchor == sector.Id && campaign.AssessAnchor(sector.Id) is { } approach)
         {
             if (!approach.InRange) return ("CONSTRUCTION", "Approach the anchor", $"{approach.Distance} u away · build within {Campaign.AnchorRange} u");

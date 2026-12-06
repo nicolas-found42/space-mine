@@ -28,6 +28,7 @@ public sealed partial class Campaign
     private const int Charter_VictoryMinFleet = 5;
     private const int Charter_VictoryMinDelivered = 100;
     private const int Charter_VictoryMinTreaties = 2;
+    private const int Charter_RatificationIndex = 22;
     private const long Charter_CivicReserveFloor = 250;
     private const double Charter_LiquidityHalfSaturation = 600.0;
     private const double Charter_MaxStandardDividendRate = 0.15;
@@ -137,7 +138,7 @@ public sealed partial class Campaign
                 if (!observed[i] || (logs.Earned & bit) != 0) continue;
 
                 var charter = Charters[i];
-                if (!charter.IsPrerequisiteSatisfied(logs.Earned)) continue;
+                if (i != Charter_RatificationIndex && !charter.IsPrerequisiteSatisfied(logs.Earned)) continue;
 
                 logs.Earned |= bit;
                 runtime.DeferredNoticeMask &= ~bit;
@@ -192,14 +193,19 @@ public sealed partial class Campaign
         return new(home.CivilianSpend, backing);
     }
 
-    private ActionResult SettleCharter()
+    public bool CanFileRatification => State.Progress.Won && (State.Progress.Settled & (1UL << Charter_RatificationIndex)) == 0;
+
+    private ActionResult SettleCharter(bool finalOnly = false)
     {
+        if (finalOnly && !CanFileRatification)
+            return ActionResult.Reject("Ratification is not pending in the registry.");
         AdvanceCharters();
 
         var log = State.Progress;
         var validEarned = log.Earned & s_charterValidMask;
         var validSettled = log.Settled & s_charterValidMask;
         var available = validEarned & ~validSettled;
+        if (finalOnly) available &= 1UL << Charter_RatificationIndex;
 
         if (available == 0)
         {

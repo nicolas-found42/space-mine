@@ -96,15 +96,14 @@ internal sealed partial class FarClaimGame
 
     private void Button(Rectangle box, string label, Action action, bool enabled = true, bool selected = false)
     {
-        var index = nextHotspots.Count;
         var hover = box.Contains(cursor.ToPoint());
-        var keyed = focus == index && deck != Deck.Cockpit;
+        var keyed = HasKeyboardFocus(box, label);
         var tone = !enabled ? Ink.Faint : selected ? Ink.Amber : hover || keyed ? Ink.Text : Ink.Dim;
         var fill = selected ? new Color(58, 47, 34) : hover && enabled ? new Color(34, 52, 68) : Ink.Raised;
         if (enabled || selected) draw.Box(box, fill);
         draw.Outline(box, keyed && enabled ? Ink.Text : selected ? Ink.Amber : Ink.Border);
         draw.Center(Trim(label, box.Width - 10, 15), new(box.Center.X, box.Center.Y - 8), 15, tone);
-        nextHotspots.Add(new(box, action, enabled));
+        nextHotspots.Add(new(box, label, action, enabled));
     }
 
     private void Heading(string title, string caption)
@@ -170,8 +169,10 @@ internal sealed partial class FarClaimGame
         Label($"{corridor.Hold} / 30 hold ticks", 61, 721);
         var log = campaign.State.Progress;
         var canRedeem = (log.Earned & ~log.Settled) != 0;
-        Button(new(61, 760, 265, 48), "REDEEM NEXT AWARD", () => Apply(new ClaimContract()), canRedeem, canRedeem);
-        if (canRedeem && campaign.QuoteCharterFunding() is { Reserve: 0 } funding)
+        var canFile = campaign.CanFileRatification;
+        Button(new(61, 760, 265, 48), canFile ? "FILE RATIFICATION" : "REDEEM NEXT AWARD",
+            () => Apply(canFile ? new FileRatification() : new ClaimContract()), canFile || canRedeem, canFile || canRedeem);
+        if (!canFile && canRedeem && campaign.QuoteCharterFunding() is { Reserve: 0 } funding)
             DrawTrimmed(funding.HomeTreasury > 0 ? $"HOME BACKING {funding.HomeTreasury:N0} CR" : "CHARTER FUNDS EXHAUSTED",
                 61, 819, 265, 13, Ink.Amber);
         draw.Head(branch.ToString(), 395, 244, 36, Ink.Text);
@@ -196,9 +197,18 @@ internal sealed partial class FarClaimGame
             draw.Right(reward, 1355, y + 37, 15, tint);
             y += 78;
         }
-        if (branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0)
+        if (log.Won)
+        {
+            if (log.CorridorProof is { Offer: var completed })
+            {
+                var mode = completed.Mode == CorridorEvidence.ReserveEndurance ? "RESERVE ENDURANCE" : "FRONTIER DELIVERY";
+                DrawTrimmed($"{mode} · {Catalog.Sector(completed.First).Name} / {Catalog.Sector(completed.Second).Name}",
+                    398, 770, 974, 15, Ink.Mint);
+            }
+            Label("THE FAR CLAIM RATIFIED / KEEP FLYING", 398, 797, Ink.Amber);
+        }
+        else if (branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0)
             DrawWakeAward();
-        else if (log.Won) Label("THE FAR CLAIM RATIFIED / KEEP FLYING", 398, 797, Ink.Amber);
         else if (branch == Branch.Security) DrawCorridorProof();
     }
 
@@ -340,8 +350,8 @@ internal sealed partial class FarClaimGame
         Button(new(857, 429, 519, 45), muted ? "SOUND MUTED" : "SOUND ON", () => muted = !muted);
         Button(new(857, 491, 252, 43), $"DRIVE {audio.DriveLevel:P0}", () => audio.DriveLevel = NextMixLevel(audio.DriveLevel));
         Button(new(1124, 491, 252, 43), $"AMBIENCE {audio.BedLevel:P0}", () => audio.BedLevel = NextMixLevel(audio.BedLevel));
-        Label("In panels, use arrow keys and Enter", 858, 563);
-        Label("or select a highlighted control with the mouse.", 858, 591);
+        Label("Up/Down steps through controls.", 858, 563);
+        Label("Left/Right moves across a row. Enter selects.", 858, 591);
         var storage = saveProtection switch
         {
             SaveProtection.Unreadable => "AUTO SAVE OFF · F5 REPLACES THE UNREADABLE SAVE",

@@ -18,6 +18,7 @@ internal sealed partial class FarClaimGame
     private int openingClick;
     private int openingActions;
     private bool sortieTargetPresented;
+    private bool lockedGateCuePresented;
     private bool berthCuePresented;
     private enum CaptureLayer { Scene, Sky, Hulls }
     private CaptureLayer captureLayer;
@@ -682,10 +683,13 @@ internal sealed partial class FarClaimGame
             case 1217:
                 if (fleetOffset != 1 || OwnedFleet().Length != 11)
                     throw new InvalidOperationException("Fleet did not advance to the second registry slice before the loss.");
+                focus = hotspots.FindIndex(item => item.Label == "LOCATE ON ATLAS");
                 captureNext = "63-fleet-second-slice";
                 break;
             case 1219: OwnedFleet()[^1].HitPoints = 0; break;
             case 1221:
+                if (focus < 0 || hotspots[focus].Label != "LOCATE ON ATLAS")
+                    throw new InvalidOperationException("Removing a roster row moved focus to a different action.");
                 captureNext = "64-fleet-after-loss";
                 break;
             case 1223:
@@ -698,6 +702,85 @@ internal sealed partial class FarClaimGame
                 if (fleetOffset != 0 || OwnedFleet().Length != 10 || selectedShip != campaign.Flagship.Id)
                     throw new InvalidOperationException("A lost hull left the flagship hidden behind an unreachable registry slice.");
                 Console.WriteLine("Losing a hull on the second Fleet slice restored the first row and Down and Enter selected the flagship.");
+                campaign = Campaign.New();
+                campaign.State.Progress.Sold = Campaign.FirstSaleTons;
+                var morrow = new SectorId(4);
+                campaign.At(morrow).Port = new() { Owner = Banner.Freehold };
+                campaign.Flagship.Sector = campaign.Flagship.Next = morrow;
+                SetKilnApproach(618);
+                ChooseAtlasLayer(ChartLayer.Claims);
+                selectedSector = new(8);
+                Navigate(Deck.Atlas);
+                break;
+            case 1246: ProbeClick(1200, 790); break;
+            case 1269:
+                if (!lockedGateCuePresented || !FlightInstruction(campaign.Flagship, campaign.Local).Hint.StartsWith("618 U TO GATE", StringComparison.Ordinal))
+                    throw new InvalidOperationException("The Atlas-selected gate or its range was hidden on the far approach from Morrow.");
+                captureNext = "65-kiln-gate-far-bearing";
+                break;
+            case 1271: SetKilnApproach(79); break;
+            case 1294:
+                if (!lockedGateCuePresented || !FlightInstruction(campaign.Flagship, campaign.Local).Hint.StartsWith("79 U TO GATE", StringComparison.Ordinal))
+                    throw new InvalidOperationException("The selected gate lost its cue while closing in on Kiln Meridian.");
+                JumpFromHelm();
+                if (toastGood || !toast.Contains("79 u to go", StringComparison.Ordinal))
+                    throw new InvalidOperationException("The cockpit jump cue disagreed with the command's range check.");
+                captureNext = "66-kiln-gate-near-bearing";
+                break;
+            case 1296:
+                SetKilnApproach(-1);
+                JumpFromHelm();
+                if (campaign.Flagship.Sector != new SectorId(8) || laneLocked)
+                    throw new InvalidOperationException("Entering the real gate ring did not complete the jump and release the old lock.");
+                Console.WriteLine("Atlas lock kept the selected Kiln gate visible at 618 u and 79 u to go. J used the same range and the lane jumped on arrival.");
+                Navigate(Deck.Help);
+                break;
+            case 1319:
+                focus = hotspots.FindIndex(item => item.Label.StartsWith("DRIVE ", StringComparison.Ordinal));
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Right), default, true);
+                if (focus < 0 || !hotspots[focus].Label.StartsWith("AMBIENCE ", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Right did not move across matching controls in the same row.");
+                Console.WriteLine("Fleet retained the focused action across reflow. Right moved to the adjacent setting without changing the vertical keyboard sequence.");
+                campaign.State.Progress.Won = true;
+                campaign.State.Progress.Earned |= 1;
+                campaign.State.Progress.CampaignHolds = 30;
+                campaign.State.Progress.CorridorProof = new(new(CorridorEvidence.ReserveEndurance, new(5), new(8)),
+                    FirstRecharged: true, SecondRecharged: true);
+                branch = Branch.Security;
+                probeEnvoyBalance = campaign.Credits;
+                Navigate(Deck.Charter);
+                break;
+            case 1342: captureNext = "67-file-ratification-and-proof"; break;
+            case 1344:
+                if (hotspots.All(item => item.Label != "FILE RATIFICATION"))
+                    throw new InvalidOperationException("The completed proof did not offer a direct ratification action.");
+                ProbeClick(194, 785);
+                if (!toastGood || campaign.CanFileRatification || campaign.Credits != probeEnvoyBalance ||
+                    (campaign.State.Progress.Settled & 1) != 0)
+                    throw new InvalidOperationException("The filing action altered credits or settled an unrelated commission.");
+                captureNext = "68-ratification-filed";
+                break;
+            case 1346:
+                Console.WriteLine("Charters displayed the completed Reserve Endurance endpoints and filed only the ratification with credits unchanged.");
+                campaign.Flagship.Sector = campaign.Flagship.Next = new SectorId(4);
+                toastSeconds = 0;
+                SetBerthApproach(480);
+                Navigate(Deck.Cockpit);
+                break;
+            case 1369:
+                if (berthCuePresented || !sortieTargetPresented)
+                    throw new InvalidOperationException("The out-of-frame Morrow berth did not get a bounded bearing at 480 u.");
+                captureNext = "69-morrow-berth-bearing";
+                break;
+            case 1371: SetBerthApproach(248); break;
+            case 1394:
+                if (!berthCuePresented && !sortieTargetPresented)
+                    throw new InvalidOperationException("Closing to 248 u made the Morrow berth cue disappear.");
+                captureNext = "70-morrow-berth-close";
+                break;
+            case 1396:
+                Console.WriteLine("The Morrow berth kept an in-bounds cue at both approach distances with the full station outside safe bounds.");
                 Exit();
                 break;
         }
@@ -713,6 +796,22 @@ internal sealed partial class FarClaimGame
             }
             RunTicks(Campaign.StepTime, new(0, 0, true, false, false, false));
         }
+    }
+
+    private void SetKilnApproach(float remaining)
+    {
+        var ship = campaign.Flagship;
+        var gate = Campaign.Gate(ship.Sector, new(8));
+        ship.Position = gate - Numerics.Normalize(gate) * (Campaign.JumpRadius + remaining - .1f);
+        camera = X(ship.Position);
+        zoom = desiredZoom = 1.06f;
+    }
+
+    private void SetBerthApproach(float range)
+    {
+        campaign.Flagship.Position = new(range, 0);
+        camera = X(campaign.Flagship.Position);
+        zoom = desiredZoom = 2.1f;
     }
 
     private void PrepareHostedYardProbe()

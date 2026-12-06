@@ -1359,6 +1359,22 @@ static void HaulTarget()
     Check.That(destination.Port.Stock.Cells == 15 && game.Inventory(new(2), Material.Cells).PrivateInbound == 0,
         "Stock target delivery did not settle the intended quantity.");
     Check.World(game);
+
+    var empty = game.State.Ships.First(ship => ship.Banner == Banner.Freehold && ship.Hull == Hull.Hauler);
+    empty.Sector = empty.Next = Catalog.Home;
+    empty.TransitSeconds = 0;
+    empty.Cargo = default;
+    origin.Stock = origin.Stock with { Alloy = 25 };
+    destination.CivilianSpend = 0;
+    destination.Port.Facilities |= Facilities.Exchange;
+    destination.Port.MarketStock = new(Alloy: destination.Port.MarketQuota);
+    Check.Give(game, new Assign(empty.Id, new(Duty.Haul, Catalog.Home, destination.Id, Material.Alloy, SettleAtExchange: true)));
+    Check.Tick(game, 60);
+    Check.That(empty.Status == "Exchange intake full · buyer accepts 0 t" && empty.Cargo.Total == 0,
+        "The empty hauler hid the full buyer behind a generic hold message.");
+    origin.Stock = origin.Stock with { Alloy = 8 };
+    Check.Tick(game, 60);
+    Check.That(empty.Status == "Origin stock 8 t · reserve 10 t", "The hauler did not disclose the actual origin stock and reserve.");
 }
 
 static void PlottedRoute()
@@ -1735,6 +1751,15 @@ static void Strategy()
     Check.Give(game, new PledgeCorridor(reserve.Mode, reserve.First, reserve.Second));
     Check.Tick(game, 75 * 60);
     Check.That(game.ConnectedClaims() >= 7 && game.State.Progress.Won, "Supplied connected territory failed the victory hold.");
+    var victoryBefore = (game.Credits, game.State.Progress.Settled);
+    Check.That(game.CanFileRatification && !Campaign.New().Execute(new FileRatification()).Ok,
+        "The final registry action was available before a witnessed victory.");
+    Check.Give(game, new FileRatification());
+    Check.That(game.Credits == victoryBefore.Credits && !game.CanFileRatification &&
+        (game.State.Progress.Settled ^ victoryBefore.Settled) == 1UL << 22 && !game.Execute(new FileRatification()).Ok,
+        "Direct filing did not settle only the final award, once and without credits.");
+    Check.That(!Campaign.Deserialize(game.Serialize()).CanFileRatification,
+        "An ordinary restore reopened a filed ratification.");
     var cut = game.At(new(7));
     cut.Port!.Stock = default;
     Check.Tick(game, 65 * 60);
