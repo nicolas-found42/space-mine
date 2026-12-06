@@ -41,8 +41,13 @@ internal sealed class Pilot(int seed)
 
     public void FlyTo(Vector2 target, float radius = 22, float speed = 24)
     {
+        var originSector = Ship.Sector;
+        var fit = Campaign.DescribeFlight(Ship.Hull, Ship.Fit, Ship.Cargo.Total);
+        var brakeHorizon = .87f * Campaign.StepTime * fit.BrakeRetention / (1 - fit.BrakeRetention);
         for (var attempt = 0; attempt < 440; attempt++)
         {
+            Check.That(Ship.Sector == originSector && !Ship.Docked,
+                $"Flight to {target} was interrupted in {Catalog.Sector(Ship.Sector).Name}: {Ship.Name}, hull {Ship.HitPoints:0}.");
             var delta = target - Ship.Position;
             var distance = delta.Length();
             var velocity = Ship.Velocity.Length();
@@ -50,7 +55,7 @@ internal sealed class Pilot(int seed)
             var aim = target - Ship.Velocity * (distance > 100 ? 0.35f : 0.17f);
             var bearing = Campaign.Wrap(Campaign.Angle(aim - Ship.Position) - Ship.Heading);
             var brakingSpeed = Math.Min(38, speed * 0.85f);
-            var brake = distance < radius + 20 + velocity * 0.24f && velocity > brakingSpeed ||
+            var brake = distance < radius + 20 + velocity * brakeHorizon && velocity > brakingSpeed ||
                 velocity > 48 && Math.Abs(bearing) > 0.85f;
             var throttle = !brake && Math.Abs(bearing) < 0.58f && distance > radius * .68f ? distance < 70 ? 0.54f : 1 : 0;
             Tick(7, new(0, throttle, brake, false, false, false, aim));
@@ -75,7 +80,8 @@ internal sealed class Pilot(int seed)
         Undock();
         for (var pass = 0; pass < Catalog.SectorCount && Ship.Sector != at; pass++)
         {
-            Check.That(Game.FindLane(Ship.Sector, at, Banner.Freehold, true, out var next, out _),
+            Check.That(Game.FindLane(Ship.Sector, at, Banner.Freehold, false, out var next, out _) ||
+                Game.FindLane(Ship.Sector, at, Banner.Freehold, true, out next, out _),
                 "Autopilot cannot route to destination.");
             var gate = Campaign.Gate(Ship.Sector, next);
             FlyTo(gate, 125, 128);

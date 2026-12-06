@@ -10,6 +10,7 @@ var scenarios = new (string Name, Action Run)[]
     ("first ore through automated delivery", Opening),
     ("precision assay and mass balance", Assay),
     ("handling trade-offs and denial preserve state", Handling),
+    ("loaded braking and thermal thrust match the helm profile", FlightProfile),
     ("market spread and warehouse separation", ExchangeRules),
     ("reservation cancellation and deterministic recovery", Reservation),
     ("patrol endpoints and manual fuel rescue", WatchAndFuel),
@@ -310,6 +311,8 @@ static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned,
     var originalOrder = hauler.Order;
     pilot.Travel(at);
     pilot.Dock();
+    Await(pilot, () => game.ConnectedClaims() >= owned.Count && game.HasUncontestedSupply(at) && port.Stock.Cells > 0,
+        180, "the charged corridor to settle before interrupting one relay");
     var initialConnected = game.ConnectedClaims();
     Check.That(sector.Controller == Banner.Freehold && game.Supplied(at) && port.Stock.Cells > 0,
         "Recovery exercise did not start with an operating claim.");
@@ -319,7 +322,8 @@ static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned,
     pilot.ConfirmResume(5 * Campaign.TicksPerSecond, context: "interrupted relay");
     Await(pilot, () => !game.Supplied(at), 35, "relay capacitor to discharge");
     Check.That(sector.Controller == Banner.Freehold && game.ConnectedClaims() < initialConnected,
-        "The offline relay should briefly retain ownership but drop out of the supplied corridor.");
+        $"Offline relay still expected to hold ownership but drop out of the corridor. " +
+        $"Controller={sector.Controller}, control={sector.ControlSeconds}, before={initialConnected}, after={game.ConnectedClaims()}.");
     pilot.Mark($"20-claim-unpowered-{at.Value}");
     Await(pilot, () => sector.Controller is null, 45, "unsupported claim to lapse");
     Check.That(port.Owner == Banner.Freehold && port.Stock.Cells == 0 && pilot.Ship.Cargo.Cells == removed,
@@ -480,29 +484,42 @@ static void EngageFromHelm(Pilot pilot, Banner opponent)
     pilot.Travel(at);
 
     var hit = false;
-    void Observe(Signal notice) => hit |= notice.Kind == NoticeKind.Hit && notice.Source == pilot.Ship.Id;
+    var shots = 0;
+    var closest = float.PositiveInfinity;
+    Ship? target = null;
+    void Observe(Signal notice)
+    {
+        if (notice.Source != pilot.Ship.Id) return;
+        if (notice.Kind == NoticeKind.Shot) shots++;
+        if (notice.Kind == NoticeKind.Hit) hit = true;
+    }
     for (var attempt = 0; attempt < 490; attempt++)
     {
         var ship = pilot.Ship;
-        var target = game.State.Ships.Where(contact => CanFight(contact) && contact.Sector == at)
-            .MinBy(contact => Vector2.DistanceSquared(ship.Position, contact.Position));
+        if (target is null || !CanFight(target) || target.Sector != at)
+            target = game.State.Ships.Where(contact => CanFight(contact) && contact.Sector == at)
+                .MinBy(contact => Vector2.DistanceSquared(ship.Position, contact.Position));
         if (target is null)
         {
             pilot.Tick(5, new(0, .6f, false, false, false, false, Vector2.Zero), Observe);
             continue;
         }
         var distance = Vector2.Distance(ship.Position, target.Position);
-        var lead = target.Position + (target.Velocity - ship.Velocity * .4f) * (distance / 860);
+        closest = Math.Min(closest, distance);
+        var relativeVelocity = target.Velocity - ship.Velocity * .4f;
+        var lead = target.Position + relativeVelocity * (distance / 860);
+        lead = target.Position + relativeVelocity * (Vector2.Distance(ship.Position, lead) / 860);
         var bearing = Campaign.Wrap(Campaign.Angle(lead - ship.Position) - ship.Heading);
-        var fire = distance < 695 && Math.Abs(bearing) < .065f;
-        pilot.Tick(5, new(0, distance > 585 && Math.Abs(bearing) < .55f ? 1 : 0,
-            distance < 585, false, false, fire, lead), Observe);
+        var fire = distance < 650 && Math.Abs(bearing) < .065f;
+        pilot.Tick(5, new(0, distance > 395 && Math.Abs(bearing) < .55f ? 1 : 0,
+            distance < 395, false, false, fire, lead), Observe);
         Check.That(ship.Sector == at && ship.Name != "Rescue Wren", "Flagship was lost during the tactical pass.");
         if (!hit) continue;
         pilot.Mark($"19-helm-hit-{at.Value}");
         return;
     }
-    throw new InvalidOperationException($"No flagship projectile struck a hostile ship in {Catalog.Sector(at).Name}.");
+    throw new InvalidOperationException($"No flagship projectile struck a hostile ship in {Catalog.Sector(at).Name} after " +
+        $"{shots} shots with a closest range of {closest:0} u.");
 }
 
 static void Fill(Pilot pilot, Material material, int target)
@@ -584,6 +601,77 @@ static void Handling()
     var delta = upgraded.Flagship.Position.X - stock.Flagship.Position.X;
     Check.That(delta > 18, $"Propulsion trade-off too small to measure ({delta:0.0}).");
     Console.WriteLine($"  identical throttle/brake input produced a {delta:0.0} u travel difference");
+}
+
+static void FlightProfile()
+{
+    const float initialSpeed = 150;
+    const int brakeTicks = 30;
+    Campaign Rig(int cargo, float heat, float speed)
+    {
+        var game = Campaign.New(41702);
+        game.Local.Rocks.Clear();
+        game.Flagship.Position = new(-800, 20);
+        game.Flagship.Cargo = new(Ore: cargo);
+        game.Flagship.Heat = heat;
+        game.Flagship.Velocity = new(speed, 0);
+        return game;
+    }
+
+    var empty = Rig(0, 0, initialSpeed);
+    var loaded = Rig(20, 0, initialSpeed);
+    var measured = new float[2];
+    var index = 0;
+    foreach (var game in new[] { empty, loaded })
+    {
+        var ship = game.Flagship;
+        var profile = Campaign.DescribeFlight(ship.Hull, ship.Fit, ship.Cargo.Total);
+        var retention = MathF.Pow(profile.BrakeRetention, brakeTicks);
+        var expectedSpeed = initialSpeed * retention;
+        var expectedTravel = Campaign.StepTime * initialSpeed * profile.BrakeRetention *
+            (1 - retention) / (1 - profile.BrakeRetention);
+        var start = ship.Position.X;
+        Check.Tick(game, brakeTicks, new(0, 0, true, false, false, false));
+        var travel = ship.Position.X - start;
+        measured[index++] = travel;
+        Check.That(Math.Abs(ship.Velocity.X - expectedSpeed) < .01f && Math.Abs(travel - expectedTravel) < .01f,
+            "The outfitter brake model did not match the actual fixed-step velocity and traveled distance.");
+    }
+    Check.That(measured[1] > measured[0] + .5f, "A 20 t load had no material braking cost.");
+    var dryCapital = Campaign.DescribeFlight(Hull.Capital, Catalog.DefaultFit(Hull.Capital), 0);
+    var loadedCapital = Campaign.DescribeFlight(Hull.Capital, Catalog.DefaultFit(Hull.Capital), 60);
+    Check.That(loadedCapital.BrakeSeconds > dryCapital.BrakeSeconds,
+        "The loaded capital reached a brake-curve plateau.");
+
+    var aroundOldCutoff = new float[2];
+    index = 0;
+    var punch = new FlightInput(0, 1, false, false, false, false);
+    foreach (var heat in new[] { 94.24f, 94.26f })
+    {
+        var game = Rig(0, heat, 0);
+        var hotFit = Campaign.DescribeFlight(game.Flagship.Hull, game.Flagship.Fit, 0);
+        var expectedAccel = hotFit.ColdAcceleration * FlightPerformance.ThrustOutput(heat - 15 * Campaign.StepTime) * .9985f;
+        Check.Tick(game, 1, punch);
+        var measuredAccel = game.Flagship.Velocity.Length() / Campaign.StepTime;
+        aroundOldCutoff[index++] = measuredAccel;
+        Check.That(Math.Abs(measuredAccel - expectedAccel) < .01f, "The HUD thermal curve did not match applied thrust.");
+    }
+    var difference = aroundOldCutoff[0] - aroundOldCutoff[1];
+    Check.That(difference is > 0 and < .5f && FlightPerformance.ThrustOutput(100) is >= .619f and <= .621f,
+        "The old thermal cliff remained or the hot output floor changed.");
+
+    var steady = Rig(20, 94.24f, 0);
+    steady.Flagship.Fit = Catalog.Standard with { Drive = Module.Torch, Core = Module.HotCore };
+    var hotDrive = Campaign.DescribeFlight(steady.Flagship.Hull, steady.Flagship.Fit, 20);
+    Check.Tick(steady, 60, punch);
+    Check.That(hotDrive.ThrustHeatPerSecond == 3 && Math.Abs(steady.Flagship.Heat - 97.24f) < .02f,
+        "The quoted net drive heat diverged under steady thrust.");
+    var restored = Campaign.Deserialize(steady.Serialize());
+    Check.Tick(steady, 150, punch);
+    Check.Tick(restored, 150, punch);
+    Check.That(steady.Digest() == restored.Digest(), "A hot loaded flight did not continue identically after reopening.");
+    Console.WriteLine($"  half-second brake {measured[0]:F2} u empty / {measured[1]:F2} u loaded; " +
+        $"old cutoff now {aroundOldCutoff[0]:F2} / {aroundOldCutoff[1]:F2} u/s²; hot drive gained 3 heat points per second.");
 }
 
 static void ExchangeRules()

@@ -2,33 +2,60 @@ using System.Numerics;
 
 namespace FarClaim.Core;
 
+public readonly record struct FlightPerformance(float LoadedMass, float ColdAcceleration, float TurnRate, float MaximumSpeed,
+    float BrakeRetention, float ThrustHeatPerSecond)
+{
+    public float BrakeSeconds => Campaign.StepTime * MathF.Log(.1f) / MathF.Log(BrakeRetention);
+
+    public static float ThrustOutput(float heat)
+    {
+        var rise = Math.Clamp((heat - 82) / 18, 0, 1);
+        return 1 - .38f * rise * rise * (3 - 2 * rise);
+    }
+}
+
 public sealed partial class Campaign
 {
     public const int MaximumDockSpeed = 105;
+    private const int FlightCooling = 15;
+    private const float EmptyRigBrakeRetention = .943f;
+    private static readonly float BrakeReferenceMass = Catalog.Mass(Hull.Rig, Catalog.Standard);
+
+    public static FlightPerformance DescribeFlight(Hull hull, Fitting fitting, int cargoTons)
+    {
+        var mass = Catalog.Mass(hull, fitting) + Math.Max(0, cargoTons) / 2f;
+        var drive = Catalog.Part(fitting.Drive);
+        var turn = Math.Clamp(4.8f - mass / 115, 1.6f, 4.1f);
+        // Flight control supplies a minimum brake authority even at capital-ship mass.
+        var massRatio = Math.Min(1, BrakeReferenceMass / mass);
+        var brakeScale = .70f + .30f * massRatio * massRatio;
+        var retention = 1 - (1 - EmptyRigBrakeRetention) * brakeScale;
+        return new(mass, drive.Rating * 128 / mass, turn, 330 + drive.Rating * .85f - mass * .25f,
+            retention, drive.Heat - CoolingRate(fitting, FlightCooling));
+    }
 
     private void Fly(Ship ship, FlightInput input)
     {
         if (ship.FireCooldown > 0) ship.FireCooldown--;
         if (ship.ScanCooldown > 0) ship.ScanCooldown--;
         if (ship.JumpCooldown > 0) ship.JumpCooldown--;
-        Cool(ship, ship.Docked ? 38 : 15);
+        Cool(ship, ship.Docked ? 38 : FlightCooling);
         if (ship.Docked) return;
         var headingError = input.Aim is { } aim && Vector2.DistanceSquared(aim, ship.Position) > 64 ?
             Wrap(Angle(aim - ship.Position) - ship.Heading) : 0;
         var turn = input.Turn != 0 ? input.Turn : Math.Clamp(headingError * 2.1f, -1, 1);
-        var mass = Catalog.Mass(ship.Hull, ship.Fit) + ship.Cargo.Total / 2f;
-        var turnRate = Math.Clamp(4.8f - mass / 115, 1.6f, 4.1f);
-        ship.TurnSpeed = Approach(ship.TurnSpeed, turn * turnRate, StepTime * 12f);
+        var performance = DescribeFlight(ship.Hull, ship.Fit, ship.Cargo.Total);
+        ship.TurnSpeed = Approach(ship.TurnSpeed, turn * performance.TurnRate, StepTime * 12f);
         ship.Heading = Wrap(ship.Heading + ship.TurnSpeed * StepTime);
-        var thrust = Catalog.Part(ship.Fit.Drive);
         if (input.Thrust > 0)
         {
-            var acceleration = thrust.Rating * 128 / mass * (ship.Heat > 94 ? 0.62f : 1);
+            var thrust = Catalog.Part(ship.Fit.Drive);
+            var acceleration = performance.ColdAcceleration * FlightPerformance.ThrustOutput(ship.Heat);
             ship.Velocity += Unit(ship.Heading) * (acceleration * Math.Min(input.Thrust, 1) * StepTime);
             ship.Heat = Math.Min(100, ship.Heat + thrust.Heat * StepTime);
         }
-        ship.Velocity *= input.Brake ? 0.943f : 0.9985f;
-        var maximumSpeed = 330 + thrust.Rating * 0.85f - mass * 0.25f;
+        ship.Velocity *= input.Brake ? performance.BrakeRetention : .9985f;
+        var maximumSpeed = performance.MaximumSpeed;
         if (ship.Velocity.LengthSquared() > maximumSpeed * maximumSpeed)
             ship.Velocity = Vector2.Normalize(ship.Velocity) * maximumSpeed;
         ship.Position += ship.Velocity * StepTime;
@@ -42,9 +69,11 @@ public sealed partial class Campaign
 
     private static float Approach(float from, float to, float rate) => from + Math.Clamp(to - from, -rate, rate);
 
+    private static int CoolingRate(Fitting fitting, int cooling) => cooling - Catalog.Part(fitting.Core).Heat;
+
     private static void Cool(Ship ship, int cooling)
     {
-        ship.Heat = Math.Max(0, ship.Heat - (cooling - Catalog.Part(ship.Fit.Core).Heat) * StepTime);
+        ship.Heat = Math.Max(0, ship.Heat - CoolingRate(ship.Fit, cooling) * StepTime);
         if (ship.ShieldDelay > 0) ship.ShieldDelay--;
         else ship.Shield = Math.Min(ship.MaximumShield, ship.Shield + StepTime * (ship.Docked ? 16 : 5.6f));
     }
