@@ -27,6 +27,7 @@ internal sealed partial class FarClaimGame
 {
     private static readonly Rectangle FlightSafe = new(42, 105, 1356, 598);
     private static readonly Rectangle ContactSummary = new(47, 111, 319, 82);
+    private static readonly Rectangle CharterAction = new(1150, 110, 258, 38);
     private static readonly Rectangle DockAction = new(544, 647, 352, 55);
     private const int ContactColumns = 3;
     private const int ContactRows = 2;
@@ -128,14 +129,11 @@ internal sealed partial class FarClaimGame
             BearingAway[bin] = away / MathF.Sqrt(span);
         }
 
-        public void DrawBearings(Drawing draw, bool summaryShown)
+        public void DrawBearings(FarClaimGame game)
         {
+            var draw = game.draw;
             float left = FlightSafe.Left + BearingInset, right = FlightSafe.Right - BearingInset;
             float top = FlightSafe.Top + BearingInset, bottom = FlightSafe.Bottom - BearingInset;
-            var summary = ContactSummary;
-            summary.Inflate(12, 12);
-            var dock = DockAction;
-            dock.Inflate(12, 12);
             Span<char> digits = stackalloc char[12];
             for (var bin = 0; bin < Bearings; bin++)
             {
@@ -149,13 +147,28 @@ internal sealed partial class FarClaimGame
                 else if (away.Y < -1e-4f) reach = Math.Min(reach, (top - Origin.Y) / away.Y);
                 if (!(reach > 0f) || reach == float.MaxValue) continue;
                 var tip = Origin + away * reach;
-                var spot = tip.ToPoint();
-                if (summaryShown && summary.Contains(spot) || dock.Contains(spot)) continue;
                 var slot = (int)BearingBanner[bin];
                 var tint = (uint)slot < (uint)Procedural.Banners.Length ? Procedural.Banners[slot] : Ink.Faint;
                 var side = new Vector2(-away.Y, away.X);
-                var size = BearingHostile[bin] ? 11f : 8f;
-                if (BearingHostile[bin])
+                var hostile = BearingHostile[bin];
+                var size = hostile ? 11f : 8f;
+                var tail = tip - away * (size + (hostile ? 6 : 0));
+                var spread = side * (size * .6f);
+                var min = Vector2.Min(tip, Vector2.Min(tail + spread, tail - spread));
+                var max = Vector2.Max(tip, Vector2.Max(tail + spread, tail - spread));
+                var label = tip - away * (size + 16) - new Vector2(0, 6);
+                var written = 0;
+                if (total > 1 && total.TryFormat(digits, out written))
+                {
+                    var width = draw.Mono.Measure(digits[..written], 12);
+                    min = Vector2.Min(min, label - new Vector2(width / 2, 0));
+                    max = Vector2.Max(max, label + new Vector2(width / 2, 14));
+                }
+                var box = new Rectangle((int)MathF.Floor(min.X) - 2, (int)MathF.Floor(min.Y) - 2,
+                    (int)MathF.Ceiling(max.X - min.X) + 5, (int)MathF.Ceiling(max.Y - min.Y) + 5);
+                if (!game.Reserve(box, 3)) continue;
+
+                if (hostile)
                 {
                     var back = tip - away * 6;
                     draw.Line(back - away * size + side * size * .6f, back, Ink.Red, 2);
@@ -163,8 +176,7 @@ internal sealed partial class FarClaimGame
                 }
                 draw.Line(tip - away * size + side * size * .6f, tip, tint, 2);
                 draw.Line(tip - away * size - side * size * .6f, tip, tint, 2);
-                if (total > 1 && total.TryFormat(digits, out var written))
-                    draw.Center(digits[..written], tip - away * (size + 16) - new Vector2(0, 6), 12, tint);
+                if (written > 0) draw.Center(digits[..written], label, 12, tint);
             }
         }
     }
@@ -175,7 +187,27 @@ internal sealed partial class FarClaimGame
 
     private Rectangle WorldBox(Numerics point, float worldRadius) => Around(Project(point), worldRadius * zoom);
 
-    private bool ClearFlightBounds(Numerics point, float worldRadius) => FlightSafe.Contains(WorldBox(point, worldRadius));
+    private bool ShowCharterAward => !campaign.State.Progress.Won &&
+        (campaign.State.Progress.Earned & ~campaign.State.Progress.Settled) != 0;
+
+    private bool ClearFlightBounds(Numerics point, float worldRadius)
+    {
+        var box = WorldBox(point, worldRadius);
+        return FlightSafe.Contains(box) && (deck != Deck.Cockpit ||
+            (!ShowCharterAward || !box.Intersects(CharterAction)) &&
+            (sectorContactCount == detailContacts.Count || !box.Intersects(ContactSummary)) &&
+            (!ShowDockAction(campaign.Flagship, campaign.Local) || !box.Intersects(DockAction)));
+    }
+
+    private bool ShowDockAction(Ship ship, Sector sector)
+    {
+        if (ship.Docked) return true;
+        var distance = ship.Position.LengthSquared();
+        if (sector.Port is null || distance >= 315 * 315) return false;
+        return distance <= Campaign.BerthRadius * Campaign.BerthRadius ||
+            campaign.State.Progress.Sold + ship.Cargo.Total >= Campaign.FirstSaleTons ||
+            ship.Cargo.Total >= ship.Capacity;
+    }
 
     private void PrepareFlightLayout(Sector sector, Ship flagship)
     {
@@ -203,11 +235,12 @@ internal sealed partial class FarClaimGame
         view.Origin = ownCenter;
         pilotHit = Around(ownCenter, Campaign.ShipRadius(flagship) * 2.45f * zoom + 16);
         Protect(pilotHit, 18);
-        Protect(DockAction, 6);
+        if (ShowDockAction(flagship, sector)) Protect(DockAction, 6);
+        if (ShowCharterAward) Protect(CharterAction, 6);
         Protect(ContactSummary, 10);
         if (sector.Port is { } port)
         {
-            var orbital = WorldBox(Numerics.Zero, Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 26));
+            var orbital = WorldBox(Numerics.Zero, Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 32));
             if (FlightSafe.Contains(orbital)) Protect(orbital, 8);
         }
         foreach (var rock in sector.Rocks)
@@ -244,6 +277,7 @@ internal sealed partial class FarClaimGame
         if (compressedContacts)
         {
             Span<bool> represented = stackalloc bool[4];
+            represented.Clear();
             foreach (var contact in contacts)
             {
                 var index = (int)contact.Ship.Banner;
@@ -408,7 +442,7 @@ internal sealed partial class FarClaimGame
             if (twoLines)
                 draw.Center(detail, new(label.Center.X, label.Top + 22), rangeSize, view.Hostile(ship.Banner) ? Ink.Red : Ink.Dim);
         }
-        view.DrawBearings(draw, summaryShown);
+        view.DrawBearings(this);
     }
 
     private void VerifyTacticalLayout()
@@ -417,7 +451,9 @@ internal sealed partial class FarClaimGame
         for (var i = 0; i < detailContacts.Count; i++)
         {
             var box = detailContacts[i].Hit;
-            if (!FlightSafe.Contains(box) || box.Intersects(pilotHit))
+            if (!FlightSafe.Contains(box) || box.Intersects(pilotHit) ||
+                ShowCharterAward && box.Intersects(CharterAction) ||
+                ShowDockAction(campaign.Flagship, campaign.Local) && box.Intersects(DockAction))
                 throw new InvalidOperationException("Contact hull crossed an occupied flight region.");
             for (var j = 0; j < i; j++)
                 if (box.Intersects(detailContacts[j].Hit)) throw new InvalidOperationException("Contact hulls overlap.");
@@ -425,7 +461,9 @@ internal sealed partial class FarClaimGame
         for (var i = 0; i < contactGroups.Count; i++)
         {
             var box = contactGroups[i].Box;
-            if (!FlightSafe.Contains(box) || box.Intersects(pilotHit) || detailContacts.Any(contact => box.Intersects(contact.Hit)))
+            if (!FlightSafe.Contains(box) || box.Intersects(pilotHit) ||
+                ShowCharterAward && box.Intersects(CharterAction) ||
+                ShowDockAction(campaign.Flagship, campaign.Local) && box.Intersects(DockAction) || detailContacts.Any(contact => box.Intersects(contact.Hit)))
                 throw new InvalidOperationException("Tactical group crossed an occupied flight region.");
             for (var j = 0; j < i; j++)
                 if (box.Intersects(contactGroups[j].Box)) throw new InvalidOperationException("Contact group markers overlap.");

@@ -263,6 +263,7 @@ internal sealed class FlightAudio : IDisposable
         try
         {
             Create(NoticeKind.Info, 0.06f, 480, 0.65f, 0.01f);
+            Create(NoticeKind.Alert, 0.26f, 635, 0.74f, 0.07f);
             Create(NoticeKind.Scan, 0.34f, 412, 1.55f, 0.015f);
             Create(NoticeKind.Beam, 0.105f, 118, 1.32f, 0.26f);
             Create(NoticeKind.Hit, 0.17f, 230, 0.28f, 0.35f);
@@ -353,6 +354,30 @@ internal sealed class FlightAudio : IDisposable
             n ^= n >> 16;
             return (n >> 8) * (1f / 16777216f);
         }
+    }
+
+    internal static int Probe()
+    {
+        using var audio = new FlightAudio(silent: false);
+        if (audio.cues.Count != 12)
+        {
+            Console.Error.WriteLine($"Loaded {audio.cues.Count}/12 sound cues.");
+            return 1;
+        }
+        foreach (var (kind, cue) in audio.cues)
+        {
+            using var voice = cue.CreateInstance();
+            voice.Volume = .3f;
+            voice.Play();
+            if (voice.State != SoundState.Playing)
+            {
+                Console.Error.WriteLine($"Playback did not start for {kind}.");
+                return 1;
+            }
+            System.Threading.Thread.Sleep(38);
+        }
+        Console.WriteLine("Started playback for all 12 synthesized sound cues.");
+        return 0;
     }
 
     public void Dispose()

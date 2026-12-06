@@ -133,18 +133,18 @@ internal sealed class Pilot(int seed)
         Segments.Add(new(0, default, [command]));
     }
 
-    public void Tick(int count, FlightInput input = default)
+    public void Tick(int count, FlightInput input = default, Action<Signal>? observe = null)
     {
         if (count == 0) return;
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count), count, "A replay cannot run backwards; tick counts must not be negative.");
-        Check.Tick(Game, count, input);
+        Check.Tick(Game, count, input, observe);
         if (Segments.Count > 0 && Segments[^1] is { Commands.Length: 0, Capture: null } previous && previous.Input == input &&
             previous.Ticks <= int.MaxValue - count)
             Segments[^1] = previous with { Ticks = previous.Ticks + count };
         else Segments.Add(new(count, input, []));
     }
 
-    public void ConfirmResume(int ticks, FlightInput input = default)
+    public void ConfirmResume(int ticks, FlightInput input = default, string context = "late war")
     {
         if (ticks < 0) throw new ArgumentOutOfRangeException(nameof(ticks), ticks, "A resume window cannot run backwards; tick counts must not be negative.");
         var restored = Campaign.Deserialize(Game.Serialize());
@@ -164,11 +164,10 @@ internal sealed class Pilot(int seed)
             if (identical && firstBad < 0) lastGood = done;
             else if (firstBad < 0) firstBad = done;
         }
-        Check.That(identical, identical ? "Reopened campaign diverged during the late-war window." :
-            "Reopened campaign diverged during the late-war window. " + (cleanRestore
+        Check.That(firstBad < 0, $"Reopened campaign diverged during {context}. " + (cleanRestore
                 ? $"Digests last matched {lastGood} ticks in and first differed by tick {firstBad} of {ticks}; campaign tick is now {Game.State.Tick}."
                 : $"The restored state already differed before the first of {ticks} ticks; campaign tick is now {Game.State.Tick}."));
-        Console.WriteLine($"    resumed identical late-war state across {ticks} ticks");
+        Console.WriteLine($"    resumed identical {context} state across {ticks} ticks");
     }
 
     public void Mark(string caption)
@@ -181,6 +180,7 @@ internal sealed class Pilot(int seed)
     {
         if (!float.IsFinite(target.X) || !float.IsFinite(target.Y) || !(radius > 0) || !(speed > 0))
             throw new InvalidOperationException($"Autopilot cannot fly to {target} within {radius} at under {speed}: the destination must be finite and the arrival radius and speed positive.");
+        var originSector = Ship.Sector;
         var floor = speed + FlightLaw.ApproachSurplus;
         var closest = float.PositiveInfinity;
         var best = float.PositiveInfinity;
@@ -192,6 +192,8 @@ internal sealed class Pilot(int seed)
         bool braking = false, turning = false, arresting = false;
         for (var attempt = 0; attempt < FlightLaw.MaxSteps; attempt++)
         {
+            Check.That(Ship.Sector == originSector && !Ship.Docked,
+                $"Flight to {target} was interrupted in {Catalog.Sector(Ship.Sector).Name}: {Ship.Name}, hull {Ship.HitPoints:0}.");
             var position = Ship.Position;
             var drift = Ship.Velocity;
             var delta = target - position;

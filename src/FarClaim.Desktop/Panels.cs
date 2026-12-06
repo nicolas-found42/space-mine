@@ -137,12 +137,15 @@ internal sealed partial class FarClaimGame
             y += 55;
         }
         draw.Rect(60, 607, 266, 1, Ink.Line);
-        Label("CORRIDOR CONTROL", 61, 637, Ink.Amber);
-        draw.Head($"{campaign.ConnectedClaims()} / 7 sectors", 61, 663, 32, Ink.Text);
-        Label($"{campaign.State.Progress.CampaignHolds} / 30 hold ticks", 61, 716);
+        var corridor = campaign.AssessCorridor();
+        Label("CORRIDOR CONTROL", 61, 630, Ink.Amber);
+        draw.Head($"{corridor.Connected} / 7 sectors", 61, 654, 32, Ink.Text);
+        Label($"{corridor.Supplied}/{corridor.Claims} supplied", 61, 696);
+        Label($"{corridor.Hold} / 30 hold ticks", 61, 721);
         var log = campaign.State.Progress;
         Button(new(61, 760, 265, 48), "REDEEM NEXT AWARD", () => Apply(new ClaimContract()), (log.Earned & ~log.Settled) != 0, (log.Earned & ~log.Settled) != 0);
         draw.Head(branch.ToString(), 395, 244, 36, Ink.Text);
+        if (branch == Branch.Security) Label(Trim(corridor.Status, 971, 15), 398, 288, Ink.Mint);
         y = 320;
         for (var i = 0; i < Campaign.Charters.Count; i++)
         {
@@ -236,6 +239,17 @@ internal sealed partial class FarClaimGame
         Label($"DELIVERIES {ship.Deliveries}    DELIVERED {ship.TonsDelivered} T    MARGIN {ship.LifetimeMargin:N0} CR", 489, 405);
         if (ship.Shipment is { } itemShipment)
             Label($"RESERVED {itemShipment.Units} T → {Catalog.Sector(itemShipment.Destination).Name}   {itemShipment.Payout:N0} CR", 489, 436, Ink.Mint);
+        else if (ship.ProspectingSector is { } belt && belt != ship.Order.Source)
+            Label($"PROSPECTING / {Catalog.Sector(belt).Name}", 489, 436, Ink.Mint);
+        else if (!owner && orderDuty != Duty.Standby)
+        {
+            var missing = ship.RequiredCrew - ship.Crew;
+            if (missing > 0) Label($"Recruit {missing} to activate this order.", 489, 436, Ink.Amber);
+            else if (orderDuty == Duty.Haul && orderStart == orderEnd)
+                Label("Select two different ports for this haul.", 489, 436, Ink.Amber);
+            else if (ship.Order.Duty == Duty.Standby)
+                Label("Review the work sector and destination, then transmit the order.", 489, 436, Ink.Amber);
+        }
         draw.Rect(488, 467, 881, 1, Ink.Line);
         Label("STANDING ORDERS", 489, 491, Ink.Amber);
         if (owner)
@@ -260,8 +274,8 @@ internal sealed partial class FarClaimGame
             CycleSector(788, 615, orderEnd, id => orderEnd = id);
             CycleMaterial(1089, 615, orderMaterial, material => orderMaterial = material);
             var captured = ship.Id;
-            Button(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo))),
-                ship.Crew >= ship.RequiredCrew || orderDuty == Duty.Standby, true);
+            Button(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo, orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul ? deliveryStockTarget : 0))),
+                orderDuty == Duty.Standby || ship.Crew >= ship.RequiredCrew && (orderDuty != Duty.Haul || orderStart != orderEnd), true);
             Button(new(775, 677, 271, 44), "RECRUIT CREW", () => Apply(new Recruit(captured, ship.RequiredCrew)), ship.Crew < ship.RequiredCrew);
             Button(new(1062, 677, 271, 44), "TAKE HELM", () => Apply(new SwitchFlagship(captured)), campaign.Flagship.Docked);
         }
@@ -270,8 +284,15 @@ internal sealed partial class FarClaimGame
         {
             Button(new(489, 729, 271, 28), "DELIVER ONE FUEL CELL", () => Apply(new DeliverFuel(id)),
                 campaign.Flagship.Cargo.Cells > 0 && ship.Sector == campaign.Flagship.Sector && ship.TransitSeconds == 0);
-            Button(new(775, 729, 558, 28), sellFleetCargo ? "RECEIPT / SELL AT EXCHANGE" : "RECEIPT / STORE AT OWN WAREHOUSE",
+            Button(new(775, 729, 271, 28), sellFleetCargo ? "SELL AT EXCHANGE" : "STORE AT OWN DEPOT",
                 () => sellFleetCargo = !sellFleetCargo, orderDuty is Duty.Mine or Duty.Haul or Duty.Salvage);
+            if (orderDuty == Duty.Mine)
+                Button(new(1062, 729, 271, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
+                    () => prospectNearby = !prospectNearby, true, prospectNearby);
+            else if (orderDuty == Duty.Haul)
+                Button(new(1062, 729, 271, 28), deliveryStockTarget > 0 ? $"STOCK TARGET / {deliveryStockTarget} T" : "STOCK TARGET / BULK",
+                    () => deliveryStockTarget = deliveryStockTarget switch { 0 => 15, 15 => 30, 30 => 60, 60 => 90, _ => 0 },
+                    true, deliveryStockTarget > 0);
         }
         Button(new(488, 765, 271, 43), "REPAIR HULL", () => Apply(new Repair(id)), ship.HitPoints < ship.MaximumHull);
         Button(new(775, 765, 271, 43), "REFIT SHIP", () => { selectedSector = ship.Sector; service = ServicePage.Fittings; Navigate(Deck.Station); });

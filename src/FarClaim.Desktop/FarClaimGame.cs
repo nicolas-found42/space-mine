@@ -15,6 +15,7 @@ using Numerics = System.Numerics.Vector2;
 
 namespace FarClaim.Desktop;
 
+internal enum ProbeMode { None, Capture, Campaign, Opening }
 internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help }
 internal enum ChartLayer { Claims, Routes, Markets }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
@@ -29,6 +30,7 @@ internal sealed partial class FarClaimGame : Game
         "FarClaim", "campaign.save.json");
     private readonly string? probeDirectory;
     private readonly bool driveProbe;
+    private readonly bool openingProbe;
     private readonly bool compactProbe;
     private readonly List<Hotspot> hotspots = new(80);
     private readonly List<Hotspot> nextHotspots = new(80);
@@ -66,6 +68,8 @@ internal sealed partial class FarClaimGame : Game
     private Material commodity = Material.Ore;
     private Material orderMaterial = Material.Ore;
     private bool sellFleetCargo;
+    private bool prospectNearby;
+    private int deliveryStockTarget;
     private Duty orderDuty = Duty.Mine;
     private Branch branch = Branch.Passage;
     private Deck deck = Deck.Cockpit;
@@ -80,12 +84,14 @@ internal sealed partial class FarClaimGame : Game
     private string? captureNext;
     private int probeFrame;
     public int ProbeExitCode { get; private set; }
-    private long farClaimGameSavedTick = long.MinValue;
+    private long lastSavedTick = long.MinValue;
+    private bool campaignDirty;
 
-    public FarClaimGame(string? directory, bool playtest)
+    public FarClaimGame(string? directory, ProbeMode mode)
     {
         probeDirectory = directory;
-        driveProbe = playtest;
+        openingProbe = mode == ProbeMode.Opening;
+        driveProbe = mode is ProbeMode.Opening or ProbeMode.Campaign;
         compactProbe = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_COMPACT_CAPTURE") == "1";
         graphics = new(this)
         {
@@ -166,13 +172,7 @@ internal sealed partial class FarClaimGame : Game
             if (autosave >= 90)
             {
                 autosave = 0;
-                // Nothing to write while the simulation has not advanced (paused, unfocused).
-                var tick = (long)campaign.State.Tick;
-                if (tick != farClaimGameSavedTick)
-                {
-                    farClaimGameSavedTick = tick;
-                    Save(announce: false);
-                }
+                if (campaignDirty || campaign.State.Tick != lastSavedTick) Save(announce: false);
             }
         }
         base.Update(gameTime);
@@ -199,14 +199,11 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F2)) Navigate(Deck.Fleet);
         if (Press(Keys.F3)) Navigate(Deck.Charter);
         if (Press(Keys.F4)) { selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); }
-        if (Press(Keys.F5)) { noSaveOnExit = false; Save(announce: true); }
+        if (Press(Keys.F5)) Save(announce: true);
         if (Press(Keys.F8)) Restore();
         if (Press(Keys.F10)) Navigate(Deck.Help);
         if (Press(Keys.Escape)) Navigate(deck == Deck.Cockpit ? Deck.Help : Deck.Cockpit);
-        if (deck == Deck.Cockpit && Press(Keys.E))
-        {
-            if (Apply(new Dock()).Ok && campaign.Flagship.Docked) { selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); }
-        }
+        if (deck == Deck.Cockpit && Press(Keys.E)) ToggleHelmBerth();
         else if (deck == Deck.Station && Press(Keys.E) && campaign.Flagship.Docked)
         {
             if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit);
@@ -253,6 +250,15 @@ internal sealed partial class FarClaimGame : Game
         if (deck != Deck.Help) RunTicks(dt, controls);
         lastKeyboard = keyboard;
         lastMouse = mouse;
+    }
+
+    private void ToggleHelmBerth()
+    {
+        if (!Apply(new Dock()).Ok || !campaign.Flagship.Docked) return;
+        selectedSector = campaign.Flagship.Sector;
+        if (campaign.Flagship.Cargo.Total > 0 && campaign.State.Progress.Sold < Campaign.FirstSaleTons)
+            service = ServicePage.Exchange;
+        Navigate(Deck.Station);
     }
 
     private bool ActivateAt(Vector2 location)
@@ -381,8 +387,12 @@ internal sealed partial class FarClaimGame : Game
     {
         var result = campaign.Execute(command);
         Toast(result.Message, result.Ok);
-        if (result.Ok && command is Jump) effects.Clear();
-        if (result.Ok) audio.Play(command is Exchange or TradeHold ? NoticeKind.Trade : NoticeKind.Info, worldTime, muted);
+        if (result.Ok)
+        {
+            campaignDirty = true;
+            if (command is Jump) effects.Clear();
+            audio.Play(command is Exchange or TradeHold ? NoticeKind.Trade : NoticeKind.Info, worldTime, muted);
+        }
         return result;
     }
 
@@ -398,6 +408,9 @@ internal sealed partial class FarClaimGame : Game
         try
         {
             campaign.Save(saveFile);
+            lastSavedTick = campaign.State.Tick;
+            campaignDirty = false;
+            noSaveOnExit = false;
             if (announce) Toast("Campaign saved.", true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -419,7 +432,8 @@ internal sealed partial class FarClaimGame : Game
             hudBump = 0;
             fleetOffset = 0;
             focus = -1;
-            farClaimGameSavedTick = (long)campaign.State.Tick;
+            lastSavedTick = campaign.State.Tick;
+            campaignDirty = false;
             Toast(loaded.Recovered ? "Recovered the previous save." : "Campaign restored.", true);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -449,9 +463,16 @@ internal sealed partial class FarClaimGame : Game
         selectedShip = ship.Id;
         orderStart = ship.Order.Source;
         orderEnd = ship.Order.Destination;
-        orderDuty = ship.Order.Duty == Duty.Standby ? Duty.Mine : ship.Order.Duty;
+        orderDuty = ship.Order.Duty != Duty.Standby ? ship.Order.Duty : ship.Hull switch
+        {
+            Hull.Hauler => Duty.Haul,
+            Hull.Escort or Hull.Frigate or Hull.Capital => Duty.Patrol,
+            _ => Duty.Mine
+        };
         orderMaterial = ship.Order.Material;
         sellFleetCargo = ship.Order.SettleAtExchange;
+        prospectNearby = ship.Order.ProspectNearby;
+        deliveryStockTarget = ship.Order.StockTarget;
     }
 
     private void SaveGrayDiagnostic(string name)
