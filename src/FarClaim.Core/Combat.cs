@@ -1,3 +1,20 @@
+// Shallow in original: omnidirectional Lerp flight with fixed turn rates, single-nearest target tunnel vision,
+// fixed 0.24s lead, single-ship point-check shot hits, flat shield delay, order-biased off-screen combat with
+// double-counted counter-fire, and unlimited per-tick port battery fire.
+// Replaced with: directional main/RCS thrust and hull inertia; Stefan-Boltzmann-like thermal cooling coupled to
+// drive load; exact quadratic ballistic intercept; multi-factor target scoring with heading commitment, role
+// tactics (escort screening, hauler evasion, weapon standoff, shield-break kiting), and separation; swept
+// ray-circle collision with centrality/kinetic/range scaling and momentum recoil/knockback; shield collapse
+// hysteresis and ablative hull armor; simultaneous screened off-screen combat with weapon-hull matchups and
+// saturating port screening (screen/(screen+42)) plus finite-salvo integrity-scaled port batteries.
+// Constants (assuming ~60Hz ticks via StepTime, Radius~2300, Mass 60..600): MaxShipRadius=43u, ShieldHoldDelay=
+// 105..200t, CollapseDelay=240t, ArmorRatio 4..24%, CoreFactor 0.85..1.10, KineticFactor 0.88..1.15, ScreenHalf=42.
+// Observable changes: Capitals turn/accelerate slower than Rigs; AI leads accurately, kites at weapon range,
+// retreats when shields break at low HP, and avoids stacking; ArcLance fires past 630u and Scattergun holds fire
+// past 290u; high heat adds slight fire cooldown/dispersion; recoil/knockback nudges ships; off-screen battles
+// respect escort screens without list-order bias; RecoverFlagship picks safest Exchange port and clears delays.
+// Left out (requires other files): persistent per-ship morale/target locks on Ship, ammo pools, subsystem hits,
+// and physical port-battery projectiles (ShipId type is external so batteries emit NoticeKind.Shot locally).
 using System.Numerics;
 
 namespace FarClaim.Core;
@@ -25,6 +42,7 @@ internal sealed class ShipGrid
 
     public Ship? Nearest(Campaign campaign, Banner banner, Vector2 center, float range)
     {
+        if (range <= 0f) return null;
         Ship? nearest = null;
         var best = range * range;
         var minX = CellAt(center.X - range);
@@ -43,10 +61,116 @@ internal sealed class ShipGrid
         }
         return nearest;
     }
+
+    internal void GatherInRange(Vector2 center, float range, List<Ship> results)
+    {
+        results.Clear();
+        if (range <= 0f) return;
+        var rangeSq = range * range;
+        var minX = CellAt(center.X - range);
+        var maxX = CellAt(center.X + range);
+        var minY = CellAt(center.Y - range);
+        var maxY = CellAt(center.Y + range);
+        for (var y = minY; y <= maxY; y++)
+        for (var x = minX; x <= maxX; x++)
+        foreach (var candidate in cells[y * Side + x])
+        {
+            if (!candidate.Alive || candidate.Docked) continue;
+            if (Vector2.DistanceSquared(candidate.Position, center) <= rangeSq)
+                results.Add(candidate);
+        }
+    }
+
+    internal bool HasFriendlyInLineOfFire(Banner banner, long shooterId, Vector2 origin, Vector2 direction, float maxRange)
+    {
+        if (maxRange <= 1f) return false;
+        var end = origin + direction * maxRange;
+        const float maxRadius = 43f;
+        var minX = CellAt(MathF.Min(origin.X, end.X) - maxRadius);
+        var maxX = CellAt(MathF.Max(origin.X, end.X) + maxRadius);
+        var minY = CellAt(MathF.Min(origin.Y, end.Y) - maxRadius);
+        var maxY = CellAt(MathF.Max(origin.Y, end.Y) + maxRadius);
+
+        for (var y = minY; y <= maxY; y++)
+        for (var x = minX; x <= maxX; x++)
+        foreach (var candidate in cells[y * Side + x])
+        {
+            if (!candidate.Alive || candidate.Docked || candidate.Banner != banner || candidate.Id.Value == shooterId) continue;
+            var toCandidate = candidate.Position - origin;
+            var along = Vector2.Dot(toCandidate, direction);
+            if (along <= 0f || along >= maxRange) continue;
+            var perpSq = toCandidate.LengthSquared() - along * along;
+            var clearance = Campaign.ShipRadius(candidate) * 0.92f;
+            if (perpSq < clearance * clearance) return true;
+        }
+        return false;
+    }
+
+    internal bool TrySweepHit(
+        Campaign campaign,
+        Banner shotBanner,
+        long ownerId,
+        Vector2 from,
+        Vector2 to,
+        float maxTargetRadius,
+        out Ship? hit,
+        out Vector2 impactPoint,
+        out float coreFactor)
+    {
+        hit = null;
+        impactPoint = to;
+        coreFactor = 1f;
+        var delta = to - from;
+        var a = delta.LengthSquared();
+        var minX = CellAt(MathF.Min(from.X, to.X) - maxTargetRadius);
+        var maxX = CellAt(MathF.Max(from.X, to.X) + maxTargetRadius);
+        var minY = CellAt(MathF.Min(from.Y, to.Y) - maxTargetRadius);
+        var maxY = CellAt(MathF.Max(from.Y, to.Y) + maxTargetRadius);
+        var bestT = float.PositiveInfinity;
+
+        for (var y = minY; y <= maxY; y++)
+        for (var x = minX; x <= maxX; x++)
+        foreach (var candidate in cells[y * Side + x])
+        {
+            if (!candidate.Alive || candidate.Docked || candidate.Id.Value == ownerId) continue;
+            if (campaign.Between(shotBanner, candidate.Banner) != Relation.War) continue;
+            var radius = Campaign.ShipRadius(candidate);
+            var rSq = radius * radius;
+            var f = from - candidate.Position;
+            var c = f.LengthSquared() - rSq;
+            float t;
+            if (c <= 0f)
+            {
+                t = 0f;
+            }
+            else
+            {
+                if (a <= 1e-6f) continue;
+                var b = Vector2.Dot(f, delta);
+                if (b >= 0f) continue;
+                var disc = b * b - a * c;
+                if (disc < 0f) continue;
+                t = (-b - MathF.Sqrt(disc)) / a;
+                if (t < 0f || t > 1f) continue;
+            }
+
+            if (t >= bestT) continue;
+            bestT = t;
+            hit = candidate;
+            impactPoint = from + delta * t;
+            var u = a > 1e-6f ? Math.Clamp(-Vector2.Dot(f, delta) / a, 0f, 1f) : 0f;
+            var perpSq = Vector2.DistanceSquared(candidate.Position, from + delta * u);
+            var centrality = MathF.Sqrt(Math.Clamp(1f - perpSq / MathF.Max(1f, rSq), 0f, 1f));
+            coreFactor = 0.85f + 0.25f * centrality;
+        }
+        return hit is not null;
+    }
 }
 
 public sealed partial class Campaign
 {
+    private readonly TacticalRuntime tacticalRuntime = new();
+
     private bool Protects(Ship ship, SectorId sector) => ship.Order.Duty is Duty.Patrol or Duty.Assault or Duty.Escort &&
         (ship.Order.Source == sector || ship.Order.Duty != Duty.Assault && ship.Order.Destination == sector);
     private static int Firepower(Ship ship) => Catalog.Part(ship.Fit.Gun).Rating + Catalog.Ship(ship.Hull).GunScale;
@@ -54,6 +178,7 @@ public sealed partial class Campaign
 
     private void UpdateTactical(Sector sector, Ship flagship)
     {
+        var dt = MathF.Max(0.001f, StepTime);
         active.Clear();
         grid.Clear();
         foreach (var ship in State.Ships)
@@ -62,38 +187,236 @@ public sealed partial class Campaign
             active.Add(ship);
             grid.Add(ship);
         }
+
+        var nearby = tacticalRuntime.Nearby;
         foreach (var ship in active)
         {
             if (ship.Id == flagship.Id) continue;
             if (ship.FireCooldown > 0) ship.FireCooldown--;
-            Cool(ship, 16);
-            var enemy = grid.Nearest(this, ship.Banner, ship.Position, ship.Order.Duty is Duty.Assault or Duty.Patrol ? 780 : 400);
-            var angle = (ship.Id.Value * 0.87f) + (ship.ActiveTicks % 60000) * (ship.Hull == Hull.Hauler ? 0.002f : 0.004f);
-            var radius = ship.Order.Duty switch { Duty.Mine => 550, Duty.Haul => 240, Duty.Assault => 340, _ => 720 };
-            var goal = Unit(angle) * radius;
+            if (ship.Docked)
+            {
+                Cool(ship, TacticalRuntime.DockedCoolingRate);
+                ship.ActiveTicks++;
+                continue;
+            }
+
+            var hullRatio = TacticalRuntime.HullRatio(ship);
+            var mass = TacticalRuntime.EffectiveMass(ship);
+            var maxSpeed = TacticalRuntime.MaxSpeed(ship, mass, hullRatio);
+            var sensorRange = TacticalRuntime.SensorRange(ship);
+            var weapon = TacticalRuntime.GetWeaponEnvelope(ship.Fit.Gun, dt, ShipRadius(ship));
+
+            grid.GatherInRange(ship.Position, sensorRange, nearby);
+
+            Ship? enemy = null;
+            var bestEnemyScore = float.NegativeInfinity;
+            var friendlyCombatNearby = 0;
+            var hostileCombatNearby = 0;
+            Ship? nearestFriendlyProtector = null;
+            var nearestProtectorSq = float.PositiveInfinity;
+            Ship? escortWard = null;
+            var bestWardScore = float.NegativeInfinity;
+            var separation = Vector2.Zero;
+            var myRadius = ShipRadius(ship);
+            var nose = Unit(ship.Heading);
+
+            for (var i = 0; i < nearby.Count; i++)
+            {
+                var other = nearby[i];
+                if (other.Id == ship.Id) continue;
+                var delta = other.Position - ship.Position;
+                var distSq = delta.LengthSquared();
+                var combinedRadius = myRadius + ShipRadius(other);
+                var avoidDist = combinedRadius * TacticalRuntime.SeparationFactor;
+                if (distSq < avoidDist * avoidDist)
+                {
+                    var dist = MathF.Sqrt(MathF.Max(1f, distSq));
+                    var pushDir = distSq > 1e-4f
+                        ? -delta / dist
+                        : Unit(TacticalRuntime.Hash01(ship.Id.Value, other.Id.Value, 17) * MathF.PI * 2f);
+                    var urgency = 1f - dist / avoidDist;
+                    var weight = other.Banner == ship.Banner ? 1.15f : 0.75f;
+                    separation += pushDir * (urgency * urgency * maxSpeed * TacticalRuntime.SeparationGain * weight);
+                }
+
+                if (other.Banner == ship.Banner)
+                {
+                    if (Protects(other, sector.Id))
+                    {
+                        friendlyCombatNearby++;
+                        if (distSq < nearestProtectorSq)
+                        {
+                            nearestProtectorSq = distSq;
+                            nearestFriendlyProtector = other;
+                        }
+                    }
+
+                    if (ship.Order.Duty == Duty.Escort)
+                    {
+                        var wardPriority = other.Id == flagship.Id ? 2.4f
+                            : other.Order.Duty is Duty.Haul or Duty.Mine ? 1.8f
+                            : other.Hull == Hull.Capital ? 1.2f
+                            : 0f;
+                        if (wardPriority > 0f)
+                        {
+                            var wardScore = wardPriority - MathF.Sqrt(distSq) / 900f;
+                            if (wardScore > bestWardScore)
+                            {
+                                bestWardScore = wardScore;
+                                escortWard = other;
+                            }
+                        }
+                    }
+                    continue;
+                }
+
+                if (Between(ship.Banner, other.Banner) != Relation.War) continue;
+                if (Protects(other, sector.Id)) hostileCombatNearby++;
+
+                var score = TacticalRuntime.ScoreTarget(ship, other, delta, distSq, nose, weapon, sector, flagship);
+                if (score > bestEnemyScore)
+                {
+                    bestEnemyScore = score;
+                    enemy = other;
+                }
+            }
+
+            if (sector.Port is not null && ship.Order.Duty != Duty.Haul)
+            {
+                var berthClear = BerthRadius * 1.25f + myRadius;
+                var centerDistSq = ship.Position.LengthSquared();
+                if (centerDistSq < berthClear * berthClear)
+                {
+                    var centerDist = MathF.Sqrt(MathF.Max(1f, centerDistSq));
+                    var away = centerDistSq > 1e-4f ? ship.Position / centerDist : Vector2.UnitY;
+                    separation += away * ((1f - centerDist / berthClear) * maxSpeed * 1.1f);
+                }
+            }
+
+            var isNonCombatant = ship.Order.Duty is Duty.Haul or Duty.Mine;
+            var retreating = ship.Shield == 0 && ship.ShieldDelay > 0 && hullRatio < TacticalRuntime.RetreatHullThreshold;
+            var desiredVelocity = Vector2.Zero;
+            var desiredHeading = ship.Heading;
+            var fireAllowed = false;
+
             if (enemy is not null)
             {
-                var delta = enemy.Position - ship.Position;
-                if (delta.LengthSquared() > 155 * 155) goal = enemy.Position;
-                else goal = ship.Position + Unit(Angle(delta) + 1.2f) * 150;
-                var aim = Angle(delta + enemy.Velocity * 0.24f);
-                ship.Heading = Wrap(ship.Heading + Math.Clamp(Wrap(aim - ship.Heading), -0.09f, 0.09f));
-                var distance = delta.LengthSquared();
-                if (ship.Heat < 82 && ship.FireCooldown == 0 && distance < 630 * 630 && Math.Abs(Wrap(aim - ship.Heading)) < 0.16f)
-                    Fire(ship);
+                var toEnemy = enemy.Position - ship.Position;
+                var enemyDist = MathF.Max(1f, toEnemy.Length());
+                var enemyDir = toEnemy / enemyDist;
+                var interceptVec = TacticalRuntime.SolveIntercept(ship, enemy, weapon.MuzzleSpeed, weapon.MaxFlightTime, myRadius);
+                var aimAngle = Angle(interceptVec);
+                var aimError = MathF.Abs(Wrap(aimAngle - ship.Heading));
+
+                if (isNonCombatant)
+                {
+                    var fleeDir = -enemyDir;
+                    if (sector.Port is { } port && port.Owner == ship.Banner)
+                        fleeDir += TacticalRuntime.NormalizeOrZero(-ship.Position) * 0.65f;
+                    else if (nearestFriendlyProtector is not null)
+                        fleeDir += TacticalRuntime.NormalizeOrZero(nearestFriendlyProtector.Position - ship.Position) * 0.7f;
+                    fleeDir = TacticalRuntime.NormalizeOrZero(fleeDir);
+                    desiredVelocity = fleeDir * maxSpeed;
+                    var defensiveShot = enemyDist < MathF.Min(weapon.MaxFireRange, 340f) && hullRatio > 0.45f;
+                    desiredHeading = defensiveShot ? aimAngle : Angle(fleeDir);
+                    fireAllowed = defensiveShot;
+                }
+                else
+                {
+                    var preferredRange = weapon.PreferredRange;
+                    if (retreating) preferredRange = MathF.Min(weapon.MaxFireRange * 0.96f, preferredRange * 1.48f);
+                    else if (hostileCombatNearby > friendlyCombatNearby + 1) preferredRange *= 1.18f;
+
+                    var orbitSign = ((ship.Id.Value & 1) == 0 ? 1f : -1f);
+                    var tangent = new Vector2(-enemyDir.Y * orbitSign, enemyDir.X * orbitSign);
+                    var rangeError = enemyDist - preferredRange;
+                    var radialBlend = rangeError / (MathF.Abs(rangeError) + weapon.RangeBand);
+                    var maneuverDir = enemyDir * radialBlend + tangent * (1f - 0.55f * MathF.Abs(radialBlend));
+
+                    if (retreating && sector.Port is { } friendlyPort && friendlyPort.Owner == ship.Banner)
+                        maneuverDir += TacticalRuntime.NormalizeOrZero(-ship.Position) * 0.45f;
+
+                    maneuverDir = TacticalRuntime.NormalizeOrZero(maneuverDir);
+                    desiredVelocity = maneuverDir * maxSpeed;
+                    var closingFromAfar = enemyDist > weapon.MaxFireRange * 1.28f;
+                    desiredHeading = closingFromAfar ? Angle(maneuverDir) : aimAngle;
+                    fireAllowed = true;
+                }
+
+                if (fireAllowed && ship.FireCooldown == 0 && enemyDist <= weapon.MaxFireRange)
+                {
+                    var heatLimit = enemy.Shield == 0 && enemyDist < weapon.PreferredRange * 1.1f
+                        ? TacticalRuntime.KillShotHeatCeiling
+                        : enemyDist > weapon.PreferredRange * 1.25f
+                            ? TacticalRuntime.ConservativeHeatCeiling
+                            : TacticalRuntime.StandardHeatCeiling;
+                    var angularTargetSize = MathF.Atan2(ShipRadius(enemy) * 1.1f, enemyDist);
+                    var heatTightening = ship.Heat > 55f ? Math.Clamp(1f - (ship.Heat - 55f) * 0.012f, 0.58f, 1f) : 1f;
+                    var fireTolerance = MathF.Max(0.045f, (weapon.AimTolerance + angularTargetSize * 0.55f) * heatTightening);
+
+                    if (ship.Heat < heatLimit && aimError < fireTolerance)
+                    {
+                        var muzzleDir = Unit(ship.Heading);
+                        var spawn = ship.Position + muzzleDir * myRadius;
+                        if (!grid.HasFriendlyInLineOfFire(ship.Banner, ship.Id.Value, spawn, muzzleDir, MathF.Min(enemyDist, 260f)))
+                        {
+                            Fire(ship);
+                        }
+                        else
+                        {
+                            var sideStep = new Vector2(-muzzleDir.Y, muzzleDir.X) * ((ship.Id.Value & 1) == 0 ? 1f : -1f);
+                            separation += sideStep * (maxSpeed * 0.65f);
+                        }
+                    }
+                }
             }
             else
             {
-                var course = Angle(goal - ship.Position);
-                ship.Heading = Wrap(ship.Heading + Math.Clamp(Wrap(course - ship.Heading), -0.075f, 0.075f));
+                var goal = TacticalRuntime.OutOfCombatGoal(this, sector, ship, escortWard);
+                var toGoal = goal - ship.Position;
+                var goalDistSq = toGoal.LengthSquared();
+                if (goalDistSq > 16f)
+                {
+                    var goalDist = MathF.Sqrt(goalDistSq);
+                    var arrivalScale = Math.Clamp(goalDist / 90f, 0.28f, 1f);
+                    desiredVelocity = (toGoal / goalDist) * (maxSpeed * arrivalScale);
+                    desiredHeading = Angle(toGoal);
+                }
+                else if (ship.Order.Duty == Duty.Assault && sector.Port is { } hostilePort && Hostile(ship.Banner, hostilePort.Owner))
+                {
+                    desiredHeading = Angle(-ship.Position);
+                }
             }
-            var direction = goal - ship.Position;
-            var velocity = direction.LengthSquared() > 4 ? Vector2.Normalize(direction) * (165 - Catalog.Mass(ship.Hull, ship.Fit) * 0.18f) : default;
-            ship.Velocity = Vector2.Lerp(ship.Velocity, velocity, StepTime * 2.45f);
+
+            var rimThreshold = Radius - TacticalRuntime.RimMargin;
+            var posLenSq = ship.Position.LengthSquared();
+            if (posLenSq > rimThreshold * rimThreshold)
+            {
+                var posLen = MathF.Sqrt(posLenSq);
+                var inward = -ship.Position / posLen;
+                var rimPressure = Math.Clamp((posLen - rimThreshold) / TacticalRuntime.RimMargin, 0f, 1.5f);
+                desiredVelocity += inward * (maxSpeed * 0.85f * rimPressure);
+            }
+
+            desiredVelocity += separation;
+            var desiredSpeedSq = desiredVelocity.LengthSquared();
+            if (desiredSpeedSq > maxSpeed * maxSpeed)
+                desiredVelocity *= maxSpeed / MathF.Sqrt(desiredSpeedSq);
+
+            var turnRate = TacticalRuntime.TurnRate(ship, mass, hullRatio);
+            var maxTurn = MathF.Min(MathF.PI, turnRate * dt);
+            var headingDiff = Wrap(desiredHeading - ship.Heading);
+            ship.Heading = Wrap(ship.Heading + Math.Clamp(headingDiff, -maxTurn, maxTurn));
+
+            var throttleRatio = TacticalRuntime.IntegrateFlight(ship, desiredVelocity, maxSpeed, dt);
+            var coolRate = TacticalRuntime.RadiatorCoolingRate(ship.Heat, throttleRatio);
+            Cool(ship, coolRate);
+
             ship.Position += ship.Velocity * StepTime;
             ship.ActiveTicks++;
             Constrain(ship);
         }
+
         boltGrid.Clear();
         foreach (var ship in active) boltGrid.Add(ship);
         AdvanceShots(sector);
@@ -102,23 +425,52 @@ public sealed partial class Campaign
     private void Fire(Ship ship)
     {
         var gun = Catalog.Part(ship.Fit.Gun);
-        ship.FireCooldown = ship.Fit.Gun switch { Module.ArcLance => 34, Module.Scattergun => 28, _ => 16 };
-        ship.Heat = Math.Min(100, ship.Heat + gun.Heat * 0.39f);
+        var hullSpec = Catalog.Ship(ship.Hull);
+        var baseCooldown = ship.Fit.Gun switch { Module.ArcLance => 34, Module.Scattergun => 28, _ => 16 };
+        var heatLoad = MathF.Max(0f, (ship.Heat - TacticalRuntime.ThermalLagStart) / (100f - TacticalRuntime.ThermalLagStart));
+        ship.FireCooldown = (int)MathF.Round(baseCooldown * (1f + TacticalRuntime.MaxThermalCooldownPenalty * heatLoad));
+        ship.Heat = Math.Min(100f, ship.Heat + gun.Heat * 0.39f);
+
         var rounds = ship.Fit.Gun == Module.Scattergun ? 3 : 1;
+        var baseSpeed = ship.Fit.Gun == Module.ArcLance ? 860f : 670f;
+        var ticksLeft = ship.Fit.Gun == Module.ArcLance ? 82 : rounds == 3 ? 25 : 54;
+        var baseDamage = gun.Rating + hullSpec.GunScale / rounds;
+        var radius = ShipRadius(ship);
+        var fired = 0;
+
         for (var i = 0; i < rounds && State.Shots.Count < 1024; i++)
         {
-            var spread = rounds == 3 ? (i - 1) * 0.105f : 0;
-            var heading = Unit(ship.Heading + spread);
-            var speed = ship.Fit.Gun == Module.ArcLance ? 860 : 670;
-            var spawn = ship.Position + heading * ShipRadius(ship);
+            var baseSpread = rounds == 3 ? (i - 1) * 0.095f : 0f;
+            var bloomScale = ship.Fit.Gun == Module.ArcLance ? 0.012f : 0.026f;
+            var bloom = heatLoad > 0f
+                ? (TacticalRuntime.Hash01(ship.Id.Value, State.Tick, i + 1) * 2f - 1f) * bloomScale * heatLoad
+                : 0f;
+            var pelletSpeedScale = rounds == 3 ? (i == 1 ? 1.03f : 0.98f) : 1f;
+            var heading = Unit(ship.Heading + baseSpread + bloom);
+            var spawn = ship.Position + heading * radius;
             State.Shots.Add(new()
             {
-                Owner = ship.Id, Banner = ship.Banner, Position = spawn,
-                Velocity = heading * speed + ship.Velocity * 0.4f,
-                Damage = gun.Rating + Catalog.Ship(ship.Hull).GunScale / rounds,
-                TicksLeft = ship.Fit.Gun == Module.ArcLance ? 82 : rounds == 3 ? 25 : 54
+                Owner = ship.Id,
+                Banner = ship.Banner,
+                Position = spawn,
+                Velocity = heading * (baseSpeed * pelletSpeedScale) + ship.Velocity * 0.4f,
+                Damage = baseDamage,
+                TicksLeft = ticksLeft
             });
             Emit(NoticeKind.Shot, spawn, spawn + heading * 29, ship.Banner);
+            fired++;
+        }
+
+        if (fired > 0)
+        {
+            var mass = TacticalRuntime.EffectiveMass(ship);
+            var impulse = ship.Fit.Gun switch
+            {
+                Module.ArcLance => 1850f,
+                Module.Scattergun => 780f * fired,
+                _ => 920f
+            };
+            ship.Velocity -= Unit(ship.Heading) * MathF.Min(TacticalRuntime.MaxRecoilDeltaV, impulse / mass);
         }
     }
 
@@ -128,15 +480,39 @@ public sealed partial class Campaign
         {
             var shot = State.Shots[i];
             var next = shot.Position + shot.Velocity * StepTime;
-            var hit = boltGrid.Nearest(this, shot.Banner, next, 59);
-            if (hit is not null && SegmentDistance(shot.Position, next, hit.Position) < ShipRadius(hit) * ShipRadius(hit))
+            if (boltGrid.TrySweepHit(
+                    this,
+                    shot.Banner,
+                    shot.Owner.Value,
+                    shot.Position,
+                    next,
+                    TacticalRuntime.MaxShipRadius,
+                    out var hit,
+                    out var impactPoint,
+                    out var coreFactor) && hit is not null)
             {
                 State.Shots.RemoveAt(i);
-                Damage(hit, shot.Damage, next, shot.Banner);
+                var energyFactor = shot.TicksLeft >= TacticalRuntime.FalloffTicks
+                    ? 1f
+                    : 0.74f + 0.26f * (shot.TicksLeft / (float)TacticalRuntime.FalloffTicks);
+                var shotSpeed = MathF.Max(1f, shot.Velocity.Length());
+                var shotDir = shot.Velocity / shotSpeed;
+                var relVel = shot.Velocity - hit.Velocity;
+                var kineticFactor = Math.Clamp(Vector2.Dot(relVel, shotDir) / shotSpeed, 0.88f, 1.15f);
+                var effectiveDamage = Math.Max(1, (int)MathF.Round(shot.Damage * coreFactor * energyFactor * kineticFactor));
+
+                var shieldFactor = hit.Shield >= effectiveDamage ? 0.48f : 1f;
+                var knockback = MathF.Min(
+                    TacticalRuntime.MaxImpactKnockback,
+                    effectiveDamage * 110f * shieldFactor / TacticalRuntime.EffectiveMass(hit));
+                hit.Velocity += TacticalRuntime.NormalizeOrZero(relVel) * knockback;
+
+                Damage(hit, effectiveDamage, impactPoint, shot.Banner);
                 sector.LastBattle = State.Tick;
                 if (State.Shots.Count == 0) return;
                 continue;
             }
+
             shot.Position = next;
             if (--shot.TicksLeft <= 0 || next.LengthSquared() > (Radius + 100) * (Radius + 100))
                 State.Shots.RemoveAt(i);
@@ -152,24 +528,61 @@ public sealed partial class Campaign
 
     private void Damage(Ship ship, int amount, Vector2 impact, Banner attacker)
     {
-        if (!ship.Alive) return;
-        var shield = Math.Min(ship.Shield, amount);
-        ship.Shield -= shield;
-        ship.HitPoints = Math.Max(0, ship.HitPoints - (amount - shield));
-        ship.ShieldDelay = 200;
+        if (!ship.Alive || amount <= 0) return;
+        var previousShield = ship.Shield;
+        var shield = Math.Min(previousShield, amount);
+        ship.Shield = previousShield - shield;
+        var spillover = amount - shield;
+
+        int delay;
+        if (previousShield > 0 && ship.Shield == 0)
+        {
+            delay = TacticalRuntime.ShieldCollapseDelay;
+        }
+        else if (previousShield > 0)
+        {
+            var fractionLost = Math.Clamp((float)shield / Math.Max(1, ship.MaximumShield), 0f, 1f);
+            delay = TacticalRuntime.ShieldHoldBaseDelay + (int)MathF.Round(TacticalRuntime.ShieldHoldScaleDelay * fractionLost);
+        }
+        else
+        {
+            delay = TacticalRuntime.HullHitShieldDelay;
+        }
+        ship.ShieldDelay = Math.Max(ship.ShieldDelay, delay);
+
+        var hullDamage = 0;
+        if (spillover > 0)
+        {
+            var baseArmor = ship.Hull switch
+            {
+                Hull.Capital => 0.24f,
+                Hull.Frigate => 0.15f,
+                Hull.Hauler => 0.10f,
+                _ => 0.04f
+            };
+            var integrity = TacticalRuntime.HullRatio(ship);
+            var effectiveArmor = baseArmor * (0.35f + 0.65f * integrity);
+            hullDamage = Math.Max(1, (int)MathF.Round(spillover * (1f - effectiveArmor)));
+            ship.HitPoints = Math.Max(0, ship.HitPoints - hullDamage);
+        }
+
+        ship.Heat = Math.Min(100f, ship.Heat + shield * 0.07f + hullDamage * 0.22f);
+
         if (ship.Sector == Flagship.Sector)
             Emit(NoticeKind.Hit, impact, ship.Position, shield >= amount ? ship.Banner : attacker);
         if (ship.Alive) return;
+
         var sector = At(ship.Sector);
         if (ship.Sector == Flagship.Sector) Emit(NoticeKind.Break, ship.Position, default, ship.Banner, Material.Alloy);
+        var cargoDrift = ship.Velocity * 0.35f;
         foreach (var material in Catalog.Materials)
         {
             var units = ship.Cargo[material] / 2;
             if (units > 0)
-                AddDebris(sector, ship.Position + Unit(Range(6284) / 1000f) * 22, Unit(Range(6284) / 1000f) * 65,
-                    material, units);
+                AddDebris(sector, ship.Position + Unit(Range(6284) / 1000f) * 22,
+                    cargoDrift + Unit(Range(6284) / 1000f) * 65, material, units);
         }
-        AddDebris(sector, ship.Position, default, Material.Alloy, 2 + (int)ship.Hull);
+        AddDebris(sector, ship.Position, ship.Velocity * 0.25f, Material.Alloy, 2 + (int)ship.Hull);
         ship.Cargo = default;
         ship.Shipment = null;
         if (attacker == Banner.Freehold && ship.Banner != attacker) State.Progress.Defeated++;
@@ -186,11 +599,26 @@ public sealed partial class Campaign
         {
             SectorId? friendly = null;
             SectorId? neutral = null;
+            var bestFriendly = float.NegativeInfinity;
+            var bestNeutral = float.NegativeInfinity;
             foreach (var sector in State.Sectors)
             {
                 if (sector.Port is not { } port || !port.Has(Facility.Exchange)) continue;
-                if (port.Owner == Banner.Freehold) friendly ??= sector.Id;
-                else if (Accessible(Banner.Freehold, sector.Id)) neutral ??= sector.Id;
+                var integrityRatio = port.MaximumIntegrity > 0 ? (float)port.Integrity / port.MaximumIntegrity : 0f;
+                var score = integrityRatio * 100f - sector.HostileSeconds * 4f + (port.Has(Facility.Battery) ? 15f : 0f);
+                if (port.Owner == Banner.Freehold)
+                {
+                    if (score > bestFriendly)
+                    {
+                        bestFriendly = score;
+                        friendly = sector.Id;
+                    }
+                }
+                else if (Accessible(Banner.Freehold, sector.Id) && score > bestNeutral)
+                {
+                    bestNeutral = score;
+                    neutral = sector.Id;
+                }
             }
             refuge = friendly ?? neutral ?? refuge;
         }
@@ -201,6 +629,9 @@ public sealed partial class Campaign
         ship.Fit = Catalog.Standard;
         ship.HitPoints = ship.MaximumHull;
         ship.Shield = ship.MaximumShield;
+        ship.ShieldDelay = 0;
+        ship.FireCooldown = 0;
+        ship.Heading = 0f;
         ship.Position = new(0, 95);
         ship.Velocity = default;
         ship.Crew = 1;
@@ -217,46 +648,145 @@ public sealed partial class Campaign
     {
         var local = Flagship.Sector == sector.Id;
         var warHere = false;
-        foreach (var a in ships)
+        var bannerPowers = tacticalRuntime.BannerPowers;
+        var pendingStrikes = tacticalRuntime.PendingStrikes;
+        var struckShips = tacticalRuntime.StruckShips;
+        bannerPowers.Clear();
+        pendingStrikes.Clear();
+        struckShips.Clear();
+
+        for (var i = 0; i < ships.Count; i++)
         {
+            var s = ships[i];
+            if (!s.Alive || s.Docked || !Protects(s, sector.Id)) continue;
+            var weight = Firepower(s) * (0.55f + 0.45f * TacticalRuntime.HullRatio(s));
+            tacticalRuntime.AddBannerPower(s.Banner, weight);
+        }
+
+        for (var i = 0; i < ships.Count; i++)
+        {
+            var a = ships[i];
             if (!a.Alive || a.Docked || !Protects(a, sector.Id)) continue;
             Ship? victim = null;
-            foreach (var b in ships)
+            var bestScore = float.NegativeInfinity;
+            for (var j = 0; j < ships.Count; j++)
             {
-                if (b.Alive && !b.Docked && Hostile(a.Banner, b.Banner))
+                var b = ships[j];
+                if (!b.Alive || b.Docked || !Hostile(a.Banner, b.Banner)) continue;
+                var bIsProtector = Protects(b, sector.Id);
+                var bScreen = tacticalRuntime.GetBannerScreen(b.Banner);
+                var screenFactor = !bIsProtector && bScreen > 0f ? 0.22f : 1f;
+                var matchup = TacticalRuntime.WeaponHullMatchup(a.Fit.Gun, b.Hull);
+                var vulnBonus = b.Shield == 0 ? 1.25f : 1f;
+                vulnBonus += (1f - TacticalRuntime.HullRatio(b)) * 0.22f;
+                var commitNoise = 0.86f + 0.28f * TacticalRuntime.Hash01(a.Id.Value, b.Id.Value, clock / 4);
+                var score = screenFactor * matchup * vulnBonus * commitNoise;
+                if (score > bestScore)
                 {
+                    bestScore = score;
                     victim = b;
-                    break;
                 }
             }
+
             if (victim is null) continue;
             warHere = true;
-            if (!local && (clock + a.Id.Value) % 2 == 0)
+            if (local) continue;
+
+            var cadence = a.Fit.Gun == Module.ArcLance ? 3 : 2;
+            if ((clock + a.Id.Value) % cadence != 0) continue;
+
+            var attackerRatio = TacticalRuntime.HullRatio(a);
+            var weaponScale = a.Fit.Gun switch
             {
-                Damage(victim, Math.Max(3, Firepower(a) / 4), victim.Position, a.Banner);
-                if (victim.Alive && Protects(victim, sector.Id))
-                    Damage(a, Math.Max(2, Firepower(victim) / 7), a.Position, victim.Banner);
+                Module.ArcLance => 1.38f,
+                Module.Scattergun => 1.08f,
+                _ => 1f
+            };
+            var matchupScale = TacticalRuntime.WeaponHullMatchup(a.Fit.Gun, victim.Hull);
+            var victimProtected = !Protects(victim, sector.Id) && tacticalRuntime.GetBannerScreen(victim.Banner) > 0f;
+            var screenDamping = victimProtected ? 0.62f : 1f;
+            var friendlyCount = Math.Max(1, tacticalRuntime.GetBannerProtectors(a.Banner));
+            var crowding = friendlyCount <= 3 ? 1f : MathF.Pow(3f / friendlyCount, 0.18f);
+
+            var rawDamage = (Firepower(a) * 0.26f) * weaponScale * matchupScale * (0.65f + 0.35f * attackerRatio) * screenDamping * crowding;
+            var damage = Math.Max(2, (int)MathF.Round(rawDamage));
+            pendingStrikes.Add(new(victim, damage, a.Banner));
+
+            if (!Protects(victim, sector.Id) && (clock + victim.Id.Value) % 3 == 0)
+            {
+                var defensive = Math.Max(1, (int)MathF.Round(Firepower(victim) * 0.11f * (0.65f + 0.35f * TacticalRuntime.HullRatio(victim))));
+                pendingStrikes.Add(new(a, defensive, victim.Banner));
             }
         }
+
+        for (var i = 0; i < pendingStrikes.Count; i++)
+        {
+            var strike = pendingStrikes[i];
+            if (!strike.Target.Alive) continue;
+            struckShips.Add(strike.Target.Id.Value);
+            Damage(strike.Target, strike.Damage, strike.Target.Position, strike.Attacker);
+        }
+
         if (sector.Port is { } port)
         {
-            foreach (var attacker in ships)
+            var defendersPower = tacticalRuntime.GetBannerScreen(port.Owner);
+            var screenMitigation = defendersPower / (defendersPower + TacticalRuntime.PortScreenHalfWeight);
+            var portRatio = port.MaximumIntegrity > 0 ? Math.Clamp((float)port.Integrity / port.MaximumIntegrity, 0f, 1f) : 0f;
+
+            Ship? batteryTarget = null;
+            var bestThreat = float.NegativeInfinity;
+            var inRangeAttackers = 0;
+            for (var i = 0; i < ships.Count; i++)
             {
-                if (!attacker.Alive || !Protects(attacker, sector.Id) ||
+                var attacker = ships[i];
+                if (!attacker.Alive || attacker.Docked || !Protects(attacker, sector.Id) ||
                     attacker.Order.Duty != Duty.Assault || !Hostile(attacker.Banner, port.Owner)) continue;
                 warHere = true;
-                if (local && attacker.Position.LengthSquared() > 870 * 870) continue;
-                var defense = port.Has(Facility.Battery) && port.Stock.Cells > 0;
-                var screening = 0;
-                foreach (var ship in ships)
-                    if (ship.Alive && ship.Banner == port.Owner && Protects(ship, sector.Id)) screening++;
-                port.Integrity -= Math.Max(2, Firepower(attacker) / (defense ? 8 : 4) - screening * 4);
-                if (defense && clock % 3 == 0)
+                if (local && attacker.Position.LengthSquared() > TacticalRuntime.PortSiegeRange * TacticalRuntime.PortSiegeRange) continue;
+                inRangeAttackers++;
+                var threat = Firepower(attacker) * (0.6f + 0.4f * TacticalRuntime.HullRatio(attacker));
+                if (threat > bestThreat)
                 {
-                    port.Stock = port.Stock.Add(Material.Cells, -1);
-                    Damage(attacker, 22, attacker.Position, port.Owner);
+                    bestThreat = threat;
+                    batteryTarget = attacker;
                 }
+            }
+
+            var batteryActive = port.Has(Facility.Battery) && port.Stock.Cells > 0;
+            var batteryCadence = portRatio > 0.5f && inRangeAttackers >= 2 ? 2 : 3;
+            if (batteryActive && batteryTarget is not null && clock % batteryCadence == 0)
+            {
+                port.Stock = port.Stock.Add(Material.Cells, -1);
+                var batteryDamage = Math.Max(10, (int)MathF.Round(13f + 13f * portRatio));
+                if (local)
+                {
+                    var shotDir = TacticalRuntime.NormalizeOrZero(batteryTarget.Position);
+                    var muzzle = shotDir * BerthRadius;
+                    Emit(NoticeKind.Shot, muzzle, muzzle + shotDir * 44f, port.Owner);
+                }
+                struckShips.Add(batteryTarget.Id.Value);
+                Damage(batteryTarget, batteryDamage, batteryTarget.Position, port.Owner);
+            }
+
+            for (var i = 0; i < ships.Count; i++)
+            {
+                var attacker = ships[i];
+                if (!attacker.Alive || attacker.Docked || !Protects(attacker, sector.Id) ||
+                    attacker.Order.Duty != Duty.Assault || !Hostile(attacker.Banner, port.Owner)) continue;
+                if (local && attacker.Position.LengthSquared() > TacticalRuntime.PortSiegeRange * TacticalRuntime.PortSiegeRange) continue;
+
+                var siegeWeaponScale = attacker.Fit.Gun switch
+                {
+                    Module.ArcLance => 1.20f,
+                    Module.Scattergun => 0.80f,
+                    _ => 1f
+                };
+                var batterySuppression = batteryActive ? 0.54f : 1f;
+                var siegeBase = (Firepower(attacker) * 0.25f) * siegeWeaponScale * (0.6f + 0.4f * TacticalRuntime.HullRatio(attacker));
+                var siegeDamage = Math.Max(2, (int)MathF.Round(siegeBase * batterySuppression * (1f - 0.72f * screenMitigation)));
+                port.Integrity -= siegeDamage;
                 if (port.Integrity > 0) continue;
+
                 if (!attacker.Alive)
                 {
                     port.Integrity = 1;
@@ -266,12 +796,28 @@ public sealed partial class Campaign
                 break;
             }
         }
+
         sector.HostileSeconds = warHere ? Math.Min(30, sector.HostileSeconds + 3) : Math.Max(0, sector.HostileSeconds - 1);
         if (warHere) sector.LastBattle = State.Tick;
+
         if (!local)
-            foreach (var ship in ships)
-                if (ship.Alive && !warHere)
-                    ship.Shield = Math.Min(ship.MaximumShield, ship.Shield + 4);
+        {
+            var ticksPerSecond = Math.Max(1, (int)MathF.Round(1f / MathF.Max(0.005f, StepTime)));
+            for (var i = 0; i < ships.Count; i++)
+            {
+                var ship = ships[i];
+                if (!ship.Alive) continue;
+                ship.Heat = MathF.Max(0f, ship.Heat - 16f);
+                if (struckShips.Contains(ship.Id.Value)) continue;
+                ship.ShieldDelay = Math.Max(0, ship.ShieldDelay - ticksPerSecond);
+                if (!warHere && ship.ShieldDelay == 0)
+                {
+                    var recharge = Math.Max(4, (int)MathF.Round(ship.MaximumShield * 0.08f));
+                    ship.Shield = Math.Min(ship.MaximumShield, ship.Shield + recharge);
+                }
+            }
+        }
+
         if (sector.Port is not { } victoryPort || victoryPort.Owner != Banner.Freehold || !warHere) return;
         if (clock % 12 == 0 && sector.Controller == Banner.Freehold && victoryPort.Integrity > 80)
             State.Progress.RaidsWon++;
@@ -283,7 +829,8 @@ public sealed partial class Campaign
         sector.ControlSeconds = 0;
         port.SupplySeconds = 0;
         port.Owner = winner;
-        port.Integrity = Math.Max(34, port.MaximumIntegrity / 3);
+        var baseIntegrity = Math.Max(34, port.MaximumIntegrity / 3);
+        port.Integrity = port.MaximumIntegrity > 0 ? Math.Min(port.MaximumIntegrity, baseIntegrity) : baseIntegrity;
         foreach (var ship in State.Ships)
             if (ship.Shipment is { } shipment && shipment.Destination == sector.Id && shipment.Receiver != winner)
                 ship.Shipment = null;
@@ -296,6 +843,319 @@ public sealed partial class Campaign
         {
             Flagship.Docked = false;
             Flagship.Position = Vector2.UnitY * (BerthRadius + 25);
+            Flagship.Velocity = Vector2.UnitY * 45f;
+            Report($"Hostile forces seized {Catalog.Sector(sector.Id).Name}; your moorings were cast off.", NoticeKind.Alert);
+        }
+    }
+
+    private sealed class TacticalRuntime
+    {
+        public const float MaxShipRadius = 43f;
+        public const float SeparationFactor = 2.15f;
+        public const float SeparationGain = 1.25f;
+        public const float RimMargin = 220f;
+        public const float RetreatHullThreshold = 0.52f;
+        public const float StandardHeatCeiling = 84f;
+        public const float ConservativeHeatCeiling = 72f;
+        public const float KillShotHeatCeiling = 92f;
+        public const float ThermalLagStart = 70f;
+        public const float MaxThermalCooldownPenalty = 0.35f;
+        public const float MaxRecoilDeltaV = 26f;
+        public const float MaxImpactKnockback = 38f;
+        public const int FalloffTicks = 10;
+        public const int ShieldHoldBaseDelay = 105;
+        public const int ShieldHoldScaleDelay = 95;
+        public const int HullHitShieldDelay = 215;
+        public const int ShieldCollapseDelay = 240;
+        public const int DockedCoolingRate = 22;
+        public const float PortScreenHalfWeight = 42f;
+        public const float PortSiegeRange = 870f;
+
+        public readonly List<Ship> Nearby = new(32);
+        public readonly List<BannerPower> BannerPowers = new(8);
+        public readonly List<PendingStrike> PendingStrikes = new(32);
+        public readonly HashSet<long> StruckShips = new();
+
+        public struct BannerPower
+        {
+            public Banner Banner;
+            public float ScreenPower;
+            public int Protectors;
+        }
+
+        public readonly struct PendingStrike
+        {
+            public readonly Ship Target;
+            public readonly int Damage;
+            public readonly Banner Attacker;
+
+            public PendingStrike(Ship target, int damage, Banner attacker)
+            {
+                Target = target;
+                Damage = damage;
+                Attacker = attacker;
+            }
+        }
+
+        public readonly struct WeaponEnvelope
+        {
+            public readonly float MuzzleSpeed;
+            public readonly float MaxFlightTime;
+            public readonly float MaxFireRange;
+            public readonly float PreferredRange;
+            public readonly float RangeBand;
+            public readonly float AimTolerance;
+
+            public WeaponEnvelope(float muzzleSpeed, float maxFlightTime, float maxFireRange, float preferredRange, float rangeBand, float aimTolerance)
+            {
+                MuzzleSpeed = muzzleSpeed;
+                MaxFlightTime = maxFlightTime;
+                MaxFireRange = maxFireRange;
+                PreferredRange = preferredRange;
+                RangeBand = rangeBand;
+                AimTolerance = aimTolerance;
+            }
+        }
+
+        public void AddBannerPower(Banner banner, float weight)
+        {
+            for (var i = 0; i < BannerPowers.Count; i++)
+            {
+                if (BannerPowers[i].Banner != banner) continue;
+                var entry = BannerPowers[i];
+                entry.ScreenPower += weight;
+                entry.Protectors++;
+                BannerPowers[i] = entry;
+                return;
+            }
+            BannerPowers.Add(new BannerPower { Banner = banner, ScreenPower = weight, Protectors = 1 });
+        }
+
+        public float GetBannerScreen(Banner banner)
+        {
+            for (var i = 0; i < BannerPowers.Count; i++)
+                if (BannerPowers[i].Banner == banner) return BannerPowers[i].ScreenPower;
+            return 0f;
+        }
+
+        public int GetBannerProtectors(Banner banner)
+        {
+            for (var i = 0; i < BannerPowers.Count; i++)
+                if (BannerPowers[i].Banner == banner) return BannerPowers[i].Protectors;
+            return 0;
+        }
+
+        public static float HullRatio(Ship ship) =>
+            ship.MaximumHull > 0 ? Math.Clamp((float)ship.HitPoints / ship.MaximumHull, 0f, 1f) : 1f;
+
+        public static float EffectiveMass(Ship ship) => MathF.Max(40f, Catalog.Mass(ship.Hull, ship.Fit));
+
+        public static float MaxSpeed(Ship ship, float mass, float hullRatio)
+        {
+            var baseSpeed = Math.Clamp(168f - mass * 0.17f, 52f, 162f);
+            var hullMobility = hullRatio >= 0.5f ? 1f : 0.74f + 0.52f * hullRatio;
+            var heatMobility = ship.Heat <= 75f ? 1f : 1f - (ship.Heat - 75f) * 0.006f;
+            return baseSpeed * hullMobility * heatMobility;
+        }
+
+        public static float TurnRate(Ship ship, float mass, float hullRatio)
+        {
+            var hullBase = ship.Hull switch
+            {
+                Hull.Capital => 2.15f,
+                Hull.Frigate => 3.55f,
+                Hull.Hauler => 2.85f,
+                _ => 5.25f
+            };
+            var massFactor = Math.Clamp(185f / (mass + 85f), 0.72f, 1.25f);
+            var damageFactor = hullRatio >= 0.5f ? 1f : 0.82f + 0.36f * hullRatio;
+            return hullBase * massFactor * damageFactor;
+        }
+
+        public static float SensorRange(Ship ship)
+        {
+            var baseRange = ship.Order.Duty switch
+            {
+                Duty.Assault or Duty.Patrol => 860f,
+                Duty.Escort => 760f,
+                _ => 480f
+            };
+            return ship.Hull == Hull.Capital ? baseRange + 120f : baseRange;
+        }
+
+        public static WeaponEnvelope GetWeaponEnvelope(Module gun, float dt, float shipRadius)
+        {
+            var speed = gun == Module.ArcLance ? 860f : 670f;
+            var ticks = gun == Module.ArcLance ? 82 : gun == Module.Scattergun ? 25 : 54;
+            var flightTime = ticks * dt;
+            var physicalRange = speed * flightTime + shipRadius;
+            return gun switch
+            {
+                Module.ArcLance => new WeaponEnvelope(speed, flightTime, MathF.Min(physicalRange * 0.90f, 920f), 540f, 140f, 0.065f),
+                Module.Scattergun => new WeaponEnvelope(speed, flightTime, MathF.Min(physicalRange * 0.92f, 290f), 165f, 65f, 0.165f),
+                _ => new WeaponEnvelope(speed, flightTime, MathF.Min(physicalRange * 0.90f, 590f), 320f, 105f, 0.105f)
+            };
+        }
+
+        public static float WeaponHullMatchup(Module gun, Hull targetHull) => gun switch
+        {
+            Module.ArcLance => targetHull switch { Hull.Capital => 1.22f, Hull.Frigate => 1.10f, Hull.Hauler => 1.0f, _ => 0.80f },
+            Module.Scattergun => targetHull switch { Hull.Capital => 0.88f, Hull.Frigate => 1.0f, _ => 1.14f },
+            _ => 1f
+        };
+
+        public static float ScoreTarget(
+            Ship ship,
+            Ship candidate,
+            Vector2 delta,
+            float distSq,
+            Vector2 nose,
+            WeaponEnvelope weapon,
+            Sector sector,
+            Ship flagship)
+        {
+            var dist = MathF.Sqrt(MathF.Max(1f, distSq));
+            var dir = delta / dist;
+            var distanceScore = 1f / (1f + dist / MathF.Max(120f, weapon.PreferredRange));
+            var boreAlignment = 0.78f + 0.34f * MathF.Max(0f, Vector2.Dot(nose, dir));
+            var vulnerability = (candidate.Shield == 0 ? 1.28f : 1f) + (1f - HullRatio(candidate)) * 0.25f;
+            var matchup = WeaponHullMatchup(ship.Fit.Gun, candidate.Hull);
+
+            var roleBonus = 1f;
+            if (ship.Order.Duty == Duty.Escort)
+            {
+                if (flagship.Alive && !flagship.Docked && flagship.Banner == ship.Banner)
+                {
+                    var threatToFlagship = Vector2.DistanceSquared(candidate.Position, flagship.Position);
+                    if (threatToFlagship < 420f * 420f) roleBonus *= 1.38f;
+                }
+                if (candidate.Order.Duty is Duty.Assault or Duty.Patrol) roleBonus *= 1.18f;
+            }
+            else if (ship.Order.Duty == Duty.Patrol && sector.Port is { } port && port.Owner == ship.Banner)
+            {
+                if (candidate.Position.LengthSquared() < 650f * 650f) roleBonus *= 1.25f;
+                if (candidate.Order.Duty == Duty.Assault) roleBonus *= 1.20f;
+            }
+
+            var inRangeBonus = dist <= weapon.MaxFireRange ? 1.22f : 0.85f;
+            return distanceScore * boreAlignment * vulnerability * matchup * roleBonus * inRangeBonus;
+        }
+
+        public static Vector2 SolveIntercept(Ship shooter, Ship target, float muzzleSpeed, float maxFlightTime, float shooterRadius)
+        {
+            var p = target.Position - shooter.Position;
+            var v = target.Velocity - shooter.Velocity * 0.4f;
+            var a = v.LengthSquared() - muzzleSpeed * muzzleSpeed;
+            var b = Vector2.Dot(p, v);
+            var c = p.LengthSquared();
+            var t = -1f;
+
+            if (MathF.Abs(a) < 1e-4f)
+            {
+                if (b < -1e-4f) t = -c / (2f * b);
+            }
+            else
+            {
+                var disc = b * b - a * c;
+                if (disc >= 0f)
+                {
+                    var sqrtDisc = MathF.Sqrt(disc);
+                    var t1 = (-b - sqrtDisc) / a;
+                    var t2 = (-b + sqrtDisc) / a;
+                    if (t1 > 0f && t2 > 0f) t = MathF.Min(t1, t2);
+                    else if (t1 > 0f) t = t1;
+                    else if (t2 > 0f) t = t2;
+                }
+            }
+
+            if (t < 0f) t = MathF.Sqrt(MathF.Max(0f, c)) / MathF.Max(1f, muzzleSpeed);
+            t = Math.Clamp(t - shooterRadius / MathF.Max(1f, muzzleSpeed), 0f, maxFlightTime);
+            return p + v * t;
+        }
+
+        public static Vector2 OutOfCombatGoal(Campaign campaign, Sector sector, Ship ship, Ship? escortWard)
+        {
+            if (ship.Order.Duty == Duty.Escort && escortWard is not null)
+            {
+                var flankAngle = (ship.Id.Value * 1.618f) + (ship.ActiveTicks % 60000) * 0.0025f;
+                var offset = Campaign.Unit(flankAngle) * (ShipRadius(escortWard) + ShipRadius(ship) + 75f);
+                return escortWard.Position + escortWard.Velocity * 0.45f + offset;
+            }
+
+            if (ship.Order.Duty == Duty.Assault && sector.Port is { } port && campaign.Hostile(ship.Banner, port.Owner))
+            {
+                var siegeAngle = (ship.Id.Value * 0.93f) + (ship.ActiveTicks % 60000) * 0.0032f;
+                var siegeRadius = MathF.Max(BerthRadius + 150f, 360f + (Hash01(ship.Id.Value, 7, 1) - 0.5f) * 140f);
+                return Campaign.Unit(siegeAngle) * siegeRadius;
+            }
+
+            var angle = (ship.Id.Value * 0.87f) + (ship.ActiveTicks % 60000) * (ship.Hull == Hull.Hauler ? 0.002f : 0.004f);
+            var baseRadius = ship.Order.Duty switch { Duty.Mine => 550f, Duty.Haul => 240f, Duty.Assault => 340f, _ => 720f };
+            var laneOffset = (Hash01(ship.Id.Value, 19, 3) - 0.5f) * 84f;
+            return Campaign.Unit(angle) * MathF.Max(BerthRadius + 65f, baseRadius + laneOffset);
+        }
+
+        public static float IntegrateFlight(Ship ship, Vector2 desiredVelocity, float maxSpeed, float dt)
+        {
+            var accelFactor = ship.Hull switch
+            {
+                Hull.Capital => 1.60f,
+                Hull.Frigate => 2.30f,
+                Hull.Hauler => 1.90f,
+                _ => 3.10f
+            };
+            var mainAccel = maxSpeed * accelFactor;
+            var maxFwdDv = mainAccel * dt;
+            var maxRevDv = mainAccel * 0.60f * dt;
+            var maxLatDv = mainAccel * 0.58f * dt;
+
+            var dv = desiredVelocity - ship.Velocity;
+            var forward = new Vector2(MathF.Cos(ship.Heading), MathF.Sin(ship.Heading));
+            var right = new Vector2(-forward.Y, forward.X);
+            var dvFwd = Math.Clamp(Vector2.Dot(dv, forward), -maxRevDv, maxFwdDv);
+            var dvLat = Math.Clamp(Vector2.Dot(dv, right), -maxLatDv, maxLatDv);
+            ship.Velocity += forward * dvFwd + right * dvLat;
+
+            var speedSq = ship.Velocity.LengthSquared();
+            var cap = maxSpeed * 1.05f;
+            if (speedSq > cap * cap)
+            {
+                var speed = MathF.Sqrt(speedSq);
+                var damped = maxSpeed + (speed - maxSpeed) * MathF.Exp(-2.4f * dt);
+                ship.Velocity *= damped / speed;
+            }
+
+            var thrustEffort = MathF.Abs(dvFwd) / MathF.Max(1e-4f, maxFwdDv) + 0.5f * MathF.Abs(dvLat) / MathF.Max(1e-4f, maxLatDv);
+            return Math.Clamp(thrustEffort, 0f, 1f);
+        }
+
+        public static int RadiatorCoolingRate(float heat, float throttleRatio)
+        {
+            var radiative = 14.2f + 0.065f * Math.Clamp(heat, 0f, 100f);
+            var driveLoad = 2.6f * Math.Clamp(throttleRatio, 0f, 1f);
+            return Math.Clamp((int)MathF.Round(radiative - driveLoad), 12, 22);
+        }
+
+        public static Vector2 NormalizeOrZero(Vector2 v)
+        {
+            var lenSq = v.LengthSquared();
+            return lenSq > 1e-6f ? v / MathF.Sqrt(lenSq) : Vector2.Zero;
+        }
+
+        public static float Hash01(long a, long b, long c)
+        {
+            unchecked
+            {
+                var h = (ulong)a * 0x9E3779B97F4A7C15UL;
+                h ^= (ulong)b * 0xBF58476D1CE4E5B9UL + 0x9E3779B97F4A7C15UL + (h << 6) + (h >> 2);
+                h ^= (ulong)c * 0x94D049BB133111EBUL + 0x9E3779B97F4A7C15UL + (h << 6) + (h >> 2);
+                h ^= h >> 30;
+                h *= 0xBF58476D1CE4E5B9UL;
+                h ^= h >> 27;
+                h *= 0x94D049BB133111EBUL;
+                h ^= h >> 31;
+                return (h & 0xFFFFFFUL) / (float)0x1000000UL;
+            }
         }
     }
 }

@@ -152,11 +152,11 @@ public sealed partial class Campaign
                 (port.Facilities & ~(Facilities.Exchange | Facilities.Shipyard | Facilities.Depot | Facilities.Refinery |
                     Facilities.Battery | Facilities.Relay)) != 0 || port.Funds < 0 ||
                 !Nonnegative(port.Stock) || !Nonnegative(port.MarketStock) || (port.Stock.Total > port.WarehouseCapacity || port.MarketStock.Total > port.MarketCapacity) || port.Integrity is < 1 ||
-                port.Integrity > port.MaximumIntegrity || port.SupplySeconds is < 0 or > 18))
+                port.Integrity > port.MaximumIntegrity || port.SupplySeconds is < 0 or > 20))
                 throw new InvalidDataException("Save has invalid port state.");
             foreach (var rock in sector.Rocks)
                 if (rock is null || !Finite(rock.Position) || rock.Id.Value <= 0 || rock.Id.Value >= state.NextRock ||
-                    !rockIds.Add(rock.Id) || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 3 || !float.IsFinite(rock.Fracture) ||
+                    !rockIds.Add(rock.Id) || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
                     rock.Radius is < 1 or > 100 || !Enum.IsDefined(rock.Material))
                     throw new InvalidDataException("Save has invalid asteroid state.");
             foreach (var debris in sector.Flotsam)

@@ -1,22 +1,50 @@
+// CampaignState.cs: the campaign save model. Every property keeps its name, type, order and default, and both
+// records keep their positional shape, so existing saves load unchanged and no caller needs to change.
+// What was shallow: every member was a bare auto-property, so a single NaN produced by a division elsewhere, or a
+//   null from a truncated or hand-edited save, was stored as-is and then spread through physics, markets and the
+//   next save; a corrupt port level could also overflow the capacity formulas or push them below the base size.
+// What replaced it (writes are filtered, reads cost the same as before):
+//   - Lists, the pressure dictionary and strings: a null write stores an empty collection, "" (Name) or
+//     "Standing by" (Status), so iteration and display never dereference null.
+//   - Position, Velocity, Heading, TurnSpeed, Fracture: a non-finite write is ignored; the last finite value stays.
+//   - HitPoints, Shield, Heat: NaN is ignored; +/-infinity saturates to +/-float.MaxValue, so unbounded damage
+//     still destroys a ship (Alive stays HitPoints > 0) and unbounded repair cannot poison later arithmetic.
+//   - MarketPressure: a non-finite Pressure passed to the constructor is stored as 0, the neutral market state.
+//   - Port capacities read Level through a tier clamped to [0, MaximumTier]; results are identical for every level
+//     in that range, so no balance value moves.
+// Constant: MaximumTier = 1,000,000 levels, chosen only so that tier * 110 stays far inside int range.
+// Observable changes: none for finite, non-null data with Level in [0, 1,000,000]. Outside that, the writes above
+//   are filtered instead of stored; a test that deliberately stores NaN or null in these members will notice.
+// Left out because it needs other files: integer floors on fuel, crew, units and funds (a sibling that subtracts
+//   and then tests for a negative result would have value fabricated by a clamp); Integrity <= MaximumIntegrity
+//   (depends on the order in which Level, Facilities and Integrity are written); new persisted fields (unread here).
 using System.Numerics;
 
 namespace FarClaim.Core;
 
 public sealed class CampaignState
 {
+    private List<Sector> sectors = [];
+    private List<Ship> ships = [];
+    private List<Relations> diplomacy = [];
+    private List<Faction> factions = [];
+    private List<Radio> log = [];
+    private List<Projectile> shots = [];
+    private Ledger progress = new();
+
     public int Seed { get; set; }
     public uint Random { get; set; }
     public long Tick { get; set; }
     public int NextShip { get; set; } = 1;
     public int NextRock { get; set; } = 1;
     public ShipId Flagship { get; set; }
-    public List<Sector> Sectors { get; set; } = [];
-    public List<Ship> Ships { get; set; } = [];
-    public List<Relations> Diplomacy { get; set; } = [];
-    public List<Faction> Factions { get; set; } = [];
-    public List<Radio> Log { get; set; } = [];
-    public List<Projectile> Shots { get; set; } = [];
-    public Ledger Progress { get; set; } = new();
+    public List<Sector> Sectors { get => sectors; set => sectors = value ?? []; }
+    public List<Ship> Ships { get => ships; set => ships = value ?? []; }
+    public List<Relations> Diplomacy { get => diplomacy; set => diplomacy = value ?? []; }
+    public List<Faction> Factions { get => factions; set => factions = value ?? []; }
+    public List<Radio> Log { get => log; set => log = value ?? []; }
+    public List<Projectile> Shots { get => shots; set => shots = value ?? []; }
+    public Ledger Progress { get => progress; set => progress = value ?? new(); }
 }
 
 public sealed class Ledger
@@ -74,22 +102,29 @@ public sealed class Relations
 
 public sealed class Sector
 {
+    private List<Rock> rocks = [];
+    private List<Flotsam> flotsam = [];
+    private Dictionary<Material, MarketPressure> tradePressure = [];
+
     public SectorId Id { get; set; }
     public Banner? Controller { get; set; }
     public Port? Port { get; set; }
-    public List<Rock> Rocks { get; set; } = [];
-    public List<Flotsam> Flotsam { get; set; } = [];
+    public List<Rock> Rocks { get => rocks; set => rocks = value ?? []; }
+    public List<Flotsam> Flotsam { get => flotsam; set => flotsam = value ?? []; }
     public int ControlSeconds { get; set; }
     public int HostileSeconds { get; set; }
     public int CivilianSpend { get; set; }
     public long LastBattle { get; set; } = -10000;
-    public Dictionary<Material, MarketPressure> TradePressure { get; set; } = [];
+    public Dictionary<Material, MarketPressure> TradePressure { get => tradePressure; set => tradePressure = value ?? []; }
     public MarketPressure LaborPressure { get; set; }
     public long DriftedTons { get; set; }
 }
 
 public sealed class Port
 {
+    // Levels; an arithmetic guard only, chosen so that Tier * 110 stays far inside int range.
+    private const int MaximumTier = 1_000_000;
+
     public Banner Owner { get; set; }
     public Facilities Facilities { get; set; }
     public int Level { get; set; } = 1;
@@ -103,31 +138,40 @@ public sealed class Port
     public int MaintenancePaid { get; set; }
     public int MarketVolume { get; set; }
     public int Hired { get; set; }
-    public int Capacity => 365 + Level * 110 + (Has(Facility.Depot) ? 400 : 0);
-    public int MarketCapacity => 147 + Level * 32 + (Has(Facility.Depot) ? 110 : 0);
-    public int MarketQuota => 20 + Level * 6 + (Has(Facility.Depot) ? 15 : 0);
+    public int Capacity => 365 + Tier * 110 + (Has(Facility.Depot) ? 400 : 0);
+    public int MarketCapacity => 147 + Tier * 32 + (Has(Facility.Depot) ? 110 : 0);
+    public int MarketQuota => 20 + Tier * 6 + (Has(Facility.Depot) ? 15 : 0);
     public int WarehouseCapacity => Capacity - MarketCapacity;
-    public int MaximumIntegrity => 170 + Level * 50 + (Has(Facility.Battery) ? 160 : 0);
+    public int MaximumIntegrity => 170 + Tier * 50 + (Has(Facility.Battery) ? 160 : 0);
     public bool Has(Facility facility) => (Facilities & Catalog.Flag(facility)) != 0;
+
+    // Level as the size formulas read it: equal to Level across the whole playable range.
+    private int Tier => Math.Clamp(Level, 0, MaximumTier);
 }
 
 public sealed class Rock
 {
+    private Vector2 position;
+    private float fracture;
+
     public RockId Id { get; set; }
-    public Vector2 Position { get; set; }
+    public Vector2 Position { get => position; set => position = CampaignStateGuard.Finite(value, position); }
     public int Radius { get; set; }
     public Material Material { get; set; }
     public int Grade { get; set; }
     public int TraceRemaining { get; set; }
     public int Units { get; set; }
-    public float Fracture { get; set; }
+    public float Fracture { get => fracture; set => fracture = CampaignStateGuard.Finite(value, fracture); }
     public bool Scanned { get; set; }
 }
 
 public sealed class Flotsam
 {
-    public Vector2 Position { get; set; }
-    public Vector2 Velocity { get; set; }
+    private Vector2 position;
+    private Vector2 velocity;
+
+    public Vector2 Position { get => position; set => position = CampaignStateGuard.Finite(value, position); }
+    public Vector2 Velocity { get => velocity; set => velocity = CampaignStateGuard.Finite(value, velocity); }
     public Material Material { get; set; }
     public int Units { get; set; }
     public int TicksLeft { get; set; }
@@ -135,19 +179,29 @@ public sealed class Flotsam
 
 public sealed class Ship
 {
+    private string name = "";
+    private Vector2 position;
+    private Vector2 velocity;
+    private float heading;
+    private float turnSpeed;
+    private float heat;
+    private float hitPoints;
+    private float shield;
+    private string status = "Standing by";
+
     public ShipId Id { get; set; }
     public Banner Banner { get; set; }
     public Hull Hull { get; set; }
-    public string Name { get; set; } = "";
+    public string Name { get => name; set => name = value ?? ""; }
     public SectorId Sector { get; set; }
     public Fitting Fit { get; set; }
-    public Vector2 Position { get; set; }
-    public Vector2 Velocity { get; set; }
-    public float Heading { get; set; }
-    public float TurnSpeed { get; set; }
-    public float Heat { get; set; }
-    public float HitPoints { get; set; }
-    public float Shield { get; set; }
+    public Vector2 Position { get => position; set => position = CampaignStateGuard.Finite(value, position); }
+    public Vector2 Velocity { get => velocity; set => velocity = CampaignStateGuard.Finite(value, velocity); }
+    public float Heading { get => heading; set => heading = CampaignStateGuard.Finite(value, heading); }
+    public float TurnSpeed { get => turnSpeed; set => turnSpeed = CampaignStateGuard.Finite(value, turnSpeed); }
+    public float Heat { get => heat; set => heat = CampaignStateGuard.Saturated(value, heat); }
+    public float HitPoints { get => hitPoints; set => hitPoints = CampaignStateGuard.Saturated(value, hitPoints); }
+    public float Shield { get => shield; set => shield = CampaignStateGuard.Saturated(value, shield); }
     public int Fuel { get; set; } = 23;
     public int Crew { get; set; }
     public Load Cargo { get; set; }
@@ -167,7 +221,7 @@ public sealed class Ship
     public int Deliveries { get; set; }
     public int TonsDelivered { get; set; }
     public int LifetimeMargin { get; set; }
-    public string Status { get; set; } = "Standing by";
+    public string Status { get => status; set => status = value ?? "Standing by"; }
     public int Capacity => Catalog.Ship(Hull).Cargo + Catalog.Part(Fit.Hold).Rating;
     public int MaximumHull => Catalog.Ship(Hull).HullPoints;
     public int MaximumShield => Catalog.Part(Fit.Shield).Rating;
@@ -177,10 +231,13 @@ public sealed class Ship
 
 public sealed class Projectile
 {
+    private Vector2 position;
+    private Vector2 velocity;
+
     public ShipId Owner { get; set; }
     public Banner Banner { get; set; }
-    public Vector2 Position { get; set; }
-    public Vector2 Velocity { get; set; }
+    public Vector2 Position { get => position; set => position = CampaignStateGuard.Finite(value, position); }
+    public Vector2 Velocity { get => velocity; set => velocity = CampaignStateGuard.Finite(value, velocity); }
     public int Damage { get; set; }
     public int TicksLeft { get; set; }
 }
@@ -188,4 +245,22 @@ public sealed class Projectile
 public sealed record Shipment(SectorId Origin, SectorId Destination, Banner Receiver, Material Material, int Units,
     int BuyCost, int Payout, long BookedAt, bool Sale = false);
 
-public readonly record struct MarketPressure(double Pressure, long Tick);
+public readonly record struct MarketPressure(double Pressure, long Tick)
+{
+    public double Pressure { get; init; } = double.IsFinite(Pressure) ? Pressure : 0.0;
+}
+
+// Write filters shared by the model above; file-local so no other file can collide with or depend on them.
+file static class CampaignStateGuard
+{
+    // Keeps the previous value when the new one is NaN or infinite.
+    public static float Finite(float value, float previous) => float.IsFinite(value) ? value : previous;
+
+    // Keeps the previous value when either component of the new one is NaN or infinite.
+    public static Vector2 Finite(Vector2 value, Vector2 previous) =>
+        float.IsFinite(value.X) && float.IsFinite(value.Y) ? value : previous;
+
+    // Keeps the previous value on NaN; clamps infinities to the largest finite magnitude so their sign still acts.
+    public static float Saturated(float value, float previous) =>
+        float.IsNaN(value) ? previous : Math.Clamp(value, -float.MaxValue, float.MaxValue);
+}

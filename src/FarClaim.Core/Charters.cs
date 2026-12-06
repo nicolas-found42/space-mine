@@ -1,12 +1,43 @@
+using System;
+using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace FarClaim.Core;
 
 public enum Branch { Passage, Prospect, Transit, Industry, Security, Diplomacy }
-public sealed record Charter(string Name, Branch Branch, int Reward, string Requirement, int Prerequisite = -1);
+
+public sealed record Charter(string Name, Branch Branch, int Reward, string Requirement, int Prerequisite = -1)
+{
+    public bool HasPrerequisite() => Prerequisite >= 0;
+
+    public bool IsMonetary() => Reward > 0;
+
+    public bool IsPrerequisiteSatisfied(ulong earnedMask) =>
+        Prerequisite < 0 || (Prerequisite < 64 && (earnedMask & (1UL << Prerequisite)) != 0);
+}
 
 public sealed partial class Campaign
 {
+    private const int Charter_VictoryHoldTarget = 30;
+    private const int Charter_VictoryMinClaims = 7;
+    private const int Charter_VictoryMinFleet = 5;
+    private const int Charter_VictoryMinDelivered = 100;
+    private const int Charter_VictoryMinTreaties = 2;
+    private const long Charter_CivicReserveFloor = 250;
+    private const double Charter_LiquidityHalfSaturation = 600.0;
+    private const double Charter_MaxStandardDividendRate = 0.15;
+    private const double Charter_MaxBranchDividendRate = 0.25;
+    private const double Charter_MaxResilientStability = 3.0;
+    private const double Charter_MaxFragileStability = 1.0;
+    private const int Charter_BranchCount = 6;
+    private const int Charter_DiagnosticCooldownTicks = 10;
+
+    private static readonly ConditionalWeakTable<object, Charter_RuntimeState> s_charterRuntimeTable = new();
+    private static readonly ulong s_charterValidMask;
+    private static readonly ulong[] s_charterBranchMasks;
+    private static readonly int[] s_charterBranchCounts;
+
     public static IReadOnlyList<Charter> Charters { get; } =
     [
         new("First echo", Branch.Passage, 60, "Reveal a rock with the survey pulse."),
@@ -34,98 +65,961 @@ public sealed partial class Campaign
         new("The Far Claim", Branch.Security, 0, "Hold seven connected supplied sectors through 30 economy ticks.", 21)
     ];
 
+    static Campaign()
+    {
+        var count = Math.Min(Charters.Count, 64);
+        s_charterValidMask = count == 64 ? ulong.MaxValue : (1UL << count) - 1UL;
+        s_charterBranchMasks = new ulong[Charter_BranchCount];
+        s_charterBranchCounts = new int[Charter_BranchCount];
+
+        for (var i = 0; i < count; i++)
+        {
+            var branchIndex = (int)Charters[i].Branch;
+            if ((uint)branchIndex >= Charter_BranchCount) continue;
+            s_charterBranchMasks[branchIndex] |= 1UL << i;
+            s_charterBranchCounts[branchIndex]++;
+        }
+    }
+
     private void AdvanceCharters()
     {
         var logs = State.Progress;
-        var fleet = 0;
-        foreach (var ship in State.Ships)
-            if (ship.Alive && ship.Banner == Banner.Freehold && ship.Crew >= ship.RequiredCrew) fleet++;
-        var claims = 0;
-        foreach (var sector in State.Sectors)
-            if (sector.Controller == Banner.Freehold && Supplied(sector.Id)) claims++;
-        var relations = 0;
-        foreach (var pair in State.Diplomacy)
-            if (pair.A == Banner.Freehold && pair.Status == Relation.Trade) relations++;
+        var runtime = Charter_GetSyncedRuntime(logs.Earned, logs.Settled, logs.CampaignHolds, logs.Won);
+        var fleet = Charter_SampleFleet();
+        var claims = Charter_CountSuppliedClaims();
+        var relations = Charter_CountTradeRelations();
+
+        var surveyedSectors = BitOperations.PopCount(unchecked((uint)logs.SurveyMask));
+        var visitedSectors = BitOperations.PopCount(unchecked((uint)logs.VisitedMask));
+
         Span<bool> observed =
         [
-            logs.Surveyed > 0, logs.Collected >= 8, logs.Sold >= 12, logs.Refit > 0,
+            logs.Surveyed > 0,
+            logs.Collected >= 8,
+            logs.Sold >= 12,
+            logs.Refit > 0,
             logs.Commissioned > 0 && logs.CrewHired >= 2,
-            BitOperations.PopCount((uint)logs.SurveyMask) >= 3, logs.RelicsSold >= 8 || logs.Assayed >= 9,
-            logs.Collected >= 90 && BitOperations.PopCount((uint)logs.VisitedMask) >= 5,
-            logs.Delivered >= 18, logs.HaulDeliveries >= 4, logs.TradeProfit >= 500, logs.Delivered >= 210,
+            surveyedSectors >= 3,
+            logs.RelicsSold >= 8 || logs.Assayed >= 9,
+            logs.Collected >= 90 && visitedSectors >= 5,
+            logs.Delivered >= 18,
+            logs.HaulDeliveries >= 4,
+            logs.TradeProfit >= 500,
+            logs.Delivered >= 210,
             (logs.FacilityMask & (1 << (int)Facility.Refinery)) != 0 && logs.Smelted >= 6,
             (logs.FacilityMask & (1 << (int)Facility.Depot)) != 0 && logs.FieldPorts >= 1,
-            logs.PortUpgrades >= 1 && logs.Commissioned >= 4, logs.LargestHull >= (int)Hull.Capital,
-            logs.Charters >= 1, logs.LargestHull >= (int)Hull.Escort && logs.Repairs >= 1,
-            logs.Captures > 0 || logs.Defeated >= 3, logs.Treaties > 0, claims >= 4 && relations >= 2,
-            claims >= 5 && fleet >= 5, logs.Won
+            logs.PortUpgrades >= 1 && logs.Commissioned >= 4,
+            logs.LargestHull >= (int)Hull.Capital,
+            logs.Charters >= 1,
+            logs.LargestHull >= (int)Hull.Escort && logs.Repairs >= 1,
+            logs.Captures > 0 || logs.Defeated >= 3,
+            logs.Treaties > 0,
+            claims >= 4 && relations >= 2,
+            claims >= 5 && fleet.Crewed >= 5,
+            logs.Won
         ];
-        for (var i = 0; i < Charters.Count; i++)
+
+        var charterCount = Math.Min(Charters.Count, observed.Length);
+
+        // Fixed-point loop guarantees chained prerequisites settle within the same tick regardless of declaration order.
+        var progressed = true;
+        var passes = 0;
+        while (progressed && passes < charterCount)
         {
-            if (!observed[i] || (logs.Earned & (1UL << i)) != 0) continue;
-            var requirement = Charters[i].Prerequisite;
-            if (requirement >= 0 && (logs.Earned & (1UL << requirement)) == 0) continue;
-            logs.Earned |= 1UL << i;
-            Report($"Charter earned: {Charters[i].Name}.", NoticeKind.Claim);
+            progressed = false;
+            passes++;
+            for (var i = 0; i < charterCount; i++)
+            {
+                var bit = 1UL << i;
+                if (!observed[i] || (logs.Earned & bit) != 0) continue;
+
+                var charter = Charters[i];
+                if (!charter.IsPrerequisiteSatisfied(logs.Earned)) continue;
+
+                logs.Earned |= bit;
+                runtime.DeferredNoticeMask &= ~bit;
+                progressed = true;
+
+                if (charter.IsMonetary())
+                    Report($"Charter earned: {charter.Name} [{charter.Branch}] ({charter.Reward} cr ready to file).", NoticeKind.Claim);
+                else
+                    Report($"Charter earned: {charter.Name} [{charter.Branch}].", NoticeKind.Claim);
+            }
         }
+
+        // Surface a one-time notice when a player meets a charter's criteria before completing its prerequisite.
+        for (var i = 0; i < charterCount; i++)
+        {
+            var bit = 1UL << i;
+            if (!observed[i] || (logs.Earned & bit) != 0 || (runtime.DeferredNoticeMask & bit) != 0) continue;
+
+            var charter = Charters[i];
+            if (charter.Prerequisite < 0 || charter.Prerequisite >= charterCount) continue;
+
+            runtime.DeferredNoticeMask |= bit;
+            Report(
+                $"Charter pending prerequisite: '{charter.Name}' awaits '{Charters[charter.Prerequisite].Name}'.",
+                NoticeKind.Claim);
+        }
+
+        // Announce newly completed branches once per mastery state.
+        var earnedValid = logs.Earned & s_charterValidMask;
+        for (var b = 0; b < Charter_BranchCount; b++)
+        {
+            var branchMask = s_charterBranchMasks[b];
+            if (branchMask == 0 || (earnedValid & branchMask) != branchMask) continue;
+
+            var branchBit = 1u << b;
+            if ((runtime.AnnouncedBranchMask & branchBit) != 0) continue;
+
+            runtime.AnnouncedBranchMask |= branchBit;
+            Report(
+                $"Branch completed: {(Branch)b} ({s_charterBranchCounts[b]}/{s_charterBranchCounts[b]} charters earned).",
+                NoticeKind.Claim);
+        }
+
+        runtime.LastObservedEarned = logs.Earned;
+        runtime.LastObservedSettled = logs.Settled;
     }
 
     private ActionResult SettleCharter()
     {
         AdvanceCharters();
+
         var log = State.Progress;
-        var available = log.Earned & ~log.Settled;
-        if (available == 0) return ActionResult.Reject("No earned charter awards to redeem.");
-        var index = BitOperations.TrailingZeroCount(available);
-        var charter = Charters[index];
-        if (At(Catalog.Home).CivilianSpend < charter.Reward)
+        var validEarned = log.Earned & s_charterValidMask;
+        var validSettled = log.Settled & s_charterValidMask;
+        var available = validEarned & ~validSettled;
+
+        if (available == 0)
+        {
+            if (validEarned == s_charterValidMask && validSettled == s_charterValidMask)
+                return ActionResult.Reject("All Freehold charters have been filed and settled.");
+            return ActionResult.Reject("No earned charter awards to redeem.");
+        }
+
+        var rawReserve = (double)At(Catalog.Home).CivilianSpend;
+        if (!double.IsFinite(rawReserve) || rawReserve < 0.0)
+            return ActionResult.Reject("The charter office's reserve ledger is unavailable.");
+
+        var reserveCredits = rawReserve >= int.MaxValue ? (long)int.MaxValue : (long)Math.Floor(rawReserve);
+
+        // Select the earliest affordable charter so an expensive earned award never deadlocks smaller payouts.
+        var selectedIndex = -1;
+        var cheapestIndex = -1;
+        var cheapestCost = long.MaxValue;
+        var scan = available;
+
+        while (scan != 0)
+        {
+            var idx = BitOperations.TrailingZeroCount(scan);
+            scan &= scan - 1;
+            if ((uint)idx >= (uint)Charters.Count) continue;
+
+            var cost = (long)Math.Max(0, Charters[idx].Reward);
+            if (cost < cheapestCost)
+            {
+                cheapestCost = cost;
+                cheapestIndex = idx;
+            }
+
+            if (selectedIndex < 0 && cost <= reserveCredits)
+                selectedIndex = idx;
+        }
+
+        if (selectedIndex < 0)
+        {
+            if (cheapestIndex >= 0)
+            {
+                var cheapest = Charters[cheapestIndex];
+                var shortfall = Math.Max(1L, cheapestCost - reserveCredits);
+                return ActionResult.Reject(
+                    $"The charter office's finite reserve is depleted ({reserveCredits} cr on hand; '{cheapest.Name}' needs {cheapestCost} cr, short {shortfall} cr).");
+            }
             return ActionResult.Reject("The charter office's finite reserve is depleted.");
-        At(Catalog.Home).CivilianSpend -= charter.Reward;
-        Of(Banner.Freehold).Credits += charter.Reward;
-        log.Settled |= 1UL << index;
-        return ActionResult.Accept($"{charter.Name} filed / {charter.Reward} cr.");
+        }
+
+        var charter = Charters[selectedIndex];
+        var baseReward = Math.Max(0, charter.Reward);
+        var selectedBit = 1UL << selectedIndex;
+        var postSettledMask = validSettled | selectedBit;
+        var branchIndex = (int)charter.Branch;
+        var completesBranch = (uint)branchIndex < Charter_BranchCount &&
+            s_charterBranchMasks[branchIndex] != 0 &&
+            (postSettledMask & s_charterBranchMasks[branchIndex]) == s_charterBranchMasks[branchIndex];
+
+        var dividend = 0;
+        if (baseReward > 0)
+        {
+            var pendingOtherCost = 0L;
+            var remaining = available & ~selectedBit;
+            while (remaining != 0)
+            {
+                var idx = BitOperations.TrailingZeroCount(remaining);
+                remaining &= remaining - 1;
+                if ((uint)idx < (uint)Charters.Count)
+                    pendingOtherCost += Math.Max(0, Charters[idx].Reward);
+            }
+
+            // Solvency buffer ensures optional dividends never starve future base charter redemptions.
+            var solvencyFloor = Charter_CivicReserveFloor + (pendingOtherCost / 2L);
+            var freeSurplus = reserveCredits - baseReward - solvencyFloor;
+
+            if (freeSurplus > 0)
+            {
+                var standing = Charter_ComputeCivicStanding(validEarned, postSettledMask);
+                var liquidity = freeSurplus / (freeSurplus + Charter_LiquidityHalfSaturation);
+                var effectiveRate = completesBranch
+                    ? Charter_MaxBranchDividendRate * (0.35 + 0.65 * standing) * liquidity
+                    : Charter_MaxStandardDividendRate * standing * liquidity;
+
+                var rawDividend = (long)Math.Floor((baseReward * effectiveRate) + 0.5);
+                var maxCap = (long)Math.Ceiling(baseReward * (completesBranch ? Charter_MaxBranchDividendRate : Charter_MaxStandardDividendRate));
+                var boundedDividend = Math.Clamp(rawDividend, 0L, Math.Min(freeSurplus, maxCap));
+                if (baseReward + boundedDividend > int.MaxValue)
+                    boundedDividend = int.MaxValue - baseReward;
+
+                dividend = (int)boundedDividend;
+            }
+        }
+
+        var totalPayout = baseReward + dividend;
+        if (totalPayout < 0 || At(Catalog.Home).CivilianSpend < totalPayout)
+            return ActionResult.Reject("The charter office's finite reserve is depleted.");
+
+        // Atomic conservation: every credit granted to Freehold is deducted 1:1 from the home civic reserve.
+        if (totalPayout > 0)
+        {
+            At(Catalog.Home).CivilianSpend -= totalPayout;
+            Of(Banner.Freehold).Credits += totalPayout;
+        }
+
+        log.Settled |= selectedBit;
+
+        var runtime = Charter_GetSyncedRuntime(log.Earned, log.Settled, log.CampaignHolds, log.Won);
+        runtime.LastObservedSettled = log.Settled;
+
+        if (baseReward == 0)
+            return ActionResult.Accept($"{charter.Name} ratified in the registry.");
+
+        if (dividend > 0 && completesBranch)
+            return ActionResult.Accept(
+                $"{charter.Name} filed / {totalPayout} cr ({baseReward} base + {dividend} civic bonus; {charter.Branch} branch settled).");
+
+        if (dividend > 0)
+            return ActionResult.Accept(
+                $"{charter.Name} filed / {totalPayout} cr ({baseReward} base + {dividend} standing dividend).");
+
+        if (completesBranch)
+            return ActionResult.Accept(
+                $"{charter.Name} filed / {baseReward} cr ({charter.Branch} branch settled).");
+
+        return ActionResult.Accept($"{charter.Name} filed / {baseReward} cr.");
     }
 
     public int ConnectedClaims()
     {
-        var best = 0;
-        var eligible = 0;
-        foreach (var sector in State.Sectors)
-            if (sector.Controller == Banner.Freehold && Supplied(sector.Id) && sector.HostileSeconds == 0)
-                eligible |= 1 << sector.Id.Value;
-        while (eligible != 0)
-        {
-            var group = eligible & -eligible;
-            var prior = 0;
-            while (prior != group)
-            {
-                prior = group;
-                foreach (var lane in Catalog.Lanes)
-                {
-                    var a = 1 << lane.A.Value;
-                    var b = 1 << lane.B.Value;
-                    if ((group & a) != 0 && (eligible & b) != 0) group |= b;
-                    if ((group & b) != 0 && (eligible & a) != 0) group |= a;
-                }
-            }
-            best = Math.Max(best, BitOperations.PopCount((uint)group));
-            eligible &= ~group;
-        }
-        return best;
+        var topology = Charter_AnalyzeTopology(computeResilience: false);
+        return topology.LargestUncontestedComponent;
     }
 
     private void EvaluateVictory()
     {
         var log = State.Progress;
         if (log.Won) return;
+
+        if (log.CampaignHolds < 0) log.CampaignHolds = 0;
+
+        var runtime = Charter_GetSyncedRuntime(log.Earned, log.Settled, log.CampaignHolds, log.Won);
+        runtime.EvaluationTick++;
+
+        var topology = Charter_AnalyzeTopology(computeResilience: true);
+        var fleet = Charter_SampleFleet();
+        var relations = Charter_CountTradeRelations();
+
+        var hasLogistics = log.Delivered >= Charter_VictoryMinDelivered;
+        var hasStanding = log.Defeated > 0 || log.Treaties >= Charter_VictoryMinTreaties || log.Captures > 0;
+        var held = topology.LargestUncontestedComponent >= Charter_VictoryMinClaims &&
+            fleet.Crewed >= Charter_VictoryMinFleet &&
+            hasLogistics &&
+            hasStanding;
+
+        if (held)
+        {
+            runtime.ErosionStreak = 0;
+            runtime.LastDisruptionCode = 0;
+
+            // Surplus claims, redundant lane loops, extra crewed hulls, and treaties build ratification shock inertia.
+            var resilience = Charter_ComputeRatificationResilience(topology, fleet, relations);
+            var stabilityCap = topology.CoreRedundancyEdges > 0 || topology.LargestUncontestedComponent > Charter_VictoryMinClaims
+                ? Charter_MaxResilientStability
+                : Charter_MaxFragileStability;
+            runtime.StabilityBuffer = Math.Min(stabilityCap, runtime.StabilityBuffer + 0.12 + 0.18 * resilience);
+
+            log.CampaignHolds = Math.Min(Charter_VictoryHoldTarget, log.CampaignHolds + 1);
+            runtime.ExpectedCampaignHolds = log.CampaignHolds;
+
+            if (log.CampaignHolds >= Charter_VictoryHoldTarget)
+            {
+                log.Won = true;
+                runtime.LastObservedWon = true;
+                AdvanceCharters();
+                Report("The Far Claim is ratified. Seven linked sectors answer to the Freehold.", NoticeKind.Claim);
+                return;
+            }
+
+            Charter_ReportHoldMilestone(runtime, log.CampaignHolds, topology);
+            return;
+        }
+
+        var diagnosis = Charter_DiagnoseVictoryGap(topology, fleet, log.Delivered, log.Treaties, hasLogistics, hasStanding, out var disruptionCode);
+
+        if (log.CampaignHolds > 0)
+        {
+            var marginalBreach = hasLogistics && hasStanding && (
+                (topology.LargestSuppliedComponent >= Charter_VictoryMinClaims &&
+                 topology.LargestUncontestedComponent >= Charter_VictoryMinClaims - 2 &&
+                 fleet.Crewed >= Charter_VictoryMinFleet) ||
+                (topology.LargestUncontestedComponent == Charter_VictoryMinClaims - 1 &&
+                 fleet.Crewed >= Charter_VictoryMinFleet) ||
+                (topology.LargestUncontestedComponent >= Charter_VictoryMinClaims &&
+                 fleet.Crewed == Charter_VictoryMinFleet - 1));
+
+            var moderateBreach = topology.LargestSuppliedComponent >= Charter_VictoryMinClaims - 2 &&
+                fleet.Crewed >= Charter_VictoryMinFleet - 2;
+
+            if (marginalBreach && runtime.StabilityBuffer >= 1.0)
+            {
+                runtime.StabilityBuffer = Math.Max(0.0, runtime.StabilityBuffer - 1.0);
+                runtime.ExpectedCampaignHolds = log.CampaignHolds;
+                if (runtime.LastDisruptionCode != disruptionCode)
+                {
+                    runtime.LastDisruptionCode = disruptionCode;
+                    Report(
+                        $"Ratification under strain ({log.CampaignHolds}/{Charter_VictoryHoldTarget}): {diagnosis} — stability buffer holding.",
+                        NoticeKind.Claim);
+                }
+                return;
+            }
+
+            runtime.ErosionStreak++;
+            int decay;
+            if (marginalBreach)
+            {
+                runtime.StabilityBuffer = 0.0;
+                decay = 1;
+            }
+            else if (moderateBreach)
+            {
+                runtime.StabilityBuffer = 0.0;
+                decay = Math.Min(4, 2 + (runtime.ErosionStreak / 2));
+            }
+            else
+            {
+                runtime.StabilityBuffer = 0.0;
+                decay = topology.LargestSuppliedComponent < 4
+                    ? log.CampaignHolds
+                    : Math.Max(5, (log.CampaignHolds + 2) / 3);
+            }
+
+            log.CampaignHolds = Math.Max(0, log.CampaignHolds - decay);
+            runtime.ExpectedCampaignHolds = log.CampaignHolds;
+
+            // Re-arm passed milestone notices with a 3-tick hysteresis deadband so brief dips do not flicker alerts.
+            Charter_ReconcileMilestoneHysteresis(runtime, log.CampaignHolds);
+
+            if (log.CampaignHolds == 0)
+            {
+                runtime.MilestoneMask = 0;
+                runtime.LastDisruptionCode = disruptionCode;
+                runtime.LastDiagnosticTick = runtime.EvaluationTick;
+                Report($"Far Claim ratification collapsed: {diagnosis}.", NoticeKind.Claim);
+            }
+            else if (runtime.LastDisruptionCode != disruptionCode || runtime.ErosionStreak == 1 || runtime.ErosionStreak % 5 == 0)
+            {
+                runtime.LastDisruptionCode = disruptionCode;
+                Report(
+                    $"Ratification slipping ({log.CampaignHolds}/{Charter_VictoryHoldTarget}): {diagnosis}.",
+                    NoticeKind.Claim);
+            }
+
+            return;
+        }
+
+        runtime.StabilityBuffer = Math.Max(0.0, runtime.StabilityBuffer - 0.5);
+        runtime.ErosionStreak = 0;
+        runtime.ExpectedCampaignHolds = 0;
+
+        // When the player already holds enough supplied sectors to be on the doorstep of ratification, explain the blocker.
+        if (topology.TotalSuppliedClaims >= Charter_VictoryMinClaims &&
+            (runtime.LastDisruptionCode != disruptionCode ||
+             runtime.EvaluationTick - runtime.LastDiagnosticTick >= Charter_DiagnosticCooldownTicks))
+        {
+            runtime.LastDisruptionCode = disruptionCode;
+            runtime.LastDiagnosticTick = runtime.EvaluationTick;
+            Report($"Far Claim ratification awaits: {diagnosis}.", NoticeKind.Claim);
+        }
+    }
+
+    private Charter_RuntimeState Charter_GetSyncedRuntime(ulong earned, ulong settled, int holds, bool won)
+    {
+        var runtime = s_charterRuntimeTable.GetOrCreateValue(State.Progress);
+
+        var stateDiscontinuity = !runtime.Initialized ||
+            (runtime.LastObservedEarned & ~earned) != 0 ||
+            (runtime.LastObservedSettled & ~settled) != 0 ||
+            (runtime.LastObservedWon && !won) ||
+            (runtime.ExpectedCampaignHolds >= 0 && Math.Abs(holds - runtime.ExpectedCampaignHolds) > 1);
+
+        if (stateDiscontinuity)
+        {
+            runtime.Initialized = true;
+            runtime.LastObservedEarned = earned;
+            runtime.LastObservedSettled = settled;
+            runtime.LastObservedWon = won;
+            runtime.ExpectedCampaignHolds = Math.Max(0, holds);
+            runtime.DeferredNoticeMask = 0;
+            runtime.ErosionStreak = 0;
+            runtime.LastDisruptionCode = 0;
+            runtime.LastDiagnosticTick = 0;
+            runtime.EvaluationTick = 0;
+            runtime.StabilityBuffer = Math.Min(1.5, Math.Max(0, holds) * 0.1);
+
+            var validEarned = earned & s_charterValidMask;
+            uint announced = 0;
+            for (var b = 0; b < Charter_BranchCount; b++)
+            {
+                var mask = s_charterBranchMasks[b];
+                if (mask != 0 && (validEarned & mask) == mask)
+                    announced |= 1u << b;
+            }
+            runtime.AnnouncedBranchMask = announced;
+
+            uint milestones = 0;
+            if (holds >= 1) milestones |= 1u << 0;
+            if (holds >= 10) milestones |= 1u << 1;
+            if (holds >= 20) milestones |= 1u << 2;
+            if (holds >= 25) milestones |= 1u << 3;
+            runtime.MilestoneMask = milestones;
+        }
+
+        return runtime;
+    }
+
+    private Charter_FleetSnapshot Charter_SampleFleet()
+    {
+        var alive = 0;
         var crewed = 0;
+        var readinessSum = 0.0;
+
         foreach (var ship in State.Ships)
-            if (ship.Alive && ship.Banner == Banner.Freehold && ship.Crew >= ship.RequiredCrew) crewed++;
-        var held = ConnectedClaims() >= 7 && crewed >= 5 && log.Delivered >= 100 &&
-            (log.Defeated > 0 || log.Treaties >= 2 || log.Captures > 0);
-        log.CampaignHolds = held ? log.CampaignHolds + 1 : 0;
-        if (log.CampaignHolds < 30) return;
-        log.Won = true;
-        Report("The Far Claim is ratified. Seven linked sectors answer to the Freehold.", NoticeKind.Claim);
+        {
+            if (!ship.Alive || ship.Banner != Banner.Freehold) continue;
+            alive++;
+
+            if (ship.Crew >= ship.RequiredCrew)
+            {
+                crewed++;
+                readinessSum += 1.0;
+                continue;
+            }
+
+            var req = (double)ship.RequiredCrew;
+            var cur = (double)ship.Crew;
+            if (double.IsFinite(req) && double.IsFinite(cur) && req > 0.0 && cur > 0.0)
+                readinessSum += Math.Clamp(cur / req, 0.0, 1.0);
+        }
+
+        var avgReadiness = alive > 0 ? readinessSum / alive : 0.0;
+        return new Charter_FleetSnapshot(alive, crewed, avgReadiness);
+    }
+
+    private int Charter_CountSuppliedClaims()
+    {
+        var claims = 0;
+        foreach (var sector in State.Sectors)
+            if (sector.Controller == Banner.Freehold && Supplied(sector.Id))
+                claims++;
+        return claims;
+    }
+
+    private int Charter_CountTradeRelations()
+    {
+        var relations = 0;
+        foreach (var pair in State.Diplomacy)
+            if (pair.A == Banner.Freehold && pair.Status == Relation.Trade)
+                relations++;
+        return relations;
+    }
+
+    private double Charter_ComputeCivicStanding(ulong earnedMask, ulong settledMask)
+    {
+        var topology = Charter_AnalyzeTopology(computeResilience: true);
+        var fleet = Charter_SampleFleet();
+        var relations = Charter_CountTradeRelations();
+
+        // Territorial health blends uncontested core scale, supply integrity, and lane redundancy.
+        var coreProgress = Math.Clamp(topology.LargestUncontestedComponent / (double)Charter_VictoryMinClaims, 0.0, 1.0);
+        var supplyIntegrity = topology.TotalFreeholdSectors > 0
+            ? (double)topology.TotalSuppliedClaims / topology.TotalFreeholdSectors
+            : 0.0;
+        var redundancyBonus = topology.CoreRedundancyEdges > 0
+            ? topology.CoreRedundancyEdges / (topology.CoreRedundancyEdges + 2.0)
+            : 0.0;
+        var territoryScore = (0.55 * coreProgress) + (0.25 * supplyIntegrity) + (0.20 * redundancyBonus);
+
+        // Fleet readiness uses Michaelis-Menten saturation so additional crewed hulls yield smooth diminishing returns.
+        var fleetScale = fleet.Crewed / (fleet.Crewed + 3.0);
+        var fleetScore = (0.65 * fleetScale) + (0.35 * fleet.AverageReadiness);
+
+        // Diplomatic posture saturates smoothly with each active trade relation.
+        var diplomacyScore = 1.0 - Math.Exp(-0.65 * relations);
+
+        // Charter & branch mastery blends total completion with settled branch breadth.
+        var totalCharters = Math.Max(1, Math.Min(Charters.Count, 64));
+        var earnedFraction = BitOperations.PopCount(earnedMask) / (double)totalCharters;
+        var settledBranches = 0;
+        for (var b = 0; b < Charter_BranchCount; b++)
+        {
+            var mask = s_charterBranchMasks[b];
+            if (mask != 0 && (settledMask & mask) == mask)
+                settledBranches++;
+        }
+        var branchFraction = settledBranches / (double)Charter_BranchCount;
+        var masteryScore = (0.55 * earnedFraction) + (0.45 * branchFraction);
+
+        return Math.Clamp(
+            (0.30 * territoryScore) + (0.25 * fleetScore) + (0.20 * diplomacyScore) + (0.25 * masteryScore),
+            0.0,
+            1.0);
+    }
+
+    private static double Charter_ComputeRatificationResilience(
+        Charter_TopologySnapshot topology,
+        Charter_FleetSnapshot fleet,
+        int tradeRelations)
+    {
+        var surplusClaims = Math.Max(0, topology.LargestUncontestedComponent - Charter_VictoryMinClaims);
+        var claimFactor = surplusClaims / (surplusClaims + 2.0);
+        var loopFactor = topology.CoreRedundancyEdges / (topology.CoreRedundancyEdges + 2.0);
+        var chokepointPenalty = topology.LargestUncontestedComponent > 2
+            ? Math.Clamp(topology.CoreChokepoints / (double)(topology.LargestUncontestedComponent - 2), 0.0, 1.0)
+            : 0.0;
+        var surplusFleet = Math.Max(0, fleet.Crewed - Charter_VictoryMinFleet);
+        var fleetFactor = surplusFleet / (surplusFleet + 3.0);
+        var treatyFactor = 1.0 - Math.Exp(-0.5 * tradeRelations);
+
+        return Math.Clamp(
+            (0.30 * claimFactor) +
+            (0.30 * loopFactor) +
+            (0.20 * fleetFactor) +
+            (0.20 * treatyFactor) -
+            (0.20 * chokepointPenalty),
+            0.0,
+            1.0);
+    }
+
+    private Charter_TopologySnapshot Charter_AnalyzeTopology(bool computeResilience)
+    {
+        var totalSectors = 0;
+        var totalFreehold = 0;
+        var totalSupplied = 0;
+        var contestedSupplied = 0;
+        var uncontestedMask = 0UL;
+        var suppliedMask = 0UL;
+        var requiresLargeFallback = false;
+
+        foreach (var sector in State.Sectors)
+        {
+            totalSectors++;
+            if (sector.Controller != Banner.Freehold) continue;
+            totalFreehold++;
+
+            if (!Supplied(sector.Id)) continue;
+            totalSupplied++;
+
+            var hostile = (double)sector.HostileSeconds;
+            var uncontested = double.IsFinite(hostile) && hostile <= 0.0;
+            if (!uncontested) contestedSupplied++;
+
+            var id = sector.Id.Value;
+            if (id < 0) continue;
+
+            if (id < 64)
+            {
+                var bit = 1UL << id;
+                suppliedMask |= bit;
+                if (uncontested) uncontestedMask |= bit;
+            }
+            else
+            {
+                requiresLargeFallback = true;
+            }
+        }
+
+        if (requiresLargeFallback)
+        {
+            var largestUncontestedLarge = Charter_ComputeLargeConnectedClaims(includeContested: false);
+            var largestSuppliedLarge = Charter_ComputeLargeConnectedClaims(includeContested: true);
+            return new Charter_TopologySnapshot(
+                totalSectors,
+                totalFreehold,
+                totalSupplied,
+                contestedSupplied,
+                largestUncontestedLarge,
+                largestSuppliedLarge,
+                0,
+                0);
+        }
+
+        if (suppliedMask == 0UL)
+        {
+            return new Charter_TopologySnapshot(
+                totalSectors,
+                totalFreehold,
+                totalSupplied,
+                contestedSupplied,
+                0,
+                0,
+                0,
+                0);
+        }
+
+        // Stack-allocated 64-sector bit-adjacency matrix enables O(V + E) BFS, unique edge counting, and cut-vertex detection.
+        Span<ulong> adj = stackalloc ulong[64];
+        adj.Clear();
+
+        foreach (var lane in Catalog.Lanes)
+        {
+            var a = lane.A.Value;
+            var b = lane.B.Value;
+            if ((uint)a >= 64u || (uint)b >= 64u || a == b) continue;
+
+            var bitA = 1UL << a;
+            var bitB = 1UL << b;
+            if ((suppliedMask & bitA) == 0 || (suppliedMask & bitB) == 0) continue;
+
+            adj[a] |= bitB;
+            adj[b] |= bitA;
+        }
+
+        var largestUncontestedMask = Charter_FindLargestComponentMask(uncontestedMask, adj, out var largestUncontestedSize);
+        var largestSuppliedSize = suppliedMask == uncontestedMask
+            ? largestUncontestedSize
+            : Charter_FindLargestComponentSize(suppliedMask, adj);
+
+        var redundancyEdges = 0;
+        var chokepoints = 0;
+
+        if (computeResilience && largestUncontestedSize >= 3)
+        {
+            var degreeSum = 0;
+            var scan = largestUncontestedMask;
+            while (scan != 0)
+            {
+                var node = BitOperations.TrailingZeroCount(scan);
+                scan &= scan - 1;
+                degreeSum += BitOperations.PopCount(adj[node] & largestUncontestedMask);
+            }
+
+            var uniqueEdges = degreeSum / 2;
+            redundancyEdges = Math.Max(0, uniqueEdges - (largestUncontestedSize - 1));
+
+            // Identify cut-vertices (single-sector chokepoints) whose loss splits the core corridor.
+            var remainingCheck = largestUncontestedMask;
+            while (remainingCheck != 0)
+            {
+                var removed = BitOperations.TrailingZeroCount(remainingCheck);
+                remainingCheck &= remainingCheck - 1;
+
+                var reducedMask = largestUncontestedMask & ~(1UL << removed);
+                var startNode = BitOperations.TrailingZeroCount(reducedMask);
+                var reached = Charter_TraverseComponent(1UL << startNode, reducedMask, adj);
+                if (BitOperations.PopCount(reached) < largestUncontestedSize - 1)
+                    chokepoints++;
+            }
+        }
+
+        return new Charter_TopologySnapshot(
+            totalSectors,
+            totalFreehold,
+            totalSupplied,
+            contestedSupplied,
+            largestUncontestedSize,
+            largestSuppliedSize,
+            redundancyEdges,
+            chokepoints);
+    }
+
+    private static ulong Charter_FindLargestComponentMask(ulong mask, ReadOnlySpan<ulong> adj, out int bestSize)
+    {
+        bestSize = 0;
+        var bestMask = 0UL;
+        var remaining = mask;
+
+        while (remaining != 0)
+        {
+            var seed = remaining & (0UL - remaining);
+            var component = Charter_TraverseComponent(seed, remaining, adj);
+            var size = BitOperations.PopCount(component);
+            if (size > bestSize)
+            {
+                bestSize = size;
+                bestMask = component;
+            }
+            remaining &= ~component;
+        }
+
+        return bestMask;
+    }
+
+    private static int Charter_FindLargestComponentSize(ulong mask, ReadOnlySpan<ulong> adj)
+    {
+        Charter_FindLargestComponentMask(mask, adj, out var bestSize);
+        return bestSize;
+    }
+
+    private static ulong Charter_TraverseComponent(ulong seed, ulong allowedMask, ReadOnlySpan<ulong> adj)
+    {
+        var visited = seed;
+        var frontier = seed;
+
+        while (frontier != 0)
+        {
+            var nextFrontier = 0UL;
+            var cursor = frontier;
+            while (cursor != 0)
+            {
+                var node = BitOperations.TrailingZeroCount(cursor);
+                cursor &= cursor - 1;
+                nextFrontier |= adj[node] & allowedMask & ~visited;
+            }
+            visited |= nextFrontier;
+            frontier = nextFrontier;
+        }
+
+        return visited;
+    }
+
+    private int Charter_ComputeLargeConnectedClaims(bool includeContested)
+    {
+        var idToIndex = new Dictionary<int, int>();
+        foreach (var sector in State.Sectors)
+        {
+            if (sector.Controller != Banner.Freehold || !Supplied(sector.Id)) continue;
+            if (!includeContested)
+            {
+                var hostile = (double)sector.HostileSeconds;
+                if (!double.IsFinite(hostile) || hostile > 0.0) continue;
+            }
+
+            var id = sector.Id.Value;
+            if (id < 0 || idToIndex.ContainsKey(id)) continue;
+            idToIndex[id] = idToIndex.Count;
+        }
+
+        var count = idToIndex.Count;
+        if (count <= 1) return count;
+
+        Span<int> parent = count <= 256 ? stackalloc int[count] : new int[count];
+        Span<int> size = count <= 256 ? stackalloc int[count] : new int[count];
+        for (var i = 0; i < count; i++)
+        {
+            parent[i] = i;
+            size[i] = 1;
+        }
+
+        var best = 1;
+        foreach (var lane in Catalog.Lanes)
+        {
+            if (!idToIndex.TryGetValue(lane.A.Value, out var ia) ||
+                !idToIndex.TryGetValue(lane.B.Value, out var ib))
+                continue;
+
+            var ra = Charter_FindRoot(parent, ia);
+            var rb = Charter_FindRoot(parent, ib);
+            if (ra == rb) continue;
+
+            if (size[ra] < size[rb]) (ra, rb) = (rb, ra);
+            parent[rb] = ra;
+            size[ra] += size[rb];
+            if (size[ra] > best) best = size[ra];
+        }
+
+        return best;
+    }
+
+    private static int Charter_FindRoot(Span<int> parent, int node)
+    {
+        var root = node;
+        while (parent[root] != root)
+            root = parent[root];
+
+        while (parent[node] != root)
+        {
+            var next = parent[node];
+            parent[node] = root;
+            node = next;
+        }
+
+        return root;
+    }
+
+    private void Charter_ReportHoldMilestone(Charter_RuntimeState runtime, int holds, Charter_TopologySnapshot topology)
+    {
+        if (holds >= 1 && (runtime.MilestoneMask & (1u << 0)) == 0)
+        {
+            runtime.MilestoneMask |= 1u << 0;
+            var posture = topology.CoreRedundancyEdges > 0
+                ? "resilient multi-lane network"
+                : "single-lane corridor — guard chokepoints";
+            Report(
+                $"Ratification opened ({holds}/{Charter_VictoryHoldTarget}): seven connected supplied sectors answer to the Freehold ({posture}).",
+                NoticeKind.Claim);
+        }
+        else if (holds >= 10 && (runtime.MilestoneMask & (1u << 1)) == 0)
+        {
+            runtime.MilestoneMask |= 1u << 1;
+            Report($"Far Claim ratification holds steady ({holds}/{Charter_VictoryHoldTarget}).", NoticeKind.Claim);
+        }
+        else if (holds >= 20 && (runtime.MilestoneMask & (1u << 2)) == 0)
+        {
+            runtime.MilestoneMask |= 1u << 2;
+            Report($"Far Claim ratification enters the final third ({holds}/{Charter_VictoryHoldTarget}).", NoticeKind.Claim);
+        }
+        else if (holds >= 25 && (runtime.MilestoneMask & (1u << 3)) == 0)
+        {
+            runtime.MilestoneMask |= 1u << 3;
+            Report($"Far Claim ratification imminent ({holds}/{Charter_VictoryHoldTarget}): hold the corridor.", NoticeKind.Claim);
+        }
+    }
+
+    private static void Charter_ReconcileMilestoneHysteresis(Charter_RuntimeState runtime, int holds)
+    {
+        if (holds < 7) runtime.MilestoneMask &= ~(1u << 1);
+        if (holds < 17) runtime.MilestoneMask &= ~(1u << 2);
+        if (holds < 22) runtime.MilestoneMask &= ~(1u << 3);
+    }
+
+    private static string Charter_DiagnoseVictoryGap(
+        Charter_TopologySnapshot topology,
+        Charter_FleetSnapshot fleet,
+        double delivered,
+        int treaties,
+        bool hasLogistics,
+        bool hasStanding,
+        out int disruptionCode)
+    {
+        if (topology.LargestUncontestedComponent < Charter_VictoryMinClaims)
+        {
+            if (topology.LargestSuppliedComponent >= Charter_VictoryMinClaims && topology.ContestedSuppliedClaims > 0)
+            {
+                disruptionCode = 1;
+                return topology.ContestedSuppliedClaims == 1
+                    ? "1 supplied sector under hostile contest"
+                    : $"{topology.ContestedSuppliedClaims} supplied sectors under hostile contest";
+            }
+
+            if (topology.TotalSuppliedClaims >= Charter_VictoryMinClaims)
+            {
+                disruptionCode = 2;
+                return $"link supplied claims into one contiguous corridor ({topology.LargestUncontestedComponent}/{Charter_VictoryMinClaims} connected)";
+            }
+
+            if (topology.TotalFreeholdSectors >= Charter_VictoryMinClaims && topology.TotalSuppliedClaims < Charter_VictoryMinClaims)
+            {
+                disruptionCode = 3;
+                var unsupplied = topology.TotalFreeholdSectors - topology.TotalSuppliedClaims;
+                return $"restore supply lines ({topology.TotalSuppliedClaims}/{Charter_VictoryMinClaims} supplied; {unsupplied} cut off)";
+            }
+
+            disruptionCode = 4;
+            return $"hold {Charter_VictoryMinClaims} connected supplied sectors ({topology.LargestUncontestedComponent}/{Charter_VictoryMinClaims})";
+        }
+
+        if (fleet.Crewed < Charter_VictoryMinFleet)
+        {
+            disruptionCode = 5;
+            return $"maintain {Charter_VictoryMinFleet} crewed Freehold hulls ({fleet.Crewed}/{Charter_VictoryMinFleet})";
+        }
+
+        if (!hasLogistics)
+        {
+            disruptionCode = 6;
+            var deliveredWhole = double.IsFinite(delivered) ? (long)Math.Max(0.0, Math.Floor(delivered)) : 0L;
+            return $"deliver {Charter_VictoryMinDelivered} t via fleet orders ({deliveredWhole}/{Charter_VictoryMinDelivered} t)";
+        }
+
+        if (!hasStanding)
+        {
+            disruptionCode = 7;
+            return $"establish military or diplomatic standing (1 defeat/capture or {Charter_VictoryMinTreaties} treaties; {treaties}/{Charter_VictoryMinTreaties})";
+        }
+
+        disruptionCode = 0;
+        return "criteria pending";
+    }
+
+    private readonly struct Charter_FleetSnapshot
+    {
+        public readonly int Alive;
+        public readonly int Crewed;
+        public readonly double AverageReadiness;
+
+        public Charter_FleetSnapshot(int alive, int crewed, double averageReadiness)
+        {
+            Alive = alive;
+            Crewed = crewed;
+            AverageReadiness = averageReadiness;
+        }
+    }
+
+    private readonly struct Charter_TopologySnapshot
+    {
+        public readonly int TotalSectors;
+        public readonly int TotalFreeholdSectors;
+        public readonly int TotalSuppliedClaims;
+        public readonly int ContestedSuppliedClaims;
+        public readonly int LargestUncontestedComponent;
+        public readonly int LargestSuppliedComponent;
+        public readonly int CoreRedundancyEdges;
+        public readonly int CoreChokepoints;
+
+        public Charter_TopologySnapshot(
+            int totalSectors,
+            int totalFreeholdSectors,
+            int totalSuppliedClaims,
+            int contestedSuppliedClaims,
+            int largestUncontestedComponent,
+            int largestSuppliedComponent,
+            int coreRedundancyEdges,
+            int coreChokepoints)
+        {
+            TotalSectors = totalSectors;
+            TotalFreeholdSectors = totalFreeholdSectors;
+            TotalSuppliedClaims = totalSuppliedClaims;
+            ContestedSuppliedClaims = contestedSuppliedClaims;
+            LargestUncontestedComponent = largestUncontestedComponent;
+            LargestSuppliedComponent = largestSuppliedComponent;
+            CoreRedundancyEdges = coreRedundancyEdges;
+            CoreChokepoints = coreChokepoints;
+        }
+    }
+
+    private sealed class Charter_RuntimeState
+    {
+        public bool Initialized;
+        public ulong LastObservedEarned;
+        public ulong LastObservedSettled;
+        public bool LastObservedWon;
+        public int ExpectedCampaignHolds = -1;
+        public ulong DeferredNoticeMask;
+        public uint AnnouncedBranchMask;
+        public uint MilestoneMask;
+        public double StabilityBuffer;
+        public int ErosionStreak;
+        public int LastDisruptionCode;
+        public int LastDiagnosticTick;
+        public int EvaluationTick;
     }
 }
