@@ -1,0 +1,181 @@
+namespace FarClaim.Core;
+
+public enum PostingDuty { AssayTender, PacketCarrier }
+public enum PostingOutcome { Completed, Resumed, SiteLost, SurveyExhausted, Emergency, Lost }
+public readonly record struct PostingOffer(PostingDuty Duty, SectorId Source, SectorId Depot, Material Material,
+    int Hops, int Seconds, int SamplePay, RockId? Survey = null);
+public sealed record CrewPosting(PostingOffer Offer, long Until, bool SampleAboard = false, bool Filed = false);
+public sealed record PostingResult(PostingDuty Duty, PostingOutcome Outcome, long At);
+public readonly record struct SurveyBulletin(SectorId Site, RockId Seam, Material Trace);
+
+public sealed partial class Campaign
+{
+    public SurveyBulletin? PostedSurveyAt(SectorId depot)
+    {
+        foreach (var ship in State.Ships)
+            if (ship.Alive && ship.Posting is { Offer.Duty: PostingDuty.AssayTender } posting &&
+                posting.Offer.Depot == depot && posting.Offer.Survey is { } seam && State.Tick < posting.Until &&
+                At(depot).Port?.Owner == ship.Banner && At(posting.Offer.Source).Rocks.Any(rock => rock.Id == seam && rock.TraceRemaining > 0))
+                return new(posting.Offer.Source, seam, posting.Offer.Material);
+        return null;
+    }
+
+    public PostingOffer? QuotePosting(ShipId id, PostingDuty duty)
+    {
+        if (!Enum.IsDefined(duty) || Find(id) is not { Banner: Banner.Freehold, Alive: true, Posting: null, Freight: null,
+            Withdrawal: null, Shipment: null } ship || ship.Id == State.Flagship || ship.Crew < ship.RequiredCrew ||
+            ship.Cargo.Total != 0 || State.Progress.Delivered < 18 ||
+            !State.Ships.Any(worker => worker.Alive && worker.Banner == Banner.Freehold && worker.Id != State.Flagship && worker.Deliveries > 0))
+            return null;
+        var launch = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
+        if (duty == PostingDuty.AssayTender && ship.Fit.Scanner != Module.SurveyArray ||
+            duty == PostingDuty.PacketCarrier && ship.Hull != Hull.Hauler) return null;
+
+        PostingOffer? best = null;
+        var score = int.MinValue;
+        foreach (var portSector in State.Sectors)
+        {
+            var depot = portSector.Port;
+            if (depot is not { Owner: Banner.Freehold } || !depot.Has(Facility.Relay) || AvailableCapacity(portSector.Id, false) == 0) continue;
+            foreach (var source in State.Sectors)
+            {
+                if (source.Id == portSector.Id || !FindLane(launch, source.Id, ship.Banner, false, out _, out var pickup) ||
+                    !FindLane(source.Id, portSector.Id, ship.Banner, false, out _, out var hops) || hops > 3 || pickup + hops > ship.Fuel)
+                    continue;
+                if (duty == PostingDuty.PacketCarrier)
+                {
+                    if (source.Port is not { Owner: Banner.Freehold, Stock.Cells: > 10 } || depot.Stock.Cells >= 20 ||
+                        State.Ships.Any(other => other.Posting is { Offer.Duty: PostingDuty.PacketCarrier } prior && prior.Offer.Source == source.Id)) continue;
+                    var priority = 20 - depot.Stock.Cells - (pickup + hops) * 3;
+                    if (priority <= score) continue;
+                    best = new(duty, source.Id, portSector.Id, Material.Cells, pickup + hops, 48, 0);
+                    score = priority;
+                }
+                else
+                {
+                    if (!MiningGroundAccessible(ship, source.Id) || FreeFunds(portSector.Id) < 65) continue;
+                    var trace = source.Rocks.Find(rock => rock.Scanned && rock.TraceRemaining > 0 && rock.Units > 0);
+                    if (trace is null) continue;
+                    var priority = trace.Grade * 3 - (pickup + hops) * 4;
+                    if (priority <= score) continue;
+                    best = new(duty, source.Id, portSector.Id, Catalog.Sector(source.Id).Trace, pickup + hops, 55, 65, trace.Id);
+                    score = priority;
+                }
+            }
+        }
+        return best;
+    }
+
+    private ActionResult StartRegionalPosting(ShipId id, PostingOffer terms)
+    {
+        if (QuotePosting(id, terms.Duty) is not { } current || current != terms || Find(id) is not { } ship)
+            return ActionResult.Reject("The posting changed or this crew cannot carry it. Review access, cargo and fitting.");
+        ship.Posting = new(current, State.Tick + current.Seconds * TicksPerSecond);
+        ship.Assault = null;
+        ship.Status = $"Reporting to {Catalog.Sector(current.Source).Name} for the posting";
+        return ActionResult.Accept($"{ship.Name} posted from {Catalog.Sector(terms.Source).Name} to {Catalog.Sector(terms.Depot).Name}.");
+    }
+
+    private ActionResult FinishPosting(ShipId id)
+    {
+        if (Find(id) is not { Alive: true, Banner: Banner.Freehold, Posting: { } posting } ship)
+            return ActionResult.Reject("Select an active crew posting.");
+        if (State.Tick < posting.Until || ship.TransitSeconds != 0 || ship.Shipment is not null || posting.SampleAboard && !posting.Filed)
+            return ActionResult.Reject("Finish the minimum posting and close out the cargo before resuming.");
+        ClosePosting(ship, PostingOutcome.Resumed);
+        return ActionResult.Accept($"{ship.Name} resumed its standing order.");
+    }
+
+    private void ClosePosting(Ship ship, PostingOutcome outcome)
+    {
+        if (ship.Posting is not { } posting) return;
+        ship.LastPosting = new(posting.Offer.Duty, outcome, State.Tick);
+        ship.Posting = null;
+        ship.Status = outcome is PostingOutcome.Completed or PostingOutcome.Resumed ? "Returning to standing duty" :
+            $"Posting ended · {outcome}";
+        if (outcome is not (PostingOutcome.Completed or PostingOutcome.Resumed))
+            Report($"{ship.Name} posting ended: {outcome}.", NoticeKind.Alert);
+    }
+
+    private bool HasPacketPriority(Ship ship) => ship is { Alive: true, Withdrawal: null, Posting.Offer.Duty: PostingDuty.PacketCarrier };
+
+    private void RunPosting(Ship ship, CrewPosting posting, long clock)
+    {
+        var offer = posting.Offer;
+        if (At(offer.Depot).Port is not { Owner: Banner.Freehold } depot ||
+            offer.Duty == PostingDuty.PacketCarrier && At(offer.Source).Port is not { Owner: Banner.Freehold } ||
+            offer.Duty == PostingDuty.AssayTender && !posting.SampleAboard && !posting.Filed && !MiningGroundAccessible(ship, offer.Source))
+        {
+            ClosePosting(ship, PostingOutcome.SiteLost);
+            return;
+        }
+        if (offer.Duty == PostingDuty.PacketCarrier)
+        {
+            if (State.Tick >= posting.Until && ship.Shipment is null && ship.Cargo.Total == 0)
+            {
+                ClosePosting(ship, PostingOutcome.Completed);
+                return;
+            }
+            RunPacket(ship, offer, clock);
+            return;
+        }
+        if (posting.Filed)
+        {
+            if (State.Tick >= posting.Until) ClosePosting(ship, PostingOutcome.Completed);
+            else Wait(ship, "Sample filed · assay posting continues until its term ends");
+            return;
+        }
+        if (!posting.SampleAboard)
+        {
+            if (State.Tick >= posting.Until)
+            {
+                ClosePosting(ship, PostingOutcome.SurveyExhausted);
+                return;
+            }
+            if (!Move(ship, offer.Source)) return;
+            var rock = At(offer.Source).Rocks.Find(item => item.Id == offer.Survey && item.Scanned && item.TraceRemaining > 0 && item.Units > 0);
+            if (rock is null) { ClosePosting(ship, PostingOutcome.SurveyExhausted); return; }
+            rock.Units--;
+            rock.TraceRemaining--;
+            if (rock.Units == 0) At(offer.Source).Rocks.Remove(rock);
+            ship.Cargo = ship.Cargo.Add(offer.Material, 1);
+            ship.Posting = posting with { SampleAboard = true };
+            ship.Status = $"Assayed sample for {Catalog.Sector(offer.Depot).Name}";
+            return;
+        }
+
+        if (!Move(ship, offer.Depot)) return;
+        if (AvailableCapacity(offer.Depot, false) < 1 || FreeFunds(offer.Depot) < offer.SamplePay ||
+            (long)Credits + offer.SamplePay > int.MaxValue)
+        {
+            Wait(ship, "Sample waiting for funded depot space");
+            return;
+        }
+        if (ship.Cargo[offer.Material] == 0) { ClosePosting(ship, PostingOutcome.SurveyExhausted); return; }
+        ship.Cargo = ship.Cargo.Add(offer.Material, -1);
+        depot.Stock = depot.Stock.Add(offer.Material, 1);
+        RecordStockFlow(depot, offer.Material, StockPool.Depot, 1);
+        depot.Funds -= offer.SamplePay;
+        Of(ship.Banner).Credits += offer.SamplePay;
+        State.Progress.Assayed++;
+        State.Progress.Delivered++;
+        Of(ship.Banner).Shipped++;
+        ship.Deliveries++;
+        ship.TonsDelivered++;
+        ship.LifetimeMargin += offer.SamplePay;
+        ship.Posting = posting with { SampleAboard = false, Filed = true };
+        ship.Status = $"Sample filed · {offer.SamplePay} cr paid from depot treasury";
+    }
+
+    private void RunPacket(Ship ship, PostingOffer offer, long clock)
+    {
+        var retained = ship.Order;
+        ship.Order = new(Duty.Haul, offer.Source, offer.Depot, Material.Cells, StockTarget: 20);
+        try
+        {
+            if (ship.Shipment is { } cargo) Carry(ship, cargo, clock);
+            else HaulOrder(ship, clock);
+        }
+        finally { ship.Order = retained; }
+    }
+}

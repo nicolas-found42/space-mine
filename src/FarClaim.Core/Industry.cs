@@ -145,7 +145,11 @@ public sealed partial class Campaign
             if (fromHold > 0) hold = hold.Add(material, -fromHold);
         }
 
-        if (carrier is not null) carrier.Cargo = hold;
+        if (carrier is not null)
+        {
+            TrackProofDischarge(carrier, at, Material.Cells, carrier.Cargo.Cells - hold.Cells, intoDepot: false);
+            carrier.Cargo = hold;
+        }
         treasury.Credits -= price;
 
         var isNewPort = port is null;
@@ -652,6 +656,7 @@ public sealed partial class Campaign
             if (port.Stock.Cells > 0 && (scheduledCycle || lowChargeTrigger))
             {
                 port.Stock = port.Stock.Add(Material.Cells, -1);
+                WitnessRelayRecharge(sector, port);
                 RecordStockFlow(port, Material.Cells, StockPool.Depot, -1);
                 var chargeSeconds = hullRatio >= 0.60f
                     ? 18 + Math.Min(2, level - 1)

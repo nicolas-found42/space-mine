@@ -343,6 +343,7 @@ public sealed partial class Campaign
         var hasLogistics = progress.Delivered >= Charter_VictoryMinDelivered;
         var hasStanding = progress.Defeated > 0 || progress.Captures > 0 || progress.Treaties >= Charter_VictoryMinTreaties;
         var status = progress.Won ? "The Far Claim is ratified" :
+            progress.CampaignHolds >= Charter_VictoryHoldTarget && !CorridorCertified() ? "Hold complete. Fulfill the physical proof." :
             Charter_DiagnoseVictoryGap(topology, fleet, progress.Delivered, progress.Treaties, hasLogistics, hasStanding, out _);
         return new(topology.LargestUncontestedComponent, topology.TotalSuppliedClaims, topology.ContestedSuppliedClaims,
             topology.TotalFreeholdSectors, fleet.Crewed, progress.Delivered, progress.CampaignHolds, progress.Won, status);
@@ -386,6 +387,7 @@ public sealed partial class Campaign
 
             if (log.CampaignHolds >= Charter_VictoryHoldTarget)
             {
+                if (!CorridorCertified()) return;
                 log.Won = true;
                 runtime.LastObservedWon = true;
                 AdvanceCharters();
@@ -455,6 +457,7 @@ public sealed partial class Campaign
 
             if (log.CampaignHolds == 0)
             {
+                ResetCorridorWitness();
                 runtime.MilestoneMask = 0;
                 runtime.LastDisruptionCode = disruptionCode;
                 runtime.LastDiagnosticTick = runtime.EvaluationTick;

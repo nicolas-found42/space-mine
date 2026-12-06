@@ -1,23 +1,3 @@
-// CampaignState.cs: the campaign save model. Every property keeps its name, type, order and default, and both
-// records keep their positional shape, so existing saves load unchanged and no caller needs to change.
-// What was shallow: every member was a bare auto-property, so a single NaN produced by a division elsewhere, or a
-//   null from a truncated or hand-edited save, was stored as-is and then spread through physics, markets and the
-//   next save; a corrupt port level could also overflow the capacity formulas or push them below the base size.
-// What replaced it (writes are filtered, reads cost the same as before):
-//   - Lists, the pressure dictionary and strings: a null write stores an empty collection, "" (Name) or
-//     "Standing by" (Status), so iteration and display never dereference null.
-//   - Position, Velocity, Heading, TurnSpeed, Fracture: a non-finite write is ignored; the last finite value stays.
-//   - HitPoints, Shield, Heat: NaN is ignored; +/-infinity saturates to +/-float.MaxValue, so unbounded damage
-//     still destroys a ship (Alive stays HitPoints > 0) and unbounded repair cannot poison later arithmetic.
-//   - MarketPressure: a non-finite Pressure passed to the constructor is stored as 0, the neutral market state.
-//   - Port capacities read Level through a tier clamped to [0, MaximumTier]; results are identical for every level
-//     in that range, so no balance value moves.
-// Constant: MaximumTier = 1,000,000 levels, chosen only so that tier * 110 stays far inside int range.
-// Observable changes: none for finite, non-null data with Level in [0, 1,000,000]. Outside that, the writes above
-//   are filtered instead of stored; a test that deliberately stores NaN or null in these members will notice.
-// Left out because it needs other files: integer floors on fuel, crew, units and funds (a sibling that subtracts
-//   and then tests for a negative result would have value fabricated by a clamp); Integrity <= MaximumIntegrity
-//   (depends on the order in which Level, Facilities and Integrity are written); new persisted fields (unread here).
 using System.Numerics;
 
 namespace FarClaim.Core;
@@ -82,6 +62,10 @@ public sealed class Ledger
     public int Defeated { get; set; }
     public int CampaignHolds { get; set; }
     public bool Won { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RequiresCorridorProof { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public CorridorProof? CorridorProof { get; set; }
     public RatificationHistory Ratification { get; set; } = new();
 }
 
@@ -235,6 +219,12 @@ public sealed class Ship
     public long WardReadyTick { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public AssaultCommitment? Assault { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public Withdrawal? Withdrawal { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public CrewPosting? Posting { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public PostingResult? LastPosting { get; set; }
     public int TransitSeconds { get; set; }
     public Shipment? Shipment { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]

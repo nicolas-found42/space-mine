@@ -8,6 +8,7 @@ public sealed partial class Campaign
         {
             if (banner == Banner.Freehold) continue;
             if (clock % 24 != (int)banner * 8 % 24) continue;
+            if (clock > 180) ManageRivalWithdrawals(banner);
             var faction = Of(banner);
             var yard = RivalYard(banner);
             if (yard is null) continue;
@@ -32,9 +33,11 @@ public sealed partial class Campaign
                 founders++;
             if (clock > 180 && faction.Credits >= 1300)
             {
-                var carrier = State.Ships.Find(ship => ship is { Alive: true, Hull: Hull.Hauler, TransitSeconds: 0, Freight: null, Shipment: null } &&
+                var carrier = State.Ships.Find(ship => ship is { Alive: true, Hull: Hull.Hauler, Voyage: Voyage.Waiting,
+                    TransitSeconds: 0, Freight: null, Shipment: null, Withdrawal: null } &&
                     ship.Banner == banner && ship.Sector == home && ship.Cargo.Total == 0 && ship.Order.Duty != Duty.Found);
-                if (carrier is not null && ListFreight(banner, home).FirstOrDefault() is { Units: > 0 } offer)
+                if (carrier is not null && ListFreight(banner, home).FirstOrDefault(offer => offer.Receiver == banner &&
+                    (offer.Material == Material.Alloy || At(offer.Destination).Port?.SupplySeconds <= 2)) is { Units: > 0 } offer)
                     SignFreightContract(banner, carrier.Id, offer);
             }
             var available = faction.Credits - (founders == 0 ? 0 : relay.Price);
@@ -57,7 +60,7 @@ public sealed partial class Campaign
             foreach (var ship in State.Ships)
             {
                 if (!ship.Alive || ship.Banner != banner || ship.TransitSeconds != 0 || ship.Cargo.Total > 0 ||
-                    ship.Shipment is not null || ship.Freight is not null || ship.Order.Duty == Duty.Found) continue;
+                    ship.Shipment is not null || ship.Freight is not null || ship.Withdrawal is not null || ship.Order.Duty == Duty.Found) continue;
                 if (ship.Sector == home && ship.Fuel == 0 && port.Stock.Cells > 0)
                 {
                     port.Stock = port.Stock.Add(Material.Cells, -1);
@@ -74,7 +77,7 @@ public sealed partial class Campaign
             {
                 foreach (var ship in sectorFleets[home.Value])
                 {
-                    if (ship.Banner != banner || ship.HitPoints >= ship.MaximumHull * 0.88f || faction.Credits < 35) continue;
+                    if (ship.Banner != banner || ship.Withdrawal is not null || ship.HitPoints >= ship.MaximumHull * 0.88f || faction.Credits < 35) continue;
                     var parts = Math.Min(3, port.Stock.Alloy);
                     port.Stock = port.Stock.Add(Material.Alloy, -parts);
                     faction.Credits -= 35;

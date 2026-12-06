@@ -10,7 +10,7 @@ public sealed partial class Campaign
     private const float WardRange = 430;
     private const int InterceptCooldown = 8 * TicksPerSecond;
 
-    private static bool CanEscort(Ship ship) => ship.Alive && ship.Crew >= ship.RequiredCrew &&
+    private static bool CanEscort(Ship ship) => ship.Alive && ship.Withdrawal is null && ship.Crew >= ship.RequiredCrew &&
         ship.Hull is Hull.Escort or Hull.Frigate or Hull.Capital;
 
     private bool IsWard(Ship ship) => ship.Id == State.Flagship || ship.Hull == Hull.Hauler || ship.Order.Duty == Duty.Haul;

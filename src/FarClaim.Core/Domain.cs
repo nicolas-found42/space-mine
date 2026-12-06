@@ -576,6 +576,11 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(LoadFreight), "LoadFreight")]
 [JsonDerivedType(typeof(DeliverFreight), "DeliverFreight")]
 [JsonDerivedType(typeof(CancelFreight), "CancelFreight")]
+[JsonDerivedType(typeof(PledgeCorridor), "PledgeCorridor")]
+[JsonDerivedType(typeof(Withdraw), "Withdraw")]
+[JsonDerivedType(typeof(ResumeDuty), "ResumeDuty")]
+[JsonDerivedType(typeof(TakePosting), "TakePosting")]
+[JsonDerivedType(typeof(EndPosting), "EndPosting")]
 [JsonDerivedType(typeof(ServicePlant), "ServicePlant")]
 [JsonDerivedType(typeof(DeliverFuel), "DeliverFuel")]
 public abstract record Command
@@ -637,6 +642,11 @@ public sealed record SignFreight(ShipId Ship, FreightTerms Terms) : Command;
 public sealed record LoadFreight(FreightId Id) : Command;
 public sealed record DeliverFreight(FreightId Id) : Command;
 public sealed record CancelFreight(ShipId Ship, FreightId Id) : Command;
+public sealed record PledgeCorridor(CorridorEvidence Mode, SectorId First, SectorId Second) : Command;
+public sealed record Withdraw(ShipId Ship, SectorId Yard) : Command;
+public sealed record ResumeDuty(ShipId Ship, bool StandBy = false) : Command;
+public sealed record TakePosting(ShipId Ship, PostingOffer Offer) : Command;
+public sealed record EndPosting(ShipId Ship) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();
@@ -656,7 +666,7 @@ public sealed record Recruit(ShipId Ship, int Count) : Command
         Count == int.MinValue ? ActionResult.Reject("Recruit count is out of range.") : WellFormed;
 }
 public sealed record SwitchFlagship(ShipId Ship) : Command;
-public sealed record Repair(ShipId Ship) : Command;
+public sealed record Repair(ShipId Ship, int? ExpectedCost = null, int? ExpectedAlloy = null) : Command;
 public sealed record SetRelation(Banner Banner, Relation Relation, int? AcceptedFee = null) : Command
 {
     public override ActionResult ValidateShape() =>

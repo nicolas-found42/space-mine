@@ -171,7 +171,7 @@ public sealed partial class Campaign
 {
     private readonly TacticalRuntime tacticalRuntime = new();
 
-    private bool Protects(Ship ship, SectorId sector) => ship.Order.IsCombat() &&
+    private bool Protects(Ship ship, SectorId sector) => ship.Withdrawal is null && ship.Order.IsCombat() &&
         (ship.Order.Ward is { } ward ? Find(ward) is { Alive: true, TransitSeconds: 0 } protectee && protectee.Sector == sector :
             ship.Order.Source == sector || ship.Order.Duty != Duty.Assault && ship.Order.Destination == sector);
     private static int Firepower(Ship ship) => Catalog.Part(ship.Fit.Gun).Rating + Catalog.Ship(ship.Hull).GunScale;
@@ -305,7 +305,20 @@ public sealed partial class Campaign
             var desiredHeading = ship.Heading;
             var fireAllowed = false;
 
-            if (enemy is not null)
+            if (ship.Withdrawal is { } withdrawal)
+            {
+                if (withdrawal.Phase == WithdrawalPhase.Approach && Connected(ship.Sector, withdrawal.Hop))
+                {
+                    var toGate = Gate(ship.Sector, withdrawal.Hop) - ship.Position;
+                    var distance = toGate.Length();
+                    if (distance > 52)
+                    {
+                        desiredHeading = Angle(toGate);
+                        desiredVelocity = Vector2.Normalize(toGate) * Math.Min(maxSpeed, distance * 1.15f);
+                    }
+                }
+            }
+            else if (enemy is not null)
             {
                 var toEnemy = enemy.Position - ship.Position;
                 var enemyDist = MathF.Max(1f, toEnemy.Length());
@@ -567,6 +580,8 @@ public sealed partial class Campaign
             var effectiveArmor = baseArmor * (0.35f + 0.65f * integrity);
             hullDamage = Math.Max(1, (int)MathF.Round(spillover * (1f - effectiveArmor)));
             ship.HitPoints = Math.Max(0, ship.HitPoints - hullDamage);
+            if (ship.Withdrawal is { Phase: WithdrawalPhase.Spooling, Extended: false } escaping)
+                ship.Withdrawal = escaping with { ReadyAt = escaping.ReadyAt + TicksPerSecond, Extended = true };
         }
 
         ship.Heat = Math.Min(100f, ship.Heat + shield * 0.07f + hullDamage * 0.22f);
@@ -583,6 +598,8 @@ public sealed partial class Campaign
 
         var sector = At(ship.Sector);
         if (ship.Freight is { } freight) ReleaseFreight(ship, freight, FreightOutcome.VesselLost);
+        ClosePosting(ship, PostingOutcome.Lost);
+        TrackProofDischarge(ship, ship.Sector, Material.Cells, ship.Cargo.Cells, intoDepot: false);
         if (ship.Sector == Flagship.Sector) Emit(NoticeKind.Break, ship.Position, default, ship.Banner, Material.Alloy);
         var cargoDrift = ship.Velocity * 0.35f;
         foreach (var material in Catalog.Materials)

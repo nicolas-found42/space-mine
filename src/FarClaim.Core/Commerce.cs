@@ -4,12 +4,14 @@ using System.Numerics;
 
 namespace FarClaim.Core;
 
-public readonly record struct StockPosition(int OnHand, int Private, int PublicInbound, int PrivateInbound, int Capacity, int ReservedFunds)
+public readonly record struct StockPosition(int OnHand, int Private, int PublicInbound, int PrivateInbound, int Capacity, int ReservedFunds,
+    int PaidEscrow = 0)
 {
     public int Inbound => PublicInbound + PrivateInbound;
 }
 public readonly record struct Quote(int Bid, int Ask);
 public readonly record struct RefitOffer(Fitting Plan, int NetCost, string? Blocker);
+public readonly record struct RepairOffer(int Price, int Alloy, string? Blocker);
 public enum BuyerStatus { NoExchange, Closed, CapacityCommitted, Unfunded, Open }
 public readonly record struct BuyerQuote(int Bid, int Intake, int RivalInbound, Banner? LeadingRival,
     int ExecutableUnits, int ExecutableValue, BuyerStatus Status);
@@ -34,12 +36,13 @@ public sealed partial class Campaign
         var publicInbound = 0;
         var privateInbound = 0;
         var funds = 0;
+        var escrow = 0;
         foreach (var ship in State.Ships)
         {
             if (ship.Freight is { } contract && contract.Terms.Destination == sector)
             {
                 if (contract.Terms.Material == material) privateInbound += contract.Terms.Units;
-                funds += contract.Terms.Payout;
+                escrow += contract.Terms.Payout;
             }
             if (!ship.Alive || ship.Shipment is not { } shipment || shipment.Destination != sector ||
                 shipment.Receiver != port.Owner) continue;
@@ -51,7 +54,7 @@ public sealed partial class Campaign
             funds += shipment.Payout;
         }
 
-        return new(port.MarketStock[material], port.Stock[material], publicInbound, privateInbound, port.Capacity, funds);
+        return new(port.MarketStock[material], port.Stock[material], publicInbound, privateInbound, port.Capacity, funds, escrow);
     }
 
     public Quote Market(SectorId sector, Material material) => Market(sector, material, null);
@@ -567,6 +570,8 @@ public sealed partial class Campaign
 
         SetFlow(at, material, eval.FinalFlow);
         RecordBilateralTrade(ship.Banner, port.Owner, value);
+        if (buying) TrackProofPickup(ship, at, material, units);
+        else TrackProofDischarge(ship, at, material, units, intoDepot: false);
 
         if (ship.Banner == Banner.Freehold && !buying)
         {
@@ -701,6 +706,8 @@ public sealed partial class Campaign
 
         ship.Cargo = ship.Cargo.Add(material, amount);
         port.Stock = port.Stock.Add(material, -amount);
+        if (amount > 0) TrackProofPickup(ship, ship.Sector, material, amount);
+        else TrackProofDischarge(ship, ship.Sector, material, -amount, intoDepot: true);
         RecordStockFlow(port, material, StockPool.Depot, -amount);
         return ActionResult.Accept($"{(amount > 0 ? "Withdrew" : "Deposited")} {Math.Abs(amount)} t {MaterialName(material)}.");
     }
@@ -869,14 +876,20 @@ public sealed partial class Campaign
         return ActionResult.Accept($"{ship.Name} signed {count} crew / {cost:N0} cr.");
     }
 
-    private ActionResult RepairShip(ShipId id)
+    private ActionResult RepairShip(Repair repair)
     {
-        if (Find(id) is not { Banner: Banner.Freehold, Alive: true } ship || !AtYard(ship))
+        if (Find(repair.Ship) is not { Banner: Banner.Freehold, Alive: true } ship)
             return ActionResult.Reject("Bring the ship to a Freehold shipyard for repairs.");
 
+        return RepairVessel(ship, repair.ExpectedCost, repair.ExpectedAlloy);
+    }
+
+    public RepairOffer QuoteRepair(Ship ship)
+    {
+        if (!AtYard(ship)) return new(0, 0, "Return to an accessible faction shipyard.");
         var damage = (double)(ship.MaximumHull - ship.HitPoints);
         if (damage <= 0.0)
-            return ActionResult.Reject("Hull is already sound.");
+            return new(0, 0, "Hull is already sound.");
 
         var port = At(ship.Sector).Port!;
         var alloyTarget = TargetStock(port, Material.Alloy);
@@ -898,25 +911,40 @@ public sealed partial class Campaign
 
         var rawPrice = Math.Ceiling(damage * BaseRepairRate * yardFactor * materialFactor);
         var price = (int)Math.Clamp(rawPrice, 1.0, int.MaxValue);
-        if (Credits < price)
-            return ActionResult.Reject($"Repairs need {price:N0} cr (have {Credits:N0} cr).");
+        var parts = ship.Withdrawal is not null ? (int)Math.Ceiling(damage / 38) : 0;
+        var blocker = Of(ship.Banner).Credits < price ? $"Repairs need {price:N0} cr." : port.Stock.Alloy < parts ?
+            $"Deposit {parts - port.Stock.Alloy} t more alloy at the yard." : (long)port.Funds + price > int.MaxValue ?
+            "The yard treasury is full." : null;
+        return new(price, parts, blocker);
+    }
 
-        Of(ship.Banner).Credits -= price;
-        port.Funds += price;
+    private ActionResult RepairVessel(Ship ship, int? expectedCost = null, int? expectedAlloy = null)
+    {
+        var quote = QuoteRepair(ship);
+        if (quote.Blocker is { } blocker) return ActionResult.Reject(blocker);
+        if (expectedCost is { } credits && quote.Price != credits || expectedAlloy is { } alloy && quote.Alloy != alloy)
+            return ActionResult.Reject("Repair terms changed. Review the current quote.");
+        var port = At(ship.Sector).Port!;
+        var damage = (double)(ship.MaximumHull - ship.HitPoints);
+        Of(ship.Banner).Credits -= quote.Price;
+        port.Funds += quote.Price;
+        port.Stock = port.Stock.Add(Material.Alloy, -quote.Alloy);
+        RecordStockFlow(port, Material.Alloy, StockPool.Depot, -quote.Alloy);
         ship.HitPoints = ship.MaximumHull;
-        State.Progress.Repairs++;
+        if (ship.Banner == Banner.Freehold) State.Progress.Repairs++;
 
         // Major hull repairs pull modestly on local Alloy demand.
         PulseFlow(ship.Sector, Material.Alloy, Math.Min(0.20, damage / 400.0));
 
-        return ActionResult.Accept($"{ship.Name} repaired / {price:N0} cr.");
+        return ActionResult.Accept($"{ship.Name} repaired / {quote.Price:N0} cr.");
     }
 
     private ActionResult ChangeFlagship(ShipId id)
     {
         var old = Flagship;
         if (!old.Docked || id == old.Id || Find(id) is not { Banner: Banner.Freehold, Alive: true } next ||
-            next.Sector != old.Sector || next.TransitSeconds != 0 || next.Crew < next.RequiredCrew || next.Shipment is not null)
+            next.Sector != old.Sector || next.TransitSeconds != 0 || next.Crew < next.RequiredCrew || next.Shipment is not null ||
+            next.Freight is not null || next.Withdrawal is not null || next.Posting is not null)
             return ActionResult.Reject("Dock with a fully crewed, uncommitted Freehold ship in the same sector.");
 
         old.Docked = false;

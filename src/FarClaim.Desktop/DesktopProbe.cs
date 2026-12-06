@@ -22,6 +22,7 @@ internal sealed partial class FarClaimGame
     private SectorId? openFrontierOrder;
     private Banner probeEnvoy;
     private int probeEnvoyBalance;
+    private string? requestedSaveDigest;
     private readonly int[] presentedTransitions = new int[Enum.GetValues<NoticeKind>().Length];
     private const string FrontierRouteMarker = "20-claim-routes-";
     private readonly List<double> renderSamples = new(3600);
@@ -319,6 +320,64 @@ internal sealed partial class FarClaimGame
                 break;
             case 541:
                 Console.WriteLine("Station controls signed a funded lot, loaded seven tonnes, and paid the exact depot delivery once.");
+                PreparePledgeProbe();
+                break;
+            case 562: ProbeClick(181, 502); break;
+            case 564: captureNext = "37-corridor-proof-offers"; break;
+            case 566: ProbeClick(626, 757); break;
+            case 568:
+                if (campaign.State.Progress.CorridorProof is not { Offer.Mode: CorridorEvidence.FrontierDelivery })
+                    throw new InvalidOperationException("The Charter Office did not record the chosen physical proof.");
+                campaign.At(new(1)).Port!.Owner = Banner.Vesper;
+                campaign.At(new(4)).Controller = null;
+                campaign.At(new(5)).HostileSeconds = 9;
+                ChooseAtlasLayer(ChartLayer.Claims);
+                Navigate(Deck.Atlas);
+                break;
+            case 589: ClickChartSector(new(1)); break;
+            case 591: captureNext = "38-atlas-split-authority"; break;
+            case 593: ClickChartSector(new(4)); break;
+            case 595: captureNext = "39-atlas-unclaimed-port"; break;
+            case 597: ClickChartSector(new(5)); break;
+            case 599: captureNext = "40-atlas-hostile-signal"; break;
+            case 601:
+                Console.WriteLine("Charters selected a named corridor proof. Atlas captured occupied, unclaimed and contested status independently of the port owner.");
+                PrepareCrewPostingProbe();
+                break;
+            case 623: ProbeClick(1050, 313); break;
+            case 625:
+                for (var tick = 0; tick < Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                if (campaign.Find(selectedShip)?.Withdrawal is not { Phase: WithdrawalPhase.AtYard })
+                    throw new InvalidOperationException("Fleet withdrawal did not enter the repair berth.");
+                captureNext = "41-withdrawal-at-yard";
+                break;
+            case 627: ProbeClick(620, 788); break;
+            case 629: ProbeClick(1050, 313); break;
+            case 631:
+                if (campaign.Find(selectedShip) is not { Withdrawal: null, Order.Duty: Duty.Haul } repaired || repaired.HitPoints != repaired.MaximumHull)
+                    throw new InvalidOperationException("Repair and resume did not restore the crew's freight order.");
+                ProbeClick(1050, 261);
+                break;
+            case 633: captureNext = "42-regional-posting-terms"; break;
+            case 635: ProbeClick(1212, 581); break;
+            case 637:
+                if (campaign.Find(selectedShip) is not { Posting.Offer.Duty: PostingDuty.PacketCarrier })
+                    throw new InvalidOperationException("Fleet did not commit the selected packet posting.");
+                captureNext = "43-regional-posting-active";
+                break;
+            case 640:
+                Save(announce: true);
+                RunTicks(Campaign.StepTime, default);
+                requestedSaveDigest = campaign.Digest();
+                Save(announce: false);
+                Restore();
+                DrainSavePublisher();
+                Restore();
+                if (campaign.Digest() != requestedSaveDigest || lastSavedTick != campaign.State.Tick)
+                    throw new InvalidOperationException("Queued manual and automatic save snapshots did not restore the latest request.");
+                break;
+            case 642:
+                Console.WriteLine("Fleet withdrew, repaired, resumed and posted the carrier. Overlapping save requests reopened the latest completed tick.");
                 Exit();
                 break;
         }
@@ -426,6 +485,41 @@ internal sealed partial class FarClaimGame
         service = ServicePage.Exchange;
         freightBoard = false;
         freightCarrier = null;
+        flightClock.Reset();
+    }
+
+    private void PreparePledgeProbe()
+    {
+        campaign = Campaign.New();
+        foreach (var value in new[] { 0, 1, 2, 3, 4, 5, 6 })
+        {
+            var sector = campaign.At(new(value));
+            sector.Controller = Banner.Freehold;
+            sector.Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Stock = new(Cells: 14),
+                SupplySeconds = 14 };
+        }
+        branch = Branch.Passage;
+        Navigate(Deck.Charter);
+    }
+
+    private void PrepareCrewPostingProbe()
+    {
+        campaign = Campaign.New();
+        campaign.Local.Port!.Stock = new(Alloy: 47, Cells: 42);
+        campaign.At(new(1)).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Funds = 2400 };
+        campaign.At(new(1)).Controller = Banner.Freehold;
+        campaign.Of(Banner.Freehold).Credits = 4200;
+        if (!Apply(new Commission(Hull.Hauler, Catalog.Home)).Ok)
+            throw new InvalidOperationException("The regional posting fixture could not commission its carrier.");
+        var worker = campaign.State.Ships[^1];
+        if (!Apply(new Recruit(worker.Id, worker.RequiredCrew)).Ok ||
+            !Apply(new Assign(worker.Id, new(Duty.Haul, Catalog.Home, new(1), Material.Cells, StockTarget: 20))).Ok)
+            throw new InvalidOperationException("The regional posting fixture could not crew and assign its carrier.");
+        worker.HitPoints *= .57f;
+        worker.Deliveries = 1;
+        campaign.State.Progress.Delivered = 18;
+        SelectShip(worker);
+        Navigate(Deck.Fleet);
         flightClock.Reset();
     }
 
@@ -793,7 +887,7 @@ internal sealed partial class FarClaimGame
 
     private void SampleRender(long began)
     {
-        if (probeDirectory is not null && probeFrame > 3 && captureNext is null)
+        if ((benchmarkProbe ? benchmarkStarted > 0 : probeDirectory is not null && probeFrame > 3) && captureNext is null)
             renderSamples.Add(Stopwatch.GetElapsedTime(began).TotalMilliseconds);
     }
 }

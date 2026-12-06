@@ -1,0 +1,135 @@
+namespace FarClaim.Core;
+
+public enum CorridorEvidence { FrontierDelivery, ReserveEndurance }
+public readonly record struct CorridorOffer(CorridorEvidence Mode, SectorId First, SectorId Second);
+public sealed record CorridorProof(CorridorOffer Offer, ShipId? Carrier = null, int InHold = 0, int InDepot = 0,
+    bool FirstRecharged = false, bool SecondRecharged = false);
+
+public sealed partial class Campaign
+{
+    private const int ProofLot = 2;
+
+    public CorridorOffer? QuoteCorridorProof(CorridorEvidence mode)
+    {
+        if (!Enum.IsDefined(mode)) return null;
+        var eligible = CorridorWitnessSectors();
+        if (System.Numerics.BitOperations.PopCount(eligible) < 6) return null;
+        var supplier = (eligible & (1u << Catalog.Home.Value)) != 0 ? Catalog.Home :
+            new SectorId(System.Numerics.BitOperations.TrailingZeroCount(eligible));
+        Span<int> depth = stackalloc int[Catalog.SectorCount];
+        depth.Fill(-1);
+        Span<SectorId> pending = stackalloc SectorId[Catalog.SectorCount];
+        pending[0] = supplier;
+        depth[supplier.Value] = 0;
+        var count = 1;
+        for (var i = 0; i < count; i++)
+        {
+            var at = pending[i];
+            foreach (var lane in Catalog.Lanes)
+            {
+                var adjacent = lane.A == at ? lane.B : lane.B == at ? lane.A : new SectorId(-1);
+                if (!Valid(adjacent) || (eligible & (1u << adjacent.Value)) == 0 || depth[adjacent.Value] >= 0) continue;
+                depth[adjacent.Value] = depth[at.Value] + 1;
+                pending[count++] = adjacent;
+            }
+        }
+        return mode == CorridorEvidence.FrontierDelivery ? new(mode, supplier, pending[count - 1]) :
+            new(mode, pending[count - 2], pending[count - 1]);
+    }
+
+    private uint CorridorWitnessSectors(bool fullySupplied = false)
+    {
+        var remaining = 0u;
+        foreach (var sector in State.Sectors)
+            if (sector.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay) &&
+                (!fullySupplied || sector.Controller == Banner.Freehold && sector.HostileSeconds == 0 && port.SupplySeconds > 0))
+                remaining |= 1u << sector.Id.Value;
+        var best = 0u;
+        while (remaining != 0)
+        {
+            var group = 1u << System.Numerics.BitOperations.TrailingZeroCount(remaining);
+            uint scan;
+            do
+            {
+                scan = group;
+                foreach (var lane in Catalog.Lanes)
+                {
+                    var a = 1u << lane.A.Value;
+                    var b = 1u << lane.B.Value;
+                    if ((group & a) != 0) group |= b & remaining;
+                    if ((group & b) != 0) group |= a & remaining;
+                }
+            } while (group != scan);
+            remaining &= ~group;
+            if (System.Numerics.BitOperations.PopCount(group) > System.Numerics.BitOperations.PopCount(best)) best = group;
+        }
+        return best;
+    }
+
+    private ActionResult SelectCorridorProof(PledgeCorridor command)
+    {
+        var progress = State.Progress;
+        if (progress.Won || progress.CampaignHolds > 0 && progress.CorridorProof is not null)
+            return ActionResult.Reject("The pledge is fixed while the corridor hold continues.");
+        if (QuoteCorridorProof(command.Mode) is not { } current || current.First != command.First || current.Second != command.Second)
+            return ActionResult.Reject("Hold six connected relay ports and review the current proof endpoints.");
+        progress.CorridorProof = new(current);
+        progress.RequiresCorridorProof = true;
+        return ActionResult.Accept(command.Mode == CorridorEvidence.FrontierDelivery ?
+            $"Pledged two cells from {Catalog.Sector(current.First).Name} to {Catalog.Sector(current.Second).Name}." :
+            $"Pledged actual recharges at {Catalog.Sector(current.First).Name} and {Catalog.Sector(current.Second).Name}.");
+    }
+
+    private bool CorridorCertified()
+    {
+        if (!State.Progress.RequiresCorridorProof) return true;
+        if (State.Progress.CorridorProof is not { SecondRecharged: true } proof ||
+            proof.Offer.Mode == CorridorEvidence.ReserveEndurance && !proof.FirstRecharged) return false;
+        var retained = CorridorWitnessSectors(fullySupplied: true);
+        var endpoints = (1u << proof.Offer.First.Value) | (1u << proof.Offer.Second.Value);
+        return (retained & endpoints) == endpoints;
+    }
+
+    private void ResetCorridorWitness()
+    {
+        if (State.Progress.CorridorProof is { } proof) State.Progress.CorridorProof = new(proof.Offer);
+    }
+
+    private void TrackProofPickup(Ship ship, SectorId at, Material material, int units)
+    {
+        if (material != Material.Cells || units < ProofLot || ship.Banner != Banner.Freehold ||
+            State.Progress.CorridorProof is not { Offer.Mode: CorridorEvidence.FrontierDelivery, Carrier: null, InDepot: 0,
+                SecondRecharged: false } proof || proof.Offer.First != at) return;
+        if (ship.Id != State.Flagship && ship.Shipment?.Destination != proof.Offer.Second &&
+            ship.Freight?.Terms.Destination != proof.Offer.Second) return;
+        State.Progress.CorridorProof = proof with { Carrier = ship.Id, InHold = ProofLot };
+    }
+
+    private void TrackProofDischarge(Ship ship, SectorId at, Material material, int amount, bool intoDepot)
+    {
+        if (amount <= 0 || material != Material.Cells || State.Progress.CorridorProof is not { Offer.Mode: CorridorEvidence.FrontierDelivery,
+            InHold: > 0 } proof || proof.Carrier != ship.Id) return;
+        var take = Math.Min(amount, proof.InHold);
+        var arrived = intoDepot && proof.Offer.Second == at ? take : 0;
+        var total = proof.InHold - take + proof.InDepot + arrived;
+        State.Progress.CorridorProof = total < ProofLot ? new(proof.Offer) :
+            proof with { InHold = proof.InHold - take, InDepot = proof.InDepot + arrived };
+    }
+
+    private void TrackProofDepotUse(Port port)
+    {
+        if (State.Progress.CorridorProof is { Offer.Mode: CorridorEvidence.FrontierDelivery, InDepot: > 0,
+            SecondRecharged: false } proof && ReferenceEquals(At(proof.Offer.Second).Port, port) &&
+            port.Stock.Cells < proof.InDepot) State.Progress.CorridorProof = new(proof.Offer);
+    }
+
+    private void WitnessRelayRecharge(Sector sector, Port port)
+    {
+        if (port.Owner != Banner.Freehold || State.Progress.CorridorProof is not { } proof) return;
+        if (proof.Offer.Mode == CorridorEvidence.ReserveEndurance && proof.Offer.First == sector.Id && !proof.FirstRecharged)
+            State.Progress.CorridorProof = proof with { FirstRecharged = true };
+        if (proof.Offer.Second == sector.Id && !proof.SecondRecharged &&
+            (proof.Offer.Mode == CorridorEvidence.ReserveEndurance || proof.InDepot >= ProofLot && proof.InHold == 0))
+            State.Progress.CorridorProof = proof with { SecondRecharged = true };
+    }
+}

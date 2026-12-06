@@ -170,7 +170,53 @@ internal sealed partial class FarClaimGame
         if (branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0)
             DrawWakeAward();
         else if (log.Won) Label("THE FAR CLAIM RATIFIED / KEEP FLYING", 398, 797, Ink.Amber);
+        else if (branch == Branch.Security) DrawCorridorProof();
     }
+
+    private void DrawCorridorProof()
+    {
+        var progress = campaign.State.Progress;
+        var canChoose = !progress.Won && (progress.CorridorProof is null || progress.CampaignHolds == 0);
+        var delivery = campaign.QuoteCorridorProof(CorridorEvidence.FrontierDelivery);
+        var reserves = campaign.QuoteCorridorProof(CorridorEvidence.ReserveEndurance);
+        if (!canChoose || delivery is not { } lot || reserves is not { } endurance)
+        {
+            if (progress.CorridorProof is { } retained)
+            {
+                Label(ProofEndpoints(retained.Offer), 398, 753, Ink.Text);
+                Label(DescribeCorridorProof(retained), 398, 782, Ink.Mint);
+            }
+            return;
+        }
+        var x = 398;
+        foreach (var offer in new[] { lot, endurance })
+        {
+            var deliveryMode = offer.Mode == CorridorEvidence.FrontierDelivery;
+            Button(new(x, 740, 469, 36), deliveryMode ? "PLEDGE FRONTIER DELIVERY" : "PLEDGE RESERVE ENDURANCE",
+                () => Apply(new PledgeCorridor(offer.Mode, offer.First, offer.Second)), canChoose,
+                progress.CorridorProof?.Offer == offer);
+            Label(ProofEndpoints(offer), x, 783);
+            x += 497;
+        }
+        if (progress.CorridorProof is { } proof)
+            DrawTrimmed($"{ProofEndpoints(proof.Offer)} · {DescribeCorridorProof(proof)}", 398, 816, 974, 13, Ink.Mint);
+    }
+
+    private static string ProofEndpoints(CorridorOffer offer)
+    {
+        var first = Catalog.Sector(offer.First).Name;
+        var second = Catalog.Sector(offer.Second).Name;
+        return offer.Mode == CorridorEvidence.FrontierDelivery ? $"2 cells / {first} → {second}" : $"Recharge {first} and {second}";
+    }
+
+    private static string DescribeCorridorProof(CorridorProof proof) => proof.Offer.Mode switch
+    {
+        CorridorEvidence.ReserveEndurance => $"RESERVE ENDURANCE · {(proof.FirstRecharged ? 1 : 0) + (proof.SecondRecharged ? 1 : 0)}/2 RECHARGES",
+        _ when proof.SecondRecharged => "FRONTIER DELIVERY · RECHARGE WITNESSED",
+        _ when proof.InDepot >= 2 => "FRONTIER DELIVERY · AWAITING RELAY RECHARGE",
+        _ when proof.InHold > 0 => $"FRONTIER DELIVERY · {proof.InHold} T ABOARD",
+        _ => "FRONTIER DELIVERY · LOAD THE WITNESS LOT"
+    };
 
     private void DrawWakeAward()
     {
@@ -292,13 +338,36 @@ internal sealed partial class FarClaimGame
         }
 
         var owner = ship.Id == campaign.State.Flagship;
+        var repair = campaign.QuoteRepair(ship);
+        if (showCrewPostings && !owner)
+        {
+            DrawCrewPostings(ship);
+            return;
+        }
         draw.Head(ship.Name, 485, 242, 42, Ink.Text);
         draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(1292, 310), 145, 145, 0, Color.White);
         Label($"{Catalog.Ship(ship.Hull).Name.ToUpperInvariant()}  /  {Catalog.Sector(ship.Sector).Name}", 489, 301, Ink.Amber);
+        if (!owner)
+        {
+            Button(new(922, 244, 284, 34), "REGIONAL POSTINGS", () => showCrewPostings = true,
+                campaign.State.Progress.Delivered >= 18 || ship.Posting is not null);
+            var withdrawal = ship.Withdrawal;
+            if (withdrawal is { Phase: WithdrawalPhase.AtYard })
+            {
+                var resume = campaign.CanResumeDuty(ship);
+                Button(new(922, 297, 284, 34), resume ? "RESUME STANDING ORDER" : "RELEASE TO STANDBY",
+                    () => Apply(new ResumeDuty(ship.Id, !resume)), ship.HitPoints >= .9f * ship.MaximumHull, resume);
+            }
+            else if ((withdrawal is null || withdrawal.Phase == WithdrawalPhase.YardLost) && campaign.FindWithdrawalYard(ship) is { } yard)
+                Button(new(922, 297, 284, 34), $"WITHDRAW TO {Catalog.Sector(yard).Mark}",
+                    () => Apply(new Withdraw(ship.Id, yard)), ship.Crew >= ship.RequiredCrew);
+        }
         Label(Trim(ship.Status, 720, 18), 489, 335, ship.Voyage == Voyage.Waiting ? Ink.Red : Ink.Text);
-        Label($"CREW {ship.Crew}/{ship.RequiredCrew}    FUEL {ship.Fuel} HOPS    HOLD {ship.Cargo.Total}/{ship.Capacity} T", 489, 372);
+        Label($"CREW {ship.Crew}/{ship.RequiredCrew}   FUEL {ship.Fuel} HOPS   HOLD {ship.Cargo.Total}/{ship.Capacity} T   HULL {ship.HitPoints:0}/{ship.MaximumHull}", 489, 372);
         Label($"DELIVERIES {ship.Deliveries}    DELIVERED {ship.TonsDelivered} T    MARGIN {ship.LifetimeMargin:N0} CR", 489, 405);
-        if (ship.Shipment is { } itemShipment)
+        if (ship.Withdrawal is { Phase: WithdrawalPhase.AtYard } && ship.HitPoints < ship.MaximumHull && repair.Blocker is { } reason)
+            DrawTrimmed(reason, 489, 436, 850, 15, Ink.Amber);
+        else if (ship.Shipment is { } itemShipment)
             Label($"RESERVED {itemShipment.Units} T → {Catalog.Sector(itemShipment.Destination).Name}   {itemShipment.Payout:N0} CR", 489, 436, Ink.Mint);
         else if (ship.Freight is { } contract)
             Label($"CONTRACT {contract.Id.Value} · {contract.Terms.Units} T → {Catalog.Sector(contract.Terms.Destination).Name}", 489, 436, Ink.Mint);
@@ -349,7 +418,8 @@ internal sealed partial class FarClaimGame
             else CycleMaterial(1089, 615, orderMaterial, material => orderMaterial = material);
             var captured = ship.Id;
             Button(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo, orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul ? deliveryStockTarget : 0, orderDuty == Duty.Escort ? orderWard : null))),
-                orderDuty == Duty.Standby || ship.Crew >= ship.RequiredCrew && (orderDuty != Duty.Haul || orderStart != orderEnd), true);
+                ship.Withdrawal is null && ship.Posting is null && (orderDuty == Duty.Standby || ship.Crew >= ship.RequiredCrew &&
+                    (orderDuty != Duty.Haul || orderStart != orderEnd)), true);
             Button(new(775, 677, 271, 44), "RECRUIT CREW", () => Apply(new Recruit(captured, ship.RequiredCrew)), ship.Crew < ship.RequiredCrew);
             Button(new(1062, 677, 271, 44), "TAKE HELM", () => Apply(new SwitchFlagship(captured)), campaign.Flagship.Docked);
         }
@@ -368,7 +438,9 @@ internal sealed partial class FarClaimGame
                     () => deliveryStockTarget = deliveryStockTarget switch { 0 => 15, 15 => 30, 30 => 60, 60 => 90, _ => 0 },
                     true, deliveryStockTarget > 0);
         }
-        Button(new(488, 765, 271, 43), "REPAIR HULL", () => Apply(new Repair(id)), ship.HitPoints < ship.MaximumHull);
+        var repairLabel = repair.Alloy > 0 ? $"REPAIR {repair.Price:N0} CR / {repair.Alloy} T ALLOY" :
+            repair.Price > 0 ? $"REPAIR HULL / {repair.Price:N0} CR" : "REPAIR HULL";
+        Button(new(488, 765, 271, 43), repairLabel, () => Apply(new Repair(id, repair.Price, repair.Alloy)), repair.Blocker is null);
         Button(new(775, 765, 271, 43), "REFIT SHIP", () => { selectedSector = ship.Sector; service = ServicePage.Fittings; Navigate(Deck.Station); });
         Button(new(1062, 765, 271, 43), "LOCATE ON ATLAS", () => { selectedSector = ship.Sector; Navigate(Deck.Atlas); });
     }

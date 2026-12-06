@@ -44,16 +44,15 @@ internal sealed partial class FarClaimGame
         draw.Head(destination.Name, 63, 388, 33, Ink.Text);
         Label($"{first.Units} T {Campaign.MaterialName(first.Material).ToUpperInvariant()} · {origin.Name} TO {destination.Name}", 64, 441, Ink.Amber);
         Label($"PICKUP COST {first.Purchase:N0} CR", 64, 481);
-        Label($"DELIVERY PAYS {first.Payout:N0} CR", 64, 510, Ink.Mint);
+        Label($"DELIVERY PAYS {first.Payout:N0} CR · NET {first.Payout - first.Purchase:N0} CR", 64, 510, Ink.Mint);
         Label($"DELIVERY WINDOW {first.Seconds}s PLUS PICKUP TRAVEL", 64, 554);
         var spot = campaign.Market(first.Supplier, first.Material);
-        Label($"EXCHANGE SPOT BID / ASK {spot.Bid} / {spot.Ask} CR PER T", 64, 586, Ink.Dim);
+        Label($"{origin.Name.ToUpperInvariant()} EXCHANGE ASKS {spot.Ask} CR/T ON THE SPOT MARKET", 64, 586, Ink.Dim);
         if (offers.Length > 1)
             Button(new(754, 382, 202, 38), $"NEXT OFFER {index + 1}/{offers.Length}", () => freightOfferIndex = (index + 1) % offers.Length);
-        var canSign = (ship.Id == campaign.Flagship.Id ? docked : ship.Crew >= ship.RequiredCrew) && ship.Shipment is null &&
-            ship.Capacity - ship.Cargo.Total >= first.Units && campaign.Credits >= first.Purchase;
-        if (!canSign) Label("Choose a docked flagship or available crew carrier with room and funds.", 64, 633, Ink.Amber);
-        Button(new(64, 671, 338, 42), "SIGN FREIGHT CONTRACT", () => Apply(new SignFreight(ship.Id, first)), canSign, true);
+        var blocker = campaign.FreightCarrierBlocker(ship, first);
+        if (blocker is not null) DrawTrimmed(blocker, 64, 633, 880, 15, Ink.Amber);
+        Button(new(64, 671, 338, 42), "SIGN FREIGHT CONTRACT", () => Apply(new SignFreight(ship.Id, first)), blocker is null, true);
     }
 
     private void DrawActiveFreight(Ship ship, FreightContract contract, SectorId sector, bool docked)
@@ -69,11 +68,18 @@ internal sealed partial class FarClaimGame
         Label($"PAYOUT {terms.Payout:N0} CR", 64, 517, Ink.Mint);
         if (ship.Id != campaign.Flagship.Id) DrawTrimmed(ship.Status, 64, 554, 830, 15, Ink.Dim);
         else
+        {
+            if (!docked || sector != next)
+            {
+                Label($"Dock at {at.Name} to {(loaded ? "deliver" : "load")} the lot.", 64, 554, Ink.Amber);
+                Button(new(64, 586, 338, 39), "LOCATE BERTH ON ATLAS", () => { selectedSector = next; Navigate(Deck.Atlas); });
+            }
             Button(new(64, 671, 338, 42), loaded ? "DELIVER RESERVED LOT" : "LOAD RESERVED LOT", () =>
             {
                 if (loaded) Apply(new DeliverFreight(contract.Id));
                 else Apply(new LoadFreight(contract.Id));
             }, docked && sector == next, true);
+        }
         Button(new(425, 671, 238, 42), "RELEASE CONTRACT", () => Apply(new CancelFreight(ship.Id, contract.Id)));
     }
 

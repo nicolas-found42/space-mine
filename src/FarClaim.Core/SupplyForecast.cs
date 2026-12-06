@@ -38,6 +38,7 @@ public sealed partial class Campaign
     private void RecordStockFlow(Port port, Material material, StockPool pool, int amount)
     {
         if (amount == 0) return;
+        if (pool == StockPool.Depot && material == Material.Cells && amount < 0) TrackProofDepotUse(port);
         var history = port.Processing.StockHistory;
         var bucket = State.Tick / TicksPerSecond / StockBucketSeconds;
         if (history.Count == 0 || history[^1].Bucket != bucket)

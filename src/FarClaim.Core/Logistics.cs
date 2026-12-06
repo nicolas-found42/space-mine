@@ -6,6 +6,7 @@ public sealed partial class Campaign
 {
     private const int ShipmentExpirySeconds = 130;
     private readonly List<Ship>[] sectorFleets = Enumerable.Range(0, Catalog.SectorCount).Select(_ => new List<Ship>(24)).ToArray();
+    private readonly HashSet<ShipId> priorityPacketShips = [];
 
     private void UpdateEconomy()
     {
@@ -22,8 +23,15 @@ public sealed partial class Campaign
                 sector.Flotsam.RemoveAll(static item => item.TicksLeft <= 0);
             }
         }
+        priorityPacketShips.Clear();
         foreach (var ship in State.Ships)
-            if (ship.Alive && ship.Id != State.Flagship)
+            if (HasPacketPriority(ship) && ship.Id != State.Flagship)
+            {
+                priorityPacketShips.Add(ship.Id);
+                RunOrder(ship, clock);
+            }
+        foreach (var ship in State.Ships)
+            if (ship.Alive && ship.Id != State.Flagship && !priorityPacketShips.Contains(ship.Id))
                 RunOrder(ship, clock);
         foreach (var ships in sectorFleets) ships.Clear();
         foreach (var ship in State.Ships)
@@ -47,6 +55,10 @@ public sealed partial class Campaign
             return ActionResult.Reject("Select a crew ship and valid route endpoints.");
         if (order.Duty != Duty.Standby && ship.Crew < ship.RequiredCrew)
             return ActionResult.Reject($"{ship.Name} needs {ship.RequiredCrew - ship.Crew} more crew.");
+        if (ship.Withdrawal is not null)
+            return ActionResult.Reject("Finish the withdrawal and resume crew duty before reassigning it.");
+        if (ship.Posting is not null)
+            return ActionResult.Reject("Finish the regional posting before reassigning its retained order.");
         if (order.Duty == Duty.Haul && order.Source == order.Destination)
             return ActionResult.Reject("Haul orders need different endpoints.");
         if (order.StockTarget is < 0 or > 250 || order.StockTarget > 0 && order.Duty != Duty.Haul)
@@ -118,7 +130,7 @@ public sealed partial class Campaign
     private bool Screened(Banner banner, SectorId sector)
     {
         foreach (var ship in State.Ships)
-            if (ship.Alive && ship.Banner == banner && ship.TransitSeconds == 0 && ship.Sector == sector &&
+            if (ship.Alive && ship.Banner == banner && ship.TransitSeconds == 0 && ship.Sector == sector && ship.Withdrawal is null &&
                 ship.Order is { Duty: Duty.Escort, Ward: null } && ship.Order.Source != ship.Order.Destination)
                 return true;
         return false;
@@ -136,6 +148,7 @@ public sealed partial class Campaign
         if (UncommittedCargo(pilot, Material.Cells) == 0 || ship.Fuel > 12)
             return ActionResult.Reject("The hold needs a cell and the target needs tank space.");
         pilot.Cargo = pilot.Cargo.Add(Material.Cells, -1);
+        TrackProofDischarge(pilot, pilot.Sector, Material.Cells, 1, intoDepot: false);
         ship.Fuel += 12;
         return ActionResult.Accept($"Transferred one flux cell to {ship.Name} / 12 lane hops.");
     }
@@ -186,6 +199,7 @@ public sealed partial class Campaign
             if (fuelPort.Owner == ship.Banner)
             {
                 fuelPort.Stock = fuelPort.Stock.Add(Material.Cells, -1);
+                RecordStockFlow(fuelPort, Material.Cells, StockPool.Depot, -1);
                 ship.Fuel += 12;
             }
             else if (ExchangeAt(ship, ship.Sector, Material.Cells, 1).Ok)
@@ -197,6 +211,16 @@ public sealed partial class Campaign
         if (ship.Crew < ship.RequiredCrew)
         {
             Wait(ship, "Crew shortfall · recruit at a yard");
+            return;
+        }
+        if (ship.Withdrawal is { } withdrawal)
+        {
+            RunWithdrawal(ship, withdrawal);
+            return;
+        }
+        if (ship.Posting is { } posting)
+        {
+            RunPosting(ship, posting, clock);
             return;
         }
         if (ship.Freight is { } freight)
@@ -264,6 +288,17 @@ public sealed partial class Campaign
         var source = ship.ProspectingSector ?? ship.Order.Source;
         var rock = MiningTarget(source, ship.Order.Material);
         var accessible = MiningGroundAccessible(ship, source);
+        var sampling = false;
+        if ((rock is null || !accessible) && ship.Order.ProspectNearby && ship.Fit.Scanner == Module.SurveyArray &&
+            PostedSurveyAt(ship.Order.Destination) is { } bulletin && bulletin.Trace == ship.Order.Material &&
+            MiningGroundAccessible(ship, bulletin.Site) && FindLane(ship.Sector, bulletin.Site, ship.Banner, false, out _, out var approach) &&
+            FindLane(bulletin.Site, ship.Order.Destination, ship.Banner, false, out _, out var returnLeg) && approach + returnLeg <= ship.Fuel)
+        {
+            source = bulletin.Site;
+            rock = At(source).Rocks.Find(item => item.Id == bulletin.Seam && item.Scanned && item.TraceRemaining > 0);
+            sampling = rock is not null;
+            accessible = true;
+        }
         if ((rock is null || !accessible) && ship.Order.ProspectNearby)
         {
             if (ship.Cargo.Total != 0)
@@ -296,13 +331,15 @@ public sealed partial class Campaign
                 : $"No {MaterialName(ship.Order.Material)} seam · set a new belt or enable prospecting");
             return;
         }
-        var amount = Math.Min(Math.Min(rock.Units, ship.Capacity - ship.Cargo.Total),
+        var amount = sampling ? 1 : Math.Min(Math.Min(rock.Units, ship.Capacity - ship.Cargo.Total),
             Math.Max(1, Catalog.Part(ship.Fit.Beam).Rating / 6) + (ship.Hull == Hull.Miner ? 3 : 0));
-        ship.Cargo = ship.Cargo.Add(rock.Material, amount);
+        var material = sampling ? ship.Order.Material : rock.Material;
+        ship.Cargo = ship.Cargo.Add(material, amount);
         rock.Units -= amount;
+        if (sampling) rock.TraceRemaining--;
         if (rock.Units == 0) sector.Rocks.Remove(rock);
         ship.Voyage = Voyage.Working;
-        ship.Status = $"Cutting {MaterialName(rock.Material)} · {ship.Cargo.Total}/{ship.Capacity} t";
+        ship.Status = $"{(sampling ? "Sampling" : "Cutting")} {MaterialName(material)} · {ship.Cargo.Total}/{ship.Capacity} t";
     }
 
     private Rock? MiningTarget(SectorId at, Material material)
@@ -440,6 +477,7 @@ public sealed partial class Campaign
         {
             source.Stock = source.Stock.Add(material, -amount);
             ship.Cargo = ship.Cargo.Add(material, amount);
+            TrackProofPickup(ship, from, material, amount);
         }
         else if (!ExchangeAt(ship, from, material, amount).Ok)
         {
@@ -528,6 +566,7 @@ public sealed partial class Campaign
         }
         else
             target.Stock = target.Stock.Add(shipment.Material, shipment.Units);
+        TrackProofDischarge(ship, shipment.Destination, shipment.Material, shipment.Units, intoDepot: !shipment.Sale);
         RecordStockFlow(target, shipment.Material, shipment.Sale ? StockPool.Exchange : StockPool.Depot, shipment.Units);
         target.Funds -= shipment.Payout;
         target.MarketVolume += shipment.Payout == 0 ? 0 : shipment.Units;

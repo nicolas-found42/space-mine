@@ -319,6 +319,7 @@ public sealed partial class Campaign
             Seed = seed,
             Random = MixSeed(seed)
         });
+        game.State.Progress.RequiresCorridorProof = true;
         foreach (var banner in Catalog.Banners)
             game.State.Factions.Add(new() { Banner = banner, Credits = banner == Banner.Freehold ? 265 : 3500 });
         for (var a = 0; a < Catalog.Banners.Length; a++)
@@ -804,13 +805,18 @@ public sealed partial class Campaign
             Construct construct => BuildPlayer(construct.At, construct.Facility),
             Upgrade upgrade => UpgradePort(upgrade.At),
             SwitchFlagship change => ChangeFlagship(change.Ship),
-            Repair repair => RepairShip(repair.Ship),
+            Repair repair => RepairShip(repair),
             SetRelation policy => ChangeRelation(policy),
             SetBatteryPolicy battery => PrepareBattery(battery.At, battery.Policy),
             SignFreight freight => SignFreightContract(Banner.Freehold, freight.Ship, freight.Terms),
             LoadFreight load => TransferFreight(Flagship, load.Id, delivering: false),
             DeliverFreight delivery => TransferFreight(Flagship, delivery.Id, delivering: true),
             CancelFreight release => CancelFreightContract(release.Ship, release.Id),
+            PledgeCorridor pledge => SelectCorridorProof(pledge),
+            Withdraw withdraw => BeginWithdrawal(Banner.Freehold, withdraw.Ship, withdraw.Yard),
+            ResumeDuty resume => ResumeWithdrawal(resume.Ship, resume.StandBy),
+            TakePosting service => StartRegionalPosting(service.Ship, service.Offer),
+            EndPosting end => FinishPosting(end.Ship),
             ServicePlant recipe => RunPlant(recipe.Material),
             DeliverFuel supply => SupplyCrewShip(supply.Ship),
             _ => ActionResult.Reject("Unknown instruction.")

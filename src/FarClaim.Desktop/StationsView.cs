@@ -49,7 +49,8 @@ internal sealed partial class FarClaimGame
             Bar(1035, 331, 345, 4, (float)port.Stock.Total / port.WarehouseCapacity, Ink.Mint);
             Label($"EXCHANGE STOCK {port.MarketStock.Total}/{port.MarketCapacity} T", 1035, 344);
             Label($"TREASURY {port.Funds:N0} CR", 1035, 375);
-            Label($"PAYMENT HOLDS {campaign.Inventory(sector.Id, Material.Ore).ReservedFunds:N0} CR", 1035, 404);
+            var commitments = campaign.Inventory(sector.Id, Material.Ore);
+            Label($"PAYMENT HOLDS {commitments.ReservedFunds + (long)commitments.PaidEscrow:N0} CR", 1035, 404);
             Label($"INDUSTRIAL OUTPUT {port.IndustrialCycles:N0} T", 1035, 434);
             Label($"EXCHANGE VOLUME {port.MarketVolume:N0} T", 1035, 464);
             for (var i = 0; i < Catalog.Materials.Length; i++)

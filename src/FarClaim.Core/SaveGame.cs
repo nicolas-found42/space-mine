@@ -8,6 +8,12 @@ namespace FarClaim.Core;
 
 public readonly record struct LoadResult(Campaign Campaign, string Path, bool Recovered);
 internal enum SaveBoundary { PendingPrimaryFlushed, PendingBackupFlushed, BackupPublished, PrimaryPublished }
+public sealed class CampaignSnapshot
+{
+    internal CampaignSnapshot(long tick, byte[] bytes) { Tick = tick; Bytes = bytes; }
+    public long Tick { get; }
+    internal byte[] Bytes { get; }
+}
 public sealed class NewerCampaignSaveException(int version)
     : IOException($"This campaign uses save version {version}. Open it with a newer Far Claim build.");
 
@@ -55,7 +61,7 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 3;
+    private const int SaveVersion = 5;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -109,9 +115,21 @@ public sealed partial class Campaign
         return new(envelope.State);
     }
 
-    public void Save(string path) => Save(path, null);
+    public void Save(string path) => PublishSave(path, CaptureSave(), null);
 
-    internal void Save(string path, Action<SaveBoundary>? observe)
+    internal void Save(string path, Action<SaveBoundary>? observe) => PublishSave(path, CaptureSave(), observe);
+
+    public CampaignSnapshot CaptureSave()
+    {
+        Validate(State);
+        var bytes = Serialize();
+        if (bytes.Length > MaximumSaveBytes) throw new InvalidDataException("Campaign is too large to save.");
+        return new(State.Tick, bytes);
+    }
+
+    public static void PublishSave(string path, CampaignSnapshot snapshot) => PublishSave(path, snapshot, null);
+
+    private static void PublishSave(string path, CampaignSnapshot snapshot, Action<SaveBoundary>? observe)
     {
         var file = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName(file)!;
@@ -123,15 +141,12 @@ public sealed partial class Campaign
             CheckVersionHeader(priorBackup);
         }
         var hasPrevious = TryRead(file, out _, out var previous);
-        Validate(State);
-        var bytes = Serialize();
-        if (bytes.Length > MaximumSaveBytes) throw new InvalidDataException("Campaign is too large to save.");
 
         var pending = Path.Combine(directory, $".farclaim-{Guid.NewGuid():N}.pending");
         var pendingBackup = pending + ".bak";
         try
         {
-            WriteExact(pending, bytes);
+            WriteExact(pending, snapshot.Bytes);
             observe?.Invoke(SaveBoundary.PendingPrimaryFlushed);
             if (hasPrevious)
             {
@@ -309,6 +324,13 @@ public sealed partial class Campaign
         var freightBuyers = new HashSet<SectorId>();
         var freightSuppliers = new HashSet<SectorId>();
         var flagship = false;
+        if (state.Progress.CorridorProof is { } proof && (!Enum.IsDefined(proof.Offer.Mode) || !Valid(proof.Offer.First) ||
+            !Valid(proof.Offer.Second) || proof.Offer.First == proof.Offer.Second || proof.InHold is < 0 or > ProofLot ||
+            proof.InDepot is < 0 or > ProofLot || proof.InHold + proof.InDepot > ProofLot ||
+            proof.Carrier is { } courier && (courier.Value < 1 || courier.Value >= state.NextShip) ||
+            proof.InHold > 0 && (proof.Carrier is not { } id ||
+                !state.Ships.Any(ship => ship is not null && ship.Id == id && ship.Alive && ship.Cargo.Cells >= proof.InHold))))
+            throw new InvalidDataException("Save has invalid proof cargo or endpoints.");
         foreach (var ship in state.Ships)
         {
             if (ship is null || ship.Id.Value <= 0 || ship.Id.Value >= state.NextShip || !ships.Add(ship.Id) ||
@@ -319,6 +341,8 @@ public sealed partial class Campaign
                 (ship.Order.Duty != Duty.Escort || ward == ship.Id || ward.Value < 1 || ward.Value >= state.NextShip) ||
                 ship.Assault is { } siege && (ship.Order.Duty != Duty.Assault || !Valid(siege.Target) ||
                     !Enum.IsDefined(siege.Owner) || siege.DueAt < 0) ||
+                ship.Withdrawal is { } withdrawal && (ship.Id == state.Flagship || !Valid(withdrawal.Yard) || !Valid(withdrawal.Hop) ||
+                    !Enum.IsDefined(withdrawal.Phase) || withdrawal.ReadyAt < 0 || ship.Assault is not null) ||
                 !Valid(ship.Next) || ship.ProspectingSector is { } prospect && !Valid(prospect) || !Valid(ship.Order.Source) || !Valid(ship.Order.Destination) ||
                 !Finite(ship.Position) || !Finite(ship.Velocity) || !float.IsFinite(ship.Heading) ||
                 !float.IsFinite(ship.TurnSpeed) || !float.IsFinite(ship.Heat) || !float.IsFinite(ship.HitPoints) ||
@@ -335,6 +359,15 @@ public sealed partial class Campaign
             if (ship.LastFreight is { } receipt && (receipt.Id.Value < 1 || receipt.Id.Value > state.LatestFreightId ||
                 !ValidFreightTerms(receipt.Terms) || !Enum.IsDefined(receipt.Outcome) || receipt.At < 0 || receipt.At > state.Tick))
                 throw new InvalidDataException("Save has an invalid freight receipt.");
+            if (ship.Posting is { } posting && (ship.Id == state.Flagship || ship.Withdrawal is not null || ship.Freight is not null ||
+                !Enum.IsDefined(posting.Offer.Duty) || !Valid(posting.Offer.Source) || !Valid(posting.Offer.Depot) ||
+                posting.Offer.Source == posting.Offer.Depot || posting.Until < 0 || !Enum.IsDefined(posting.Offer.Material) ||
+                posting.Offer.Hops is < 1 or > 24 || posting.Offer.Seconds is < 1 or > 90 || posting.Offer.SamplePay is < 0 or > 65 ||
+                posting.Offer.Duty == PostingDuty.AssayTender && posting.Offer.Survey is null ||
+                posting.SampleAboard && (posting.Filed || ship.Cargo[posting.Offer.Material] == 0)))
+                throw new InvalidDataException("Save has an invalid crew posting.");
+            if (ship.LastPosting is { } service && (!Enum.IsDefined(service.Duty) || !Enum.IsDefined(service.Outcome) ||
+                service.At < 0 || service.At > state.Tick)) throw new InvalidDataException("Save has an invalid service result.");
             foreach (var slot in Catalog.Slots)
             {
                 var part = ship.Fit.At(slot);

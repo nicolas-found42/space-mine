@@ -28,11 +28,13 @@ If the SDK lives in `~/.dotnet` and your shell cannot find it, use `~/.dotnet/do
 
 Cargo mass affects acceleration and turning, and rising heat gradually reduces thrust. Outfitting shows braking time and compares cool-thrust performance at the current load.
 
-Earned charter awards can be redeemed from the charter office. Configure a crewed second ship with Mine and select its work sector, commodity, and receiving port. Enable nearby prospecting if the crew should seek another reachable belt when the assigned source is dry. Freehold depots hold construction and production stock. Exchange orders sell to public inventory for credits. The routes and markets atlas views show each port's stock and inbound commitments. Use a haul stock target for relay supply so neighboring depots share a refinery's output.
+Earned charter awards can be filed from the charter office. Cash at the Wake can fund an outfitting appointment or a first freight load. Configure a crewed second ship with Mine and select its work sector, commodity, and receiving port. Enable nearby prospecting if crews should seek another reachable belt when the assigned source dries up. Freehold depots supply construction and production, and public exchanges settle commodity sales for credits. The Atlas shows booked and anticipated arrivals, forecasts shortages, and lets you plot standing orders and review diplomatic costs before committing.
 
-Place a relay from a physical construction kit near the center of an unoccupied sector. Stored flux cells keep a relay powered. Loss of supply or sustained hostile presence can break a claim. The final charter requires seven connected, defensible claims, five crewed ships, and an operating logistics network.
+Order new hulls from the shipyard. Construction begins when the yard has the materials and the faction can pay. The Freight Office offers funded depot loads with a delivery window. Fleet postings give assay crews surveyed seams to sample and let packet carriers queue first for short depot supply. Crews can withdraw, spend fuel to reach a shipyard, and repair before resuming their duty. In combat, escorts can screen a lane or name a ship as their ward, and batteries draw from the station's physical cell reserve.
 
-The app saves in the current user's Local Application Data directory under `FarClaim`. It retains the previous valid generation alongside the primary save.
+Place a relay from a physical construction kit near the center of an unoccupied sector. Stored flux cells keep the relay powered. Loss of supply or sustained hostile presence can break a claim. The final charter requires seven connected, defensible claims, five crewed ships, an operating logistics network, and a physical proof chosen at the Security desk. Deliver a witnessed lot of cells to a frontier relay or demonstrate actual recharges at two named relays.
+
+The app saves in the current user's Local Application Data directory under `FarClaim`. It retains the previous valid generation alongside the primary save. Manual save acknowledges the completed snapshot's tick.
 
 ## Run checks
 
@@ -54,12 +56,14 @@ dotnet run --project tests/FarClaim.Scenarios -c Release -- --record /tmp/farcla
 dotnet run --project src/FarClaim.Desktop -c Release -- --playtest /tmp/farclaim-playtest
 ```
 
-The production-led replay builds a refinery early. For a trade-led opening that buys and ships its first alloy and cells before adding a refinery, use `--record /tmp/farclaim-trade-led --trade-led` and then pass that directory to `--playtest`.
+The production-led replay builds a refinery early. For a trade-led opening that buys and ships its first alloy and cells before adding a refinery, use `--record /tmp/farclaim-trade-led --trade-led` and then pass that directory to `--playtest`. Add `--seed n` at the end of a recording command to choose a different seed. Recordings include per-tick proofs and a final digest for the matching build.
 
 Use `--record /tmp/farclaim-opening --opening` with the scenario runner and `--opening-ui /tmp/farclaim-opening` with the desktop client to check the first sortie through a crew's first delivery. This run flies the recorded inputs and activates the displayed berth, exchange, charter, fitting, shipyard, and fleet controls.
 
 Use `--record /tmp/farclaim-frontier --frontier-recovery` and `--playtest /tmp/farclaim-frontier` to exercise an outage after ratification. The pilot interrupts a depot supply route, lets the relay lose its claim, and restarts the route to deliver replacement fuel. The desktop replay also opens that hauler's standing order through the atlas.
 
 `--capture /tmp/farclaim-captures` checks the cockpit and panel entry points in a hidden DesktopGL window. Use `FAR_CLAIM_COMPACT_CAPTURE=1` with the capture command to exercise 1024×640. Graphics checks need a host with an OpenGL context. The simulation runner runs without graphics. To start the feedback cues through OpenAL without speaker output, run `ALSOFT_DRIVERS=null dotnet run --project src/FarClaim.Desktop -c Release -- --audio-probe`.
+
+Use `--benchmark /tmp/farclaim-visible` to run the shared 320-ship workload in a visible DesktopGL window with VSync requested. It writes frame submission intervals, CPU measurements, and a scratch save. The frame intervals measure application cadence. Physical display timing and audio output require separate instrumentation.
 
 The [research notebook](docs/research/) includes the [campaign progression](docs/research/01-progression.md), [economy rules](docs/research/04-economy.md), [art direction](docs/research/03-visuals.md), and [veteran playtest criteria](docs/research/07-gamer-persona.md). The included font atlases derive from Barlow Condensed and IBM Plex Mono under their bundled SIL Open Font Licenses.

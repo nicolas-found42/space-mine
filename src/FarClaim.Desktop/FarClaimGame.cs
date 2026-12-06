@@ -15,7 +15,7 @@ using Numerics = System.Numerics.Vector2;
 
 namespace FarClaim.Desktop;
 
-internal enum ProbeMode { None, Capture, Campaign, Opening }
+internal enum ProbeMode { None, Capture, Campaign, Opening, Benchmark }
 internal enum SaveProtection { None, Unreadable, NewerVersion }
 internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help }
 internal enum ChartLayer { Claims, Routes, Markets }
@@ -94,9 +94,10 @@ internal sealed partial class FarClaimGame : Game
 
     public FarClaimGame(string? directory, ProbeMode mode, string? campaignSave = null)
     {
-        saveFile = campaignSave ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "FarClaim", "campaign.save.json");
+        saveFile = directory is not null ? Path.Combine(directory, mode == ProbeMode.Benchmark ? "benchmark.save.json" : "probe.save.json") :
+            campaignSave ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FarClaim", "campaign.save.json");
         probeDirectory = directory;
+        benchmarkProbe = mode == ProbeMode.Benchmark;
         openingProbe = mode == ProbeMode.Opening;
         driveProbe = mode is ProbeMode.Opening or ProbeMode.Campaign;
         var wideProbe = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_WIDE_CAPTURE") == "1";
@@ -107,7 +108,7 @@ internal sealed partial class FarClaimGame : Game
             PreferredBackBufferWidth = wideProbe ? 1280 : compactProbe ? 1024 : Width,
             PreferredBackBufferHeight = wideProbe ? 720 : compactProbe ? 640 : Height,
             GraphicsProfile = GraphicsProfile.Reach,
-            SynchronizeWithVerticalRetrace = directory is null
+            SynchronizeWithVerticalRetrace = directory is null || benchmarkProbe
         };
         Content.RootDirectory = "Content";
         Window.Title = "Far Claim";
@@ -119,7 +120,7 @@ internal sealed partial class FarClaimGame : Game
 
     protected override void LoadContent()
     {
-        if (probeDirectory is not null) ProbeWindow.Hide(Window.Handle);
+        if (probeDirectory is not null && !benchmarkProbe) ProbeWindow.Hide(Window.Handle);
         draw = new(GraphicsDevice);
         art = new(GraphicsDevice);
         frame = new(GraphicsDevice, Width, Height, false, SurfaceFormat.Color, DepthFormat.None);
@@ -152,15 +153,17 @@ internal sealed partial class FarClaimGame : Game
         selectedSector = campaign.Flagship.Sector;
         selectedJump = FirstLane(campaign.Flagship.Sector);
         selectedShip = campaign.Flagship.Id;
+        if (probeDirectory is null) campaign.CaptureSave();
         if (probeDirectory is not null) Directory.CreateDirectory(probeDirectory);
     }
 
     protected override void Update(GameTime gameTime)
     {
         FitViewport();
+        PumpSavePublisher();
         var elapsed = gameTime.ElapsedGameTime.TotalSeconds;
         var dt = Math.Clamp((float)elapsed, 0, 0.1f);
-        if (probeDirectory is not null) dt = 1f / 60;
+        if (probeDirectory is not null && !benchmarkProbe) dt = 1f / 60;
         worldTime += dt;
         toastSeconds = Math.Max(0, toastSeconds - dt);
         navCooldown = Math.Max(0, navCooldown - dt);
@@ -168,7 +171,9 @@ internal sealed partial class FarClaimGame : Game
         deckBlend = Math.Min(1, deckBlend + dt * (reducedMotion ? 20 : 5.5f));
         laneRevealLeft = Math.Max(0, laneRevealLeft - dt);
         clampLeft = Math.Max(0, clampLeft - dt);
-        if (probeDirectory is not null)
+        if (benchmarkProbe)
+            RunBenchmarkFrame(elapsed);
+        else if (probeDirectory is not null)
         {
             RunProbeFrame();
         }
@@ -303,10 +308,19 @@ internal sealed partial class FarClaimGame : Game
         }
     }
 
-    private void RunTicks(double elapsed, FlightInput input)
+    private void RunTicks(double elapsed, FlightInput input, int maxSteps = int.MaxValue)
     {
-        var steps = flightClock.Advance(elapsed);
-        for (var i = 0; i < steps; i++) campaign.Step(input);
+        var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
+        for (var i = 0; i < steps; i++)
+        {
+            if (!benchmarkProbe) campaign.Step(input);
+            else
+            {
+                var start = Stopwatch.GetTimestamp();
+                campaign.Step(input);
+                RecordBenchmarkStep(start);
+            }
+        }
         PresentSignals();
     }
 
@@ -336,6 +350,7 @@ internal sealed partial class FarClaimGame : Game
             postureDraft = null;
         }
         if (deck == Deck.Station) freightBoard = false;
+        if (deck == Deck.Fleet) showCrewPostings = false;
         deck = next;
         deckBlend = reducedMotion ? 1 : 0;
         focus = -1;
@@ -418,6 +433,7 @@ internal sealed partial class FarClaimGame : Game
         if (result.Ok)
         {
             campaignDirty = true;
+            saveRevision++;
             if (command is Jump)
             {
                 effects.Clear();
@@ -443,27 +459,13 @@ internal sealed partial class FarClaimGame : Game
         toastSeconds = lifetime;
     }
 
-    private void Save(bool announce)
-    {
-        try
-        {
-            campaign.Save(saveFile);
-            lastSavedTick = campaign.State.Tick;
-            campaignDirty = false;
-            saveProtection = SaveProtection.None;
-            if (announce) Toast("Campaign saved.", true);
-        }
-        catch (NewerCampaignSaveException error)
-        {
-            saveProtection = SaveProtection.NewerVersion;
-            Toast(error.Message, false, 12);
-        }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
-        { Toast("Save failed · " + error.Message, false, 10); }
-    }
-
     private void Restore()
     {
+        if (publishingSave is not null || waitingSave is not null)
+        {
+            restoreQueued = true;
+            return;
+        }
         try
         {
             var loaded = Campaign.Open(saveFile);
@@ -495,6 +497,7 @@ internal sealed partial class FarClaimGame : Game
     protected override void OnExiting(object sender, ExitingEventArgs args)
     {
         if (campaign is not null && probeDirectory is null && saveProtection == SaveProtection.None) Save(announce: false);
+        if (publishingSave is not null) DrainSavePublisher();
         base.OnExiting(sender, args);
     }
 
@@ -546,6 +549,7 @@ internal sealed partial class FarClaimGame : Game
     protected override void Draw(GameTime gameTime)
     {
         var began = Stopwatch.GetTimestamp();
+        if (benchmarkProbe) OnBenchmarkDraw(began);
         var capture = captureNext is not null;
         nextHotspots.Clear();
         GraphicsDevice.SetRenderTarget(frame);

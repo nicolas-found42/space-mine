@@ -31,6 +31,8 @@ internal sealed class FlightEffects
     private readonly Particle[] pool = new Particle[2200];
     private int count;
     private int replace;
+    public int ActiveParticles => count;
+    public int DrawnParticles { get; private set; }
     private readonly Random random = new(71917);
     private readonly List<(Vector2 From, Vector2 To, Color Color, float Left)> beams = new(BeamLimit);
     private const int HitLimit = 24;
@@ -247,6 +249,7 @@ internal sealed class FlightEffects
             }
         }
         var shown = 0;
+        DrawnParticles = 0;
         for (var i = count - 1; i >= 0; i--)
         {
             ref readonly var item = ref pool[i];
@@ -255,6 +258,7 @@ internal sealed class FlightEffects
             var reveal = Reveal(item.Position, ring ? item.Size + 16 : item.Size + 18);
             if (reveal <= 0f) continue;
             if (sparse && shown++ >= 46) break;
+            DrawnParticles++;
             var fraction = item.Total > 0f ? Math.Clamp(item.Life / item.Total, 0f, 1f) : 0f;
             var alpha = (int)(fraction * reveal * (item.Kind == NoticeKind.Shot ? 80 : 155));
             if (ring)

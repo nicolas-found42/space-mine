@@ -44,20 +44,12 @@ public sealed partial class Campaign
     private ActionResult SignFreightContract(Banner carrier, ShipId shipId, FreightTerms terms)
     {
         var ship = Find(shipId);
-        if (ship is not { Alive: true } || ship.Banner != carrier || ship.Freight is not null || ship.Shipment is not null ||
-            ship.Id != State.Flagship && ship.Crew < ship.RequiredCrew)
-            return ActionResult.Reject("Select an available ship with crew and enough hold space.");
+        if (ship is not { Alive: true } || ship.Banner != carrier) return ActionResult.Reject("Select a living faction carrier.");
         if (QuoteFreight(carrier, terms.Supplier, terms.Destination, terms.Material) is not { } current || current != terms)
             return ActionResult.Reject("The freight offer changed. Review its stock, access and funding.");
-        if (ship.Cargo.Total > ship.Capacity - terms.Units)
-            return ActionResult.Reject("The ship needs room for the whole reserved lot.");
+        if (FreightCarrierBlocker(ship, terms) is { } blocker) return ActionResult.Reject(blocker);
         var start = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
-        if (!FindLane(start, terms.Supplier, carrier, false, out _, out var pickup) ||
-            !FindLane(terms.Supplier, terms.Destination, carrier, false, out _, out var delivery) ||
-            (ship.Id != State.Flagship && pickup + delivery > ship.Fuel))
-            return ActionResult.Reject("The selected ship has no funded fuel route through both ports.");
-        if (Of(carrier).Credits < terms.Purchase || State.LatestFreightId == int.MaxValue)
-            return ActionResult.Reject("The carrier cannot fund the pickup.");
+        FindLane(start, terms.Supplier, carrier, false, out _, out var pickup);
 
         var supplier = At(terms.Supplier).Port!;
         var receiver = At(terms.Destination).Port!;
@@ -67,6 +59,28 @@ public sealed partial class Campaign
         ship.Freight = new(new(++State.LatestFreightId), terms,
             (State.Tick / TicksPerSecond + terms.Seconds + pickup * 17L + ship.TransitSeconds) * TicksPerSecond);
         return ActionResult.Accept($"Reserved {terms.Units} t for {ship.Name}. Payment {terms.Payout:N0} cr on delivery.");
+    }
+
+    public string? FreightCarrierBlocker(Ship ship, FreightTerms terms)
+    {
+        if (ship.Freight is not null || ship.Shipment is not null || ship.Posting is not null || ship.Withdrawal is not null)
+            return "This ship already has a freight, service or withdrawal commitment.";
+        if (ship.Id == State.Flagship)
+        {
+            if (!ship.Docked || ship.Sector != terms.Supplier) return "Dock the flagship at the supplier to sign the lot.";
+        }
+        else if (ship.Crew < ship.RequiredCrew) return "Recruit the crew to operate this carrier.";
+        if (ship.Cargo.Total > ship.Capacity - terms.Units) return $"The reserved lot needs {terms.Units} t of free hold space.";
+        if (Of(ship.Banner).Credits < terms.Purchase) return $"The pickup needs {terms.Purchase:N0} cr available.";
+        if (State.LatestFreightId == int.MaxValue) return "The freight registry is full.";
+
+        var start = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
+        if (!FindLane(start, terms.Supplier, ship.Banner, false, out _, out var pickup) ||
+            !FindLane(terms.Supplier, terms.Destination, ship.Banner, false, out _, out var delivery))
+            return "The carrier needs an open route through both ports.";
+        if (ship.Id != State.Flagship && pickup + delivery > ship.Fuel)
+            return $"Route needs {pickup + delivery} fuel hops. Carrier has {ship.Fuel}.";
+        return null;
     }
 
     private ActionResult CancelFreightContract(ShipId shipId, FreightId id)
@@ -104,6 +118,7 @@ public sealed partial class Campaign
                 return ActionResult.Reject("Pickup needs free cargo room and supplier treasury capacity.");
             port.Funds += terms.Purchase;
             ship.Cargo = ship.Cargo.Add(terms.Material, terms.Units);
+            TrackProofPickup(ship, terms.Supplier, terms.Material, terms.Units);
             RecordStockFlow(port, terms.Material, StockPool.Exchange, -terms.Units);
             ship.Freight = job with { Phase = FreightPhase.Loaded };
             return ActionResult.Accept($"Loaded {terms.Units} t for {Catalog.Sector(terms.Destination).Name}.");
@@ -114,6 +129,7 @@ public sealed partial class Campaign
             return ActionResult.Reject("Delivery needs the contracted cargo, reserved depot room and room for payment.");
         ship.Cargo = ship.Cargo.Add(terms.Material, -terms.Units);
         port.Stock = port.Stock.Add(terms.Material, terms.Units);
+        TrackProofDischarge(ship, at, terms.Material, terms.Units, intoDepot: true);
         RecordStockFlow(port, terms.Material, StockPool.Depot, terms.Units);
         Of(ship.Banner).Credits += terms.Payout;
         Of(ship.Banner).Shipped += terms.Units;
