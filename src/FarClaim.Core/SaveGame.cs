@@ -154,7 +154,7 @@ public sealed partial class Campaign
         {
             var sector = state.Sectors[i];
             if (sector is null || sector.Id.Value != i || sector.Controller is { } banner && !Enum.IsDefined(banner) ||
-                sector.CivilianSpend < 0 || sector.ControlSeconds is < 0 or > 22 || sector.HostileSeconds is < 0 or > 30 ||
+                sector.CivilianSpend < 0 || sector.ControlSeconds is < 0 or > Campaign.MaximumClaimStrength || sector.HostileSeconds is < 0 or > 30 ||
                 sector.Jurisdiction is null || sector.TradePressure is not { Count: <= 6 } || !ValidPressure(sector.LaborPressure, 2, state.Tick) ||
                 sector.Rocks is not { Count: <= MaximumRocks } || sector.Flotsam is not { Count: <= MaximumDebris })
                 throw new InvalidDataException("Save has invalid sector state.");

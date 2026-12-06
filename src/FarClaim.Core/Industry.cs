@@ -10,8 +10,8 @@ public sealed partial class Campaign
     private const float AnchorSpeedSq = AnchorSpeed * AnchorSpeed;
 
     private const int MaxPortLevel = 3;
-    private const int MaxControlSeconds = 22;
-    private const int ClaimThresholdSeconds = 16;
+    public const int ClaimThresholdSeconds = 16;
+    public const int MaximumClaimStrength = 22;
 
     // Thermal hysteresis band prevents rapid furnace throttling oscillation.
     private const float ThermalThrottleOn = 0.92f;
@@ -591,6 +591,8 @@ public sealed partial class Campaign
     public bool Supplied(SectorId id) =>
         Valid(id) && At(id).Port is { SupplySeconds: > 0, Integrity: > 0 } port && port.Has(Facility.Relay);
 
+    public bool HasUncontestedSupply(SectorId id) => Supplied(id) && At(id).HostileSeconds == 0;
+
     private void ResolveClaim(Sector sector, long clock)
     {
         var sectorState = sector.Jurisdiction;
@@ -695,12 +697,12 @@ public sealed partial class Campaign
         if (wholeDelta != 0)
         {
             sectorState.ControlAccumulator -= wholeDelta;
-            sector.ControlSeconds = Math.Clamp(sector.ControlSeconds + wholeDelta, 0, MaxControlSeconds);
+            sector.ControlSeconds = Math.Clamp(sector.ControlSeconds + wholeDelta, 0, MaximumClaimStrength);
         }
 
         // Prevent accumulator windup at clamp boundaries.
         if ((sector.ControlSeconds == 0 && sectorState.ControlAccumulator < 0f) ||
-            (sector.ControlSeconds == MaxControlSeconds && sectorState.ControlAccumulator > 0f))
+            (sector.ControlSeconds == MaximumClaimStrength && sectorState.ControlAccumulator > 0f))
         {
             sectorState.ControlAccumulator = 0f;
         }

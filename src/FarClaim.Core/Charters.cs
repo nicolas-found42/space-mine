@@ -653,8 +653,7 @@ public sealed partial class Campaign
             if (!Supplied(sector.Id)) continue;
             totalSupplied++;
 
-            var hostile = (double)sector.HostileSeconds;
-            var uncontested = double.IsFinite(hostile) && hostile <= 0.0;
+            var uncontested = HasUncontestedSupply(sector.Id);
             if (!uncontested) contestedSupplied++;
 
             var id = sector.Id.Value;
