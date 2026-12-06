@@ -31,7 +31,8 @@ internal static class Program
     private const string PlaytestSwitch = "--playtest";
     private const string OpeningSwitch = "--opening-ui";
     private const string AudioSwitch = "--audio-probe";
-    private const string Usage = "Usage: FarClaim.Desktop [--capture directory | --playtest directory | --opening-ui directory | --audio-probe]";
+    private const string SaveSwitch = "--save-file";
+    private const string Usage = "Usage: FarClaim.Desktop [--save-file path | --capture directory | --playtest directory | --opening-ui directory | --audio-probe]";
     private const int UsageExitCode = 2;
     private const int FaultExitCode = 70;
     private const int PosixStatusMask = 0xFF;
@@ -42,11 +43,8 @@ internal static class Program
     {
         if (args is [AudioSwitch]) return FlightAudio.Probe();
         if (args.Length != 0 && args.Length != 2)
-            return RejectUsage($"Expected 0 arguments, or 2 (a switch and a directory); got {args.Length}.");
-        var probe = args.Length == 2;
-        if (probe && args[0] is not (CaptureSwitch or PlaytestSwitch or OpeningSwitch))
-            return RejectUsage($"Unknown switch '{args[0]}'; expected {CaptureSwitch}, {PlaytestSwitch}, or {OpeningSwitch}.");
-        var mode = probe ? args[0] : "";
+            return RejectUsage($"Expected a switch and its path, or no arguments. Got {args.Length} arguments.");
+        var mode = args.Length == 2 ? args[0] : "";
         var probeMode = mode switch
         {
             CaptureSwitch => ProbeMode.Capture,
@@ -54,8 +52,11 @@ internal static class Program
             OpeningSwitch => ProbeMode.Opening,
             _ => ProbeMode.None
         };
-        var directory = "";
-        if (probe && !TryResolveProbeDirectory(mode, args[1], out directory, out var problem))
+        var probe = probeMode != ProbeMode.None;
+        if (args.Length == 2 && !probe && mode != SaveSwitch)
+            return RejectUsage($"Unknown switch '{mode}'.");
+        string? target = null;
+        if (args.Length == 2 && !TryResolvePath(mode, args[1], probe, out target, out var problem))
             return RejectUsage(problem);
         if (probe && OperatingSystem.IsMacOS())
             Environment.SetEnvironmentVariable("SDL_MAC_BACKGROUND_APP", "1");
@@ -63,7 +64,7 @@ internal static class Program
         try
         {
             int status;
-            using (var game = new FarClaimGame(probe ? directory : null, probeMode))
+            using (var game = new FarClaimGame(probe ? target : null, probeMode, mode == SaveSwitch ? target : null))
             {
                 try
                 {
@@ -86,33 +87,39 @@ internal static class Program
         }
     }
 
-    private static bool TryResolveProbeDirectory(string mode, string operand, out string directory, out string problem)
+    private static bool TryResolvePath(string mode, string operand, bool directory, out string path, out string problem)
     {
-        directory = "";
+        path = "";
         problem = "";
+        var kind = directory ? "directory" : "save filename";
         if (string.IsNullOrWhiteSpace(operand))
         {
-            problem = $"{mode} needs a directory, but the argument was empty ({operand.Length} characters).";
+            problem = $"{mode} needs a {kind}. The argument was empty ({operand.Length} characters).";
             return false;
         }
-        if (operand is CaptureSwitch or PlaytestSwitch or OpeningSwitch or AudioSwitch)
+        if (operand is CaptureSwitch or PlaytestSwitch or OpeningSwitch or AudioSwitch or SaveSwitch)
         {
-            problem = $"{mode} needs a directory, but got the switch '{operand}'; give exactly 1 mode and 1 directory.";
+            problem = $"{mode} needs a {kind}. Got the switch '{operand}'.";
             return false;
         }
         try
         {
-            directory = Path.GetFullPath(operand);
+            path = Path.GetFullPath(operand);
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or
             PathTooLongException or SecurityException)
         {
-            problem = $"{mode} directory '{operand}' is not a usable path: {exception.Message}";
+            problem = $"{mode} cannot use '{operand}'. {exception.Message}";
             return false;
         }
-        if (File.Exists(directory))
+        if (directory && File.Exists(path))
         {
-            problem = $"{mode} directory '{directory}' is an existing file, not a directory.";
+            problem = $"{mode} requires a directory. '{path}' is an existing file.";
+            return false;
+        }
+        if (!directory && (Directory.Exists(path) || Path.EndsInDirectorySeparator(path)))
+        {
+            problem = $"{mode} requires a save filename. '{path}' names a directory.";
             return false;
         }
         return true;

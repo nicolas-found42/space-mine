@@ -41,6 +41,12 @@ dotnet build -c Release
 dotnet run --project tests/FarClaim.Scenarios -c Release
 ```
 
+For a fresh manual playtest, give the desktop game a save filename in a new directory. Relaunch with the same filename to resume. The save and its backup stay beside each other.
+
+```sh
+dotnet run --project src/FarClaim.Desktop -c Release -- --save-file "/tmp/farclaim-blind-test/campaign.save.json"
+```
+
 To run the seeded pilot from a new game and replay its normal commands through the rendered DesktopGL client, give both commands the same scratch directory.
 
 ```sh

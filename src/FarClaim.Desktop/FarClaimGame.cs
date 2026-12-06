@@ -26,8 +26,7 @@ internal sealed partial class FarClaimGame : Game
     private const int Width = 1440;
     private const int Height = 900;
     private readonly GraphicsDeviceManager graphics;
-    private readonly string saveFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "FarClaim", "campaign.save.json");
+    private readonly string saveFile;
     private readonly string? probeDirectory;
     private readonly bool driveProbe;
     private readonly bool openingProbe;
@@ -87,8 +86,10 @@ internal sealed partial class FarClaimGame : Game
     private long lastSavedTick = long.MinValue;
     private bool campaignDirty;
 
-    public FarClaimGame(string? directory, ProbeMode mode)
+    public FarClaimGame(string? directory, ProbeMode mode, string? campaignSave = null)
     {
+        saveFile = campaignSave ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "FarClaim", "campaign.save.json");
         probeDirectory = directory;
         openingProbe = mode == ProbeMode.Opening;
         driveProbe = mode is ProbeMode.Opening or ProbeMode.Campaign;
