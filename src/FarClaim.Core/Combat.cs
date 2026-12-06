@@ -833,6 +833,7 @@ public sealed partial class Campaign
         sector.Controller = null;
         sector.ControlSeconds = 0;
         port.SupplySeconds = 0;
+        CaptureYardProject(sector, port);
         port.FrameOrigin ??= port.Owner;
         port.Owner = winner;
         var baseIntegrity = Math.Max(34, port.MaximumIntegrity / 3);

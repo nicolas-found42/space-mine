@@ -49,12 +49,14 @@ public sealed partial class Campaign
         return new(port.MarketStock[material], port.Stock[material], publicInbound, privateInbound, port.Capacity, funds);
     }
 
-    public Quote Market(SectorId sector, Material material)
+    public Quote Market(SectorId sector, Material material) => Market(sector, material, null);
+
+    private Quote Market(SectorId sector, Material material, Relation? proposed)
     {
         if (!Valid(sector) || !Enum.IsDefined(material) || At(sector).Port is not { } port)
             return default;
 
-        var ctx = BuildContext(sector, port, material, Banner.Freehold);
+        var ctx = BuildContext(sector, port, material, Banner.Freehold, proposed);
         var bid = MarginalPrice(ctx, ctx.Stock, ctx.Occupied, ctx.FreeFunds, ctx.Flow, buy: false);
         var ask = MarginalPrice(ctx, ctx.Stock, ctx.Occupied, ctx.FreeFunds, ctx.Flow, buy: true);
         return new(bid, ask);
@@ -164,12 +166,12 @@ public sealed partial class Campaign
         return eval.TotalValue > int.MaxValue ? int.MaxValue : (int)eval.TotalValue;
     }
 
-    private PricingContext BuildContext(SectorId sector, Port port, Material material, Banner trader)
+    private PricingContext BuildContext(SectorId sector, Port port, Material material, Banner trader, Relation? proposed = null)
     {
         var inboundMaterial = Inventory(sector, material).PublicInbound;
         var totalInbound = ReservedCapacity(sector, market: true);
         var freeFunds = FreeFunds(sector);
-        var relation = Between(trader, port.Owner);
+        var relation = proposed ?? Between(trader, port.Owner);
         var isDomestic = trader == port.Owner;
         var flow = PeekDecayedFlow(sector, material);
         var chainMultiplier = ValueChainMultiplier(port, material);
@@ -796,6 +798,8 @@ public sealed partial class Campaign
             return ActionResult.Reject("A faction-owned shipyard is required.");
         if (State.Ships.Count >= MaximumShips)
             return ActionResult.Reject("Campaign ship registry is full.");
+        if (port.Build is not null)
+            return ActionResult.Reject("The yard is occupied by another project.");
         if ((hull == Hull.Frigate && port.Level < 2) || (hull == Hull.Capital && port.Level < 3))
             return ActionResult.Reject("The yard needs level II for frigates or level III for capitals.");
 
@@ -806,27 +810,10 @@ public sealed partial class Campaign
         if (!port.Stock.Covers(spec.Materials))
             return ActionResult.Reject("Shipyard warehouse lacks construction materials.");
 
-        faction.Credits -= spec.Price;
-        faction.FleetSpend += spec.Price;
-        faction.DockyardStarts++;
-        port.Funds += spec.Price;
-        port.Stock -= spec.Materials;
-        RecordDepotUse(port, spec.Materials);
-
-        var ship = NewShip(buyer, hull, sector);
-        if (buyer == Banner.Freehold)
-        {
-            State.Progress.Commissioned++;
-            State.Progress.LargestHull = Math.Max(State.Progress.LargestHull, (int)hull);
-        }
-
-        // Hull laying tightens local shipyard material markets and dockyard labor.
-        var hullScale = 1.0 + Math.Max(0, (int)hull) * 0.6;
-        PulseFlow(sector, Material.Alloy, Math.Min(0.45, 0.14 * hullScale));
-        PulseFlow(sector, Material.Cells, Math.Min(0.35, 0.10 * hullScale));
-        PulseFlow(sector, Material.Ore, Math.Min(0.25, 0.08 * hullScale));
-        AddLaborPressure(sector, 0.10 * hullScale);
-
+        if ((long)port.Funds + spec.Price > int.MaxValue)
+            return ActionResult.Reject("Shipyard treasury limit reached.");
+        FundHull(port, sector, buyer, hull, spec.Materials, spec.Price);
+        var ship = LaunchHull(port, sector, buyer, hull);
         return ActionResult.Accept($"{ship.Name} commissioned at {Catalog.Sector(sector).Name}.");
     }
 
@@ -939,42 +926,15 @@ public sealed partial class Campaign
         return ActionResult.Accept($"Flight controls transferred to {next.Name}.");
     }
 
-    private ActionResult ChangeRelation(Banner banner, Relation status)
+    private ActionResult ChangeRelation(SetRelation command)
     {
-        if (banner == Banner.Freehold || !Enum.IsDefined(banner) || !Enum.IsDefined(status))
-            return ActionResult.Reject("Select a foreign banner.");
-
-        var pair = State.Diplomacy.Find(item => item.A == Banner.Freehold && item.B == banner);
-        if (pair is null)
-            return ActionResult.Reject("No diplomatic channel exists for that banner.");
-        if (pair.Status == status)
-            return ActionResult.Reject("That posture is already in force.");
-
-        var cooldownEnd = pair.ChangedAt + (long)TicksPerSecond * 30L;
-        if (State.Tick < cooldownEnd && pair.ChangedAt > 0)
-        {
-            var remainingSeconds = (int)Math.Ceiling((cooldownEnd - State.Tick) / Math.Max(1.0, (double)TicksPerSecond));
-            return ActionResult.Reject($"Envoys need {Math.Max(1, remainingSeconds)}s between changes.");
-        }
-
-        var basePrice = status switch
-        {
-            Relation.Trade when pair.Status == Relation.War => 540,
-            Relation.Trade => 210,
-            Relation.Neutral => 325,
-            _ => 0
-        };
-
-        // Active bilateral commerce earns up to a 25% diplomatic fee discount on peaceful postures.
-        var price = basePrice;
-        if (basePrice > 0 && pair.TradeVolume > 0)
-        {
-            var discount = Math.Min(0.25, pair.TradeVolume / 20_000.0 * 0.25);
-            price = Math.Max(1, (int)Math.Round(basePrice * (1.0 - discount)));
-        }
-
-        if (Credits < price)
-            return ActionResult.Reject($"Envoys need {price:N0} cr (have {Credits:N0} cr).");
+        var (banner, status, acceptedFee) = command;
+        var terms = QuotePosture(banner, status);
+        if (terms.Blocker is { } blocker) return ActionResult.Reject(blocker);
+        if (acceptedFee is { } accepted && accepted != terms.Fee)
+            return ActionResult.Reject("The envoy fee changed. Review the new terms.");
+        var pair = State.Diplomacy.Find(item => item.A == Banner.Freehold && item.B == banner)!;
+        var price = terms.Fee;
 
         Of(Banner.Freehold).Credits -= price;
         Of(banner).Credits += price;

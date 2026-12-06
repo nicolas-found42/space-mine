@@ -282,6 +282,7 @@ public sealed partial class Campaign
         OperateRefinery(port, portState, level, hullRatio, underFire, relayOnline, dt);
         OperateExchange(sector, port, portState, sectorState, level, underFire, dt);
         OperateHullRepairs(port, portState, level, underFire, dt);
+        OperateYardBuild(sector, port, dt);
     }
 
     private void OperateShipyardMaintenance(Port port, PortProcessing state, int dt)

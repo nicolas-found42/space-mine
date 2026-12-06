@@ -559,6 +559,8 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(FileCharter), "FileCharter")]
 [JsonDerivedType(typeof(Equip), "Equip")]
 [JsonDerivedType(typeof(Commission), "Commission")]
+[JsonDerivedType(typeof(QueueHull), "QueueHull")]
+[JsonDerivedType(typeof(CancelHull), "CancelHull")]
 [JsonDerivedType(typeof(Assign), "Assign")]
 [JsonDerivedType(typeof(Construct), "Construct")]
 [JsonDerivedType(typeof(Upgrade), "Upgrade")]
@@ -616,6 +618,12 @@ public sealed record Commission(Hull Hull, SectorId At) : Command
     public override ActionResult ValidateShape() =>
         DomainGuard.IsDefined(Hull) ? WellFormed : ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)Hull));
 }
+public sealed record QueueHull(Hull Hull, SectorId At) : Command
+{
+    public override ActionResult ValidateShape() =>
+        DomainGuard.IsDefined(Hull) ? WellFormed : ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)Hull));
+}
+public sealed record CancelHull(SectorId At, YardProjectId Project) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();
@@ -636,7 +644,7 @@ public sealed record Recruit(ShipId Ship, int Count) : Command
 }
 public sealed record SwitchFlagship(ShipId Ship) : Command;
 public sealed record Repair(ShipId Ship) : Command;
-public sealed record SetRelation(Banner Banner, Relation Relation) : Command
+public sealed record SetRelation(Banner Banner, Relation Relation, int? AcceptedFee = null) : Command
 {
     public override ActionResult ValidateShape() =>
         !DomainGuard.IsDefined(Banner) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Banner), (int)Banner))

@@ -5,7 +5,7 @@ public enum SupplyCondition { Unavailable, Observing, Stable, Shortfall, Delayed
 
 public readonly record struct SupplyForecast(
     int Stock, int Protected, int Inbound, int Delivered, int Consumed,
-    int? ArrivalSeconds, int? DepletionSeconds, int Shortfall, SupplyCondition Condition);
+    int? ArrivalSeconds, int? DepletionSeconds, int Shortfall, SupplyCondition Condition, int YardDemand);
 
 public readonly record struct StockSample(
     long Bucket, Load DepotDelivered, Load DepotConsumed, Load ExchangeDelivered, Load ExchangeConsumed);
@@ -25,13 +25,14 @@ public sealed partial class Campaign
     {
         var yard = port.Has(Facility.Shipyard) ? 4 : 0;
         var war = underFire ? 10 : 0;
-        return material switch
+        var reserve = material switch
         {
             Material.Alloy => 30 + Math.Min(12, (Math.Max(0, port.MaximumIntegrity - port.Integrity) + 19) / 20) + war,
             Material.Cells => 30 + (port.Has(Facility.Relay) && port.SupplySeconds < 10 ? 6 : 0) + yard + war,
             Material.Silica => 33 + yard,
             _ => 33
         };
+        return port.Build is { Phase: YardPhase.AwaitingFunding } build ? Math.Max(reserve, build.Materials[material]) : reserve;
     }
 
     private void RecordStockFlow(Port port, Material material, StockPool pool, int amount)
@@ -97,11 +98,12 @@ public sealed partial class Campaign
             : current == 0 && relayCharge > 0 ? relayCharge : null;
         var demandSeconds = Math.Max(0, (arrival ?? 15) - relayCharge);
         var projected = (int)Math.Min(int.MaxValue, Math.Ceiling((double)consumed * demandSeconds / window));
-        var shortfall = Math.Max(0, projected - current);
+        var need = !exchange && port.Build is { Phase: YardPhase.AwaitingFunding } project ? project.Materials[material] : 0;
+        var shortfall = (int)Math.Max(0, Math.Min(int.MaxValue, (long)projected + need - current));
         var condition = shortfall > 0 ? SupplyCondition.Shortfall
             : inbound > 0 && arrival is null ? SupplyCondition.Delayed
             : consumed == 0 ? SupplyCondition.Observing : SupplyCondition.Stable;
-        return new(current, protectedStock, inbound, delivered, consumed, arrival, depletion, shortfall, condition);
+        return new(current, protectedStock, inbound, delivered, consumed, arrival, depletion, shortfall, condition, need);
     }
 
     private static bool ValidStockHistory(List<StockSample>? history, long tick)

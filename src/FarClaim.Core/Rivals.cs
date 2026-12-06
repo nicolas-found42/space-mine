@@ -32,20 +32,12 @@ public sealed partial class Campaign
                 founders++;
             var available = faction.Credits - (founders == 0 ? 0 : relay.Price);
 
-            if (owned < 13 && available > 760)
+            if (owned < 13 && available > 760 && port.Build is null && At(home).HostileSeconds == 0)
             {
                 var type = miners < 2 ? Hull.Miner : transport < 2 ? Hull.Hauler :
                     guards < 3 ? Hull.Escort : faction.Credits > 2400 && port.Level >= 2 ? Hull.Frigate : Hull.Miner;
-                if (available >= Catalog.Ship(type).Price && BuyShip(banner, type, home).Ok)
-                {
-                    var ship = State.Ships[^1];
-                    ship.Order = type switch
-                    {
-                        Hull.Hauler => SellRoute(banner, home) ?? new(Duty.Mine, home, home, Material.Ice),
-                        Hull.Escort or Hull.Frigate => RivalGuard(ship, home),
-                        _ => ExtractRoute(banner, home, port)
-                    };
-                }
+                var spec = Catalog.Ship(type);
+                if (available >= spec.Price && port.Stock.Covers(spec.Materials)) QueueYardHull(banner, type, home);
             }
 
             available = faction.Credits - (founders == 0 ? 0 : relay.Price);
@@ -86,6 +78,13 @@ public sealed partial class Campaign
             }
         }
     }
+
+    private Order RivalHullOrder(Ship ship, SectorId home, Port port) => ship.Hull switch
+    {
+        Hull.Hauler => SellRoute(ship.Banner, home) ?? new(Duty.Mine, home, home, Material.Ice),
+        Hull.Escort or Hull.Frigate => RivalGuard(ship, home),
+        _ => ExtractRoute(ship.Banner, home, port)
+    };
 
     private (SectorId, Port)? RivalYard(Banner banner)
     {

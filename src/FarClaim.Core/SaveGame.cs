@@ -31,7 +31,7 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 1;
+    private const int SaveVersion = 2;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -67,7 +67,8 @@ public sealed partial class Campaign
         }
         catch (JsonException error) { throw new InvalidDataException("Save file is unreadable.", error); }
         RejectNewerVersion(envelope?.Version);
-        if (envelope is not { Version: SaveVersion, State: not null }) throw new InvalidDataException("Save version is unsupported.");
+        if (envelope is not { Version: > 0 and <= SaveVersion, State: not null })
+            throw new InvalidDataException("Save version is unsupported.");
         Validate(envelope.State);
         return new(envelope.State);
     }
@@ -205,13 +206,15 @@ public sealed partial class Campaign
 
     private static void Validate(CampaignState state)
     {
-        if (state.Tick < 0 || state.Random == 0 || state.Sectors is not { Count: Catalog.SectorCount } || state.Factions is not { Count: 4 } ||
+        if (state.Tick < 0 || state.Random == 0 || state.NextYardProject < 1 ||
+            state.Sectors is not { Count: Catalog.SectorCount } || state.Factions is not { Count: 4 } ||
             state.Diplomacy is not { Count: 6 } || state.Ships is not { Count: > 0 and <= MaximumShips } ||
             state.Log is not { Count: <= 10 } || state.Shots is not { Count: <= 1024 } ||
             state.Progress?.Ratification is null || !ValidTelemetry(state.Telemetry))
             throw new InvalidDataException("Save has invalid campaign counts.");
 
         var rockIds = new HashSet<RockId>();
+        var yardIds = new HashSet<YardProjectId>();
         for (var i = 0; i < state.Sectors.Count; i++)
         {
             var sector = state.Sectors[i];
@@ -232,6 +235,14 @@ public sealed partial class Campaign
                 port.Processing is null || port.Processing.LastRefinedAt < -1 || port.Processing.LastRefinedAt > state.Tick ||
                 !ValidStockHistory(port.Processing.StockHistory, state.Tick)))
                 throw new InvalidDataException("Save has invalid port state.");
+            if (sector.Port?.Build is { } build &&
+                (!sector.Port.Has(Facility.Shipyard) || build.Buyer != sector.Port.Owner ||
+                build.Id.Value < 1 || build.Id.Value >= state.NextYardProject || !yardIds.Add(build.Id) ||
+                !Enum.IsDefined(build.Hull) || !Enum.IsDefined(build.Phase) || build.Price <= 0 || !Nonnegative(build.Materials) ||
+                build.WorkTarget is < 1 or > 1000 || build.Work < 0 || build.Work > build.WorkTarget ||
+                (build.Phase == YardPhase.AwaitingFunding && build.Work != 0) ||
+                (build.Phase == YardPhase.ReadyToLaunch && build.Work != build.WorkTarget)))
+                throw new InvalidDataException("Save has an invalid yard project.");
             foreach (var rock in sector.Rocks)
                 if (rock is null || !Finite(rock.Position) || rock.Id.Value <= 0 || rock.Id.Value >= state.NextRock ||
                     !rockIds.Add(rock.Id) || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||

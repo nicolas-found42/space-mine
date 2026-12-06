@@ -20,6 +20,8 @@ internal sealed partial class FarClaimGame
     private enum CaptureLayer { Scene, Sky, Hulls }
     private CaptureLayer captureLayer;
     private SectorId? openFrontierOrder;
+    private Banner probeEnvoy;
+    private int probeEnvoyBalance;
     private const string FrontierRouteMarker = "20-claim-routes-";
     private readonly List<double> renderSamples = new(3600);
 
@@ -124,6 +126,70 @@ internal sealed partial class FarClaimGame
                 break;
             case 273:
                 Console.WriteLine("Helm presentation distinguished heat-limited thrust, coasting and active braking.");
+                PrepareYardProbe();
+                break;
+            case 292: ProbeClick(880, 479); break;
+            case 295:
+                if (campaign.Local.Port?.Build is not { Hull: Hull.Hauler, Phase: YardPhase.AwaitingFunding })
+                    throw new InvalidOperationException("The shipyard did not queue the selected unfunded hull.");
+                captureNext = "19-yard-awaiting-alloy";
+                break;
+            case 296: ProbeClick(781, 163); break;
+            case 299: ProbeClick(891, 526); break;
+            case 301:
+            case 303: ProbeClick(695, 753); break;
+            case 305:
+                for (var tick = 0; tick < Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                if (campaign.Local.Port?.Build is not { Phase: YardPhase.Building })
+                    throw new InvalidOperationException("Depositing the missing alloy did not fund the project.");
+                break;
+            case 307: ProbeClick(1126, 161); break;
+            case 311: captureNext = "20-yard-funded-hull"; break;
+            case 313:
+                for (var tick = 0; tick < 25 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                if (campaign.Local.Port is not { Build: null, LastLaunchedHull: { } launched } ||
+                    campaign.Find(launched) is not { Alive: true, Hull: Hull.Hauler })
+                    throw new InvalidOperationException("The funded project did not launch its hull exactly once.");
+                break;
+            case 315: captureNext = "21-yard-hull-launched"; break;
+            case 318:
+                ProbeClick(1204, 692);
+                if (deck != Deck.Fleet || selectedShip != campaign.Local.Port?.LastLaunchedHull)
+                    throw new InvalidOperationException("The launched hull could not be managed through the yard.");
+                Console.WriteLine("Yard controls queued an unfunded hull, deposited missing alloy, and opened the launched ship in Fleet.");
+                break;
+            case 320:
+                PrepareAtlasDraft();
+                var market = campaign.State.Sectors.First(sector => sector.Port is { Owner: not Banner.Freehold } foreign &&
+                    foreign.Has(Facility.Exchange) && campaign.Between(Banner.Freehold, foreign.Owner) == Relation.Neutral);
+                probeEnvoy = market.Port!.Owner;
+                probeEnvoyBalance = campaign.Credits;
+                selectedSector = market.Id;
+                ChooseAtlasLayer(ChartLayer.Markets);
+                if (!Apply(new Assign(selectedShip, new(Duty.Haul, Catalog.Home, market.Id, Material.Alloy))).Ok)
+                    throw new InvalidOperationException("The diplomacy fixture could not assign its standing trade order.");
+                break;
+            case 341: ProbeClick(1288, 674); break;
+            case 343:
+                if (postureDraft is not { Target: Relation.War } warning || warning.Review.Routes.Count != 1 ||
+                    !warning.Review.Routes[0].LosesPort)
+                    throw new InvalidOperationException("War review did not show the closed route endpoint.");
+                captureNext = "22-war-posture-review";
+                break;
+            case 345: ProbeClick(1116, 730); break;
+            case 347:
+                if (postureDraft is not null || campaign.Credits != probeEnvoyBalance ||
+                    campaign.Between(Banner.Freehold, probeEnvoy) != Relation.Neutral)
+                    throw new InvalidOperationException("Cancelling the review changed the relation or credits.");
+                ProbeClick(1113, 674);
+                break;
+            case 349: captureNext = "23-trade-posture-review"; break;
+            case 351: ProbeClick(1294, 730); break;
+            case 353:
+                if (postureDraft is not null || campaign.Credits != probeEnvoyBalance - 210 ||
+                    campaign.Between(Banner.Freehold, probeEnvoy) != Relation.Trade)
+                    throw new InvalidOperationException("Trade review did not apply the exact fee and relation.");
+                Console.WriteLine("Atlas diplomacy reviewed a real closure, cancelled it without changes, and then enacted the quoted trade fee.");
                 Exit();
                 break;
         }
@@ -166,6 +232,21 @@ internal sealed partial class FarClaimGame
         desiredZoom = zoom = 1.31f;
         tickDebt = 0;
         Navigate(Deck.Cockpit);
+    }
+
+    private void PrepareYardProbe()
+    {
+        campaign = Campaign.New();
+        campaign.Flagship.Docked = true;
+        campaign.Flagship.Position = new(0, 95);
+        campaign.Flagship.Cargo = new(Alloy: 10);
+        campaign.Local.Port!.Stock = new(Cells: 40, Silica: 16);
+        campaign.Of(Banner.Freehold).Credits = 2400;
+        selectedSector = Catalog.Home;
+        service = ServicePage.Shipyard;
+        marketQuantity = 5;
+        tickDebt = 0;
+        Navigate(Deck.Station);
     }
 
     private void PrepareAtlasDraft()

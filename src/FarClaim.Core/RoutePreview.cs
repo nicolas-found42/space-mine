@@ -11,7 +11,9 @@ public readonly record struct OrderRoutePreview(
 
 public sealed partial class Campaign
 {
-    public OrderRoutePreview PreviewOrder(ShipId id, Order order)
+    public OrderRoutePreview PreviewOrder(ShipId id, Order order) => PreviewOrder(id, order, null);
+
+    private OrderRoutePreview PreviewOrder(ShipId id, Order order, ProposedPosture? proposal)
     {
         var ship = Find(id);
         if (ship is not { Alive: true, Banner: Banner.Freehold } || id == State.Flagship ||
@@ -31,13 +33,13 @@ public sealed partial class Campaign
             _ => order.Source
         };
 
-        var hasApproach = TryPlanLane(start, target, ship.Banner, dangerous, out var approach);
-        var hasTransfer = TryPlanLane(order.Source, order.Destination, ship.Banner, dangerous, out var transfer);
+        var hasApproach = TryPlanLane(start, target, ship.Banner, dangerous, out var approach, proposal);
+        var hasTransfer = TryPlanLane(order.Source, order.Destination, ship.Banner, dangerous, out var transfer, proposal);
         var destination = At(order.Destination).Port;
-        var deliveryMissing = destination is null || !Accessible(ship.Banner, order.Destination) ||
+        var deliveryMissing = destination is null || RelationFor(ship.Banner, destination.Owner, proposal) == Relation.War ||
             (destination.Owner != ship.Banner || order.SettleAtExchange) && !destination.Has(Facility.Exchange);
         var missingPorts = order.Duty == Duty.Haul &&
-            (At(order.Source).Port is null || !Accessible(ship.Banner, order.Source) || deliveryMissing) ||
+            (At(order.Source).Port is not { } origin || RelationFor(ship.Banner, origin.Owner, proposal) == Relation.War || deliveryMissing) ||
             order.Duty == Duty.Mine && deliveryMissing;
         var waitingAtOrigin = start == target && target == order.Source && target != order.Destination &&
             order.Duty is Duty.Haul or Duty.Mine or Duty.Patrol or Duty.Escort;
@@ -49,10 +51,11 @@ public sealed partial class Campaign
         return new(start, target, approach, transfer, committed, ship.Fuel, fuelNeeded, condition);
     }
 
-    private bool TryPlanLane(SectorId from, SectorId target, Banner banner, bool dangerous, out SectorId[] path)
+    private bool TryPlanLane(SectorId from, SectorId target, Banner banner, bool dangerous, out SectorId[] path,
+        ProposedPosture? proposal)
     {
         Span<SectorId> buffer = stackalloc SectorId[Catalog.SectorCount];
-        var found = FindLane(from, target, banner, dangerous, buffer, out _, out var hops);
+        var found = FindLane(from, target, banner, dangerous, buffer, out _, out var hops, proposal);
         path = found ? buffer[..hops].ToArray() : [];
         return found;
     }

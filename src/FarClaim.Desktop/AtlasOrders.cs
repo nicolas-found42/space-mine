@@ -14,11 +14,13 @@ internal sealed partial class FarClaimGame
     private void ChooseAtlasLayer(ChartLayer next)
     {
         if (next != ChartLayer.Routes) CancelRouteDraft();
+        postureDraft = null;
         layer = next;
     }
 
     private void SelectChartSector(SectorId at)
     {
+        if (selectedSector != at) postureDraft = null;
         selectedSector = at;
         if (routeDraft is not { } draft) return;
         var order = draft.Field == RouteField.Origin

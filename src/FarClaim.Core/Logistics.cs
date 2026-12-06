@@ -69,7 +69,7 @@ public sealed partial class Campaign
         FindLane(from, target, banner, dangerous, Span<SectorId>.Empty, out first, out hops);
 
     private bool FindLane(SectorId from, SectorId target, Banner banner, bool dangerous,
-        Span<SectorId> path, out SectorId first, out int hops)
+        Span<SectorId> path, out SectorId first, out int hops, ProposedPosture? proposal = null)
     {
         first = from;
         hops = 0;
@@ -89,8 +89,8 @@ public sealed partial class Campaign
                 var neighbor = lane.A == current ? lane.B : lane.B == current ? lane.A : new SectorId(-1);
                 if (!Valid(neighbor) || previous[neighbor.Value] >= 0) continue;
                 var sector = At(neighbor);
-                if (!dangerous && (sector.Controller is { } controller && Hostile(banner, controller) ||
-                    sector.Port is { } port && Hostile(banner, port.Owner) ||
+                if (!dangerous && (sector.Controller is { } controller && RelationFor(banner, controller, proposal) == Relation.War ||
+                    sector.Port is { } port && RelationFor(banner, port.Owner, proposal) == Relation.War ||
                     sector.HostileSeconds > 0 && sector.Controller != banner) && !Screened(banner, neighbor)) continue;
                 previous[neighbor.Value] = current.Value;
                 queue[end++] = neighbor;

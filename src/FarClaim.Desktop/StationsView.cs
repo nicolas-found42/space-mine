@@ -31,7 +31,9 @@ internal sealed partial class FarClaimGame
             case ServicePage.Shipyard: DrawYard(sector); break;
             case ServicePage.Fittings: DrawFittings(); break;
         }
-        if (service == ServicePage.Fittings)
+        if (service == ServicePage.Shipyard && port is { Owner: Banner.Freehold } && port.Has(Facility.Shipyard))
+            DrawYardSummary(sector.Id, port);
+        else if (service == ServicePage.Fittings)
         {
             var outfitted = campaign.Find(selectedShip) ?? ship;
             draw.Head("Hull and fittings", 1034, 245, 34, Ink.Text);
@@ -133,6 +135,9 @@ internal sealed partial class FarClaimGame
     private static string DescribeSupply(SupplyForecast forecast)
     {
         var stock = $"DEPOT {forecast.Stock} T";
+        if (forecast.YardDemand > 0)
+            return $"{stock} · YARD NEEDS {forecast.YardDemand} T" +
+                (forecast.ArrivalSeconds is { } arrival ? $" · ETA {arrival}s" : "");
         return forecast.Condition switch
         {
             SupplyCondition.Shortfall => $"{stock} · SHORT {forecast.Shortfall} T" +
@@ -189,14 +194,59 @@ internal sealed partial class FarClaimGame
             Label($"CREW {spec.Crew}   HOLD {spec.Cargo} T   HULL {spec.HullPoints}", 160, y + 37);
             Label($"{spec.Materials.Alloy} ALLOY / {spec.Materials.Cells} CELLS", 488, y + 6);
             draw.Right($"{spec.Price:N0} CR", 756, y + 31, 16, Ink.Amber);
-            Button(new(783, y + 7, 181, 42), "COMMISSION", () =>
+            var starter = current == Hull.Miner && campaign.State.Progress.Commissioned == 0;
+            var canLayKeel = port is { Owner: Banner.Freehold, Build: null } && port.Has(Facility.Shipyard) &&
+                (current != Hull.Frigate || port.Level >= 2) && (current != Hull.Capital || port.Level >= 3);
+            Button(new(783, y + 7, 181, 42), starter ? "COMMISSION" : "ORDER BUILD", () =>
             {
-                if (Apply(new Commission(current, sector.Id)).Ok) SelectShip(campaign.State.Ships[^1]);
-            }, port is { Owner: Banner.Freehold } && port.Has(Facility.Shipyard));
+                if (!starter) Apply(new QueueHull(current, sector.Id));
+                else if (Apply(new Commission(current, sector.Id)).Ok) SelectShip(campaign.State.Ships[^1]);
+            }, canLayKeel);
             y += 69;
         }
         Label("Frigates need level II. Capitals need level III. Recruit new crew from Fleet.", 64, 771);
         Button(new(783, 765, 181, 42), "OPEN FLEET", () => Navigate(Deck.Fleet), true, true);
+    }
+
+    private void DrawYardSummary(SectorId at, Port port)
+    {
+        draw.Head("Build berth", 1034, 245, 34, Ink.Text);
+        var yard = campaign.AssessYard(at);
+        if (yard.Project is not { } project)
+            Label("BERTH AVAILABLE", 1035, 317, Ink.Mint);
+        else
+        {
+            draw.Head(Catalog.Ship(project.Hull).Name, 1035, 308, 27, Ink.Text);
+            var waiting = project.Phase == YardPhase.AwaitingFunding;
+            if (!waiting)
+            {
+                Label($"{project.Work}/{project.WorkTarget} WORK COMPLETE", 1035, 366);
+                Bar(1035, 393, 346, 6, (float)project.Work / project.WorkTarget, Ink.Mint);
+            }
+            if (yard.Missing.Total > 0)
+                Label($"MISSING {yard.Missing.Alloy} T ALLOY / {yard.Missing.Cells} T CELLS", 1035, 414, Ink.Amber);
+            if (yard.MissingCredits > 0)
+                Label($"MISSING {yard.MissingCredits} CR", 1035, 440, Ink.Amber);
+            var status = yard.Condition switch
+            {
+                YardCondition.HaltedBySiege => "CONSTRUCTION PAUSED BY SIEGE",
+                YardCondition.Damaged => "REPAIR THE YARD TO RESUME",
+                YardCondition.RegistryFull => "FINISHED · REGISTRY FULL",
+                YardCondition.TreasuryFull => "TREASURY AT ITS CREDIT LIMIT",
+                YardCondition.Working when !waiting && yard.WorkPerSecond > 0 =>
+                    $"{yard.WorkPerSecond} WORK/S · ABOUT {(int)Math.Ceiling((double)(project.WorkTarget - project.Work) / yard.WorkPerSecond)}s LEFT",
+                YardCondition.Working => "FUNDING AVAILABLE",
+                _ => "AWAITING FUNDING"
+            };
+            Label(status, 1035, 478, waiting ? Ink.Amber : Ink.Dim);
+            if (waiting)
+                Button(new(1035, 518, 346, 41), "CANCEL UNFUNDED ORDER", () => Apply(new CancelHull(at, project.Id)));
+            else
+                Label("MATERIALS COMMITTED TO THE HULL", 1035, 526, Ink.Dim);
+        }
+        if (port.LastLaunchedHull is { } id && campaign.Find(id) is { Alive: true, Banner: Banner.Freehold } ship)
+            Button(new(1035, 675, 346, 39), $"MANAGE {ship.Name}",
+                () => { SelectShip(ship); Navigate(Deck.Fleet); });
     }
 
     private void DrawFittings()

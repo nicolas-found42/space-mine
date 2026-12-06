@@ -317,7 +317,11 @@ internal sealed partial class FarClaimGame : Game
     private void Navigate(Deck next)
     {
         if (deck == next) return;
-        if (deck == Deck.Atlas) CancelRouteDraft();
+        if (deck == Deck.Atlas)
+        {
+            CancelRouteDraft();
+            postureDraft = null;
+        }
         deck = next;
         deckBlend = 0;
         focus = -1;

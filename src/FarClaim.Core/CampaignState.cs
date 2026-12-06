@@ -37,6 +37,7 @@ public sealed class CampaignState
     public long Tick { get; set; }
     public int NextShip { get; set; } = 1;
     public int NextRock { get; set; } = 1;
+    public int NextYardProject { get; set; } = 1;
     public ShipId Flagship { get; set; }
     public List<Sector> Sectors { get => sectors; set => sectors = value ?? []; }
     public List<Ship> Ships { get => ships; set => ships = value ?? []; }
@@ -130,6 +131,8 @@ public sealed class Port
 
     public Banner Owner { get; set; }
     public Banner? FrameOrigin { get; set; }
+    public YardProject? Build { get; set; }
+    public ShipId? LastLaunchedHull { get; set; }
     public Facilities Facilities { get; set; }
     public int Level { get; set; } = 1;
     public int Integrity { get; set; } = 220;

@@ -301,6 +301,12 @@ internal sealed partial class FarClaimGame
 
     private void DrawSectorInspector(Sector sector)
     {
+        if (postureDraft is { } posture && posture.Market == sector.Id && sector.Port?.Owner == posture.Banner)
+        {
+            DrawPostureReview(posture);
+            return;
+        }
+        postureDraft = null;
         if (routeDraft is { } draft)
         {
             DrawRouteDraft(draft);
@@ -359,10 +365,10 @@ internal sealed partial class FarClaimGame
             };
             Label(postureLabel, 1036, 629, status == Relation.War ? Ink.Red : Ink.Mint);
             draw.Right(postureEffect, 1383, 630, 13, status == Relation.War ? Ink.Red : Ink.Dim);
-            Button(new(1035, 658, 164, 36), "OPEN TRADE",
-                () => Apply(new SetRelation(foreign.Owner, Relation.Trade)), status != Relation.Trade);
-            Button(new(1210, 658, 174, 36), status == Relation.War ? "NEGOTIATE" : "DECLARE WAR",
-                () => Apply(new SetRelation(foreign.Owner, status == Relation.War ? Relation.Neutral : Relation.War)));
+            Button(new(1035, 658, 164, 36), "REVIEW TRADE",
+                () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade);
+            Button(new(1210, 658, 174, 36), status == Relation.War ? "REVIEW TRUCE" : "REVIEW WAR",
+                () => OpenPostureReview(id, foreign.Owner, status == Relation.War ? Relation.Neutral : Relation.War));
         }
         else
         {
