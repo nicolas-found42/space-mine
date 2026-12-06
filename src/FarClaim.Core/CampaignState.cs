@@ -31,6 +31,8 @@ public sealed class CampaignState
     public CampaignTelemetry Telemetry { get; set; } = new();
 }
 
+public sealed record FlagshipRecovery(long At, string LostShip, SectorId LostAt, SectorId Refuge, int CargoAboard, bool Acknowledged = false);
+
 public sealed class Ledger
 {
     public int SurveyMask { get; set; }
@@ -62,6 +64,8 @@ public sealed class Ledger
     public int Defeated { get; set; }
     public int CampaignHolds { get; set; }
     public bool Won { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public FlagshipRecovery? LastRecovery { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool RequiresCorridorProof { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]

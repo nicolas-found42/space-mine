@@ -819,6 +819,7 @@ public sealed partial class Campaign
             EndPosting end => FinishPosting(end.Ship),
             ServicePlant recipe => RunPlant(recipe.Material),
             DeliverFuel supply => SupplyCrewShip(supply.Ship),
+            AcknowledgeRecovery recovery => CompleteRecovery(recovery.At),
             _ => ActionResult.Reject("Unknown instruction.")
         };
 

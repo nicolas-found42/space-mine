@@ -50,7 +50,25 @@ internal sealed partial class FarClaimGame
             case Deck.Station: DrawServices(); break;
             case Deck.Charter: DrawCharters(); break;
             case Deck.Help: DrawHelp(); break;
+            case Deck.Recovery: DrawRecovery(); break;
         }
+    }
+
+    private void DrawRecovery()
+    {
+        if (campaign.State.Progress.LastRecovery is not { } recovery) return;
+        var loss = Catalog.Sector(recovery.LostAt).Name;
+        var refuge = Catalog.Sector(recovery.Refuge).Name;
+        RectPanel(new(359, 235, 722, 458));
+        draw.Text("DISTRESS TUG", 402, 276, 16, Ink.Amber);
+        draw.Head(Trim($"{recovery.LostShip} was lost", 621, 40), 400, 307, 40, Ink.Text);
+        Label($"VESSEL LOST AT {loss.ToUpperInvariant()}", 403, 382);
+        Label($"{recovery.CargoAboard:N0} T OF CARGO ABOARD AT LOSS", 403, 415);
+        draw.Rect(402, 457, 635, 1, Ink.Line);
+        draw.Head(refuge, 401, 487, 34, Ink.Text);
+        Label($"LOANER WREN READY · TREASURY {campaign.Credits:N0} CR", 403, 544, Ink.Mint);
+        Button(new(403, 611, 633, 42), campaign.Flagship.Docked ? "GO TO STATION [ENTER]" : "RETURN TO FLIGHT [ENTER]",
+            AcceptRecovery, selected: true);
     }
 
     private void DrawToast()

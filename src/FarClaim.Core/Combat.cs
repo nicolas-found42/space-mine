@@ -610,16 +610,25 @@ public sealed partial class Campaign
                     cargoDrift + Unit(Range(6284) / 1000f) * 65, material, units);
         }
         AddDebris(sector, ship.Position, ship.Velocity * 0.25f, Material.Alloy, 2 + (int)ship.Hull);
+        var cargoAboard = ship.Cargo.Total;
         ship.Cargo = default;
         ship.Shipment = null;
         if (attacker == Banner.Freehold && ship.Banner != attacker) State.Progress.Defeated++;
         Of(ship.Banner).Losses++;
         if (ship.Banner == Banner.Freehold)
             Report($"{ship.Name} lost at {Catalog.Sector(sector.Id).Name}.", NoticeKind.Alert);
-        if (ship.Id == State.Flagship) RecoverFlagship(ship);
+        if (ship.Id == State.Flagship) RecoverFlagship(ship, cargoAboard);
     }
 
-    private void RecoverFlagship(Ship ship)
+    private ActionResult CompleteRecovery(long at)
+    {
+        if (State.Progress.LastRecovery is not { Acknowledged: false } recovery || recovery.At != at)
+            return ActionResult.Reject("There is no matching rescue to acknowledge.");
+        State.Progress.LastRecovery = recovery with { Acknowledged = true };
+        return ActionResult.Accept("Rescue acknowledged. Loaner ready.");
+    }
+
+    private void RecoverFlagship(Ship ship, int cargoAboard)
     {
         var refuge = Catalog.Home;
         if (!Accessible(Banner.Freehold, refuge))
@@ -649,6 +658,7 @@ public sealed partial class Campaign
             }
             refuge = friendly ?? neutral ?? refuge;
         }
+        State.Progress.LastRecovery = new(State.Tick, ship.Name, ship.Sector, refuge, cargoAboard);
         ship.Sector = refuge;
         ship.Next = refuge;
         ship.TransitSeconds = 0;

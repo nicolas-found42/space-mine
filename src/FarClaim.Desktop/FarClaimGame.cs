@@ -17,7 +17,7 @@ namespace FarClaim.Desktop;
 
 internal enum ProbeMode { None, Capture, Campaign, Opening, Benchmark }
 internal enum SaveProtection { None, Unreadable, NewerVersion }
-internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help }
+internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help, Recovery }
 internal enum ChartLayer { Claims, Routes, Markets }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
 internal sealed record Hotspot(Rectangle Rect, Action Activate, bool Enabled);
@@ -156,6 +156,7 @@ internal sealed partial class FarClaimGame : Game
         selectedShip = campaign.Flagship.Id;
         if (probeDirectory is null) campaign.CaptureSave();
         if (probeDirectory is not null) Directory.CreateDirectory(probeDirectory);
+        OpenPendingRecovery();
     }
 
     protected override void Update(GameTime gameTime)
@@ -219,6 +220,15 @@ internal sealed partial class FarClaimGame : Game
         bool Press(Keys key) => keyboard.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
         if (!active)
         {
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (deck == Deck.Recovery)
+        {
+            if (Press(Keys.Enter) || Press(Keys.Escape)) AcceptRecovery();
+            else if (onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released)
+                ActivateAt(cursor);
             lastKeyboard = keyboard;
             lastMouse = mouse;
             return;
@@ -322,7 +332,11 @@ internal sealed partial class FarClaimGame : Game
         var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
         for (var i = 0; i < steps; i++)
         {
-            if (!benchmarkProbe) campaign.Step(input);
+            if (!benchmarkProbe)
+            {
+                campaign.Step(input);
+                if (campaign.State.Progress.LastRecovery is { Acknowledged: false }) break;
+            }
             else
             {
                 var start = Stopwatch.GetTimestamp();
@@ -331,6 +345,30 @@ internal sealed partial class FarClaimGame : Game
             }
         }
         PresentSignals();
+        if (!benchmarkProbe) OpenPendingRecovery();
+    }
+
+    private void OpenPendingRecovery()
+    {
+        if (deck == Deck.Recovery || campaign.State.Progress.LastRecovery is not { Acknowledged: false }) return;
+        selectedSector = campaign.Flagship.Sector;
+        selectedJump = FirstLane(selectedSector);
+        SelectShip(campaign.Flagship);
+        constructionAnchor = null;
+        camera = X(campaign.Flagship.Position);
+        effects.Clear();
+        flightClock.Reset();
+        toastSeconds = 0;
+        hudBump = 0;
+        Navigate(Deck.Recovery);
+    }
+
+    private void AcceptRecovery()
+    {
+        if (campaign.State.Progress.LastRecovery is not { Acknowledged: false } recovery ||
+            !Apply(new AcknowledgeRecovery(recovery.At)).Ok) return;
+        service = ServicePage.Exchange;
+        Navigate(campaign.Flagship.Docked ? Deck.Station : Deck.Cockpit);
     }
 
     private void PresentSignals()
@@ -496,6 +534,7 @@ internal sealed partial class FarClaimGame : Game
             campaignDirty = false;
             saveProtection = SaveProtection.None;
             Toast(loaded.Recovered ? "Recovered the previous save." : "Campaign restored.", true);
+            OpenPendingRecovery();
         }
         catch (NewerCampaignSaveException error)
         {
@@ -581,7 +620,7 @@ internal sealed partial class FarClaimGame : Game
             draw.Begin();
             if (deck == Deck.Cockpit) DrawCockpit();
             else DrawDeck();
-            DrawTop();
+            if (deck != Deck.Recovery) DrawTop();
             DrawToast();
             if (clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
             draw.End();

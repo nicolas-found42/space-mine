@@ -324,6 +324,10 @@ public sealed partial class Campaign
         var freightBuyers = new HashSet<SectorId>();
         var freightSuppliers = new HashSet<SectorId>();
         var flagship = false;
+        if (state.Progress.LastRecovery is { } recovery && (recovery.At < 0 || recovery.At > state.Tick ||
+            !Valid(recovery.LostAt) || !Valid(recovery.Refuge) || recovery.LostShip is not { Length: > 0 and <= 45 } ||
+            recovery.CargoAboard is < 0 or > 60000))
+            throw new InvalidDataException("Save has an invalid flagship recovery.");
         if (state.Progress.CorridorProof is { } proof && (!Enum.IsDefined(proof.Offer.Mode) || !Valid(proof.Offer.First) ||
             !Valid(proof.Offer.Second) || proof.Offer.First == proof.Offer.Second || proof.InHold is < 0 or > ProofLot ||
             proof.InDepot is < 0 or > ProofLot || proof.InHold + proof.InDepot > ProofLot ||

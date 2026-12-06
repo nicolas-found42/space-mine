@@ -583,6 +583,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(EndPosting), "EndPosting")]
 [JsonDerivedType(typeof(ServicePlant), "ServicePlant")]
 [JsonDerivedType(typeof(DeliverFuel), "DeliverFuel")]
+[JsonDerivedType(typeof(AcknowledgeRecovery), "AcknowledgeRecovery")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -681,6 +682,7 @@ public sealed record ServicePlant(Material Material) : Command
 }
 
 public sealed record DeliverFuel(ShipId Ship) : Command;
+public sealed record AcknowledgeRecovery(long At) : Command;
 
 // Boundary checks and small pure helpers for the domain enums and vectors. Deliberately plain static
 // methods rather than extension methods, so they can never become ambiguous with helpers declared elsewhere.

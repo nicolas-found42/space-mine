@@ -546,6 +546,33 @@ internal sealed partial class FarClaimGame
                 if (campaign.Local.Port is not { Owner: Banner.Freehold } built || !built.Has(Facility.Relay) || campaign.Flagship.Cargo.Total != 0)
                     throw new InvalidOperationException("The same orbital kit could not build at the actual range and velocity limits.");
                 Console.WriteLine("Facilities showed the unbuilt anchor's range and drift. Locate Anchor produced a cockpit bearing, and the physical kit built at the exact limits.");
+                PrepareRescueProbe();
+                break;
+            case 1004:
+                RunTicks(Campaign.StepTime, default);
+                if (campaign.State.Progress.LastRecovery is not { LostShip: "Tin Finch", LostAt.Value: 1, CargoAboard: 14, Acknowledged: false } recovery ||
+                    recovery.Refuge != Catalog.Home || deck != Deck.Recovery || selectedSector != Catalog.Home || constructionAnchor is not null)
+                    throw new InvalidOperationException("Flagship loss in Atlas did not preserve and show the correct rescue.");
+                Save(announce: false);
+                DrainSavePublisher();
+                Navigate(Deck.Atlas);
+                Restore();
+                if (deck != Deck.Recovery || campaign.State.Progress.LastRecovery != recovery)
+                    throw new InvalidOperationException("Reopening dropped or bypassed an unacknowledged rescue.");
+                break;
+            case 1027: captureNext = "54-flagship-rescue"; break;
+            case 1030:
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (deck != Deck.Station || campaign.Flagship.Cargo.Total != 0 || campaign.Credits != probeEnvoyBalance ||
+                    campaign.State.Progress.LastRecovery is not { Acknowledged: true })
+                    throw new InvalidOperationException("Acknowledging the rescue did not reach the correct loaner berth and balance.");
+                Save(announce: false);
+                DrainSavePublisher();
+                Restore();
+                if (deck != Deck.Station || campaign.State.Progress.LastRecovery is not { Acknowledged: true })
+                    throw new InvalidOperationException("Reopening the acknowledged receipt showed the rescue a second time.");
+                Console.WriteLine("A real bolt destroyed the flagship while Atlas was open. Rescue survived save and restore, then Enter resumed at the refuge berth exactly once.");
                 Exit();
                 break;
         }
@@ -561,6 +588,27 @@ internal sealed partial class FarClaimGame
             }
             RunTicks(Campaign.StepTime, new(0, 0, true, false, false, false));
         }
+    }
+
+    private void PrepareRescueProbe()
+    {
+        campaign = Campaign.New();
+        if (!Apply(new SetRelation(Banner.Cinder, Relation.War)).Ok)
+            throw new InvalidOperationException("The rescue fixture could not establish hostile fire.");
+        var ship = campaign.Flagship;
+        var enemy = campaign.State.Ships.First(item => item.Banner == Banner.Cinder);
+        ship.Sector = ship.Next = new(1);
+        ship.Position = new(350, 0);
+        ship.Cargo = new(Alloy: 9, Cells: 5);
+        ship.HitPoints = 4;
+        ship.Shield = 0;
+        probeEnvoyBalance = campaign.Credits;
+        campaign.State.Shots.Add(new() { Owner = enemy.Id, Banner = enemy.Banner, Position = ship.Position - new Numerics(53, 0),
+            Damage = 30, TicksLeft = 30, Velocity = new(5500, 0) });
+        constructionAnchor = ship.Sector;
+        selectedSector = new(4);
+        Navigate(Deck.Atlas);
+        flightClock.Reset();
     }
 
     private void PrepareAnchorProbe()
