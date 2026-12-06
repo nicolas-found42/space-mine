@@ -202,7 +202,7 @@ public sealed partial class Campaign
                 HaulOrder(ship, clock);
                 break;
             case Duty.Found:
-                FoundOrder(ship);
+                FoundOrder(ship, clock);
                 break;
             case Duty.Salvage:
                 SalvageOrder(ship);
@@ -550,12 +550,14 @@ public sealed partial class Campaign
         ship.Status = "Recovering drift cargo";
     }
 
-    private void FoundOrder(Ship ship)
+    private void FoundOrder(Ship ship, long clock)
     {
         var at = ship.Order.Source;
         if (At(at).Port is not null)
         {
-            ship.Order = new(Duty.Mine, ship.Order.Destination, ship.Order.Destination);
+            var home = ship.Order.Destination;
+            ship.Order = new(Duty.Mine, home, home, Catalog.Sector(home).Ore);
+            if (ship.Cargo.Total > 0) DepositMine(ship, clock);
             return;
         }
         if (!Move(ship, at)) return;

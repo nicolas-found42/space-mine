@@ -26,28 +26,33 @@ public sealed partial class Campaign
                 if (ship.Order.Duty == Duty.Haul) transport++;
                 if (ship.Order.Duty == Duty.Found) founders++;
             }
-            if (clock > 34 && founders == 0 && faction.Credits > 650 && port.Stock.Covers(new(Alloy: 20, Cells: 14)))
-                QueueFounding(banner, home, port);
+            var relay = Catalog.Station(Facility.Relay);
+            if (clock > 34 && founders == 0 && faction.Credits >= relay.Price &&
+                QueueFounding(banner, home, port, relay.Cost + new Load(Cells: 3)))
+                founders++;
+            var available = faction.Credits - (founders == 0 ? 0 : relay.Price);
 
-            if (owned < 13 && faction.Credits > 760)
+            if (owned < 13 && available > 760)
             {
                 var type = miners < 2 ? Hull.Miner : transport < 2 ? Hull.Hauler :
                     guards < 3 ? Hull.Escort : faction.Credits > 2400 && port.Level >= 2 ? Hull.Frigate : Hull.Miner;
-                if (BuyShip(banner, type, home).Ok)
+                if (available >= Catalog.Ship(type).Price && BuyShip(banner, type, home).Ok)
                 {
                     var ship = State.Ships[^1];
                     ship.Order = type switch
                     {
                         Hull.Hauler => SellRoute(banner, home) ?? new(Duty.Mine, home, home, Material.Ice),
-                        Hull.Escort or Hull.Frigate => RivalGuard(banner, home),
+                        Hull.Escort or Hull.Frigate => RivalGuard(ship, home),
                         _ => ExtractRoute(banner, home, port)
                     };
                 }
             }
 
-            if (port.Level < 2 && faction.Credits >= 1800 && port.Stock.Covers(new(Alloy: 23, Cells: 16)))
+            available = faction.Credits - (founders == 0 ? 0 : relay.Price);
+            if (port.Level < 2 && available >= 1800 && port.Stock.Covers(new(Alloy: 23, Cells: 16)))
                 ExpandPort(port);
-            if (!port.Has(Facility.Battery) && faction.Credits >= 1600 && port.Stock.Covers(new(Alloy: 16, Cells: 10)))
+            available = faction.Credits - (founders == 0 ? 0 : relay.Price);
+            if (!port.Has(Facility.Battery) && available >= 1600 && port.Stock.Covers(new(Alloy: 16, Cells: 10)))
                 Build(banner, home, Facility.Battery);
 
             foreach (var ship in State.Ships)
@@ -61,7 +66,7 @@ public sealed partial class Campaign
                 }
                 if (ship.Hull == Hull.Hauler && SellRoute(banner, home) is { } trade) ship.Order = trade;
                 else if (ship.Hull is Hull.Escort or Hull.Frigate && (ship.Order.Source == ship.Sector || ship.Voyage == Voyage.Waiting))
-                    ship.Order = RivalGuard(banner, home);
+                    ship.Order = RivalGuard(ship, home);
                 else if (ship.Order.Duty == Duty.Mine && ship.Sector == home)
                     ship.Order = ExtractRoute(banner, home, port);
             }
@@ -90,14 +95,26 @@ public sealed partial class Campaign
         return null;
     }
 
-    private void QueueFounding(Banner banner, SectorId home, Port port)
+    private bool QueueFounding(Banner banner, SectorId home, Port port, Load kit)
     {
+        // Keep working stock at the yard for repairs and the next relay recharge.
+        if (!port.Stock.Covers(kit + new Load(Alloy: 8, Cells: 3))) return false;
+        var founder = State.Ships.Find(ship => ship.Alive && ship.Banner == banner && ship.Sector == home &&
+            ship.TransitSeconds == 0 && ship.Cargo.Total == 0 && ship.Shipment is null && ship.Fuel > 0 &&
+            ship.Capacity >= kit.Total && ship.Hull is Hull.Hauler or Hull.Miner && ship.Order.Duty != Duty.Found);
+        if (founder is null) return false;
+        Span<bool> reserved = stackalloc bool[Catalog.SectorCount];
+        reserved.Clear();
+        foreach (var ship in State.Ships)
+            if (ship.Alive && ship.Order.Duty == Duty.Found)
+                reserved[ship.Order.Source.Value] = true;
+
         Sector? target = null;
         var score = int.MinValue;
         foreach (var sector in State.Sectors)
         {
-            if (sector.Port is not null || sector.HostileSeconds > 0 ||
-                !FindLane(home, sector.Id, banner, false, out _, out var hops) || hops > 3) continue;
+            if (sector.Port is not null || sector.HostileSeconds > 0 || reserved[sector.Id.Value] ||
+                !FindLane(home, sector.Id, banner, false, out _, out var hops) || hops > Math.Min(3, founder.Fuel)) continue;
             var spec = Catalog.Sector(sector.Id);
             var value = 30 - hops * 8 + (banner switch
             {
@@ -110,19 +127,12 @@ public sealed partial class Campaign
             target = sector;
             score = value;
         }
-        if (target is null) return;
-        foreach (var ship in State.Ships)
-            if (ship.Order.Duty == Duty.Found && ship.Order.Source == target.Id)
-                return;
-        var founder = State.Ships.Find(ship => ship.Alive && ship.Banner == banner && ship.Sector == home && ship.TransitSeconds == 0 &&
-            ship.Cargo.Total == 0 && ship.Shipment is null && ship.Hull is Hull.Hauler or Hull.Miner && ship.Order.Duty != Duty.Found);
-        if (founder is null) return;
-        var kit = Catalog.Station(Facility.Relay).Cost + new Load(Cells: 3);
-        if (!port.Stock.Covers(kit) || founder.Capacity < kit.Total) return;
+        if (target is null) return false;
         port.Stock -= kit;
         founder.Cargo = kit;
         founder.Order = new(Duty.Found, target.Id, home);
         founder.Status = "Carrying a frontier construction kit";
+        return true;
     }
 
     private Order ExtractRoute(Banner banner, SectorId home, Port port)
@@ -170,8 +180,20 @@ public sealed partial class Campaign
         return best;
     }
 
-    private Order RivalGuard(Banner banner, SectorId home)
+    private Order RivalGuard(Ship guard, SectorId home)
     {
+        var banner = guard.Banner;
+        // Leave a screen at the yard once the faction can field a second armed hull.
+        var first = guard.Id;
+        var armed = 0;
+        foreach (var ship in State.Ships)
+        {
+            if (!ship.Alive || ship.Banner != banner || ship.Hull is not (Hull.Escort or Hull.Frigate)) continue;
+            armed++;
+            if (ship.Id.Value < first.Value) first = ship.Id;
+        }
+        if (armed > 1 && first == guard.Id) return new(Duty.Patrol, home, home);
+
         var target = home;
         var value = 0;
         var duty = Duty.Patrol;

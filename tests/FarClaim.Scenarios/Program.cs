@@ -16,6 +16,7 @@ var scenarios = new (string Name, Action Run)[]
     ("patrol endpoints and manual fuel rescue", WatchAndFuel),
     ("prospecting from a depleted belt", Prospecting),
     ("stock target shares a depot with other routes", HaulTarget),
+    ("displaced rival founder delivers its construction kit back home", RivalFounding),
     ("rival expansion, industry, trade, and combat", RivalSoak),
     ("relay warnings follow actual depot fuel", RelayWarnings),
     ("supported claims, combat capture, and victory", Strategy),
@@ -145,9 +146,8 @@ static void PlayFurther(Pilot pilot, bool tradeLed, bool recovery)
     pilot.Tick(36 * 60);
     pilot.Mark("09-production-chain");
     var firstFront = BestFront(game);
-    if (game.At(firstFront).Port is null)
+    if (game.At(firstFront).Port is null && EstablishClaim(pilot, firstFront))
     {
-        EstablishClaim(pilot, firstFront);
         pilot.Tick(18 * 60);
         pilot.FileAll();
         pilot.Mark("10-frontier-claim");
@@ -178,28 +178,31 @@ static void PlayFurther(Pilot pilot, bool tradeLed, bool recovery)
 
     for (var attempts = 0; attempts < 14 && OwnedCorridor(game).Count < 7; attempts++)
     {
-        var target = BestFront(game);
+        var target = BestFront(game, preferCapture: game.State.Progress.Captures == 0);
         if (game.At(target).Port is null)
         {
-            EstablishClaim(pilot, target);
-            pilot.Mark($"12-claim-{target.Value}");
+            if (EstablishClaim(pilot, target)) pilot.Mark($"12-claim-{target.Value}");
         }
         else
         {
+            ReturnToWake(pilot);
+            wing.RemoveAll(id => game.Find(id) is not { Alive: true });
+            while (wing.Count < 2)
+            {
+                var replacement = Catalog.Ship(Hull.Frigate);
+                Await(pilot, () => game.Credits >= replacement.Price + replacement.Crew * 58 &&
+                    house.Stock.Covers(replacement.Materials), 310, "replacement line frigate");
+                wing.Add(CreateCrew(pilot, Hull.Frigate));
+            }
             TakeClaim(pilot, target, wing);
             var threats = game.State.Sectors.Where(sector => sector.Port is { Owner: not Banner.Freehold } foreign &&
                 game.Between(Banner.Freehold, foreign.Owner) == Relation.War)
                 .Select(sector => sector.Port!.Owner).Distinct().ToArray();
             foreach (var enemy in threats)
             {
-                if (OwnedCorridor(game).Count >= 7 ||
-                    game.At(Catalog.Home).HostileSeconds > 0 && house.Integrity < 175)
-                {
-                    Await(pilot, () => game.Credits >= 540 && game.State.Diplomacy.Any(pair =>
-                        pair.A == Banner.Freehold && pair.B == enemy && game.State.Tick >= pair.ChangedAt + 30 * 60),
-                        190, "ceasefire envoy");
-                    pilot.Command(new SetRelation(enemy, Relation.Trade));
-                }
+                Await(pilot, () => game.Credits >= 325 && game.State.Diplomacy.Any(pair => pair.A == Banner.Freehold &&
+                    pair.B == enemy && game.State.Tick >= pair.ChangedAt + 30 * 60), 100, "ceasefire envoy");
+                pilot.Command(new SetRelation(enemy, Relation.Neutral));
             }
         }
         pilot.FileAll();
@@ -398,6 +401,10 @@ static void ReturnToWake(Pilot pilot)
     pilot.Dock();
     if (pilot.Ship.Cargo.Total != 0)
     {
+        var game = pilot.Game;
+        var port = game.Local.Port!;
+        Await(pilot, () => port.WarehouseCapacity - port.Stock.Total - game.ReservedCapacity(Catalog.Home, false) >=
+            pilot.Ship.Cargo.Total, 90, "room to return unused construction cargo");
         foreach (var material in Catalog.Materials)
         {
             var amount = pilot.Ship.Cargo[material];
@@ -406,20 +413,26 @@ static void ReturnToWake(Pilot pilot)
     }
 }
 
-static void EstablishClaim(Pilot pilot, SectorId at)
+static bool EstablishClaim(Pilot pilot, SectorId at)
 {
     var game = pilot.Game;
     ReturnToWake(pilot);
     var home = game.At(Catalog.Home).Port!;
-    Await(pilot, () => game.Credits >= Catalog.Station(Facility.Relay).Price && home.Stock.Alloy >= 9 && home.Stock.Cells >= 11,
+    var relay = Catalog.Station(Facility.Relay);
+    var freeForCells = pilot.Ship.Capacity - pilot.Ship.Cargo.Total - relay.Cost.Alloy;
+    Await(pilot, () => game.Credits >= relay.Price && home.Stock.Alloy >= relay.Cost.Alloy &&
+        home.Stock.Cells >= relay.Cost.Cells + 6,
         240, $"frontier kit for {Catalog.Sector(at).Name}");
-    pilot.Command(new Store(Material.Alloy, 9));
-    pilot.Command(new Store(Material.Cells, Math.Min(19, home.Stock.Cells)));
+    pilot.Command(new Store(Material.Alloy, relay.Cost.Alloy));
+    pilot.Command(new Store(Material.Cells, Math.Min(freeForCells, Math.Min(19, home.Stock.Cells))));
     pilot.Travel(at);
+    if (game.Local.Port is not null) return false;
     pilot.FlyTo(new(0, 177), 45, 75);
+    if (game.Local.Port is not null) return false;
     pilot.Command(new Construct(at, Facility.Relay));
     pilot.Dock();
     pilot.Command(new Store(Material.Cells, -pilot.Ship.Cargo.Cells));
+    return true;
 }
 
 static List<SectorId> OwnedCorridor(Campaign game)
@@ -434,7 +447,7 @@ static List<SectorId> OwnedCorridor(Campaign game)
     return owned;
 }
 
-static SectorId BestFront(Campaign game)
+static SectorId BestFront(Campaign game, bool preferCapture = false)
 {
     var connected = OwnedCorridor(game);
     var islands = game.State.Sectors.Where(sector => sector.Port?.Owner == Banner.Freehold && !connected.Contains(sector.Id))
@@ -442,7 +455,8 @@ static SectorId BestFront(Campaign game)
     var candidates = game.State.Sectors
         .Where(candidate => candidate.Port?.Owner != Banner.Freehold &&
             connected.Any(owned => Campaign.Connected(candidate.Id, owned)))
-        .OrderByDescending(candidate => islands.Count(island => Campaign.Connected(candidate.Id, island)))
+        .OrderBy(candidate => preferCapture && candidate.Port is null)
+        .ThenByDescending(candidate => islands.Count(island => Campaign.Connected(candidate.Id, island)))
         .ThenBy(candidate => candidate.Port is null ? 0 :
             game.Between(Banner.Freehold, candidate.Port.Owner) == Relation.War ? 1 :
             candidate.Port.Owner == Banner.Meridian ? 3 : 2)
@@ -455,12 +469,15 @@ static SectorId BestFront(Campaign game)
 static void TakeClaim(Pilot pilot, SectorId at, IReadOnlyList<ShipId> wing)
 {
     var game = pilot.Game;
-    var port = game.At(at).Port!;
-    if (game.Between(Banner.Freehold, port.Owner) != Relation.War)
+    if (game.At(at).Port is not { Owner: not Banner.Freehold } port) return;
+    var enemy = port.Owner;
+    if (game.Between(Banner.Freehold, enemy) != Relation.War)
     {
-        var channel = game.State.Diplomacy.Single(pair => pair.A == Banner.Freehold && pair.B == port.Owner);
+        var channel = game.State.Diplomacy.Single(pair => pair.A == Banner.Freehold && pair.B == enemy);
         Await(pilot, () => channel.ChangedAt == 0 || game.State.Tick >= channel.ChangedAt + 30 * 60, 40, "war posture cooldown");
-        pilot.Command(new SetRelation(port.Owner, Relation.War));
+        pilot.Command(new SetRelation(enemy, Relation.War));
+        Await(pilot, () => game.State.Tick >= channel.ChangedAt + 30 * 60, 40, "envoys ready to secure the conquest");
+        if (game.At(at).Port?.Owner != enemy) return;
     }
     foreach (var id in wing)
     {
@@ -836,6 +853,36 @@ static void HaulTarget()
     Check.World(game);
 }
 
+static void RivalFounding()
+{
+    var game = Campaign.New(41702);
+    var yard = game.State.Sectors.Single(sector => sector.Port is { Owner: Banner.Vesper } port && port.Has(Facility.Shipyard));
+    var founder = game.State.Ships.First(ship => ship.Banner == Banner.Vesper && ship.Hull is Hull.Hauler or Hull.Miner);
+    var occupied = game.State.Sectors.First(sector => sector.Port is { Owner: not Banner.Vesper } &&
+        game.FindLane(yard.Id, sector.Id, Banner.Vesper, false, out _, out var hops) && hops is > 0 and <= 3);
+    var kit = Catalog.Station(Facility.Relay).Cost + new Load(Cells: 3);
+    yard.Port!.Stock -= kit;
+    founder.Cargo = kit;
+    founder.Sector = yard.Id;
+    founder.Order = new(Duty.Found, occupied.Id, yard.Id);
+    var before = founder.TonsDelivered;
+    var originalOwner = occupied.Port!.Owner;
+    var credits = Check.Money(game);
+
+    Check.Tick(game, Campaign.TicksPerSecond);
+    Check.That(founder.Order is { Duty: Duty.Mine } order && order.Destination == yard.Id &&
+        founder.Cargo.Total < kit.Total,
+        "The displaced founder failed to start returning its purchased materials.");
+    var restored = Campaign.Deserialize(game.Serialize());
+    Check.Tick(game, 3 * Campaign.TicksPerSecond);
+    Check.Tick(restored, 3 * Campaign.TicksPerSecond);
+    Check.That(founder.TonsDelivered - before == kit.Total && founder.Cargo.Alloy == 0 && founder.Cargo.Cells == 0,
+        $"Returned {founder.TonsDelivered - before}/{kit.Total} t and retained {founder.Cargo} after displaced construction.");
+    Check.That(occupied.Port.Owner == originalOwner && Check.Money(game) == credits && game.Digest() == restored.Digest(),
+        "Cancelling contested construction changed the rival port, credit supply, or replay consistency.");
+    Check.World(game);
+}
+
 static void RivalSoak()
 {
     foreach (var seed in new[] { 41702, 17731, 50693 })
@@ -843,9 +890,23 @@ static void RivalSoak()
         var game = Campaign.New(seed);
         var start = Check.Money(game);
         var initialPorts = game.State.Sectors.Count(sector => sector.Port is not null);
+        var launches = new HashSet<ShipId>();
+        var destinations = new HashSet<SectorId>();
+        var kit = Catalog.Station(Facility.Relay).Cost + new Load(Cells: 3);
         for (var i = 0; i < 12; i++)
         {
-            Check.Tick(game, 2400, new(0, 0, true, false, false, false));
+            for (var second = 0; second < 40; second++)
+            {
+                Check.Tick(game, Campaign.TicksPerSecond, new(0, 0, true, false, false, false));
+                destinations.Clear();
+                foreach (var founder in game.State.Ships.Where(ship => ship.Alive && ship.Order.Duty == Duty.Found))
+                {
+                    Check.That(destinations.Add(founder.Order.Source),
+                        $"Multiple founders reserved sector {founder.Order.Source.Value} in seed {seed}.");
+                    if (launches.Add(founder.Id))
+                        Check.That(founder.Cargo.Covers(kit), $"Founder departed without a full physical kit in seed {seed}.");
+                }
+            }
             Check.World(game);
             Check.That(Check.Money(game) == start, $"Currency drift in seed {seed} / phase {i}");
         }
@@ -854,7 +915,8 @@ static void RivalSoak()
         var losses = factions.Sum(faction => faction.Losses);
         var shipped = factions.Sum(faction => faction.Shipped);
         Console.WriteLine($"  seed={seed} ports={ports}/{initialPorts} shipped={shipped} losses={losses} credits={start}");
-        Check.That(ports > initialPorts && shipped > 150 && losses > 0, "AI activity did not expand, ship, and fight.");
+        Check.That(launches.Count > 0 && ports > initialPorts && shipped > 150 && losses > 0,
+            "AI activity did not launch a founder, expand, ship, and fight.");
         Check.That(game.State.Sectors.Sum(sector => sector.Port?.IndustrialCycles ?? 0) > 100, "Industry starved in the soak.");
     }
 }
