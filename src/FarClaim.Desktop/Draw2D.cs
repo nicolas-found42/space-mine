@@ -1,3 +1,11 @@
+// Draw2D.cs: font atlas, 2D primitives and the palette. Already guarded; changes are narrow.
+// Was shallow: arcs used the caller's chord count at any radius, so large rings read as polygons; a surrogate pair
+// drew two fallback glyphs and Fit could cut between its halves.
+// Now: an arc uses at least ceil(|sweep| / (2 acos(1 - ArcTolerance / r))) chords (sagitta <= 0.25 units), capped at
+// MaxArcSegments; a low surrogate has zero advance and draws nothing, so a pair is one fallback and is never split.
+// Behaviour changes: circles of radius above ~9 units get more segments than requested; text containing surrogate
+// pairs measures one fallback narrower per pair. Left out: anti-aliased strokes and mip-mapped text (need a shader or
+// atlas padding data this file cannot see).
 using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -146,7 +154,7 @@ internal sealed class AtlasFont : IDisposable
 
     // Control characters occupy no width (a stray '\r' must not print as '?'); tab is four spaces.
     private float Advance(char character) =>
-        character >= ' ' ? Get(character).Advance : character == '\t' ? tabAdvance : 0f;
+        char.IsLowSurrogate(character) ? 0f : character >= ' ' ? Get(character).Advance : character == '\t' ? tabAdvance : 0f;
 
     public void Draw(SpriteBatch batch, string text, Vector2 position, float size, Color tint) =>
         Draw(batch, text.AsSpan(), position, size, tint);
@@ -172,6 +180,7 @@ internal sealed class AtlasFont : IDisposable
                     x += tabAdvance * scale;
                 continue;
             }
+            if (char.IsLowSurrogate(character)) continue; // second half of a pair: the first already drew the fallback
             var glyph = Get(character);
             if (glyph.Visible)
                 batch.Draw(atlas, new Vector2(x + glyph.Left * scale, baseline + glyph.Top * scale),
@@ -248,6 +257,8 @@ internal sealed class Drawing : IDisposable
     // cannot flood the sprite batch.
     private const int MaxDashes = 2048;
     private const int MaxArcSegments = 512;
+    // Largest gap, in draw units, allowed between an arc and the chord that stands in for it.
+    private const float ArcTolerance = 0.25f;
     private bool disposed;
 
     public Drawing(GraphicsDevice device)
@@ -357,8 +368,11 @@ internal sealed class Drawing : IDisposable
     {
         if (segments < 1 || !(radius > 0f) || float.IsInfinity(radius) || !(width > 0f) || float.IsInfinity(width)) return;
         if (!float.IsFinite(center.X) || !float.IsFinite(center.Y) || !float.IsFinite(start) || !float.IsFinite(sweep) || sweep == 0f) return;
-        if (segments > MaxArcSegments) segments = MaxArcSegments;
         sweep = Math.Clamp(sweep, -MathF.Tau, MathF.Tau);
+        // Large arcs need more chords than small ones: keep the chord sagitta under ArcTolerance units.
+        if (radius > ArcTolerance)
+            segments = Math.Max(segments, (int)MathF.Ceiling(MathF.Abs(sweep) * 0.5f / MathF.Acos(1f - ArcTolerance / radius)));
+        if (segments > MaxArcSegments) segments = MaxArcSegments;
         var step = sweep / segments;
 
         // Every chord has the same length, 2r*sin(step/2), and is the previous chord rotated by
