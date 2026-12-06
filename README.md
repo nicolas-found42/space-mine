@@ -49,6 +49,8 @@ For a fresh manual playtest, give the desktop game a save filename in a new dire
 dotnet run --project src/FarClaim.Desktop -c Release -- --save-file "/tmp/farclaim-blind-test/campaign.save.json"
 ```
 
+Use the [blind veteran playtest guide](docs/playtesting.md) to observe an unaided campaign and inspect the final saved result.
+
 To run the seeded pilot from a new game and replay its normal commands through the rendered DesktopGL client, give both commands the same scratch directory.
 
 ```sh

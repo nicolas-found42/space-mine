@@ -3,6 +3,7 @@ using FarClaim.Scenarios;
 using System.Diagnostics;
 using System.Numerics;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 var scenarios = new (string Name, Action Run)[]
@@ -41,6 +42,11 @@ var scenarios = new (string Name, Action Run)[]
 };
 try
 {
+    if (args is ["--inspect-playtest-save", var playtestSave])
+    {
+        InspectPlaytestSave(playtestSave);
+        return 0;
+    }
     var seed = 41702;
     if (args is ["--record", _, .., "--seed", var requestedSeed])
     {
@@ -74,7 +80,7 @@ try
         Console.WriteLine($"{route} replay: seed {seed}, {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
         return 0;
     }
-    if (args.Length != 0) throw new ArgumentException("Use --record directory [--trade-led | --opening | --opening-award | --frontier-recovery] [--seed n], or omit arguments to run the scenarios.");
+    if (args.Length != 0) throw new ArgumentException("Use --inspect-playtest-save file, --record directory [--trade-led | --opening | --opening-award | --frontier-recovery] [--seed n], or omit arguments to run the scenarios.");
     foreach (var scenario in scenarios)
     {
         var time = Stopwatch.StartNew();
@@ -87,6 +93,34 @@ catch (Exception error)
 {
     Console.Error.WriteLine(error);
     return 1;
+}
+
+static void InspectPlaytestSave(string filename)
+{
+    var loaded = Campaign.Open(Path.GetFullPath(filename));
+    var campaign = loaded.Campaign;
+    var state = campaign.State;
+    var progress = state.Progress;
+    var corridor = campaign.AssessCorridor();
+    var result = new
+    {
+        generation = loaded.Recovered ? "backup" : "primary",
+        seed = state.Seed,
+        tick = state.Tick,
+        stateSha256 = campaign.Digest(),
+        collectedTonnes = progress.Collected,
+        exchangeSoldTonnes = progress.Sold,
+        refits = progress.Refit,
+        shipsCommissioned = progress.Commissioned,
+        crewDeliveredTonnes = progress.Delivered,
+        captures = progress.Captures,
+        hostilesDefeated = progress.Defeated,
+        treaties = progress.Treaties,
+        currentConnectedClaims = corridor.Connected,
+        currentCrewedFleet = corridor.Crewed,
+        ratified = progress.Won
+    };
+    Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
 }
 
 static Pilot PlayToFirstSale(bool recordProof = false, int seed = 41702)
