@@ -595,6 +595,23 @@ internal sealed partial class FarClaimGame
                 if (campaign.Find(selectedShip) is not { Banner: Banner.Freehold, Hull: Hull.Escort } guest || guest.Crew != guest.RequiredCrew)
                     throw new InvalidOperationException("The launched guest ship could not recruit from the host yard.");
                 Console.WriteLine("Hosted services repaired a hull and built and crewed a paid Freehold escort at the foreign berth.");
+                guest.Sector = guest.Next = Catalog.Home;
+                break;
+            case 1111:
+                ProbeClick(1195, 699);
+                if (toastGood || !toast.Contains("same sector", StringComparison.Ordinal) || ToastBounds().Top < 843 ||
+                    hotspots.Any(item => item.Rect.Intersects(ToastBounds())))
+                    throw new InvalidOperationException("The remote helm denial did not fit the status area beneath Fleet.");
+                captureNext = "56-fleet-feedback";
+                break;
+            case 1113:
+                Navigate(Deck.Cockpit);
+                if (FlightSafe.Intersects(ToastBounds()) || ToastBounds().Bottom > 733)
+                    throw new InvalidOperationException("The cockpit status area crossed the flight or instrument panel.");
+                captureNext = "57-flight-feedback";
+                break;
+            case 1115:
+                Console.WriteLine("The real remote helm rejection fit in the Fleet footer and cockpit status band without covering controls or flight instruments.");
                 Exit();
                 break;
         }

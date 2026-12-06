@@ -648,7 +648,7 @@ internal sealed partial class FarClaimGame
         foreach (var notice in campaign.State.Log)
         {
             if (campaign.State.Tick - notice.Tick > 6 * Campaign.TicksPerSecond) break;
-            if (notice.Kind != NoticeKind.Alert) continue;
+            if (notice.Kind != NoticeKind.Alert || toastSeconds > 0 && notice.Text == toast) continue;
             DrawRadioLine("RADIO", notice.Text);
             return;
         }

@@ -74,11 +74,18 @@ internal sealed partial class FarClaimGame
     private void DrawToast()
     {
         if (toastSeconds <= 0) return;
-        var width = Math.Clamp((int)draw.Mono.Measure(toast, 17) + 54, 282, 1240);
-        var box = new Rectangle((Width - width) / 2, 96, width, 39);
+        var box = ToastBounds();
         draw.Box(box, new(10, 19, 30, 245));
         draw.Outline(box, toastGood ? Ink.Faint : Ink.Red);
-        draw.Center(Trim(toast, width - 24, 17), new(Width / 2, 107), 17, toastGood ? Ink.Text : Ink.Red);
+        draw.Center(Trim(toast, box.Width - 24, 17), new(box.Center.X, box.Center.Y - 8), 17, toastGood ? Ink.Text : Ink.Red);
+    }
+
+    private Rectangle ToastBounds()
+    {
+        var width = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(toast, 17)) + 54, 282, Width - 76);
+        return deck == Deck.Cockpit
+            ? new((Width - width) / 2, 705, width, 25)
+            : new((Width - width) / 2, 852, width, 36);
     }
 
     private void RectPanel(Rectangle rect)
