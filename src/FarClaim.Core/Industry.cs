@@ -109,14 +109,16 @@ public sealed partial class Campaign
         var hold = carrier?.Cargo ?? default;
 
         // Validate credits and every required material atomically before mutating any state.
-        var combined = warehouse + hold;
+        var usable = carrier?.Freight is { Phase: FreightPhase.Loaded } reserved
+            ? hold.Add(reserved.Terms.Material, -reserved.Terms.Units) : hold;
+        var combined = warehouse + usable;
         var materialsCovered = combined.Covers(spec.Cost);
         if (materialsCovered)
         {
             foreach (var material in Catalog.Materials)
             {
                 var required = Math.Max(0, spec.Cost[material]);
-                var available = (long)Math.Max(0, warehouse[material]) + Math.Max(0, hold[material]);
+                var available = (long)Math.Max(0, warehouse[material]) + Math.Max(0, usable[material]);
                 if (available < required)
                 {
                     materialsCovered = false;

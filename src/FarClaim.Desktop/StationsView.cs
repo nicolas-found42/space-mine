@@ -87,7 +87,13 @@ internal sealed partial class FarClaimGame
 
     private void DrawExchange(Sector sector, bool docked)
     {
+        if (freightBoard)
+        {
+            DrawFreightBoard(sector.Id, docked);
+            return;
+        }
         draw.Head("Commodity exchange", 59, 245, 35, Ink.Text);
+        Button(new(753, 247, 205, 39), "FREIGHT CONTRACTS", () => { freightBoard = true; freightOfferIndex = 0; });
         if (sector.Port is not { } port)
         {
             Label("This anchor does not have an exchange.", 61, 310);

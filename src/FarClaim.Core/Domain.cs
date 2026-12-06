@@ -572,6 +572,10 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(Repair), "Repair")]
 [JsonDerivedType(typeof(SetRelation), "SetRelation")]
 [JsonDerivedType(typeof(SetBatteryPolicy), "SetBatteryPolicy")]
+[JsonDerivedType(typeof(SignFreight), "SignFreight")]
+[JsonDerivedType(typeof(LoadFreight), "LoadFreight")]
+[JsonDerivedType(typeof(DeliverFreight), "DeliverFreight")]
+[JsonDerivedType(typeof(CancelFreight), "CancelFreight")]
 [JsonDerivedType(typeof(ServicePlant), "ServicePlant")]
 [JsonDerivedType(typeof(DeliverFuel), "DeliverFuel")]
 public abstract record Command
@@ -629,6 +633,10 @@ public sealed record QueueHull(Hull Hull, SectorId At) : Command
 }
 public sealed record CancelHull(SectorId At, YardProjectId Project) : Command;
 public sealed record SetBatteryPolicy(SectorId At, BatteryPolicy Policy) : Command;
+public sealed record SignFreight(ShipId Ship, FreightTerms Terms) : Command;
+public sealed record LoadFreight(FreightId Id) : Command;
+public sealed record DeliverFreight(FreightId Id) : Command;
+public sealed record CancelFreight(ShipId Ship, FreightId Id) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();

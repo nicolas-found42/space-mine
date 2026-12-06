@@ -36,6 +36,11 @@ public sealed partial class Campaign
         var funds = 0;
         foreach (var ship in State.Ships)
         {
+            if (ship.Freight is { } contract && contract.Terms.Destination == sector)
+            {
+                if (contract.Terms.Material == material) privateInbound += contract.Terms.Units;
+                funds += contract.Terms.Payout;
+            }
             if (!ship.Alive || ship.Shipment is not { } shipment || shipment.Destination != sector ||
                 shipment.Receiver != port.Owner) continue;
             if (shipment.Material == material)
@@ -472,7 +477,7 @@ public sealed partial class Campaign
             if (ship.Alive && ship.Shipment is { } item && item.Destination == at && item.Receiver == port.Owner &&
                 item.Sale == market)
                 total += item.Units;
-        return total;
+        return total + FreightHeldAt(at, market);
     }
 
     public int AvailableCapacity(SectorId at, bool market)
@@ -486,7 +491,7 @@ public sealed partial class Campaign
     {
         if (!Valid(at) || At(at).Port is not { } port) return 0;
         return Math.Min(AvailableCapacity(at, market: true),
-            Math.Max(0, port.MarketQuota - port.MarketStock[material] - Inventory(at, material).PublicInbound));
+            Math.Max(0, port.MarketQuota - port.MarketStock[material] - Inventory(at, material).PublicInbound - FreightHeldAt(at, true, material)));
     }
 
     private int ReservedFunds(SectorId at)
@@ -538,7 +543,7 @@ public sealed partial class Campaign
         }
         else
         {
-            var onBoard = ship.Cargo[material];
+            var onBoard = UncommittedCargo(ship, material);
             if (onBoard < units)
                 return ActionResult.Reject($"Hold only carries {onBoard} t {MaterialName(material)}.");
             var freeRoom = MarketIntake(at, material);
@@ -589,7 +594,7 @@ public sealed partial class Campaign
         var candidates = new List<(Material Material, int Bid)>();
         foreach (var material in Catalog.Materials)
         {
-            if (ship.Cargo[material] <= 0) continue;
+            if (UncommittedCargo(ship, material) <= 0) continue;
             candidates.Add((material, Market(ship.Sector, material).Bid));
         }
 
@@ -610,7 +615,7 @@ public sealed partial class Campaign
 
         foreach (var (material, _) in candidates)
         {
-            while (ship.Cargo[material] > 0)
+            while (UncommittedCargo(ship, material) > 0)
             {
                 var room = MarketIntake(ship.Sector, material);
                 if (room <= 0)
@@ -626,7 +631,7 @@ public sealed partial class Campaign
                     break;
                 }
 
-                var cap = Math.Min(ship.Cargo[material], Math.Min(room, MaxOrderUnits));
+                var cap = Math.Min(UncommittedCargo(ship, material), Math.Min(room, MaxOrderUnits));
                 var ctx = BuildContext(ship.Sector, port, material, ship.Banner);
 
                 // Binary search maximum sellable units within current exchange free funds.
@@ -686,8 +691,9 @@ public sealed partial class Campaign
         else
         {
             var deposit = -amount;
-            if (ship.Cargo[material] < deposit)
-                return ActionResult.Reject($"Hold only carries {ship.Cargo[material]} t {MaterialName(material)}.");
+            var available = UncommittedCargo(ship, material);
+            if (available < deposit)
+                return ActionResult.Reject($"Hold has {available} t {MaterialName(material)} available to move.");
             var freeRoom = AvailableCapacity(ship.Sector, market: false);
             if (freeRoom < deposit)
                 return ActionResult.Reject($"Warehouse only has {freeRoom} t free space.");
@@ -944,7 +950,11 @@ public sealed partial class Campaign
         if (status == Relation.Trade)
             State.Progress.Treaties++;
         else if (status == Relation.War)
+        {
             pair.TradeVolume = 0;
+            if (State.LatestFreightId != 0)
+                foreach (var ship in State.Ships) ExpireFreight(ship);
+        }
 
         if (Flagship.Docked && !Accessible(Banner.Freehold, Flagship.Sector))
         {

@@ -55,7 +55,7 @@ internal sealed partial class FarClaimGame : Game
     private float clampLeft;
     private bool clamping;
     private float worldTime;
-    private float tickDebt;
+    private readonly FlightClock flightClock = new();
     private float toastSeconds;
     private float navCooldown;
     private float autosave;
@@ -158,7 +158,8 @@ internal sealed partial class FarClaimGame : Game
     protected override void Update(GameTime gameTime)
     {
         FitViewport();
-        var dt = Math.Clamp((float)gameTime.ElapsedGameTime.TotalSeconds, 0, 0.1f);
+        var elapsed = gameTime.ElapsedGameTime.TotalSeconds;
+        var dt = Math.Clamp((float)elapsed, 0, 0.1f);
         if (probeDirectory is not null) dt = 1f / 60;
         worldTime += dt;
         toastSeconds = Math.Max(0, toastSeconds - dt);
@@ -173,7 +174,7 @@ internal sealed partial class FarClaimGame : Game
         }
         else
         {
-            ReadInput(dt);
+            ReadInput(elapsed);
         }
         effects.Update(dt);
         var ship = campaign.Flagship;
@@ -195,7 +196,7 @@ internal sealed partial class FarClaimGame : Game
         base.Update(gameTime);
     }
 
-    private void ReadInput(float dt)
+    private void ReadInput(double elapsed)
     {
         var keyboard = Keyboard.GetState();
         var mouse = Mouse.GetState();
@@ -256,7 +257,7 @@ internal sealed partial class FarClaimGame : Game
         var controls = deck == Deck.Cockpit && navCooldown == 0
             ? new FlightInput(turn, thrust ? 1 : 0, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z))
             : new FlightInput(0, 0, true, false, false, false);
-        if (deck != Deck.Help) RunTicks(dt, controls);
+        if (deck != Deck.Help) RunTicks(elapsed, controls);
         lastKeyboard = keyboard;
         lastMouse = mouse;
     }
@@ -302,14 +303,10 @@ internal sealed partial class FarClaimGame : Game
         }
     }
 
-    private void RunTicks(float dt, FlightInput input)
+    private void RunTicks(double elapsed, FlightInput input)
     {
-        tickDebt = Math.Min(tickDebt + dt, Campaign.StepTime * 8);
-        while (tickDebt >= Campaign.StepTime)
-        {
-            campaign.Step(input);
-            tickDebt -= Campaign.StepTime;
-        }
+        var steps = flightClock.Advance(elapsed);
+        for (var i = 0; i < steps; i++) campaign.Step(input);
         PresentSignals();
     }
 
@@ -338,6 +335,7 @@ internal sealed partial class FarClaimGame : Game
             CancelRouteDraft();
             postureDraft = null;
         }
+        if (deck == Deck.Station) freightBoard = false;
         deck = next;
         deckBlend = reducedMotion ? 1 : 0;
         focus = -1;
@@ -476,7 +474,7 @@ internal sealed partial class FarClaimGame : Game
             selectedSector = campaign.Flagship.Sector;
             selectedJump = FirstLane(selectedSector);
             effects.Clear();
-            tickDebt = 0;
+            flightClock.Reset();
             hudBump = 0;
             fleetOffset = 0;
             focus = -1;

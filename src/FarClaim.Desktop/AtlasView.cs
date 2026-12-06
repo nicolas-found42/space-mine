@@ -340,7 +340,10 @@ internal sealed partial class FarClaimGame
             DrawInspectorMarkets(sector, idx, validIdx);
         else if (layer == ChartLayer.Routes)
         {
-            if (port is { Owner: Banner.Freehold } && port.Has(Facility.Relay)) DrawSectorMovements(sector);
+            var contractShip = campaign.State.Ships.FirstOrDefault(ship => ship is { Alive: true, Banner: Banner.Freehold, Freight: { } freight } &&
+                (freight.Terms.Supplier == id || freight.Terms.Destination == id));
+            if (contractShip?.Freight is { } freight) DrawFreightRoute(contractShip, freight);
+            else if (port is { Owner: Banner.Freehold } && port.Has(Facility.Relay)) DrawSectorMovements(sector);
             else DrawInspectorRoutes(sector, idx, validIdx);
         }
         else

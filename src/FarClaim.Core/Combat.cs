@@ -582,6 +582,7 @@ public sealed partial class Campaign
         if (ship.Alive) return;
 
         var sector = At(ship.Sector);
+        if (ship.Freight is { } freight) ReleaseFreight(ship, freight, FreightOutcome.VesselLost);
         if (ship.Sector == Flagship.Sector) Emit(NoticeKind.Break, ship.Position, default, ship.Banner, Material.Alloy);
         var cargoDrift = ship.Velocity * 0.35f;
         foreach (var material in Catalog.Materials)
@@ -777,8 +778,11 @@ public sealed partial class Campaign
         var baseIntegrity = Math.Max(34, port.MaximumIntegrity / 3);
         port.Integrity = port.MaximumIntegrity > 0 ? Math.Min(port.MaximumIntegrity, baseIntegrity) : baseIntegrity;
         foreach (var ship in State.Ships)
+        {
             if (ship.Shipment is { } shipment && shipment.Destination == sector.Id && shipment.Receiver != winner)
                 ship.Shipment = null;
+            if (ship.Freight is { } job && !FreightOpen(ship, job)) ReleaseFreight(ship, job, FreightOutcome.AccessLost);
+        }
         if (winner == Banner.Freehold)
         {
             State.Progress.Captures++;

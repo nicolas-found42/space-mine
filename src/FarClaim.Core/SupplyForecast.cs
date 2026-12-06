@@ -80,6 +80,13 @@ public sealed partial class Campaign
         int? arrival = null;
         foreach (var ship in State.Ships)
         {
+            if (!exchange && ship.Alive && ship.Freight is { } job && job.Terms.Destination == destination &&
+                job.Terms.Material == material && State.Tick < job.Deadline && FreightOpen(ship, job))
+            {
+                inbound += job.Terms.Units;
+                if (ship.Id != State.Flagship && FreightArrival(ship, job) is { } estimate &&
+                    (arrival is null || estimate < arrival)) arrival = estimate;
+            }
             if (!ship.Alive || ship.Shipment is not { } item || item.Destination != destination ||
                 item.Receiver != port.Owner || item.Material != material || item.Sale != exchange ||
                 Hostile(ship.Banner, port.Owner) || ship.Cargo[material] < item.Units ||

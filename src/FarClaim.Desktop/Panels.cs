@@ -300,6 +300,8 @@ internal sealed partial class FarClaimGame
         Label($"DELIVERIES {ship.Deliveries}    DELIVERED {ship.TonsDelivered} T    MARGIN {ship.LifetimeMargin:N0} CR", 489, 405);
         if (ship.Shipment is { } itemShipment)
             Label($"RESERVED {itemShipment.Units} T → {Catalog.Sector(itemShipment.Destination).Name}   {itemShipment.Payout:N0} CR", 489, 436, Ink.Mint);
+        else if (ship.Freight is { } contract)
+            Label($"CONTRACT {contract.Id.Value} · {contract.Terms.Units} T → {Catalog.Sector(contract.Terms.Destination).Name}", 489, 436, Ink.Mint);
         else if (ship.Order.Ward is { } ward)
             Label($"WARD {campaign.Find(ward)?.Name ?? "LOST"}  /  {WardReadout(campaign.AssessWard(ship))}", 489, 436, Ink.Mint);
         else if (ship.Assault is { } assault)

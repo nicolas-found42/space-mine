@@ -10,6 +10,8 @@ public sealed partial class Campaign
     private void UpdateEconomy()
     {
         var clock = State.Tick / TicksPerSecond;
+        if (State.LatestFreightId != 0)
+            foreach (var ship in State.Ships) ExpireFreight(ship);
         foreach (var sector in State.Sectors)
         {
             OperatePort(sector, clock);
@@ -54,6 +56,7 @@ public sealed partial class Campaign
         if (order.Ward is { } ward && (order.Duty != Duty.Escort || !CanEscort(ship) || !CanWard(ship, Find(ward))))
             return ActionResult.Reject("Name a living Freehold freighter or flagship for a crewed armed escort.");
         if (ship.Order == order) return ActionResult.Reject("That standing order is already active.");
+        if (ship.Freight is { } job) ReleaseFreight(ship, job, FreightOutcome.Cancelled);
         if (ship.Shipment is not null)
         {
             ship.Shipment = null;
@@ -130,7 +133,7 @@ public sealed partial class Campaign
         var coBerth = pilot.Docked && Local.Port is { Owner: Banner.Freehold } && ship.Position.LengthSquared() < 410 * 410;
         if (!coBerth && Vector2.DistanceSquared(pilot.Position, ship.Position) > 310 * 310)
             return ActionResult.Reject("Close within 310 u to transfer a fuel cell.");
-        if (pilot.Cargo.Cells == 0 || ship.Fuel > 12)
+        if (UncommittedCargo(pilot, Material.Cells) == 0 || ship.Fuel > 12)
             return ActionResult.Reject("The hold needs a cell and the target needs tank space.");
         pilot.Cargo = pilot.Cargo.Add(Material.Cells, -1);
         ship.Fuel += 12;
@@ -194,6 +197,11 @@ public sealed partial class Campaign
         if (ship.Crew < ship.RequiredCrew)
         {
             Wait(ship, "Crew shortfall · recruit at a yard");
+            return;
+        }
+        if (ship.Freight is { } freight)
+        {
+            RunFreight(ship, freight);
             return;
         }
         if (ship.Shipment is { } shipment)

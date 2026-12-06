@@ -23,7 +23,7 @@ using System.Numerics;
 
 namespace FarClaim.Scenarios;
 
-internal sealed class Pilot(int seed)
+internal sealed class Pilot(int seed, bool recordProof = false)
 {
     private static class FlightLaw
     {
@@ -121,6 +121,7 @@ internal sealed class Pilot(int seed)
     }
 
     private readonly BrakeModel brakeModel = new();
+    private readonly List<ulong>? proof = recordProof ? [] : null;
 
     public Campaign Game { get; } = Campaign.New(seed);
     public List<ReplaySegment> Segments { get; } = [];
@@ -137,7 +138,13 @@ internal sealed class Pilot(int seed)
     {
         if (count == 0) return;
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count), count, "A replay cannot run backwards; tick counts must not be negative.");
-        Check.Tick(Game, count, input, observe);
+        if (proof is null) Check.Tick(Game, count, input, observe);
+        else
+            for (var tick = 0; tick < count; tick++)
+            {
+                Check.Tick(Game, 1, input, observe);
+                proof.Add(Game.ReplayHash());
+            }
         if (Segments.Count > 0 && Segments[^1] is { Commands.Length: 0, Capture: null } previous && previous.Input == input &&
             previous.Ticks <= int.MaxValue - count)
             Segments[^1] = previous with { Ticks = previous.Ticks + count };
@@ -328,6 +335,14 @@ internal sealed class Pilot(int seed)
     public void Write(string output)
     {
         Directory.CreateDirectory(output);
-        new ReplayRecording(Game.State.Seed, Segments.ToArray(), Game.Digest()).Write(Path.Combine(output, "campaign.replay.json"));
+        byte[]? ticks = null;
+        if (proof is not null)
+        {
+            ticks = new byte[proof.Count * ReplayRecording.ProofSize];
+            for (var i = 0; i < proof.Count; i++)
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(ticks.AsSpan(i * ReplayRecording.ProofSize), proof[i]);
+        }
+        new ReplayRecording(Game.State.Seed, Segments.ToArray(), Game.Digest(), ReplayRecording.CurrentVersion, ticks)
+            .Write(Path.Combine(output, "campaign.replay.json"));
     }
 }

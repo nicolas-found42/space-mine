@@ -15,6 +15,7 @@ var scenarios = new (string Name, Action Run)[]
     ("market spread and warehouse separation", ExchangeRules),
     ("depot forecasts and buyer capacity follow physical bookings", SupplyAndBuyer),
     ("reservation cancellation and deterministic recovery", Reservation),
+    ("freight contracts settle physical cargo and both escrows once", FreightCommitments),
     ("patrol endpoints and manual fuel rescue", WatchAndFuel),
     ("named wards share a bounded hit with exactly one ready escort", NamedWard),
     ("plotted standing orders share lane rules and preserve committed transit", PlottedRoute),
@@ -31,10 +32,17 @@ var scenarios = new (string Name, Action Run)[]
     ("malformed and interrupted save recovery", Persistence),
     ("process interruption preserves complete save generations at publication boundaries", SaveProcessInterruption),
     ("legacy save migration and active feedback histories", HistorySave),
+    ("replay proof identifies a divergent tick across frame cadences", ReplayCadence),
     ("250-ship tactical workload", Stress)
 };
 try
 {
+    var seed = 41702;
+    if (args is ["--record", _, .., "--seed", var requestedSeed])
+    {
+        if (!int.TryParse(requestedSeed, out seed)) throw new ArgumentException("Use a signed integer campaign seed.");
+        args = args[..^2];
+    }
     if (args is ["--interrupt-save", var savePath, var boundary] && Enum.TryParse<SaveBoundary>(boundary, out var stopAt))
     {
         var campaign = Campaign.Open(savePath).Campaign;
@@ -55,14 +63,14 @@ try
         var award = args is ["--record", _, "--opening-award"];
         var opening = award || args is ["--record", _, "--opening"];
         var recovery = args is ["--record", _, "--frontier-recovery"];
-        var pilot = PlayOpening(award);
+        var pilot = PlayOpening(award, recordProof: true, seed);
         if (!opening) PlayFurther(pilot, tradeLed, recovery);
         pilot.Write(args[1]);
         var route = opening ? "First sortie" : recovery ? "Frontier recovery" : tradeLed ? "Trade-led" : "Production-led";
-        Console.WriteLine($"{route} replay: {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
+        Console.WriteLine($"{route} replay: seed {seed}, {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
         return 0;
     }
-    if (args.Length != 0) throw new ArgumentException("Use --record directory [--trade-led | --opening | --opening-award | --frontier-recovery], or omit arguments to run the scenarios.");
+    if (args.Length != 0) throw new ArgumentException("Use --record directory [--trade-led | --opening | --opening-award | --frontier-recovery] [--seed n], or omit arguments to run the scenarios.");
     foreach (var scenario in scenarios)
     {
         var time = Stopwatch.StartNew();
@@ -77,9 +85,9 @@ catch (Exception error)
     return 1;
 }
 
-static Pilot PlayToFirstSale()
+static Pilot PlayToFirstSale(bool recordProof = false, int seed = 41702)
 {
-    var pilot = new Pilot(41702);
+    var pilot = new Pilot(seed, recordProof);
     pilot.Mark("01-cockpit");
     pilot.Tick(90, new(0, 0, false, true, false, false));
     pilot.Mark("01a-survey-return");
@@ -91,9 +99,9 @@ static Pilot PlayToFirstSale()
     return pilot;
 }
 
-static Pilot PlayOpening(bool useAward = false)
+static Pilot PlayOpening(bool useAward = false, bool recordProof = false, int seed = 41702)
 {
-    var pilot = PlayToFirstSale();
+    var pilot = PlayToFirstSale(recordProof, seed);
     if (useAward)
     {
         pilot.Mark("02a-wake-award");
@@ -939,6 +947,71 @@ static void Reservation()
     Check.World(game);
 }
 
+static void FreightCommitments()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    var secondOrigin = new SectorId(1);
+    var receiver = new SectorId(4);
+    var target = game.At(receiver);
+    target.Port = new() { Owner = Banner.Freehold, Funds = 2400, Facilities = Facilities.Relay, Stock = new(Cells: 10) };
+    game.At(secondOrigin).Port = new() { Owner = Banner.Freehold, Funds = 1100, Facilities = Facilities.Exchange,
+        MarketStock = new(Cells: 15) };
+    game.Local.Port!.MarketStock = new(Cells: 15);
+    game.State.Progress.VisitedMask |= (1 << receiver.Value) | (1 << secondOrigin.Value);
+    game.Of(Banner.Freehold).Credits = 4200;
+    Check.Give(game, new Commission(Hull.Hauler, Catalog.Home));
+    var second = game.State.Ships[^1];
+    Check.Give(game, new Recruit(second.Id, second.RequiredCrew));
+
+    var firstOffer = game.QuoteFreight(Banner.Freehold, Catalog.Home, receiver, Material.Cells);
+    var contender = game.QuoteFreight(Banner.Freehold, secondOrigin, receiver, Material.Cells);
+    Check.That(firstOffer is { Units: 7 } && contender is { Units: 7 }, "The equal-volume supplier offers were unavailable.");
+    var offer = firstOffer!.Value;
+    var before = Check.Money(game);
+    var held = game.Local.Port.MarketStock.Cells;
+    var funds = target.Port.Funds;
+    Check.Give(game, new SignFreight(game.Flagship.Id, offer));
+    var id = game.Flagship.Freight!.Id;
+    Check.That(!game.Execute(new SignFreight(second.Id, contender!.Value)).Ok && Check.Money(game) == before &&
+        game.Local.Port.MarketStock.Cells == held - 7 && target.Port.Funds == funds - offer.Payout &&
+        game.ReservedCapacity(receiver, false) == 7 && game.ForecastSupply(receiver, Material.Cells, StockPool.Depot).Inbound == 7,
+        "A second ship booked the buyer, or stock, funds or capacity changed at acceptance.");
+
+    var cancelled = Campaign.Deserialize(game.Serialize());
+    Check.Give(cancelled, new CancelFreight(cancelled.State.Flagship, id));
+    Check.That(cancelled.Local.Port!.MarketStock.Cells == held && cancelled.At(receiver).Port?.Funds == funds &&
+        cancelled.ReservedCapacity(receiver, false) == 0 && Check.Money(cancelled) == before,
+        "Releasing an unloaded job did not restore both escrows and the same source stock.");
+    var expired = Campaign.Deserialize(game.Serialize());
+    expired.State.Tick = expired.Flagship.Freight!.Deadline;
+    Check.That(!expired.Execute(new LoadFreight(id)).Ok && expired.Flagship.LastFreight?.Outcome == FreightOutcome.Expired &&
+        expired.Local.Port!.MarketStock.Cells == held && Check.Money(expired) == before,
+        "A pickup at the exact deadline consumed already expired freight.");
+
+    Check.Give(game, new LoadFreight(id));
+    Check.That(!game.Execute(new DeliverFreight(id)).Ok && !game.Execute(new Exchange(Material.Cells, -1)).Ok &&
+        !game.Execute(new Store(Material.Cells, -1)).Ok && game.Flagship.Cargo.Cells == 7 &&
+        game.Local.Port.MarketStock.Cells == held - 7 && Check.Money(game) == before,
+        "A wrong port, ordinary exchange, or warehouse moved a contracted lot.");
+    var reopened = Campaign.Deserialize(game.Serialize());
+    var lostAccess = Campaign.Deserialize(game.Serialize());
+    lostAccess.At(receiver).Port!.Owner = Banner.Vesper;
+    lostAccess.State.Diplomacy.Single(pair => pair.A == Banner.Freehold && pair.B == Banner.Vesper).Status = Relation.Neutral;
+    Check.Give(lostAccess, new SetRelation(Banner.Vesper, Relation.War));
+    Check.That(lostAccess.Flagship.LastFreight?.Outcome == FreightOutcome.AccessLost && lostAccess.Flagship.Cargo.Cells == 7 &&
+        lostAccess.At(receiver).Port?.Funds == funds && lostAccess.ReservedCapacity(receiver, false) == 0 && Check.Money(lostAccess) == before,
+        "Losing access discarded the loaded cargo or retained a pledge.");
+    Check.Park(game, receiver);
+    Check.Park(reopened, receiver);
+    Check.Give(game, new DeliverFreight(id));
+    Check.Give(reopened, new DeliverFreight(id));
+    Check.That(!game.Execute(new DeliverFreight(id)).Ok && !reopened.Execute(new DeliverFreight(id)).Ok &&
+        target.Port.Stock.Cells == 17 && game.Flagship.Cargo.Cells == 0 && game.Flagship.LastFreight?.Outcome == FreightOutcome.Delivered &&
+        game.ReservedCapacity(receiver, false) == 0 && Check.Money(game) == before && game.Digest() == reopened.Digest(),
+        "The loaded save did not settle once, or paid without depositing the full lot.");
+}
+
 static void WatchAndFuel()
 {
     var game = Campaign.New();
@@ -1643,6 +1716,59 @@ static void HistorySave()
     Check.Tick(legacy, 180);
     var reopened = Campaign.Deserialize(legacy.Serialize());
     Check.That(legacy.Digest() == reopened.Digest(), "Migrated state did not persist in the new envelope.");
+}
+
+static void ReplayCadence()
+{
+    const int count = 120;
+    const int initialSeed = 41702;
+    var baseline = Campaign.New(initialSeed);
+    var forward = new FlightInput(.45f, .7f, false, false, false, false);
+    var values = new byte[count * ReplayRecording.ProofSize];
+    var trade = new SetRelation(Banner.Vesper, Relation.Trade);
+    for (var i = 0; i < count; i++)
+    {
+        if (i == 60) Check.Give(baseline, trade);
+        baseline.Step(forward);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(values.AsSpan(i * ReplayRecording.ProofSize), baseline.ReplayHash());
+    }
+    var recording = new ReplayRecording(initialSeed, [new(60, forward, []), new(60, forward, [trade])], baseline.Digest(),
+        ReplayRecording.CurrentVersion, values);
+    foreach (var hertz in new[] { 30, 60, 120 })
+    {
+        var observed = Campaign.New(initialSeed);
+        var clock = new FlightClock();
+        var applications = 0;
+        for (var frame = 0; frame < hertz * 2; frame++)
+        {
+            for (var available = clock.Advance(1.0 / hertz); available > 0; available--)
+            {
+                if (observed.State.Tick == 60) { Check.Give(observed, trade); applications++; }
+                observed.Step(forward);
+                recording.VerifyTick(observed, observed.State.Tick <= 60 ? 0 : 1);
+            }
+        }
+        Check.That(observed.Digest() == recording.FinalDigest && applications == 1 && clock.DiscardedSeconds == 0,
+            $"The {hertz} Hz schedule changed frame-derived simulation or applied the policy more than once.");
+    }
+    var stalled = new FlightClock();
+    Check.That(stalled.Advance(.4) == FlightClock.MaximumStepsPerUpdate && stalled.DiscardedSeconds > .26 &&
+        stalled.Advance(1.0 / 60) == 1, "A long frame exceeded the catch-up budget or lost its next live tick.");
+
+    var broken = Campaign.New(initialSeed);
+    for (var i = 1; i < 24; i++)
+    {
+        broken.Step(forward);
+        recording.VerifyTick(broken, 0);
+    }
+    broken.Step(forward with { Thrust = .1f });
+    try { recording.VerifyTick(broken, 0); }
+    catch (InvalidDataException failure)
+    {
+        Check.That(failure.Message.Contains("tick 24, segment 1", StringComparison.Ordinal), failure.Message);
+        return;
+    }
+    throw new InvalidOperationException("A perturbed input did not trip the first divergent tick.");
 }
 
 static void ProjectileImpact()

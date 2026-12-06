@@ -38,6 +38,8 @@ public sealed class CampaignState
     public int NextShip { get; set; } = 1;
     public int NextRock { get; set; } = 1;
     public int NextYardProject { get; set; } = 1;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int LatestFreightId { get; set; }
     public ShipId Flagship { get; set; }
     public List<Sector> Sectors { get => sectors; set => sectors = value ?? []; }
     public List<Ship> Ships { get => ships; set => ships = value ?? []; }
@@ -235,6 +237,10 @@ public sealed class Ship
     public AssaultCommitment? Assault { get; set; }
     public int TransitSeconds { get; set; }
     public Shipment? Shipment { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public FreightContract? Freight { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public FreightReceipt? LastFreight { get; set; }
     public int Deliveries { get; set; }
     public int TonsDelivered { get; set; }
     public int LifetimeMargin { get; set; }

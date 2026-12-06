@@ -807,6 +807,10 @@ public sealed partial class Campaign
             Repair repair => RepairShip(repair.Ship),
             SetRelation policy => ChangeRelation(policy),
             SetBatteryPolicy battery => PrepareBattery(battery.At, battery.Policy),
+            SignFreight freight => SignFreightContract(Banner.Freehold, freight.Ship, freight.Terms),
+            LoadFreight load => TransferFreight(Flagship, load.Id, delivering: false),
+            DeliverFreight delivery => TransferFreight(Flagship, delivery.Id, delivering: true),
+            CancelFreight release => CancelFreightContract(release.Ship, release.Id),
             ServicePlant recipe => RunPlant(recipe.Material),
             DeliverFuel supply => SupplyCrewShip(supply.Ship),
             _ => ActionResult.Reject("Unknown instruction.")

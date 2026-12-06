@@ -30,6 +30,13 @@ public sealed partial class Campaign
             if (clock > 34 && founders == 0 && faction.Credits >= relay.Price &&
                 QueueFounding(banner, home, port, relay.Cost + new Load(Cells: 3)))
                 founders++;
+            if (clock > 180 && faction.Credits >= 1300)
+            {
+                var carrier = State.Ships.Find(ship => ship is { Alive: true, Hull: Hull.Hauler, TransitSeconds: 0, Freight: null, Shipment: null } &&
+                    ship.Banner == banner && ship.Sector == home && ship.Cargo.Total == 0 && ship.Order.Duty != Duty.Found);
+                if (carrier is not null && ListFreight(banner, home).FirstOrDefault() is { Units: > 0 } offer)
+                    SignFreightContract(banner, carrier.Id, offer);
+            }
             var available = faction.Credits - (founders == 0 ? 0 : relay.Price);
 
             if (owned < 13 && available > 760 && port.Build is null && At(home).HostileSeconds == 0)
@@ -50,7 +57,7 @@ public sealed partial class Campaign
             foreach (var ship in State.Ships)
             {
                 if (!ship.Alive || ship.Banner != banner || ship.TransitSeconds != 0 || ship.Cargo.Total > 0 ||
-                    ship.Shipment is not null || ship.Order.Duty == Duty.Found) continue;
+                    ship.Shipment is not null || ship.Freight is not null || ship.Order.Duty == Duty.Found) continue;
                 if (ship.Sector == home && ship.Fuel == 0 && port.Stock.Cells > 0)
                 {
                     port.Stock = port.Stock.Add(Material.Cells, -1);
@@ -99,7 +106,7 @@ public sealed partial class Campaign
         // Keep working stock at the yard for repairs and the next relay recharge.
         if (!port.Stock.Covers(kit + new Load(Alloy: 8, Cells: 3))) return false;
         var founder = State.Ships.Find(ship => ship.Alive && ship.Banner == banner && ship.Sector == home &&
-            ship.TransitSeconds == 0 && ship.Cargo.Total == 0 && ship.Shipment is null && ship.Fuel > 0 &&
+            ship.TransitSeconds == 0 && ship.Cargo.Total == 0 && ship.Shipment is null && ship.Freight is null && ship.Fuel > 0 &&
             ship.Capacity >= kit.Total && ship.Hull is Hull.Hauler or Hull.Miner && ship.Order.Duty != Duty.Found);
         if (founder is null) return false;
         Span<bool> reserved = stackalloc bool[Catalog.SectorCount];

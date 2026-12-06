@@ -282,6 +282,43 @@ internal sealed partial class FarClaimGame
                 break;
             case 479:
                 Console.WriteLine("Fleet linked a crew escort to its named flagship and the station authorized a battery hold.");
+                PrepareContractProbe();
+                break;
+            case 500: ProbeClick(860, 268); break;
+            case 502: captureNext = "34-freight-offer"; break;
+            case 504: ProbeClick(233, 691); break;
+            case 506:
+                if (campaign.Flagship.Freight is not { Phase: FreightPhase.AwaitingPickup, Terms.Units: 7 })
+                    throw new InvalidOperationException("No funded seven-ton contract came from the Freight office.");
+                ProbeClick(233, 691);
+                break;
+            case 508:
+                if (campaign.Flagship.Freight is not { Phase: FreightPhase.Loaded } || campaign.Flagship.Cargo.Cells != 7)
+                    throw new InvalidOperationException("The accepted freight did not load physical cargo.");
+                captureNext = "35-freight-loaded";
+                break;
+            case 510: ProbeClick(1195, 789); break;
+            case 512:
+                campaign.Flagship.Position = Campaign.Gate(Catalog.Home, new SectorId(1));
+                selectedJump = new(1);
+                JumpFromHelm();
+                break;
+            case 514:
+                campaign.Flagship.Position = new(0, 104);
+                campaign.Flagship.Velocity = Numerics.Zero;
+                ToggleHelmBerth();
+                break;
+            case 535: ProbeClick(860, 268); break;
+            case 537: ProbeClick(233, 691); break;
+            case 539:
+                if (campaign.Flagship.LastFreight is not { Outcome: FreightOutcome.Delivered } receipt ||
+                    campaign.Local.Port?.Stock.Cells != 17 || campaign.Flagship.Cargo.Cells != 0 ||
+                    campaign.Credits != probeEnvoyBalance - receipt.Terms.Purchase + receipt.Terms.Payout)
+                    throw new InvalidOperationException("Delivery did not settle the exact freight in its receiving depot.");
+                captureNext = "36-freight-delivered";
+                break;
+            case 541:
+                Console.WriteLine("Station controls signed a funded lot, loaded seven tonnes, and paid the exact depot delivery once.");
                 Exit();
                 break;
         }
@@ -322,7 +359,7 @@ internal sealed partial class FarClaimGame
         campaign.Flagship.Heat = 100;
         camera = X(campaign.Flagship.Position);
         desiredZoom = zoom = 1.31f;
-        tickDebt = 0;
+        flightClock.Reset();
         Navigate(Deck.Cockpit);
     }
 
@@ -337,7 +374,7 @@ internal sealed partial class FarClaimGame
         selectedSector = Catalog.Home;
         service = ServicePage.Shipyard;
         marketQuantity = 5;
-        tickDebt = 0;
+        flightClock.Reset();
         Navigate(Deck.Station);
     }
 
@@ -351,7 +388,7 @@ internal sealed partial class FarClaimGame
         camera = X(campaign.Flagship.Position);
         desiredZoom = zoom = 1;
         effects.Clear();
-        tickDebt = 0;
+        flightClock.Reset();
         Array.Clear(presentedTransitions);
         Navigate(Deck.Cockpit);
     }
@@ -372,6 +409,24 @@ internal sealed partial class FarClaimGame
         service = ServicePage.Facilities;
         SelectShip(escort);
         Navigate(Deck.Fleet);
+    }
+
+    private void PrepareContractProbe()
+    {
+        campaign = Campaign.New();
+        campaign.Local.Port!.MarketStock = new(Cells: 15);
+        campaign.At(new(1)).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay,
+            Stock = new(Cells: 10), Funds = 2400 };
+        campaign.Flagship.Docked = true;
+        campaign.Flagship.Position = new(0, 95);
+        campaign.State.Progress.VisitedMask |= 1 << 1;
+        campaign.Of(Banner.Freehold).Credits = 1200;
+        probeEnvoyBalance = campaign.Credits;
+        selectedSector = Catalog.Home;
+        service = ServicePage.Exchange;
+        freightBoard = false;
+        freightCarrier = null;
+        flightClock.Reset();
     }
 
     private void PrepareAtlasDraft()
@@ -579,7 +634,10 @@ internal sealed partial class FarClaimGame
             }
             var step = Math.Min(budget, ticksRemaining);
             for (var i = 0; i < step; i++)
+            {
                 campaign.Step(segment.Input);
+                replay.VerifyTick(campaign, segmentIndex);
+            }
             if (step != 0)
             {
                 foreach (var signal in campaign.Signals)

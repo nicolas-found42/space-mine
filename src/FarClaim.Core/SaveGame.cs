@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -10,8 +12,11 @@ public sealed class NewerCampaignSaveException(int version)
     : IOException($"This campaign uses save version {version}. Open it with a newer Far Claim build.");
 
 public sealed record ReplaySegment(int Ticks, FlightInput Input, Command[] Commands, string? Capture = null);
-public sealed record ReplayRecording(int Seed, ReplaySegment[] Segments, string FinalDigest)
+public sealed record ReplayRecording(int Seed, ReplaySegment[] Segments, string FinalDigest, int Version = 0,
+    byte[]? TickProof = null)
 {
+    public const int CurrentVersion = 1;
+    public const int ProofSize = sizeof(ulong);
     private static readonly JsonSerializerOptions Options = new() { IncludeFields = true };
 
     public void Write(string path)
@@ -23,8 +28,26 @@ public sealed record ReplayRecording(int Seed, ReplaySegment[] Segments, string 
     public static ReplayRecording Read(string path)
     {
         using var reader = File.OpenRead(path);
-        return JsonSerializer.Deserialize<ReplayRecording>(reader, Options) ??
+        var replay = JsonSerializer.Deserialize<ReplayRecording>(reader, Options) ??
             throw new InvalidDataException("Replay recording is empty.");
+        if (replay.Version is < 0 or > CurrentVersion || replay.Segments is null ||
+            replay.Segments.Any(segment => segment is null || segment.Ticks < 0 || segment.Commands is null) ||
+            replay.TickProof is { } checks && checks.LongLength != replay.Segments.Sum(segment => (long)segment.Ticks) * ProofSize)
+            throw new InvalidDataException("Replay version, segment data or tick proof are invalid.");
+        return replay;
+    }
+
+    public void VerifyTick(Campaign campaign, int segment)
+    {
+        if (TickProof is not { } checks) return;
+        var tick = campaign.State.Tick;
+        if (tick < 1 || tick > checks.Length / ProofSize)
+            throw new InvalidDataException($"Replay ran past its tick proof at tick {tick:N0}.");
+        var expected = BinaryPrimitives.ReadUInt64LittleEndian(checks.AsSpan((int)(tick - 1) * ProofSize, ProofSize));
+        var actual = campaign.ReplayHash();
+        if (expected != actual)
+            throw new InvalidDataException($"Replay first diverged at tick {tick:N0}, segment {segment + 1:N0}, " +
+                $"{Catalog.Sector(campaign.Flagship.Sector).Name} / {campaign.Credits:N0} cr. Expected {expected:X16}, observed {actual:X16}.");
     }
 }
 
@@ -42,9 +65,21 @@ public sealed partial class Campaign
     };
 
     private sealed record Envelope(int Version, CampaignState State);
+    private ArrayBufferWriter<byte>? replayBytes;
 
     public byte[] Serialize() => JsonSerializer.SerializeToUtf8Bytes(new Envelope(SaveVersion, State), SaveOptions);
     public string Digest() => Convert.ToHexString(SHA256.HashData(Serialize()));
+
+    public ulong ReplayHash()
+    {
+        var buffer = replayBytes ??= new ArrayBufferWriter<byte>();
+        buffer.ResetWrittenCount();
+        using (var writer = new Utf8JsonWriter(buffer))
+            JsonSerializer.Serialize(writer, new Envelope(SaveVersion, State), SaveOptions);
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(buffer.WrittenSpan, hash);
+        return BinaryPrimitives.ReadUInt64LittleEndian(hash);
+    }
 
     public void Replay(IEnumerable<ReplayFrame> frames)
     {
@@ -213,7 +248,7 @@ public sealed partial class Campaign
 
     private static void Validate(CampaignState state)
     {
-        if (state.Tick < 0 || state.Random == 0 || state.NextYardProject < 1 ||
+        if (state.Tick < 0 || state.Random == 0 || state.NextYardProject < 1 || state.LatestFreightId < 0 ||
             state.Sectors is not { Count: Catalog.SectorCount } || state.Factions is not { Count: 4 } ||
             state.Diplomacy is not { Count: 6 } || state.Ships is not { Count: > 0 and <= MaximumShips } ||
             state.Log is not { Count: <= 10 } || state.Shots is not { Count: <= 1024 } ||
@@ -270,6 +305,9 @@ public sealed partial class Campaign
                 throw new InvalidDataException("Save has invalid diplomacy.");
 
         var ships = new HashSet<ShipId>();
+        var freight = new HashSet<FreightId>();
+        var freightBuyers = new HashSet<SectorId>();
+        var freightSuppliers = new HashSet<SectorId>();
         var flagship = false;
         foreach (var ship in state.Ships)
         {
@@ -288,6 +326,15 @@ public sealed partial class Campaign
                 ship.Fuel is < 0 or > 24 || !Nonnegative(ship.Cargo) || ship.Name is not { Length: > 0 and <= 45 } ||
                 ship.Crew < 0 || ship.Crew > Catalog.Ship(ship.Hull).Crew)
                 throw new InvalidDataException("Save has invalid ship state.");
+            if (ship.Freight is { } contract && (contract.Id.Value < 1 || contract.Id.Value > state.LatestFreightId ||
+                !freight.Add(contract.Id) || !ValidFreightTerms(contract.Terms) || contract.Deadline <= state.Tick ||
+                !Enum.IsDefined(contract.Phase) || ship.Shipment is not null || !freightBuyers.Add(contract.Terms.Destination) ||
+                contract.Phase == FreightPhase.AwaitingPickup && !freightSuppliers.Add(contract.Terms.Supplier) ||
+                contract.Phase == FreightPhase.Loaded && ship.Cargo[contract.Terms.Material] < contract.Terms.Units))
+                throw new InvalidDataException("Save has an invalid freight commitment.");
+            if (ship.LastFreight is { } receipt && (receipt.Id.Value < 1 || receipt.Id.Value > state.LatestFreightId ||
+                !ValidFreightTerms(receipt.Terms) || !Enum.IsDefined(receipt.Outcome) || receipt.At < 0 || receipt.At > state.Tick))
+                throw new InvalidDataException("Save has an invalid freight receipt.");
             foreach (var slot in Catalog.Slots)
             {
                 var part = ship.Fit.At(slot);
