@@ -17,6 +17,7 @@ var scenarios = new (string Name, Action Run)[]
     ("stock target shares a depot with other routes", HaulTarget),
     ("rival expansion, industry, trade, and combat", RivalSoak),
     ("supported claims, combat capture, and victory", Strategy),
+    ("tactical bolts resolve the first hull intersection", ProjectileImpact),
     ("malformed and interrupted save recovery", Persistence),
     ("legacy save migration and active feedback histories", HistorySave),
     ("250-ship tactical workload", Stress)
@@ -233,6 +234,24 @@ static void PlayFurther(Pilot pilot, bool tradeLed)
         $"Legal progression stalled. Connected={game.ConnectedClaims()} captures={game.State.Progress.Captures}, " +
         $"support={string.Join(" ", owned.Select(id => $"{id.Value}:{game.At(id).Port?.Stock.Cells}/{game.At(id).HostileSeconds}"))}.");
     pilot.Mark("18-campaign-victory");
+    ReturnToWake(pilot);
+    Await(pilot, () => game.Credits >= Campaign.UpgradePrice(house.Level) &&
+        house.Stock.Covers(Campaign.UpgradeCost(house.Level)), 310, "level III shipyard");
+    pilot.Command(new Upgrade(Catalog.Home));
+    var capital = Catalog.Ship(Hull.Capital);
+    Await(pilot, () => game.Credits >= capital.Price + capital.Crew * 58 && house.Stock.Covers(capital.Materials),
+        310, "capital hull and crew");
+    var flagship = CreateCrew(pilot, Hull.Capital);
+    pilot.Command(new SwitchFlagship(flagship));
+    var rival = game.State.Sectors.First(sector => sector.Port is { Owner: not Banner.Freehold } port &&
+        port.Has(Facility.Shipyard)).Port!.Owner;
+    if (game.Between(Banner.Freehold, rival) != Relation.War)
+    {
+        var channel = game.State.Diplomacy.Single(pair => pair.A == Banner.Freehold && pair.B == rival);
+        Await(pilot, () => channel.ChangedAt == 0 || game.State.Tick >= channel.ChangedAt + 30 * 60, 40, "war posture cooldown");
+        pilot.Command(new SetRelation(rival, Relation.War));
+    }
+    EngageFromHelm(pilot, rival);
 }
 
 static void StartTradeIndustry(Pilot pilot)
@@ -359,6 +378,43 @@ static void TakeClaim(Pilot pilot, SectorId at, IReadOnlyList<ShipId> wing)
     Await(pilot, () => game.At(at).Port?.Owner == Banner.Freehold, 170, $"fleet capture of {Catalog.Sector(at).Name}");
     pilot.Mark($"14-war-capture-{at.Value}");
 }
+static void EngageFromHelm(Pilot pilot, Banner opponent)
+{
+    var game = pilot.Game;
+    bool CanFight(Ship contact) => contact.Alive && !contact.Docked && contact.TransitSeconds == 0 &&
+        contact.Banner == opponent;
+    var yard = game.State.Sectors.FirstOrDefault(sector => sector.Port is { } port &&
+        port.Owner == opponent && port.Has(Facility.Shipyard));
+    Check.That(yard is not null, "No hostile yard to engage after declaring war.");
+    var at = yard!.Id;
+    pilot.Travel(at);
+
+    var hit = false;
+    void Observe(Signal notice) => hit |= notice.Kind == NoticeKind.Hit && notice.Source == pilot.Ship.Id;
+    for (var attempt = 0; attempt < 490; attempt++)
+    {
+        var ship = pilot.Ship;
+        var target = game.State.Ships.Where(contact => CanFight(contact) && contact.Sector == at)
+            .MinBy(contact => Vector2.DistanceSquared(ship.Position, contact.Position));
+        if (target is null)
+        {
+            pilot.Tick(5, new(0, .6f, false, false, false, false, Vector2.Zero), Observe);
+            continue;
+        }
+        var distance = Vector2.Distance(ship.Position, target.Position);
+        var lead = target.Position + (target.Velocity - ship.Velocity * .4f) * (distance / 860);
+        var bearing = Campaign.Wrap(Campaign.Angle(lead - ship.Position) - ship.Heading);
+        var fire = distance < 695 && Math.Abs(bearing) < .065f;
+        pilot.Tick(5, new(0, distance > 585 && Math.Abs(bearing) < .55f ? 1 : 0,
+            distance < 585, false, false, fire, lead), Observe);
+        Check.That(ship.Sector == at && ship.Name != "Rescue Wren", "Flagship was lost during the tactical pass.");
+        if (!hit) continue;
+        pilot.Mark($"19-helm-hit-{at.Value}");
+        return;
+    }
+    throw new InvalidOperationException($"No flagship projectile struck a hostile ship in {Catalog.Sector(at).Name}.");
+}
+
 static void Fill(Pilot pilot, Material material, int target)
 {
     for (var attempt = 0; attempt < 8 && pilot.Ship.Cargo[material] < target; attempt++)
@@ -717,6 +773,46 @@ static void HistorySave()
     Check.Tick(legacy, 180);
     var reopened = Campaign.Deserialize(legacy.Serialize());
     Check.That(legacy.Digest() == reopened.Digest(), "Migrated state did not persist in the new envelope.");
+}
+
+static void ProjectileImpact()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    Check.Give(game, new SetRelation(Banner.Cinder, Relation.War));
+    Ship Contact(Hull hull, Vector2 position, bool docked = false)
+    {
+        var ship = new Ship
+        {
+            Id = new(game.State.NextShip++), Name = "Collision fixture", Banner = Banner.Cinder, Hull = hull,
+            Sector = Catalog.Home, Next = Catalog.Home, Fit = Catalog.DefaultFit(hull), Position = position,
+            HitPoints = 90, Shield = 20, Crew = 1, Docked = docked, Order = new(Duty.Standby, Catalog.Home, Catalog.Home)
+        };
+        game.State.Ships.Add(ship);
+        return ship;
+    }
+    var start = new Vector2(915, 120);
+    var nearCenterMiss = Contact(Hull.Rig, start + new Vector2(10, 25));
+    var docked = Contact(Hull.Capital, start + new Vector2(20, 0), true);
+    var firstHit = Contact(Hull.Capital, start + new Vector2(48, 0));
+    var secondHit = Contact(Hull.Frigate, start + new Vector2(42, 0));
+    game.State.Shots.Add(new()
+    {
+        Owner = game.Flagship.Id, Banner = Banner.Freehold, Position = start,
+        Velocity = new(860, 0), Damage = 15, TicksLeft = 20
+    });
+    var reopened = Campaign.Deserialize(game.Serialize());
+    game.Step();
+    reopened.Step();
+    Check.That(game.Digest() == reopened.Digest(), "Reopening with a live projectile changed the next impact.");
+
+    Check.That(firstHit.Shield < 7 && firstHit.HitPoints == 90 && game.State.Shots.Count == 0,
+        "A closer center hid the first hull actually intersected by the bolt.");
+    Check.That(nearCenterMiss.Shield >= 20 && secondHit.Shield >= 20 && docked.Shield >= 20 && docked.Velocity == Vector2.Zero,
+        "One bolt hit multiple hulls or treated a docked fixture as an active target.");
+    Check.That(game.Signals.Any(signal => signal.Kind == NoticeKind.Hit && signal.From.X > start.X + 3 &&
+        signal.From.X < start.X + 7 && signal.To == firstHit.Position && signal.Source == game.Flagship.Id),
+        "Hit feedback did not land where the projectile entered the hull.");
 }
 
 static void Stress()

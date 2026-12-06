@@ -542,7 +542,7 @@ public sealed partial class Campaign
             log.RemoveAt(log.Count - 1);
     }
 
-    private void Emit(NoticeKind kind, Vector2 from, Vector2 to, Banner banner, Material material = Material.Ore)
+    private void Emit(NoticeKind kind, Vector2 from, Vector2 to, Banner banner, Material material = Material.Ore, ShipId? source = null)
     {
         if (!IsFinite(from) || !IsFinite(to)) return;
 
@@ -563,7 +563,7 @@ public sealed partial class Campaign
             var checkStart = Math.Max(0, count - 24);
             for (var i = count - 1; i >= checkStart; i--)
             {
-                if (signalPriority[i] == priorityTag
+                if (signalPriority[i] == priorityTag && signals[i].Kind == kind && signals[i].Source == source
                     && Vector2.DistanceSquared(signalFrom[i], from) <= 64f
                     && Vector2.DistanceSquared(signalTo[i], to) <= 64f)
                     return;
@@ -576,7 +576,7 @@ public sealed partial class Campaign
             if (!isAlert && count >= InfoSignalQuota)
                 return;
 
-            signals.Add(new(kind, from, to, banner, material));
+            signals.Add(new(kind, from, to, banner, material, source));
             if (synced)
             {
                 signalPriority[count] = isAlert ? (byte)1 : (byte)0;
@@ -594,7 +594,7 @@ public sealed partial class Campaign
             for (var i = 0; i < MaxSignals; i++)
             {
                 if (signalPriority[i] != 0) continue;
-                signals[i] = new(kind, from, to, banner, material);
+                signals[i] = new(kind, from, to, banner, material, source);
                 signalPriority[i] = 1;
                 signalFrom[i] = from;
                 signalTo[i] = to;

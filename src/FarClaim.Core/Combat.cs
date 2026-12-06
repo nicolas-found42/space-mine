@@ -43,6 +43,41 @@ internal sealed class ShipGrid
         }
         return nearest;
     }
+
+    public Ship? FirstImpact(Campaign campaign, Banner banner, Vector2 from, Vector2 to, out Vector2 impact)
+    {
+        Ship? hit = null;
+        var first = 1f;
+        var path = to - from;
+        var lengthSquared = path.LengthSquared();
+        var padding = Campaign.MaximumShipRadius;
+        var minX = CellAt(MathF.Min(from.X, to.X) - padding);
+        var maxX = CellAt(MathF.Max(from.X, to.X) + padding);
+        var minY = CellAt(MathF.Min(from.Y, to.Y) - padding);
+        var maxY = CellAt(MathF.Max(from.Y, to.Y) + padding);
+        for (var y = minY; y <= maxY; y++)
+        for (var x = minX; x <= maxX; x++)
+        foreach (var candidate in cells[y * Side + x])
+        {
+            if (!candidate.Alive || candidate.Docked || campaign.Between(banner, candidate.Banner) != Relation.War) continue;
+            var offset = from - candidate.Position;
+            var radius = Campaign.ShipRadius(candidate);
+            var outside = offset.LengthSquared() - radius * radius;
+            var entry = 0f;
+            if (outside > 0)
+            {
+                var along = Vector2.Dot(offset, path);
+                var discriminant = along * along - lengthSquared * outside;
+                if (along >= 0 || discriminant < 0 || lengthSquared == 0) continue;
+                entry = (-along - MathF.Sqrt(discriminant)) / lengthSquared;
+            }
+            if (entry > first || (entry == first && hit is not null && candidate.Id.Value >= hit.Id.Value)) continue;
+            first = entry;
+            hit = candidate;
+        }
+        impact = from + path * first;
+        return hit;
+    }
 }
 
 public sealed partial class Campaign
@@ -50,7 +85,11 @@ public sealed partial class Campaign
     private bool Protects(Ship ship, SectorId sector) => ship.Order.Duty is Duty.Patrol or Duty.Assault or Duty.Escort &&
         (ship.Order.Source == sector || ship.Order.Duty != Duty.Assault && ship.Order.Destination == sector);
     private static int Firepower(Ship ship) => Catalog.Part(ship.Fit.Gun).Rating + Catalog.Ship(ship.Hull).GunScale;
-    public static float ShipRadius(Ship ship) => ship.Hull switch { Hull.Capital => 43, Hull.Frigate => 33, Hull.Hauler => 27, _ => 20 };
+    internal const float MaximumShipRadius = 43;
+    public static float ShipRadius(Ship ship) => ship.Hull switch
+    {
+        Hull.Capital => MaximumShipRadius, Hull.Frigate => 33, Hull.Hauler => 27, _ => 20
+    };
 
     private void UpdateTactical(Sector sector, Ship flagship)
     {
@@ -66,7 +105,8 @@ public sealed partial class Campaign
         {
             if (ship.Id == flagship.Id) continue;
             if (ship.FireCooldown > 0) ship.FireCooldown--;
-            Cool(ship, 16);
+            Cool(ship, ship.Docked ? 38 : 16);
+            if (ship.Docked) continue;
             var enemy = grid.Nearest(this, ship.Banner, ship.Position, ship.Order.Duty is Duty.Assault or Duty.Patrol ? 780 : 400);
             var angle = (ship.Id.Value * 0.87f) + (ship.ActiveTicks % 60000) * (ship.Hull == Hull.Hauler ? 0.002f : 0.004f);
             var radius = ship.Order.Duty switch { Duty.Mine => 550, Duty.Haul => 240, Duty.Assault => 340, _ => 720 };
@@ -118,7 +158,7 @@ public sealed partial class Campaign
                 Damage = gun.Rating + Catalog.Ship(ship.Hull).GunScale / rounds,
                 TicksLeft = ship.Fit.Gun == Module.ArcLance ? 82 : rounds == 3 ? 25 : 54
             });
-            Emit(NoticeKind.Shot, spawn, spawn + heading * 29, ship.Banner);
+            Emit(NoticeKind.Shot, spawn, spawn + heading * 29, ship.Banner, source: ship.Id);
         }
     }
 
@@ -128,11 +168,11 @@ public sealed partial class Campaign
         {
             var shot = State.Shots[i];
             var next = shot.Position + shot.Velocity * StepTime;
-            var hit = boltGrid.Nearest(this, shot.Banner, next, 59);
-            if (hit is not null && SegmentDistance(shot.Position, next, hit.Position) < ShipRadius(hit) * ShipRadius(hit))
+            var hit = boltGrid.FirstImpact(this, shot.Banner, shot.Position, next, out var impact);
+            if (hit is not null)
             {
                 State.Shots.RemoveAt(i);
-                Damage(hit, shot.Damage, next, shot.Banner);
+                Damage(hit, shot.Damage, impact, shot.Banner, shot.Owner);
                 sector.LastBattle = State.Tick;
                 if (State.Shots.Count == 0) return;
                 continue;
@@ -143,14 +183,7 @@ public sealed partial class Campaign
         }
     }
 
-    private static float SegmentDistance(Vector2 from, Vector2 to, Vector2 position)
-    {
-        var delta = to - from;
-        var t = Math.Clamp(Vector2.Dot(position - from, delta) / Math.Max(0.001f, delta.LengthSquared()), 0, 1);
-        return Vector2.DistanceSquared(position, from + delta * t);
-    }
-
-    private void Damage(Ship ship, int amount, Vector2 impact, Banner attacker)
+    private void Damage(Ship ship, int amount, Vector2 impact, Banner attacker, ShipId? source = null)
     {
         if (!ship.Alive) return;
         var shield = Math.Min(ship.Shield, amount);
@@ -158,7 +191,7 @@ public sealed partial class Campaign
         ship.HitPoints = Math.Max(0, ship.HitPoints - (amount - shield));
         ship.ShieldDelay = 200;
         if (ship.Sector == Flagship.Sector)
-            Emit(NoticeKind.Hit, impact, ship.Position, shield >= amount ? ship.Banner : attacker);
+            Emit(NoticeKind.Hit, impact, ship.Position, shield >= amount ? ship.Banner : attacker, source: source);
         if (ship.Alive) return;
         var sector = At(ship.Sector);
         if (ship.Sector == Flagship.Sector) Emit(NoticeKind.Break, ship.Position, default, ship.Banner, Material.Alloy);

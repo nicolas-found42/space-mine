@@ -10,11 +10,13 @@ internal static class Check
         if (!condition) throw new InvalidOperationException(reason);
     }
 
-    public static void Tick(Campaign game, int ticks, FlightInput input = default)
+    public static void Tick(Campaign game, int ticks, FlightInput input = default, Action<Signal>? observe = null)
     {
         for (var i = 0; i < ticks; i++)
         {
             game.Step(input);
+            if (observe is not null)
+                foreach (var signal in game.Signals) observe(signal);
             game.ClearSignals();
         }
     }

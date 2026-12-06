@@ -78,7 +78,8 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
 }
 
 public readonly record struct Radio(string Text, NoticeKind Kind, long Tick);
-public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner, Material Material = Material.Ore);
+public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner,
+    Material Material = Material.Ore, ShipId? Source = null);
 public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, bool Scan, bool Mine, bool Fire,
     Vector2? Aim = null, bool Assay = false);
 public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destination, Material Material = Material.Ore, bool SettleAtExchange = false, bool ProspectNearby = false, int StockTarget = 0);

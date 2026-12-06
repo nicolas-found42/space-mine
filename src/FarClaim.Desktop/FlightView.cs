@@ -112,13 +112,7 @@ internal sealed partial class FarClaimGame
             if (!ClearFlightBounds(shot.Position, 48)) continue;
             if (compressedContacts && Numerics.DistanceSquared(shot.Position, ship.Position) > 470 * 470) continue;
             shotsDrawn++;
-            var point = X(shot.Position);
-            var tint = Procedural.Banners[(int)shot.Banner];
-            var direction = Vector2.Normalize(X(shot.Velocity));
-            var trail = shot.Banner is Banner.Vesper or Banner.Meridian ? 29 : shot.Banner == Banner.Cinder ? 14 : 21;
-            draw.Line(point - direction * trail, point, Ink.Alpha(tint, 90), 6);
-            draw.Line(point - direction * (trail - 3), point, tint, 2.1f);
-            draw.Glow(point, 21, Ink.Alpha(tint, 117));
+            DrawProjectile(shot, compressedContacts);
         }
         draw.End();
         draw.Begin(WorldMatrix, BlendState.Additive);
@@ -131,6 +125,49 @@ internal sealed partial class FarClaimGame
         DrawFlightLabels(ship, current);
         DrawWaypoint(ship, current);
         draw.End();
+    }
+
+    private void DrawProjectile(Projectile shot, bool sparse)
+    {
+        var point = X(shot.Position);
+        var velocity = X(shot.Velocity);
+        if (velocity.LengthSquared() == 0) return;
+        var axis = Vector2.Normalize(velocity);
+        var across = new Vector2(-axis.Y, axis.X);
+        var tint = Procedural.Banners[(int)shot.Banner];
+        if (sparse)
+        {
+            draw.Line(point - axis * 15, point, tint, 2);
+            return;
+        }
+
+        var core = Ink.Mix(tint, Color.White, .72f);
+        switch (shot.Banner)
+        {
+            case Banner.Freehold:
+                draw.Line(point - axis * 26, point, Ink.Alpha(tint, 110), 5);
+                draw.Line(point - axis * 17, point, core, 1.7f);
+                break;
+            case Banner.Meridian:
+                var rear = point - axis * 30;
+                draw.Line(rear + across * 4, point, tint, 1.6f);
+                draw.Line(rear - across * 4, point, tint, 1.6f);
+                draw.Line(point - axis * 13, point, core, 1.4f);
+                break;
+            case Banner.Cinder:
+                var tail = point - axis * 17;
+                draw.Line(tail + across * 5, point, Ink.Alpha(tint, 185), 3);
+                draw.Line(tail - across * 5, point, Ink.Alpha(tint, 185), 3);
+                draw.Line(point - axis * 7, point + axis * 3, core, 2.8f);
+                break;
+            case Banner.Vesper:
+                var tipAngle = MathF.Atan2(axis.Y, axis.X);
+                draw.Arc(point - axis * 5, 7, tipAngle - 1.18f, 2.36f, core, 1.8f, 14);
+                draw.Arc(point - axis * 15, 11, tipAngle - .83f, 1.66f, tint, 1.65f, 14);
+                draw.Line(point - axis * 34, point - axis * 12, Ink.Alpha(tint, 105), 2.4f);
+                break;
+        }
+        draw.Glow(point, 21, Ink.Alpha(tint, 100));
     }
 
     private void DrawFlightLabels(Ship ship, Sector sector)

@@ -12,6 +12,7 @@ internal sealed partial class FarClaimGame
     private int markerWarmup;
     private string? marker;
     private bool entry;
+    private bool confirmedHelmHit;
     private readonly List<double> renderSamples = new(3600);
 
     private void RunProbeFrame()
@@ -138,7 +139,13 @@ internal sealed partial class FarClaimGame
                 campaign.Step(segment.Input);
             if (step != 0)
             {
-                foreach (var signal in campaign.Signals) effects.Receive(signal, reducedMotion);
+                foreach (var signal in campaign.Signals)
+                {
+                    effects.Receive(signal, reducedMotion);
+                    if (campaign.State.Progress.Won && signal.Kind == NoticeKind.Hit &&
+                        signal.Source == campaign.Flagship.Id)
+                        confirmedHelmHit = true;
+                }
                 campaign.ClearSignals();
             }
             budget -= step;
@@ -167,6 +174,8 @@ internal sealed partial class FarClaimGame
 
     private void StageCapture(string image)
     {
+        if (image.StartsWith("19-helm-hit-", StringComparison.Ordinal) && !confirmedHelmHit)
+            throw new InvalidDataException("Desktop replay reached the helm checkpoint without a confirmed flagship hit.");
         marker = image;
         markerWarmup = 13;
         selectedSector = campaign.Flagship.Sector;

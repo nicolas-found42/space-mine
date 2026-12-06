@@ -15,10 +15,10 @@ internal sealed class Pilot(int seed)
         Segments.Add(new(0, default, [command]));
     }
 
-    public void Tick(int count, FlightInput input = default)
+    public void Tick(int count, FlightInput input = default, Action<Signal>? observe = null)
     {
         if (count == 0) return;
-        Check.Tick(Game, count, input);
+        Check.Tick(Game, count, input, observe);
         if (Segments.Count > 0 && Segments[^1] is { Commands.Length: 0, Capture: null } previous && previous.Input == input)
             Segments[^1] = previous with { Ticks = previous.Ticks + count };
         else Segments.Add(new(count, input, []));
