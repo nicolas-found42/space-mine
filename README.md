@@ -50,6 +50,8 @@ The production-led replay builds a refinery early. For a trade-led opening that 
 
 Use `--record /tmp/farclaim-opening --opening` with the scenario runner and `--opening-ui /tmp/farclaim-opening` with the desktop client to check the first sortie through a crew's first delivery. This run flies the recorded inputs and activates the displayed berth, exchange, charter, fitting, shipyard, and fleet controls.
 
+Use `--record /tmp/farclaim-frontier --frontier-recovery` and `--playtest /tmp/farclaim-frontier` to exercise an outage after ratification. The pilot interrupts a depot supply route, lets the relay lose its claim, and restarts the route to deliver replacement fuel. The desktop replay also opens that hauler's standing order through the atlas.
+
 `--capture /tmp/farclaim-captures` checks the cockpit and panel entry points in a hidden DesktopGL window. Use `FAR_CLAIM_COMPACT_CAPTURE=1` with the capture command to exercise 1024×640. Graphics checks need a host with an OpenGL context. The simulation runner runs without graphics. To start the feedback cues through OpenAL without speaker output, run `ALSOFT_DRIVERS=null dotnet run --project src/FarClaim.Desktop -c Release -- --audio-probe`.
 
 The [research notebook](docs/research/) includes the [campaign progression](docs/research/01-progression.md), [economy rules](docs/research/04-economy.md), [art direction](docs/research/03-visuals.md), and [veteran playtest criteria](docs/research/07-gamer-persona.md). The included font atlases derive from Barlow Condensed and IBM Plex Mono under their bundled SIL Open Font Licenses.

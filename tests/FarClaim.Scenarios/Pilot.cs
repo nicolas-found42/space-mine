@@ -24,13 +24,13 @@ internal sealed class Pilot(int seed)
         else Segments.Add(new(count, input, []));
     }
 
-    public void ConfirmResume(int ticks, FlightInput input = default)
+    public void ConfirmResume(int ticks, FlightInput input = default, string context = "late war")
     {
         var restored = Campaign.Deserialize(Game.Serialize());
         Check.Tick(restored, ticks, input);
         Tick(ticks, input);
-        Check.That(restored.Digest() == Game.Digest(), "Reopened campaign diverged during the late-war window.");
-        Console.WriteLine($"    resumed identical late-war state across {ticks} ticks");
+        Check.That(restored.Digest() == Game.Digest(), $"Reopened campaign diverged during {context}.");
+        Console.WriteLine($"    resumed identical {context} state across {ticks} ticks");
     }
 
     public void Mark(string caption)

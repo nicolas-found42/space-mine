@@ -16,6 +16,8 @@ internal sealed partial class FarClaimGame
     private int openingClick;
     private int openingActions;
     private bool sortieTargetPresented;
+    private SectorId? openFrontierOrder;
+    private const string FrontierRouteMarker = "20-claim-routes-";
     private readonly List<double> renderSamples = new(3600);
 
     private void RunProbeFrame()
@@ -105,12 +107,41 @@ internal sealed partial class FarClaimGame
             campaign = Campaign.New(replay.Seed);
             camera = X(campaign.Flagship.Position);
         }
+        if (openFrontierOrder is { } frontier)
+        {
+            var freighter = campaign.State.Ships.FirstOrDefault(ship => ship.Alive &&
+                ship.Id != campaign.Flagship.Id && IsRelayFreighter(ship, frontier));
+            if (freighter is null) throw new InvalidDataException("The atlas has no assigned frontier freighter.");
+            ProbeClick(1205, 455);
+            if (deck != Deck.Fleet || selectedShip != freighter.Id)
+                throw new InvalidDataException("The atlas did not open the frontier freighter's standing order.");
+            openFrontierOrder = null;
+            deckBlend = 1;
+            captureNext = $"20a-frontier-hauler-{frontier.Value}";
+            Console.WriteLine($"Opened {freighter.Name}'s supply order from the atlas.");
+            return;
+        }
         if (marker is not null)
         {
+            var routeMarker = marker.StartsWith(FrontierRouteMarker, StringComparison.Ordinal);
             if (markerWarmup > 0)
             {
+                if (routeMarker && markerWarmup == 8)
+                {
+                    ProbeClick(1205, 675);
+                    if (layer != ChartLayer.Routes) throw new InvalidDataException("The atlas did not show supply routes.");
+                }
                 markerWarmup--;
                 return;
+            }
+            if (routeMarker) openFrontierOrder = selectedSector;
+            if (!routeMarker && marker.StartsWith("20-claim-", StringComparison.Ordinal))
+            {
+                var expectedLink = marker.StartsWith("20-claim-restored-", StringComparison.Ordinal) ||
+                    marker.StartsWith("20-claim-stable-", StringComparison.Ordinal);
+                if (atlasCorridorLinks.Contains(selectedSector) != expectedLink)
+                    throw new InvalidDataException($"Atlas supply links disagree with the corridor at {marker}.");
+                Console.WriteLine($"Atlas supply link verified at {marker}.");
             }
             if (openingProbe && marker == "01a-survey-return" && !sortieTargetPresented)
                 throw new InvalidDataException("The first survey had no visible cutter target.");
@@ -215,6 +246,7 @@ internal sealed partial class FarClaimGame
 
     private void PrintFlightLayout()
     {
+        Console.WriteLine($"Atlas layout verified at {viewport.Width}×{viewport.Height} across {atlasLayoutChecks} frames without foreground overlap or clipping.");
         Console.WriteLine($"Flight layout verified at {viewport.Width}×{viewport.Height} across {flightLayoutChecks} frames. " +
             $"Peak active non-player contacts {highestContactCount}. Dense mode rendered up to {mostDetailContacts} full hulls " +
             $"and {mostGroups} groups, with zero layout-bound or contact-overlap violations.");
@@ -253,14 +285,31 @@ internal sealed partial class FarClaimGame
         {
             var last = image.LastIndexOf('-');
             if (last >= 0 && int.TryParse(image[(last + 1)..], out var id) && Campaign.Valid(new(id))) selectedSector = new(id);
-            layer = image.Contains("fleet") ? ChartLayer.Routes : ChartLayer.Claims;
+            layer = ChartLayer.Claims;
             Navigate(Deck.Atlas);
+            CheckFrontierMarker(image);
         }
         else Navigate(Deck.Cockpit);
         deckBlend = 1;
         camera = X(campaign.Flagship.Position);
         toastSeconds = 0;
         Console.WriteLine($"Captured {image} at tick {campaign.State.Tick}.");
+    }
+
+    private void CheckFrontierMarker(string image)
+    {
+        if (!image.StartsWith("20-claim-", StringComparison.Ordinal)) return;
+        var sector = campaign.At(selectedSector);
+        var supplied = campaign.Supplied(sector.Id);
+        var expected = image.Split('-')[2] switch
+        {
+            "unpowered" => !supplied && sector.Controller == Banner.Freehold,
+            "restored" or "stable" => supplied && sector.Controller == Banner.Freehold && campaign.ConnectedClaims() >= 7,
+            "lost" or "routes" => !supplied && sector.Controller is null,
+            _ => false
+        };
+        if (!expected || sector.Port is not { Owner: Banner.Freehold })
+            throw new InvalidDataException($"Unexpected frontier state at {image}.");
     }
 
     private void ProbeClick(int x, int y)

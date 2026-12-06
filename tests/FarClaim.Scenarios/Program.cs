@@ -25,18 +25,19 @@ var scenarios = new (string Name, Action Run)[]
 };
 try
 {
-    if (args is ["--record", _] || args is ["--record", _, "--trade-led" or "--opening"])
+    if (args is ["--record", _] || args is ["--record", _, "--trade-led" or "--opening" or "--frontier-recovery"])
     {
         var tradeLed = args is ["--record", _, "--trade-led"];
         var opening = args is ["--record", _, "--opening"];
+        var recovery = args is ["--record", _, "--frontier-recovery"];
         var pilot = PlayOpening();
-        if (!opening) PlayFurther(pilot, tradeLed);
+        if (!opening) PlayFurther(pilot, tradeLed, recovery);
         pilot.Write(args[1]);
-        var route = opening ? "First sortie" : tradeLed ? "Trade-led" : "Production-led";
+        var route = opening ? "First sortie" : recovery ? "Frontier recovery" : tradeLed ? "Trade-led" : "Production-led";
         Console.WriteLine($"{route} replay: {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
         return 0;
     }
-    if (args.Length != 0) throw new ArgumentException("Use --record directory [--trade-led | --opening], or omit arguments to run the scenarios.");
+    if (args.Length != 0) throw new ArgumentException("Use --record directory [--trade-led | --opening | --frontier-recovery], or omit arguments to run the scenarios.");
     foreach (var scenario in scenarios)
     {
         var time = Stopwatch.StartNew();
@@ -112,7 +113,7 @@ static void Opening()
     Console.WriteLine("  unfunded exchange preserved cargo and resumed after treasury funding.");
 }
 
-static void PlayFurther(Pilot pilot, bool tradeLed)
+static void PlayFurther(Pilot pilot, bool tradeLed, bool recovery)
 {
     var game = pilot.Game;
     if (!tradeLed)
@@ -261,6 +262,11 @@ static void PlayFurther(Pilot pilot, bool tradeLed)
         $"Legal progression stalled. Connected={game.ConnectedClaims()} captures={game.State.Progress.Captures}, " +
         $"support={string.Join(" ", owned.Select(id => $"{id.Value}:{game.At(id).Port?.Stock.Cells}/{game.At(id).HostileSeconds}"))}.");
     pilot.Mark("18-campaign-victory");
+    if (recovery)
+    {
+        ExerciseFrontierRecovery(pilot, owned, nearRelays);
+        return;
+    }
     ReturnToWake(pilot);
     Await(pilot, () => game.Credits >= Campaign.UpgradePrice(house.Level) &&
         house.Stock.Covers(Campaign.UpgradeCost(house.Level)), 310, "level III shipyard");
@@ -279,6 +285,63 @@ static void PlayFurther(Pilot pilot, bool tradeLed)
         pilot.Command(new SetRelation(rival, Relation.War));
     }
     EngageFromHelm(pilot, rival);
+}
+
+static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned, IReadOnlyList<SectorId> endpoints)
+{
+    var game = pilot.Game;
+    ReturnToWake(pilot);
+    var home = game.Local.Port!;
+    var quote = Catalog.Ship(Hull.Hauler);
+    foreach (var endpoint in owned.Where(id => id != Catalog.Home && !endpoints.Contains(id)))
+    {
+        Await(pilot, () => game.Credits >= quote.Price + quote.Crew * 58 && home.Stock.Covers(quote.Materials),
+            240, $"standing supply for {Catalog.Sector(endpoint).Name}");
+        var relief = CreateCrew(pilot, Hull.Hauler);
+        pilot.Command(new Assign(relief, new(Duty.Haul, Catalog.Home, endpoint, Material.Cells, StockTarget: 15)));
+    }
+    Await(pilot, () => game.ConnectedClaims() >= owned.Count, 180, "all frontier routes to sustain the seven-sector corridor");
+    var at = endpoints.First(id => game.At(id).Port is { Owner: Banner.Freehold } candidate &&
+        candidate.Has(Facility.Relay) && !candidate.Has(Facility.Refinery));
+    var sector = game.At(at);
+    var port = sector.Port!;
+    var hauler = game.State.Ships.Single(ship => ship.Banner == Banner.Freehold &&
+        ship.Order is { Duty: Duty.Haul, Material: Material.Cells } order && order.Destination == at);
+    var originalOrder = hauler.Order;
+    pilot.Travel(at);
+    pilot.Dock();
+    var initialConnected = game.ConnectedClaims();
+    Check.That(sector.Controller == Banner.Freehold && game.Supplied(at) && port.Stock.Cells > 0,
+        "Recovery exercise did not start with an operating claim.");
+    pilot.Command(new Assign(hauler.Id, new(Duty.Standby, hauler.Sector, hauler.Sector)));
+    var removed = port.Stock.Cells;
+    pilot.Command(new Store(Material.Cells, removed));
+    pilot.ConfirmResume(5 * Campaign.TicksPerSecond, context: "interrupted relay");
+    Await(pilot, () => !game.Supplied(at), 35, "relay capacitor to discharge");
+    Check.That(sector.Controller == Banner.Freehold && game.ConnectedClaims() < initialConnected,
+        "The offline relay should briefly retain ownership but drop out of the supplied corridor.");
+    pilot.Mark($"20-claim-unpowered-{at.Value}");
+    Await(pilot, () => sector.Controller is null, 45, "unsupported claim to lapse");
+    Check.That(port.Owner == Banner.Freehold && port.Stock.Cells == 0 && pilot.Ship.Cargo.Cells == removed,
+        "A relay outage must preserve the port and the physical withdrawn cargo.");
+    pilot.Mark($"20-claim-lost-{at.Value}");
+
+    var deliveredBefore = hauler.Deliveries;
+    pilot.Command(new Assign(hauler.Id, originalOrder));
+    Await(pilot, () => hauler.Sector != at || hauler.TransitSeconds > 0, 90, "cell carrier to take the reopened route");
+    pilot.Mark($"20-claim-routes-{at.Value}");
+    Await(pilot, () => sector.Controller == Banner.Freehold, 220, "freighter delivery to restore the claim");
+    Check.That(hauler.Deliveries > deliveredBefore && game.Supplied(at) &&
+        game.ConnectedClaims() >= initialConnected && pilot.Ship.Cargo.Cells == removed,
+        $"Recovery evidence: freight {deliveredBefore}→{hauler.Deliveries}, supplied={game.Supplied(at)}, " +
+        $"corridor {initialConnected}→{game.ConnectedClaims()}, cargo {removed}→{pilot.Ship.Cargo.Cells}.");
+    pilot.Mark($"20-claim-restored-{at.Value}");
+    pilot.ConfirmResume(40 * Campaign.TicksPerSecond, context: "restored corridor");
+    Check.That(game.ConnectedClaims() >= initialConnected && game.Supplied(at),
+        "The restored supply network lost the corridor during the follow-up hold.");
+    pilot.Mark($"20-claim-stable-{at.Value}");
+    Console.WriteLine($"    resumed cell route restored {Catalog.Sector(at).Name}: {initialConnected} linked sectors, " +
+        $"{removed} t still aboard the flagship, {hauler.Deliveries - deliveredBefore} new hauler deliveries.");
 }
 
 static void StartTradeIndustry(Pilot pilot)
