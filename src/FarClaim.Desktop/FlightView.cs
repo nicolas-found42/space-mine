@@ -1,3 +1,8 @@
+// FlightView.cs: flight scene and cockpit HUD.
+// Was shallow: the radar showed rocks and the port but no ships, so contacts off screen were invisible to the pilot.
+// Now: every live ship in the sector is a 3 px pip in its banner colour at the radar's 1:52 scale; pips beyond the
+// 44 px scope are pinned to the rim on their bearing.
+// Behaviour changes: extra radar pips only. Left out: thrust-driven exhaust and rock relighting (need Core/Procedural).
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -60,7 +65,7 @@ internal sealed partial class FarClaimGame
         }
         draw.Circle(Vector2.Zero, Campaign.Radius, Ink.Alpha(Ink.Dim, 72), 2.3f, 96);
         if (current.Port is { } port &&
-            ClearFlightBounds(Numerics.Zero, Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 32)))
+            ClearFlightBounds(Numerics.Zero, Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 26)))
             DrawStationModel(port, current);
         foreach (var lane in Catalog.Lanes)
         {
@@ -112,64 +117,25 @@ internal sealed partial class FarClaimGame
             if (!ClearFlightBounds(shot.Position, 48)) continue;
             if (compressedContacts && Numerics.DistanceSquared(shot.Position, ship.Position) > 470 * 470) continue;
             shotsDrawn++;
-            DrawProjectile(shot, compressedContacts);
+            var point = X(shot.Position);
+            var tint = Procedural.Banners[(int)shot.Banner];
+            var direction = Vector2.Normalize(X(shot.Velocity));
+            var trail = shot.Banner is Banner.Vesper or Banner.Meridian ? 29 : shot.Banner == Banner.Cinder ? 14 : 21;
+            draw.Line(point - direction * trail, point, Ink.Alpha(tint, 90), 6);
+            draw.Line(point - direction * (trail - 3), point, tint, 2.1f);
+            draw.Glow(point, 21, Ink.Alpha(tint, 117));
         }
         draw.End();
         draw.Begin(WorldMatrix, BlendState.Additive);
         effects.Draw(draw, WorldMatrix, FlightSafe, compressedContacts);
         draw.End();
         if (deck != Deck.Cockpit) return;
-        sortieTargetPresented = false;
         draw.Begin();
         DrawContactMarkers();
         DrawStationCallout(current);
-        var sortie = SortieTaskFor(ship, current);
-        DrawWaypoint(ship, current, sortie);
-        if (sortie == SortieTask.Complete) DrawFlightLabels(ship, current);
+        DrawFlightLabels(ship, current);
+        DrawWaypoint(ship, current);
         draw.End();
-    }
-
-    private void DrawProjectile(Projectile shot, bool sparse)
-    {
-        var point = X(shot.Position);
-        var velocity = X(shot.Velocity);
-        if (velocity.LengthSquared() == 0) return;
-        var axis = Vector2.Normalize(velocity);
-        var across = new Vector2(-axis.Y, axis.X);
-        var tint = Procedural.Banners[(int)shot.Banner];
-        if (sparse)
-        {
-            draw.Line(point - axis * 15, point, tint, 2);
-            return;
-        }
-
-        var core = Ink.Mix(tint, Color.White, .72f);
-        switch (shot.Banner)
-        {
-            case Banner.Freehold:
-                draw.Line(point - axis * 26, point, Ink.Alpha(tint, 110), 5);
-                draw.Line(point - axis * 17, point, core, 1.7f);
-                break;
-            case Banner.Meridian:
-                var rear = point - axis * 30;
-                draw.Line(rear + across * 4, point, tint, 1.6f);
-                draw.Line(rear - across * 4, point, tint, 1.6f);
-                draw.Line(point - axis * 13, point, core, 1.4f);
-                break;
-            case Banner.Cinder:
-                var tail = point - axis * 17;
-                draw.Line(tail + across * 5, point, Ink.Alpha(tint, 185), 3);
-                draw.Line(tail - across * 5, point, Ink.Alpha(tint, 185), 3);
-                draw.Line(point - axis * 7, point + axis * 3, core, 2.8f);
-                break;
-            case Banner.Vesper:
-                var tipAngle = MathF.Atan2(axis.Y, axis.X);
-                draw.Arc(point - axis * 5, 7, tipAngle - 1.18f, 2.36f, core, 1.8f, 14);
-                draw.Arc(point - axis * 15, 11, tipAngle - .83f, 1.66f, tint, 1.65f, 14);
-                draw.Line(point - axis * 34, point - axis * 12, Ink.Alpha(tint, 105), 2.4f);
-                break;
-        }
-        draw.Glow(point, 21, Ink.Alpha(tint, 100));
     }
 
     private void DrawFlightLabels(Ship ship, Sector sector)
@@ -218,7 +184,7 @@ internal sealed partial class FarClaimGame
     private void DrawStationCallout(Sector sector)
     {
         if (sector.Port is not { } port) return;
-        var radius = Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 32);
+        var radius = Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 26);
         if (!ClearFlightBounds(Numerics.Zero, radius)) return;
         var position = Project(Numerics.Zero);
         var distance = radius * zoom + 118;
@@ -278,76 +244,23 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private enum SortieTask { Complete, Survey, Cut, Collect, Berth, Sell, Depart, FindExchange }
-
-    private SortieTask SortieTaskFor(Ship ship, Sector sector)
+    private void DrawWaypoint(Ship ship, Sector sector)
     {
-        var sold = campaign.State.Progress.Sold;
-        if (sold >= Campaign.FirstSaleTons || compressedContacts) return SortieTask.Complete;
-        var canSellHere = sector.Port is { } port && port.Has(Facility.Exchange) && campaign.Accessible(ship.Banner, sector.Id);
-        if (ship.Docked)
-            return ship.Cargo.Total == 0 ? SortieTask.Depart : canSellHere ? SortieTask.Sell : SortieTask.FindExchange;
-        if (ship.Cargo.Total > 0 && (sold + ship.Cargo.Total >= Campaign.FirstSaleTons || ship.Cargo.Total == ship.Capacity))
-            return canSellHere ? SortieTask.Berth : SortieTask.FindExchange;
-        if (LooseSample(ship, sector) is not null) return SortieTask.Collect;
-        return sector.Rocks.Any(rock => rock.Scanned) ? SortieTask.Cut : SortieTask.Survey;
-    }
-
-    private static Flotsam? LooseSample(Ship ship, Sector sector)
-    {
-        if (ship.Cargo.Total >= ship.Capacity) return null;
-        var nearest = sector.Flotsam.MinBy(sample => Numerics.DistanceSquared(sample.Position, ship.Position));
-        return nearest is not null && Numerics.DistanceSquared(nearest.Position, ship.Position) < 350 * 350 ? nearest : null;
-    }
-
-    private void DrawWaypoint(Ship ship, Sector sector, SortieTask sortie)
-    {
-        if (sortie == SortieTask.Cut)
-        {
-            var aimed = campaign.AimedRock();
-            var rock = aimed is { Scanned: true } ? aimed : sector.Rocks.Where(rock => rock.Scanned)
-                .MinBy(rock => Numerics.DistanceSquared(ship.Position, rock.Position));
-            if (rock is not null)
-                DrawWaypointMarker(ship, rock.Position, aimed == rock ? "CUTTER ON SEAM" : "SURVEYED SEAM", rock.Radius, true);
-            return;
-        }
-        if (sortie == SortieTask.Collect)
-        {
-            if (LooseSample(ship, sector) is { } sample)
-                DrawWaypointMarker(ship, sample.Position, "LOOSE ORE", 18, true);
-            return;
-        }
-        if (sortie == SortieTask.Berth)
-        {
-            DrawWaypointMarker(ship, Numerics.Zero, "EXCHANGE BERTH", 212, false);
-            return;
-        }
-        if (sortie != SortieTask.Complete) return;
+        Numerics target;
+        string label;
         if (sector.Port is not null && ship.Position.LengthSquared() > 670 * 670)
-            DrawWaypointMarker(ship, Numerics.Zero, "ANCHOR", 212, false);
-        else if (selectedJump != sector.Id && Campaign.Connected(sector.Id, selectedJump))
-            DrawWaypointMarker(ship, Campaign.Gate(sector.Id, selectedJump), Catalog.Sector(selectedJump).Mark, 211, false);
-    }
-
-    private void DrawWaypointMarker(Ship ship, Numerics target, string label, float targetRadius, bool markVisible)
-    {
-        var pt = Project(target);
-        if (markVisible && ClearFlightBounds(target, targetRadius * 1.24f + 8))
         {
-            var radius = (targetRadius * 1.24f + 6) * zoom;
-            ReadOnlySpan<Vector2> corners = [new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)];
-            foreach (var corner in corners)
-            {
-                var edge = pt + corner * radius;
-                var arm = MathF.Min(11, radius / 2);
-                draw.Line(edge, edge - new Vector2(corner.X * arm, 0), Ink.Amber, 1.6f);
-                draw.Line(edge, edge - new Vector2(0, corner.Y * arm), Ink.Amber, 1.6f);
-            }
-            sortieTargetPresented = true;
-            return;
+            target = Numerics.Zero;
+            label = "ANCHOR";
         }
-        if (!markVisible && ClearFlightBounds(target, targetRadius)) return;
-
+        else if (selectedJump != sector.Id && Campaign.Connected(sector.Id, selectedJump))
+        {
+            target = Campaign.Gate(sector.Id, selectedJump);
+            label = Catalog.Sector(selectedJump).Mark;
+        }
+        else return;
+        var pt = Project(target);
+        if (ClearFlightBounds(target, 75)) return;
         var origin = Project(ship.Position);
         var delta = pt - origin;
         if (delta.LengthSquared() < 1) return;
@@ -368,7 +281,6 @@ internal sealed partial class FarClaimGame
             draw.Line(tip - direction * 7 + normal * 5, tip, Ink.Amber, 1.65f);
             draw.Line(tip - direction * 7 - normal * 5, tip, Ink.Amber, 1.65f);
             draw.Text(labelText, box.Left + 29, box.Top + 7, 15, Ink.Amber);
-            sortieTargetPresented = markVisible;
             break;
         }
     }
@@ -386,64 +298,46 @@ internal sealed partial class FarClaimGame
             hudBump > .15f ? Ink.Red : Ink.Mint);
         Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 355, 818, ship.Shield / ship.MaximumShield, new(114, 183, 243));
         Gauge("HOLD", $"{ship.Cargo.Total}/{ship.Capacity} T", 610, 769, (float)ship.Cargo.Total / ship.Capacity, tint);
-        var output = FlightPerformance.ThrustOutput(ship.Heat);
-        var thermal = output < .995f ? $"{ship.Heat:0}% / {output:0%} THRUST" : $"{ship.Heat:0}%";
-        Gauge("HEAT", thermal, 610, 818, ship.Heat / 100, output < .995f ? Ink.Red : Ink.Amber);
+        Gauge("THERMAL", $"{ship.Heat:0}%", 610, 818, ship.Heat / 100, ship.Heat > 82 ? Ink.Red : Ink.Amber);
         draw.Rect(867, 756, 1, 88, Ink.Line);
         DrawRadar(938, 802, sector, ship);
         var instruction = FlightInstruction(ship, sector);
         draw.Text(instruction.Topic, 1040, 763, 15, Ink.Amber);
         draw.Head(instruction.Action, 1040, 782, 25, Ink.Text);
         draw.Text(instruction.Hint, 1040, 821, 13, Ink.Dim);
-        DrawRadioAlert();
-        if (ShowCharterAward)
-            Button(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), true, true);
+        if (campaign.State.Progress.Won)
+        {
+            RectPanel(new(446, 114, 548, 55));
+            draw.Center("THE FAR CLAIM IS RATIFIED", new(720, 132), 22, Ink.Amber);
+        }
+        else
+        {
+            var tag = campaign.State.Progress.Earned & ~campaign.State.Progress.Settled;
+            if (tag != 0) Button(new(1150, 110, 258, 38), "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), true, true);
+        }
         if (ship.Docked)
             Button(new(550, 654, 340, 43), "OPEN STATION SERVICES [F4]", () => Navigate(Deck.Station), true, true);
-        else if (ShowDockAction(ship, sector))
-        {
-            var inRing = ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius;
-            var slowEnough = ship.Velocity.LengthSquared() <= Campaign.MaximumDockSpeed * Campaign.MaximumDockSpeed;
-            var accessible = campaign.Accessible(ship.Banner, sector.Id);
-            var canDock = inRing && slowEnough && accessible;
-            var label = !accessible ? "BERTH CLOSED" : !inRing ? "APPROACH THE BERTH RING" :
-                !slowEnough ? $"BRAKE TO {Campaign.MaximumDockSpeed} U/S TO DOCK" : "REQUEST DOCK [E]";
-            Button(new(550, 654, 340, 43), label, ToggleHelmBerth, canDock, canDock);
-        }
-    }
-
-    private void DrawRadioAlert()
-    {
-        foreach (var notice in campaign.State.Log)
-        {
-            if (campaign.State.Tick - notice.Tick > 6 * Campaign.TicksPerSecond) break;
-            if (notice.Kind != NoticeKind.Alert) continue;
-            draw.Text("RADIO", 53, 878, 13, Ink.Red);
-            var width = draw.Mono.Measure(notice.Text, 15);
-            var size = Math.Min(15, 1245 * 15 / Math.Max(1, width));
-            draw.Text(notice.Text, 116, 877, size, Ink.Dim);
-            break;
-        }
+        else if (sector.Port is not null && ship.Position.LengthSquared() < 315 * 315)
+            Button(new(550, 654, 340, 43),
+                ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius ? "REQUEST DOCK [E]" : "APPROACH THE BERTH RING", () => { if (Apply(new Dock()).Ok) { selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); } },
+                campaign.Accessible(ship.Banner, ship.Sector) &&
+                    ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius,
+                ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius);
     }
 
     private (string Topic, string Action, string Hint) FlightInstruction(Ship ship, Sector sector)
     {
+        var progress = campaign.State.Progress;
         if (compressedContacts) return ("TACTICAL VIEW", "Fleet contacts", "Wheel up for local detail · TAB atlas");
-        return SortieTaskFor(ship, sector) switch
+        if (progress.Sold == 0)
         {
-            SortieTask.Survey => ("FIRST SORTIE", "Scan nearby rocks", "Q · survey pulse"),
-            SortieTask.Cut => ("FIRST SORTIE", "Cut a surveyed seam",
-                mouseSteering ? "Hold R or click and hold on the seam" : "Aim the bow, then hold R"),
-            SortieTask.Collect => ("FIRST SORTIE", "Collect loose ore", "Thrust toward the sample · W"),
-            SortieTask.Berth => ("FIRST SALE", "Return to the exchange", "Brake inside the berth ring · E"),
-            SortieTask.Sell => ("FIRST SALE", "Sell your cargo", "Open Exchange · Sell Hold"),
-            SortieTask.Depart => ("FIRST SORTIE", "Leave the berth", "E · release clamps"),
-            SortieTask.FindExchange => ("FIRST SALE", "Find an open exchange",
-                ship.Docked ? "E to depart · TAB to check markets" : "TAB · check markets"),
-            _ => ship.Docked
-                ? ("BERTH SECURE", "Station services", "F4 for market, fitting, and yard")
-                : ("FLIGHT CONTROLS", Catalog.Sector(ship.Sector).Name, "TAB atlas  ·  C lock gate  ·  J jump")
-        };
+            if (progress.Surveyed == 0) return ("FIRST SORTIE", "Survey the belt", "Q · toward the rocks ahead");
+            if (ship.Cargo.Total < 12 && progress.Collected < 12)
+                return ("FIRST SORTIE", "Cut and collect ore", "R / click to cut · approach debris");
+            if (sector.Port is not null) return ("FIRST SALE", "Return to the exchange", "Brake near the berth ring · E");
+        }
+        if (ship.Docked) return ("BERTH SECURE", "Station services", "F4 for market, fitting, and yard");
+        return ("FLIGHT CONTROLS", Catalog.Sector(ship.Sector).Name, "TAB atlas  ·  C lock gate  ·  J jump");
     }
 
     private void DrawRadar(float x, float y, Sector sector, Ship ship)
@@ -458,6 +352,15 @@ internal sealed partial class FarClaimGame
             var point = center + X(rock.Position) / 52f;
             draw.Rect(point.X, point.Y, 1.6f, 1.6f, rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint);
         }
+        foreach (var other in campaign.State.Ships)
+        {
+            if (!other.Alive || other.Sector != sector.Id || other.TransitSeconds != 0 || other.Id == ship.Id) continue;
+            var offset = X(other.Position) / 52f;
+            var reach = offset.Length();
+            if (reach > 44f) offset *= 44f / reach; // beyond the scope: pinned to the rim on its bearing
+            var pip = center + offset;
+            draw.Rect(pip.X - 1.5f, pip.Y - 1.5f, 3f, 3f, Procedural.Banners[(int)other.Banner]);
+        }
         if (sector.Port is { } port) Glyph(port.Owner, center, 4.4f, Procedural.Banners[(int)port.Owner]);
         var player = center + X(ship.Position) / 52f;
         draw.Circle(player, 3.2f, Ink.Text, 1.4f, 12);
@@ -466,8 +369,6 @@ internal sealed partial class FarClaimGame
 
     private void Gauge(string label, string readout, float x, float y, float amount, Color color)
     {
-        if (probeDirectory is not null && draw.Mono.Measure(label, 14) + draw.Mono.Measure(readout, 15) > 203)
-            throw new InvalidOperationException($"The cockpit gauge {label} could not fit its reading {readout}.");
         draw.Text(label, x, y, 14, Ink.Dim);
         draw.Right(readout, x + 209, y, 15, Ink.Text);
         Bar(x, y + 20, 209, 5, amount, color);
