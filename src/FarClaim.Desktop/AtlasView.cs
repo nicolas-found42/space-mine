@@ -1,3 +1,21 @@
+// Shallow before: static uniform claim rings, overlapping raw ship lines (capped at 45, with banner-scaled
+// arrowhead bug), flat amber ask-only market text, and sparse inspector readouts with silent button disables.
+// Replaced with: a zero-allocation per-frame AtlasBoard snapshot coupling (1) BFS shortest-path navigation
+// (tie-breaking toward accessible ports), (2) Freehold Home-corridor reachability and continuous claim/supply/
+// integrity gauges, (3) right-hand-traffic per-(directed-lane, banner) flow aggregation with saturated width
+// w = 1.4 + 2.4*(1 - exp(-load/35)) and animated dashes, and (4) cross-exchange price heat & lane arbitrage.
+// Constants: ClaimHoldTargetSeconds=16s (existing hold threshold); HealthySupplySeconds=120s &
+// LowSupplyWarningSeconds=35s (relay buffer health ramp); NodeClearancePx=30px (ring trim);
+// LaneTrackBaseOffsetPx=6px / LaneTrackStepPx=4.5px (parallel lane separation); RouteLoadScaleTons=35t
+// (freight width saturation); ArrowLengthPx=9px / ArrowHalfWidthPx=4.5px (fixed chevron); flow speeds
+// 14..44 px/s (paused on reducedMotion); MaxInspectorTrafficRows=6 (fits above diplomacy controls).
+// Behavior changes: all active ships aggregate into route flows (no 45-ship drop); Markets inspector rows are
+// clickable to filter commodity; map nodes show hover highlights, status arcs, optimal BUY/SELL badges, and
+// jump-path highlights; disabled LOCK LANE button reports exact hop distance; legend shows live counts.
+// Left out: multi-hop auto-plotting or locking non-adjacent gates, historical price sparklines, and direct
+// fleet-order dispatch from the atlas (each requires command/state additions in Core or sibling Desktop files).
+
+using System.Globalization;
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
 
@@ -5,6 +23,8 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private readonly AtlasBoard atlasBoard = new();
+
     private static Vector2 MapPoint(SectorId id)
     {
         var point = Catalog.Sector(id).Map;
@@ -13,200 +33,1833 @@ internal sealed partial class FarClaimGame
 
     private void DrawAtlas()
     {
-        Heading("Sector atlas", campaign.State.Progress.Won ? "THE FAR CLAIM RATIFIED  /  SEVEN LINKED SECTORS" :
-            "Inspect claims, stock positions, or the movement of real cargo.");
+        atlasBoard.Refresh(campaign, selectedSector, commodity);
+
+        var caption = campaign.State.Progress.Won
+            ? "THE FAR CLAIM RATIFIED  /  SEVEN LINKED SECTORS"
+            : layer switch
+            {
+                ChartLayer.Routes => "Track active cargo corridors, transit flow, and stalled ships.",
+                ChartLayer.Markets => "Compare exchange spreads, stock depth, and lane arbitrage.",
+                _ => "Inspect claims, relay supply health, and Home corridor links."
+            };
+        Heading("Sector atlas", caption);
         Button(new(1022, 142, 112, 39), "CLAIMS", () => layer = ChartLayer.Claims, true, layer == ChartLayer.Claims);
         Button(new(1142, 142, 112, 39), "ROUTES", () => layer = ChartLayer.Routes, true, layer == ChartLayer.Routes);
         Button(new(1263, 142, 142, 39), "MARKETS", () => layer = ChartLayer.Markets, true, layer == ChartLayer.Markets);
         RectPanel(new(38, 218, 960, 625));
         RectPanel(new(1014, 218, 391, 625));
+
         for (var n = 0; n < 10; n++) draw.Rect(62 + n * 94, 232, 1, 561, Ink.Alpha(Ink.Line, 112));
         for (var n = 0; n < 7; n++) draw.Rect(63, 257 + n * 79, 914, 1, Ink.Alpha(Ink.Line, 112));
-        foreach (var sector in campaign.State.Sectors)
+
+        if (layer == ChartLayer.Claims)
         {
-            var spot = MapPoint(sector.Id);
-            if (sector.Controller is not { } owner) continue;
-            var tint = Procedural.Banners[(int)owner];
-            if (layer == ChartLayer.Claims)
+            foreach (var sector in campaign.State.Sectors)
             {
-                draw.Glow(spot, 228, Ink.Alpha(tint, 44));
-                draw.Circle(spot, 42, Ink.Alpha(tint, 82), 1, 48);
+                if (sector.Controller is not { } owner) continue;
+                var spot = MapPoint(sector.Id);
+                var tint = AtlasBoard.BannerColor(owner);
+                var supplied = campaign.Supplied(sector.Id);
+                var level = sector.Port?.Level ?? 1;
+                var auraSize = 186f + level * 26f;
+                var glowAlpha = supplied ? 34 + level * 7 : 18;
+                draw.Glow(spot, auraSize, Ink.Alpha(tint, glowAlpha));
+                if (supplied)
+                    draw.Circle(spot, 40f + level * 2f, Ink.Alpha(tint, 78), 1f, 48);
             }
         }
-        foreach (var lane in Catalog.Lanes)
+
+        var flagshipSector = campaign.Flagship.Sector;
+        var contestPhase = reducedMotion ? 0f : worldTime * AtlasBoard.ContestDashSpeedPx;
+        var navPhase = reducedMotion ? 0f : worldTime * AtlasBoard.NavDashSpeedPx;
+        for (var i = 0; i < atlasBoard.LaneCount; i++)
         {
+            var lane = atlasBoard.Lanes[i];
             var a = campaign.At(lane.A);
             var b = campaign.At(lane.B);
             var start = MapPoint(lane.A);
             var stop = MapPoint(lane.B);
             var common = a.Controller.HasValue && a.Controller == b.Controller ? a.Controller : null;
-            var tint = common is { } owner ? Ink.Alpha(Procedural.Banners[(int)owner], 122) : Ink.Border;
-            if (layer == ChartLayer.Claims && common is not null)
-                draw.Line(start, stop, Ink.Alpha(tint, 38), 16);
-            if (a.HostileSeconds > 0 || b.HostileSeconds > 0)
-                draw.Dash(start, stop, Ink.Alpha(Ink.Red, 170), 12, 2);
-            else draw.Line(start, stop, tint, common is null ? 1.3f : 2);
-        }
-        if (layer == ChartLayer.Routes) DrawRouteLines();
-        foreach (var sector in campaign.State.Sectors) DrawMapSector(sector);
-        if (layer == ChartLayer.Markets)
-        {
-            Label("MARKET FILTER", 64, 797, Ink.Amber);
-            CycleMaterial(214, 779, commodity, item => commodity = item);
-            Label("ASK / available spot / no exchange marked with a dash", 506, 795);
-        }
-        else
-        {
-            var legendX = 69;
-            foreach (var banner in Catalog.Banners)
+            var tint = common is { } owner ? Ink.Alpha(AtlasBoard.BannerColor(owner), 122) : Ink.Border;
+
+            if (layer == ChartLayer.Claims && common is { } corridorOwner)
             {
-                Glyph(banner, new(legendX + 10, 808), 8, Procedural.Banners[(int)banner]);
-                Label(Catalog.Faction(banner).ShortName, legendX + 29, 799);
-                legendX += 192;
+                var bothSupplied = campaign.Supplied(lane.A) && campaign.Supplied(lane.B);
+                draw.Line(start, stop, Ink.Alpha(AtlasBoard.BannerColor(corridorOwner), bothSupplied ? 38 : 18), 16f);
+                if (corridorOwner == Banner.Freehold && atlasBoard.IsCorridorLane(lane.A, lane.B))
+                    draw.Line(start, stop, Ink.Alpha(Ink.Mint, bothSupplied ? 135 : 55), 3.2f);
             }
-            if (layer == ChartLayer.Routes) Label("ARROWS / LOADED", 814, 800, Ink.Mint);
+
+            if (a.HostileSeconds > 0 || b.HostileSeconds > 0)
+                draw.Dash(start, stop, Ink.Alpha(Ink.Red, 185), 12f, 2f, contestPhase);
+            else
+                draw.Line(start, stop, tint, common is null ? 1.3f : 2f);
+
+            var isLockedLane = (lane.A == flagshipSector && lane.B == selectedJump)
+                || (lane.B == flagshipSector && lane.A == selectedJump);
+            if (isLockedLane)
+            {
+                var from = lane.A == flagshipSector ? start : stop;
+                var to = lane.A == flagshipSector ? stop : start;
+                draw.Line(from, to, Ink.Alpha(Ink.Amber, 62), 6f);
+                draw.Dash(from, to, Ink.Alpha(Ink.Amber, 210), 14f, 1.8f, navPhase);
+            }
+            else if (atlasBoard.LaneOnSelectedPath[i])
+            {
+                var from = atlasBoard.LaneSelectedForward[i] ? start : stop;
+                var to = atlasBoard.LaneSelectedForward[i] ? stop : start;
+                draw.Dash(from, to, Ink.Alpha(Ink.Text, 140), 12f, 1.5f, navPhase);
+            }
         }
+
+        if (layer == ChartLayer.Routes) DrawRouteLines();
+        else if (layer == ChartLayer.Markets) DrawMarketArbitrageLanes();
+
+        foreach (var sector in campaign.State.Sectors) DrawMapSector(sector);
+        DrawAtlasFooter();
         DrawSectorInspector(campaign.At(selectedSector));
     }
 
     private void DrawMapSector(Sector sector)
     {
         var id = sector.Id;
+        var idx = id.Value;
+        var validIdx = atlasBoard.IsValidSector(idx);
         var position = MapPoint(id);
         var spec = Catalog.Sector(id);
         var selected = id == selectedSector;
         var found = sector.Controller ?? sector.Port?.Owner;
-        var tint = found is { } owner ? Procedural.Banners[(int)owner] : Ink.Faint;
+        var tint = found is { } owner ? AtlasBoard.BannerColor(owner) : Ink.Faint;
+        var hotspotRect = new Rectangle((int)position.X - 36, (int)position.Y - 20, 72, 63);
+        var hovered = hotspotRect.Contains(cursor.ToPoint());
         var spot = new Rectangle((int)position.X - 19, (int)position.Y - 19, 38, 38);
-        draw.Box(spot, selected ? Ink.Raised : Ink.Background);
-        draw.Outline(spot, selected ? Ink.Text : Ink.Alpha(tint, 160));
-        if (selected) draw.Circle(position, 27, Ink.Alpha(tint, 198), 1.6f, 24);
+
+        var fill = selected ? Ink.Raised : hovered ? Ink.Mix(Ink.Background, Ink.Raised, 0.65f) : Ink.Background;
+        draw.Box(spot, fill);
+        if (selected) draw.Outline(spot, Ink.Text, 2);
+        else draw.Outline(spot, hovered ? Ink.Mix(tint, Ink.Text, 0.5f) : Ink.Alpha(tint, 165));
+
+        if (selected) draw.Circle(position, 29f, Ink.Alpha(tint, 200), 1.6f, 28);
+        else if (hovered) draw.Circle(position, 28f, Ink.Alpha(Ink.Text, 110), 1.1f, 24);
+
+        if (id == selectedJump && id != campaign.Flagship.Sector && Campaign.Connected(campaign.Flagship.Sector, id))
+            DrawLockBrackets(position, 23f, Ink.Amber);
+
+        if (validIdx) DrawMapSectorRing(sector, idx, position);
+
         if (found is { } banner) Glyph(banner, position, 9.5f, tint);
         else
         {
             draw.Line(position - new Vector2(6, 0), position + new Vector2(6, 0), tint, 1.5f);
             draw.Line(position - new Vector2(0, 6), position + new Vector2(0, 6), tint, 1.5f);
         }
+
         if (sector.HostileSeconds > 0)
         {
-            draw.Circle(position, 32, Ink.Alpha(Ink.Red, 205), 2, 24);
-            draw.Text("CONTEST", position.X + 21, position.Y - 31, 12, Ink.Red);
+            var pulse = reducedMotion ? 0f : MathF.Sin(worldTime * AtlasBoard.ContestPulseRate) * 1.6f;
+            draw.Circle(position, 32f + pulse, Ink.Alpha(Ink.Red, 205), 2f, 24);
+            Span<char> contestBuf = stackalloc char[24];
+            var w = new AtlasBoard.SpanWriter(contestBuf);
+            w.Append("CONTEST ");
+            w.Append(AtlasBoard.ToWhole(sector.HostileSeconds));
+            w.Append('s');
+            draw.Text(w.Span, position.X + 22f, position.Y - 31f, 12f, Ink.Red);
         }
-        if (id == campaign.Flagship.Sector) draw.Text("YOU", position.X - 18, position.Y - 39, 13, Ink.Amber);
-        draw.Center(spec.Name, position + new Vector2(0, 25), 15, selected ? Ink.Text : Ink.Dim);
-        if (layer == ChartLayer.Markets)
+
+        if (id == campaign.Flagship.Sector)
         {
-            var ask = campaign.Market(id, commodity).Ask;
-            var stock = sector.Port?.MarketStock[commodity] ?? 0;
-            var label = sector.Port is { } port && port.Has(Facility.Exchange) ? $"{ask}c / {stock}t" : "—";
-            draw.Center(label, position + new Vector2(0, 44), 13, Ink.Amber);
+            var tag = campaign.Flagship.Docked ? "YOU · DOCK" : "YOU";
+            draw.Center(tag, new(position.X, position.Y - 39f), 13f, Ink.Amber);
         }
-        else if (layer == ChartLayer.Routes)
-        {
-            var ships = 0;
-            foreach (var ship in campaign.State.Ships)
-                if (ship.Alive && ship.Sector == id && ship.TransitSeconds == 0) ships++;
-            if (ships != 0) draw.Center($"{ships} SHIP{(ships == 1 ? "" : "S")}", position + new Vector2(0, 44), 12, Ink.Mint);
-        }
-        nextHotspots.Add(new(new((int)position.X - 36, (int)position.Y - 20, 72, 63),
-            () => selectedSector = id, true));
+
+        draw.Center(spec.Name, position + new Vector2(0, 25f), 15f, selected || hovered ? Ink.Text : Ink.Dim);
+        DrawMapSectorSubLabel(sector, idx, validIdx, position);
+
+        nextHotspots.Add(new(hotspotRect, atlasBoard.GetSectorAction(this, id), true));
     }
 
     private void DrawRouteLines()
     {
-        var drawn = 0;
-        foreach (var ship in campaign.State.Ships)
+        var phaseLoaded = reducedMotion ? 0f : worldTime * AtlasBoard.RouteFlowSpeedLoadedPx;
+        var phaseAssault = reducedMotion ? 0f : worldTime * AtlasBoard.RouteFlowSpeedAssaultPx;
+        var phaseEmpty = reducedMotion ? 0f : worldTime * AtlasBoard.RouteFlowSpeedEmptyPx;
+
+        Span<char> pillBuf = stackalloc char[20];
+        for (var laneIdx = 0; laneIdx < atlasBoard.LaneCount; laneIdx++)
         {
-            if (!ship.Alive || ship.Id == campaign.Flagship.Id ||
-                ship.Order.Duty is Duty.Standby or Duty.Patrol || drawn >= 45) continue;
-            var source = ship.Sector;
-            var dest = ship.TransitSeconds > 0 ? ship.Next : ship.Shipment?.Destination ?? ship.Order.Source;
-            if (source == dest || !campaign.FindLane(source, dest, ship.Banner, ship.Order.Duty == Duty.Assault, out var hop, out _))
-                continue;
-            var a = MapPoint(source);
-            var b = MapPoint(hop);
-            var axis = Vector2.Normalize(b - a);
-            var side = new Vector2(-axis.Y, axis.X) * (2 + (int)ship.Banner * 3);
-            var tint = Procedural.Banners[(int)ship.Banner];
-            var arrow = Vector2.Lerp(a, b, .64f) + side;
-            var active = ship.Shipment is not null;
-            draw.Dash(a + side + axis * 18, b + side - axis * 23, Ink.Alpha(tint, active ? 205 : 80), 13, active ? 2.15f : 1);
-            if (active)
+            var lane = atlasBoard.Lanes[laneIdx];
+            var pointA = MapPoint(lane.A);
+            var pointB = MapPoint(lane.B);
+            var deltaAB = pointB - pointA;
+            var lenSq = deltaAB.LengthSquared();
+            if (!(lenSq > 1e-4f)) continue;
+            var len = MathF.Sqrt(lenSq);
+
+            for (var dir = 0; dir < 2; dir++)
             {
-                draw.Line(arrow - axis * 9 + side * .37f, arrow, tint, 2);
-                draw.Line(arrow - axis * 9 - side * .37f, arrow, tint, 2);
+                var fromId = dir == 0 ? lane.A : lane.B;
+                var toId = dir == 0 ? lane.B : lane.A;
+                var startPt = dir == 0 ? pointA : pointB;
+                var endPt = dir == 0 ? pointB : pointA;
+                var axis = (endPt - startPt) / len;
+                var right = new Vector2(-axis.Y, axis.X);
+                var edgeBase = (laneIdx * 2 + dir) * AtlasBoard.BannerSlotCount;
+                var touchesSelected = fromId == selectedSector || toId == selectedSector;
+                var slot = 0;
+
+                for (var b = 0; b < AtlasBoard.BannerSlotCount; b++)
+                {
+                    var flow = atlasBoard.Flows[edgeBase + b];
+                    if (flow.ShipCount == 0) continue;
+
+                    var lateral = AtlasBoard.LaneTrackBaseOffsetPx + slot * AtlasBoard.LaneTrackStepPx;
+                    slot++;
+                    var side = right * lateral;
+                    var p0 = startPt + side + axis * AtlasBoard.NodeClearancePx;
+                    var p1 = endPt + side - axis * AtlasBoard.NodeClearancePx;
+                    if (Vector2.Dot(p1 - p0, axis) <= 12f) continue;
+
+                    var loaded = flow.LoadedCount > 0 || flow.CargoTons > 0;
+                    var assault = flow.AssaultCount > 0;
+                    var load = flow.CargoTons + flow.ShipCount * 4f;
+                    var width = loaded || assault
+                        ? 1.4f + 2.4f * (1f - MathF.Exp(-load / AtlasBoard.RouteLoadScaleTons))
+                        : 1.15f;
+                    var baseTint = AtlasBoard.BannerColor((Banner)b);
+                    var tint = assault ? Ink.Mix(baseTint, Ink.Red, 0.45f) : baseTint;
+                    var alpha = assault ? 230 : loaded ? (touchesSelected ? 235 : 190) : (touchesSelected ? 128 : 74);
+                    var step = assault ? 11f : loaded ? 14f : 16f;
+                    var phase = assault ? phaseAssault : loaded ? phaseLoaded : phaseEmpty;
+
+                    draw.Dash(p0, p1, Ink.Alpha(tint, alpha), step, width, phase);
+
+                    var tip = Vector2.Lerp(p0, p1, 0.63f);
+                    var wingLen = loaded || assault ? AtlasBoard.ArrowLengthPx : 6.5f;
+                    var wingHalf = loaded || assault ? AtlasBoard.ArrowHalfWidthPx : 3.2f;
+                    var arrowWidth = loaded || assault ? MathF.Max(1.8f, width * 0.85f) : 1.2f;
+                    var arrowColor = Ink.Alpha(tint, Math.Min(255, alpha + 25));
+                    draw.Line(tip - axis * wingLen + right * wingHalf, tip, arrowColor, arrowWidth);
+                    draw.Line(tip - axis * wingLen - right * wingHalf, tip, arrowColor, arrowWidth);
+
+                    if (touchesSelected && len > 115f && (flow.CargoTons > 0 || flow.ShipCount > 1))
+                    {
+                        var w = new AtlasBoard.SpanWriter(pillBuf);
+                        if (flow.CargoTons > 0)
+                        {
+                            w.Append(flow.CargoTons);
+                            w.Append('t');
+                            if (flow.ShipCount > 1)
+                            {
+                                w.Append('·');
+                                w.Append(flow.ShipCount);
+                            }
+                        }
+                        else
+                        {
+                            w.Append(flow.ShipCount);
+                            w.Append('x');
+                        }
+                        var badgePos = Vector2.Lerp(p0, p1, 0.38f) + right * 9f;
+                        DrawMapPill(badgePos, w.Span, 11f, tint);
+                    }
+                }
             }
-            drawn++;
         }
     }
 
     private void DrawSectorInspector(Sector sector)
     {
         var id = sector.Id;
+        var idx = id.Value;
+        var validIdx = atlasBoard.IsValidSector(idx);
         var spec = Catalog.Sector(id);
-        draw.Head(spec.Name, 1035, 245, 38, Ink.Text);
-        Label($"{spec.Biome.ToString().ToUpperInvariant()}  /  {spec.Mark}", 1036, 299, Ink.Amber);
         var port = sector.Port;
-        Label(port is null ? "UNCHARTERED ANCHOR" : Catalog.Faction(port.Owner).Name, 1036, 328);
-        Label(sector.HostileSeconds > 0 ? "CONTESTED / activity on approach" :
-            sector.Controller is null ? "NO REGISTERED CLAIM" : campaign.Supplied(id) ? "SUPPLIED RELAY" : "RELAY SUPPLY EXPIRED",
-            1036, 356, sector.HostileSeconds > 0 ? Ink.Red : Ink.Mint);
-        draw.Rect(1035, 390, 348, 1, Ink.Line);
+        var hops = validIdx ? atlasBoard.Hops[idx] : -1;
+
+        draw.Head(spec.Name, 1035, 245, 38, Ink.Text);
+
+        Span<char> lineBuf = stackalloc char[64];
+        var biomeWriter = new AtlasBoard.SpanWriter(lineBuf);
+        biomeWriter.AppendUpperEnum(spec.Biome);
+        biomeWriter.Append("  /  ");
+        biomeWriter.Append(spec.Mark);
+        draw.Text(biomeWriter.Span, 1036, 297, 15, Ink.Amber);
+
+        DrawDistanceTag(id, idx, validIdx, hops);
+
+        Label(port is null ? "UNCHARTERED ANCHOR" : Catalog.Faction(port.Owner).Name, 1036, 325);
+        DrawPortAccessTag(id, port);
+
+        DrawClaimStatusLine(sector, idx, validIdx, port);
+        draw.Rect(1035, 384, 349, 1, Ink.Line);
+
         if (layer == ChartLayer.Markets && port is not null && port.Has(Facility.Exchange))
-        {
-            Label("GOOD", 1036, 410, Ink.Amber);
-            draw.Right("BID/ASK", 1268, 410, 14, Ink.Amber);
-            draw.Right("STOCK + IN", 1381, 410, 14, Ink.Amber);
-            var y = 439;
-            foreach (var material in Catalog.Materials)
-            {
-                var quote = campaign.Market(id, material);
-                var inv = campaign.Inventory(id, material);
-                Label(ShortMaterial(material), 1036, y, Procedural.Materials[(int)material]);
-                draw.Right($"{quote.Bid}/{quote.Ask}", 1268, y, 15, Ink.Text);
-                draw.Right($"{inv.OnHand} +{inv.Inbound}", 1381, y, 15, Ink.Text);
-                y += 29;
-            }
-        }
+            DrawInspectorMarkets(sector, idx, validIdx, port);
         else if (layer == ChartLayer.Routes)
-        {
-            Label("SECTOR MOVEMENTS", 1036, 411, Ink.Amber);
-            var y = 442;
-            foreach (var ship in campaign.State.Ships)
-            {
-                if (!ship.Alive || ship.Sector != id && ship.Next != id && ship.Shipment?.Destination != id) continue;
-                Label(Trim($"{ship.Name} / {ship.Status}", 350, 15), 1036, y, Procedural.Banners[(int)ship.Banner]);
-                y += 27;
-                if (y > 582) break;
-            }
-            if (y == 442) Label("No registered movements.", 1036, y);
-        }
+            DrawInspectorRoutes(sector, idx, validIdx);
         else
-        {
-            Label("BELT", 1036, 411, Ink.Amber);
-            Label(Campaign.MaterialName(spec.Ore) + " / " + Campaign.MaterialName(spec.Trace), 1036, 441);
-            if (port is not null)
-            {
-                Label($"STATION {port.Level} / {port.Integrity} INTEGRITY", 1036, 480);
-                Label($"RELAY BUFFER {port.SupplySeconds}s / {Math.Min(16, sector.ControlSeconds)}/16 HOLD", 1036, 513);
-                Label($"STOCK {port.Occupied}/{port.Capacity} T", 1036, 546);
-            }
-        }
+            DrawInspectorClaims(sector, idx, validIdx, spec, port, hops);
+
+        draw.Rect(1035, 620, 349, 1, Ink.Line);
+
         if (port is { Owner: not Banner.Freehold } foreign)
         {
             var status = campaign.Between(Banner.Freehold, foreign.Owner);
-            Label($"{status.ToString().ToUpperInvariant()} POSTURE", 1036, 629, status == Relation.War ? Ink.Red : Ink.Mint);
-            Button(new(1035, 658, 164, 36), "OPEN TRADE", () => Apply(new SetRelation(foreign.Owner, Relation.Trade)), status != Relation.Trade);
+            var postureLabel = status switch
+            {
+                Relation.War => "WAR POSTURE",
+                Relation.Trade => "TRADE POSTURE",
+                _ => "NEUTRAL POSTURE"
+            };
+            var postureEffect = status switch
+            {
+                Relation.War => "PORTS CLOSED · HOSTILE",
+                Relation.Trade => "OPEN EXCHANGE · SAFE",
+                _ => "STANDARD ACCESS"
+            };
+            Label(postureLabel, 1036, 629, status == Relation.War ? Ink.Red : Ink.Mint);
+            draw.Right(postureEffect, 1383, 630, 13, status == Relation.War ? Ink.Red : Ink.Dim);
+            Button(new(1035, 658, 164, 36), "OPEN TRADE",
+                () => Apply(new SetRelation(foreign.Owner, Relation.Trade)), status != Relation.Trade);
             Button(new(1210, 658, 174, 36), status == Relation.War ? "NEGOTIATE" : "DECLARE WAR",
                 () => Apply(new SetRelation(foreign.Owner, status == Relation.War ? Relation.Neutral : Relation.War)));
         }
+        else
+        {
+            DrawInspectorCorridorBlock(sector, idx, validIdx, port);
+        }
+
         Button(new(1035, 709, 349, 42), port is null ? "ANCHOR / CONSTRUCTION" : "OPEN STATION RECORD",
             () => { service = port is null ? ServicePage.Facilities : ServicePage.Exchange; Navigate(Deck.Station); });
-        Button(new(1035, 771, 349, 42), "LOCK LANE / RETURN TO FLIGHT", () =>
+
+        var connected = Campaign.Connected(campaign.Flagship.Sector, id);
+        var jumpLabel = atlasBoard.GetJumpButtonLabel(connected, id == campaign.Flagship.Sector, id == selectedJump, hops);
+        Button(new(1035, 771, 349, 42), jumpLabel, () =>
         {
             selectedJump = id;
             Navigate(Deck.Cockpit);
             Toast("Lane locked · " + spec.Name, true);
-        }, Campaign.Connected(campaign.Flagship.Sector, id), Campaign.Connected(campaign.Flagship.Sector, id));
+        }, connected, connected);
+    }
+
+    private void DrawMarketArbitrageLanes()
+    {
+        var phase = reducedMotion ? 0f : worldTime * AtlasBoard.ArbitrageFlowSpeedPx;
+        var maxMargin = Math.Max(1, atlasBoard.MaxLaneMargin);
+        Span<char> buf = stackalloc char[16];
+        for (var i = 0; i < atlasBoard.LaneCount; i++)
+        {
+            var arb = atlasBoard.LaneArbitrage[i];
+            if (arb.Margin <= 0) continue;
+            var startPt = MapPoint(arb.From);
+            var endPt = MapPoint(arb.To);
+            var delta = endPt - startPt;
+            var lenSq = delta.LengthSquared();
+            if (!(lenSq > 1e-4f)) continue;
+            var len = MathF.Sqrt(lenSq);
+            var axis = delta / len;
+            var right = new Vector2(-axis.Y, axis.X);
+            var p0 = startPt + right * 5f + axis * AtlasBoard.NodeClearancePx;
+            var p1 = endPt + right * 5f - axis * AtlasBoard.NodeClearancePx;
+            if (Vector2.Dot(p1 - p0, axis) <= 12f) continue;
+
+            var strength = Math.Clamp(arb.Margin / (float)maxMargin, 0.25f, 1f);
+            var color = Ink.Mix(Ink.Amber, Ink.Mint, strength);
+            var width = 1.4f + 1.8f * strength;
+            draw.Dash(p0, p1, Ink.Alpha(color, (int)(135 + 100 * strength)), 13f, width, phase);
+
+            var tip = Vector2.Lerp(p0, p1, 0.64f);
+            draw.Line(tip - axis * AtlasBoard.ArrowLengthPx + right * AtlasBoard.ArrowHalfWidthPx, tip, color, 2f);
+            draw.Line(tip - axis * AtlasBoard.ArrowLengthPx - right * AtlasBoard.ArrowHalfWidthPx, tip, color, 2f);
+
+            if (len > 105f)
+            {
+                var w = new AtlasBoard.SpanWriter(buf);
+                w.Append('+');
+                w.Append(arb.Margin);
+                w.Append('c');
+                DrawMapPill(Vector2.Lerp(p0, p1, 0.43f) + right * 11f, w.Span, 11f, color);
+            }
+        }
+    }
+
+    private void DrawMapSectorRing(Sector sector, int idx, Vector2 position)
+    {
+        if (layer == ChartLayer.Claims)
+        {
+            if (sector.Port is null) return;
+            if (sector.Controller is null)
+            {
+                draw.Circle(position, 25f, Ink.Alpha(Ink.Line, 150), 1.6f, 28);
+                if (atlasBoard.HoldRatio[idx] > 0f)
+                    draw.Arc(position, 25f, -MathF.PI * 0.5f, MathF.Tau * atlasBoard.HoldRatio[idx], Ink.Amber, 2.2f, 28);
+            }
+            else if (!campaign.Supplied(sector.Id))
+            {
+                for (var k = 0; k < 4; k++)
+                    draw.Arc(position, 26f, k * MathF.PI * 0.5f + 0.18f, MathF.PI * 0.32f, Ink.Red, 2.2f, 8);
+            }
+            else
+            {
+                var supplyRatio = atlasBoard.SupplyRatio[idx];
+                var ringColor = Ink.Heat(1f - supplyRatio);
+                draw.Circle(position, 25f, Ink.Alpha(Ink.Line, 120), 1.4f, 28);
+                draw.Arc(position, 25f, -MathF.PI * 0.5f, MathF.Tau * Math.Max(0.08f, supplyRatio), ringColor, 2.1f, 28);
+            }
+
+            if (sector.Controller == Banner.Freehold && !atlasBoard.CorridorReachable[idx])
+            {
+                for (var k = 0; k < 6; k++)
+                    draw.Arc(position, 32f, k * MathF.Tau / 6f + 0.15f, MathF.Tau / 12f, Ink.Alpha(Ink.Amber, 185), 1.6f, 6);
+            }
+        }
+        else if (layer == ChartLayer.Markets)
+        {
+            if (!atlasBoard.HasExchange[idx]) return;
+            if (!atlasBoard.ExchangeAccessible[idx])
+            {
+                draw.Circle(position, 25f, Ink.Alpha(Ink.Red, 155), 1.6f, 24);
+                return;
+            }
+            var heatColor = atlasBoard.PriceRange > 0 ? Ink.Heat(atlasBoard.PriceHeat[idx]) : Ink.Amber;
+            draw.Circle(position, 25f, Ink.Alpha(Ink.Line, 130), 1.4f, 28);
+            var stockFrac = atlasBoard.MarketStockRatio[idx];
+            if (stockFrac > 0f)
+                draw.Arc(position, 25f, -MathF.PI * 0.5f, MathF.Tau * stockFrac, heatColor, 2.2f, 28);
+
+            var badgeOffsetY = sector.HostileSeconds > 0 ? 10f : -18f;
+            if (sector.Id == atlasBoard.BestBuySector && atlasBoard.GlobalBestMargin > 0)
+            {
+                draw.Circle(position, 30f, Ink.Alpha(Ink.Mint, 195), 1.6f, 28);
+                DrawMapPill(new(position.X + 35f, position.Y + badgeOffsetY), "BUY", 11f, Ink.Mint);
+            }
+            else if (sector.Id == atlasBoard.BestSellSector && atlasBoard.GlobalBestMargin > 0)
+            {
+                draw.Circle(position, 30f, Ink.Alpha(Ink.Amber, 195), 1.6f, 28);
+                DrawMapPill(new(position.X + 36f, position.Y + badgeOffsetY), "SELL", 11f, Ink.Amber);
+            }
+        }
+        else if (layer == ChartLayer.Routes)
+        {
+            if (atlasBoard.WaitingFreehold[idx] > 0)
+            {
+                draw.Circle(position, 26f, Ink.Alpha(Ink.Red, 210), 2.1f, 28);
+            }
+            else if (atlasBoard.SectorActivity[idx] > 0)
+            {
+                var frac = 1f - MathF.Exp(-atlasBoard.SectorActivity[idx] / 6f);
+                draw.Arc(position, 25f, -MathF.PI * 0.5f, MathF.Tau * frac, Ink.Alpha(Ink.Mint, 185), 2f, 24);
+            }
+        }
+    }
+
+    private void DrawMapSectorSubLabel(Sector sector, int idx, bool validIdx, Vector2 position)
+    {
+        Span<char> buf = stackalloc char[32];
+        var w = new AtlasBoard.SpanWriter(buf);
+        var labelPos = position + new Vector2(0, 44f);
+
+        if (layer == ChartLayer.Markets)
+        {
+            if (!validIdx || !atlasBoard.HasExchange[idx])
+            {
+                draw.Center("—", labelPos, 13f, Ink.Faint);
+                return;
+            }
+            if (!atlasBoard.ExchangeAccessible[idx])
+            {
+                draw.Center("CLOSED · WAR", labelPos, 12f, Ink.Red);
+                return;
+            }
+            w.Append(atlasBoard.MarketBid[idx]);
+            w.Append('/');
+            w.Append(atlasBoard.MarketAsk[idx]);
+            w.Append("c · ");
+            w.Append(atlasBoard.MarketOnHand[idx]);
+            w.Append('t');
+            var color = atlasBoard.PriceRange > 0 ? Ink.Heat(atlasBoard.PriceHeat[idx]) : Ink.Amber;
+            draw.Center(w.Span, labelPos, 12f, color);
+        }
+        else if (layer == ChartLayer.Routes)
+        {
+            if (!validIdx) return;
+            var parked = atlasBoard.ParkedShips[idx];
+            var inbound = atlasBoard.InboundShips[idx];
+            var waiting = atlasBoard.WaitingFreehold[idx];
+            if (waiting > 0)
+            {
+                w.Append(parked);
+                w.Append(" SHP · ");
+                w.Append(waiting);
+                w.Append(" WAIT");
+                draw.Center(w.Span, labelPos, 12f, Ink.Red);
+            }
+            else if (inbound > 0)
+            {
+                w.Append(parked);
+                w.Append(" SHP · +");
+                w.Append(inbound);
+                w.Append(" IN");
+                draw.Center(w.Span, labelPos, 12f, Ink.Mint);
+            }
+            else if (parked > 0)
+            {
+                w.Append(parked);
+                w.Append(parked == 1 ? " SHIP" : " SHIPS");
+                draw.Center(w.Span, labelPos, 12f, Ink.Mint);
+            }
+        }
+        else
+        {
+            if (sector.Port is not { } port)
+            {
+                draw.Center("UNCHARTERED", labelPos, 12f, Ink.Faint);
+                return;
+            }
+            if (sector.Controller is null)
+            {
+                w.Append("HOLD ");
+                w.Append(Math.Clamp(AtlasBoard.ToWhole(sector.ControlSeconds), 0, AtlasBoard.ClaimHoldTargetSeconds));
+                w.Append('/');
+                w.Append(AtlasBoard.ClaimHoldTargetSeconds);
+                draw.Center(w.Span, labelPos, 12f, Ink.Amber);
+            }
+            else if (!campaign.Supplied(sector.Id))
+            {
+                draw.Center("RELAY DRY", labelPos, 12f, Ink.Red);
+            }
+            else if (sector.Controller == Banner.Freehold && validIdx && !atlasBoard.CorridorReachable[idx])
+            {
+                w.Append("ISOLATED · LV");
+                w.Append(port.Level);
+                draw.Center(w.Span, labelPos, 12f, Ink.Amber);
+            }
+            else
+            {
+                var supply = AtlasBoard.ToWhole(port.SupplySeconds);
+                w.Append("LV");
+                w.Append(port.Level);
+                w.Append(" · ");
+                w.Append(supply);
+                w.Append('s');
+                draw.Center(w.Span, labelPos, 12f, supply < AtlasBoard.LowSupplyWarningSeconds ? Ink.Amber : Ink.Mint);
+            }
+        }
+    }
+
+    private void DrawAtlasFooter()
+    {
+        if (layer == ChartLayer.Markets)
+        {
+            Label("MARKET FILTER", 64, 797, Ink.Amber);
+            CycleMaterial(214, 779, commodity, item => commodity = item);
+
+            Span<char> buf = stackalloc char[72];
+            var w = new AtlasBoard.SpanWriter(buf);
+            if (atlasBoard.GlobalBestMargin > 0
+                && Campaign.Valid(atlasBoard.BestBuySector)
+                && Campaign.Valid(atlasBoard.BestSellSector))
+            {
+                w.Append("BEST SPREAD  ");
+                w.Append(Catalog.Sector(atlasBoard.BestBuySector).Mark);
+                w.Append(' ');
+                w.Append(atlasBoard.BestBuyAsk);
+                w.Append("c -> ");
+                w.Append(Catalog.Sector(atlasBoard.BestSellSector).Mark);
+                w.Append(' ');
+                w.Append(atlasBoard.BestSellBid);
+                w.Append("c (+");
+                w.Append(atlasBoard.GlobalBestMargin);
+                w.Append("c/t)");
+                draw.Text(w.Span, 496, 783, 14, Ink.Mint);
+            }
+            else
+            {
+                draw.Text("NO POSITIVE SPREAD ACROSS OPEN EXCHANGES", 496, 783, 14, Ink.Dim);
+            }
+
+            w = new AtlasBoard.SpanWriter(buf);
+            w.Append("OPEN STOCK ");
+            w.Append(atlasBoard.TotalMarketOnHand);
+            w.Append("t (+");
+            w.Append(atlasBoard.TotalMarketInbound);
+            w.Append("t IN) · BID/ASK · RING = STOCK");
+            draw.Text(w.Span, 496, 806, 13, Ink.Dim);
+            return;
+        }
+
+        var legendX = 64;
+        var spacing = layer == ChartLayer.Routes ? 152 : 170;
+        Span<char> legBuf = stackalloc char[28];
+        foreach (var banner in Catalog.Banners)
+        {
+            var b = (int)banner;
+            var color = AtlasBoard.BannerColor(banner);
+            Glyph(banner, new(legendX + 10, 808), 8, color);
+            var w = new AtlasBoard.SpanWriter(legBuf);
+            w.Append(Catalog.Faction(banner).ShortName);
+            if (layer == ChartLayer.Claims && (uint)b < AtlasBoard.BannerSlotCount)
+            {
+                w.Append(' ');
+                w.Append(atlasBoard.BannerSectorCounts[b]);
+            }
+            draw.Text(w.Span, legendX + 26, 799, 15, Ink.Dim);
+            legendX += spacing;
+        }
+
+        Span<char> rightBuf = stackalloc char[48];
+        var rw = new AtlasBoard.SpanWriter(rightBuf);
+        if (layer == ChartLayer.Routes)
+        {
+            if (atlasBoard.TotalWaitingFreehold > 0)
+            {
+                rw.Append(atlasBoard.TotalWaitingFreehold);
+                rw.Append(" WAIT · ");
+                rw.Append(atlasBoard.TotalCargoInMotion);
+                rw.Append("t FLOW");
+                draw.Right(rw.Span, 978, 799, 14, Ink.Red);
+            }
+            else
+            {
+                rw.Append(atlasBoard.ActiveRouteShips);
+                rw.Append(" ACTIVE · ");
+                rw.Append(atlasBoard.TotalCargoInMotion);
+                rw.Append("t IN MOTION");
+                draw.Right(rw.Span, 978, 799, 14, Ink.Mint);
+            }
+        }
+        else
+        {
+            rw.Append("CORRIDOR ");
+            rw.Append(atlasBoard.ConnectedClaimsCount);
+            rw.Append('/');
+            rw.Append(Catalog.SectorCount);
+            if (atlasBoard.ContestedCount > 0)
+            {
+                rw.Append(" · ");
+                rw.Append(atlasBoard.ContestedCount);
+                rw.Append(" CONTEST");
+            }
+            var tone = atlasBoard.ContestedCount > 0 ? Ink.Red
+                : atlasBoard.ConnectedClaimsCount >= Catalog.SectorCount ? Ink.Mint : Ink.Amber;
+            draw.Right(rw.Span, 978, 799, 14, tone);
+        }
+    }
+
+    private void DrawDistanceTag(SectorId id, int idx, bool validIdx, int hops)
+    {
+        Span<char> buf = stackalloc char[32];
+        var w = new AtlasBoard.SpanWriter(buf);
+        Color color;
+        if (id == campaign.Flagship.Sector)
+        {
+            w.Append("FLAGSHIP HERE");
+            color = Ink.Amber;
+        }
+        else if (hops == 1)
+        {
+            w.Append(id == selectedJump ? "1 HOP · LOCKED" : "1 HOP · DIRECT");
+            color = id == selectedJump ? Ink.Amber : Ink.Mint;
+        }
+        else if (hops > 1 && validIdx && Campaign.Valid(atlasBoard.FirstHop[idx]))
+        {
+            w.Append(hops);
+            w.Append(" HOPS · VIA ");
+            w.Append(Catalog.Sector(atlasBoard.FirstHop[idx]).Mark);
+            color = Ink.Dim;
+        }
+        else
+        {
+            w.Append("NO LANE");
+            color = Ink.Red;
+        }
+        draw.Right(w.Span, 1383, 298, 13, color);
+    }
+
+    private void DrawPortAccessTag(SectorId id, Port? port)
+    {
+        if (port is null)
+        {
+            draw.Right("NO ORBITAL", 1383, 326, 13, Ink.Faint);
+            return;
+        }
+        Span<char> buf = stackalloc char[28];
+        var w = new AtlasBoard.SpanWriter(buf);
+        w.Append("LV ");
+        w.Append(port.Level);
+        if (port.Owner == Banner.Freehold)
+        {
+            w.Append(" · FREEHOLD");
+            draw.Right(w.Span, 1383, 326, 13, Ink.Mint);
+        }
+        else if (campaign.Accessible(Banner.Freehold, id))
+        {
+            w.Append(" · OPEN PORT");
+            draw.Right(w.Span, 1383, 326, 13, Ink.Mint);
+        }
+        else
+        {
+            w.Append(" · EMBARGO");
+            draw.Right(w.Span, 1383, 326, 13, Ink.Red);
+        }
+    }
+
+    private void DrawClaimStatusLine(Sector sector, int idx, bool validIdx, Port? port)
+    {
+        Span<char> buf = stackalloc char[48];
+        var w = new AtlasBoard.SpanWriter(buf);
+        Color color;
+        if (sector.HostileSeconds > 0)
+        {
+            w.Append("CONTESTED · ");
+            w.Append(AtlasBoard.ToWhole(sector.HostileSeconds));
+            w.Append("s ON APPROACH");
+            color = Ink.Red;
+        }
+        else if (sector.Controller is null)
+        {
+            if (port is not null)
+            {
+                w.Append("CLAIM PENDING · ");
+                w.Append(Math.Clamp(AtlasBoard.ToWhole(sector.ControlSeconds), 0, AtlasBoard.ClaimHoldTargetSeconds));
+                w.Append('/');
+                w.Append(AtlasBoard.ClaimHoldTargetSeconds);
+                w.Append(" HOLD");
+                color = Ink.Amber;
+            }
+            else
+            {
+                w.Append("NO REGISTERED CLAIM");
+                color = Ink.Dim;
+            }
+        }
+        else if (!campaign.Supplied(sector.Id))
+        {
+            w.Append("RELAY SUPPLY EXPIRED · 0s");
+            color = Ink.Red;
+        }
+        else if (sector.Controller == Banner.Freehold && validIdx && !atlasBoard.CorridorReachable[idx])
+        {
+            w.Append("ISOLATED CLAIM · ");
+            w.Append(port is not null ? AtlasBoard.ToWhole(port.SupplySeconds) : 0);
+            w.Append("s BUFFER");
+            color = Ink.Amber;
+        }
+        else
+        {
+            w.Append(sector.Controller == Banner.Freehold ? "CORRIDOR RELAY · " : "SUPPLIED RELAY · ");
+            w.Append(port is not null ? AtlasBoard.ToWhole(port.SupplySeconds) : 0);
+            w.Append("s BUFFER");
+            color = Ink.Mint;
+        }
+        draw.Text(w.Span, 1036, 353, 15, color);
+    }
+
+    private void DrawInspectorMarkets(Sector sector, int idx, bool validIdx, Port port)
+    {
+        Label("GOOD", 1036, 396, Ink.Amber);
+        draw.Right("BID/ASK", 1264, 396, 14, Ink.Amber);
+        draw.Right("STOCK + IN", 1383, 396, 14, Ink.Amber);
+
+        Span<char> buf = stackalloc char[32];
+        var y = 420;
+        for (var i = 0; i < Catalog.Materials.Length; i++)
+        {
+            var material = Catalog.Materials[i];
+            var rowBox = new Rectangle(1034, y - 3, 350, 25);
+            var isSelected = material == commodity;
+            var hovered = rowBox.Contains(cursor.ToPoint());
+            var matColor = AtlasBoard.MaterialColor(material);
+            if (isSelected)
+            {
+                draw.Box(rowBox, Ink.Raised);
+                draw.Rect(rowBox.X, rowBox.Y, 3, rowBox.Height, matColor);
+            }
+            else if (hovered)
+            {
+                draw.Box(rowBox, Ink.Alpha(Ink.Raised, 145));
+            }
+
+            var quote = campaign.Market(sector.Id, material);
+            var inv = campaign.Inventory(sector.Id, material);
+            draw.Text(ShortMaterial(material), 1042, y + 1, 15, matColor);
+
+            var w = new AtlasBoard.SpanWriter(buf);
+            w.Append(AtlasBoard.ToWhole(quote.Bid));
+            w.Append('/');
+            w.Append(AtlasBoard.ToWhole(quote.Ask));
+            var priceColor = isSelected && validIdx && atlasBoard.ExchangeAccessible[idx]
+                ? (sector.Id == atlasBoard.BestBuySector ? Ink.Mint : sector.Id == atlasBoard.BestSellSector ? Ink.Amber : Ink.Text)
+                : Ink.Text;
+            draw.Right(w.Span, 1264, y + 1, 15, priceColor);
+
+            w = new AtlasBoard.SpanWriter(buf);
+            w.Append(AtlasBoard.ToWhole(inv.OnHand));
+            w.Append(" +");
+            w.Append(AtlasBoard.ToWhole(inv.Inbound));
+            draw.Right(w.Span, 1381, y + 1, 15, AtlasBoard.ToWhole(inv.OnHand) > 0 ? Ink.Text : Ink.Faint);
+
+            nextHotspots.Add(new(rowBox, atlasBoard.GetMaterialAction(this, material), true));
+            y += 28;
+        }
+
+        Span<char> arbBuf = stackalloc char[56];
+        var aw = new AtlasBoard.SpanWriter(arbBuf);
+        if (!campaign.Accessible(Banner.Freehold, sector.Id))
+        {
+            draw.Text("WAR EMBARGO · EXCHANGE CLOSED", 1036, 594, 14, Ink.Red);
+        }
+        else if (atlasBoard.SelectedExportMargin > 0 && Campaign.Valid(atlasBoard.SelectedExportTarget))
+        {
+            aw.Append("EXPORT ");
+            aw.Append(ShortMaterial(commodity));
+            aw.Append(" +");
+            aw.Append(atlasBoard.SelectedExportMargin);
+            aw.Append("c/t -> ");
+            aw.Append(Catalog.Sector(atlasBoard.SelectedExportTarget).Mark);
+            draw.Text(aw.Span, 1036, 594, 14, Ink.Mint);
+        }
+        else if (atlasBoard.SelectedImportMargin > 0 && Campaign.Valid(atlasBoard.SelectedImportSource))
+        {
+            aw.Append("IMPORT ");
+            aw.Append(ShortMaterial(commodity));
+            aw.Append(" +");
+            aw.Append(atlasBoard.SelectedImportMargin);
+            aw.Append("c/t <- ");
+            aw.Append(Catalog.Sector(atlasBoard.SelectedImportSource).Mark);
+            draw.Text(aw.Span, 1036, 594, 14, Ink.Amber);
+        }
+        else
+        {
+            aw.Append("EXCHANGE LOAD ");
+            aw.Append(AtlasBoard.ToWhole(port.MarketStock.Total));
+            aw.Append('/');
+            aw.Append(AtlasBoard.ToWhole(port.MarketCapacity));
+            aw.Append(" T");
+            draw.Text(aw.Span, 1036, 594, 14, Ink.Dim);
+        }
+    }
+
+    private void DrawInspectorRoutes(Sector sector, int idx, bool validIdx)
+    {
+        Label("TRAFFIC", 1036, 396, Ink.Amber);
+        Span<char> headBuf = stackalloc char[48];
+        var hw = new AtlasBoard.SpanWriter(headBuf);
+        if (validIdx)
+        {
+            hw.Append(atlasBoard.ParkedShips[idx]);
+            hw.Append(" HERE · ");
+            hw.Append(atlasBoard.InboundShips[idx]);
+            hw.Append(" IN · ");
+            hw.Append(atlasBoard.OutboundShips[idx]);
+            hw.Append(" OUT");
+            var headColor = atlasBoard.WaitingFreehold[idx] > 0 ? Ink.Red : Ink.Dim;
+            draw.Right(hw.Span, 1383, 397, 13, headColor);
+        }
+
+        var count = atlasBoard.InspectorShipCount;
+        if (count == 0)
+        {
+            Label("No registered movements.", 1036, 428);
+            return;
+        }
+
+        var shown = Math.Min(count, AtlasBoard.MaxInspectorTrafficRows);
+        var y = 422;
+        Span<char> tagBuf = stackalloc char[32];
+        for (var i = 0; i < shown; i++)
+        {
+            var ship = atlasBoard.InspectorShips[i];
+            var bannerColor = AtlasBoard.BannerColor(ship.Banner);
+            DrawTrimmed(ship.Name.AsSpan(), 1036, y, 205f, 14f, bannerColor);
+
+            var tw = new AtlasBoard.SpanWriter(tagBuf);
+            Color tagColor;
+            if (ship.Voyage == Voyage.Waiting)
+            {
+                tw.Append("WAITING");
+                tagColor = Ink.Red;
+            }
+            else if (ship.TransitSeconds > 0 && ship.Next == sector.Id)
+            {
+                tw.Append("IN ");
+                tw.Append(AtlasBoard.ToWhole(ship.TransitSeconds));
+                tw.Append("s · ");
+                tw.Append(AtlasBoard.ToWhole(ship.Cargo.Total));
+                tw.Append('t');
+                tagColor = Ink.Mint;
+            }
+            else if (ship.TransitSeconds > 0 && ship.Sector == sector.Id)
+            {
+                tw.Append("OUT ");
+                tw.Append(AtlasBoard.ToWhole(ship.TransitSeconds));
+                tw.Append("s · ");
+                tw.Append(AtlasBoard.ToWhole(ship.Cargo.Total));
+                tw.Append('t');
+                tagColor = Ink.Amber;
+            }
+            else
+            {
+                tw.AppendUpperEnum(ship.Order.Duty);
+                tw.Append(' ');
+                tw.Append(AtlasBoard.ToWhole(ship.Cargo.Total));
+                tw.Append('/');
+                tw.Append(AtlasBoard.ToWhole(ship.Capacity));
+                tw.Append('t');
+                tagColor = ship.Banner == Banner.Freehold && ship.Fuel <= 1 ? Ink.Amber : Ink.Dim;
+            }
+            draw.Right(tw.Span, 1383, y, 13, tagColor);
+
+            var statusColor = ship.Voyage == Voyage.Waiting ? Ink.Red : Ink.Faint;
+            DrawTrimmed(ship.Status.AsSpan(), 1036, y + 15f, 347f, 12f, statusColor);
+            y += 30;
+        }
+
+        if (count > shown)
+        {
+            var mw = new AtlasBoard.SpanWriter(headBuf);
+            mw.Append('+');
+            mw.Append(count - shown);
+            mw.Append(" more ships in or bound for sector");
+            draw.Text(mw.Span, 1036, 603, 12, Ink.Dim);
+        }
+    }
+
+    private void DrawInspectorClaims(Sector sector, int idx, bool validIdx, dynamic? unused, Port? port, int hops)
+    {
+        _ = unused;
+        var spec = Catalog.Sector(sector.Id);
+        var y = 396;
+        if (layer == ChartLayer.Markets)
+        {
+            draw.Text("NO EXCHANGE INSTALLED", 1036, y, 14, Ink.Amber);
+            draw.Right("BUILD IN STATION", 1383, y + 1, 12, Ink.Dim);
+            y += 22;
+        }
+
+        Label("BELT", 1036, y, Ink.Amber);
+        Span<char> buf = stackalloc char[64];
+        if (validIdx)
+        {
+            var rocks = atlasBoard.RockCount[idx];
+            var scanned = atlasBoard.ScannedRockCount[idx];
+            var w = new AtlasBoard.SpanWriter(buf);
+            w.Append(scanned);
+            w.Append('/');
+            w.Append(rocks);
+            w.Append(" SURVEYED · ");
+            w.Append(atlasBoard.OreUnits[idx]);
+            w.Append(" T");
+            draw.Right(w.Span, 1383, y + 1, 13, rocks > 0 && scanned == rocks ? Ink.Mint : Ink.Dim);
+        }
+
+        var beltWriter = new AtlasBoard.SpanWriter(buf);
+        beltWriter.Append(Campaign.MaterialName(spec.Ore));
+        beltWriter.Append(" / ");
+        beltWriter.Append(Campaign.MaterialName(spec.Trace));
+        draw.Text(beltWriter.Span, 1036, y + 22, 15, Ink.Text);
+
+        if (validIdx)
+        {
+            if (atlasBoard.FlotsamCount[idx] > 0)
+            {
+                var fw = new AtlasBoard.SpanWriter(buf);
+                fw.Append(atlasBoard.FlotsamCount[idx]);
+                fw.Append(" DEBRIS");
+                draw.Right(fw.Span, 1383, y + 23, 13, Ink.Mint);
+            }
+            else if (atlasBoard.TraceUnits[idx] > 0)
+            {
+                var tw = new AtlasBoard.SpanWriter(buf);
+                tw.Append(atlasBoard.TraceUnits[idx]);
+                tw.Append(" T TRACE");
+                draw.Right(tw.Span, 1383, y + 23, 13, Ink.Amber);
+            }
+        }
+
+        if (port is not null)
+        {
+            var gY = y + 52;
+            var intRatio = validIdx ? atlasBoard.IntegrityRatio[idx] : 1f;
+            var w = new AtlasBoard.SpanWriter(buf);
+            w.Append("STATION LV ");
+            w.Append(port.Level);
+            w.Append(" INTEGRITY");
+            draw.Text(w.Span, 1036, gY, 13, Ink.Dim);
+            w = new AtlasBoard.SpanWriter(buf);
+            w.Append(AtlasBoard.ToWhole(port.Integrity));
+            w.Append('/');
+            w.Append(AtlasBoard.ToWhole(port.MaximumIntegrity));
+            draw.Right(w.Span, 1383, gY, 13, Ink.Text);
+            draw.Bar(1036, gY + 17, 347, 5, intRatio, Ink.Heat(1f - intRatio), Ink.Line);
+
+            gY += 32;
+            var supRatio = validIdx ? atlasBoard.SupplyRatio[idx] : 0f;
+            var holdRatio = validIdx ? atlasBoard.HoldRatio[idx] : 0f;
+            draw.Text("RELAY BUFFER / HOLD", 1036, gY, 13, Ink.Dim);
+            w = new AtlasBoard.SpanWriter(buf);
+            w.Append(AtlasBoard.ToWhole(port.SupplySeconds));
+            w.Append("s · ");
+            w.Append(Math.Clamp(AtlasBoard.ToWhole(sector.ControlSeconds), 0, AtlasBoard.ClaimHoldTargetSeconds));
+            w.Append('/');
+            w.Append(AtlasBoard.ClaimHoldTargetSeconds);
+            draw.Right(w.Span, 1383, gY, 13, campaign.Supplied(sector.Id) ? Ink.Text : Ink.Red);
+            draw.Bar(1036, gY + 17, 215, 5, supRatio, Ink.Heat(1f - supRatio), Ink.Line);
+            draw.Bar(1261, gY + 17, 122, 5, holdRatio, holdRatio >= 1f ? Ink.Mint : Ink.Amber, Ink.Line);
+
+            gY += 32;
+            var occRatio = validIdx ? atlasBoard.OccupancyRatio[idx] : 0f;
+            draw.Text("PORT STORAGE", 1036, gY, 13, Ink.Dim);
+            w = new AtlasBoard.SpanWriter(buf);
+            w.Append(AtlasBoard.ToWhole(port.Occupied));
+            w.Append('/');
+            w.Append(AtlasBoard.ToWhole(port.Capacity));
+            w.Append(" T");
+            draw.Right(w.Span, 1383, gY, 13, Ink.Text);
+            draw.Bar(1036, gY + 17, 347, 5, occRatio, Ink.Heat(occRatio * 0.9f), Ink.Line);
+
+            gY += 31;
+            Span<char> facBuf = stackalloc char[96];
+            var facWriter = new AtlasBoard.SpanWriter(facBuf);
+            facWriter.Append("ONLINE: ");
+            var facCount = 0;
+            foreach (var facility in Catalog.Facilities)
+            {
+                if (!port.Has(facility)) continue;
+                if (facCount > 0) facWriter.Append(" · ");
+                facWriter.Append(Catalog.Station(facility).Name);
+                facCount++;
+            }
+            if (facCount == 0) facWriter.Append("NONE");
+            DrawTrimmed(facWriter.Span, 1036, gY, 347f, 12f, facCount > 0 ? Ink.Mint : Ink.Faint);
+
+            if (gY + 19 <= 604)
+            {
+                draw.Text("TREASURY", 1036, gY + 19, 13, Ink.Dim);
+                w = new AtlasBoard.SpanWriter(buf);
+                w.AppendGrouped((long)port.Funds);
+                w.Append(" CR");
+                draw.Right(w.Span, 1383, gY + 19, 13, Ink.Amber);
+            }
+            return;
+        }
+
+        var emptyY = y + 58;
+        draw.Text("UNCHARTERED ANCHOR", 1036, emptyY, 15, Ink.Amber);
+        draw.Text("Deploy a relay from Facilities to claim.", 1036, emptyY + 25, 14, Ink.Dim);
+
+        if (validIdx)
+        {
+            var w = new AtlasBoard.SpanWriter(buf);
+            w.Append(atlasBoard.ParkedShips[idx]);
+            w.Append(" SHIPS LOCAL");
+            if (atlasBoard.HostileShips[idx] > 0)
+            {
+                w.Append(" · ");
+                w.Append(atlasBoard.HostileShips[idx]);
+                w.Append(" HOSTILE");
+            }
+            draw.Text(w.Span, 1036, emptyY + 54, 14, atlasBoard.HostileShips[idx] > 0 ? Ink.Red : Ink.Dim);
+        }
+
+        if (sector.Id == campaign.Flagship.Sector)
+        {
+            draw.Text("FLAGSHIP ON SITE — READY TO ANCHOR", 1036, emptyY + 82, 13, Ink.Mint);
+        }
+        else if (hops > 0 && validIdx && Campaign.Valid(atlasBoard.FirstHop[idx]))
+        {
+            var w = new AtlasBoard.SpanWriter(buf);
+            w.Append("APPROACH IN ");
+            w.Append(hops);
+            w.Append(hops == 1 ? " HOP VIA " : " HOPS VIA ");
+            w.Append(Catalog.Sector(atlasBoard.FirstHop[idx]).Name);
+            DrawTrimmed(w.Span, 1036, emptyY + 82, 347f, 13f, Ink.Dim);
+        }
+    }
+
+    private void DrawInspectorCorridorBlock(Sector sector, int idx, bool validIdx, Port? port)
+    {
+        var connected = atlasBoard.ConnectedClaimsCount;
+        var total = Math.Max(1, Catalog.SectorCount);
+        var holds = campaign.State.Progress.CampaignHolds;
+
+        draw.Text("FREEHOLD CORRIDOR", 1036, 629, 14, Ink.Amber);
+        Span<char> buf = stackalloc char[40];
+        var w = new AtlasBoard.SpanWriter(buf);
+        w.Append(connected);
+        w.Append('/');
+        w.Append(total);
+        w.Append(" · ");
+        w.Append(holds);
+        w.Append("/30 HOLD");
+        draw.Right(w.Span, 1383, 629, 14, connected >= total ? Ink.Mint : Ink.Text);
+
+        var frac = Math.Clamp(connected / (float)total, 0f, 1f);
+        draw.Bar(1036, 651, 347, 6, frac, connected >= total ? Ink.Mint : Ink.Amber, Ink.Line);
+
+        if (port is not null && !campaign.Supplied(sector.Id))
+        {
+            draw.Text("SUPPLY CELLS TO RESTORE RELAY CLAIM", 1036, 667, 13, Ink.Red);
+        }
+        else if (port is not null && sector.Controller == Banner.Freehold && validIdx && !atlasBoard.CorridorReachable[idx])
+        {
+            draw.Text("CLAIM AN ADJACENT SECTOR TO LINK HOME", 1036, 667, 13, Ink.Amber);
+        }
+        else if (validIdx && atlasBoard.WaitingFreehold[idx] > 0)
+        {
+            w = new AtlasBoard.SpanWriter(buf);
+            w.Append(atlasBoard.WaitingFreehold[idx]);
+            w.Append(" FREEHOLD SHIP(S) WAITING — CHECK FLEET");
+            draw.Text(w.Span, 1036, 667, 13, Ink.Red);
+        }
+        else if (port is null)
+        {
+            draw.Text("ANCHOR A RELAY HERE TO EXTEND CORRIDOR", 1036, 667, 13, Ink.Dim);
+        }
+        else if (sector.Controller is null)
+        {
+            draw.Text("HOLDING RELAY UNTIL CLAIM RATIFIES", 1036, 667, 13, Ink.Amber);
+        }
+        else
+        {
+            draw.Text("LINKED TO HOME CORRIDOR · SUPPLY NOMINAL", 1036, 667, 13, Ink.Mint);
+        }
+    }
+
+    private void DrawLockBrackets(Vector2 center, float radius, Color color)
+    {
+        const float span = 0.42f;
+        for (var i = 0; i < 4; i++)
+        {
+            var start = i * MathF.PI * 0.5f + MathF.PI * 0.25f - span * 0.5f;
+            draw.Arc(center, radius, start, span, Ink.Alpha(color, 215), 2f, 6);
+        }
+    }
+
+    private void DrawMapPill(Vector2 center, ReadOnlySpan<char> text, float size, Color tint)
+    {
+        var width = (int)MathF.Ceiling(draw.Mono.Measure(text, size)) + 10;
+        var height = (int)MathF.Ceiling(size) + 5;
+        var box = new Rectangle((int)center.X - width / 2, (int)center.Y - height / 2, width, height);
+        draw.Box(box, Ink.Alpha(Ink.Background, 228));
+        draw.Outline(box, Ink.Alpha(tint, 155));
+        draw.Center(text, new(box.Center.X, box.Top + 2f), size, tint);
+    }
+
+    private void DrawTrimmed(ReadOnlySpan<char> text, float x, float y, float maxWidth, float size, Color color)
+    {
+        var fit = draw.Mono.Fit(text, size, maxWidth);
+        if (fit >= text.Length)
+        {
+            draw.Text(text, x, y, size, color);
+            return;
+        }
+        var ellipsisWidth = draw.Mono.Measure("…", size);
+        var clipped = draw.Mono.Fit(text, size, MathF.Max(0f, maxWidth - ellipsisWidth));
+        Span<char> buf = stackalloc char[128];
+        var count = Math.Min(clipped, buf.Length - 1);
+        text[..count].CopyTo(buf);
+        buf[count] = '…';
+        draw.Text(buf[..(count + 1)], x, y, size, color);
+    }
+
+    private sealed class AtlasBoard
+    {
+        public const int BannerSlotCount = 4;
+        public const int ClaimHoldTargetSeconds = 16;
+        public const float HealthySupplySeconds = 120f;
+        public const int LowSupplyWarningSeconds = 35;
+        public const float NodeClearancePx = 30f;
+        public const float LaneTrackBaseOffsetPx = 6f;
+        public const float LaneTrackStepPx = 4.5f;
+        public const float RouteLoadScaleTons = 35f;
+        public const float ArrowLengthPx = 9f;
+        public const float ArrowHalfWidthPx = 4.5f;
+        public const float RouteFlowSpeedLoadedPx = 28f;
+        public const float RouteFlowSpeedAssaultPx = 44f;
+        public const float RouteFlowSpeedEmptyPx = 14f;
+        public const float ContestDashSpeedPx = 20f;
+        public const float NavDashSpeedPx = 22f;
+        public const float ArbitrageFlowSpeedPx = 24f;
+        public const float ContestPulseRate = 5f;
+        public const int MaxInspectorTrafficRows = 6;
+
+        public readonly record struct LanePair(SectorId A, SectorId B);
+
+        public struct DirectedFlow
+        {
+            public int ShipCount;
+            public int LoadedCount;
+            public int AssaultCount;
+            public int CargoTons;
+        }
+
+        public struct LaneSpread
+        {
+            public SectorId From;
+            public SectorId To;
+            public int Margin;
+        }
+
+        public ref struct SpanWriter
+        {
+            private readonly Span<char> buffer;
+            private int length;
+
+            public SpanWriter(Span<char> buffer)
+            {
+                this.buffer = buffer;
+                length = 0;
+            }
+
+            public ReadOnlySpan<char> Span => buffer[..length];
+
+            public void Append(char c)
+            {
+                if (length < buffer.Length) buffer[length++] = c;
+            }
+
+            public void Append(ReadOnlySpan<char> text)
+            {
+                var count = Math.Min(text.Length, buffer.Length - length);
+                text[..count].CopyTo(buffer[length..]);
+                length += count;
+            }
+
+            public void AppendUpperEnum<TEnum>(TEnum value) where TEnum : struct, Enum
+            {
+                if (Enum.TryFormat(value, buffer[length..], out var written))
+                {
+                    for (var i = 0; i < written; i++)
+                        buffer[length + i] = char.ToUpperInvariant(buffer[length + i]);
+                    length += written;
+                }
+            }
+
+            public void Append(int value)
+            {
+                if (value.TryFormat(buffer[length..], out var written, default, CultureInfo.InvariantCulture))
+                    length += written;
+            }
+
+            public void AppendGrouped(long value)
+            {
+                if (value.TryFormat(buffer[length..], out var written, "N0", CultureInfo.InvariantCulture))
+                    length += written;
+            }
+        }
+
+        public LanePair[] Lanes = Array.Empty<LanePair>();
+        public int LaneCount;
+        public bool[] LaneOnSelectedPath = Array.Empty<bool>();
+        public bool[] LaneSelectedForward = Array.Empty<bool>();
+        public DirectedFlow[] Flows = Array.Empty<DirectedFlow>();
+        public LaneSpread[] LaneArbitrage = Array.Empty<LaneSpread>();
+
+        public int SectorCount;
+        public int[] Hops = Array.Empty<int>();
+        public SectorId[] FirstHop = Array.Empty<SectorId>();
+        public int[] Parent = Array.Empty<int>();
+        public int[] AvoidCost = Array.Empty<int>();
+        public int[] BfsQueue = Array.Empty<int>();
+
+        public bool[] CorridorReachable = Array.Empty<bool>();
+        public float[] IntegrityRatio = Array.Empty<float>();
+        public float[] SupplyRatio = Array.Empty<float>();
+        public float[] HoldRatio = Array.Empty<float>();
+        public float[] OccupancyRatio = Array.Empty<float>();
+        public int[] RockCount = Array.Empty<int>();
+        public int[] ScannedRockCount = Array.Empty<int>();
+        public int[] OreUnits = Array.Empty<int>();
+        public int[] TraceUnits = Array.Empty<int>();
+        public int[] FlotsamCount = Array.Empty<int>();
+        public readonly int[] BannerSectorCounts = new int[BannerSlotCount];
+        public int ConnectedClaimsCount;
+        public int ContestedCount;
+
+        public int[] ParkedShips = Array.Empty<int>();
+        public int[] InboundShips = Array.Empty<int>();
+        public int[] OutboundShips = Array.Empty<int>();
+        public int[] WaitingFreehold = Array.Empty<int>();
+        public int[] HostileShips = Array.Empty<int>();
+        public int[] SectorActivity = Array.Empty<int>();
+        public int ActiveRouteShips;
+        public int TotalCargoInMotion;
+        public int TotalWaitingFreehold;
+
+        public Ship[] InspectorShips = new Ship[32];
+        public int[] InspectorShipPriority = new int[32];
+        public int InspectorShipCount;
+
+        public bool[] HasExchange = Array.Empty<bool>();
+        public bool[] ExchangeAccessible = Array.Empty<bool>();
+        public int[] MarketAsk = Array.Empty<int>();
+        public int[] MarketBid = Array.Empty<int>();
+        public int[] MarketOnHand = Array.Empty<int>();
+        public int[] MarketInbound = Array.Empty<int>();
+        public float[] MarketStockRatio = Array.Empty<float>();
+        public float[] PriceHeat = Array.Empty<float>();
+        public int PriceRange;
+        public SectorId BestBuySector = new(-1);
+        public SectorId BestSellSector = new(-1);
+        public int BestBuyAsk;
+        public int BestSellBid;
+        public int GlobalBestMargin;
+        public int MaxLaneMargin;
+        public int TotalMarketOnHand;
+        public int TotalMarketInbound;
+        public SectorId SelectedExportTarget = new(-1);
+        public int SelectedExportMargin;
+        public SectorId SelectedImportSource = new(-1);
+        public int SelectedImportMargin;
+
+        private Action?[] sectorActions = Array.Empty<Action?>();
+        private Action?[] materialActions = Array.Empty<Action?>();
+        private int cachedHopsLabel = -1;
+        private string cachedHopsText = "";
+
+        public bool IsValidSector(int index) => (uint)index < (uint)SectorCount;
+
+        public bool IsCorridorLane(SectorId a, SectorId b) =>
+            IsValidSector(a.Value) && IsValidSector(b.Value) && CorridorReachable[a.Value] && CorridorReachable[b.Value];
+
+        public static Color BannerColor(Banner banner)
+        {
+            var i = (int)banner;
+            return (uint)i < (uint)Procedural.Banners.Length ? Procedural.Banners[i] : Ink.Faint;
+        }
+
+        public static Color MaterialColor(Material material)
+        {
+            var i = (int)material;
+            return (uint)i < (uint)Procedural.Materials.Length ? Procedural.Materials[i] : Ink.Dim;
+        }
+
+        public static int ToWhole(float value) => float.IsFinite(value) ? (int)MathF.Round(value) : 0;
+        public static int ToWhole(int value) => value;
+
+        public Action GetSectorAction(FarClaimGame owner, SectorId id)
+        {
+            var idx = id.Value;
+            if (!IsValidSector(idx)) return () => owner.selectedSector = id;
+            if (sectorActions.Length < SectorCount) Array.Resize(ref sectorActions, SectorCount);
+            return sectorActions[idx] ??= () => owner.selectedSector = id;
+        }
+
+        public Action GetMaterialAction(FarClaimGame owner, Material material)
+        {
+            var idx = (int)material;
+            if ((uint)idx >= (uint)Catalog.Materials.Length) return () => owner.commodity = material;
+            if (materialActions.Length < Catalog.Materials.Length)
+                Array.Resize(ref materialActions, Catalog.Materials.Length);
+            return materialActions[idx] ??= () => owner.commodity = material;
+        }
+
+        public string GetJumpButtonLabel(bool connected, bool sameSector, bool isLocked, int hops)
+        {
+            if (connected) return isLocked ? "LANE LOCKED / RETURN TO FLIGHT" : "LOCK LANE / RETURN TO FLIGHT";
+            if (sameSector) return "FLAGSHIP IN SECTOR";
+            if (hops > 1)
+            {
+                if (cachedHopsLabel != hops)
+                {
+                    cachedHopsLabel = hops;
+                    cachedHopsText = $"ADJACENT ONLY ({hops} HOPS AWAY)";
+                }
+                return cachedHopsText;
+            }
+            return "NO DIRECT LANE FROM FLAGSHIP";
+        }
+
+        public void Refresh(Campaign campaign, SectorId selectedSector, Material commodity)
+        {
+            EnsureCapacity();
+            CaptureLanes();
+            ComputeNavigation(campaign, campaign.Flagship.Sector, selectedSector);
+            ComputeClaims(campaign);
+            ComputeRoutes(campaign, selectedSector);
+            ComputeMarkets(campaign, selectedSector, commodity);
+        }
+
+        private void EnsureCapacity()
+        {
+            var sc = Math.Max(1, Catalog.SectorCount);
+            if (SectorCount != sc)
+            {
+                SectorCount = sc;
+                Hops = new int[sc];
+                FirstHop = new SectorId[sc];
+                Parent = new int[sc];
+                AvoidCost = new int[sc];
+                BfsQueue = new int[sc];
+                CorridorReachable = new bool[sc];
+                IntegrityRatio = new float[sc];
+                SupplyRatio = new float[sc];
+                HoldRatio = new float[sc];
+                OccupancyRatio = new float[sc];
+                RockCount = new int[sc];
+                ScannedRockCount = new int[sc];
+                OreUnits = new int[sc];
+                TraceUnits = new int[sc];
+                FlotsamCount = new int[sc];
+                ParkedShips = new int[sc];
+                InboundShips = new int[sc];
+                OutboundShips = new int[sc];
+                WaitingFreehold = new int[sc];
+                HostileShips = new int[sc];
+                SectorActivity = new int[sc];
+                HasExchange = new bool[sc];
+                ExchangeAccessible = new bool[sc];
+                MarketAsk = new int[sc];
+                MarketBid = new int[sc];
+                MarketOnHand = new int[sc];
+                MarketInbound = new int[sc];
+                MarketStockRatio = new float[sc];
+                PriceHeat = new float[sc];
+            }
+
+            var lc = 0;
+            foreach (var _ in Catalog.Lanes) lc++;
+            if (Lanes.Length < lc)
+            {
+                Lanes = new LanePair[lc];
+                LaneOnSelectedPath = new bool[lc];
+                LaneSelectedForward = new bool[lc];
+                Flows = new DirectedFlow[lc * 2 * BannerSlotCount];
+                LaneArbitrage = new LaneSpread[lc];
+            }
+            LaneCount = lc;
+        }
+
+        private void CaptureLanes()
+        {
+            var i = 0;
+            foreach (var lane in Catalog.Lanes)
+            {
+                if (i < Lanes.Length) Lanes[i] = new(lane.A, lane.B);
+                i++;
+            }
+            LaneCount = i;
+        }
+
+        private void ComputeNavigation(Campaign campaign, SectorId start, SectorId selected)
+        {
+            Array.Fill(Hops, -1);
+            Array.Fill(FirstHop, new SectorId(-1));
+            Array.Fill(Parent, -1);
+            Array.Fill(AvoidCost, int.MaxValue);
+            Array.Clear(LaneOnSelectedPath, 0, LaneCount);
+            Array.Clear(LaneSelectedForward, 0, LaneCount);
+
+            if (!IsValidSector(start.Value)) return;
+
+            var head = 0;
+            var tail = 0;
+            Hops[start.Value] = 0;
+            AvoidCost[start.Value] = 0;
+            BfsQueue[tail++] = start.Value;
+
+            while (head < tail)
+            {
+                var u = BfsQueue[head++];
+                var nextDist = Hops[u] + 1;
+                for (var i = 0; i < LaneCount; i++)
+                {
+                    var lane = Lanes[i];
+                    var v = lane.A.Value == u ? lane.B.Value : lane.B.Value == u ? lane.A.Value : -1;
+                    if (!IsValidSector(v)) continue;
+                    var penalty = campaign.Accessible(Banner.Freehold, new(v)) ? 0 : 1;
+                    var candAvoid = AvoidCost[u] + penalty;
+                    if (Hops[v] == -1)
+                    {
+                        Hops[v] = nextDist;
+                        AvoidCost[v] = candAvoid;
+                        Parent[v] = u;
+                        FirstHop[v] = u == start.Value ? new(v) : FirstHop[u];
+                        if (tail < BfsQueue.Length) BfsQueue[tail++] = v;
+                    }
+                    else if (Hops[v] == nextDist && candAvoid < AvoidCost[v])
+                    {
+                        AvoidCost[v] = candAvoid;
+                        Parent[v] = u;
+                        FirstHop[v] = u == start.Value ? new(v) : FirstHop[u];
+                    }
+                }
+            }
+
+            if (selected == start || !IsValidSector(selected.Value) || Hops[selected.Value] <= 0) return;
+            var cur = selected.Value;
+            var guard = SectorCount;
+            while (cur != start.Value && guard-- > 0)
+            {
+                var prev = Parent[cur];
+                if (!IsValidSector(prev)) break;
+                for (var i = 0; i < LaneCount; i++)
+                {
+                    var lane = Lanes[i];
+                    if (lane.A.Value == prev && lane.B.Value == cur)
+                    {
+                        LaneOnSelectedPath[i] = true;
+                        LaneSelectedForward[i] = true;
+                        break;
+                    }
+                    if (lane.B.Value == prev && lane.A.Value == cur)
+                    {
+                        LaneOnSelectedPath[i] = true;
+                        LaneSelectedForward[i] = false;
+                        break;
+                    }
+                }
+                cur = prev;
+            }
+        }
+
+        private void ComputeClaims(Campaign campaign)
+        {
+            Array.Clear(CorridorReachable);
+            Array.Clear(IntegrityRatio);
+            Array.Clear(SupplyRatio);
+            Array.Clear(HoldRatio);
+            Array.Clear(OccupancyRatio);
+            Array.Clear(RockCount);
+            Array.Clear(ScannedRockCount);
+            Array.Clear(OreUnits);
+            Array.Clear(TraceUnits);
+            Array.Clear(FlotsamCount);
+            Array.Clear(BannerSectorCounts);
+            ConnectedClaimsCount = campaign.ConnectedClaims();
+            ContestedCount = 0;
+
+            foreach (var sector in campaign.State.Sectors)
+            {
+                var idx = sector.Id.Value;
+                if (!IsValidSector(idx)) continue;
+                if (sector.Controller is { } owner && (uint)(int)owner < BannerSlotCount)
+                    BannerSectorCounts[(int)owner]++;
+                if (sector.HostileSeconds > 0) ContestedCount++;
+
+                HoldRatio[idx] = Math.Clamp((float)sector.ControlSeconds / ClaimHoldTargetSeconds, 0f, 1f);
+                if (sector.Port is { } port)
+                {
+                    IntegrityRatio[idx] = Math.Clamp((float)port.Integrity / MathF.Max(1f, (float)port.MaximumIntegrity), 0f, 1f);
+                    SupplyRatio[idx] = Math.Clamp((float)port.SupplySeconds / HealthySupplySeconds, 0f, 1f);
+                    OccupancyRatio[idx] = Math.Clamp((float)port.Occupied / MathF.Max(1f, (float)port.Capacity), 0f, 1f);
+                }
+
+                var rocks = 0;
+                var scanned = 0;
+                var ore = 0;
+                var trace = 0;
+                foreach (var rock in sector.Rocks)
+                {
+                    rocks++;
+                    if (rock.Scanned) scanned++;
+                    ore += ToWhole(rock.Units);
+                    trace += ToWhole(rock.TraceRemaining);
+                }
+                RockCount[idx] = rocks;
+                ScannedRockCount[idx] = scanned;
+                OreUnits[idx] = ore;
+                TraceUnits[idx] = trace;
+
+                var debris = 0;
+                foreach (var _ in sector.Flotsam) debris++;
+                FlotsamCount[idx] = debris;
+            }
+
+            var homeIdx = Catalog.Home.Value;
+            if (!IsValidSector(homeIdx) || campaign.At(Catalog.Home).Controller != Banner.Freehold) return;
+            var head = 0;
+            var tail = 0;
+            CorridorReachable[homeIdx] = true;
+            BfsQueue[tail++] = homeIdx;
+            while (head < tail)
+            {
+                var u = BfsQueue[head++];
+                for (var i = 0; i < LaneCount; i++)
+                {
+                    var lane = Lanes[i];
+                    var v = lane.A.Value == u ? lane.B.Value : lane.B.Value == u ? lane.A.Value : -1;
+                    if (!IsValidSector(v) || CorridorReachable[v]) continue;
+                    if (campaign.At(new(v)).Controller != Banner.Freehold) continue;
+                    CorridorReachable[v] = true;
+                    if (tail < BfsQueue.Length) BfsQueue[tail++] = v;
+                }
+            }
+        }
+
+        private void ComputeRoutes(Campaign campaign, SectorId selectedSector)
+        {
+            Array.Clear(Flows, 0, LaneCount * 2 * BannerSlotCount);
+            Array.Clear(ParkedShips);
+            Array.Clear(InboundShips);
+            Array.Clear(OutboundShips);
+            Array.Clear(WaitingFreehold);
+            Array.Clear(HostileShips);
+            Array.Clear(SectorActivity);
+            ActiveRouteShips = 0;
+            TotalCargoInMotion = 0;
+            TotalWaitingFreehold = 0;
+            InspectorShipCount = 0;
+
+            var flagshipId = campaign.Flagship.Id;
+            foreach (var ship in campaign.State.Ships)
+            {
+                if (!ship.Alive) continue;
+                var secIdx = ship.Sector.Value;
+                var inTransit = ship.TransitSeconds > 0;
+                if (IsValidSector(secIdx))
+                {
+                    if (!inTransit)
+                    {
+                        ParkedShips[secIdx]++;
+                        SectorActivity[secIdx]++;
+                    }
+                    else
+                    {
+                        OutboundShips[secIdx]++;
+                        SectorActivity[secIdx]++;
+                    }
+                    if (ship.Banner == Banner.Freehold && ship.Voyage == Voyage.Waiting)
+                    {
+                        WaitingFreehold[secIdx]++;
+                        TotalWaitingFreehold++;
+                    }
+                    if (ship.Banner != Banner.Freehold && campaign.Between(Banner.Freehold, ship.Banner) == Relation.War)
+                        HostileShips[secIdx]++;
+                }
+
+                if (inTransit && IsValidSector(ship.Next.Value))
+                {
+                    InboundShips[ship.Next.Value]++;
+                    SectorActivity[ship.Next.Value]++;
+                }
+
+                var relevantToInspector = ship.Sector == selectedSector
+                    || (inTransit && ship.Next == selectedSector)
+                    || ship.Shipment?.Destination == selectedSector;
+                if (relevantToInspector)
+                    AddInspectorShip(campaign, ship, selectedSector, inTransit);
+
+                if (ship.Id == flagshipId || ship.Order.Duty is Duty.Standby or Duty.Patrol) continue;
+                var source = ship.Sector;
+                var dest = inTransit ? ship.Next : ship.Shipment?.Destination ?? ship.Order.Source;
+                if (source == dest || !campaign.FindLane(source, dest, ship.Banner, ship.Order.Duty == Duty.Assault, out var hop, out _))
+                    continue;
+
+                var directedEdge = FindDirectedEdge(source, hop);
+                var bannerSlot = (int)ship.Banner;
+                if (directedEdge < 0 || (uint)bannerSlot >= BannerSlotCount) continue;
+
+                ref var flow = ref Flows[directedEdge * BannerSlotCount + bannerSlot];
+                flow.ShipCount++;
+                var cargo = ship.Shipment is { } shipment ? ToWhole(shipment.Units) : ToWhole(ship.Cargo.Total);
+                if (ship.Shipment is not null || cargo > 0) flow.LoadedCount++;
+                if (ship.Order.Duty == Duty.Assault) flow.AssaultCount++;
+                flow.CargoTons += cargo;
+                ActiveRouteShips++;
+                TotalCargoInMotion += cargo;
+            }
+
+            SortInspectorShips();
+        }
+
+        private int FindDirectedEdge(SectorId from, SectorId to)
+        {
+            for (var i = 0; i < LaneCount; i++)
+            {
+                var lane = Lanes[i];
+                if (lane.A == from && lane.B == to) return i * 2;
+                if (lane.B == from && lane.A == to) return i * 2 + 1;
+            }
+            return -1;
+        }
+
+        private void AddInspectorShip(Campaign campaign, Ship ship, SectorId selectedSector, bool inTransit)
+        {
+            if (InspectorShipCount == InspectorShips.Length)
+            {
+                var nextSize = InspectorShips.Length * 2;
+                Array.Resize(ref InspectorShips, nextSize);
+                Array.Resize(ref InspectorShipPriority, nextSize);
+            }
+            var priority = 40;
+            if (ship.Banner == Banner.Freehold && ship.Voyage == Voyage.Waiting) priority = 0;
+            else if (inTransit && ship.Next == selectedSector) priority = 10;
+            else if (ship.Shipment?.Destination == selectedSector) priority = 15;
+            else if (inTransit && ship.Sector == selectedSector) priority = 20;
+            else if (ship.Banner == Banner.Freehold) priority = 25;
+            else if (campaign.Between(Banner.Freehold, ship.Banner) == Relation.War) priority = 5;
+
+            InspectorShips[InspectorShipCount] = ship;
+            InspectorShipPriority[InspectorShipCount] = priority;
+            InspectorShipCount++;
+        }
+
+        private void SortInspectorShips()
+        {
+            for (var i = 1; i < InspectorShipCount; i++)
+            {
+                var ship = InspectorShips[i];
+                var prio = InspectorShipPriority[i];
+                var j = i - 1;
+                while (j >= 0 && (InspectorShipPriority[j] > prio
+                    || (InspectorShipPriority[j] == prio && InspectorShips[j].Id.Value > ship.Id.Value)))
+                {
+                    InspectorShips[j + 1] = InspectorShips[j];
+                    InspectorShipPriority[j + 1] = InspectorShipPriority[j];
+                    j--;
+                }
+                InspectorShips[j + 1] = ship;
+                InspectorShipPriority[j + 1] = prio;
+            }
+        }
+
+        private void ComputeMarkets(Campaign campaign, SectorId selectedSector, Material commodity)
+        {
+            Array.Clear(HasExchange);
+            Array.Clear(ExchangeAccessible);
+            Array.Clear(MarketAsk);
+            Array.Clear(MarketBid);
+            Array.Clear(MarketOnHand);
+            Array.Clear(MarketInbound);
+            Array.Clear(MarketStockRatio);
+            Array.Clear(PriceHeat);
+            Array.Clear(LaneArbitrage, 0, LaneCount);
+
+            BestBuySector = new(-1);
+            BestSellSector = new(-1);
+            BestBuyAsk = int.MaxValue;
+            BestSellBid = int.MinValue;
+            GlobalBestMargin = 0;
+            MaxLaneMargin = 0;
+            TotalMarketOnHand = 0;
+            TotalMarketInbound = 0;
+            SelectedExportTarget = new(-1);
+            SelectedExportMargin = 0;
+            SelectedImportSource = new(-1);
+            SelectedImportMargin = 0;
+
+            var minMid = int.MaxValue;
+            var maxMid = int.MinValue;
+            var fallbackBuySector = new SectorId(-1);
+            var fallbackBuyAsk = int.MaxValue;
+
+            foreach (var sector in campaign.State.Sectors)
+            {
+                var idx = sector.Id.Value;
+                if (!IsValidSector(idx)) continue;
+                if (sector.Port is not { } port || !port.Has(Facility.Exchange)) continue;
+
+                HasExchange[idx] = true;
+                var open = campaign.Accessible(Banner.Freehold, sector.Id);
+                ExchangeAccessible[idx] = open;
+                var quote = campaign.Market(sector.Id, commodity);
+                var inv = campaign.Inventory(sector.Id, commodity);
+                var ask = ToWhole(quote.Ask);
+                var bid = ToWhole(quote.Bid);
+                var onHand = ToWhole(inv.OnHand);
+                var inbound = ToWhole(inv.Inbound);
+                MarketAsk[idx] = ask;
+                MarketBid[idx] = bid;
+                MarketOnHand[idx] = onHand;
+                MarketInbound[idx] = inbound;
+                MarketStockRatio[idx] = Math.Clamp(onHand / MathF.Max(1f, (float)port.MarketCapacity), 0f, 1f);
+
+                if (!open) continue;
+                TotalMarketOnHand += onHand;
+                TotalMarketInbound += inbound;
+
+                var mid = ask + bid;
+                if (mid < minMid) minMid = mid;
+                if (mid > maxMid) maxMid = mid;
+
+                if (onHand > 0 && ask < BestBuyAsk)
+                {
+                    BestBuyAsk = ask;
+                    BestBuySector = sector.Id;
+                }
+                if (ask < fallbackBuyAsk)
+                {
+                    fallbackBuyAsk = ask;
+                    fallbackBuySector = sector.Id;
+                }
+                if (bid > BestSellBid)
+                {
+                    BestSellBid = bid;
+                    BestSellSector = sector.Id;
+                }
+            }
+
+            if (!Campaign.Valid(BestBuySector) && Campaign.Valid(fallbackBuySector))
+            {
+                BestBuySector = fallbackBuySector;
+                BestBuyAsk = fallbackBuyAsk;
+            }
+
+            PriceRange = maxMid > minMid ? maxMid - minMid : 0;
+            for (var i = 0; i < SectorCount; i++)
+            {
+                if (!HasExchange[i] || !ExchangeAccessible[i]) continue;
+                PriceHeat[i] = PriceRange > 0
+                    ? Math.Clamp((MarketAsk[i] + MarketBid[i] - minMid) / (float)PriceRange, 0f, 1f)
+                    : 0.5f;
+            }
+
+            if (Campaign.Valid(BestBuySector) && Campaign.Valid(BestSellSector)
+                && BestBuySector != BestSellSector
+                && IsValidSector(BestBuySector.Value) && MarketOnHand[BestBuySector.Value] > 0)
+            {
+                GlobalBestMargin = Math.Max(0, BestSellBid - BestBuyAsk);
+            }
+
+            for (var i = 0; i < LaneCount; i++)
+            {
+                var lane = Lanes[i];
+                var a = lane.A.Value;
+                var b = lane.B.Value;
+                if (!IsValidSector(a) || !IsValidSector(b)) continue;
+                if (!HasExchange[a] || !HasExchange[b] || !ExchangeAccessible[a] || !ExchangeAccessible[b]) continue;
+
+                var marginAB = MarketOnHand[a] > 0 ? MarketBid[b] - MarketAsk[a] : 0;
+                var marginBA = MarketOnHand[b] > 0 ? MarketBid[a] - MarketAsk[b] : 0;
+                if (marginAB >= marginBA && marginAB > 0)
+                {
+                    LaneArbitrage[i] = new LaneSpread { From = lane.A, To = lane.B, Margin = marginAB };
+                    if (marginAB > MaxLaneMargin) MaxLaneMargin = marginAB;
+                }
+                else if (marginBA > 0)
+                {
+                    LaneArbitrage[i] = new LaneSpread { From = lane.B, To = lane.A, Margin = marginBA };
+                    if (marginBA > MaxLaneMargin) MaxLaneMargin = marginBA;
+                }
+            }
+
+            var sel = selectedSector.Value;
+            if (!IsValidSector(sel) || !HasExchange[sel] || !ExchangeAccessible[sel]) return;
+            for (var i = 0; i < SectorCount; i++)
+            {
+                if (i == sel || !HasExchange[i] || !ExchangeAccessible[i]) continue;
+                if (MarketOnHand[sel] > 0)
+                {
+                    var exp = MarketBid[i] - MarketAsk[sel];
+                    if (exp > SelectedExportMargin)
+                    {
+                        SelectedExportMargin = exp;
+                        SelectedExportTarget = new(i);
+                    }
+                }
+                if (MarketOnHand[i] > 0)
+                {
+                    var imp = MarketBid[sel] - MarketAsk[i];
+                    if (imp > SelectedImportMargin)
+                    {
+                        SelectedImportMargin = imp;
+                        SelectedImportSource = new(i);
+                    }
+                }
+            }
+        }
     }
 }
