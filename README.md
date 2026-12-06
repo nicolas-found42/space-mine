@@ -46,6 +46,8 @@ dotnet run --project tests/FarClaim.Scenarios -c Release -- --record /tmp/farcla
 dotnet run --project src/FarClaim.Desktop -c Release -- --playtest /tmp/farclaim-playtest
 ```
 
+The production-led replay builds a refinery early. For a trade-led opening that buys and ships its first alloy and cells before adding a refinery, use `--record /tmp/farclaim-trade-led --trade-led` and then pass that directory to `--playtest`.
+
 `--capture /tmp/farclaim-captures` checks the cockpit and panel entry points in a hidden DesktopGL window. Use `FAR_CLAIM_COMPACT_CAPTURE=1` with the capture command to exercise 1024×640. Graphics checks need a host with an OpenGL context. The simulation runner runs without graphics. To start the feedback cues through OpenAL without speaker output, run `ALSOFT_DRIVERS=null dotnet run --project src/FarClaim.Desktop -c Release -- --audio-probe`.
 
 The [research notebook](docs/research/) includes the [campaign progression](docs/research/01-progression.md), [economy rules](docs/research/04-economy.md), [art direction](docs/research/03-visuals.md), and [veteran playtest criteria](docs/research/07-gamer-persona.md). The included font atlases derive from Barlow Condensed and IBM Plex Mono under their bundled SIL Open Font Licenses.

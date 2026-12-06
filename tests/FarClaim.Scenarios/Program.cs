@@ -23,14 +23,16 @@ var scenarios = new (string Name, Action Run)[]
 };
 try
 {
-    if (args is ["--record", var output])
+    if (args is ["--record", _] || args is ["--record", _, "--trade-led"])
     {
+        var tradeLed = args.Length == 3;
         var pilot = PlayOpening();
-        PlayFurther(pilot);
-        pilot.Write(output);
-        Console.WriteLine($"Replay: {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
+        PlayFurther(pilot, tradeLed);
+        pilot.Write(args[1]);
+        Console.WriteLine($"{(tradeLed ? "Trade-led" : "Production-led")} replay: {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
         return 0;
     }
+    if (args.Length != 0) throw new ArgumentException("Use --record directory [--trade-led], or omit arguments to run the scenarios.");
     foreach (var scenario in scenarios)
     {
         var time = Stopwatch.StartNew();
@@ -82,13 +84,16 @@ static void Opening()
     Check.World(game);
 }
 
-static void PlayFurther(Pilot pilot)
+static void PlayFurther(Pilot pilot, bool tradeLed)
 {
     var game = pilot.Game;
-    pilot.Command(new Construct(Catalog.Home, Facility.Refinery));
-    pilot.Tick(34 * Campaign.TicksPerSecond);
-    pilot.FileAll();
-    pilot.Mark("06-industry");
+    if (!tradeLed)
+    {
+        pilot.Command(new Construct(Catalog.Home, Facility.Refinery));
+        pilot.Tick(34 * Campaign.TicksPerSecond);
+        pilot.FileAll();
+        pilot.Mark("06-industry");
+    }
     pilot.Travel(new(1));
     pilot.Tick(90, new(0, 0, true, true, false, false));
     pilot.Mark("07-second-sector");
@@ -103,6 +108,7 @@ static void PlayFurther(Pilot pilot)
     pilot.Command(new Assign(relics, new(Duty.Mine, new(1), Catalog.Home, Material.Relics, true)));
     pilot.Tick(75 * 60);
     pilot.FileAll();
+    if (tradeLed) StartTradeIndustry(pilot);
     var ice = CreateCrew(pilot, Hull.Miner);
     pilot.Command(new Assign(ice, new(Duty.Mine, new(2), Catalog.Home, Material.Ice, ProspectNearby: true)));
     pilot.FileAll();
@@ -227,6 +233,38 @@ static void PlayFurther(Pilot pilot)
         $"Legal progression stalled. Connected={game.ConnectedClaims()} captures={game.State.Progress.Captures}, " +
         $"support={string.Join(" ", owned.Select(id => $"{id.Value}:{game.At(id).Port?.Stock.Cells}/{game.At(id).HostileSeconds}"))}.");
     pilot.Mark("18-campaign-victory");
+}
+
+static void StartTradeIndustry(Pilot pilot)
+{
+    var game = pilot.Game;
+    var home = game.At(Catalog.Home).Port!;
+    var tender = Catalog.Ship(Hull.Hauler);
+    Await(pilot, () => game.Credits > tender.Price + tender.Crew * 58 + 200 && home.Stock.Covers(tender.Materials),
+        185, "trade charter and procurement tender");
+    var ship = game.Find(CreateCrew(pilot, Hull.Hauler))!;
+    foreach (var material in new[] { Material.Alloy, Material.Cells })
+    {
+        var supplier = game.State.Sectors.Where(sector => sector.Port is { Owner: not Banner.Freehold } port &&
+            port.Has(Facility.Exchange) && game.Accessible(Banner.Freehold, sector.Id) &&
+            game.FindLane(Catalog.Home, sector.Id, Banner.Freehold, false, out _, out _))
+            .OrderByDescending(sector => sector.Port!.MarketStock[material]).ThenBy(sector =>
+                game.Market(sector.Id, material).Ask).FirstOrDefault();
+        Check.That(supplier is not null, $"No accessible {material} supplier for trade-led opening.");
+        var source = supplier!.Id;
+        var previousDeliveries = ship.Deliveries;
+        var previousMargin = ship.LifetimeMargin;
+        var target = material == Material.Alloy ? 32 : 16;
+        pilot.Command(new Assign(ship.Id, new(Duty.Haul, source, Catalog.Home, material, StockTarget: target)));
+        Await(pilot, () => ship.Deliveries > previousDeliveries && ship.LifetimeMargin < previousMargin,
+            310, $"first paid {material} shipment");
+    }
+    Check.That(!home.Has(Facility.Refinery), "Trade-led opening relied on a local refinery before paid procurement.");
+    pilot.Mark("06-import-fleet");
+    Await(pilot, () => home.Stock.Covers(Catalog.Station(Facility.Refinery).Cost) &&
+        game.Credits >= Catalog.Station(Facility.Refinery).Price + 690, 185, "commercial capital for refinery and ice crew");
+    pilot.Command(new Construct(Catalog.Home, Facility.Refinery));
+    pilot.FileAll();
 }
 
 static void Await(Pilot pilot, Func<bool> ready, int seconds, string milestone)
