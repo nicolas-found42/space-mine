@@ -4,6 +4,8 @@ namespace FarClaim.Core;
 
 public sealed partial class Campaign
 {
+    public const int MaximumDockSpeed = 105;
+
     private void Fly(Ship ship, FlightInput input)
     {
         if (ship.FireCooldown > 0) ship.FireCooldown--;
@@ -91,9 +93,9 @@ public sealed partial class Campaign
     private void Mine(Ship ship, Sector sector, bool assay)
     {
         var beam = Catalog.Part(ship.Fit.Beam);
-        var reach = ship.Fit.Beam switch { Module.DeepBeam => 362, Module.SplitBeam => 314, _ => 278 };
         var forward = Unit(ship.Heading);
         var origin = ship.Position + forward * 13;
+        var reach = CutterReach(ship.Fit.Beam);
         var rock = TargetRock(sector, origin, forward, reach);
         if (rock is null)
         {
@@ -125,6 +127,19 @@ public sealed partial class Campaign
         Emit(NoticeKind.Break, rock.Position, ship.Position, ship.Banner, harvested);
         if (rock.Units == 0) sector.Rocks.Remove(rock);
     }
+
+    public Rock? AimedRock()
+    {
+        var ship = Flagship;
+        if (ship.Docked) return null;
+        var forward = Unit(ship.Heading);
+        return TargetRock(Local, ship.Position + forward * 13, forward, CutterReach(ship.Fit.Beam));
+    }
+
+    private static int CutterReach(Module cutter) => cutter switch
+    {
+        Module.DeepBeam => 362, Module.SplitBeam => 314, _ => 278
+    };
 
     private static Rock? TargetRock(Sector sector, Vector2 origin, Vector2 forward, int reach)
     {
@@ -192,7 +207,7 @@ public sealed partial class Campaign
         }
         if (!Accessible(ship.Banner, ship.Sector)) return ActionResult.Reject("No accessible berth in this sector.");
         if (ship.Position.LengthSquared() > BerthRadius * BerthRadius) return ActionResult.Reject("Approach the berth ring.");
-        if (ship.Velocity.LengthSquared() > 105 * 105) return ActionResult.Reject("Brake below 105 u/s to dock.");
+        if (ship.Velocity.LengthSquared() > MaximumDockSpeed * MaximumDockSpeed) return ActionResult.Reject($"Brake to {MaximumDockSpeed} u/s or less to dock.");
         ship.Docked = true;
         ship.Velocity = default;
         ship.Position = new(0, 95);

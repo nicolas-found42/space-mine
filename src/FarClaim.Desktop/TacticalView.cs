@@ -49,8 +49,15 @@ internal sealed partial class FarClaimGame
             (!ShowDockAction(campaign.Flagship, campaign.Local) || !box.Intersects(DockAction)));
     }
 
-    private static bool ShowDockAction(Ship ship, Sector sector) =>
-        ship.Docked || sector.Port is not null && ship.Position.LengthSquared() < 315 * 315;
+    private bool ShowDockAction(Ship ship, Sector sector)
+    {
+        if (ship.Docked) return true;
+        var distance = ship.Position.LengthSquared();
+        if (sector.Port is null || distance >= 315 * 315) return false;
+        return distance <= Campaign.BerthRadius * Campaign.BerthRadius ||
+            campaign.State.Progress.Sold + ship.Cargo.Total >= Campaign.FirstSaleTons ||
+            ship.Cargo.Total >= ship.Capacity;
+    }
 
     private void PrepareFlightLayout(Sector sector, Ship flagship)
     {

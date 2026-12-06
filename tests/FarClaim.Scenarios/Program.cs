@@ -24,16 +24,18 @@ var scenarios = new (string Name, Action Run)[]
 };
 try
 {
-    if (args is ["--record", _] || args is ["--record", _, "--trade-led"])
+    if (args is ["--record", _] || args is ["--record", _, "--trade-led" or "--opening"])
     {
-        var tradeLed = args.Length == 3;
+        var tradeLed = args is ["--record", _, "--trade-led"];
+        var opening = args is ["--record", _, "--opening"];
         var pilot = PlayOpening();
-        PlayFurther(pilot, tradeLed);
+        if (!opening) PlayFurther(pilot, tradeLed);
         pilot.Write(args[1]);
-        Console.WriteLine($"{(tradeLed ? "Trade-led" : "Production-led")} replay: {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
+        var route = opening ? "First sortie" : tradeLed ? "Trade-led" : "Production-led";
+        Console.WriteLine($"{route} replay: {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
         return 0;
     }
-    if (args.Length != 0) throw new ArgumentException("Use --record directory [--trade-led], or omit arguments to run the scenarios.");
+    if (args.Length != 0) throw new ArgumentException("Use --record directory [--trade-led | --opening], or omit arguments to run the scenarios.");
     foreach (var scenario in scenarios)
     {
         var time = Stopwatch.StartNew();
@@ -53,6 +55,7 @@ static Pilot PlayOpening()
     var pilot = new Pilot(41702);
     pilot.Mark("01-cockpit");
     pilot.Tick(90, new(0, 0, false, true, false, false));
+    pilot.Mark("01a-survey-return");
     var rock = pilot.Game.Local.Rocks[0];
     pilot.Mine(rock, 16);
     pilot.Mark("02-first-cargo");

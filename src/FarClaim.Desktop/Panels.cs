@@ -231,11 +231,20 @@ internal sealed partial class FarClaimGame
             Label($"RESERVED {itemShipment.Units} T → {Catalog.Sector(itemShipment.Destination).Name}   {itemShipment.Payout:N0} CR", 489, 436, Ink.Mint);
         else if (ship.ProspectingSector is { } belt && belt != ship.Order.Source)
             Label($"PROSPECTING / {Catalog.Sector(belt).Name}", 489, 436, Ink.Mint);
+        else if (!owner && orderDuty != Duty.Standby)
+        {
+            var missing = ship.RequiredCrew - ship.Crew;
+            if (missing > 0) Label($"Recruit {missing} to activate this order.", 489, 436, Ink.Amber);
+            else if (orderDuty == Duty.Haul && orderStart == orderEnd)
+                Label("Select two different ports for this haul.", 489, 436, Ink.Amber);
+            else if (ship.Order.Duty == Duty.Standby)
+                Label("Review the work sector and destination, then transmit the order.", 489, 436, Ink.Amber);
+        }
         draw.Rect(488, 467, 881, 1, Ink.Line);
         Label("STANDING ORDERS", 489, 491, Ink.Amber);
         if (owner)
         {
-            Label("You hold this ship's controls. Commission another hull to automate it.", 489, 530);
+            Label("You hold this ship's controls. Commission another hull to run standing orders.", 489, 530);
             Button(new(489, 586, 297, 45), "OPEN SHIPYARD", () => { service = ServicePage.Shipyard; selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); });
         }
         else
@@ -256,7 +265,7 @@ internal sealed partial class FarClaimGame
             CycleMaterial(1089, 615, orderMaterial, material => orderMaterial = material);
             var captured = ship.Id;
             Button(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo, orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul ? deliveryStockTarget : 0))),
-                ship.Crew >= ship.RequiredCrew || orderDuty == Duty.Standby, true);
+                orderDuty == Duty.Standby || ship.Crew >= ship.RequiredCrew && (orderDuty != Duty.Haul || orderStart != orderEnd), true);
             Button(new(775, 677, 271, 44), "RECRUIT CREW", () => Apply(new Recruit(captured, ship.RequiredCrew)), ship.Crew < ship.RequiredCrew);
             Button(new(1062, 677, 271, 44), "TAKE HELM", () => Apply(new SwitchFlagship(captured)), campaign.Flagship.Docked);
         }

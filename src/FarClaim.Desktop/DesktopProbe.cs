@@ -13,6 +13,9 @@ internal sealed partial class FarClaimGame
     private string? marker;
     private bool entry;
     private bool confirmedHelmHit;
+    private int openingClick;
+    private int openingActions;
+    private bool sortieTargetPresented;
     private readonly List<double> renderSamples = new(3600);
 
     private void RunProbeFrame()
@@ -109,6 +112,8 @@ internal sealed partial class FarClaimGame
                 markerWarmup--;
                 return;
             }
+            if (openingProbe && marker == "01a-survey-return" && !sortieTargetPresented)
+                throw new InvalidDataException("The first survey had no visible cutter target.");
             captureNext = marker;
             marker = null;
             return;
@@ -117,6 +122,16 @@ internal sealed partial class FarClaimGame
         while (budget > 0 && segmentIndex < replay.Segments.Length)
         {
             var segment = replay.Segments[segmentIndex];
+            if (openingProbe && segment.Commands.Length != 0)
+            {
+                if (!entry)
+                {
+                    entry = true;
+                    return;
+                }
+                ReplayOpeningAction(segment.Commands.Single());
+                return;
+            }
             if (!entry)
             {
                 entry = true;
@@ -158,11 +173,44 @@ internal sealed partial class FarClaimGame
         var digest = campaign.Digest();
         if (digest != replay.FinalDigest)
             throw new InvalidDataException($"Expected {replay.FinalDigest}, replay produced {digest}.");
-        if (!campaign.State.Progress.Won) throw new InvalidDataException("Replay did not complete the campaign.");
-        Console.WriteLine($"Desktop replay matched {digest} after {campaign.State.Tick} ticks and won.");
+        if (openingProbe)
+        {
+            var progress = campaign.State.Progress;
+            if (progress.Sold < Campaign.FirstSaleTons || progress.Refit == 0 || progress.Delivered < 18 || openingActions == 0)
+                throw new InvalidDataException("The opening UI did not reach the first independent delivery.");
+            Console.WriteLine($"Opening UI matched {digest} using {openingActions} visible actions. Sold {progress.Sold} t and crew delivered {progress.Delivered} t.");
+        }
+        else
+        {
+            if (!campaign.State.Progress.Won) throw new InvalidDataException("Replay did not complete the campaign.");
+            Console.WriteLine($"Desktop replay matched {digest} after {campaign.State.Tick} ticks and won.");
+        }
         PrintRenderSamples();
         PrintFlightLayout();
         Exit();
+    }
+
+    private void ReplayOpeningAction(Command command)
+    {
+        // Coordinates are in the same logical canvas used for live pointer hit testing.
+        (int X, int Y)[] clicks = command switch
+        {
+            Dock => [(720, 676)],
+            TradeHold => [(740, 41), (780, 161), (519, 753)],
+            ClaimContract => [(871, 41), (195, 785)],
+            Equip { Module: Module.Torch } => [(740, 41), (1300, 161), (878, 552)],
+            Commission { Hull: Hull.Miner } => [(740, 41), (1120, 161), (874, 411)],
+            Recruit => [(612, 41), (910, 697)],
+            Assign => [(612, 41), (623, 697)],
+            _ => throw new InvalidDataException($"Unexpected opening action {command}.")
+        };
+        var click = clicks[openingClick++];
+        ProbeClick(click.X, click.Y);
+        if (openingClick < clicks.Length) return;
+        openingClick = 0;
+        openingActions++;
+        segmentIndex++;
+        entry = false;
     }
 
     private void PrintFlightLayout()
@@ -218,7 +266,9 @@ internal sealed partial class FarClaimGame
     private void ProbeClick(int x, int y)
     {
         cursor = new(x, y);
-        if (!ActivateAt(cursor)) throw new InvalidOperationException($"No live interface target at {x},{y}.");
+        if (hotspots.LastOrDefault(target => target.Rect.Contains(cursor.ToPoint())) is not { Enabled: true } ||
+            !ActivateAt(cursor))
+            throw new InvalidOperationException($"No enabled {deck} control at {x},{y}.");
         cursor = cursorInitial;
     }
 

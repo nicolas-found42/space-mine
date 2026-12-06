@@ -21,6 +21,7 @@ public readonly record struct CorridorAssessment(int Connected, int Supplied, in
 
 public sealed partial class Campaign
 {
+    public const int FirstSaleTons = 12;
     private const int Charter_VictoryHoldTarget = 30;
     private const int Charter_VictoryMinClaims = 7;
     private const int Charter_VictoryMinFleet = 5;
@@ -43,7 +44,7 @@ public sealed partial class Campaign
     [
         new("First echo", Branch.Passage, 60, "Reveal a rock with the survey pulse."),
         new("Weight in the hold", Branch.Passage, 100, "Collect 8 tons of cut material.", 0),
-        new("Cash at the Wake", Branch.Passage, 165, "Sell 12 tons at an exchange.", 1),
+        new("Cash at the Wake", Branch.Passage, 165, $"Sell {FirstSaleTons} tons at an exchange.", 1),
         new("The rig is yours", Branch.Passage, 115, "Install one component in a shipyard.", 2),
         new("An extra watch", Branch.Passage, 135, "Commission a hull and sign two crew.", 3),
         new("New bearings", Branch.Prospect, 220, "Survey seams in three different sectors.", 0),
@@ -97,7 +98,7 @@ public sealed partial class Campaign
         [
             logs.Surveyed > 0,
             logs.Collected >= 8,
-            logs.Sold >= 12,
+            logs.Sold >= FirstSaleTons,
             logs.Refit > 0,
             logs.Commissioned > 0 && logs.CrewHired >= 2,
             surveyedSectors >= 3,

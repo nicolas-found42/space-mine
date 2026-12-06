@@ -119,11 +119,13 @@ internal sealed partial class FarClaimGame
         effects.Draw(draw, WorldMatrix, FlightSafe, compressedContacts);
         draw.End();
         if (deck != Deck.Cockpit) return;
+        sortieTargetPresented = false;
         draw.Begin();
         DrawContactMarkers();
         DrawStationCallout(current);
-        DrawFlightLabels(ship, current);
-        DrawWaypoint(ship, current);
+        var sortie = SortieTaskFor(ship, current);
+        DrawWaypoint(ship, current, sortie);
+        if (sortie == SortieTask.Complete) DrawFlightLabels(ship, current);
         draw.End();
     }
 
@@ -276,23 +278,76 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private void DrawWaypoint(Ship ship, Sector sector)
+    private enum SortieTask { Complete, Survey, Cut, Collect, Berth, Sell, Depart, FindExchange }
+
+    private SortieTask SortieTaskFor(Ship ship, Sector sector)
     {
-        Numerics target;
-        string label;
+        var sold = campaign.State.Progress.Sold;
+        if (sold >= Campaign.FirstSaleTons || compressedContacts) return SortieTask.Complete;
+        var canSellHere = sector.Port is { } port && port.Has(Facility.Exchange) && campaign.Accessible(ship.Banner, sector.Id);
+        if (ship.Docked)
+            return ship.Cargo.Total == 0 ? SortieTask.Depart : canSellHere ? SortieTask.Sell : SortieTask.FindExchange;
+        if (ship.Cargo.Total > 0 && (sold + ship.Cargo.Total >= Campaign.FirstSaleTons || ship.Cargo.Total == ship.Capacity))
+            return canSellHere ? SortieTask.Berth : SortieTask.FindExchange;
+        if (LooseSample(ship, sector) is not null) return SortieTask.Collect;
+        return sector.Rocks.Any(rock => rock.Scanned) ? SortieTask.Cut : SortieTask.Survey;
+    }
+
+    private static Flotsam? LooseSample(Ship ship, Sector sector)
+    {
+        if (ship.Cargo.Total >= ship.Capacity) return null;
+        var nearest = sector.Flotsam.MinBy(sample => Numerics.DistanceSquared(sample.Position, ship.Position));
+        return nearest is not null && Numerics.DistanceSquared(nearest.Position, ship.Position) < 350 * 350 ? nearest : null;
+    }
+
+    private void DrawWaypoint(Ship ship, Sector sector, SortieTask sortie)
+    {
+        if (sortie == SortieTask.Cut)
+        {
+            var aimed = campaign.AimedRock();
+            var rock = aimed is { Scanned: true } ? aimed : sector.Rocks.Where(rock => rock.Scanned)
+                .MinBy(rock => Numerics.DistanceSquared(ship.Position, rock.Position));
+            if (rock is not null)
+                DrawWaypointMarker(ship, rock.Position, aimed == rock ? "CUTTER ON SEAM" : "SURVEYED SEAM", rock.Radius, true);
+            return;
+        }
+        if (sortie == SortieTask.Collect)
+        {
+            if (LooseSample(ship, sector) is { } sample)
+                DrawWaypointMarker(ship, sample.Position, "LOOSE ORE", 18, true);
+            return;
+        }
+        if (sortie == SortieTask.Berth)
+        {
+            DrawWaypointMarker(ship, Numerics.Zero, "EXCHANGE BERTH", 212, false);
+            return;
+        }
+        if (sortie != SortieTask.Complete) return;
         if (sector.Port is not null && ship.Position.LengthSquared() > 670 * 670)
-        {
-            target = Numerics.Zero;
-            label = "ANCHOR";
-        }
+            DrawWaypointMarker(ship, Numerics.Zero, "ANCHOR", 212, false);
         else if (selectedJump != sector.Id && Campaign.Connected(sector.Id, selectedJump))
-        {
-            target = Campaign.Gate(sector.Id, selectedJump);
-            label = Catalog.Sector(selectedJump).Mark;
-        }
-        else return;
+            DrawWaypointMarker(ship, Campaign.Gate(sector.Id, selectedJump), Catalog.Sector(selectedJump).Mark, 211, false);
+    }
+
+    private void DrawWaypointMarker(Ship ship, Numerics target, string label, float targetRadius, bool markVisible)
+    {
         var pt = Project(target);
-        if (ClearFlightBounds(target, 75)) return;
+        if (markVisible && ClearFlightBounds(target, targetRadius * 1.24f + 8))
+        {
+            var radius = (targetRadius * 1.24f + 6) * zoom;
+            ReadOnlySpan<Vector2> corners = [new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)];
+            foreach (var corner in corners)
+            {
+                var edge = pt + corner * radius;
+                var arm = MathF.Min(11, radius / 2);
+                draw.Line(edge, edge - new Vector2(corner.X * arm, 0), Ink.Amber, 1.6f);
+                draw.Line(edge, edge - new Vector2(0, corner.Y * arm), Ink.Amber, 1.6f);
+            }
+            sortieTargetPresented = true;
+            return;
+        }
+        if (!markVisible && ClearFlightBounds(target, targetRadius)) return;
+
         var origin = Project(ship.Position);
         var delta = pt - origin;
         if (delta.LengthSquared() < 1) return;
@@ -313,6 +368,7 @@ internal sealed partial class FarClaimGame
             draw.Line(tip - direction * 7 + normal * 5, tip, Ink.Amber, 1.65f);
             draw.Line(tip - direction * 7 - normal * 5, tip, Ink.Amber, 1.65f);
             draw.Text(labelText, box.Left + 29, box.Top + 7, 15, Ink.Amber);
+            sortieTargetPresented = markVisible;
             break;
         }
     }
@@ -342,12 +398,16 @@ internal sealed partial class FarClaimGame
             Button(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), true, true);
         if (ship.Docked)
             Button(new(550, 654, 340, 43), "OPEN STATION SERVICES [F4]", () => Navigate(Deck.Station), true, true);
-        else if (sector.Port is not null && ship.Position.LengthSquared() < 315 * 315)
-            Button(new(550, 654, 340, 43),
-                ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius ? "REQUEST DOCK [E]" : "APPROACH THE BERTH RING", () => { if (Apply(new Dock()).Ok) { selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); } },
-                campaign.Accessible(ship.Banner, ship.Sector) &&
-                    ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius,
-                ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius);
+        else if (ShowDockAction(ship, sector))
+        {
+            var inRing = ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius;
+            var slowEnough = ship.Velocity.LengthSquared() <= Campaign.MaximumDockSpeed * Campaign.MaximumDockSpeed;
+            var accessible = campaign.Accessible(ship.Banner, sector.Id);
+            var canDock = inRing && slowEnough && accessible;
+            var label = !accessible ? "BERTH CLOSED" : !inRing ? "APPROACH THE BERTH RING" :
+                !slowEnough ? $"BRAKE TO {Campaign.MaximumDockSpeed} U/S TO DOCK" : "REQUEST DOCK [E]";
+            Button(new(550, 654, 340, 43), label, ToggleHelmBerth, canDock, canDock);
+        }
     }
 
     private void DrawRadioAlert()
@@ -366,17 +426,22 @@ internal sealed partial class FarClaimGame
 
     private (string Topic, string Action, string Hint) FlightInstruction(Ship ship, Sector sector)
     {
-        var progress = campaign.State.Progress;
         if (compressedContacts) return ("TACTICAL VIEW", "Fleet contacts", "Wheel up for local detail · TAB atlas");
-        if (progress.Sold == 0)
+        return SortieTaskFor(ship, sector) switch
         {
-            if (progress.Surveyed == 0) return ("FIRST SORTIE", "Survey the belt", "Q · toward the rocks ahead");
-            if (ship.Cargo.Total < 12 && progress.Collected < 12)
-                return ("FIRST SORTIE", "Cut and collect ore", "R / click to cut · approach debris");
-            if (sector.Port is not null) return ("FIRST SALE", "Return to the exchange", "Brake near the berth ring · E");
-        }
-        if (ship.Docked) return ("BERTH SECURE", "Station services", "F4 for market, fitting, and yard");
-        return ("FLIGHT CONTROLS", Catalog.Sector(ship.Sector).Name, "TAB atlas  ·  C lock gate  ·  J jump");
+            SortieTask.Survey => ("FIRST SORTIE", "Scan nearby rocks", "Q · survey pulse"),
+            SortieTask.Cut => ("FIRST SORTIE", "Cut a surveyed seam",
+                mouseSteering ? "Hold R or click and hold on the seam" : "Aim the bow, then hold R"),
+            SortieTask.Collect => ("FIRST SORTIE", "Collect loose ore", "Thrust toward the sample · W"),
+            SortieTask.Berth => ("FIRST SALE", "Return to the exchange", "Brake inside the berth ring · E"),
+            SortieTask.Sell => ("FIRST SALE", "Sell your cargo", "Open Exchange · Sell Hold"),
+            SortieTask.Depart => ("FIRST SORTIE", "Leave the berth", "E · release clamps"),
+            SortieTask.FindExchange => ("FIRST SALE", "Find an open exchange",
+                ship.Docked ? "E to depart · TAB to check markets" : "TAB · check markets"),
+            _ => ship.Docked
+                ? ("BERTH SECURE", "Station services", "F4 for market, fitting, and yard")
+                : ("FLIGHT CONTROLS", Catalog.Sector(ship.Sector).Name, "TAB atlas  ·  C lock gate  ·  J jump")
+        };
     }
 
     private void DrawRadar(float x, float y, Sector sector, Ship ship)
