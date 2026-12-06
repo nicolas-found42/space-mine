@@ -9,6 +9,7 @@ public readonly record struct StockPosition(int OnHand, int Private, int PublicI
     public int Inbound => PublicInbound + PrivateInbound;
 }
 public readonly record struct Quote(int Bid, int Ask);
+public readonly record struct RefitOffer(Fitting Plan, int NetCost, string? Blocker);
 
 public sealed partial class Campaign
 {
@@ -648,46 +649,50 @@ public sealed partial class Campaign
         port.Has(Facility.Shipyard) && port.Owner == ship.Banner &&
         (ship.Id != State.Flagship || ship.Docked);
 
-    private ActionResult FitModule(ShipId id, Module module)
+    public RefitOffer QuoteRefit(Ship ship, Module module)
     {
-        if (!Enum.IsDefined(module) || Find(id) is not { Banner: Banner.Freehold, Alive: true } ship || !AtYard(ship))
-            return ActionResult.Reject("A Freehold ship in a friendly shipyard is required.");
+        if (!Enum.IsDefined(module)) return new(ship.Fit, 0, "Select a valid component.");
+        if (!Valid(ship.Sector)) return new(ship.Fit, 0, "Select a ship in a valid sector.");
+        var part = Catalog.Part(module);
+        var old = ship.Fit.At(part.Slot);
+        if (old == module) return new(ship.Fit, 0, "That component is installed.");
 
-        var spec = Catalog.Part(module);
-        if (spec.Slot == Slot.Plant && Catalog.Ship(ship.Hull).Slots < 8)
-            return ActionResult.Reject("This hull has no processing slot.");
-        if (ship.Fit.At(spec.Slot) == module)
-            return ActionResult.Reject("That component is installed.");
-
-        var port = At(ship.Sector).Port!;
-        var fitting = ship.Fit.With(spec.Slot, module);
-        var salvagePercent = port.Level switch
+        var fitting = ship.Fit.With(part.Slot, module);
+        var salvagePercent = At(ship.Sector).Port?.Level switch
         {
             >= 3 => 35,
             2 => 30,
             _ => 25
         };
-        var credit = ship.Fit.At(spec.Slot) is { } prior ? Catalog.Part(prior).Price * salvagePercent / 100 : 0;
-        var cost = spec.Price - credit;
-
+        var credit = old is { } prior ? Catalog.Part(prior).Price * salvagePercent / 100 : 0;
+        var cost = part.Price - credit;
+        if (ship is not { Banner: Banner.Freehold, Alive: true } || !AtYard(ship))
+            return new(fitting, cost, "A Freehold ship in a friendly shipyard is required.");
+        if (part.Slot == Slot.Plant && Catalog.Ship(ship.Hull).Slots < 8)
+            return new(fitting, cost, "This hull has no processing slot.");
         if (Catalog.Draw(fitting) > Catalog.Part(fitting.Core).Rating)
-            return ActionResult.Reject("Reactor allocation exceeded. Fit a higher-output core first.");
+            return new(fitting, cost, "Fit a higher-output core first.");
         if (ship.Cargo.Total > Catalog.Ship(ship.Hull).Cargo + Catalog.Part(fitting.Hold).Rating)
-            return ActionResult.Reject("Unload cargo before reducing hold capacity.");
-
+            return new(fitting, cost, "Unload cargo before reducing hold capacity.");
         if (cost > 0 && Credits < cost)
-            return ActionResult.Reject($"Refit needs {cost:N0} cr after trade-in (have {Credits:N0} cr).");
-        if (cost < 0)
-        {
-            var refund = -cost;
-            var freeFunds = FreeFunds(ship.Sector);
-            if (freeFunds < refund)
-                return ActionResult.Reject($"Shipyard lacks {refund:N0} cr free funds for trade-in refund.");
-        }
+            return new(fitting, cost, $"Refit needs {cost:N0} cr after trade-in (have {Credits:N0} cr).");
+        if (cost < 0 && FreeFunds(ship.Sector) < -cost)
+            return new(fitting, cost, $"Shipyard lacks {-cost:N0} cr free funds for trade-in refund.");
+        return new(fitting, cost, null);
+    }
 
+    private ActionResult FitModule(ShipId id, Module module)
+    {
+        if (Find(id) is not { Banner: Banner.Freehold, Alive: true } ship)
+            return ActionResult.Reject("Select a Freehold ship for refit.");
+        var offer = QuoteRefit(ship, module);
+        if (offer.Blocker is { } blocker) return ActionResult.Reject(blocker);
+        var port = At(ship.Sector).Port!;
+        var spec = Catalog.Part(module);
+        var cost = offer.NetCost;
         Of(ship.Banner).Credits -= cost;
         port.Funds += cost;
-        ship.Fit = fitting;
+        ship.Fit = offer.Plan;
         ship.Shield = Math.Min(ship.Shield, ship.MaximumShield);
         State.Progress.Refit++;
 

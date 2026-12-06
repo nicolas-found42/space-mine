@@ -464,6 +464,19 @@ static void Handling()
     var fitting = upgraded.Flagship.Fit;
     Check.That(!upgraded.Execute(new Equip(upgraded.Flagship.Id, Module.Bulwark)).Ok &&
         upgraded.Credits == account && upgraded.Flagship.Fit == fitting, "A power-budget rejection mutated fitting or balance.");
+    var powerOffer = upgraded.QuoteRefit(upgraded.Flagship, Module.Bulwark);
+    Check.That(powerOffer.Blocker == "Fit a higher-output core first." && upgraded.Credits == account,
+        "The fitting panel could advertise a purchase that exceeds the live reactor budget.");
+    var tierThree = Campaign.New();
+    Check.Park(tierThree, Catalog.Home);
+    tierThree.Local.Port!.Level = 3;
+    var quoted = tierThree.QuoteRefit(tierThree.Flagship, Module.Torch);
+    var beforeQuote = tierThree.Credits;
+    Check.Give(tierThree, new Equip(tierThree.Flagship.Id, Module.Torch));
+    Check.That(quoted.Blocker is null && quoted.NetCost == 212 &&
+        beforeQuote - tierThree.Credits == quoted.NetCost && tierThree.Flagship.Fit == quoted.Plan,
+        "The level III trade-in quote diverged from the charged refit.");
+
 
     foreach (var game in new[] { stock, upgraded })
     {

@@ -184,10 +184,9 @@ internal sealed partial class FarClaimGame
             var spec = Catalog.Part(module);
             if (spec.Slot != slot) continue;
             var current = module;
-            var fitting = ship.Fit.At(slot);
-            var installed = fitting == module;
-            var plan = ship.Fit.With(slot, module);
-            var price = fitting is { } old ? spec.Price - Catalog.Part(old).Price / 4 : spec.Price;
+            var installed = ship.Fit.At(slot) == module;
+            var offer = campaign.QuoteRefit(ship, module);
+            var plan = offer.Plan;
             var newDraw = Catalog.Draw(plan);
             var newPower = Catalog.Part(plan.Core).Rating;
             draw.Rect(62, y - 9, 899, 1, Ink.Line);
@@ -195,9 +194,12 @@ internal sealed partial class FarClaimGame
             Label(spec.Effect, 64, y + 41);
             Label($"MASS {Catalog.Mass(ship.Hull, plan)} T  /  POWER {newDraw}/{newPower}  /  HEAT {spec.Heat:+0;-0;0}", 418, y + 9,
                 newDraw > newPower ? Ink.Red : Ink.Dim);
-            Label(installed ? "IN SERVICE" : $"TRADE-IN PRICE {price:N0} CR", 418, y + 40, Ink.Amber);
+            var price = offer.NetCost;
+            Label(installed ? "IN SERVICE" : price < 0 ? $"REFUND {-price:N0} CR" : $"AFTER TRADE-IN {price:N0} CR",
+                418, y + 40, Ink.Amber);
+            if (!installed && atYard && offer.Blocker is { } blocker) Label(blocker, 64, y + 64, Ink.Red);
             Button(new(801, y + 7, 159, 44), installed ? "INSTALLED" : "INSTALL", () => Apply(new Equip(ship.Id, current)),
-                atYard && !installed, installed);
+                atYard && !installed && offer.Blocker is null, installed);
             y += 90;
         }
         Label(atYard ? "Ratings show the prospective fit with this component installed." :
