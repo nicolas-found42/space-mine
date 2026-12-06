@@ -523,7 +523,8 @@ public sealed partial class Campaign
         }
     }
 
-    private void Damage(Ship ship, int amount, Vector2 impact, Banner attacker, ShipId? source = null)
+    private void Damage(Ship ship, int amount, Vector2 impact, Banner attacker, ShipId? source = null,
+        ImpactOutcome contact = ImpactOutcome.None)
     {
         if (!ship.Alive || amount <= 0) return;
         var previousShield = ship.Shield;
@@ -566,7 +567,13 @@ public sealed partial class Campaign
         ship.Heat = Math.Min(100f, ship.Heat + shield * 0.07f + hullDamage * 0.22f);
 
         if (ship.Sector == Flagship.Sector)
-            Emit(NoticeKind.Hit, impact, ship.Position, shield >= amount ? ship.Banner : attacker, source: source);
+        {
+            if (contact == ImpactOutcome.None)
+                contact = previousShield > 0 && ship.Shield == 0 ? ImpactOutcome.ShieldBreak :
+                    hullDamage > 0 ? ImpactOutcome.Hull : ImpactOutcome.Shield;
+            Emit(NoticeKind.Hit, impact, ship.Position, shield >= amount ? ship.Banner : attacker, source: source,
+                impact: contact, subject: ship.Id);
+        }
         if (ship.Alive) return;
 
         var sector = At(ship.Sector);
@@ -1113,6 +1120,8 @@ public sealed partial class Campaign
             var right = new Vector2(-forward.Y, forward.X);
             var dvFwd = Math.Clamp(Vector2.Dot(dv, forward), -maxRevDv, maxFwdDv);
             var dvLat = Math.Clamp(Vector2.Dot(dv, right), -maxLatDv, maxLatDv);
+            ship.DriveOutput = new(Math.Clamp(dvFwd / MathF.Max(1e-4f, maxFwdDv), 0f, 1f),
+                Math.Clamp(-dvFwd / MathF.Max(1e-4f, maxRevDv), 0f, 1f));
             ship.Velocity += forward * dvFwd + right * dvLat;
 
             var speedSq = ship.Velocity.LengthSquared();

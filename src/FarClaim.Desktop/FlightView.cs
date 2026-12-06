@@ -203,7 +203,27 @@ internal sealed partial class FarClaimGame
         var tint = Procedural.Banners[(int)shot.Banner];
         if (sparse)
         {
-            draw.Line(point - axis * 15, point, tint, 2);
+            var tail = point - axis * 13;
+            switch (shot.Banner)
+            {
+                case Banner.Meridian:
+                    draw.Line(tail + across * 2.2f, point, tint, 1.25f);
+                    draw.Line(tail - across * 2.2f, point, tint, 1.25f);
+                    break;
+                case Banner.Cinder:
+                    draw.Line(tail + across * 3.5f, point, tint, 1.8f);
+                    draw.Line(tail - across * 3.5f, point, tint, 1.8f);
+                    break;
+                case Banner.Vesper:
+                    var angle = MathF.Atan2(axis.Y, axis.X);
+                    draw.Arc(tail, 4, angle - .95f, 1.9f, tint, 1.6f, 6);
+                    draw.Line(point - axis * 6, point, tint, 1.5f);
+                    break;
+                default:
+                    draw.Line(tail, point, tint, 2.6f);
+                    break;
+            }
+            draw.Line(point - .8f * axis, point + 2 * axis, Ink.Mix(tint, Color.White, .66f), 1.5f);
             return;
         }
 
@@ -312,21 +332,8 @@ internal sealed partial class FarClaimGame
         var aim = X(Campaign.Unit(ship.Heading));
         var tint = Procedural.Banners[(int)ship.Banner];
         var size = Campaign.ShipRadius(ship) * (player ? 3.1f : 2.7f);
-        var moving = ship.Docked ? 0 : Math.Clamp(ship.Velocity.Length() / 235f, 0, 1);
-        if (moving > .04f && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.95f))
-        {
-            var socket = Sockets[(int)ship.Banner].Engine;
-            var engine = position + aim * size * socket.X;
-            var flank = new Vector2(-aim.Y, aim.X) * size * socket.Y;
-            var engineTint = ship.Banner switch { Banner.Cinder => Ink.Red, Banner.Vesper => new(214, 160, 255),
-                Banner.Meridian => new(112, 232, 240), _ => new(255, 189, 105) };
-            var length = (.36f + moving * .91f) * size;
-            draw.Line(engine + flank, engine + flank - aim * length, Ink.Alpha(engineTint, 105), 5);
-            draw.Line(engine - flank, engine - flank - aim * length * .83f, Ink.Alpha(engineTint, 110), 5);
-            draw.Glow(engine, size * 1.52f, Ink.Alpha(engineTint, 88));
-            if (!reducedMotion && (player || worldTime % .1f < .017f))
-                effects.Exhaust(engine + flank, aim, engineTint, moving);
-        }
+        if (!ship.Docked && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.56f))
+            DrawDrive(ship, position, aim, size, tint, player);
         DrawShipAssembly(ship, position, size, ship.Heading, player || !compressedContacts);
         if (ship.ShieldDelay > 164 && ship.Shield > 0 && (!compressedContacts || player))
             draw.Circle(position, size * .57f, Ink.Alpha(tint, (ship.ShieldDelay - 164) * 3), 2, 24);
@@ -335,6 +342,63 @@ internal sealed partial class FarClaimGame
             draw.Circle(position, size * .67f, Ink.Alpha(tint, 86), 1.25f, 24);
             var carat = position + aim * (size * .84f);
             draw.Line(carat - aim * 9, carat, tint, 1.4f);
+        }
+    }
+
+    private void DrawDrive(Ship ship, Vector2 center, Vector2 forward, float size, Color tint, bool player)
+    {
+        var output = ship.DriveOutput;
+        var socket = Sockets[(int)ship.Banner].Engine;
+        var rear = center + forward * (socket.X * size);
+        var across = new Vector2(-forward.Y, forward.X);
+        var flank = across * (socket.Y * size);
+        if (output.Thrust > .025f)
+        {
+            var length = size * (.12f + output.Thrust * (reducedMotion ? .36f : .66f));
+            var core = Ink.Mix(tint, Ink.Text, .48f);
+            for (var side = -1; side <= 1; side += 2)
+            {
+                var throat = rear + flank * side;
+                var tail = throat - forward * length;
+                switch (ship.Banner)
+                {
+                    case Banner.Cinder:
+                        tail = rear - forward * length;
+                        draw.Line(throat, tail, Ink.Alpha(tint, 157), size * .044f);
+                        break;
+                    case Banner.Vesper:
+                        draw.Line(throat, Vector2.Lerp(throat, tail, .64f), Ink.Alpha(tint, 120), size * .044f);
+                        draw.Line(Vector2.Lerp(throat, tail, .54f), tail + across * (size * .12f * side),
+                            Ink.Alpha(tint, 92), size * .022f);
+                        break;
+                    case Banner.Meridian:
+                        draw.Line(throat, Vector2.Lerp(throat, tail, .59f), Ink.Alpha(tint, 153), size * .066f);
+                        draw.Line(Vector2.Lerp(throat, tail, .72f), tail, Ink.Alpha(tint, 109), size * .044f);
+                        break;
+                    default:
+                        draw.Line(throat, tail, Ink.Alpha(tint, 140), size * .061f);
+                        break;
+                }
+                draw.Line(throat, Vector2.Lerp(throat, tail, .31f), core, size * .027f);
+            }
+            if (!reducedMotion)
+            {
+                draw.Glow(rear, size * .91f, Ink.Alpha(tint, (int)(78 * output.Thrust)));
+                effects.Exhaust(rear + flank, forward, tint, output.Thrust);
+            }
+        }
+        else if (player && ship.Velocity.LengthSquared() > 120 * 120 && !reducedMotion)
+        {
+            var drift = Vector2.Normalize(X(ship.Velocity));
+            draw.Line(rear, rear - drift * (size * .22f), Ink.Alpha(Ink.Dim, 68), 1.25f);
+        }
+
+        if (output.Brake > .08f && (player || !reducedMotion))
+        {
+            var length = size * (.09f + output.Brake * .18f);
+            var nozzle = center + forward * (size * .27f);
+            draw.Line(nozzle + flank, nozzle + flank + forward * length + across * (length * .51f), Ink.Amber, 1.7f);
+            draw.Line(nozzle - flank, nozzle - flank + forward * length - across * (length * .51f), Ink.Amber, 1.7f);
         }
     }
 

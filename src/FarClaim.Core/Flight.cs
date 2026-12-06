@@ -56,6 +56,7 @@ public sealed partial class Campaign
 
     private void Fly(Ship ship, FlightInput input)
     {
+        ship.DriveOutput = default;
         if (ship.FireCooldown > 0) ship.FireCooldown--;
         if (ship.ScanCooldown > 0) ship.ScanCooldown--;
         if (ship.JumpCooldown > 0) ship.JumpCooldown--;
@@ -72,13 +73,19 @@ public sealed partial class Campaign
         ship.Heading = Wrap(ship.Heading + ship.TurnSpeed * StepTime);
         var thrust = Catalog.Part(ship.Fit.Drive);
         var maximumSpeed = FlightDynamics.TopSpeed(thrust.Rating, mass);
+        var appliedThrust = 0f;
         if (input.Thrust > 0)
         {
             var output = Math.Min(input.Thrust, 1) * FlightDynamics.Efficiency((float)ship.Heat);
-            var acceleration = Unit(ship.Heading) * (thrust.Rating * 128 / mass * output);
-            ship.Velocity += FlightDynamics.Saturate(acceleration, ship.Velocity, maximumSpeed) * StepTime;
+            var coldAcceleration = thrust.Rating * 128 / mass;
+            var acceleration = Unit(ship.Heading) * (coldAcceleration * output);
+            var delivered = FlightDynamics.Saturate(acceleration, ship.Velocity, maximumSpeed);
+            ship.Velocity += delivered * StepTime;
+            appliedThrust = Math.Clamp(delivered.Length() / coldAcceleration, 0, 1);
             FlightDynamics.AddHeat(ship, (float)thrust.Heat * output * StepTime);
         }
+        var brake = input.Brake ? Math.Clamp(ship.Velocity.Length() / MaximumDockSpeed, 0f, 1f) : 0;
+        ship.DriveOutput = new(appliedThrust, brake);
         ship.Velocity *= input.Brake ? BrakeRetention : 0.9985f;
         // Bleed overspeed back toward the maximum speed set by ship stats and constants
         ship.Velocity = FlightDynamics.Govern(ship.Velocity, maximumSpeed);
@@ -145,7 +152,9 @@ public sealed partial class Campaign
             ship.Velocity = velocity;
             if (speed <= FlightDynamics.ImpactThreshold) continue;
             var damage = FlightDynamics.ImpactDamage(FlightDynamics.Mass(ship), speed);
-            if (damage > 0) Damage(ship, damage, ship.Position, ship.Banner);
+            var contact = rock.Position + normal * rock.Radius;
+            if (damage > 0) Damage(ship, damage, contact, ship.Banner, contact: ImpactOutcome.Scrape);
+            else Emit(NoticeKind.Hit, contact, ship.Position, ship.Banner, impact: ImpactOutcome.Scrape, subject: ship.Id);
         }
     }
 

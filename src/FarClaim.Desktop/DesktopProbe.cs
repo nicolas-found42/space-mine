@@ -102,6 +102,28 @@ internal sealed partial class FarClaimGame
                 captureNext = "15-faction-hulls";
                 break;
             case 265:
+                PrepareDriveProbe();
+                break;
+            case 267:
+                RunTicks(Campaign.StepTime, new(0, 1, false, false, false, false));
+                if (campaign.Flagship.DriveOutput.Thrust is < .61f or > .66f)
+                    throw new InvalidOperationException("The hot-drive visual probe did not use accepted thrust.");
+                captureNext = "16-applied-thrust";
+                break;
+            case 269:
+                RunTicks(Campaign.StepTime, default);
+                if (campaign.Flagship.DriveOutput != default)
+                    throw new InvalidOperationException("Coasting still showed applied drive output.");
+                captureNext = "17-drift";
+                break;
+            case 271:
+                RunTicks(Campaign.StepTime, new(0, 0, true, false, false, false));
+                if (campaign.Flagship.DriveOutput.Brake <= 0)
+                    throw new InvalidOperationException("The brake fixture did not receive applied braking.");
+                captureNext = "18-braking";
+                break;
+            case 273:
+                Console.WriteLine("Helm presentation distinguished heat-limited thrust, coasting and active braking.");
                 Exit();
                 break;
         }
@@ -128,6 +150,22 @@ internal sealed partial class FarClaimGame
         campaign.Flagship.Velocity = default;
         camera = X(position);
         captureNext = name;
+    }
+
+    private void PrepareDriveProbe()
+    {
+        captureLayer = CaptureLayer.Scene;
+        campaign = Campaign.New();
+        effects.Clear();
+        campaign.Local.Rocks.Clear();
+        campaign.Flagship.Position = new(-650, 0);
+        campaign.Flagship.Heading = -.18f;
+        campaign.Flagship.Velocity = new(178, -42);
+        campaign.Flagship.Heat = 100;
+        camera = X(campaign.Flagship.Position);
+        desiredZoom = zoom = 1.31f;
+        tickDebt = 0;
+        Navigate(Deck.Cockpit);
     }
 
     private void PrepareAtlasDraft()

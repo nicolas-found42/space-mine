@@ -203,6 +203,8 @@ public sealed class Ship
     public Vector2 Position { get => position; set => position = CampaignStateGuard.Finite(value, position); }
     public Vector2 Velocity { get => velocity; set => velocity = CampaignStateGuard.Finite(value, velocity); }
     public float Heading { get => heading; set => heading = CampaignStateGuard.Finite(value, heading); }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DriveSample DriveOutput { get; internal set; }
     public float TurnSpeed { get => turnSpeed; set => turnSpeed = CampaignStateGuard.Finite(value, turnSpeed); }
     public float Heat { get => heat; set => heat = CampaignStateGuard.Saturated(value, heat); }
     public float HitPoints { get => hitPoints; set => hitPoints = CampaignStateGuard.Saturated(value, hitPoints); }

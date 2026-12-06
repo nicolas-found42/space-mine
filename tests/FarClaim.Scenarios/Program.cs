@@ -708,6 +708,18 @@ static void FlightProfile()
 
     var empty = Rig(0, 0, initialSpeed);
     var loaded = Rig(20, 0, initialSpeed);
+    var feedback = Rig(0, 100, initialSpeed);
+    Check.Tick(feedback, 1, new(0, 1, false, false, false, false));
+    var thrust = feedback.Flagship.DriveOutput;
+    Check.That(thrust.Thrust is > .61f and < .66f && thrust.Brake == 0, "Drive feedback showed throttle instead of delivered hot thrust.");
+    var reopened = Campaign.Deserialize(feedback.Serialize());
+    Check.That(reopened.Flagship.DriveOutput == default && reopened.Digest() == feedback.Digest(),
+        "Presentation-only drive output entered deterministic saved state.");
+    Check.Tick(feedback, 1);
+    Check.That(feedback.Flagship.DriveOutput == default && feedback.Flagship.Velocity.Length() > 140,
+        "An unpowered drift was presented as thrust.");
+    Check.Tick(feedback, 1, new(0, 0, true, false, false, false));
+    Check.That(feedback.Flagship.DriveOutput is { Thrust: 0, Brake: > .9f }, "Accepted braking emitted no distinct drive sample.");
     var measured = new float[2];
     var index = 0;
     foreach (var game in new[] { empty, loaded })
@@ -1292,7 +1304,8 @@ static void ProjectileImpact()
     Check.That(nearCenterMiss.Shield >= 20 && secondHit.Shield >= 20 && docked.Shield >= 20 && docked.Velocity == Vector2.Zero,
         "One bolt hit multiple hulls or treated a docked fixture as an active target.");
     Check.That(game.Signals.Any(signal => signal.Kind == NoticeKind.Hit && signal.From.X > start.X + 3 &&
-        signal.From.X < start.X + 7 && signal.To == firstHit.Position && signal.Source == game.Flagship.Id),
+        signal.From.X < start.X + 7 && signal.To == firstHit.Position && signal.Source == game.Flagship.Id &&
+        signal.Subject == firstHit.Id && signal.Impact == ImpactOutcome.Shield),
         "Hit feedback did not land where the projectile entered the hull.");
 }
 

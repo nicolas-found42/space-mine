@@ -53,11 +53,15 @@ internal sealed class FlightEffects
     private int replace;
     private readonly Random random = new(71917);
     private readonly List<(Vector2 From, Vector2 To, Color Color, float Left)> beams = new(BeamLimit);
+    private const int HitLimit = 24;
+    private readonly record struct HitMark(Vector2 Center, float Radius, float Angle, Color Tint, ImpactOutcome Impact,
+        float Left, float Duration, bool Player);
+    private readonly List<HitMark> hits = new(HitLimit);
     private float frameSeconds;
 
-    public void Clear() { count = 0; replace = 0; beams.Clear(); }
+    public void Clear() { count = 0; replace = 0; beams.Clear(); hits.Clear(); }
 
-    public void Receive(Signal signal, bool reduced)
+    public void Receive(Signal signal, bool reduced, bool playerHit = false)
     {
         var from = new Vector2(signal.From.X, signal.From.Y);
         var to = new Vector2(signal.To.X, signal.To.Y);
@@ -71,9 +75,7 @@ internal sealed class FlightEffects
                 Burst(to, material, reduced ? 1 : 3, 58, 0.35f, 4, NoticeKind.Beam, from - to, Hemisphere);
                 break;
             case NoticeKind.Hit:
-                // From is the impact point and To the struck hull, so From - To is the outward normal.
-                Burst(from, tint, reduced ? 4 : 14, 92, 0.6f, 7, NoticeKind.Hit, from - to, Hemisphere);
-                Add(to, Vector2.Zero, tint, 0.38f, 35, NoticeKind.Scan);
+                ReceiveHit(signal.Impact, from, to, tint, reduced, playerHit);
                 break;
             case NoticeKind.Break:
                 Burst(from, material, reduced ? 8 : 30, 150, 0.8f, 5, NoticeKind.Break, Vector2.Zero, MathF.Tau);
@@ -90,6 +92,32 @@ internal sealed class FlightEffects
                 Add(from, Vector2.Zero, tint, 0.7f, 210, NoticeKind.Scan);
                 break;
         }
+    }
+
+    private void ReceiveHit(ImpactOutcome outcome, Vector2 from, Vector2 center, Color tint, bool reduced, bool player)
+    {
+        var normal = from - center;
+        if (outcome == ImpactOutcome.Scrape)
+        {
+            Burst(from, new(226, 179, 130), reduced ? 2 : 5, 74, .21f, 4, NoticeKind.Hit, normal, Hemisphere);
+            return;
+        }
+
+        var shield = outcome is ImpactOutcome.Shield or ImpactOutcome.ShieldBreak;
+        var color = shield ? new Color(115, 211, 246) : Ink.Mix(tint, new Color(255, 173, 94), .42f);
+        Burst(from, color, reduced ? 3 : shield ? 7 : 10, shield ? 63 : 113, shield ? .27f : .46f,
+            shield ? 4 : 6, NoticeKind.Hit, normal, Hemisphere);
+
+        if (hits.Count >= HitLimit - (player ? 0 : 5))
+        {
+            if (!player) return;
+            var other = hits.FindIndex(hit => !hit.Player);
+            hits.RemoveAt(other >= 0 ? other : 0);
+        }
+        var length = Math.Clamp(normal.Length(), 8, 46);
+        var angle = normal.LengthSquared() > 1 ? MathF.Atan2(normal.Y, normal.X) : -.75f;
+        var life = reduced ? .13f : shield ? .25f : .32f;
+        hits.Add(new(center, length, angle, color, outcome, life, life, player));
     }
 
     public void Exhaust(Vector2 at, Vector2 heading, Color tint, float power)
@@ -185,6 +213,13 @@ internal sealed class FlightEffects
             if (item.Left <= 0) beams.RemoveAt(i);
             else beams[i] = item;
         }
+        for (var i = hits.Count - 1; i >= 0; i--)
+        {
+            var mark = hits[i];
+            var left = mark.Left - dt;
+            if (left <= 0) hits.RemoveAt(i);
+            else hits[i] = mark with { Left = left };
+        }
     }
 
     public void Draw(Drawing draw, Matrix projection, Rectangle safe, bool sparse)
@@ -208,6 +243,29 @@ internal sealed class FlightEffects
             draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)(215 * reveal)), 2.5f);
             draw.Line(beam.From, beam.To, Ink.Alpha(Color.White, (int)(132 * reveal)), 1);
             draw.Glow(beam.To, 45, Ink.Alpha(beam.Color, (int)(65 * reveal)));
+        }
+        foreach (var mark in hits)
+        {
+            if (sparse && !mark.Player) continue;
+            var radius = mark.Radius + (mark.Impact == ImpactOutcome.ShieldBreak ? 6 : 3);
+            var reveal = Reveal(mark.Center, radius + 9);
+            if (reveal <= 0f) continue;
+            var fade = mark.Left / mark.Duration;
+            var color = Ink.Alpha(mark.Tint, (int)(215 * reveal * fade));
+            if (mark.Impact is ImpactOutcome.Shield or ImpactOutcome.ShieldBreak)
+            {
+                var spread = mark.Impact == ImpactOutcome.ShieldBreak ? 1.48f : .72f;
+                draw.Arc(mark.Center, radius, mark.Angle - spread, spread * 2, color, 2.5f, 15);
+                if (mark.Impact == ImpactOutcome.ShieldBreak)
+                    draw.Arc(mark.Center, radius + 5, mark.Angle - .56f, 1.12f, color, 2f, 12);
+            }
+            else
+            {
+                var outwards = new Vector2(MathF.Cos(mark.Angle), MathF.Sin(mark.Angle));
+                var across = new Vector2(-outwards.Y, outwards.X);
+                var contact = mark.Center + outwards * mark.Radius;
+                draw.Line(contact - across * 6 - outwards * 2, contact + across * 6 + outwards * 2, color, 2.2f);
+            }
         }
         var shown = 0;
         for (var i = count - 1; i >= 0; i--)
@@ -319,7 +377,24 @@ internal sealed class FlightAudio : IDisposable
         cues[kind] = new SoundEffect(bytes, rate, AudioChannels.Mono);
     }
 
-    public void Play(NoticeKind kind, float time, bool muted)
+    public void Play(Signal signal, System.Numerics.Vector2 listener, float time, bool muted)
+    {
+        var spatial = signal.Kind is NoticeKind.Hit or NoticeKind.Beam or NoticeKind.Shot or NoticeKind.Break;
+        var offset = spatial ? signal.From - listener : System.Numerics.Vector2.Zero;
+        var attenuation = 1f / (1f + offset.LengthSquared() / (740 * 740));
+        var pan = Math.Clamp(offset.X / 610, -.82f, .82f);
+        var (gain, pitch) = signal.Impact switch
+        {
+            ImpactOutcome.Scrape => (.48f, -.18f),
+            ImpactOutcome.Shield => (.85f, .24f),
+            ImpactOutcome.ShieldBreak => (1f, .13f),
+            ImpactOutcome.Hull => (1f, -.24f),
+            _ => (1f, 0f)
+        };
+        Play(signal.Kind, time, muted, gain * attenuation, pitch, pan);
+    }
+
+    public void Play(NoticeKind kind, float time, bool muted, float gain = 1f, float pitch = 0f, float pan = 0f)
     {
         if (muted || !cues.TryGetValue(kind, out var sound)) return;
         var cooldown = kind == NoticeKind.Beam ? BeamCooldown : CueCooldown;
@@ -338,7 +413,7 @@ internal sealed class FlightAudio : IDisposable
         // Events the cooldown swallowed still happened: the next play carries them, with diminishing returns.
         level *= 1f + CrowdGain * (1f - MathF.Exp(-crowd / CrowdScale));
         var detune = (Scatter(kind, serial) - 0.5f) * 2f * DetuneOctaves;
-        sound.Play(Math.Clamp(level, 0f, 1f), detune, 0);
+        sound.Play(Math.Clamp(level * gain, 0f, 1f), Math.Clamp(detune + pitch, -1f, 1f), pan);
     }
 
     // Stable per-play variation in [0, 1): a hash of the cue and its serial, never the wall clock.

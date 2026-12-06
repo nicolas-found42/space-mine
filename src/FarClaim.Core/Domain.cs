@@ -414,9 +414,14 @@ public readonly record struct Radio(string Text, NoticeKind Kind, long Tick)
     public bool IsStale(long now, long lifetime) => Age(now) > Math.Max(lifetime, 0);
 }
 
+public enum ImpactOutcome { None, Scrape, Shield, ShieldBreak, Hull }
+public readonly record struct DriveSample(float Thrust, float Brake);
+
 public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner, Material Material = Material.Ore)
 {
     public ShipId? Source { get; init; }
+    public ShipId? Subject { get; init; }
+    public ImpactOutcome Impact { get; init; }
 
     public bool IsFinite() => DomainGuard.IsFinite(From) && DomainGuard.IsFinite(To);
 

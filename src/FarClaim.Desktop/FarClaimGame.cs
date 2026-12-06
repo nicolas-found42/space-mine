@@ -304,10 +304,11 @@ internal sealed partial class FarClaimGame : Game
         if (campaign.Signals.Count == 0) return;
         foreach (var signal in campaign.Signals)
         {
+            var playerHit = signal.Subject == campaign.Flagship.Id;
             if (deck == Deck.Cockpit || signal.Kind is NoticeKind.Trade or NoticeKind.Claim or NoticeKind.Dock)
-                audio.Play(signal.Kind, worldTime, muted);
-            effects.Receive(signal, reducedMotion);
-            if (signal.Kind == NoticeKind.Hit && Vector2.DistanceSquared(X(signal.To), X(campaign.Flagship.Position)) < 80 * 80)
+                audio.Play(signal, campaign.Flagship.Position, worldTime, muted);
+            effects.Receive(signal, reducedMotion, playerHit);
+            if (signal.Kind == NoticeKind.Hit && playerHit && signal.Impact != ImpactOutcome.Scrape)
                 hudBump = Math.Max(hudBump, 0.9f);
         }
         campaign.ClearSignals();

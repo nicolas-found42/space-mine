@@ -680,7 +680,8 @@ public sealed partial class Campaign
         Telemetry.LastReportEntry = entry;
     }
 
-    private void Emit(NoticeKind kind, Vector2 from, Vector2 to, Banner banner, Material material = Material.Ore, ShipId? source = null)
+    private void Emit(NoticeKind kind, Vector2 from, Vector2 to, Banner banner, Material material = Material.Ore,
+        ShipId? source = null, ImpactOutcome impact = ImpactOutcome.None, ShipId? subject = null)
     {
         if (!CampaignCoreIsFinite(from) || !CampaignCoreIsFinite(to)) return;
 
@@ -691,11 +692,12 @@ public sealed partial class Campaign
             infoSignalCount = 0;
         }
 
-        var isAlert = kind == NoticeKind.Alert;
+        var isAlert = kind == NoticeKind.Alert || kind == NoticeKind.Hit &&
+            subject == Flagship.Id && impact is ImpactOutcome.ShieldBreak or ImpactOutcome.Hull;
         var synced = trackedSignalCount == count;
 
         // Under heavy traffic, coalesce near-identical signals to preserve visual clarity and headroom.
-        if (source is null && synced && count >= 112)
+        if (source is null && subject is null && synced && count >= 112)
         {
             var priorityTag = isAlert ? (byte)1 : (byte)0;
             var checkStart = Math.Max(0, count - 24);
@@ -714,7 +716,7 @@ public sealed partial class Campaign
             if (!isAlert && count >= InfoSignalQuota)
                 return;
 
-            signals.Add(new Signal(kind, from, to, banner, material) { Source = source });
+            signals.Add(new Signal(kind, from, to, banner, material) { Source = source, Subject = subject, Impact = impact });
             if (synced)
             {
                 signalPriority[count] = isAlert ? (byte)1 : (byte)0;
@@ -732,7 +734,7 @@ public sealed partial class Campaign
             for (var i = 0; i < MaxSignals; i++)
             {
                 if (signalPriority[i] != 0) continue;
-                signals[i] = new Signal(kind, from, to, banner, material) { Source = source };
+                signals[i] = new Signal(kind, from, to, banner, material) { Source = source, Subject = subject, Impact = impact };
                 signalPriority[i] = 1;
                 signalFrom[i] = from;
                 signalTo[i] = to;
