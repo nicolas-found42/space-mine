@@ -1,0 +1,212 @@
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace FarClaim.Core;
+
+public readonly record struct LoadResult(Campaign Campaign, string Path, bool Recovered);
+public sealed record ReplaySegment(int Ticks, FlightInput Input, Command[] Commands, string? Capture = null);
+public sealed record ReplayRecording(int Seed, ReplaySegment[] Segments, string FinalDigest)
+{
+    private static readonly JsonSerializerOptions Options = new() { IncludeFields = true };
+
+    public void Write(string path)
+    {
+        using var writer = File.Create(path);
+        JsonSerializer.Serialize(writer, this, Options);
+    }
+
+    public static ReplayRecording Read(string path)
+    {
+        using var reader = File.OpenRead(path);
+        return JsonSerializer.Deserialize<ReplayRecording>(reader, Options) ??
+            throw new InvalidDataException("Replay recording is empty.");
+    }
+}
+
+public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Command>? Commands = null);
+
+public sealed partial class Campaign
+{
+    private const int SaveVersion = 1;
+    private const int MaximumSaveBytes = 12 * 1024 * 1024;
+    private static readonly JsonSerializerOptions SaveOptions = new()
+    {
+        IncludeFields = true,
+        IgnoreReadOnlyProperties = true,
+        MaxDepth = 32
+    };
+
+    private sealed record Envelope(int Version, CampaignState State);
+
+    public byte[] Serialize() => JsonSerializer.SerializeToUtf8Bytes(new Envelope(SaveVersion, State), SaveOptions);
+    public string Digest() => Convert.ToHexString(SHA256.HashData(Serialize()));
+
+    public void Replay(IEnumerable<ReplayFrame> frames)
+    {
+        foreach (var frame in frames)
+        {
+            if (frame.Commands is not null)
+                foreach (var command in frame.Commands) Execute(command);
+            Step(frame.Input);
+            ClearSignals();
+        }
+    }
+
+    public static Campaign Deserialize(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty || bytes.Length > MaximumSaveBytes) throw new InvalidDataException("Save size is invalid.");
+        Envelope? envelope;
+        try { envelope = JsonSerializer.Deserialize<Envelope>(bytes, SaveOptions); }
+        catch (JsonException error) { throw new InvalidDataException("Save file is unreadable.", error); }
+        if (envelope is not { Version: SaveVersion, State: not null }) throw new InvalidDataException("Save version is unsupported.");
+        Validate(envelope.State);
+        return new(envelope.State);
+    }
+
+    public void Save(string path)
+    {
+        var file = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(file)!;
+        Directory.CreateDirectory(directory);
+        var pending = Path.Combine(directory, $".farclaim-{Guid.NewGuid():N}.pending");
+        var pendingBackup = pending + ".bak";
+        try
+        {
+            WriteExact(pending, Serialize());
+            if (File.Exists(file) && TryRead(file, out _, out var previous))
+            {
+                WriteExact(pendingBackup, previous!);
+                File.Move(pendingBackup, file + ".bak", overwrite: true);
+            }
+            File.Move(pending, file, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(pending)) File.Delete(pending);
+            if (File.Exists(pendingBackup)) File.Delete(pendingBackup);
+        }
+    }
+
+    private static void WriteExact(string path, byte[] bytes)
+    {
+        using var writer = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        writer.Write(bytes);
+        writer.Flush(flushToDisk: true);
+    }
+
+    public static LoadResult Open(string path)
+    {
+        if (TryRead(path, out var main, out _)) return new(main!, path, false);
+        if (TryRead(path + ".bak", out var backup, out _)) return new(backup!, path + ".bak", true);
+        throw new InvalidDataException("No readable primary or backup campaign was found.");
+    }
+
+    private static bool TryRead(string path, out Campaign? campaign, out byte[]? bytes)
+    {
+        campaign = null;
+        bytes = null;
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            if (file.Length is < 1 or > MaximumSaveBytes) return false;
+            bytes = new byte[checked((int)file.Length)];
+            file.ReadExactly(bytes);
+            campaign = Deserialize(bytes);
+            return true;
+        }
+        catch (IOException) { return false; }
+        catch (InvalidDataException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private static bool Nonnegative(Load load) => load.Ore is >= 0 and <= 10000 && load.Silica is >= 0 and <= 10000 &&
+        load.Ice is >= 0 and <= 10000 && load.Alloy is >= 0 and <= 10000 &&
+        load.Cells is >= 0 and <= 10000 && load.Relics is >= 0 and <= 10000;
+
+    private static bool Finite(Vector2 position) => float.IsFinite(position.X) && float.IsFinite(position.Y);
+
+    private static bool ValidPressure(MarketPressure entry, int range, long tick) =>
+        entry.Tick >= 0 && entry.Tick <= tick && double.IsFinite(entry.Pressure) && Math.Abs(entry.Pressure) <= range;
+
+    private static void Validate(CampaignState state)
+    {
+        if (state.Tick < 0 || state.Random == 0 || state.Sectors is not { Count: Catalog.SectorCount } || state.Factions is not { Count: 4 } ||
+            state.Diplomacy is not { Count: 6 } || state.Ships is not { Count: > 0 and <= MaximumShips } ||
+            state.Log is not { Count: <= 10 } || state.Shots is not { Count: <= 1024 } || state.Progress is null)
+            throw new InvalidDataException("Save has invalid campaign counts.");
+
+        var rockIds = new HashSet<RockId>();
+        for (var i = 0; i < state.Sectors.Count; i++)
+        {
+            var sector = state.Sectors[i];
+            if (sector is null || sector.Id.Value != i || sector.Controller is { } banner && !Enum.IsDefined(banner) ||
+                sector.CivilianSpend < 0 || sector.ControlSeconds is < 0 or > 22 || sector.HostileSeconds is < 0 or > 30 ||
+                sector.TradePressure is not { Count: <= 6 } || !ValidPressure(sector.LaborPressure, 2, state.Tick) ||
+                sector.Rocks is not { Count: <= MaximumRocks } || sector.Flotsam is not { Count: <= MaximumDebris })
+                throw new InvalidDataException("Save has invalid sector state.");
+            foreach (var (material, pressure) in sector.TradePressure)
+                if (!Enum.IsDefined(material) || !ValidPressure(pressure, 1, state.Tick))
+                    throw new InvalidDataException("Save has invalid exchange pressure.");
+            if (sector.Port is { } port && (!Enum.IsDefined(port.Owner) || port.Level is < 1 or > 3 ||
+                (port.Facilities & ~(Facilities.Exchange | Facilities.Shipyard | Facilities.Depot | Facilities.Refinery |
+                    Facilities.Battery | Facilities.Relay)) != 0 || port.Funds < 0 ||
+                !Nonnegative(port.Stock) || !Nonnegative(port.MarketStock) || (port.Stock.Total > port.WarehouseCapacity || port.MarketStock.Total > port.MarketCapacity) || port.Integrity is < 1 ||
+                port.Integrity > port.MaximumIntegrity || port.SupplySeconds is < 0 or > 18))
+                throw new InvalidDataException("Save has invalid port state.");
+            foreach (var rock in sector.Rocks)
+                if (rock is null || !Finite(rock.Position) || rock.Id.Value <= 0 || rock.Id.Value >= state.NextRock ||
+                    !rockIds.Add(rock.Id) || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 3 || !float.IsFinite(rock.Fracture) ||
+                    rock.Radius is < 1 or > 100 || !Enum.IsDefined(rock.Material))
+                    throw new InvalidDataException("Save has invalid asteroid state.");
+            foreach (var debris in sector.Flotsam)
+                if (debris is null || !Finite(debris.Position) || !Finite(debris.Velocity) ||
+                    debris.Units < 1 || debris.TicksLeft is < 1 or > 3600 || !Enum.IsDefined(debris.Material))
+                    throw new InvalidDataException("Save has invalid salvage state.");
+        }
+        for (var i = 0; i < state.Factions.Count; i++)
+            if (state.Factions[i] is not { Credits: >= 0 } faction || faction.Banner != (Banner)i)
+                throw new InvalidDataException("Save has invalid balances.");
+        var relations = new HashSet<(Banner, Banner)>();
+        foreach (var pair in state.Diplomacy)
+            if (pair is null || !Enum.IsDefined(pair.A) || !Enum.IsDefined(pair.B) || pair.A >= pair.B ||
+                !Enum.IsDefined(pair.Status) || pair.TradeVolume is < 0 or > 100000 || !relations.Add((pair.A, pair.B)))
+                throw new InvalidDataException("Save has invalid diplomacy.");
+
+        var ships = new HashSet<ShipId>();
+        var flagship = false;
+        foreach (var ship in state.Ships)
+        {
+            if (ship is null || ship.Id.Value <= 0 || ship.Id.Value >= state.NextShip || !ships.Add(ship.Id) ||
+                !Enum.IsDefined(ship.Banner) || !Enum.IsDefined(ship.Hull) || !Enum.IsDefined(ship.Order.Duty) ||
+                !Enum.IsDefined(ship.Order.Material) || !Enum.IsDefined(ship.Voyage) || !Valid(ship.Sector) ||
+                !Valid(ship.Next) || !Valid(ship.Order.Source) || !Valid(ship.Order.Destination) ||
+                !Finite(ship.Position) || !Finite(ship.Velocity) || !float.IsFinite(ship.Heading) ||
+                !float.IsFinite(ship.TurnSpeed) || !float.IsFinite(ship.Heat) || !float.IsFinite(ship.HitPoints) ||
+                !float.IsFinite(ship.Shield) || ship.TransitSeconds is < 0 or > 20 ||
+                ship.Fuel is < 0 or > 24 || !Nonnegative(ship.Cargo) || ship.Name is not { Length: > 0 and <= 45 } ||
+                ship.Crew < 0 || ship.Crew > Catalog.Ship(ship.Hull).Crew)
+                throw new InvalidDataException("Save has invalid ship state.");
+            foreach (var slot in Catalog.Slots)
+            {
+                var part = ship.Fit.At(slot);
+                if (part is null && slot != Slot.Plant || part is { } item &&
+                    (!Enum.IsDefined(item) || Catalog.Part(item).Slot != slot))
+                    throw new InvalidDataException("Save has an invalid fitting.");
+            }
+            if (ship.Cargo.Total > ship.Capacity || ship.HitPoints > ship.MaximumHull || ship.Shield < 0 ||
+                ship.Shield > ship.MaximumShield || ship.Heat is < 0 or > 100 || Catalog.Draw(ship.Fit) > Catalog.Part(ship.Fit.Core).Rating)
+                throw new InvalidDataException("Save has an invalid ship capacity.");
+            if (ship.Shipment is { } shipment && (!Valid(shipment.Origin) || !Valid(shipment.Destination) ||
+                !Enum.IsDefined(shipment.Receiver) || !Enum.IsDefined(shipment.Material) || shipment.Units <= 0 ||
+                ship.Cargo[shipment.Material] < shipment.Units || shipment.BuyCost < 0 || shipment.Payout < 0))
+                throw new InvalidDataException("Save has an invalid shipment.");
+            if (ship.Id == state.Flagship && ship.Alive && ship.Banner == Banner.Freehold) flagship = true;
+        }
+        if (!flagship) throw new InvalidDataException("Save has no live Freehold flagship.");
+        foreach (var shot in state.Shots)
+            if (shot is null || !Enum.IsDefined(shot.Banner) || !Finite(shot.Position) || !Finite(shot.Velocity) ||
+                shot.Damage <= 0 || shot.TicksLeft is < 1 or > 90)
+                throw new InvalidDataException("Save has invalid projectile state.");
+    }
+}

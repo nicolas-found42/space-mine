@@ -1,0 +1,596 @@
+using FarClaim.Core;
+using FarClaim.Scenarios;
+using System.Diagnostics;
+using System.Numerics;
+
+var scenarios = new (string Name, Action Run)[]
+{
+    ("first ore through automated delivery", Opening),
+    ("precision assay and mass balance", Assay),
+    ("handling trade-offs and denial preserve state", Handling),
+    ("market spread and warehouse separation", ExchangeRules),
+    ("reservation cancellation and deterministic recovery", Reservation),
+    ("patrol endpoints and manual fuel rescue", WatchAndFuel),
+    ("rival expansion, industry, trade, and combat", RivalSoak),
+    ("supported claims, combat capture, and victory", Strategy),
+    ("malformed and interrupted save recovery", Persistence),
+    ("250-ship tactical workload", Stress)
+};
+try
+{
+    if (args is ["--record", var output])
+    {
+        var pilot = PlayOpening();
+        PlayFurther(pilot);
+        pilot.Write(output);
+        Console.WriteLine($"Replay: {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
+        return 0;
+    }
+    foreach (var scenario in scenarios)
+    {
+        var time = Stopwatch.StartNew();
+        scenario.Run();
+        Console.WriteLine($"PASS {scenario.Name} [{time.Elapsed.TotalMilliseconds:F0} ms]");
+    }
+    return 0;
+}
+catch (Exception error)
+{
+    Console.Error.WriteLine(error);
+    return 1;
+}
+
+static Pilot PlayOpening()
+{
+    var pilot = new Pilot(41702);
+    pilot.Mark("01-cockpit");
+    pilot.Tick(90, new(0, 0, false, true, false, false));
+    var rock = pilot.Game.Local.Rocks[0];
+    pilot.Mine(rock, 16);
+    pilot.Mark("02-first-cargo");
+    pilot.Dock();
+    pilot.Command(new TradeHold());
+    pilot.FileAll();
+    pilot.Mark("03-exchange");
+    pilot.Command(new Equip(pilot.Ship.Id, Module.Torch));
+    pilot.FileAll();
+    pilot.Mark("04-refit");
+    pilot.Command(new Commission(Hull.Miner, Catalog.Home));
+    var miner = pilot.Game.State.Ships[^1];
+    pilot.Command(new Recruit(miner.Id, miner.RequiredCrew));
+    pilot.Command(new Assign(miner.Id, new(Duty.Mine, Catalog.Home, Catalog.Home, Material.Ore)));
+    pilot.FileAll();
+    pilot.Tick(26 * Campaign.TicksPerSecond);
+    Check.That(miner.Deliveries > 0, $"Crew failed to deliver: {miner.Status}");
+    pilot.FileAll();
+    pilot.Mark("05-first-fleet");
+    return pilot;
+}
+
+static void Opening()
+{
+    var pilot = PlayOpening();
+    var game = pilot.Game;
+    Check.That(game.State.Progress is { Surveyed: > 0, Collected: >= 12, Sold: >= 12, Refit: 1, Commissioned: 1, Delivered: >= 18 },
+        "Opening skipped a required milestone.");
+    Check.That(game.Flagship.Fit.Drive == Module.Torch && game.Flagship.Docked, "Fitting or docking did not persist.");
+    Check.World(game);
+}
+
+static void PlayFurther(Pilot pilot)
+{
+    var game = pilot.Game;
+    pilot.Command(new Construct(Catalog.Home, Facility.Refinery));
+    pilot.Tick(34 * Campaign.TicksPerSecond);
+    pilot.FileAll();
+    pilot.Mark("06-industry");
+    pilot.Travel(new(1));
+    pilot.Tick(90, new(0, 0, true, true, false, false));
+    pilot.Mark("07-second-sector");
+    Fill(pilot, Material.Relics, 16);
+    pilot.Travel(Catalog.Home);
+    pilot.Dock();
+    pilot.Command(new TradeHold());
+    pilot.FileAll();
+    pilot.Mark("08-relic-market");
+    pilot.Command(new Equip(pilot.Ship.Id, Module.ShieldedRack));
+    var relics = CreateCrew(pilot, Hull.Miner);
+    pilot.Command(new Assign(relics, new(Duty.Mine, new(1), Catalog.Home, Material.Relics, true)));
+    pilot.Tick(75 * 60);
+    pilot.FileAll();
+    var ice = CreateCrew(pilot, Hull.Miner);
+    pilot.Command(new Assign(ice, new(Duty.Mine, new(2), Catalog.Home, Material.Ice)));
+    pilot.FileAll();
+    pilot.Tick(36 * 60);
+    pilot.Mark("09-production-chain");
+    var firstFront = BestFront(game);
+    if (game.At(firstFront).Port is null)
+    {
+        EstablishClaim(pilot, firstFront);
+        pilot.Tick(18 * 60);
+        pilot.FileAll();
+        pilot.Mark("10-frontier-claim");
+    }
+
+    ReturnToWake(pilot);
+    var house = game.At(Catalog.Home).Port!;
+    Await(pilot, () => game.Credits >= 510 && house.Stock.Covers(Campaign.UpgradeCost(house.Level)),
+        220, "Wake yard expansion");
+    pilot.Command(new Upgrade(Catalog.Home));
+
+    var wing = new List<ShipId>();
+    for (var i = 0; i < 3; i++)
+    {
+        var quote = Catalog.Ship(Hull.Frigate);
+        Await(pilot, () => game.Credits >= quote.Price + quote.Crew * 58 && house.Stock.Covers(quote.Materials),
+            310, $"frigate {i + 1} cost and materials");
+        wing.Add(CreateCrew(pilot, Hull.Frigate));
+        pilot.FileAll();
+    }
+    Await(pilot, () => game.Credits >= 430 && house.Stock.Covers(Catalog.Station(Facility.Battery).Cost),
+        250, "home defenses");
+    pilot.Command(new Construct(Catalog.Home, Facility.Battery));
+    var homeGuard = wing[0];
+    wing.RemoveAt(0);
+    pilot.Command(new Assign(homeGuard, new(Duty.Patrol, Catalog.Home, Catalog.Home)));
+    pilot.Mark("11-frigate-fleet");
+
+    for (var attempts = 0; attempts < 14 && game.State.Sectors.Count(sector => sector.Port?.Owner == Banner.Freehold) < 7; attempts++)
+    {
+        var target = BestFront(game);
+        if (game.At(target).Port is null)
+        {
+            EstablishClaim(pilot, target);
+            pilot.Mark($"12-claim-{target.Value}");
+        }
+        else
+        {
+            TakeClaim(pilot, target, wing);
+            var threats = game.State.Sectors.Where(sector => sector.Port is { Owner: not Banner.Freehold } foreign &&
+                game.Between(Banner.Freehold, foreign.Owner) == Relation.War)
+                .Select(sector => sector.Port!.Owner).Distinct().ToArray();
+            foreach (var enemy in threats)
+            {
+                if (game.State.Sectors.Count(sector => sector.Port?.Owner == Banner.Freehold) >= 7 ||
+                    game.At(Catalog.Home).HostileSeconds > 0 && house.Integrity < 175)
+                {
+                    Await(pilot, () => game.Credits >= 540 && game.State.Diplomacy.Any(pair =>
+                        pair.A == Banner.Freehold && pair.B == enemy && game.State.Tick >= pair.ChangedAt + 30 * 60),
+                        190, "ceasefire envoy");
+                    pilot.Command(new SetRelation(enemy, Relation.Trade));
+                }
+            }
+        }
+        pilot.FileAll();
+    }
+
+    var owned = game.State.Sectors.Where(sector => sector.Port?.Owner == Banner.Freehold).Select(sector => sector.Id).ToArray();
+    Check.That(owned.Length >= 7, "Frontier plan did not establish seven ports.");
+    foreach (var relation in game.State.Diplomacy.Where(pair => pair.A == Banner.Freehold && pair.Status == Relation.War))
+    {
+        Await(pilot, () => game.Credits >= 325 && game.State.Tick >= relation.ChangedAt + 30 * 60, 150, "neutral-armistice");
+        pilot.Command(new SetRelation(relation.B, Relation.Neutral));
+    }
+    ReturnToWake(pilot);
+    var haulerSpec = Catalog.Ship(Hull.Hauler);
+    Await(pilot, () => game.Credits >= haulerSpec.Price + haulerSpec.Crew * 58 && house.Stock.Covers(haulerSpec.Materials),
+        250, "frontier relief hauler");
+    var relief = CreateCrew(pilot, Hull.Hauler);
+    pilot.Command(new SwitchFlagship(relief));
+    pilot.Mark("15-relief-fleet");
+    for (var wave = 0; wave < 4 && !game.State.Progress.Won; wave++)
+    {
+        var needingFuel = owned.Where(id => id != Catalog.Home).ToList();
+        while (needingFuel.Count > 0)
+        {
+            ReturnToWake(pilot);
+            var quantity = Math.Min(needingFuel.Count, pilot.Ship.Capacity / 13) * 13;
+            Await(pilot, () => house.Stock.Cells >= quantity + 3, 280, "replacement supply cells");
+            pilot.Command(new Store(Material.Cells, quantity));
+            while (pilot.Ship.Cargo.Cells >= 13 && needingFuel.Count > 0)
+            {
+                var at = needingFuel.OrderBy(id =>
+                {
+                    game.FindLane(pilot.Ship.Sector, id, Banner.Freehold, true, out _, out var hops);
+                    return hops;
+                }).First();
+                pilot.Travel(at);
+                pilot.Dock();
+                pilot.Command(new Store(Material.Cells, -13));
+                needingFuel.Remove(at);
+            }
+        }
+        pilot.Tick(64 * 60, new(0, 0, true, false, false, false));
+        pilot.FileAll();
+        Console.WriteLine($"    hold={game.State.Progress.CampaignHolds} connected={game.ConnectedClaims()} captured={game.State.Progress.Captures} " +
+            $"support={string.Join(" ", owned.Select(id => $"{id.Value}:{game.At(id).Port?.Stock.Cells}/{game.At(id).ControlSeconds}"))}");
+    }
+    Check.That(game.State.Progress.Won && game.State.Progress.Captures > 0,
+        $"Legal progression stalled. Connected={game.ConnectedClaims()} captures={game.State.Progress.Captures}, " +
+        $"support={string.Join(" ", owned.Select(id => $"{id.Value}:{game.At(id).Port?.Stock.Cells}/{game.At(id).HostileSeconds}"))}.");
+    pilot.Mark("18-campaign-victory");
+}
+
+static void Await(Pilot pilot, Func<bool> ready, int seconds, string milestone)
+{
+    for (var i = 0; i < seconds && !ready(); i++)
+    {
+        pilot.Tick(60, new(0, 0, true, false, false, false));
+        if (i % 30 == 0) pilot.FileAll();
+    }
+    Check.That(ready(), $"Timed out waiting for {milestone} at {pilot.Game.State.Tick / 60}s / {pilot.Game.Credits} cr. " +
+        $"Wake stock {pilot.Game.At(Catalog.Home).Port?.Stock}. " +
+        string.Join(" | ", pilot.Game.State.Ships.Where(ship => ship.Banner == Banner.Freehold).Select(ship => ship.Status)));
+}
+
+static void ReturnToWake(Pilot pilot)
+{
+    if (pilot.Ship.Sector != Catalog.Home) pilot.Travel(Catalog.Home);
+    pilot.Dock();
+    if (pilot.Ship.Cargo.Total != 0)
+    {
+        foreach (var material in Catalog.Materials)
+        {
+            var amount = pilot.Ship.Cargo[material];
+            if (amount > 0) pilot.Command(new Store(material, -amount));
+        }
+    }
+}
+
+static void EstablishClaim(Pilot pilot, SectorId at)
+{
+    var game = pilot.Game;
+    ReturnToWake(pilot);
+    var home = game.At(Catalog.Home).Port!;
+    Await(pilot, () => game.Credits >= Catalog.Station(Facility.Relay).Price && home.Stock.Alloy >= 9 && home.Stock.Cells >= 11,
+        240, $"frontier kit for {Catalog.Sector(at).Name}");
+    pilot.Command(new Store(Material.Alloy, 9));
+    pilot.Command(new Store(Material.Cells, Math.Min(19, home.Stock.Cells)));
+    pilot.Travel(at);
+    pilot.FlyTo(new(0, 177), 45, 75);
+    pilot.Command(new Construct(at, Facility.Relay));
+    pilot.Dock();
+    pilot.Command(new Store(Material.Cells, -pilot.Ship.Cargo.Cells));
+}
+
+static SectorId BestFront(Campaign game)
+{
+    var candidates = game.State.Sectors
+        .Where(candidate => candidate.Port?.Owner != Banner.Freehold &&
+            game.State.Sectors.Any(owned => owned.Port?.Owner == Banner.Freehold && Campaign.Connected(candidate.Id, owned.Id)))
+        .OrderBy(candidate => candidate.Port is null ? 0 :
+            game.Between(Banner.Freehold, candidate.Port.Owner) == Relation.War ? 1 :
+            candidate.Port.Owner == Banner.Meridian ? 3 : 2)
+        .ThenBy(candidate => candidate.Port?.Integrity ?? 0)
+        .ThenBy(candidate => candidate.Id.Value).ToArray();
+    Check.That(candidates.Length > 0, "No candidate connected to the Freehold corridor.");
+    return candidates[0].Id;
+}
+
+static void TakeClaim(Pilot pilot, SectorId at, IReadOnlyList<ShipId> wing)
+{
+    var game = pilot.Game;
+    var port = game.At(at).Port!;
+    if (game.Between(Banner.Freehold, port.Owner) != Relation.War)
+    {
+        var channel = game.State.Diplomacy.Single(pair => pair.A == Banner.Freehold && pair.B == port.Owner);
+        Await(pilot, () => channel.ChangedAt == 0 || game.State.Tick >= channel.ChangedAt + 30 * 60, 40, "war posture cooldown");
+        pilot.Command(new SetRelation(port.Owner, Relation.War));
+    }
+    foreach (var id in wing)
+    {
+        if (game.Find(id) is not { Alive: true } ship || ship.Order.Duty == Duty.Assault && ship.Order.Source == at) continue;
+        pilot.Command(new Assign(id, new(Duty.Assault, at, Catalog.Home)));
+    }
+    pilot.ConfirmResume(7 * 60);
+    pilot.Mark($"13-war-{at.Value}");
+    Await(pilot, () => game.At(at).Port?.Owner == Banner.Freehold, 170, $"fleet capture of {Catalog.Sector(at).Name}");
+    pilot.Mark($"14-war-capture-{at.Value}");
+}
+static void Fill(Pilot pilot, Material material, int target)
+{
+    for (var attempt = 0; attempt < 8 && pilot.Ship.Cargo[material] < target; attempt++)
+    {
+        var rock = pilot.Game.Local.Rocks.Where(candidate => candidate.Material == material)
+            .OrderBy(candidate => Vector2.DistanceSquared(pilot.Ship.Position, candidate.Position)).FirstOrDefault();
+        Check.That(rock is not null, $"No more {material} in {pilot.Game.Local.Id}.");
+        pilot.Mine(rock!, target - pilot.Ship.Cargo[material]);
+    }
+    Check.That(pilot.Ship.Cargo[material] >= target, $"Could not collect {target}t {material}.");
+}
+
+static ShipId CreateCrew(Pilot pilot, Hull hull)
+{
+    pilot.Command(new Commission(hull, Catalog.Home));
+    var ship = pilot.Game.State.Ships[^1];
+    pilot.Command(new Recruit(ship.Id, ship.RequiredCrew));
+    return ship.Id;
+}
+
+static void Assay()
+{
+    var game = Campaign.New();
+    var ship = game.Flagship;
+    var rock = game.Local.Rocks[0];
+    rock.TraceRemaining = 2;
+    var before = rock.Units;
+    ship.Position = rock.Position - new Vector2(88, 0);
+    Check.Tick(game, 60, new(0, 0, true, true, false, false, rock.Position, true));
+    var after = rock.Units;
+    var ejected = game.Local.Flotsam.Sum(item => item.Units);
+    Check.That(game.State.Progress.Assayed == 1 && rock.TraceRemaining == 1, "Scanned trace extraction did not produce one assay.");
+    Check.That(before - after == ejected + ship.Cargo.Total, "Precision cut created or destroyed chargeable mass.");
+    Check.That(game.Local.Flotsam.Any(item => item.Material == Material.Ice) || ship.Cargo.Ice == 1,
+        "Precision cut failed to expose the sector trace.");
+}
+
+static void Handling()
+{
+    var stock = Campaign.New();
+    var upgraded = Campaign.New();
+    upgraded.Of(Banner.Freehold).Credits = 2200;
+    Check.Park(upgraded, Catalog.Home);
+    Check.Give(upgraded, new Equip(upgraded.Flagship.Id, Module.Torch));
+    Check.Give(upgraded, new Equip(upgraded.Flagship.Id, Module.DeepBeam));
+    var account = upgraded.Credits;
+    var fitting = upgraded.Flagship.Fit;
+    Check.That(!upgraded.Execute(new Equip(upgraded.Flagship.Id, Module.Bulwark)).Ok &&
+        upgraded.Credits == account && upgraded.Flagship.Fit == fitting, "A power-budget rejection mutated fitting or balance.");
+
+    foreach (var game in new[] { stock, upgraded })
+    {
+        var ship = game.Flagship;
+        ship.Docked = false;
+        ship.Velocity = new(116, 0);
+        ship.Position = new(0, 105);
+        Check.That(!game.Execute(new Dock()).Ok && !ship.Docked, "An unsafe-speed docking request succeeded.");
+        ship.Position = new(-540, -80);
+        ship.Heading = 0;
+        ship.Velocity = default;
+        Check.Tick(game, 80, new(0, 1, false, false, false, false));
+        Check.Tick(game, 24, new(0, 0, true, false, false, false));
+    }
+    var delta = upgraded.Flagship.Position.X - stock.Flagship.Position.X;
+    Check.That(delta > 18, $"Propulsion trade-off too small to measure ({delta:0.0}).");
+    Console.WriteLine($"  identical throttle/brake input produced a {delta:0.0} u travel difference");
+}
+
+static void ExchangeRules()
+{
+    var game = Campaign.New();
+    var total = Check.Money(game);
+    Check.Park(game, Catalog.Home);
+    var ore = game.Local.Port!.Stock.Ore;
+    var before = game.Credits;
+    Check.Give(game, new Exchange(Material.Ore, 5));
+    var reopened = Campaign.Deserialize(game.Serialize());
+    Check.That(game.Market(Catalog.Home, Material.Ore) == reopened.Market(Catalog.Home, Material.Ore) &&
+        game.Digest() == reopened.Digest(), "Save lost exchange order-flow pressure.");
+    Check.Give(game, new Exchange(Material.Ore, -5));
+    Check.That(game.Credits < before && game.Local.Port.Stock.Ore == ore, "Round trip makes money or debits private stock.");
+    Check.Give(game, new Store(Material.Ore, 5));
+    Check.Give(game, new TradeHold());
+    Check.That(game.Local.Port.Stock.Ore == ore - 5 && game.Local.Port.MarketStock.Ore == 13,
+        "Private depot and quoted inventory were conflated.");
+    Check.That(!game.Execute(new Exchange((Material)89, 1)).Ok && !game.Execute(new Exchange(Material.Ore, int.MinValue)).Ok,
+        "Malformed transaction accepted.");
+    Check.That(total == Check.Money(game), "Market did not conserve credits.");
+    var draw = game.Flagship.Fit;
+    Check.That(!game.Execute(new Equip(game.Flagship.Id, Module.Smelter)).Ok && game.Flagship.Fit == draw, "Rig accepted eighth slot.");
+    var depot = game.Local.Port;
+    depot.Stock = new(Ore: depot.WarehouseCapacity);
+    game.Flagship.Cargo = new(Relics: 9);
+    Check.Give(game, new TradeHold());
+    Check.That(depot.Stock.Ore == depot.WarehouseCapacity && depot.MarketStock.Relics == 13 &&
+        game.Flagship.Cargo.Relics == 0, "An ore-saturated depot blocked public relic sales.");
+}
+
+static void Reservation()
+{
+    var game = Campaign.New();
+    var home = game.Local.Port!;
+    var sector = game.At(new(1));
+    sector.Port = new() { Owner = Banner.Freehold, Facilities = Facilities.None, Stock = new(Silica: 289), Funds = 1000 };
+    sector.Port.Stock = new(Silica: sector.Port.WarehouseCapacity - 7);
+    home.Stock = new(Ore: 80, Alloy: 24, Cells: 70);
+    game.Of(Banner.Freehold).Credits = 5000;
+    for (var i = 0; i < 2; i++)
+    {
+        Check.Give(game, new Commission(Hull.Hauler, Catalog.Home));
+        var ship = game.State.Ships[^1];
+        Check.Give(game, new Recruit(ship.Id, ship.RequiredCrew));
+        Check.Give(game, new Assign(ship.Id, new(Duty.Haul, Catalog.Home, new(1), Material.Ore)));
+    }
+    Check.Tick(game, 60);
+    var freight = game.State.Ships.Last(ship => ship.Shipment is not null);
+    var quota = freight.Shipment!.Units;
+    Check.That(quota == 7, $"Reservation should consume the last 7 tons, got {quota}.");
+    Check.That(game.Inventory(new(1), Material.Ore).Inbound == 7, "Double booked inbound.");
+    var clone = Campaign.Deserialize(game.Serialize());
+    Check.That(game.Digest() == clone.Digest(), "Round trip altered state.");
+    Check.Tick(clone, 550);
+    Check.Tick(game, 550);
+    Check.That(game.Digest() == clone.Digest(), "Mid-transit replay diverged after reopening.");
+    Check.That(game.Find(freight.Id)!.Deliveries == 1 && sector.Port.Stock.Ore == 7 && sector.Port.Stock.Total == sector.Port.WarehouseCapacity, "Shipment did not settle once.");
+
+    sector.Port.Stock = new(Silica: sector.Port.WarehouseCapacity - 12);
+    Ship? active = null;
+    for (var i = 0; i < 20 && active is null; i++)
+    {
+        Check.Tick(game, 60);
+        active = game.State.Ships.FirstOrDefault(ship => ship.Banner == Banner.Freehold && ship.Shipment is not null);
+    }
+    Check.That(active is not null, "Expected a second in-flight commitment.");
+    var preserved = active!.Cargo;
+    Check.Give(game, new Assign(active.Id, new(Duty.Standby, active.Sector, active.Sector)));
+    Check.That(active.Shipment is null && active.Cargo == preserved, "Cancellation destroyed cargo or retained capacity.");
+    Check.World(game);
+}
+
+static void WatchAndFuel()
+{
+    var game = Campaign.New();
+    Check.That(game.Supplied(Catalog.Home), "Starting registered claim has no relay buffer.");
+    game.Of(Banner.Freehold).Credits = 1500;
+    Check.Park(game, Catalog.Home);
+    Check.Give(game, new Commission(Hull.Escort, Catalog.Home));
+    var ship = game.State.Ships[^1];
+    Check.Give(game, new Recruit(ship.Id, ship.RequiredCrew));
+    Check.Give(game, new Assign(ship.Id, new(Duty.Escort, Catalog.Home, new(1))));
+    var dock = game.Local.Port!;
+    Check.Give(game, new Store(Material.Cells, 2));
+    ship.Fuel = 0;
+    var cargo = game.Flagship.Cargo;
+    ship.Position = new(1400, 900);
+    Check.That(!game.Execute(new DeliverFuel(ship.Id)).Ok && game.Flagship.Cargo == cargo && ship.Fuel == 0,
+        "A distant rescue moved a cell.");
+    ship.Position = new(100, 100);
+    Check.Give(game, new DeliverFuel(ship.Id));
+    Check.That(ship.Fuel == 12 && game.Flagship.Cargo.Cells == 1, "Rescue failed to account for one cell.");
+    Check.Give(game, new Store(Material.Cells, -1));
+    Check.That(!game.Execute(new DeliverFuel(ship.Id)).Ok && ship.Fuel == 12,
+        "A rescue with an empty hold created fuel.");
+    Check.Tick(game, 22 * 60);
+    Check.That(ship.Sector == new SectorId(1) && ship.TransitSeconds == 0, "Escort ignored its second endpoint.");
+    Check.Tick(game, 22 * 60);
+    Check.That(ship.Sector == Catalog.Home, "Escort did not return.");
+    Check.That(dock.Stock.Cells < 30, "Fuel transfer did not debit the origin cargo.");
+}
+
+static void RivalSoak()
+{
+    foreach (var seed in new[] { 41702, 17731, 50693 })
+    {
+        var game = Campaign.New(seed);
+        var start = Check.Money(game);
+        var initialPorts = game.State.Sectors.Count(sector => sector.Port is not null);
+        for (var i = 0; i < 12; i++)
+        {
+            Check.Tick(game, 2400, new(0, 0, true, false, false, false));
+            Check.World(game);
+            Check.That(Check.Money(game) == start, $"Currency drift in seed {seed} / phase {i}");
+        }
+        var ports = game.State.Sectors.Count(sector => sector.Port is not null);
+        var factions = game.State.Factions.Skip(1).ToArray();
+        var losses = factions.Sum(faction => faction.Losses);
+        var shipped = factions.Sum(faction => faction.Shipped);
+        Console.WriteLine($"  seed={seed} ports={ports}/{initialPorts} shipped={shipped} losses={losses} credits={start}");
+        Check.That(ports > initialPorts && shipped > 150 && losses > 0, "AI activity did not expand, ship, and fight.");
+        Check.That(game.State.Sectors.Sum(sector => sector.Port?.IndustrialCycles ?? 0) > 100, "Industry starved in the soak.");
+    }
+}
+
+static void Strategy()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    game.Of(Banner.Freehold).Credits = 28000;
+    game.Local.Port!.Stock = new(Alloy: 100, Cells: 90);
+    Check.Give(game, new Upgrade(Catalog.Home));
+    Check.Give(game, new Upgrade(Catalog.Home));
+    for (var i = 0; i < 4; i++)
+    {
+        Check.Give(game, new Commission(Hull.Capital, Catalog.Home));
+        var capital = game.State.Ships[^1];
+        Check.Give(game, new Recruit(capital.Id, capital.RequiredCrew));
+        Check.Give(game, new Assign(capital.Id, new(Duty.Assault, new(5), Catalog.Home)));
+        game.Local.Port.Stock = new(Alloy: 95, Cells: 85);
+    }
+    Check.Give(game, new SetRelation(Banner.Cinder, Relation.War));
+    Check.Tick(game, 70 * 60);
+    Check.That(game.At(new(5)).Port?.Owner == Banner.Freehold, "Assault group did not capture and transfer the station.");
+    Check.That(game.State.Progress.Captures > 0, "Campaign did not record military success.");
+
+    var fixtureClaims = new SectorId[] { new(0), new(1), new(2), new(3), new(5), new(6), new(7) };
+    foreach (var at in fixtureClaims)
+    {
+        var sector = game.At(at);
+        sector.Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Stock = new(Cells: 70) };
+        sector.Controller = Banner.Freehold;
+        sector.ControlSeconds = 22;
+        sector.HostileSeconds = 0;
+    }
+    foreach (var ship in game.State.Ships.Where(ship => ship.Banner == Banner.Freehold && ship.Id != game.Flagship.Id))
+        Check.Give(game, new Assign(ship.Id, new(Duty.Standby, ship.Sector, ship.Sector)));
+    Check.Give(game, new SetRelation(Banner.Cinder, Relation.Trade));
+    game.State.Progress.Delivered = 180;
+    Check.Tick(game, 75 * 60);
+    Check.That(game.ConnectedClaims() >= 7 && game.State.Progress.Won, "Supplied connected territory failed the victory hold.");
+    var cut = game.At(new(7));
+    cut.Port!.Stock = default;
+    Check.Tick(game, 65 * 60);
+    Check.That(cut.Controller is null && !game.Supplied(cut.Id), "Unsupported relay retained its claim.");
+    cut.Port.Stock = new(Cells: 12);
+    Check.Tick(game, 40 * 60);
+    Check.That(cut.Controller == Banner.Freehold && game.Supplied(cut.Id), "Restored supply did not reassert control.");
+}
+
+static void Persistence()
+{
+    var game = Campaign.New(-343);
+    var folder = Path.Combine(Path.GetTempPath(), "farclaim-test-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(folder);
+    try
+    {
+        var path = Path.Combine(folder, "campaign.json");
+        var initial = game.Digest();
+        game.Save(path);
+        Check.Tick(game, 197, new(0, 0.8f, false, true, true, false, new(350, 170)));
+        game.Save(path);
+        var after = game.Digest();
+        Check.That(Campaign.Open(path).Campaign.Digest() == after, "Primary save diverged.");
+        File.WriteAllText(path, "{truncated");
+        var restore = Campaign.Open(path);
+        Check.That(restore.Recovered && restore.Campaign.Digest() == initial, "Backup recovery returned the wrong snapshot.");
+        game.Save(path);
+        Check.That(Campaign.Open(path).Campaign.Digest() == after, "Resave after corruption lost current state.");
+        File.WriteAllText(path, "{truncated");
+        Check.That(Campaign.Open(path).Campaign.Digest() == initial, "Resave overwrote the last valid backup with corruption.");
+        var issues = new[] { "{}", "[]", "{\"Version\":1,\"State\":{\"Tick\":-1}}", "null" };
+        foreach (var fault in issues)
+        {
+            try { Campaign.Deserialize(System.Text.Encoding.UTF8.GetBytes(fault)); }
+            catch (InvalidDataException) { continue; }
+            throw new InvalidOperationException("Corrupted save decoded.");
+        }
+    }
+    finally { Directory.Delete(folder, true); }
+}
+
+static void Stress()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    for (var i = 0; i < 249; i++)
+    {
+        var banner = i % 2 == 0 ? Banner.Cinder : Banner.Vesper;
+        var ship = new Ship
+        {
+            Id = new(game.State.NextShip++), Banner = banner, Hull = Hull.Capital, Name = $"Fixture {i}", Sector = Catalog.Home,
+            Next = Catalog.Home, Fit = Catalog.DefaultFit(Hull.Capital), Position = new((i % 17 - 8) * 77, (i / 17 - 7) * 76),
+            HitPoints = 620, Shield = 80, Crew = 6, Order = new(Duty.Patrol, Catalog.Home, Catalog.Home)
+        };
+        game.State.Ships.Add(ship);
+    }
+    var elapsed = new double[360];
+    var maxShots = 0;
+    var shotsFired = 0;
+    var hits = 0;
+    for (var i = 0; i < elapsed.Length; i++)
+    {
+        var tick = Stopwatch.GetTimestamp();
+        game.Step();
+        elapsed[i] = Stopwatch.GetElapsedTime(tick).TotalMilliseconds;
+        maxShots = Math.Max(maxShots, game.State.Shots.Count);
+        foreach (var cue in game.Signals)
+        {
+            if (cue.Kind == NoticeKind.Shot) shotsFired++;
+            if (cue.Kind == NoticeKind.Hit) hits++;
+        }
+        game.ClearSignals();
+    }
+    Array.Sort(elapsed);
+    Console.WriteLine($"  headless 250 initial active ships, emitted={shotsFired}, hits={hits}, max live bolts={maxShots}, p95={elapsed[341]:F3} ms p99={elapsed[356]:F3} ms");
+    Check.That(shotsFired > 500 && hits > 200 && maxShots <= 1024 && elapsed[341] < 16.7,
+        "Stress fixture stopped exercising combat or exceeded the headless step budget.");
+}

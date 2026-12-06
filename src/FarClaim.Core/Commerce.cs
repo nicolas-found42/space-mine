@@ -1,0 +1,927 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace FarClaim.Core;
+
+public readonly record struct StockPosition(int OnHand, int Private, int PublicInbound, int PrivateInbound, int Capacity, int ReservedFunds)
+{
+    public int Inbound => PublicInbound + PrivateInbound;
+}
+public readonly record struct Quote(int Bid, int Ask);
+
+public sealed partial class Campaign
+{
+    private const int MaxOrderUnits = 1000;
+    private const double FlowHalfLifeSeconds = 90.0;
+    private const double LaborHalfLifeSeconds = 120.0;
+    private const int BaseCrewWage = 37;
+    private const double BaseRepairRate = 1.1;
+
+    public StockPosition Inventory(SectorId sector, Material material)
+    {
+        if (!Valid(sector) || !Enum.IsDefined(material) || At(sector).Port is not { } port)
+            return default;
+
+        var publicInbound = 0;
+        var privateInbound = 0;
+        var funds = 0;
+        foreach (var ship in State.Ships)
+        {
+            if (!ship.Alive || ship.Shipment is not { } shipment || shipment.Destination != sector ||
+                shipment.Receiver != port.Owner) continue;
+            if (shipment.Material == material)
+            {
+                if (shipment.Sale) publicInbound += shipment.Units;
+                else privateInbound += shipment.Units;
+            }
+            funds += shipment.Payout;
+        }
+
+        return new(port.MarketStock[material], port.Stock[material], publicInbound, privateInbound, port.Capacity, funds);
+    }
+
+    public Quote Market(SectorId sector, Material material)
+    {
+        if (!Valid(sector) || !Enum.IsDefined(material) || At(sector).Port is not { } port)
+            return default;
+
+        var ctx = BuildContext(sector, port, material, Banner.Freehold);
+        var bid = MarginalPrice(ctx, ctx.Stock, ctx.Occupied, ctx.FreeFunds, ctx.Flow, buy: false);
+        var ask = MarginalPrice(ctx, ctx.Stock, ctx.Occupied, ctx.FreeFunds, ctx.Flow, buy: true);
+        return new(bid, ask);
+    }
+
+    public int TradeQuote(SectorId sector, Material material, int amount)
+    {
+        if (!Valid(sector) || !Enum.IsDefined(material) || amount is 0 or < -MaxOrderUnits or > MaxOrderUnits ||
+            At(sector).Port is not { } port)
+            return 0;
+
+        return MarketCost(sector, port, material, Math.Abs(amount), amount > 0, Banner.Freehold);
+    }
+
+    private int MarketCost(SectorId sector, Port port, Material material, int units, bool buy, Banner trader)
+    {
+        var ctx = BuildContext(sector, port, material, trader);
+        var evaluation = EvaluateOrder(ctx, units, buy);
+        return (int)Math.Min(evaluation.TotalValue, int.MaxValue);
+    }
+
+    private static int Cost(Port port, Material material, int units, bool buy)
+    {
+        if (units <= 0) return 0;
+        var ctx = BuildStaticContext(port, material, port.MarketStock[material]);
+        var eval = EvaluateOrder(ctx, units, buy);
+        return eval.TotalValue > int.MaxValue ? int.MaxValue : (int)eval.TotalValue;
+    }
+
+    private PricingContext BuildContext(SectorId sector, Port port, Material material, Banner trader)
+    {
+        var inboundMaterial = Inventory(sector, material).PublicInbound;
+        var totalInbound = ReservedCapacity(sector, market: true);
+        var freeFunds = FreeFunds(sector);
+        var relation = Between(trader, port.Owner);
+        var isDomestic = trader == port.Owner;
+        var flow = PeekDecayedFlow(sector, material);
+        var chainMultiplier = ValueChainMultiplier(port, material);
+        var target = TargetStock(port, material);
+        var depth = MarketDepth(port, target);
+
+        return new PricingContext(
+            Basis: Math.Max(1, Catalog.BasePrice(material)),
+            Material: material,
+            Level: Math.Max(1, port.Level),
+            Stock: Math.Max(0, port.MarketStock[material]),
+            InboundMaterial: Math.Max(0, inboundMaterial),
+            Capacity: Math.Max(1, port.MarketCapacity),
+            Occupied: Math.Max(0, port.MarketStock.Total + totalInbound),
+            FreeFunds: Math.Max(0, freeFunds),
+            Target: target,
+            Depth: depth,
+            Flow: flow,
+            ChainMultiplier: chainMultiplier,
+            Relation: relation,
+            IsDomestic: isDomestic);
+    }
+
+    private static PricingContext BuildStaticContext(Port port, Material material, int stock)
+    {
+        var target = TargetStock(port, material);
+        return new PricingContext(
+            Basis: Math.Max(1, Catalog.BasePrice(material)),
+            Material: material,
+            Level: Math.Max(1, port.Level),
+            Stock: Math.Max(0, stock),
+            InboundMaterial: 0,
+            Capacity: Math.Max(1, port.MarketCapacity),
+            Occupied: Math.Max(0, port.MarketStock.Total),
+            FreeFunds: Math.Max(0, port.Funds),
+            Target: target,
+            Depth: MarketDepth(port, target),
+            Flow: 0.0,
+            ChainMultiplier: ValueChainMultiplier(port, material),
+            Relation: Relation.Neutral,
+            IsDomestic: false);
+    }
+
+    private static TradeEvaluation EvaluateOrder(in PricingContext ctx, int units, bool buy)
+    {
+        var stock = ctx.Stock;
+        var occupied = ctx.Occupied;
+        long freeFunds = ctx.FreeFunds;
+        var flow = ctx.Flow;
+        var flowStep = 1.0 / ctx.Depth;
+        long total = 0;
+
+        // Integrate unit-by-unit over marginal state transitions so order splitting
+        // produces the exact same total as a single bulk order.
+        for (var i = 0; i < units; i++)
+        {
+            var unitPrice = MarginalPrice(ctx, stock, occupied, freeFunds, flow, buy);
+            total += unitPrice;
+
+            if (buy)
+            {
+                stock = Math.Max(0, stock - 1);
+                occupied = Math.Max(0, occupied - 1);
+                freeFunds += unitPrice;
+                flow = Math.Clamp(flow + flowStep, -1.0, 1.0);
+            }
+            else
+            {
+                stock++;
+                occupied++;
+                freeFunds = Math.Max(0, freeFunds - unitPrice);
+                flow = Math.Clamp(flow - flowStep, -1.0, 1.0);
+            }
+        }
+
+        return new TradeEvaluation(total, flow);
+    }
+
+    private static int MarginalPrice(in PricingContext ctx, int stock, int occupied, long freeFunds, double flow, bool buy)
+    {
+        var flowStep = 1.0 / ctx.Depth;
+
+        // Evaluate supply, storage utilization, and order flow at the transition midpoint
+        // (buy: s -> s - 1 at s - 0.5; sell: s - 1 -> s at s - 0.5). Because buying and
+        // immediately selling back traverse identical midpoints in reverse, round-trip
+        // arbitrage is mathematically impossible for any curve steepness.
+        var midStock = Math.Max(0.0, stock + (buy ? -0.5 : 0.5)) + ctx.InboundMaterial * 0.5;
+        var midOccupied = Math.Max(0.0, occupied + (buy ? -0.5 : 0.5));
+        var midFlow = Math.Clamp(flow + (buy ? 0.5 : -0.5) * flowStep, -1.0, 1.0);
+
+        var scarcity = ScarcityMultiplier(ctx.Material, midStock, ctx.Target);
+        var flowImpact = 1.0 + midFlow * 0.22;
+        var mid = ctx.Basis * scarcity * ctx.ChainMultiplier * flowImpact;
+
+        // Port storage congestion depresses bids steeply when berths near capacity,
+        // while keeping ask relief bounded well inside the bid-ask spread.
+        var utilization = Math.Clamp(midOccupied / ctx.Capacity, 0.0, 1.5);
+        var congestionFactor = utilization > 0.75 ? Math.Min(1.0, (utilization - 0.75) / 0.25) : 0.0;
+
+        // Working-capital stress rations cash on buys from traders (lower bids).
+        // Par funds scale with basis so single-unit fund deltas cannot invert the spread.
+        var parFunds = 800.0 + ctx.Level * 650.0 + ctx.Basis * 6.0;
+        var midFunds = Math.Max(0.0, freeFunds + (buy ? 0.5 : -0.5) * ctx.Basis);
+        var liquidityRatio = Math.Clamp(midFunds / parFunds, 0.0, 2.0);
+        var cashCrunch = liquidityRatio < 0.5 ? (0.5 - liquidityRatio) / 0.5 : 0.0;
+        var cashFlush = liquidityRatio > 1.25 ? Math.Min(1.0, (liquidityRatio - 1.25) / 0.75) : 0.0;
+
+        var halfSpreadRate = SpreadRate(ctx.Level, ctx.Relation, ctx.IsDomestic, Math.Abs(midFlow));
+        var minHalfSpread = Math.Max(1.0, ctx.Basis / 18.0);
+        var halfSpread = Math.Max(minHalfSpread, mid * halfSpreadRate);
+
+        double rawBid = mid * (1.0 - congestionFactor * 0.15 - cashCrunch * 0.14 + cashFlush * 0.02) - halfSpread;
+        double rawAsk = mid * (1.0 - congestionFactor * 0.02 - cashCrunch * 0.02 + cashFlush * 0.02) + halfSpread;
+
+        var bid = Math.Max(1, (int)Math.Floor(rawBid + 0.5));
+        var ask = Math.Max(bid + 2, (int)Math.Ceiling(rawAsk));
+        return buy ? ask : bid;
+    }
+
+    private static double TargetStock(Port port, Material material)
+    {
+        var level = Math.Max(1, port.Level);
+        var baseTarget = material switch
+        {
+            Material.Ore => 36.0,
+            Material.Ice => 34.0,
+            Material.Alloy => 42.0,
+            Material.Cells => 42.0,
+            Material.Relics => 14.0,
+            _ => 30.0
+        };
+
+        var target = baseTarget + level * (material == Material.Relics ? 3.0 : 6.0);
+
+        if (port.Has(Facility.Shipyard))
+        {
+            target += material switch
+            {
+                Material.Alloy => 12.0,
+                Material.Cells => 8.0,
+                Material.Ore => 6.0,
+                _ => 0.0
+            };
+
+            // A shipyard low on private construction reserves pulls harder on local industrial markets.
+            if (material is Material.Alloy or Material.Cells && port.Stock[material] < 16)
+                target *= 1.0 + (16 - port.Stock[material]) / 16.0 * 0.15;
+        }
+
+        // Keep per-commodity target realistic relative to the port's physical warehouse capacity.
+        var capacityCap = Math.Max(10.0, port.MarketQuota * 0.92);
+        return Math.Min(target, capacityCap);
+    }
+
+    private static double MarketDepth(Port port, double target)
+    {
+        var level = Math.Max(1, port.Level);
+        return Math.Max(8.0, target * (0.8 + level * 0.25));
+    }
+
+    private static double ScarcityMultiplier(Material material, double effectiveStock, double target)
+    {
+        var (maxPremium, maxDiscount) = material switch
+        {
+            Material.Relics => (1.10, 0.35),
+            Material.Alloy or Material.Cells => (0.95, 0.45),
+            Material.Ore or Material.Ice => (0.80, 0.50),
+            _ => (0.85, 0.45)
+        };
+
+        var ratio = Math.Max(0.0, effectiveStock / Math.Max(1.0, target));
+        if (ratio < 1.0)
+        {
+            // Convex scarcity curve: mild near equilibrium, sharp surge approaching stockout.
+            var deficit = 1.0 - ratio;
+            return 1.0 + maxPremium * (0.55 * deficit + 0.45 * deficit * deficit);
+        }
+
+        // Asymptotic glut curve: diminishing marginal value without ever collapsing to zero.
+        var excess = ratio - 1.0;
+        return 1.0 - maxDiscount * (excess / (excess + 1.15));
+    }
+
+    private static double ValueChainMultiplier(Port port, Material material)
+    {
+        // Couple raw feedstocks and refined industrial outputs (2 Ore -> 1 Alloy at a refinery, 2 Ice -> 1 Cells).
+        if (material == Material.Ore)
+        {
+            var alloyRatio = port.MarketStock[Material.Alloy] / Math.Max(1.0, TargetStock(port, Material.Alloy));
+            if (alloyRatio < 0.75) return 1.0 + (0.75 - alloyRatio) / 0.75 * 0.12;
+            if (alloyRatio > 1.50) return 1.0 - Math.Min(0.06, (alloyRatio - 1.50) * 0.04);
+            return 1.0;
+        }
+
+        if (material == Material.Ice)
+        {
+            var cellsRatio = port.MarketStock[Material.Cells] / Math.Max(1.0, TargetStock(port, Material.Cells));
+            if (cellsRatio < 0.75) return 1.0 + (0.75 - cellsRatio) / 0.75 * 0.12;
+            if (cellsRatio > 1.50) return 1.0 - Math.Min(0.06, (cellsRatio - 1.50) * 0.04);
+            return 1.0;
+        }
+
+        if (material == Material.Alloy)
+        {
+            var oreRatio = port.MarketStock[Material.Ore] / Math.Max(1.0, TargetStock(port, Material.Ore));
+            if (oreRatio < 0.50) return 1.0 + (0.50 - oreRatio) / 0.50 * 0.10;
+            if (oreRatio > 1.50) return 1.0 - Math.Min(0.08, (oreRatio - 1.50) * 0.05);
+            return 1.0;
+        }
+
+        if (material == Material.Cells)
+        {
+            var iceRatio = port.MarketStock[Material.Ice] / Math.Max(1.0, TargetStock(port, Material.Ice));
+            if (iceRatio < 0.50) return 1.0 + (0.50 - iceRatio) / 0.50 * 0.10;
+            if (iceRatio > 1.50) return 1.0 - Math.Min(0.08, (iceRatio - 1.50) * 0.05);
+            return 1.0;
+        }
+
+        return 1.0;
+    }
+
+    private static double SpreadRate(int level, Relation relation, bool isDomestic, double flowMagnitude)
+    {
+        var rate = 0.08;
+        rate += level switch
+        {
+            <= 1 => 0.015,
+            2 => 0.0,
+            _ => -0.015
+        };
+
+        if (isDomestic)
+            rate -= 0.02;
+        else if (relation == Relation.Trade)
+            rate -= 0.015;
+        else
+            rate += 0.02;
+
+        // Volatility widening during heavy one-sided order flow.
+        rate += Math.Min(1.0, flowMagnitude) * 0.03;
+        return Math.Clamp(rate, 0.045, 0.18);
+    }
+
+    private double DecayValue(double value, long anchorTick, double halfLifeSeconds)
+    {
+        if (Math.Abs(value) < 1e-6) return 0.0;
+        var elapsedTicks = Math.Max(0L, (long)State.Tick - anchorTick);
+        if (elapsedTicks == 0) return value;
+        var tps = Math.Max(1.0, (double)TicksPerSecond);
+        var elapsedSeconds = elapsedTicks / tps;
+        var decayed = value * Math.Pow(0.5, elapsedSeconds / halfLifeSeconds);
+        return Math.Abs(decayed) < 1e-4 ? 0.0 : decayed;
+    }
+
+    private double PeekDecayedFlow(SectorId sector, Material material)
+    {
+        return At(sector).TradePressure.TryGetValue(material, out var entry)
+            ? Math.Clamp(DecayValue(entry.Pressure, entry.Tick, FlowHalfLifeSeconds), -1, 1)
+            : 0;
+    }
+
+    private void SetFlow(SectorId sector, Material material, double pressure) =>
+        At(sector).TradePressure[material] = new(Math.Clamp(pressure, -1, 1), State.Tick);
+
+    private void PulseFlow(SectorId sector, Material material, double delta)
+    {
+        if (Math.Abs(delta) >= 1e-5) SetFlow(sector, material, PeekDecayedFlow(sector, material) + delta);
+    }
+
+    private double PeekDecayedLaborPressure(SectorId sector)
+    {
+        var entry = At(sector).LaborPressure;
+        return Math.Clamp(DecayValue(entry.Pressure, entry.Tick, LaborHalfLifeSeconds), 0, 2);
+    }
+
+    private void AddLaborPressure(SectorId sector, double delta)
+    {
+        if (delta > 0) At(sector).LaborPressure = new(Math.Clamp(PeekDecayedLaborPressure(sector) + delta, 0, 2), State.Tick);
+    }
+
+    private void RecordBilateralTrade(Banner actor, Banner counterparty, int value)
+    {
+        if (actor == counterparty || value <= 0) return;
+        foreach (var pair in State.Diplomacy)
+        {
+            if (pair.A != actor || pair.B != counterparty)
+                if (pair.B != actor || pair.A != counterparty) continue;
+            pair.TradeVolume = Math.Min(100_000L, pair.TradeVolume + value);
+            return;
+        }
+    }
+
+    public int ReservedCapacity(SectorId at, bool market)
+    {
+        if (!Valid(at) || At(at).Port is not { } port) return 0;
+        var total = 0;
+        foreach (var ship in State.Ships)
+            if (ship.Alive && ship.Shipment is { } item && item.Destination == at && item.Receiver == port.Owner &&
+                item.Sale == market)
+                total += item.Units;
+        return total;
+    }
+
+    public int AvailableCapacity(SectorId at, bool market)
+    {
+        if (!Valid(at) || At(at).Port is not { } port) return 0;
+        var room = market ? port.MarketCapacity - port.MarketStock.Total : port.WarehouseCapacity - port.Stock.Total;
+        return Math.Max(0, room - ReservedCapacity(at, market));
+    }
+
+    public int MarketIntake(SectorId at, Material material)
+    {
+        if (!Valid(at) || At(at).Port is not { } port) return 0;
+        return Math.Min(AvailableCapacity(at, market: true),
+            Math.Max(0, port.MarketQuota - port.MarketStock[material] - Inventory(at, material).PublicInbound));
+    }
+
+    private int ReservedFunds(SectorId at)
+    {
+        if (!Valid(at) || At(at).Port is not { } port) return 0;
+        var owner = port.Owner;
+        var reserved = 0;
+        foreach (var ship in State.Ships)
+            if (ship.Alive && ship.Shipment is { } item && item.Destination == at && item.Receiver == owner)
+                reserved += item.Payout;
+        return reserved;
+    }
+
+    private int FreeFunds(SectorId at) => Valid(at) && At(at).Port is { } port
+        ? Math.Max(0, port.Funds - ReservedFunds(at))
+        : 0;
+
+    private ActionResult ExchangeAt(Ship ship, SectorId at, Material material, int amount)
+    {
+        if (!Valid(at) || !Enum.IsDefined(material) || amount is 0 or < -MaxOrderUnits or > MaxOrderUnits)
+            return ActionResult.Reject("Choose a commodity and a valid quantity.");
+        if (!ship.Alive || ship.Sector != at || At(at).Port is not { } port ||
+            !port.Has(Facility.Exchange) || Hostile(ship.Banner, port.Owner))
+            return ActionResult.Reject("An accessible exchange is required.");
+
+        var faction = Of(ship.Banner);
+        var buying = amount > 0;
+        var units = Math.Abs(amount);
+        var ctx = BuildContext(at, port, material, ship.Banner);
+        var eval = EvaluateOrder(ctx, units, buying);
+        if (eval.TotalValue <= 0 || eval.TotalValue > int.MaxValue)
+            return ActionResult.Reject("Order value is outside supported exchange limits.");
+
+        var value = (int)eval.TotalValue;
+
+        // Validate all physical and financial invariants atomically before any mutation.
+        if (buying)
+        {
+            var available = port.MarketStock[material];
+            if (available < units)
+                return ActionResult.Reject($"Exchange only has {available} t {MaterialName(material)} on hand.");
+            var freeHold = Math.Max(0, ship.Capacity - ship.Cargo.Total);
+            if (freeHold < units)
+                return ActionResult.Reject($"Hold needs {units} t free ({freeHold} t available).");
+            if (faction.Credits < value)
+                return ActionResult.Reject($"Purchase needs {value:N0} cr (have {faction.Credits:N0} cr).");
+            if ((long)port.Funds + value > int.MaxValue)
+                return ActionResult.Reject("Exchange treasury limit reached.");
+        }
+        else
+        {
+            var onBoard = ship.Cargo[material];
+            if (onBoard < units)
+                return ActionResult.Reject($"Hold only carries {onBoard} t {MaterialName(material)}.");
+            var freeRoom = MarketIntake(at, material);
+            if (freeRoom < units)
+                return ActionResult.Reject($"Exchange only has {freeRoom} t free storage.");
+            var freeFunds = FreeFunds(at);
+            if (freeFunds < value)
+                return ActionResult.Reject($"Exchange only has {freeFunds:N0} cr free funds (needs {value:N0} cr).");
+            if ((long)faction.Credits + value > int.MaxValue)
+                return ActionResult.Reject("Faction treasury limit reached.");
+        }
+
+        // Closed-loop settlement: credits and cargo are strictly conserved between actor and port.
+        var debit = buying ? value : -value;
+        faction.Credits -= debit;
+        port.Funds += debit;
+        ship.Cargo = ship.Cargo.Add(material, amount);
+        port.MarketStock = port.MarketStock.Add(material, -amount);
+        port.MarketVolume += units;
+
+        SetFlow(at, material, eval.FinalFlow);
+        RecordBilateralTrade(ship.Banner, port.Owner, value);
+
+        if (ship.Banner == Banner.Freehold && !buying)
+        {
+            State.Progress.Sold += units;
+            if (material == Material.Relics) State.Progress.RelicsSold += units;
+        }
+
+        return ActionResult.Accept($"{(buying ? "Bought" : "Sold")} {units} t {MaterialName(material)} / {value:N0} cr.");
+    }
+
+    private ActionResult ManualTrade(Material material, int amount)
+    {
+        if (!Flagship.Docked) return ActionResult.Reject("Dock to use the exchange.");
+        var result = ExchangeAt(Flagship, Flagship.Sector, material, amount);
+        if (result.Ok) Emit(NoticeKind.Trade, default, default, Flagship.Banner);
+        return result;
+    }
+
+    private ActionResult SellCargo()
+    {
+        var ship = Flagship;
+        if (!ship.Docked || Local.Port is not { } port || !port.Has(Facility.Exchange) || !Accessible(ship.Banner, ship.Sector))
+            return ActionResult.Reject("Dock at an exchange to sell cargo.");
+
+        var candidates = new List<(Material Material, int Bid)>();
+        foreach (var material in Catalog.Materials)
+        {
+            if (ship.Cargo[material] <= 0) continue;
+            candidates.Add((material, Market(ship.Sector, material).Bid));
+        }
+
+        if (candidates.Count == 0)
+            return ActionResult.Reject("Cargo hold is empty.");
+
+        // Liquidate highest unit-value commodities first when exchange room or funds are scarce.
+        candidates.Sort((a, b) =>
+        {
+            var cmp = b.Bid.CompareTo(a.Bid);
+            return cmp != 0 ? cmp : ((int)a.Material).CompareTo((int)b.Material);
+        });
+
+        var sold = 0;
+        var before = Credits;
+        var spaceLimited = false;
+        var fundsLimited = false;
+
+        foreach (var (material, _) in candidates)
+        {
+            while (ship.Cargo[material] > 0)
+            {
+                var room = MarketIntake(ship.Sector, material);
+                if (room <= 0)
+                {
+                    spaceLimited = true;
+                    break;
+                }
+
+                var funds = FreeFunds(ship.Sector);
+                if (funds <= 0)
+                {
+                    fundsLimited = true;
+                    break;
+                }
+
+                var cap = Math.Min(ship.Cargo[material], Math.Min(room, MaxOrderUnits));
+                var ctx = BuildContext(ship.Sector, port, material, ship.Banner);
+
+                // Binary search maximum sellable units within current exchange free funds.
+                var lo = 0;
+                var hi = cap;
+                while (lo < hi)
+                {
+                    var mid = lo + (hi - lo + 1) / 2;
+                    if (EvaluateOrder(ctx, mid, buy: false).TotalValue <= funds)
+                        lo = mid;
+                    else
+                        hi = mid - 1;
+                }
+
+                if (lo <= 0)
+                {
+                    fundsLimited = true;
+                    break;
+                }
+
+                if (!ExchangeAt(ship, ship.Sector, material, -lo).Ok)
+                    break;
+
+                sold += lo;
+            }
+        }
+
+        if (sold == 0)
+        {
+            if (spaceLimited && !fundsLimited)
+                return ActionResult.Reject("No cargo sold; exchange storage is full.");
+            if (fundsLimited && !spaceLimited)
+                return ActionResult.Reject("No cargo sold; exchange lacks free funds.");
+            return ActionResult.Reject("No cargo sold. Check the hold and the exchange.");
+        }
+
+        Emit(NoticeKind.Trade, default, default, ship.Banner);
+        var earned = Credits - before;
+        if (ship.Cargo.Total > 0)
+        {
+            if (spaceLimited)
+                return ActionResult.Accept($"Sold {sold} t for {earned:N0} cr (exchange storage full).");
+            if (fundsLimited)
+                return ActionResult.Accept($"Sold {sold} t for {earned:N0} cr (exchange funds exhausted).");
+        }
+
+        return ActionResult.Accept($"Sold {sold} t for {earned:N0} cr.");
+    }
+
+    private ActionResult Transfer(Material material, int amount)
+    {
+        var ship = Flagship;
+        if (!Enum.IsDefined(material) || amount is 0 or < -MaxOrderUnits or > MaxOrderUnits)
+            return ActionResult.Reject("Choose a commodity and a valid quantity.");
+        if (!ship.Alive || !ship.Docked || Local.Port is not { Owner: Banner.Freehold } port)
+            return ActionResult.Reject("Dock at a Freehold warehouse.");
+
+        if (amount > 0)
+        {
+            if (port.Stock[material] < amount)
+                return ActionResult.Reject($"Warehouse only holds {port.Stock[material]} t {MaterialName(material)}.");
+            var freeHold = Math.Max(0, ship.Capacity - ship.Cargo.Total);
+            if (freeHold < amount)
+                return ActionResult.Reject($"Hold needs {amount} t free ({freeHold} t available).");
+        }
+        else
+        {
+            var deposit = -amount;
+            if (ship.Cargo[material] < deposit)
+                return ActionResult.Reject($"Hold only carries {ship.Cargo[material]} t {MaterialName(material)}.");
+            var freeRoom = AvailableCapacity(ship.Sector, market: false);
+            if (freeRoom < deposit)
+                return ActionResult.Reject($"Warehouse only has {freeRoom} t free space.");
+        }
+
+        ship.Cargo = ship.Cargo.Add(material, amount);
+        port.Stock = port.Stock.Add(material, -amount);
+        return ActionResult.Accept($"{(amount > 0 ? "Withdrew" : "Deposited")} {Math.Abs(amount)} t {MaterialName(material)}.");
+    }
+
+    private ActionResult RunPlant(Material material)
+    {
+        var ship = Flagship;
+        if (!ship.Alive || !Enum.IsDefined(material))
+            return ActionResult.Reject("Select a valid feedstock to process.");
+
+        var required = ship.Fit.Plant switch
+        {
+            Module.Smelter => Material.Ore,
+            Module.Fractionator => Material.Ice,
+            _ => (Material?)null
+        };
+        if (required != material)
+            return ActionResult.Reject("Fit the appropriate processing unit.");
+
+        var amount = material == Material.Ore ? 3 : 2;
+        if (ship.Cargo[material] < amount)
+            return ActionResult.Reject($"Needs {amount} t {MaterialName(material)} feedstock (have {ship.Cargo[material]} t).");
+        if (ship.Heat > 82)
+            return ActionResult.Reject($"Processing plant too hot ({ship.Heat:0}/82 max).");
+
+        var product = material == Material.Ore ? Material.Alloy : Material.Cells;
+        ship.Cargo = ship.Cargo.Add(material, -amount).Add(product, 1);
+        ship.Heat += 13;
+        State.Progress.Smelted++;
+        return ActionResult.Accept($"Onboard plant produced 1 t {MaterialName(product)}.");
+    }
+
+    private bool AtYard(Ship ship) => ship.TransitSeconds == 0 && At(ship.Sector).Port is { } port &&
+        port.Has(Facility.Shipyard) && port.Owner == ship.Banner &&
+        (ship.Id != State.Flagship || ship.Docked);
+
+    private ActionResult FitModule(ShipId id, Module module)
+    {
+        if (!Enum.IsDefined(module) || Find(id) is not { Banner: Banner.Freehold, Alive: true } ship || !AtYard(ship))
+            return ActionResult.Reject("A Freehold ship in a friendly shipyard is required.");
+
+        var spec = Catalog.Part(module);
+        if (spec.Slot == Slot.Plant && Catalog.Ship(ship.Hull).Slots < 8)
+            return ActionResult.Reject("This hull has no processing slot.");
+        if (ship.Fit.At(spec.Slot) == module)
+            return ActionResult.Reject("That component is installed.");
+
+        var port = At(ship.Sector).Port!;
+        var fitting = ship.Fit.With(spec.Slot, module);
+        var salvagePercent = port.Level switch
+        {
+            >= 3 => 35,
+            2 => 30,
+            _ => 25
+        };
+        var credit = ship.Fit.At(spec.Slot) is { } prior ? Catalog.Part(prior).Price * salvagePercent / 100 : 0;
+        var cost = spec.Price - credit;
+
+        if (Catalog.Draw(fitting) > Catalog.Part(fitting.Core).Rating)
+            return ActionResult.Reject("Reactor allocation exceeded. Fit a higher-output core first.");
+        if (ship.Cargo.Total > Catalog.Ship(ship.Hull).Cargo + Catalog.Part(fitting.Hold).Rating)
+            return ActionResult.Reject("Unload cargo before reducing hold capacity.");
+
+        if (cost > 0 && Credits < cost)
+            return ActionResult.Reject($"Refit needs {cost:N0} cr after trade-in (have {Credits:N0} cr).");
+        if (cost < 0)
+        {
+            var refund = -cost;
+            var freeFunds = FreeFunds(ship.Sector);
+            if (freeFunds < refund)
+                return ActionResult.Reject($"Shipyard lacks {refund:N0} cr free funds for trade-in refund.");
+        }
+
+        Of(ship.Banner).Credits -= cost;
+        port.Funds += cost;
+        ship.Fit = fitting;
+        ship.Shield = Math.Min(ship.Shield, ship.MaximumShield);
+        State.Progress.Refit++;
+
+        // Module fabrication creates localized demand ripples in industrial components.
+        var pulse = Math.Min(0.18, spec.Price / 2500.0);
+        PulseFlow(ship.Sector, Material.Cells, pulse);
+        PulseFlow(ship.Sector, Material.Alloy, pulse * 0.65);
+
+        return cost >= 0
+            ? ActionResult.Accept($"Installed {spec.Name} / {cost:N0} cr.")
+            : ActionResult.Accept($"Installed {spec.Name} / refunded {-cost:N0} cr.");
+    }
+
+    private ActionResult BuyShip(Banner buyer, Hull hull, SectorId sector)
+    {
+        if (!Valid(sector) || !Enum.IsDefined(hull) || At(sector).Port is not { } port ||
+            port.Owner != buyer || !port.Has(Facility.Shipyard))
+            return ActionResult.Reject("A faction-owned shipyard is required.");
+        if (State.Ships.Count >= MaximumShips)
+            return ActionResult.Reject("Campaign ship registry is full.");
+        if ((hull == Hull.Frigate && port.Level < 2) || (hull == Hull.Capital && port.Level < 3))
+            return ActionResult.Reject("The yard needs level II for frigates or level III for capitals.");
+
+        var spec = Catalog.Ship(hull);
+        var faction = Of(buyer);
+        if (faction.Credits < spec.Price)
+            return ActionResult.Reject($"Commissioning needs {spec.Price:N0} cr (have {faction.Credits:N0} cr).");
+        if (!port.Stock.Covers(spec.Materials))
+            return ActionResult.Reject("Shipyard warehouse lacks construction materials.");
+
+        faction.Credits -= spec.Price;
+        faction.FleetSpend += spec.Price;
+        faction.DockyardStarts++;
+        port.Funds += spec.Price;
+        port.Stock -= spec.Materials;
+
+        var ship = NewShip(buyer, hull, sector);
+        if (buyer == Banner.Freehold)
+        {
+            State.Progress.Commissioned++;
+            State.Progress.LargestHull = Math.Max(State.Progress.LargestHull, (int)hull);
+        }
+
+        // Hull laying tightens local shipyard material markets and dockyard labor.
+        var hullScale = 1.0 + Math.Max(0, (int)hull) * 0.6;
+        PulseFlow(sector, Material.Alloy, Math.Min(0.45, 0.14 * hullScale));
+        PulseFlow(sector, Material.Cells, Math.Min(0.35, 0.10 * hullScale));
+        PulseFlow(sector, Material.Ore, Math.Min(0.25, 0.08 * hullScale));
+        AddLaborPressure(sector, 0.10 * hullScale);
+
+        return ActionResult.Accept($"{ship.Name} commissioned at {Catalog.Sector(sector).Name}.");
+    }
+
+    private ActionResult Hire(ShipId id, int count)
+    {
+        if (Find(id) is not { Banner: Banner.Freehold, Alive: true } ship || !AtYard(ship))
+            return ActionResult.Reject("Bring the ship to a Freehold shipyard to recruit.");
+        if (count < 1)
+            return ActionResult.Reject("Choose at least 1 crew member to recruit.");
+
+        var needed = ship.RequiredCrew - ship.Crew;
+        if (needed <= 0)
+            return ActionResult.Reject("Crew complement is full.");
+
+        count = Math.Min(count, needed);
+        var port = At(ship.Sector).Port!;
+        var laborPool = 4.0 + Math.Max(1, port.Level) * 4.0;
+        var pressure = PeekDecayedLaborPressure(ship.Sector);
+
+        // Marginal wage schedule: baseline 37 cr/crew at rest, scaling up as rapid
+        // recruitment drains the local port's labor pool (immune to split-hiring).
+        long totalCost = 0;
+        var affordable = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var marginalPressure = pressure + i / laborPool;
+            var multiplier = 1.0 + Math.Min(0.55, marginalPressure * 0.45);
+            var wage = Math.Max(BaseCrewWage, (int)Math.Round(BaseCrewWage * multiplier));
+            totalCost += wage;
+            if (totalCost <= Credits) affordable = i + 1;
+        }
+
+        if (totalCost > int.MaxValue || Credits < totalCost)
+        {
+            var hint = affordable > 0 ? $" (can afford {affordable})" : string.Empty;
+            return ActionResult.Reject($"Recruitment of {count} crew needs {totalCost:N0} cr{hint}.");
+        }
+
+        var cost = (int)totalCost;
+        Of(ship.Banner).Credits -= cost;
+        port.Funds += cost;
+        port.Hired += count;
+        ship.Crew += count;
+        State.Progress.CrewHired += count;
+        AddLaborPressure(ship.Sector, count / laborPool);
+
+        return ActionResult.Accept($"{ship.Name} signed {count} crew / {cost:N0} cr.");
+    }
+
+    private ActionResult RepairShip(ShipId id)
+    {
+        if (Find(id) is not { Banner: Banner.Freehold, Alive: true } ship || !AtYard(ship))
+            return ActionResult.Reject("Bring the ship to a Freehold shipyard for repairs.");
+
+        var damage = (double)(ship.MaximumHull - ship.HitPoints);
+        if (damage <= 0.0)
+            return ActionResult.Reject("Hull is already sound.");
+
+        var port = At(ship.Sector).Port!;
+        var alloyTarget = TargetStock(port, Material.Alloy);
+        var localAlloy = port.MarketStock[Material.Alloy] + port.Stock[Material.Alloy];
+        var alloyRatio = localAlloy / Math.Max(1.0, alloyTarget);
+
+        // Shipyard repair pricing reflects yard efficiency and local Alloy availability.
+        var yardFactor = port.Level switch
+        {
+            >= 3 => 0.90,
+            2 => 0.95,
+            _ => 1.00
+        };
+        var materialFactor = alloyRatio < 0.40
+            ? 1.0 + (0.40 - alloyRatio) / 0.40 * 0.18
+            : alloyRatio > 1.0
+                ? 1.0 - Math.Min(0.05, (alloyRatio - 1.0) * 0.05)
+                : 1.0;
+
+        var rawPrice = Math.Ceiling(damage * BaseRepairRate * yardFactor * materialFactor);
+        var price = (int)Math.Clamp(rawPrice, 1.0, int.MaxValue);
+        if (Credits < price)
+            return ActionResult.Reject($"Repairs need {price:N0} cr (have {Credits:N0} cr).");
+
+        Of(ship.Banner).Credits -= price;
+        port.Funds += price;
+        ship.HitPoints = ship.MaximumHull;
+        State.Progress.Repairs++;
+
+        // Major hull repairs pull modestly on local Alloy demand.
+        PulseFlow(ship.Sector, Material.Alloy, Math.Min(0.20, damage / 400.0));
+
+        return ActionResult.Accept($"{ship.Name} repaired / {price:N0} cr.");
+    }
+
+    private ActionResult ChangeFlagship(ShipId id)
+    {
+        var old = Flagship;
+        if (!old.Docked || id == old.Id || Find(id) is not { Banner: Banner.Freehold, Alive: true } next ||
+            next.Sector != old.Sector || next.TransitSeconds != 0 || next.Crew < next.RequiredCrew || next.Shipment is not null)
+            return ActionResult.Reject("Dock with a fully crewed, uncommitted Freehold ship in the same sector.");
+
+        old.Docked = false;
+        old.Order = new(Duty.Standby, old.Sector, old.Sector);
+        old.Status = "Standing by";
+        next.Order = new(Duty.Standby, next.Sector, next.Sector);
+        next.Voyage = Voyage.Idle;
+        next.Docked = true;
+        next.Position = old.Position;
+        next.Velocity = default;
+        next.Status = "Flagship";
+        State.Flagship = id;
+        return ActionResult.Accept($"Flight controls transferred to {next.Name}.");
+    }
+
+    private ActionResult ChangeRelation(Banner banner, Relation status)
+    {
+        if (banner == Banner.Freehold || !Enum.IsDefined(banner) || !Enum.IsDefined(status))
+            return ActionResult.Reject("Select a foreign banner.");
+
+        var pair = State.Diplomacy.Find(item => item.A == Banner.Freehold && item.B == banner);
+        if (pair is null)
+            return ActionResult.Reject("No diplomatic channel exists for that banner.");
+        if (pair.Status == status)
+            return ActionResult.Reject("That posture is already in force.");
+
+        var cooldownEnd = pair.ChangedAt + (long)TicksPerSecond * 30L;
+        if (State.Tick < cooldownEnd && pair.ChangedAt > 0)
+        {
+            var remainingSeconds = (int)Math.Ceiling((cooldownEnd - State.Tick) / Math.Max(1.0, (double)TicksPerSecond));
+            return ActionResult.Reject($"Envoys need {Math.Max(1, remainingSeconds)}s between changes.");
+        }
+
+        var basePrice = status switch
+        {
+            Relation.Trade when pair.Status == Relation.War => 540,
+            Relation.Trade => 210,
+            Relation.Neutral => 325,
+            _ => 0
+        };
+
+        // Active bilateral commerce earns up to a 25% diplomatic fee discount on peaceful postures.
+        var price = basePrice;
+        if (basePrice > 0 && pair.TradeVolume > 0)
+        {
+            var discount = Math.Min(0.25, pair.TradeVolume / 20_000.0 * 0.25);
+            price = Math.Max(1, (int)Math.Round(basePrice * (1.0 - discount)));
+        }
+
+        if (Credits < price)
+            return ActionResult.Reject($"Envoys need {price:N0} cr (have {Credits:N0} cr).");
+
+        Of(Banner.Freehold).Credits -= price;
+        Of(banner).Credits += price;
+        pair.Status = status;
+        pair.ChangedAt = State.Tick;
+
+        if (status == Relation.Trade)
+            State.Progress.Treaties++;
+        else if (status == Relation.War)
+            pair.TradeVolume = 0;
+
+        if (Flagship.Docked && !Accessible(Banner.Freehold, Flagship.Sector))
+        {
+            Flagship.Docked = false;
+            Flagship.Position = Vector2.UnitY * (BerthRadius + 20);
+        }
+
+        return ActionResult.Accept($"{Catalog.Faction(banner).Name} / {status}.");
+    }
+
+    private readonly record struct PricingContext(
+        int Basis,
+        Material Material,
+        int Level,
+        int Stock,
+        int InboundMaterial,
+        int Capacity,
+        int Occupied,
+        int FreeFunds,
+        double Target,
+        double Depth,
+        double Flow,
+        double ChainMultiplier,
+        Relation Relation,
+        bool IsDomestic);
+
+    private readonly record struct TradeEvaluation(long TotalValue, double FinalFlow);
+
+}
