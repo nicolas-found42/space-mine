@@ -103,7 +103,35 @@ internal sealed partial class FarClaimGame
         Button(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()), docked && market && ship.Cargo.Total > 0, true);
         Button(new(617, 736, 166, 37), "STORE", () => Apply(new Store(commodity, -marketQuantity)), docked && port.Owner == Banner.Freehold);
         Button(new(792, 736, 168, 37), "WITHDRAW", () => Apply(new Store(commodity, marketQuantity)), docked && port.Owner == Banner.Freehold);
-        Label(docked ? "Quotes include stock movement and the exchange spread." : "Dock here to trade or transfer cargo.", 64, 798);
+        var buyer = campaign.QuoteBuyer(sector.Id, commodity, marketQuantity);
+        var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);
+        Label(docked ? DescribeBuyer(buyer) : "Dock here to trade or transfer cargo.", 64, 790,
+            docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : Ink.Dim);
+        Label($"{DescribeSupply(forecast)} · LAST MINUTE {forecast.Delivered} T IN / {forecast.Consumed} T USED",
+            64, 813, forecast.Condition is SupplyCondition.Shortfall or SupplyCondition.Delayed ? Ink.Amber : Ink.Dim);
+    }
+
+    private static string DescribeBuyer(BuyerQuote buyer) => buyer.Status switch
+    {
+        BuyerStatus.Open => $"BUYER TAKES {buyer.ExecutableUnits} T / {buyer.ExecutableValue} CR",
+        BuyerStatus.Closed => "EXCHANGE CLOSED BY WAR",
+        BuyerStatus.CapacityCommitted => "BUYER STORAGE COMMITTED",
+        BuyerStatus.Unfunded => "BUYER HAS NO FREE FUNDS",
+        _ => "NO EXCHANGE AT THIS PORT"
+    };
+
+    private static string DescribeSupply(SupplyForecast forecast)
+    {
+        var stock = $"DEPOT {forecast.Stock} T";
+        return forecast.Condition switch
+        {
+            SupplyCondition.Shortfall => $"{stock} · SHORT {forecast.Shortfall} T" +
+                (forecast.ArrivalSeconds is { } eta ? $" / ETA {eta}s" : " / NO CONFIRMED ETA"),
+            SupplyCondition.Delayed => $"{stock} · {forecast.Inbound} T DELAYED",
+            _ when forecast.ArrivalSeconds is { } eta => $"{stock} · +{forecast.Inbound} T IN · {eta}s",
+            SupplyCondition.Observing => $"{stock} · AWAITING USAGE",
+            _ => $"{stock} · {forecast.Protected} T RESERVED FROM LISTING"
+        };
     }
 
     private void DrawFacilities(Sector sector, bool local)

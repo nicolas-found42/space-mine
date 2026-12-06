@@ -135,7 +135,11 @@ public sealed partial class Campaign
             var availableStock = Math.Max(0, warehouse[material]);
             var fromStock = Math.Min(availableStock, required);
             var fromHold = required - fromStock;
-            if (fromStock > 0) warehouse = warehouse.Add(material, -fromStock);
+            if (fromStock > 0)
+            {
+                warehouse = warehouse.Add(material, -fromStock);
+                RecordStockFlow(port!, material, StockPool.Depot, -fromStock);
+            }
             if (fromHold > 0) hold = hold.Add(material, -fromHold);
         }
 
@@ -231,6 +235,7 @@ public sealed partial class Campaign
         account.Credits -= price;
         port.Funds = SafeAdd(port.Funds, price);
         port.Stock -= cost;
+        RecordDepotUse(port, cost);
         var prevIntegrity = Math.Max(0, port.Integrity);
         port.Level = currentLevel + 1;
         var maxIntegrity = Math.Max(0, port.MaximumIntegrity);
@@ -293,6 +298,7 @@ public sealed partial class Campaign
             if (port.Stock.Cells > 3 && port.Stock.Silica > 1)
             {
                 port.Stock = port.Stock.Add(Material.Cells, -1).Add(Material.Silica, -1);
+                RecordDepotUse(port, new(Silica: 1, Cells: 1));
                 port.MaintenancePaid++;
                 state.DrydockReadiness = Math.Min(1f, state.DrydockReadiness + 0.35f);
                 state.IndustrialWear = Math.Max(0f, state.IndustrialWear - 0.12f);
@@ -445,21 +451,9 @@ public sealed partial class Campaign
 
             // Dynamic market cap grows modestly with station tier while respecting MarketIntake bounds.
             var marketTarget = 20 + level * 3;
-            var hullDamage = Math.Max(0, port.MaximumIntegrity - port.Integrity);
-            var repairAlloyReserve = hullDamage > 0 ? Math.Min(12, (hullDamage + 19) / 20) : 0;
-            var relayCellsReserve = port.Has(Facility.Relay) && port.SupplySeconds < 10 ? 6 : 0;
-            var shipyardReserve = port.Has(Facility.Shipyard) ? 4 : 0;
-            var wartimeReserve = underFire ? 10 : 0;
-
             foreach (var material in Catalog.Materials)
             {
-                var reserve = material switch
-                {
-                    Material.Alloy => 30 + repairAlloyReserve + wartimeReserve,
-                    Material.Cells => 30 + relayCellsReserve + shipyardReserve + wartimeReserve,
-                    Material.Silica => 33 + shipyardReserve,
-                    _ => 33
-                };
+                var reserve = ExchangeReserve(port, material, underFire);
 
                 var currentMarket = Math.Max(0, port.MarketStock[material]);
                 if (currentMarket >= marketTarget) continue;
@@ -475,6 +469,8 @@ public sealed partial class Campaign
 
                 port.Stock = port.Stock.Add(material, -listing);
                 port.MarketStock = port.MarketStock.Add(material, listing);
+                RecordStockFlow(port, material, StockPool.Depot, -listing);
+                RecordStockFlow(port, material, StockPool.Exchange, listing);
             }
 
             var confidence = sectorState.CivicConfidence;
@@ -500,7 +496,7 @@ public sealed partial class Campaign
         }
     }
 
-    private static void OperateHullRepairs(
+    private void OperateHullRepairs(
         Port port,
         PortProcessing state,
         int level,
@@ -544,6 +540,7 @@ public sealed partial class Campaign
                 : (state.DrydockReadiness >= 0.50f ? 24 : 20);
 
             port.Stock = port.Stock.Add(Material.Alloy, -1);
+            RecordStockFlow(port, Material.Alloy, StockPool.Depot, -1);
             port.Integrity = Math.Min(port.MaximumIntegrity, port.Integrity + repairYield);
             state.IndustrialWear = Math.Max(0f, state.IndustrialWear - 0.03f);
             state.ThermalLoad = Math.Max(0f, state.ThermalLoad - 0.02f);
@@ -556,11 +553,12 @@ public sealed partial class Campaign
         var cap = ProductCap(port);
         if (port.Stock[raw] < quantity || port.Stock[product] >= cap) return;
         port.Stock = port.Stock.Add(raw, -quantity).Add(product, 1);
+        RecordStockFlow(port, raw, StockPool.Depot, -quantity);
         port.IndustrialCycles++;
         if (port.Owner == Banner.Freehold) State.Progress.Smelted++;
     }
 
-    private static void ConsumeCivilian(Sector sector, Port port, Material material, int rate)
+    private void ConsumeCivilian(Sector sector, Port port, Material material, int rate)
     {
         if (rate <= 0 || sector.CivilianSpend <= 0) return;
         var available = Math.Max(0, port.MarketStock[material]);
@@ -586,6 +584,7 @@ public sealed partial class Campaign
         sector.CivilianSpend -= value;
         port.Funds = SafeAdd(port.Funds, value);
         port.MarketStock = port.MarketStock.Add(material, -quantity);
+        RecordStockFlow(port, material, StockPool.Exchange, -quantity);
     }
 
     public bool Supplied(SectorId id) =>
@@ -648,6 +647,7 @@ public sealed partial class Campaign
             if (port.Stock.Cells > 0 && (scheduledCycle || lowChargeTrigger))
             {
                 port.Stock = port.Stock.Add(Material.Cells, -1);
+                RecordStockFlow(port, Material.Cells, StockPool.Depot, -1);
                 var chargeSeconds = hullRatio >= 0.60f
                     ? 18 + Math.Min(2, level - 1)
                     : (int)MathF.Round(12f + 6f * (hullRatio / 0.60f));

@@ -10,6 +10,9 @@ public readonly record struct StockPosition(int OnHand, int Private, int PublicI
 }
 public readonly record struct Quote(int Bid, int Ask);
 public readonly record struct RefitOffer(Fitting Plan, int NetCost, string? Blocker);
+public enum BuyerStatus { NoExchange, Closed, CapacityCommitted, Unfunded, Open }
+public readonly record struct BuyerQuote(int Bid, int Intake, int RivalInbound, Banner? LeadingRival,
+    int ExecutableUnits, int ExecutableValue, BuyerStatus Status);
 
 public sealed partial class Campaign
 {
@@ -60,6 +63,53 @@ public sealed partial class Campaign
             return 0;
 
         return MarketCost(sector, port, material, Math.Abs(amount), amount > 0, Banner.Freehold);
+    }
+
+    public BuyerQuote QuoteBuyer(SectorId sector, Material material, int requested)
+    {
+        if (!Valid(sector) || !Enum.IsDefined(material) || At(sector).Port is not { } port || !port.Has(Facility.Exchange))
+            return default;
+        var context = BuildContext(sector, port, material, Banner.Freehold);
+        var bid = MarginalPrice(context, context.Stock, context.Occupied, context.FreeFunds, context.Flow, buy: false);
+        var intake = MarketIntake(sector, material);
+        Span<int> rivalLoads = stackalloc int[4];
+        rivalLoads.Clear();
+        foreach (var ship in State.Ships)
+        {
+            if (ship.Alive && ship.Banner != Banner.Freehold && ship.Shipment is { Sale: true } load &&
+                load.Destination == sector && load.Receiver == port.Owner && load.Material == material)
+                rivalLoads[(int)ship.Banner] += load.Units;
+        }
+
+        var inbound = 0;
+        Banner? largest = null;
+        var largestLoad = 0;
+        foreach (var banner in Catalog.Banners)
+        {
+            var units = rivalLoads[(int)banner];
+            inbound += units;
+            if (units <= largestLoad) continue;
+            largestLoad = units;
+            largest = banner;
+        }
+        var status = !Accessible(Banner.Freehold, sector) ? BuyerStatus.Closed :
+            intake == 0 ? BuyerStatus.CapacityCommitted : BuyerStatus.Open;
+        var quantity = status == BuyerStatus.Open ? FundedSaleUnits(context, Math.Clamp(requested, 0, Math.Min(intake, MaxOrderUnits))) : 0;
+        if (status == BuyerStatus.Open && requested > 0 && quantity == 0) status = BuyerStatus.Unfunded;
+        var value = quantity == 0 ? 0 : (int)EvaluateOrder(context, quantity, buy: false).TotalValue;
+        return new(bid, intake, inbound, largest, quantity, value, status);
+    }
+
+    private static int FundedSaleUnits(in PricingContext context, int limit)
+    {
+        var lower = 0;
+        while (lower < limit)
+        {
+            var middle = lower + (limit - lower + 1) / 2;
+            if (EvaluateOrder(context, middle, buy: false).TotalValue <= context.FreeFunds) lower = middle;
+            else limit = middle - 1;
+        }
+        return lower;
     }
 
     private int MarketCost(SectorId sector, Port port, Material material, int units, bool buy, Banner trader)
@@ -468,6 +518,7 @@ public sealed partial class Campaign
         port.Funds += debit;
         ship.Cargo = ship.Cargo.Add(material, amount);
         port.MarketStock = port.MarketStock.Add(material, -amount);
+        RecordStockFlow(port, material, StockPool.Exchange, -amount);
         port.MarketVolume += units;
 
         SetFlow(at, material, eval.FinalFlow);
@@ -540,16 +591,7 @@ public sealed partial class Campaign
                 var ctx = BuildContext(ship.Sector, port, material, ship.Banner);
 
                 // Binary search maximum sellable units within current exchange free funds.
-                var lo = 0;
-                var hi = cap;
-                while (lo < hi)
-                {
-                    var mid = lo + (hi - lo + 1) / 2;
-                    if (EvaluateOrder(ctx, mid, buy: false).TotalValue <= funds)
-                        lo = mid;
-                    else
-                        hi = mid - 1;
-                }
+                var lo = FundedSaleUnits(ctx, cap);
 
                 if (lo <= 0)
                 {
@@ -614,6 +656,7 @@ public sealed partial class Campaign
 
         ship.Cargo = ship.Cargo.Add(material, amount);
         port.Stock = port.Stock.Add(material, -amount);
+        RecordStockFlow(port, material, StockPool.Depot, -amount);
         return ActionResult.Accept($"{(amount > 0 ? "Withdrew" : "Deposited")} {Math.Abs(amount)} t {MaterialName(material)}.");
     }
 
@@ -728,6 +771,7 @@ public sealed partial class Campaign
         faction.DockyardStarts++;
         port.Funds += spec.Price;
         port.Stock -= spec.Materials;
+        RecordDepotUse(port, spec.Materials);
 
         var ship = NewShip(buyer, hull, sector);
         if (buyer == Banner.Freehold)

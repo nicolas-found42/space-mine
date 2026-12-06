@@ -12,6 +12,7 @@ var scenarios = new (string Name, Action Run)[]
     ("handling trade-offs and denial preserve state", Handling),
     ("braking and thermal thrust match the helm profile", FlightProfile),
     ("market spread and warehouse separation", ExchangeRules),
+    ("depot forecasts and buyer capacity follow physical bookings", SupplyAndBuyer),
     ("reservation cancellation and deterministic recovery", Reservation),
     ("patrol endpoints and manual fuel rescue", WatchAndFuel),
     ("prospecting from a depleted belt", Prospecting),
@@ -851,6 +852,49 @@ static void HaulTarget()
     Check.That(destination.Port.Stock.Cells == 15 && game.Inventory(new(2), Material.Cells).PrivateInbound == 0,
         "Stock target delivery did not settle the intended quantity.");
     Check.World(game);
+}
+
+static void SupplyAndBuyer()
+{
+    var game = Campaign.New(41702);
+    var home = Catalog.Home;
+    var port = game.At(home).Port!;
+    Check.Park(game, home);
+    var initial = game.ForecastSupply(home, Material.Cells, StockPool.Depot);
+    Check.That(initial.Condition == SupplyCondition.Observing && initial.Stock == port.Stock.Cells,
+        "Fresh depot presented an invented burn rate.");
+    Check.Give(game, new Store(Material.Cells, 2));
+    Check.Give(game, new Store(Material.Cells, -1));
+    var observed = game.ForecastSupply(home, Material.Cells, StockPool.Depot);
+    Check.That(observed is { Delivered: 1, Consumed: 2 } && observed.Stock == initial.Stock - 1 &&
+        game.ForecastSupply(home, Material.Cells, StockPool.Exchange).Delivered == 0,
+        "A private warehouse transfer was missing or attributed to the exchange.");
+
+    var before = game.QuoteBuyer(home, Material.Relics, 5);
+    var rival = game.State.Ships.First(ship => ship.Banner == Banner.Meridian && ship.Hull == Hull.Hauler);
+    Check.That(before.ExecutableUnits == 5 && before.RivalInbound == 0, "A parked rival was reported as committed.");
+    rival.Sector = home;
+    rival.Cargo = new(Relics: 5);
+    rival.Shipment = new(home, home, port.Owner, Material.Relics, 5, 0, 100, 0, true);
+    var booked = game.QuoteBuyer(home, Material.Relics, 5);
+    Check.That(booked.Intake == before.Intake - 5 && booked.RivalInbound == 5 && booked.LeadingRival == Banner.Meridian,
+        "Reserved rival tonnage did not reduce actual available intake.");
+    var incoming = game.ForecastSupply(home, Material.Relics, StockPool.Exchange);
+    Check.That(incoming.Inbound == 5 && incoming.ArrivalSeconds == 1 && incoming.Delivered == 0,
+        "The arrival forecast treated a booking as delivered stock.");
+    var saved = Campaign.Deserialize(game.Serialize());
+    Check.That(saved.ForecastSupply(home, Material.Cells, StockPool.Depot) == observed &&
+        saved.QuoteBuyer(home, Material.Relics, 5) == booked, "Save did not preserve forecast inputs.");
+    Check.Tick(game, Campaign.TicksPerSecond);
+    Check.Tick(saved, Campaign.TicksPerSecond);
+    var received = game.ForecastSupply(home, Material.Relics, StockPool.Exchange);
+    Check.That(received.Delivered == 5 && received.Inbound == 0 && game.Digest() == saved.Digest(),
+        "A physical delivery did not settle forecast inputs exactly once.");
+
+    port.Funds = 0;
+    var unfunded = game.QuoteBuyer(home, Material.Relics, 5);
+    Check.That(unfunded.Bid > 0 && unfunded.Intake > 0 && unfunded.ExecutableUnits == 0 && unfunded.Status == BuyerStatus.Unfunded,
+        "Indicative bid was confused with a funded order.");
 }
 
 static void RivalFounding()

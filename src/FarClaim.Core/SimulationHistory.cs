@@ -2,6 +2,7 @@ namespace FarClaim.Core;
 
 public sealed class PortProcessing
 {
+    public List<StockSample> StockHistory { get; set; } = [];
     public long LastOperateClock = long.MinValue;
     public long LastClaimClock = long.MinValue;
     public float ThermalLoad;

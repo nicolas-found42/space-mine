@@ -754,6 +754,7 @@ public sealed partial class Campaign
             if (batteryActive && batteryTarget is not null && clock % batteryCadence == 0)
             {
                 port.Stock = port.Stock.Add(Material.Cells, -1);
+                RecordStockFlow(port, Material.Cells, StockPool.Depot, -1);
                 var batteryDamage = Math.Max(10, (int)MathF.Round(13f + 13f * portRatio));
                 if (local)
                 {

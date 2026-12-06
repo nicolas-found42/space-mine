@@ -325,7 +325,7 @@ internal sealed partial class FarClaimGame
         draw.Rect(1035, 384, 349, 1, Ink.Line);
 
         if (layer == ChartLayer.Markets && port is not null && port.Has(Facility.Exchange))
-            DrawInspectorMarkets(sector, idx, validIdx, port);
+            DrawInspectorMarkets(sector, idx, validIdx);
         else if (layer == ChartLayer.Routes)
         {
             if (port is { Owner: Banner.Freehold } && port.Has(Facility.Relay)) DrawSectorMovements(sector);
@@ -800,7 +800,7 @@ internal sealed partial class FarClaimGame
         draw.Text(w.Span, 1036, 353, 15, color);
     }
 
-    private void DrawInspectorMarkets(Sector sector, int idx, bool validIdx, Port port)
+    private void DrawInspectorMarkets(Sector sector, int idx, bool validIdx)
     {
         Label("GOOD", 1036, 396, Ink.Amber);
         draw.Right("BID/ASK", 1264, 396, 14, Ink.Amber);
@@ -841,48 +841,23 @@ internal sealed partial class FarClaimGame
             w = new AtlasBoard.SpanWriter(buf);
             w.Append(AtlasBoard.ToWhole(inv.OnHand));
             w.Append(" +");
-            w.Append(AtlasBoard.ToWhole(inv.Inbound));
+            w.Append(AtlasBoard.ToWhole(inv.PublicInbound));
             draw.Right(w.Span, 1381, y + 1, 15, AtlasBoard.ToWhole(inv.OnHand) > 0 ? Ink.Text : Ink.Faint);
 
             nextHotspots.Add(new(rowBox, atlasBoard.GetMaterialAction(this, material), true));
             y += 28;
         }
 
-        Span<char> arbBuf = stackalloc char[56];
-        var aw = new AtlasBoard.SpanWriter(arbBuf);
-        if (!campaign.Accessible(Banner.Freehold, sector.Id))
-        {
-            draw.Text("WAR EMBARGO · EXCHANGE CLOSED", 1036, 594, 14, Ink.Red);
-        }
-        else if (atlasBoard.SelectedExportMargin > 0 && Campaign.Valid(atlasBoard.SelectedExportTarget))
-        {
-            aw.Append("EXPORT ");
-            aw.Append(ShortMaterial(commodity));
-            aw.Append(" +");
-            aw.Append(atlasBoard.SelectedExportMargin);
-            aw.Append("c/t -> ");
-            aw.Append(Catalog.Sector(atlasBoard.SelectedExportTarget).Mark);
-            draw.Text(aw.Span, 1036, 594, 14, Ink.Mint);
-        }
-        else if (atlasBoard.SelectedImportMargin > 0 && Campaign.Valid(atlasBoard.SelectedImportSource))
-        {
-            aw.Append("IMPORT ");
-            aw.Append(ShortMaterial(commodity));
-            aw.Append(" +");
-            aw.Append(atlasBoard.SelectedImportMargin);
-            aw.Append("c/t <- ");
-            aw.Append(Catalog.Sector(atlasBoard.SelectedImportSource).Mark);
-            draw.Text(aw.Span, 1036, 594, 14, Ink.Amber);
-        }
-        else
-        {
-            aw.Append("EXCHANGE LOAD ");
-            aw.Append(AtlasBoard.ToWhole(port.MarketStock.Total));
-            aw.Append('/');
-            aw.Append(AtlasBoard.ToWhole(port.MarketCapacity));
-            aw.Append(" T");
-            draw.Text(aw.Span, 1036, 594, 14, Ink.Dim);
-        }
+        var buyer = campaign.QuoteBuyer(sector.Id, commodity, marketQuantity);
+        var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);
+        var buyerLine = DescribeBuyer(buyer);
+        if (buyer.LeadingRival is { } rival)
+            buyerLine = buyer.Status == BuyerStatus.Open
+                ? $"TAKES {buyer.ExecutableUnits} T · {buyer.RivalInbound} T RIVAL IN / {Catalog.Faction(rival).ShortName} LEADS"
+                : $"{buyerLine} · {buyer.RivalInbound} T RIVAL IN";
+        DrawTrimmed(buyerLine, 1036, 586, 347, 12, buyer.Status == BuyerStatus.Open ? Ink.Text : Ink.Amber);
+        DrawTrimmed(DescribeSupply(forecast), 1036, 603, 347, 12,
+            forecast.Condition is SupplyCondition.Shortfall or SupplyCondition.Delayed ? Ink.Amber : Ink.Dim);
     }
 
     private void DrawInspectorRoutes(Sector sector, int idx, bool validIdx)

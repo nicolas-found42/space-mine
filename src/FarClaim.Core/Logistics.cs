@@ -4,6 +4,7 @@ namespace FarClaim.Core;
 
 public sealed partial class Campaign
 {
+    private const int ShipmentExpirySeconds = 130;
     private readonly List<Ship>[] sectorFleets = Enumerable.Range(0, Catalog.SectorCount).Select(_ => new List<Ship>(24)).ToArray();
 
     private void UpdateEconomy()
@@ -142,12 +143,14 @@ public sealed partial class Campaign
         }
         ship.Fuel--;
         ship.Next = hop;
-        var drive = Catalog.Part(ship.Fit.Drive);
-        ship.TransitSeconds = Math.Clamp(9 - drive.Rating / 65 + ship.Cargo.Total / 29, 4, 10);
+        ship.TransitSeconds = LaneTravelSeconds(ship);
         ship.Voyage = Voyage.InLane;
         ship.Status = $"In lane to {Catalog.Sector(hop).Name}";
         return false;
     }
+
+    private static int LaneTravelSeconds(Ship ship) =>
+        Math.Clamp(9 - Catalog.Part(ship.Fit.Drive).Rating / 65 + ship.Cargo.Total / 29, 4, 10);
 
     private static void Wait(Ship ship, string status)
     {
@@ -482,7 +485,7 @@ public sealed partial class Campaign
     {
         var target = At(shipment.Destination).Port;
         if (target is null || target.Owner != shipment.Receiver || Hostile(ship.Banner, shipment.Receiver) ||
-            clock - shipment.BookedAt > 130)
+            clock - shipment.BookedAt > ShipmentExpirySeconds)
         {
             ship.Shipment = null;
             Wait(ship, "Reservation released · cargo remains aboard");
@@ -507,6 +510,7 @@ public sealed partial class Campaign
         }
         else
             target.Stock = target.Stock.Add(shipment.Material, shipment.Units);
+        RecordStockFlow(target, shipment.Material, shipment.Sale ? StockPool.Exchange : StockPool.Depot, shipment.Units);
         target.Funds -= shipment.Payout;
         target.MarketVolume += shipment.Payout == 0 ? 0 : shipment.Units;
         Of(ship.Banner).Credits += shipment.Payout;
