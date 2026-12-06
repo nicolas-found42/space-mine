@@ -632,8 +632,8 @@ internal sealed partial class FarClaimGame
             var slowEnough = ship.Velocity.LengthSquared() <= Campaign.MaximumDockSpeed * Campaign.MaximumDockSpeed;
             var accessible = campaign.Accessible(ship.Banner, sector.Id);
             var canDock = inRing && slowEnough && accessible;
-            var label = !accessible ? "BERTH CLOSED" : !inRing ? "APPROACH THE BERTH RING" :
-                !slowEnough ? $"BRAKE TO {Campaign.MaximumDockSpeed} U/S TO DOCK" : "REQUEST DOCK [E]";
+            var label = !accessible ? "BERTH CLOSED" : !inRing ? "APPROACH RING · SPACE BRAKES" :
+                !slowEnough ? $"SPACE TO BRAKE · {Campaign.MaximumDockSpeed} U/S LIMIT" : "REQUEST DOCK [E]";
             Button(DockAction, label, ToggleHelmBerth, canDock, canDock);
         }
     }
