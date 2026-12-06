@@ -1,0 +1,353 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Numerics = System.Numerics.Vector2;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    private readonly (Vector2 Point, byte Tone, byte Layer)[] stars = MakeStars();
+
+    private static (Vector2 Point, byte Tone, byte Layer)[] MakeStars()
+    {
+        var random = new Random(25001);
+        var stars = new (Vector2 Point, byte Tone, byte Layer)[780];
+        for (var i = 0; i < stars.Length; i++)
+            stars[i] = (new(random.NextSingle() * (Width + 160), random.NextSingle() * (Height + 160)),
+                (byte)random.Next(36, 182), (byte)(i % 4));
+        return stars;
+    }
+
+    private void DrawSky()
+    {
+        var sector = Catalog.Sector(campaign.Flagship.Sector);
+        var motionCamera = reducedMotion ? Vector2.Zero : camera;
+        draw.Begin();
+        draw.Sprite(art.Sky(sector.Biome), new Vector2(Width / 2f, Height / 2f) - motionCamera * .026f,
+            Width + 236, Height + 170, 0, Color.White);
+        var parallaxPlanet = new Vector2(261, 344) - motionCamera * 0.082f;
+        var planet = Vector2.Clamp(parallaxPlanet, new(242, 312), new(Width - 242, 481));
+        draw.Glow(planet, 580, Ink.Alpha(Procedural.Biomes[(int)sector.Biome], 42));
+        draw.Sprite(art.Planet(sector.Biome), planet, 408, 408, 0, Color.White);
+        foreach (var star in stars)
+        {
+            var depth = star.Layer * 0.082f + 0.028f;
+            var x = Loop(star.Point.X - motionCamera.X * depth, Width + 160) - 80;
+            var y = Loop(star.Point.Y - motionCamera.Y * depth, Height + 160) - 80;
+            var clr = star.Layer == 0 ? new Color(235, 192, 127, (int)star.Tone) : new Color(169, 195, 222, (int)star.Tone);
+            var side = star.Layer >= 2 && star.Tone > 111 ? 1.65f : 1.05f;
+            draw.Rect(x, y, side, side, clr);
+            if (star.Layer == 3 && star.Tone > 161) draw.Glow(new(x, y), 12, Ink.Alpha(clr, 52));
+        }
+        draw.End();
+    }
+
+    private static float Loop(float point, float cycle) => point - MathF.Floor(point / cycle) * cycle;
+
+    private void DrawFlight()
+    {
+        var current = campaign.Local;
+        var ship = campaign.Flagship;
+        var spec = Catalog.Sector(current.Id);
+        PrepareFlightLayout(current, ship);
+        draw.Begin(WorldMatrix);
+        var gridAlpha = zoom < .85f ? 40 : 21;
+        for (var n = -2200; n <= 2200; n += 220)
+        {
+            draw.Line(new(n, -2200), new(n, 2200), Ink.Alpha(Ink.Faint, gridAlpha), 0.62f);
+            draw.Line(new(-2200, n), new(2200, n), Ink.Alpha(Ink.Faint, gridAlpha), 0.62f);
+        }
+        draw.Circle(Vector2.Zero, Campaign.Radius, Ink.Alpha(Ink.Dim, 72), 2.3f, 96);
+        if (current.Port is { } port &&
+            ClearFlightBounds(Numerics.Zero, Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 26)))
+            DrawStationModel(port, current);
+        foreach (var lane in Catalog.Lanes)
+        {
+            var at = lane.A == current.Id ? lane.B : lane.B == current.Id ? lane.A : new SectorId(-1);
+            if (!Campaign.Valid(at)) continue;
+            var point = Campaign.Gate(current.Id, at);
+            if (!ClearFlightBounds(point, 211)) continue;
+            var color = at == selectedJump ? Ink.Amber : Ink.Faint;
+            var center = X(point);
+            draw.Circle(center, Campaign.JumpRadius * 0.79f, Ink.Alpha(color, 118), 1.6f);
+            draw.Circle(center, 62, Ink.Alpha(color, 100), 3, 24);
+            draw.Glow(center, 380, Ink.Alpha(color, 38));
+            draw.Dash(center - Vector2.Normalize(center) * 210, center, Ink.Alpha(color, 120), 19, 1.6f);
+            draw.Center($"LANE / {Catalog.Sector(at).Mark}", center + new Vector2(0, -22), 18, color);
+        }
+        foreach (var rock in current.Rocks)
+        {
+            if (!ClearFlightBounds(rock.Position, rock.Radius * 1.85f)) continue;
+            var point = X(rock.Position);
+            var radius = rock.Radius;
+            var tint = rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint;
+            draw.Sprite(art.Rock(spec.Biome, rock.Id.Value), point, radius * 2.45f, radius * 2.45f,
+                rock.Id.Value * .67f, Color.White);
+            if (!rock.Scanned) continue;
+            var radial = radius * 0.7f;
+            draw.Line(point + new Vector2(-radial * .7f,-radial * .40f), point + new Vector2(radial * .4f,radial * .16f),
+                Ink.Alpha(tint, 76), 2.5f);
+            draw.Glow(point, radius * 1.75f, Ink.Alpha(tint, 42 + (int)Math.Min(130, rock.Fracture * 10)));
+            if (compressedContacts || Numerics.DistanceSquared(ship.Position, rock.Position) >= 640 * 640) continue;
+            draw.Dash(point + new Vector2(radius + 5, -radius + 9), point + new Vector2(radius + 5, radius - 3),
+                Ink.Alpha(tint, 120), 9, 1.15f);
+        }
+        foreach (var debris in current.Flotsam)
+        {
+            if (!ClearFlightBounds(debris.Position, 24)) continue;
+            var point = X(debris.Position);
+            var color = Procedural.Materials[(int)debris.Material];
+            draw.Glow(point, 42, Ink.Alpha(color, 90));
+            draw.Line(point + new Vector2(-4, 0), point + new Vector2(4, 0), color, 2);
+            draw.Line(point + new Vector2(0, -4), point + new Vector2(0, 4), color, 2);
+        }
+        foreach (var (contact, _) in detailContacts) DrawShipModel(contact, false);
+        DrawShipModel(ship, true);
+        var shotsDrawn = 0;
+        var shotLimit = compressedContacts ? 18 : 240;
+        foreach (var shot in campaign.State.Shots)
+        {
+            if (shotsDrawn >= shotLimit) break;
+            if (!ClearFlightBounds(shot.Position, 48)) continue;
+            if (compressedContacts && Numerics.DistanceSquared(shot.Position, ship.Position) > 470 * 470) continue;
+            shotsDrawn++;
+            var point = X(shot.Position);
+            var tint = Procedural.Banners[(int)shot.Banner];
+            var direction = Vector2.Normalize(X(shot.Velocity));
+            var trail = shot.Banner is Banner.Vesper or Banner.Meridian ? 29 : shot.Banner == Banner.Cinder ? 14 : 21;
+            draw.Line(point - direction * trail, point, Ink.Alpha(tint, 90), 6);
+            draw.Line(point - direction * (trail - 3), point, tint, 2.1f);
+            draw.Glow(point, 21, Ink.Alpha(tint, 117));
+        }
+        draw.End();
+        draw.Begin(WorldMatrix, BlendState.Additive);
+        effects.Draw(draw, WorldMatrix, FlightSafe, compressedContacts);
+        draw.End();
+        if (deck != Deck.Cockpit) return;
+        draw.Begin();
+        DrawContactMarkers();
+        DrawFlightLabels(ship, current);
+        DrawWaypoint(ship, current);
+        draw.End();
+    }
+
+    private void DrawFlightLabels(Ship ship, Sector sector)
+    {
+        if (compressedContacts) return;
+        var shown = 0;
+        foreach (var rock in sector.Rocks)
+        {
+            if (!rock.Scanned || Numerics.DistanceSquared(ship.Position, rock.Position) > 640 * 640 ||
+                !ClearFlightBounds(rock.Position, rock.Radius * 1.85f)) continue;
+            var label = rock.TraceRemaining == 0 ? $"{rock.Units:00} t {ShortMaterial(rock.Material)}" :
+                $"{rock.Units:00} t {ShortMaterial(rock.Material)} · TRACE";
+            var at = Project(rock.Position);
+            var width = (int)Math.Ceiling(draw.Mono.Measure(label, 14)) + 12;
+            var box = new Rectangle((int)at.X - width / 2, (int)(at.Y + rock.Radius * 1.44f * zoom + 10), width, 21);
+            if (!Reserve(box, 4)) continue;
+            draw.Box(box, Ink.Alpha(Ink.Background, 198));
+            draw.Center(label, new(box.Center.X, box.Top + 3), 14, Procedural.Materials[(int)rock.Material]);
+            if (++shown == 8) break;
+        }
+    }
+
+    private void DrawStationModel(Port port, Sector current)
+    {
+        var paint = Procedural.Banners[(int)port.Owner];
+        var size = 218 + port.Level * 25;
+        draw.Circle(Vector2.Zero, Campaign.BerthRadius, Ink.Alpha(paint, 145), 1.4f, 48);
+        draw.Circle(Vector2.Zero, Campaign.BerthRadius + 18, Ink.Alpha(paint, 49), 1.2f, 48);
+        if (ClearFlightBounds(Numerics.Zero, 224)) draw.Glow(Vector2.Zero, 445, Ink.Alpha(paint, 42));
+        draw.Sprite(art.Station(port.Owner), Vector2.Zero, size, size, reducedMotion ? 0 : worldTime * .075f, Color.White);
+        foreach (var facility in Catalog.Facilities)
+        {
+            if (!port.Has(facility)) continue;
+            var angle = (int)facility * MathF.PI / 3 + (reducedMotion ? 0 : worldTime * .075f);
+            var axis = X(Campaign.Unit(angle));
+            var end = axis * (size * .57f);
+            draw.Line(axis * (size * .31f), end, Ink.Alpha(paint, 170), 1.6f);
+            draw.Box(new((int)end.X - 4, (int)end.Y - 4, 8, 8), paint);
+            if (facility == Facility.Refinery && port.Stock.Ore + port.Stock.Ice > 0)
+                draw.Glow(end, 36, Ink.Alpha(Ink.Mint, 130));
+        }
+        if (current.HostileSeconds > 0)
+            draw.Circle(Vector2.Zero, Campaign.BerthRadius + 29, Ink.Alpha(Ink.Red, 145), 2.6f, 24);
+        draw.Center(PortName(current.Id), new(0, -size * .62f), 19, paint);
+        draw.Center($"BERTH {port.Level}  /  {port.Integrity}/{port.MaximumIntegrity}", new(0, -size * .62f + 24), 13, Ink.Dim);
+    }
+
+    private void DrawShipModel(Ship ship, bool player)
+    {
+        var position = X(ship.Position);
+        var aim = X(Campaign.Unit(ship.Heading));
+        var tint = Procedural.Banners[(int)ship.Banner];
+        var size = Campaign.ShipRadius(ship) * (player ? 3.1f : 2.7f);
+        var moving = ship.Docked ? 0 : Math.Clamp(ship.Velocity.Length() / 235f, 0, 1);
+        if (moving > .04f && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.95f))
+        {
+            var engine = position - aim * size * .43f;
+            var flank = new Vector2(-aim.Y, aim.X) * size * 0.23f;
+            var engineTint = ship.Banner switch { Banner.Cinder => Ink.Red, Banner.Vesper => new(214, 160, 255),
+                Banner.Meridian => new(112, 232, 240), _ => new(255, 189, 105) };
+            var length = (.36f + moving * .91f) * size;
+            draw.Line(engine + flank, engine + flank - aim * length, Ink.Alpha(engineTint, 105), 5);
+            draw.Line(engine - flank, engine - flank - aim * length * .83f, Ink.Alpha(engineTint, 110), 5);
+            draw.Glow(engine, size * 1.52f, Ink.Alpha(engineTint, 88));
+            if (!reducedMotion && (player || worldTime % .1f < .017f))
+                effects.Exhaust(engine + flank, aim, engineTint, moving);
+        }
+        draw.Sprite(art.Ship(ship.Banner, ship.Hull), position, size, size, ship.Heading, Color.White);
+        if (ship.Fit.Scanner == Module.SurveyArray || ship.Fit.Gun == Module.ArcLance || ship.Cargo.Total > ship.Capacity / 2)
+        {
+            var rail = new Vector2(-aim.Y, aim.X);
+            var mount = position - aim * size * .18f;
+            if (ship.Fit.Scanner == Module.SurveyArray) draw.Line(mount, mount + rail * size * .39f, Ink.Mint, 2);
+            if (ship.Fit.Gun == Module.ArcLance) draw.Line(position + aim * size * .25f, position + aim * size * .55f, tint, 3);
+            if (ship.Cargo.Total > ship.Capacity / 2)
+                draw.Line(mount + rail * size * .22f, mount - aim * size * .2f + rail * size * .22f, Ink.Text, 2.6f);
+        }
+        if (ship.ShieldDelay > 164 && ship.Shield > 0 && (!compressedContacts || player))
+            draw.Circle(position, size * .57f, Ink.Alpha(tint, (ship.ShieldDelay - 164) * 3), 2, 24);
+        if (player)
+        {
+            draw.Circle(position, size * .67f, Ink.Alpha(tint, 86), 1.25f, 24);
+            var carat = position + aim * (size * .84f);
+            draw.Line(carat - aim * 9, carat, tint, 1.4f);
+        }
+    }
+
+    private void DrawWaypoint(Ship ship, Sector sector)
+    {
+        Numerics target;
+        string label;
+        if (sector.Port is not null && ship.Position.LengthSquared() > 670 * 670)
+        {
+            target = Numerics.Zero;
+            label = "ANCHOR";
+        }
+        else if (selectedJump != sector.Id && Campaign.Connected(sector.Id, selectedJump))
+        {
+            target = Campaign.Gate(sector.Id, selectedJump);
+            label = Catalog.Sector(selectedJump).Mark;
+        }
+        else return;
+        var pt = Project(target);
+        if (ClearFlightBounds(target, 75)) return;
+        var origin = Project(ship.Position);
+        var delta = pt - origin;
+        if (delta.LengthSquared() < 1) return;
+        var direction = Vector2.Normalize(delta);
+        var pin = Vector2.Clamp(origin + direction * 500, new(115, 225), new(1327, 633));
+        var labelText = $"{label} {Numerics.Distance(target, ship.Position):0} u";
+        var width = (int)MathF.Ceiling(draw.Mono.Measure(labelText, 15)) + 39;
+        ReadOnlySpan<Vector2> shifts = [Vector2.Zero, new(0, -48), new(0, 48), new(-110, 0), new(110, 0)];
+        foreach (var shift in shifts)
+        {
+            var at = pin + shift;
+            var box = new Rectangle((int)at.X - width / 2, (int)at.Y - 16, width, 33);
+            if (!Reserve(box, 8)) continue;
+            draw.Box(box, Ink.Alpha(Ink.Background, 238));
+            draw.Outline(box, Ink.Border);
+            var tip = new Vector2(box.Left + 15, box.Center.Y);
+            var normal = new Vector2(-direction.Y, direction.X);
+            draw.Line(tip - direction * 7 + normal * 5, tip, Ink.Amber, 1.65f);
+            draw.Line(tip - direction * 7 - normal * 5, tip, Ink.Amber, 1.65f);
+            draw.Text(labelText, box.Left + 29, box.Top + 7, 15, Ink.Amber);
+            break;
+        }
+    }
+
+    private void DrawCockpit()
+    {
+        var ship = campaign.Flagship;
+        var sector = campaign.Local;
+        var tint = Procedural.Banners[(int)ship.Banner];
+        RectPanel(new(32, 733, 1376, 138));
+        draw.Head(ship.Name, 53, 749, 33, Ink.Text);
+        draw.Text($"{Catalog.Ship(ship.Hull).Name.ToUpperInvariant()} / HELM", 54, 791, 15, Ink.Amber);
+        draw.Text($"{ship.Velocity.Length():000} U/S  ·  HEADING {((int)(ship.Heading * 180 / MathF.PI) + 360) % 360:000}", 54, 821, 15, Ink.Dim);
+        Gauge("HULL", $"{ship.HitPoints:0}/{ship.MaximumHull}", 355, 769, ship.HitPoints / ship.MaximumHull,
+            hudBump > .15f ? Ink.Red : Ink.Mint);
+        Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 355, 818, ship.Shield / ship.MaximumShield, new(114, 183, 243));
+        Gauge("HOLD", $"{ship.Cargo.Total}/{ship.Capacity} T", 610, 769, (float)ship.Cargo.Total / ship.Capacity, tint);
+        Gauge("THERMAL", $"{ship.Heat:0}%", 610, 818, ship.Heat / 100, ship.Heat > 82 ? Ink.Red : Ink.Amber);
+        draw.Rect(867, 756, 1, 88, Ink.Line);
+        DrawRadar(938, 802, sector, ship);
+        var instruction = FlightInstruction(ship, sector);
+        draw.Text(instruction.Topic, 1040, 763, 15, Ink.Amber);
+        draw.Head(instruction.Action, 1040, 782, 25, Ink.Text);
+        draw.Text(instruction.Hint, 1040, 821, 13, Ink.Dim);
+        if (campaign.State.Progress.Won)
+        {
+            RectPanel(new(446, 114, 548, 55));
+            draw.Center("THE FAR CLAIM IS RATIFIED", new(720, 132), 22, Ink.Amber);
+        }
+        else
+        {
+            var tag = campaign.State.Progress.Earned & ~campaign.State.Progress.Settled;
+            if (tag != 0) Button(new(1150, 110, 258, 38), "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), true, true);
+        }
+        if (ship.Docked)
+            Button(new(550, 654, 340, 43), "OPEN STATION SERVICES [F4]", () => Navigate(Deck.Station), true, true);
+        else if (sector.Port is not null && ship.Position.LengthSquared() < 315 * 315)
+            Button(new(550, 654, 340, 43),
+                ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius ? "REQUEST DOCK [E]" : "APPROACH THE BERTH RING", () => { if (Apply(new Dock()).Ok) { selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); } },
+                campaign.Accessible(ship.Banner, ship.Sector) &&
+                    ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius,
+                ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius);
+    }
+
+    private (string Topic, string Action, string Hint) FlightInstruction(Ship ship, Sector sector)
+    {
+        var progress = campaign.State.Progress;
+        if (compressedContacts) return ("TACTICAL VIEW", "Fleet contacts", "Wheel up for local detail · TAB atlas");
+        if (progress.Sold == 0)
+        {
+            if (progress.Surveyed == 0) return ("FIRST SORTIE", "Survey the belt", "Q · toward the rocks ahead");
+            if (ship.Cargo.Total < 12 && progress.Collected < 12)
+                return ("FIRST SORTIE", "Cut and collect ore", "R / click to cut · approach debris");
+            if (sector.Port is not null) return ("FIRST SALE", "Return to the exchange", "Brake near the berth ring · E");
+        }
+        if (ship.Docked) return ("BERTH SECURE", "Station services", "F4 for market, fitting, and yard");
+        return ("FLIGHT CONTROLS", Catalog.Sector(ship.Sector).Name, "TAB atlas  ·  C lock gate  ·  J jump");
+    }
+
+    private void DrawRadar(float x, float y, Sector sector, Ship ship)
+    {
+        var center = new Vector2(x, y);
+        draw.Circle(center, 44, Ink.Line, 1.5f);
+        draw.Circle(center, 27, Ink.Line, 1.0f, 24);
+        draw.Line(center + new Vector2(-47, 0), center + new Vector2(47, 0), Ink.Line);
+        draw.Line(center + new Vector2(0, -47), center + new Vector2(0, 47), Ink.Line);
+        foreach (var rock in sector.Rocks)
+        {
+            var point = center + X(rock.Position) / 52f;
+            draw.Rect(point.X, point.Y, 1.6f, 1.6f, rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint);
+        }
+        if (sector.Port is { } port) Glyph(port.Owner, center, 4.4f, Procedural.Banners[(int)port.Owner]);
+        var player = center + X(ship.Position) / 52f;
+        draw.Circle(player, 3.2f, Ink.Text, 1.4f, 12);
+        draw.Line(player, player + X(Campaign.Unit(ship.Heading)) * 6, Ink.Text, 1.5f);
+    }
+
+    private void Gauge(string label, string readout, float x, float y, float amount, Color color)
+    {
+        draw.Text(label, x, y, 14, Ink.Dim);
+        draw.Right(readout, x + 209, y, 15, Ink.Text);
+        Bar(x, y + 20, 209, 5, amount, color);
+    }
+
+    private void Bar(float x, float y, float width, float height, float fraction, Color tint)
+    {
+        draw.Rect(x, y, width, height, Ink.Line);
+        draw.Rect(x, y, width * Math.Clamp(fraction, 0, 1), height, tint);
+    }
+
+    private static string PortName(SectorId id) => id == Catalog.Home ? "Wake Exchange" : Catalog.Sector(id).Name + " Orbital";
+    private static string ShortMaterial(Material material) => material switch
+    {
+        Material.Ice => "ICE", Material.Alloy => "ALLOY", Material.Cells => "CELLS",
+        Material.Relics => "RELIC", Material.Silica => "SILICA", _ => "ORE"
+    };
+}

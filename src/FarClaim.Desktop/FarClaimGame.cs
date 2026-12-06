@@ -1,0 +1,502 @@
+using FarClaim.Core;
+using System.Diagnostics;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using Numerics = System.Numerics.Vector2;
+
+namespace FarClaim.Desktop;
+
+internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help }
+internal enum ChartLayer { Claims, Routes, Markets }
+internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
+internal sealed record Hotspot(Rectangle Rect, Action Activate, bool Enabled);
+
+internal sealed partial class FarClaimGame : Game
+{
+    private const int Width = 1440;
+    private const int Height = 900;
+    private readonly GraphicsDeviceManager graphics;
+    private readonly string saveFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "FarClaim", "campaign.save.json");
+    private readonly string? probeDirectory;
+    private readonly bool driveProbe;
+    private readonly bool compactProbe;
+    private readonly List<Hotspot> hotspots = new(80);
+    private readonly List<Hotspot> nextHotspots = new(80);
+    private readonly Vector2 cursorInitial = new(-100, -100);
+    private Campaign campaign = null!;
+    private Drawing draw = null!;
+    private Procedural art = null!;
+    private RenderTarget2D frame = null!;
+    private RenderTarget2D deckFrame = null!;
+    private FlightEffects effects = null!;
+    private FlightAudio audio = null!;
+    private KeyboardState lastKeyboard;
+    private MouseState lastMouse;
+    private Vector2 cursor;
+    private Rectangle viewport;
+    private Vector2 camera;
+    private float zoom = 1.06f;
+    private float desiredZoom = 1.06f;
+    private float deckBlend = 1;
+    private float worldTime;
+    private float tickDebt;
+    private float toastSeconds;
+    private float navCooldown;
+    private float autosave;
+    private float hudBump;
+    private bool reducedMotion;
+    private bool mouseSteering = true;
+    private bool muted;
+    private bool noSaveOnExit;
+    private SectorId selectedSector = Catalog.Home;
+    private SectorId selectedJump = new(1);
+    private ShipId selectedShip;
+    private SectorId orderStart = Catalog.Home;
+    private SectorId orderEnd = Catalog.Home;
+    private Material commodity = Material.Ore;
+    private Material orderMaterial = Material.Ore;
+    private bool sellFleetCargo;
+    private Duty orderDuty = Duty.Mine;
+    private Branch branch = Branch.Passage;
+    private Deck deck = Deck.Cockpit;
+    private ChartLayer layer = ChartLayer.Claims;
+    private ServicePage service = ServicePage.Exchange;
+    private Slot slot = Slot.Drive;
+    private int focus = -1;
+    private int fleetOffset;
+    private int marketQuantity = 5;
+    private string toast = "";
+    private bool toastGood;
+    private string? captureNext;
+    private int probeFrame;
+    public int ProbeExitCode { get; private set; }
+
+    public FarClaimGame(string? directory, bool playtest)
+    {
+        probeDirectory = directory;
+        driveProbe = playtest;
+        compactProbe = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_COMPACT_CAPTURE") == "1";
+        graphics = new(this)
+        {
+            PreferredBackBufferWidth = compactProbe ? 1024 : Width,
+            PreferredBackBufferHeight = compactProbe ? 640 : Height,
+            GraphicsProfile = GraphicsProfile.Reach,
+            SynchronizeWithVerticalRetrace = directory is null
+        };
+        Content.RootDirectory = "Content";
+        Window.Title = "Far Claim";
+        Window.AllowUserResizing = directory is null;
+        IsMouseVisible = true;
+        IsFixedTimeStep = false;
+        InactiveSleepTime = TimeSpan.Zero;
+    }
+
+    protected override void LoadContent()
+    {
+        if (probeDirectory is not null) ProbeWindow.Hide(Window.Handle);
+        draw = new(GraphicsDevice);
+        art = new(GraphicsDevice);
+        frame = new(GraphicsDevice, Width, Height, false, SurfaceFormat.Color, DepthFormat.None);
+        deckFrame = new(GraphicsDevice, Width, Height, false, SurfaceFormat.Color, DepthFormat.None);
+        effects = new();
+        audio = new(probeDirectory is not null);
+        cursor = cursorInitial;
+        if (probeDirectory is null && (File.Exists(saveFile) || File.Exists(saveFile + ".bak")))
+        {
+            try
+            {
+                var loaded = Campaign.Open(saveFile);
+                campaign = loaded.Campaign;
+                Toast(loaded.Recovered ? "Restored the previous campaign save." : "Campaign restored.", true);
+            }
+            catch (InvalidDataException error)
+            {
+                campaign = Campaign.New();
+                noSaveOnExit = true;
+                Toast(error.Message + " F5 to replace with this campaign.", false, 20);
+            }
+        }
+        else campaign = Campaign.New();
+        camera = X(campaign.Flagship.Position);
+        selectedSector = campaign.Flagship.Sector;
+        selectedJump = FirstLane(campaign.Flagship.Sector);
+        selectedShip = campaign.Flagship.Id;
+        if (probeDirectory is not null) Directory.CreateDirectory(probeDirectory);
+    }
+
+    protected override void Update(GameTime gameTime)
+    {
+        FitViewport();
+        var dt = Math.Clamp((float)gameTime.ElapsedGameTime.TotalSeconds, 0, 0.1f);
+        if (probeDirectory is not null) dt = 1f / 60;
+        worldTime += dt;
+        toastSeconds = Math.Max(0, toastSeconds - dt);
+        navCooldown = Math.Max(0, navCooldown - dt);
+        hudBump = Math.Max(0, hudBump - dt * 3);
+        deckBlend = Math.Min(1, deckBlend + dt * (reducedMotion ? 20 : 5.5f));
+        if (probeDirectory is not null)
+        {
+            RunProbeFrame();
+        }
+        else
+        {
+            ReadInput(dt);
+        }
+        effects.Update(dt);
+        var ship = campaign.Flagship;
+        var target = X(ship.Position) + (reducedMotion ? Vector2.Zero : X(ship.Velocity) * 0.21f);
+        camera = Vector2.DistanceSquared(target, camera) > 1400 * 1400 ? target :
+            Vector2.Lerp(camera, target, 1 - MathF.Exp(-9 * dt));
+        zoom = MathHelper.Lerp(zoom, desiredZoom, 1 - MathF.Exp(-11 * dt));
+        KeepPilotInFrame(ship);
+        if (probeDirectory is null && !noSaveOnExit)
+        {
+            autosave += dt;
+            if (autosave >= 90)
+            {
+                autosave = 0;
+                Save(announce: false);
+            }
+        }
+        base.Update(gameTime);
+    }
+
+    private void ReadInput(float dt)
+    {
+        var keyboard = Keyboard.GetState();
+        var mouse = Mouse.GetState();
+        var bounds = Window.ClientBounds;
+        var offset = new Vector2(mouse.X * (float)GraphicsDevice.PresentationParameters.BackBufferWidth / Math.Max(1, bounds.Width),
+            mouse.Y * (float)GraphicsDevice.PresentationParameters.BackBufferHeight / Math.Max(1, bounds.Height));
+        cursor = new((offset.X - viewport.X) * Width / Math.Max(1, viewport.Width),
+            (offset.Y - viewport.Y) * Height / Math.Max(1, viewport.Height));
+        bool Press(Keys key) => keyboard.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
+        if (!IsActive)
+        {
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (Press(Keys.F1)) Navigate(Deck.Cockpit);
+        if (Press(Keys.Tab) || Press(Keys.M)) Navigate(deck == Deck.Atlas ? Deck.Cockpit : Deck.Atlas);
+        if (Press(Keys.F2)) Navigate(Deck.Fleet);
+        if (Press(Keys.F3)) Navigate(Deck.Charter);
+        if (Press(Keys.F4)) { selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); }
+        if (Press(Keys.F5)) { noSaveOnExit = false; Save(announce: true); }
+        if (Press(Keys.F8)) Restore();
+        if (Press(Keys.F10)) Navigate(Deck.Help);
+        if (Press(Keys.Escape)) Navigate(deck == Deck.Cockpit ? Deck.Help : Deck.Cockpit);
+        if (deck == Deck.Cockpit && Press(Keys.E))
+        {
+            if (Apply(new Dock()).Ok && campaign.Flagship.Docked) { selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); }
+        }
+        else if (deck == Deck.Station && Press(Keys.E) && campaign.Flagship.Docked)
+        {
+            if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit);
+        }
+        if (deck == Deck.Cockpit && Press(Keys.J))
+        {
+            var origin = campaign.Flagship.Sector;
+            if (Apply(new Jump(selectedJump)).Ok)
+            {
+                selectedSector = campaign.Flagship.Sector;
+                selectedJump = origin;
+            }
+        }
+        if (deck == Deck.Cockpit && Press(Keys.K))
+            Apply(new ServicePlant(campaign.Flagship.Fit.Plant == Module.Fractionator ? Material.Ice : Material.Ore));
+        if (deck == Deck.Cockpit && Press(Keys.C)) ChooseNearestGate();
+        if (deck == Deck.Fleet && mouse.ScrollWheelValue != lastMouse.ScrollWheelValue)
+            fleetOffset = Math.Clamp(fleetOffset + Math.Sign(lastMouse.ScrollWheelValue - mouse.ScrollWheelValue), 0,
+                Math.Max(0, OwnedFleet().Length - 10));
+        if (deck == Deck.Cockpit && mouse.ScrollWheelValue != lastMouse.ScrollWheelValue)
+        {
+            var change = Math.Sign(mouse.ScrollWheelValue - lastMouse.ScrollWheelValue);
+            if (desiredZoom < 0.47f && change < 0) Navigate(Deck.Atlas);
+            else desiredZoom = Math.Clamp(desiredZoom * (change > 0 ? 1.13f : 0.88f), 0.44f, 2.1f);
+        }
+        if (deck != Deck.Cockpit && (Press(Keys.Down) || Press(Keys.Up))) MoveFocus(Press(Keys.Down) ? 1 : -1);
+        if (deck != Deck.Cockpit && Press(Keys.Enter) && focus >= 0 && focus < hotspots.Count && hotspots[focus].Enabled)
+            hotspots[focus].Activate();
+        var usedClick = mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released &&
+            ActivateAt(cursor);
+        var turn = (keyboard.IsKeyDown(Keys.D) || keyboard.IsKeyDown(Keys.Right) ? 1 : 0) -
+            (keyboard.IsKeyDown(Keys.A) || keyboard.IsKeyDown(Keys.Left) ? 1 : 0);
+        var thrust = keyboard.IsKeyDown(Keys.W) || keyboard.IsKeyDown(Keys.Up);
+        var brake = keyboard.IsKeyDown(Keys.Space) || keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down);
+        var mouseMine = !usedClick && mouse.LeftButton == ButtonState.Pressed && cursor.Y is > 90 and < 747;
+        var mouseFire = mouse.RightButton == ButtonState.Pressed && cursor.Y is > 90 and < 747;
+        var mine = mouseMine || keyboard.IsKeyDown(Keys.R);
+        var fire = mouseFire || keyboard.IsKeyDown(Keys.F);
+        var aim = mouseSteering && (mouseMine || mouseFire || keyboard.IsKeyDown(Keys.LeftShift))
+            ? N(Unproject(cursor)) : (Numerics?)null;
+        var controls = deck == Deck.Cockpit && navCooldown == 0
+            ? new FlightInput(turn, thrust ? 1 : 0, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z))
+            : new FlightInput(0, 0, true, false, false, false);
+        if (deck != Deck.Help) RunTicks(dt, controls);
+        lastKeyboard = keyboard;
+        lastMouse = mouse;
+    }
+
+    private bool ActivateAt(Vector2 location)
+    {
+        for (var i = hotspots.Count - 1; i >= 0; i--)
+        {
+            if (!hotspots[i].Rect.Contains(location.ToPoint())) continue;
+            if (hotspots[i].Enabled)
+            {
+                focus = i;
+                hotspots[i].Activate();
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void MoveFocus(int direction)
+    {
+        for (var i = 0; i < hotspots.Count; i++)
+        {
+            focus = (focus + direction + hotspots.Count) % hotspots.Count;
+            if (hotspots[focus].Enabled) return;
+        }
+    }
+
+    private void RunTicks(float dt, FlightInput input)
+    {
+        tickDebt = Math.Min(tickDebt + dt, Campaign.StepTime * 8);
+        while (tickDebt >= Campaign.StepTime)
+        {
+            campaign.Step(input);
+            tickDebt -= Campaign.StepTime;
+        }
+        if (campaign.Signals.Count == 0) return;
+        foreach (var signal in campaign.Signals)
+        {
+            if (deck == Deck.Cockpit || signal.Kind is NoticeKind.Trade or NoticeKind.Claim or NoticeKind.Dock)
+                audio.Play(signal.Kind, worldTime, muted);
+            effects.Receive(signal, reducedMotion);
+            if (signal.Kind == NoticeKind.Hit && Vector2.DistanceSquared(X(signal.To), X(campaign.Flagship.Position)) < 80 * 80)
+                hudBump = Math.Max(hudBump, 0.9f);
+        }
+        campaign.ClearSignals();
+    }
+
+    private void Navigate(Deck next)
+    {
+        if (deck == next) return;
+        deck = next;
+        deckBlend = 0;
+        focus = -1;
+        navCooldown = 0.16f;
+        if (next == Deck.Fleet)
+        {
+            var fleet = OwnedFleet();
+            if (fleet.Length > 1 && selectedShip == campaign.Flagship.Id) SelectShip(fleet[1]);
+        }
+        if (next == Deck.Atlas && desiredZoom < 0.5f) desiredZoom = 0.76f;
+    }
+
+    private void FitViewport()
+    {
+        var settings = GraphicsDevice.PresentationParameters;
+        var scale = Math.Min(settings.BackBufferWidth / (float)Width, settings.BackBufferHeight / (float)Height);
+        var w = (int)(Width * scale);
+        var h = (int)(Height * scale);
+        viewport = new((settings.BackBufferWidth - w) / 2, (settings.BackBufferHeight - h) / 2, w, h);
+    }
+
+    private void KeepPilotInFrame(Ship ship)
+    {
+        var center = Project(ship.Position);
+        var margin = Campaign.ShipRadius(ship) * 2.45f * zoom + 21;
+        var constrained = Vector2.Clamp(center, new(FlightSafe.Left + margin, FlightSafe.Top + margin),
+            new(FlightSafe.Right - margin, FlightSafe.Bottom - margin));
+        camera += (center - constrained) / zoom;
+    }
+
+    private Matrix WorldMatrix => Matrix.CreateTranslation(-camera.X, -camera.Y, 0) *
+        Matrix.CreateScale(zoom) * Matrix.CreateTranslation(Width * 0.5f, Height * 0.53f, 0);
+
+    private Vector2 Unproject(Vector2 point) => Vector2.Transform(point, Matrix.Invert(WorldMatrix));
+    private Vector2 Project(Numerics point) => Vector2.Transform(X(point), WorldMatrix);
+    private static Vector2 X(Numerics point) => new(point.X, point.Y);
+    private static Numerics N(Vector2 point) => new(point.X, point.Y);
+
+    private static SectorId FirstLane(SectorId at)
+    {
+        foreach (var lane in Catalog.Lanes)
+        {
+            if (lane.A == at) return lane.B;
+            if (lane.B == at) return lane.A;
+        }
+        return Catalog.Home;
+    }
+
+    private void ChooseNearestGate()
+    {
+        var at = campaign.Flagship.Sector;
+        var best = float.MaxValue;
+        foreach (var lane in Catalog.Lanes)
+        {
+            var destination = lane.A == at ? lane.B : lane.B == at ? lane.A : new SectorId(-1);
+            if (!Campaign.Valid(destination)) continue;
+            var distance = Numerics.DistanceSquared(Campaign.Gate(at, destination), campaign.Flagship.Position);
+            if (distance >= best) continue;
+            best = distance;
+            selectedJump = destination;
+        }
+        Toast("Lane locked · " + Catalog.Sector(selectedJump).Name, true);
+    }
+
+    private ActionResult Apply(Command command)
+    {
+        var result = campaign.Execute(command);
+        Toast(result.Message, result.Ok);
+        if (result.Ok && command is Jump) effects.Clear();
+        if (result.Ok) audio.Play(command is Exchange or TradeHold ? NoticeKind.Trade : NoticeKind.Info, worldTime, muted);
+        return result;
+    }
+
+    private void Toast(string message, bool good, float lifetime = 4f)
+    {
+        toast = message;
+        toastGood = good;
+        toastSeconds = lifetime;
+    }
+
+    private void Save(bool announce)
+    {
+        try
+        {
+            campaign.Save(saveFile);
+            if (announce) Toast("Campaign saved.", true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { Toast("Save failed · " + error.Message, false, 10); }
+    }
+
+    private void Restore()
+    {
+        try
+        {
+            var loaded = Campaign.Open(saveFile);
+            campaign = loaded.Campaign;
+            camera = X(campaign.Flagship.Position);
+            selectedShip = campaign.Flagship.Id;
+            selectedSector = campaign.Flagship.Sector;
+            selectedJump = FirstLane(selectedSector);
+            effects.Clear();
+            Toast(loaded.Recovered ? "Recovered the previous save." : "Campaign restored.", true);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+        { Toast("Restore failed · " + error.Message, false, 8); }
+    }
+
+    protected override void OnExiting(object sender, ExitingEventArgs args)
+    {
+        if (campaign is not null && probeDirectory is null && !noSaveOnExit) Save(announce: false);
+        base.OnExiting(sender, args);
+    }
+
+    protected override void UnloadContent()
+    {
+        audio.Dispose();
+        effects.Clear();
+        draw.Dispose();
+        art.Dispose();
+        frame.Dispose();
+        deckFrame.Dispose();
+        base.UnloadContent();
+    }
+
+    private Ship[] OwnedFleet() => campaign.State.Ships.Where(ship => ship.Banner == Banner.Freehold && ship.Alive).ToArray();
+    private void SelectShip(Ship ship)
+    {
+        selectedShip = ship.Id;
+        orderStart = ship.Order.Source;
+        orderEnd = ship.Order.Destination;
+        orderDuty = ship.Order.Duty == Duty.Standby ? Duty.Mine : ship.Order.Duty;
+        orderMaterial = ship.Order.Material;
+        sellFleetCargo = ship.Order.SettleAtExchange;
+    }
+
+    private void SaveGrayDiagnostic(string name)
+    {
+        var colors = new Color[Width * Height];
+        frame.GetData(colors);
+        for (var i = 0; i < colors.Length; i++)
+        {
+            var pixel = colors[i];
+            var tone = (byte)((pixel.R * 54 + pixel.G * 183 + pixel.B * 19) >> 8);
+            colors[i] = new Color(tone, tone, tone, pixel.A);
+        }
+        using var grayscale = new Texture2D(GraphicsDevice, Width, Height);
+        grayscale.SetData(colors);
+        using var output = File.Create(Path.Combine(probeDirectory!, name + "-grayscale.png"));
+        grayscale.SaveAsPng(output, Width, Height);
+    }
+
+    protected override void Draw(GameTime gameTime)
+    {
+        var began = Stopwatch.GetTimestamp();
+        var capture = captureNext is not null;
+        nextHotspots.Clear();
+        var transition = deck != Deck.Cockpit && deckBlend < 1 && !reducedMotion;
+        if (transition)
+        {
+            GraphicsDevice.SetRenderTarget(deckFrame);
+            GraphicsDevice.Clear(Color.Transparent);
+            draw.Begin();
+            DrawDeck();
+            draw.End();
+        }
+        GraphicsDevice.SetRenderTarget(frame);
+        GraphicsDevice.Clear(Ink.Background);
+        DrawSky();
+        if (deck == Deck.Cockpit || transition) DrawFlight();
+        draw.Begin();
+        if (deck == Deck.Cockpit) DrawCockpit();
+        else if (transition)
+        {
+            var reveal = MathHelper.SmoothStep(0, 1, deckBlend);
+            var size = 1 - (1 - reveal) * .012f;
+            draw.Sprite(deckFrame, new(Width * .5f, Height * .5f), Width * size, Height * size, 0,
+                Ink.Alpha(Color.White, (int)(255 * reveal)));
+        }
+        else DrawDeck();
+        DrawTop();
+        DrawToast();
+        draw.End();
+        hotspots.Clear();
+        hotspots.AddRange(nextHotspots);
+        GraphicsDevice.SetRenderTarget(null);
+        if (captureNext is { } name && probeDirectory is not null)
+        {
+            using var output = File.Create(Path.Combine(probeDirectory, name + ".png"));
+            if (compactProbe)
+            {
+                var size = GraphicsDevice.PresentationParameters;
+                using var scaled = new RenderTarget2D(GraphicsDevice, size.BackBufferWidth, size.BackBufferHeight);
+                GraphicsDevice.SetRenderTarget(scaled);
+                GraphicsDevice.Clear(Ink.Background);
+                draw.Begin(blend: BlendState.Opaque);
+                draw.Batch.Draw(frame, viewport, Color.White);
+                draw.End();
+                GraphicsDevice.SetRenderTarget(null);
+                scaled.SaveAsPng(output, scaled.Width, scaled.Height);
+            }
+            else frame.SaveAsPng(output, Width, Height);
+            if (name == "05-tactical-battle" && !compactProbe) SaveGrayDiagnostic(name);
+            captureNext = null;
+        }
+        GraphicsDevice.Clear(new Color(5, 8, 15));
+        draw.Begin(blend: BlendState.Opaque);
+        draw.Batch.Draw(frame, viewport, Color.White);
+        draw.End();
+        base.Draw(gameTime);
+        if (!capture) SampleRender(began);
+    }
+}

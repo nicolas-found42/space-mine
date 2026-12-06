@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FarClaim.Core/FarClaim.Core.csproj" />
+    <Project Path="src/FarClaim.Desktop/FarClaim.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FarClaim.Scenarios/FarClaim.Scenarios.csproj" />
+  </Folder>
+</Solution>

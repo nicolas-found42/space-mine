@@ -1,0 +1,284 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    private void DrawTop()
+    {
+        draw.Rect(0, 0, Width, 84, Ink.Alpha(Ink.Background, 251));
+        draw.Rect(0, 83, Width, 1, Ink.Border);
+        Glyph(Banner.Freehold, new(50, 42), 13, Ink.Amber);
+        draw.Head("FAR CLAIM", 75, 20, 44, Ink.Text);
+        var items = new (Deck Deck, string Label, int Width)[]
+        {
+            (Deck.Cockpit, "PILOT F1", 104), (Deck.Atlas, "ATLAS TAB", 116), (Deck.Fleet, "FLEET F2", 104),
+            (Deck.Station, "STATION F4", 124), (Deck.Charter, "CHARTERS F3", 134)
+        };
+        var x = 330;
+        foreach (var item in items)
+        {
+            var current = item.Deck;
+            Button(new(x, 22, item.Width, 39), item.Label, () =>
+            {
+                if (current == Deck.Station) selectedSector = campaign.Flagship.Sector;
+                Navigate(current);
+            }, true, deck == current);
+            x += item.Width + 8;
+        }
+        draw.Right($"{campaign.Credits:N0} CR", 1332, 23, 22, Ink.Amber);
+        draw.Right($"{Catalog.Sector(campaign.Flagship.Sector).Mark} / CYCLE {campaign.State.Tick / 60:0000}", 1332, 50, 14, Ink.Dim);
+        Button(new(1350, 22, 58, 40), "F10", () => Navigate(Deck.Help), true, deck == Deck.Help);
+    }
+
+    private void DrawDeck()
+    {
+        draw.Box(new(0, 84, Width, Height - 84), Ink.Alpha(Ink.Background, (int)(175 + deckBlend * 49)));
+        switch (deck)
+        {
+            case Deck.Atlas: DrawAtlas(); break;
+            case Deck.Fleet: DrawFleet(); break;
+            case Deck.Station: DrawServices(); break;
+            case Deck.Charter: DrawCharters(); break;
+            case Deck.Help: DrawHelp(); break;
+        }
+    }
+
+    private void DrawToast()
+    {
+        if (toastSeconds <= 0) return;
+        var width = Math.Clamp((int)draw.Mono.Measure(toast, 17) + 54, 282, 1240);
+        var box = new Rectangle((Width - width) / 2, 96, width, 39);
+        draw.Box(box, new(10, 19, 30, 245));
+        draw.Outline(box, toastGood ? Ink.Faint : Ink.Red);
+        draw.Center(Trim(toast, width - 24, 17), new(Width / 2, 107), 17, toastGood ? Ink.Text : Ink.Red);
+    }
+
+    private void RectPanel(Rectangle rect)
+    {
+        draw.Box(rect, Ink.Panel);
+        draw.Outline(rect, Ink.Border);
+    }
+
+    private void Button(Rectangle box, string label, Action action, bool enabled = true, bool selected = false)
+    {
+        var index = nextHotspots.Count;
+        var hover = box.Contains(cursor.ToPoint());
+        var keyed = focus == index && deck != Deck.Cockpit;
+        var tone = !enabled ? Ink.Faint : selected ? Ink.Amber : hover || keyed ? Ink.Text : Ink.Dim;
+        var fill = selected ? new Color(58, 47, 34) : hover && enabled ? new Color(34, 52, 68) : Ink.Raised;
+        if (enabled || selected) draw.Box(box, fill);
+        draw.Outline(box, selected ? Ink.Amber : keyed && enabled ? Ink.Text : Ink.Border);
+        draw.Center(Trim(label, box.Width - 10, 15), new(box.Center.X, box.Center.Y - 8), 15, tone);
+        nextHotspots.Add(new(box, action, enabled));
+    }
+
+    private void Heading(string title, string caption)
+    {
+        draw.Head(title, 38, 112, 52, Ink.Text);
+        draw.Text(caption, 41, 176, 16, Ink.Dim);
+    }
+
+    private void Label(string text, float x, float y, Color? color = null) => draw.Text(text, x, y, 15, color ?? Ink.Dim);
+
+    private string Trim(string text, float width, float size)
+    {
+        if (draw.Mono.Measure(text, size) <= width) return text;
+        var length = Math.Max(1, (int)((width - draw.Mono.Measure("…", size)) / draw.Mono.Measure("W", size)));
+        return text[..Math.Min(length, text.Length)] + "…";
+    }
+
+    private void Glyph(Banner banner, Vector2 point, float radius, Color color)
+    {
+        switch (banner)
+        {
+            case Banner.Freehold:
+                draw.Line(point + new Vector2(-radius, -radius * .77f), point, color, Math.Max(1.7f, radius / 4.8f));
+                draw.Line(point, point + new Vector2(-radius, radius * .77f), color, Math.Max(1.7f, radius / 4.8f));
+                draw.Line(point + new Vector2(0, -radius * .77f), point + new Vector2(radius, 0), color, Math.Max(1.7f, radius / 4.8f));
+                draw.Line(point + new Vector2(radius, 0), point + new Vector2(0, radius * .77f), color, Math.Max(1.7f, radius / 4.8f));
+                break;
+            case Banner.Meridian:
+                draw.Line(point + new Vector2(0, -radius), point + new Vector2(0, radius), color, 2);
+                for (var i = -1; i <= 1; i++)
+                    draw.Line(point + new Vector2(-radius, i * radius * .65f), point + new Vector2(radius, i * radius * .65f), color, 2);
+                break;
+            case Banner.Cinder:
+                draw.Line(point + new Vector2(-radius, radius), point + new Vector2(0, -radius), color, 2.3f);
+                draw.Line(point + new Vector2(0, -radius), point + new Vector2(radius, radius), color, 2.3f);
+                draw.Line(point + new Vector2(-radius, radius), point + new Vector2(radius, radius), color, 2.3f);
+                break;
+            case Banner.Vesper:
+                draw.Circle(point, radius, color, 2, 24);
+                draw.Circle(point, radius * .45f, color, 1.4f, 12);
+                break;
+        }
+    }
+
+    private void DrawCharters()
+    {
+        Heading("Charter office", "Earned commissions fund the next sortie, ship, or station.");
+        RectPanel(new(38, 218, 311, 625));
+        RectPanel(new(366, 218, 1039, 625));
+        var branches = Enum.GetValues<Branch>();
+        var y = 257;
+        foreach (var item in branches)
+        {
+            var current = item;
+            Button(new(60, y, 267, 46), item.ToString().ToUpperInvariant(), () => branch = current, true, branch == item);
+            y += 55;
+        }
+        draw.Rect(60, 607, 266, 1, Ink.Line);
+        Label("CORRIDOR CONTROL", 61, 637, Ink.Amber);
+        draw.Head($"{campaign.ConnectedClaims()} / 7 sectors", 61, 663, 32, Ink.Text);
+        Label($"{campaign.State.Progress.CampaignHolds} / 30 hold ticks", 61, 716);
+        var log = campaign.State.Progress;
+        Button(new(61, 760, 265, 48), "REDEEM NEXT AWARD", () => Apply(new ClaimContract()), (log.Earned & ~log.Settled) != 0, (log.Earned & ~log.Settled) != 0);
+        draw.Head(branch.ToString(), 395, 244, 36, Ink.Text);
+        y = 320;
+        for (var i = 0; i < Campaign.Charters.Count; i++)
+        {
+            var charter = Campaign.Charters[i];
+            if (charter.Branch != branch) continue;
+            var mask = 1UL << i;
+            var claimed = (log.Settled & mask) != 0;
+            var earned = (log.Earned & mask) != 0;
+            var opened = charter.Prerequisite == -1 || (log.Earned & (1UL << charter.Prerequisite)) != 0;
+            var tint = claimed ? Ink.Mint : earned ? Ink.Amber : opened ? Ink.Dim : Ink.Faint;
+            draw.Rect(394, y - 10, 978, 1, Ink.Line);
+            draw.Head(charter.Name, 398, y + 1, 27, opened ? Ink.Text : Ink.Dim);
+            Label(charter.Requirement, 398, y + 38);
+            draw.Right(claimed ? "FILED" : earned ? "EARNED" : opened ? "OPEN" : "LOCKED", 1355, y + 8, 15, tint);
+            draw.Right(charter.Reward > 0 ? $"{charter.Reward:N0} CR" : "CAMPAIGN", 1355, y + 37, 15, tint);
+            y += 78;
+        }
+        if (log.Won) Label("THE FAR CLAIM RATIFIED / KEEP FLYING", 398, 797, Ink.Amber);
+    }
+
+    private void DrawHelp()
+    {
+        Heading("Pilot handbook", "The campaign pauses while this panel is open.");
+        RectPanel(new(38, 218, 775, 583));
+        RectPanel(new(830, 218, 574, 583));
+        draw.Head("Flight and command", 65, 244, 36, Ink.Text);
+        var controls = new (string Key, string Text)[]
+        {
+            ("W / UP", "Thrust · release to coast"),
+            ("A D / LEFT RIGHT", "Rotate the hull"),
+            ("SPACE / S / DOWN", "Brake and settle for docking"),
+            ("Q", "Survey nearby rock and reveal better yields"),
+            ("R / LEFT MOUSE", "Cut aligned rock · fly near debris to collect"),
+            ("F / RIGHT MOUSE", "Fire on hostile craft"),
+            ("Z", "Cut slowly to recover scanned trace minerals"),
+            ("SHIFT", "Turn toward cursor while held"),
+            ("E", "Dock or release clamps"),
+            ("C / J", "Lock nearest gate / jump within its ring"),
+            ("WHEEL / TAB", "Zoom / sector atlas"),
+            ("F2 / F3 / F4", "Fleet / charters / dock services"),
+            ("F5 / F8", "Save / restore campaign")
+        };
+        var row = 308;
+        foreach (var entry in controls)
+        {
+            Label(entry.Key, 66, row, Ink.Amber);
+            Label(entry.Text, 275, row);
+            row += 35;
+        }
+        draw.Head("Flight settings", 855, 244, 36, Ink.Text);
+        Button(new(857, 305, 519, 45), reducedMotion ? "REDUCED MOTION ON" : "REDUCED MOTION OFF", () => reducedMotion = !reducedMotion);
+        Button(new(857, 367, 519, 45), mouseSteering ? "CURSOR STEERING ON" : "CURSOR STEERING OFF", () => mouseSteering = !mouseSteering);
+        Button(new(857, 429, 519, 45), muted ? "SOUND MUTED" : "SOUND ON", () => muted = !muted);
+        Label("In panels, use arrow keys and Enter", 858, 520);
+        Label("or select a highlighted control with the mouse.", 858, 548);
+        Button(new(857, 717, 519, 45), "BACK TO PILOT [ESC]", () => Navigate(Deck.Cockpit), true, true);
+    }
+
+    private void DrawFleet()
+    {
+        var fleet = OwnedFleet();
+        var ship = campaign.Find(selectedShip);
+        if (ship is null || !ship.Alive || ship.Banner != Banner.Freehold) { ship = campaign.Flagship; SelectShip(ship); }
+        Heading("Fleet operations", $"{fleet.Length} commissioned · {fleet.Count(value => value.Crew >= value.RequiredCrew)} crewed · {campaign.State.Progress.Delivered} t delivered");
+        RectPanel(new(38, 218, 400, 625));
+        RectPanel(new(455, 218, 950, 625));
+        draw.Head("Active registry", 59, 246, 35, Ink.Text);
+        var y = 304;
+        foreach (var item in fleet.Skip(fleetOffset).Take(10))
+        {
+            var next = item;
+            var flag = item.Id == campaign.State.Flagship ? " / HELM" : $" / {item.Crew}/{item.RequiredCrew}";
+            Button(new(59, y, 360, 43), item.Name.ToUpperInvariant() + flag, () => SelectShip(next), true, item.Id == ship.Id);
+            y += 47;
+        }
+        if (fleet.Length > 10)
+        {
+            Button(new(59, 788, 172, 35), "PREVIOUS", () => fleetOffset = Math.Max(0, fleetOffset - 7), fleetOffset > 0);
+            Button(new(241, 788, 177, 35), "MORE", () => fleetOffset = Math.Min(fleet.Length - 10, fleetOffset + 7), fleetOffset < fleet.Length - 10);
+        }
+
+        var owner = ship.Id == campaign.State.Flagship;
+        draw.Head(ship.Name, 485, 242, 42, Ink.Text);
+        draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(1292, 310), 145, 145, 0, Color.White);
+        Label($"{Catalog.Ship(ship.Hull).Name.ToUpperInvariant()}  /  {Catalog.Sector(ship.Sector).Name}", 489, 301, Ink.Amber);
+        Label(Trim(ship.Status, 720, 18), 489, 335, ship.Voyage == Voyage.Waiting ? Ink.Red : Ink.Text);
+        Label($"CREW {ship.Crew}/{ship.RequiredCrew}    FUEL {ship.Fuel} HOPS    HOLD {ship.Cargo.Total}/{ship.Capacity} T", 489, 372);
+        Label($"DELIVERIES {ship.Deliveries}    DELIVERED {ship.TonsDelivered} T    MARGIN {ship.LifetimeMargin:N0} CR", 489, 405);
+        if (ship.Shipment is { } itemShipment)
+            Label($"RESERVED {itemShipment.Units} T → {Catalog.Sector(itemShipment.Destination).Name}   {itemShipment.Payout:N0} CR", 489, 436, Ink.Mint);
+        draw.Rect(488, 467, 881, 1, Ink.Line);
+        Label("STANDING ORDERS", 489, 491, Ink.Amber);
+        if (owner)
+        {
+            Label("You hold this ship's controls. Commission another hull to automate it.", 489, 530);
+            Button(new(489, 586, 297, 45), "OPEN SHIPYARD", () => { service = ServicePage.Shipyard; selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); });
+        }
+        else
+        {
+            var visibleDuties = Catalog.Duties.Where(duty => duty != Duty.Found).ToArray();
+            var x = 488;
+            foreach (var item in visibleDuties)
+            {
+                var pick = item;
+                Button(new(x, 524, 118, 40), item.ToString().ToUpperInvariant(), () => orderDuty = pick, true, orderDuty == item);
+                x += 124;
+            }
+            Label("WORK SECTOR / ORIGIN", 489, 587);
+            Label("DELIVERY / RETURN PORT", 789, 587);
+            Label("COMMODITY", 1090, 587);
+            CycleSector(488, 615, orderStart, id => orderStart = id);
+            CycleSector(788, 615, orderEnd, id => orderEnd = id);
+            CycleMaterial(1089, 615, orderMaterial, material => orderMaterial = material);
+            var captured = ship.Id;
+            Button(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo))),
+                ship.Crew >= ship.RequiredCrew || orderDuty == Duty.Standby, true);
+            Button(new(775, 677, 271, 44), "RECRUIT CREW", () => Apply(new Recruit(captured, ship.RequiredCrew)), ship.Crew < ship.RequiredCrew);
+            Button(new(1062, 677, 271, 44), "TAKE HELM", () => Apply(new SwitchFlagship(captured)), campaign.Flagship.Docked);
+        }
+        var id = ship.Id;
+        if (!owner)
+        {
+            Button(new(489, 729, 271, 28), "DELIVER ONE FUEL CELL", () => Apply(new DeliverFuel(id)),
+                campaign.Flagship.Cargo.Cells > 0 && ship.Sector == campaign.Flagship.Sector && ship.TransitSeconds == 0);
+            Button(new(775, 729, 558, 28), sellFleetCargo ? "RECEIPT / SELL AT EXCHANGE" : "RECEIPT / STORE AT OWN WAREHOUSE",
+                () => sellFleetCargo = !sellFleetCargo, orderDuty is Duty.Mine or Duty.Haul or Duty.Salvage);
+        }
+        Button(new(488, 765, 271, 43), "REPAIR HULL", () => Apply(new Repair(id)), ship.HitPoints < ship.MaximumHull);
+        Button(new(775, 765, 271, 43), "REFIT SHIP", () => { selectedSector = ship.Sector; service = ServicePage.Fittings; Navigate(Deck.Station); });
+        Button(new(1062, 765, 271, 43), "LOCATE ON ATLAS", () => { selectedSector = ship.Sector; Navigate(Deck.Atlas); });
+    }
+
+    private void CycleSector(int x, int y, SectorId id, Action<SectorId> set)
+    {
+        Button(new(x, y, 34, 39), "<", () => set(new((id.Value + Catalog.SectorCount - 1) % Catalog.SectorCount)));
+        draw.Center(Catalog.Sector(id).Name, new(x + 132, y + 10), 15, Ink.Text);
+        Button(new(x + 230, y, 34, 39), ">", () => set(new((id.Value + 1) % Catalog.SectorCount)));
+    }
+
+    private void CycleMaterial(int x, int y, Material current, Action<Material> set)
+    {
+        Button(new(x, y, 34, 39), "<", () => set((Material)(((int)current + Catalog.Materials.Length - 1) % Catalog.Materials.Length)));
+        draw.Center(Campaign.MaterialName(current), new(x + 128, y + 10), 15, Ink.Text);
+        Button(new(x + 230, y, 34, 39), ">", () => set((Material)(((int)current + 1) % Catalog.Materials.Length)));
+    }
+}
