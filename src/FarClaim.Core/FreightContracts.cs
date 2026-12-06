@@ -78,8 +78,9 @@ public sealed partial class Campaign
         if (!FindLane(start, terms.Supplier, ship.Banner, false, out _, out var pickup) ||
             !FindLane(terms.Supplier, terms.Destination, ship.Banner, false, out _, out var delivery))
             return "The carrier needs an open route through both ports.";
-        if (ship.Id != State.Flagship && pickup + delivery > ship.Fuel)
-            return $"Route needs {pickup + delivery} fuel hops. Carrier has {ship.Fuel}.";
+        var hops = pickup + delivery;
+        if (ship.Id != State.Flagship && hops > ship.Fuel)
+            return $"Route needs {hops} fuel {(hops == 1 ? "hop" : "hops")}. Carrier has {ship.Fuel}.";
         return null;
     }
 

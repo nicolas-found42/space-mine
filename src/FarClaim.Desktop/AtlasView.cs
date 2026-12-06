@@ -410,7 +410,10 @@ internal sealed partial class FarClaimGame
         }, connected, connected);
         if (layer == ChartLayer.Claims && campaign.State.Progress.CorridorProof is { } proof &&
             (proof.Offer.First == id || proof.Offer.Second == id))
-            DrawTrimmed(DescribeCorridorProof(proof), 1036, 826, 347, 12, Ink.Mint);
+        {
+            var (description, tint) = CorridorProofStatus(proof);
+            DrawTrimmed(description, 1036, 826, 347, 12, tint);
+        }
         else if (layer == ChartLayer.Claims && campaign.PostedSurveyAt(id) is { } bulletin)
             DrawTrimmed($"ASSAY BULLETIN · {Catalog.Sector(bulletin.Site).Name} / {ShortMaterial(bulletin.Trace)}",
                 1036, 826, 347, 12, Ink.Mint);

@@ -378,6 +378,59 @@ internal sealed partial class FarClaimGame
                 break;
             case 642:
                 Console.WriteLine("Fleet withdrew, repaired, resumed and posted the carrier. Overlapping save requests reopened the latest completed tick.");
+                PrepareContractProbe();
+                if (!Apply(new Commission(Hull.Hauler, Catalog.Home)).Ok)
+                    throw new InvalidOperationException("The blocked freight fixture could not commission a carrier.");
+                var carrier = campaign.State.Ships[^1];
+                if (!Apply(new Recruit(carrier.Id, carrier.RequiredCrew)).Ok)
+                    throw new InvalidOperationException("The blocked freight fixture could not recruit its carrier.");
+                carrier.Fuel = 0;
+                Navigate(Deck.Station);
+                break;
+            case 664: ProbeClick(860, 268); break;
+            case 666: ProbeClick(270, 322); break;
+            case 668:
+                var emptyCarrier = campaign.Find(freightCarrier ?? campaign.Flagship.Id);
+                if (emptyCarrier is null || emptyCarrier.Id == campaign.Flagship.Id || emptyCarrier.Fuel != 0 ||
+                    hotspots.LastOrDefault(item => item.Rect.Contains(new Point(233, 691))) is not { Enabled: false })
+                    throw new InvalidOperationException("Freight did not display a disabled signing control for the unfueled crew.");
+                var balance = campaign.Credits;
+                ActivateAt(new Vector2(233, 691));
+                if (emptyCarrier.Freight is not null || campaign.Credits != balance)
+                    throw new InvalidOperationException("Clicking the disabled control changed the freight commitment or credits.");
+                captureNext = "44-freight-insufficient-fuel";
+                break;
+            case 670:
+                PreparePledgeProbe();
+                break;
+            case 692: ProbeClick(181, 502); break;
+            case 694: ProbeClick(626, 757); break;
+            case 696:
+                if (campaign.State.Progress.CorridorProof is not { Offer: var pledged })
+                    throw new InvalidOperationException("The changed-corridor fixture did not pledge its initial endpoints.");
+                campaign.State.Progress.CampaignHolds = 12;
+                campaign.At(pledged.Second).Port!.Owner = Banner.Vesper;
+                if (campaign.QuoteCorridorProof(CorridorEvidence.FrontierDelivery) is not { } newQuote || newQuote == pledged ||
+                    campaign.State.Progress.CorridorProof.Offer != pledged || !campaign.CanPledgeCorridorProof())
+                    throw new InvalidOperationException("The changed corridor did not retain a pledge distinct from its new quote.");
+                break;
+            case 698:
+                captureNext = "45-corridor-pledge-and-new-quote";
+                break;
+            case 700:
+                ChooseAtlasLayer(ChartLayer.Claims);
+                Navigate(Deck.Atlas);
+                break;
+            case 722: ClickChartSector(campaign.State.Progress.CorridorProof!.Offer.Second); break;
+            case 724: captureNext = "46-atlas-pledged-relay-lost"; break;
+            case 726: Navigate(Deck.Charter); break;
+            case 748: ProbeClick(626, 757); break;
+            case 750:
+                if (campaign.State.Progress.CorridorProof is not { } replacement ||
+                    campaign.QuoteCorridorProof(CorridorEvidence.FrontierDelivery) != replacement.Offer ||
+                    campaign.State.Progress.CampaignHolds != 12 || replacement.SecondRecharged)
+                    throw new InvalidOperationException("The displayed replacement did not clear the obsolete pledge and preserve its live hold.");
+                Console.WriteLine("Freight blocked unfueled crews. Charter and Claims surfaced the lost relay and the Charter button replaced the invalid pledge while preserving the hold.");
                 Exit();
                 break;
         }

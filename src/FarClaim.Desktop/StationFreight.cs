@@ -52,7 +52,7 @@ internal sealed partial class FarClaimGame
             Button(new(754, 382, 202, 38), $"NEXT OFFER {index + 1}/{offers.Length}", () => freightOfferIndex = (index + 1) % offers.Length);
         var blocker = campaign.FreightCarrierBlocker(ship, first);
         if (blocker is not null) DrawTrimmed(blocker, 64, 633, 880, 15, Ink.Amber);
-        Button(new(64, 671, 338, 42), "SIGN FREIGHT CONTRACT", () => Apply(new SignFreight(ship.Id, first)), blocker is null, true);
+        Button(new(64, 671, 338, 42), "SIGN FREIGHT CONTRACT", () => Apply(new SignFreight(ship.Id, first)), blocker is null, blocker is null);
     }
 
     private void DrawActiveFreight(Ship ship, FreightContract contract, SectorId sector, bool docked)
@@ -69,7 +69,8 @@ internal sealed partial class FarClaimGame
         if (ship.Id != campaign.Flagship.Id) DrawTrimmed(ship.Status, 64, 554, 830, 15, Ink.Dim);
         else
         {
-            if (!docked || sector != next)
+            var atBerth = docked && sector == next;
+            if (!atBerth)
             {
                 Label($"Dock at {at.Name} to {(loaded ? "deliver" : "load")} the lot.", 64, 554, Ink.Amber);
                 Button(new(64, 586, 338, 39), "LOCATE BERTH ON ATLAS", () => { selectedSector = next; Navigate(Deck.Atlas); });
@@ -78,7 +79,7 @@ internal sealed partial class FarClaimGame
             {
                 if (loaded) Apply(new DeliverFreight(contract.Id));
                 else Apply(new LoadFreight(contract.Id));
-            }, docked && sector == next, true);
+            }, atBerth, atBerth);
         }
         Button(new(425, 671, 238, 42), "RELEASE CONTRACT", () => Apply(new CancelFreight(ship.Id, contract.Id)));
     }

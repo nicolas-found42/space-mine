@@ -69,7 +69,7 @@ public sealed partial class Campaign
     private ActionResult SelectCorridorProof(PledgeCorridor command)
     {
         var progress = State.Progress;
-        if (progress.Won || progress.CampaignHolds > 0 && progress.CorridorProof is not null)
+        if (!CanPledgeCorridorProof())
             return ActionResult.Reject("The pledge is fixed while the corridor hold continues.");
         if (QuoteCorridorProof(command.Mode) is not { } current || current.First != command.First || current.Second != command.Second)
             return ActionResult.Reject("Hold six connected relay ports and review the current proof endpoints.");
@@ -85,9 +85,18 @@ public sealed partial class Campaign
         if (!State.Progress.RequiresCorridorProof) return true;
         if (State.Progress.CorridorProof is not { SecondRecharged: true } proof ||
             proof.Offer.Mode == CorridorEvidence.ReserveEndurance && !proof.FirstRecharged) return false;
-        var retained = CorridorWitnessSectors(fullySupplied: true);
-        var endpoints = (1u << proof.Offer.First.Value) | (1u << proof.Offer.Second.Value);
-        return (retained & endpoints) == endpoints;
+        return ProofEndpointsInCorridor(proof.Offer, fullySupplied: true);
+    }
+
+    public bool CanPledgeCorridorProof() => !State.Progress.Won &&
+        (State.Progress.CampaignHolds == 0 || State.Progress.CorridorProof is not { } proof || !ProofEndpointsInCorridor(proof.Offer));
+
+    public bool ProofEndpointsInCorridor(CorridorOffer offer, bool fullySupplied = false)
+    {
+        if (!Valid(offer.First) || !Valid(offer.Second)) return false;
+        var corridor = CorridorWitnessSectors(fullySupplied);
+        var endpoints = (1u << offer.First.Value) | (1u << offer.Second.Value);
+        return (corridor & endpoints) == endpoints;
     }
 
     private void ResetCorridorWitness()

@@ -1653,6 +1653,19 @@ static void CorridorProofs()
     Check.That(game.State.Progress.CorridorProof is { SecondRecharged: true } && game.Local.Port!.Stock.Cells == 1 &&
         game.Digest() == resumed.Digest(), "An actual recharge did not consume a witnessed cell exactly once across restore.");
 
+    game.State.Progress.CampaignHolds = 12;
+    var reserves = game.QuoteCorridorProof(CorridorEvidence.ReserveEndurance)!.Value;
+    Check.That(!game.CanPledgeCorridorProof() && !game.Execute(new PledgeCorridor(reserves.Mode, reserves.First, reserves.Second)).Ok,
+        "A pledge changed during a live hold while its endpoints remained connected.");
+    game.At(offer.Second).Port!.Owner = Banner.Vesper;
+    var replacement = game.QuoteCorridorProof(offer.Mode)!.Value;
+    Check.That(game.CanPledgeCorridorProof() && !game.ProofEndpointsInCorridor(offer) && replacement != offer &&
+        !game.Execute(new PledgeCorridor(offer.Mode, offer.First, offer.Second)).Ok,
+        "The lost endpoint still qualified or could not be replaced while a live hold remained.");
+    Check.Give(game, new PledgeCorridor(replacement.Mode, replacement.First, replacement.Second));
+    Check.That(game.State.Progress.CorridorProof == new CorridorProof(replacement) && game.State.Progress.CampaignHolds == 12,
+        "Repledging inherited the old physical witness or discarded the existing corridor hold.");
+
     var legacy = JsonNode.Parse(Campaign.New().Serialize())!.AsObject();
     legacy["Version"] = 3;
     legacy["State"]!["Progress"]!.AsObject().Remove("RequiresCorridorProof");

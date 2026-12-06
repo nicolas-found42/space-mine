@@ -176,15 +176,16 @@ internal sealed partial class FarClaimGame
     private void DrawCorridorProof()
     {
         var progress = campaign.State.Progress;
-        var canChoose = !progress.Won && (progress.CorridorProof is null || progress.CampaignHolds == 0);
+        var canChoose = campaign.CanPledgeCorridorProof();
         var delivery = campaign.QuoteCorridorProof(CorridorEvidence.FrontierDelivery);
         var reserves = campaign.QuoteCorridorProof(CorridorEvidence.ReserveEndurance);
         if (!canChoose || delivery is not { } lot || reserves is not { } endurance)
         {
             if (progress.CorridorProof is { } retained)
             {
-                Label(ProofEndpoints(retained.Offer), 398, 753, Ink.Text);
-                Label(DescribeCorridorProof(retained), 398, 782, Ink.Mint);
+                Label($"PLEDGED · {ProofEndpoints(retained.Offer)}", 398, 753, Ink.Text);
+                var (description, tint) = CorridorProofStatus(retained);
+                Label(description, 398, 782, tint);
             }
             return;
         }
@@ -199,7 +200,10 @@ internal sealed partial class FarClaimGame
             x += 497;
         }
         if (progress.CorridorProof is { } proof)
-            DrawTrimmed($"{ProofEndpoints(proof.Offer)} · {DescribeCorridorProof(proof)}", 398, 816, 974, 13, Ink.Mint);
+        {
+            var (description, tint) = CorridorProofStatus(proof);
+            DrawTrimmed($"PLEDGED · {ProofEndpoints(proof.Offer)} · {description}", 398, 816, 974, 13, tint);
+        }
     }
 
     private static string ProofEndpoints(CorridorOffer offer)
@@ -217,6 +221,13 @@ internal sealed partial class FarClaimGame
         _ when proof.InHold > 0 => $"FRONTIER DELIVERY · {proof.InHold} T ABOARD",
         _ => "FRONTIER DELIVERY · LOAD THE WITNESS LOT"
     };
+
+    private (string Description, Color Tint) CorridorProofStatus(CorridorProof proof)
+    {
+        if (campaign.ProofEndpointsInCorridor(proof.Offer)) return (DescribeCorridorProof(proof), Ink.Mint);
+        var canReplace = campaign.QuoteCorridorProof(proof.Offer.Mode) is not null;
+        return (canReplace ? "RESTORE RELAYS OR PLEDGE AGAIN" : "RESTORE PLEDGED RELAYS", Ink.Amber);
+    }
 
     private void DrawWakeAward()
     {
