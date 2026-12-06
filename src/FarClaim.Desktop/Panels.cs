@@ -164,7 +164,56 @@ internal sealed partial class FarClaimGame
             draw.Right(charter.Reward > 0 ? $"{charter.Reward:N0} CR" : "CAMPAIGN", 1355, y + 37, 15, tint);
             y += 78;
         }
-        if (log.Won) Label("THE FAR CLAIM RATIFIED / KEEP FLYING", 398, 797, Ink.Amber);
+        if (branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0)
+            DrawWakeAward();
+        else if (log.Won) Label("THE FAR CLAIM RATIFIED / KEEP FLYING", 398, 797, Ink.Amber);
+    }
+
+    private void DrawWakeAward()
+    {
+        draw.Rect(394, 711, 978, 1, Ink.Line);
+        Label("CASH AT THE WAKE · CHOOSE HOW TO FILE", 398, 721, Ink.Amber);
+        var x = 398;
+        foreach (var use in Enum.GetValues<AwardUse>())
+        {
+            var offer = campaign.QuoteWakeAward(use);
+            var caption = use switch
+            {
+                AwardUse.Cash => $"TAKE {offer.Payout} CR",
+                AwardUse.SurveyArray => "FIT FAR-FIELD ARRAY",
+                _ => "BUY SPOT FREIGHT"
+            };
+            Button(new(x, 747, 312, 33), caption, () => Apply(new FileCharter(Campaign.WakeAward, use, offer.Terms)),
+                offer.Blocker is null, use == AwardUse.Cash);
+            if (offer.Blocker is { } blocker)
+            {
+                var count = draw.Mono.Fit(blocker, 13, 308);
+                var line = blocker.AsSpan();
+                if (count < line.Length)
+                {
+                    var gap = line[..count].LastIndexOf(' ');
+                    if (gap > 0) count = gap;
+                    draw.Text(line[count..].TrimStart(), x, 805, 13, Ink.Amber);
+                }
+                draw.Text(line[..count], x, 786, 13, Ink.Amber);
+            }
+            else
+            {
+                var remainder = campaign.Credits + offer.Payout - offer.Cost;
+                var detail = use switch
+                {
+                    AwardUse.Cash => $"{remainder} cr after filing",
+                    AwardUse.SurveyArray => $"{offer.Cost} cr after trade-in",
+                    _ => $"{offer.Quantity} t {Campaign.MaterialName(offer.Material!.Value)} · {offer.Cost} cr"
+                };
+                draw.Text(detail, x, 786, 13, Ink.Dim);
+                if (use == AwardUse.SurveyArray)
+                    draw.Text($"{offer.Discount} cr discount · {remainder} cr left", x, 805, 13, Ink.Dim);
+                else if (offer.Buyer is { } buyer)
+                    draw.Text($"{Catalog.Sector(buyer).Name} bids {offer.BuyerValue} cr", x, 805, 13, Ink.Dim);
+            }
+            x += 331;
+        }
     }
 
     private void DrawHelp()

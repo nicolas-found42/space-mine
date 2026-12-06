@@ -271,6 +271,7 @@ internal sealed partial class FarClaimGame
             Dock => [(720, 676)],
             TradeHold => [(740, 41), (780, 161), (519, 753)],
             ClaimContract => [(871, 41), (195, 785)],
+            FileCharter filing => [(871, 41), (550 + (int)filing.Use * 331, 763)],
             Equip { Module: Module.Torch } => [(740, 41), (1300, 161), (878, 552)],
             Commission { Hull: Hull.Miner } => [(740, 41), (1120, 161), (874, 411)],
             Recruit => [(612, 41), (910, 697)],
@@ -302,7 +303,12 @@ internal sealed partial class FarClaimGame
         markerWarmup = 13;
         selectedSector = campaign.Flagship.Sector;
         selectedShip = campaign.Flagship.Id;
-        if (image.Contains("exchange") || image.Contains("market"))
+        if (image == "02a-wake-award")
+        {
+            branch = Branch.Passage;
+            Navigate(Deck.Charter);
+        }
+        else if (image.Contains("exchange") || image.Contains("market"))
         {
             service = ServicePage.Exchange;
             Navigate(Deck.Station);
@@ -310,6 +316,7 @@ internal sealed partial class FarClaimGame
         else if (image.Contains("refit"))
         {
             service = ServicePage.Fittings;
+            if (image == "04-survey-refit") slot = Slot.Scanner;
             Navigate(Deck.Station);
         }
         else if (image.Contains("industry"))

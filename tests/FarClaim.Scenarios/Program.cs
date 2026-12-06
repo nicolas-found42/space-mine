@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 var scenarios = new (string Name, Action Run)[]
 {
     ("first ore through automated delivery", Opening),
+    ("opening award funds distinct legal sorties and settles once", WakeAwardRoutes),
     ("precision assay and mass balance", Assay),
     ("handling trade-offs and denial preserve state", Handling),
     ("braking and thermal thrust match the helm profile", FlightProfile),
@@ -28,19 +29,20 @@ var scenarios = new (string Name, Action Run)[]
 };
 try
 {
-    if (args is ["--record", _] || args is ["--record", _, "--trade-led" or "--opening" or "--frontier-recovery"])
+    if (args is ["--record", _] || args is ["--record", _, "--trade-led" or "--opening" or "--opening-award" or "--frontier-recovery"])
     {
         var tradeLed = args is ["--record", _, "--trade-led"];
-        var opening = args is ["--record", _, "--opening"];
+        var award = args is ["--record", _, "--opening-award"];
+        var opening = award || args is ["--record", _, "--opening"];
         var recovery = args is ["--record", _, "--frontier-recovery"];
-        var pilot = PlayOpening();
+        var pilot = PlayOpening(award);
         if (!opening) PlayFurther(pilot, tradeLed, recovery);
         pilot.Write(args[1]);
         var route = opening ? "First sortie" : recovery ? "Frontier recovery" : tradeLed ? "Trade-led" : "Production-led";
         Console.WriteLine($"{route} replay: {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
         return 0;
     }
-    if (args.Length != 0) throw new ArgumentException("Use --record directory [--trade-led | --opening | --frontier-recovery], or omit arguments to run the scenarios.");
+    if (args.Length != 0) throw new ArgumentException("Use --record directory [--trade-led | --opening | --opening-award | --frontier-recovery], or omit arguments to run the scenarios.");
     foreach (var scenario in scenarios)
     {
         var time = Stopwatch.StartNew();
@@ -55,7 +57,7 @@ catch (Exception error)
     return 1;
 }
 
-static Pilot PlayOpening()
+static Pilot PlayToFirstSale()
 {
     var pilot = new Pilot(41702);
     pilot.Mark("01-cockpit");
@@ -66,11 +68,23 @@ static Pilot PlayOpening()
     pilot.Mark("02-first-cargo");
     pilot.Dock();
     pilot.Command(new TradeHold());
+    return pilot;
+}
+
+static Pilot PlayOpening(bool useAward = false)
+{
+    var pilot = PlayToFirstSale();
+    if (useAward)
+    {
+        pilot.Mark("02a-wake-award");
+        var quote = pilot.Game.QuoteWakeAward(AwardUse.SurveyArray);
+        pilot.Command(new FileCharter(Campaign.WakeAward, AwardUse.SurveyArray, quote.Terms));
+    }
     pilot.FileAll();
     pilot.Mark("03-exchange");
-    pilot.Command(new Equip(pilot.Ship.Id, Module.Torch));
+    if (!useAward) pilot.Command(new Equip(pilot.Ship.Id, Module.Torch));
     pilot.FileAll();
-    pilot.Mark("04-refit");
+    pilot.Mark(useAward ? "04-survey-refit" : "04-refit");
     pilot.Command(new Commission(Hull.Miner, Catalog.Home));
     var miner = pilot.Game.State.Ships[^1];
     pilot.Command(new Recruit(miner.Id, miner.RequiredCrew));
@@ -81,6 +95,61 @@ static Pilot PlayOpening()
     pilot.FileAll();
     pilot.Mark("05-first-fleet");
     return pilot;
+}
+
+static void WakeAwardRoutes()
+{
+    foreach (var use in Enum.GetValues<AwardUse>())
+    {
+        var pilot = PlayToFirstSale();
+        var game = pilot.Game;
+        var beforeCredits = game.Credits;
+        var beforeMoney = Check.Money(game);
+        var quote = game.QuoteWakeAward(use);
+        Check.That(quote.Blocker is null, $"{use} was unavailable after the legal first sale: {quote.Blocker}");
+        var filing = new FileCharter(Campaign.WakeAward, use, quote.Terms);
+        var restored = Campaign.Deserialize(game.Serialize());
+        Check.Give(restored, filing);
+        pilot.Command(filing);
+        Check.That(game.Digest() == restored.Digest() && Check.Money(game) == beforeMoney &&
+            game.Credits == beforeCredits + quote.Payout - quote.Cost, $"{use} changed the award accounting.");
+        var currentCredits = game.Credits;
+        Check.That(!game.Execute(filing).Ok && game.Credits == currentCredits, "The award was settled twice.");
+
+        switch (use)
+        {
+            case AwardUse.Cash:
+                pilot.FileAll();
+                var crew = CreateCrew(pilot, Hull.Miner);
+                Check.That(game.Find(crew) is { Crew: > 0 }, "Cash failed to finance the next commission.");
+                break;
+            case AwardUse.SurveyArray:
+                Check.That(pilot.Ship.Fit.Scanner == Module.SurveyArray, "The award did not install the quoted scanner.");
+                pilot.Travel(new(1));
+                pilot.Tick(30, new(0, 0, true, true, false, false));
+                Check.That((game.State.Progress.SurveyMask & 2) != 0, "The outfitted rig did not survey the next sector.");
+                break;
+            case AwardUse.SpotFreight:
+                var material = quote.Material!.Value;
+                Check.That(pilot.Ship.Cargo[material] == quote.Quantity, "The award did not load physical freight.");
+                var resale = Campaign.Deserialize(game.Serialize());
+                if (resale.Execute(new Exchange(material, -quote.Quantity)).Ok)
+                    Check.That(resale.Credits <= beforeCredits + quote.Payout, "Immediate local resale created an award arbitrage.");
+                pilot.Travel(quote.Buyer!.Value);
+                pilot.Dock();
+                pilot.Command(new Exchange(material, -quote.Quantity));
+                Check.That(pilot.Ship.Cargo[material] == 0, "The lot was not sold to the published buyer.");
+                break;
+        }
+    }
+
+    var changed = PlayToFirstSale().Game;
+    var freight = changed.QuoteWakeAward(AwardUse.SpotFreight);
+    var prior = changed.Credits;
+    changed.Local.Port!.MarketStock = default;
+    Check.That(!changed.Execute(new FileCharter(Campaign.WakeAward, AwardUse.SpotFreight, freight.Terms)).Ok &&
+        changed.Credits == prior && changed.QuoteWakeAward(AwardUse.Cash).Blocker is null,
+        "A stale freight offer prevented a later cash filing.");
 }
 
 static void Opening()

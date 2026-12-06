@@ -242,9 +242,50 @@ public sealed partial class Campaign
         }
 
         var charter = Charters[selectedIndex];
+        var (baseReward, dividend, completesBranch) = CharterPayout(selectedIndex, validEarned, validSettled, reserveCredits);
+        var selectedBit = 1UL << selectedIndex;
+        var totalPayout = baseReward + dividend;
+        if (totalPayout < 0 || At(Catalog.Home).CivilianSpend < totalPayout)
+            return ActionResult.Reject("The charter office's finite reserve is depleted.");
+
+        // Atomic conservation: every credit granted to Freehold is deducted 1:1 from the home civic reserve.
+        if (totalPayout > 0)
+        {
+            At(Catalog.Home).CivilianSpend -= totalPayout;
+            Of(Banner.Freehold).Credits += totalPayout;
+        }
+
+        log.Settled |= selectedBit;
+
+        var runtime = Charter_GetSyncedRuntime(log.Earned, log.Settled, log.CampaignHolds, log.Won);
+        runtime.LastObservedSettled = log.Settled;
+
+        if (baseReward == 0)
+            return ActionResult.Accept($"{charter.Name} ratified in the registry.");
+
+        if (dividend > 0 && completesBranch)
+            return ActionResult.Accept(
+                $"{charter.Name} filed / {totalPayout} cr ({baseReward} base + {dividend} civic bonus; {charter.Branch} branch settled).");
+
+        if (dividend > 0)
+            return ActionResult.Accept(
+                $"{charter.Name} filed / {totalPayout} cr ({baseReward} base + {dividend} standing dividend).");
+
+        if (completesBranch)
+            return ActionResult.Accept(
+                $"{charter.Name} filed / {baseReward} cr ({charter.Branch} branch settled).");
+
+        return ActionResult.Accept($"{charter.Name} filed / {baseReward} cr.");
+    }
+
+    private (int Base, int Dividend, bool CompletesBranch) CharterPayout(
+        int selectedIndex, ulong validEarned, ulong validSettled, long reserveCredits)
+    {
+        var charter = Charters[selectedIndex];
         var baseReward = Math.Max(0, charter.Reward);
         var selectedBit = 1UL << selectedIndex;
         var postSettledMask = validSettled | selectedBit;
+        var available = validEarned & ~validSettled;
         var branchIndex = (int)charter.Branch;
         var completesBranch = (uint)branchIndex < Charter_BranchCount &&
             s_charterBranchMasks[branchIndex] != 0 &&
@@ -285,38 +326,7 @@ public sealed partial class Campaign
             }
         }
 
-        var totalPayout = baseReward + dividend;
-        if (totalPayout < 0 || At(Catalog.Home).CivilianSpend < totalPayout)
-            return ActionResult.Reject("The charter office's finite reserve is depleted.");
-
-        // Atomic conservation: every credit granted to Freehold is deducted 1:1 from the home civic reserve.
-        if (totalPayout > 0)
-        {
-            At(Catalog.Home).CivilianSpend -= totalPayout;
-            Of(Banner.Freehold).Credits += totalPayout;
-        }
-
-        log.Settled |= selectedBit;
-
-        var runtime = Charter_GetSyncedRuntime(log.Earned, log.Settled, log.CampaignHolds, log.Won);
-        runtime.LastObservedSettled = log.Settled;
-
-        if (baseReward == 0)
-            return ActionResult.Accept($"{charter.Name} ratified in the registry.");
-
-        if (dividend > 0 && completesBranch)
-            return ActionResult.Accept(
-                $"{charter.Name} filed / {totalPayout} cr ({baseReward} base + {dividend} civic bonus; {charter.Branch} branch settled).");
-
-        if (dividend > 0)
-            return ActionResult.Accept(
-                $"{charter.Name} filed / {totalPayout} cr ({baseReward} base + {dividend} standing dividend).");
-
-        if (completesBranch)
-            return ActionResult.Accept(
-                $"{charter.Name} filed / {baseReward} cr ({charter.Branch} branch settled).");
-
-        return ActionResult.Accept($"{charter.Name} filed / {baseReward} cr.");
+        return (baseReward, dividend, completesBranch);
     }
 
     public int ConnectedClaims()

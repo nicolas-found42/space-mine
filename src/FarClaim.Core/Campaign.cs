@@ -792,6 +792,7 @@ public sealed partial class Campaign
             Store store => Transfer(store.Material, store.Amount),
             TradeHold => SellCargo(),
             ClaimContract => SettleCharter(),
+            FileCharter filing => SettleWakeAward(filing),
             Equip equip => FitModule(equip.Ship, equip.Module),
             Commission commission => BuyShip(Banner.Freehold, commission.Hull, commission.At),
             Assign assign => OrderShip(assign.Ship, assign.Order),

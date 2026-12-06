@@ -465,7 +465,7 @@ public sealed partial class Campaign
         ? Math.Max(0, port.Funds - ReservedFunds(at))
         : 0;
 
-    private ActionResult ExchangeAt(Ship ship, SectorId at, Material material, int amount)
+    private ActionResult ExchangeAt(Ship ship, SectorId at, Material material, int amount, int purchaseDiscount = 0)
     {
         if (!Valid(at) || !Enum.IsDefined(material) || amount is 0 or < -MaxOrderUnits or > MaxOrderUnits)
             return ActionResult.Reject("Choose a commodity and a valid quantity.");
@@ -481,7 +481,7 @@ public sealed partial class Campaign
         if (eval.TotalValue <= 0 || eval.TotalValue > int.MaxValue)
             return ActionResult.Reject("Order value is outside supported exchange limits.");
 
-        var value = (int)eval.TotalValue;
+        var value = (int)Math.Max(1, eval.TotalValue - (buying ? purchaseDiscount : 0));
 
         // Validate all physical and financial invariants atomically before any mutation.
         if (buying)
@@ -692,7 +692,9 @@ public sealed partial class Campaign
         port.Has(Facility.Shipyard) && port.Owner == ship.Banner &&
         (ship.Id != State.Flagship || ship.Docked);
 
-    public RefitOffer QuoteRefit(Ship ship, Module module)
+    public RefitOffer QuoteRefit(Ship ship, Module module) => QuoteRefit(ship, module, Credits, 0);
+
+    private RefitOffer QuoteRefit(Ship ship, Module module, int available, int discount)
     {
         if (!Enum.IsDefined(module)) return new(ship.Fit, 0, "Select a valid component.");
         if (!Valid(ship.Sector)) return new(ship.Fit, 0, "Select a ship in a valid sector.");
@@ -708,7 +710,7 @@ public sealed partial class Campaign
             _ => 25
         };
         var credit = old is { } prior ? Catalog.Part(prior).Price * salvagePercent / 100 : 0;
-        var cost = part.Price - credit;
+        var cost = part.Price - credit - discount;
         if (ship is not { Banner: Banner.Freehold, Alive: true } || !AtYard(ship))
             return new(fitting, cost, "A Freehold ship in a friendly shipyard is required.");
         if (part.Slot == Slot.Plant && Catalog.Ship(ship.Hull).Slots < 8)
@@ -717,22 +719,23 @@ public sealed partial class Campaign
             return new(fitting, cost, "Fit a higher-output core first.");
         if (ship.Cargo.Total > Catalog.Ship(ship.Hull).Cargo + Catalog.Part(fitting.Hold).Rating)
             return new(fitting, cost, "Unload cargo before reducing hold capacity.");
-        if (cost > 0 && Credits < cost)
-            return new(fitting, cost, $"Refit needs {cost:N0} cr after trade-in (have {Credits:N0} cr).");
+        if (cost > 0 && available < cost)
+            return new(fitting, cost, $"Refit needs {cost:N0} cr after trade-in (have {available:N0} cr).");
         if (cost < 0 && FreeFunds(ship.Sector) < -cost)
             return new(fitting, cost, $"Shipyard lacks {-cost:N0} cr free funds for trade-in refund.");
         return new(fitting, cost, null);
     }
 
-    private ActionResult FitModule(ShipId id, Module module)
+    private ActionResult FitModule(ShipId id, Module module, int discount = 0)
     {
         if (Find(id) is not { Banner: Banner.Freehold, Alive: true } ship)
             return ActionResult.Reject("Select a Freehold ship for refit.");
-        var offer = QuoteRefit(ship, module);
+        var offer = QuoteRefit(ship, module, Credits, discount);
         if (offer.Blocker is { } blocker) return ActionResult.Reject(blocker);
         var port = At(ship.Sector).Port!;
         var spec = Catalog.Part(module);
         var cost = offer.NetCost;
+        if ((long)port.Funds + cost > int.MaxValue) return ActionResult.Reject("Shipyard treasury limit reached.");
         Of(ship.Banner).Credits -= cost;
         port.Funds += cost;
         ship.Fit = offer.Plan;
