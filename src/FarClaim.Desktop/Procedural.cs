@@ -493,6 +493,22 @@ internal sealed class Procedural : IDisposable
         tile.Spill(.10f,-.04f,.22f,Ink.Text,.20f);   // canopy glint, biased toward the key light
         tile.Plate(-.49f,-.065f,.26f,.13f,paint);
         tile.Spill(-.36f,0f,.30f,paint,.14f);        // banner marker light bleeding onto the spine
+        if (banner == Banner.Freehold && hull == Hull.Rig)
+        {
+            var steel = Color.Lerp(trim, Ink.Text, .24f);
+            for (var rail = -1; rail <= 1; rail += 2)
+            {
+                var y = rail * .43f;
+                tile.Plate(-.71f, y - .05f, .99f, .10f, dark);
+                tile.Plate(-.63f, y - .028f, .82f, .055f, steel);
+                tile.Plate(.22f, y - .062f, .19f, .124f, paint);
+                tile.Spill(.30f, y, .15f, Ink.Text, .32f);
+                tile.Plate(.28f, y - .031f, .087f, .065f, Ink.Text);
+            }
+            tile.Polygon(dark,(.18f,-.21f),(.55f,-.23f),(.48f,0),(.55f,.23f),(.18f,.21f),(.35f,0));
+            tile.Polygon(steel,(.41f,-.26f),(.71f,-.37f),(.63f,-.23f),(.49f,-.19f));
+            tile.Polygon(trim,(.41f,.26f),(.71f,.37f),(.63f,.23f),(.49f,.19f));
+        }
         return tile.Upload(device);
     }
 
@@ -520,6 +536,7 @@ internal sealed class Procedural : IDisposable
                     for (var lamp = 0; lamp < 7; lamp++)
                         tile.Plate(pole * .72f - .014f, -.37f + lamp * .11f, .028f, .039f, side);
                 }
+                WorksiteBerth(tile, color, baseTint, side, dark);
                 break;
             case Banner.Meridian:
                 tile.Plate(-.28f,-.89f,.57f,1.76f,side);
@@ -558,6 +575,27 @@ internal sealed class Procedural : IDisposable
         return tile.Upload(device);
     }
 
+    private static void WorksiteBerth(Tile tile, Color paint, Color hull, Color side, Color shadow)
+    {
+        var rail = Color.Lerp(side, new Color(157, 184, 186), .39f);
+        var lamp = new Color(192, 231, 231);
+        tile.Polygon(shadow,(-.25f,.24f),(.25f,.24f),(.36f,.84f),(-.36f,.84f));
+        tile.Polygon(hull,(-.58f,.39f),(-.31f,.27f),(-.24f,.87f),(-.53f,.85f));
+        tile.Polygon(hull,(.31f,.27f),(.58f,.39f),(.53f,.85f),(.24f,.87f));
+        tile.Plate(-.23f,.38f,.46f,.11f, shadow);
+        tile.Plate(-.19f,.398f,.38f,.031f, rail);
+        for (var sideIndex = -1; sideIndex <= 1; sideIndex += 2)
+        {
+            var x = sideIndex * .31f;
+            tile.Plate(x - .038f,.48f,.076f,.34f, rail);
+            tile.Plate(x - .063f,.69f,.126f,.105f, paint);
+            tile.Plate(x - .021f,.745f,.042f,.057f, lamp);
+            tile.Spill(x,.77f,.16f,lamp,.16f);
+        }
+        tile.Plate(-.54f,-.47f,.32f,.09f, rail);
+        tile.Plate(.21f,-.47f,.32f,.09f, side);
+    }
+
     private static Texture2D RockTile(GraphicsDevice device, Biome biome, int index)
     {
         const int Lobes = 11;
@@ -588,11 +626,19 @@ internal sealed class Procedural : IDisposable
         }
         var shiftX = index * 1.37f + 40f;
         var shiftY = slot * 2.71f + 40f;
+        var aspect = biome switch
+        {
+            Biome.Shards => new Vector2(1f, 1.30f),
+            Biome.Veil => new Vector2(1.02f, 1.24f),
+            Biome.Gas => new Vector2(1.18f, 1f),
+            Biome.Dark => new Vector2(1.13f, 1.01f),
+            _ => Vector2.One
+        };
 
         return Bake(device, 88, 88, (x, y) =>
         {
-            var px = x / Half - 1f;
-            var py = y / Half - 1f;
+            var px = (x / Half - 1f) * aspect.X;
+            var py = (y / Half - 1f) * aspect.Y;
             var length = MathF.Sqrt(px * px + py * py);
 
             // Periodic Catmull-Rom through the lobes removes the kinks of the old linear outline; a fine
@@ -690,8 +736,20 @@ internal sealed class Procedural : IDisposable
             // Domain warp folds the gas into filaments instead of the old axis-aligned blobs.
             var wx = Fractal(ax * 2.3f + bias * .13f, v * 2.3f, bias + 11, 3) - .5f;
             var wy = Fractal(ax * 2.3f - 5.7f, v * 2.3f + bias * .07f, bias + 29, 3) - .5f;
-            var flow = v - .68f + MathF.Sin(u * 4.3f + bias * .01f) * .23f + u * .13f + wy * .14f;
-            var envelope = MathF.Exp(-flow * flow * 29f);
+            var horizontal = u - .54f;
+            var envelope = biome switch
+            {
+                Biome.Cinders => CloudBand(v - .78f + .38f * horizontal * horizontal - .18f * horizontal + wy * .12f, .12f) *
+                    (.34f + .66f * Smooth(u * 1.7f)),
+                Biome.Shards => CloudBand(v - .92f + u * .76f + wy * .07f, .10f) *
+                    (.20f + .80f * MathF.Max(CloudBand(u - .27f, .17f), CloudBand(u - .78f, .19f))),
+                Biome.Veil => .63f * CloudBand(v - .74f + .12f * horizontal + wy * .09f, .12f) +
+                    .42f * CloudBand(v - .30f + .18f * horizontal - wx * .07f, .065f),
+                Biome.Gas => .72f * CloudBand(v - .75f - .30f * horizontal * horizontal + wy * .08f, .14f) +
+                    .66f * CloudBand(v - .25f + .48f * horizontal * horizontal + wx * .16f, .11f),
+                _ => .21f * CloudBand(v - .58f + .42f * horizontal - wx * .12f, .13f) *
+                    CloudBand(u - .22f, .26f)
+            };
 
             var light = 0f;
             var color = coal;
@@ -707,7 +765,7 @@ internal sealed class Procedural : IDisposable
                 // Dust lanes absorb rather than emit, carving dark rifts through the band.
                 var lane = Smooth((Fractal(ax * 4.6f - wy * 2f + 13f, v * 4.6f + wx * 2f + bias * .03f, bias + 97) - .55f) / .16f);
                 emission *= 1f - .55f * lane;
-                light = MathF.Min(emission * .60f, .58f); // authored brightness ceiling: UI contrast depends on it
+                light = MathF.Min(emission * .58f, biome == Biome.Dark ? .14f : .43f);
 
                 // Authored coal -> tone ramp, evaluated in sRGB exactly as before, then decoded.
                 var hue = Smooth((Fractal(ax * 1.4f + 3f, v * 1.4f + bias * .011f, bias + 201, 2) - .40f) / .25f) * .45f;
@@ -745,6 +803,12 @@ internal sealed class Procedural : IDisposable
             }
             return Encode(color, 1f, x, y);
         });
+    }
+
+    private static float CloudBand(float distance, float width)
+    {
+        var normalized = distance / width;
+        return MathF.Exp(-normalized * normalized);
     }
 
     private static Texture2D PlanetTile(GraphicsDevice device, Biome biome)

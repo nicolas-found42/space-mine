@@ -515,7 +515,7 @@ internal sealed partial class FarClaimGame : Game
         var began = Stopwatch.GetTimestamp();
         var capture = captureNext is not null;
         nextHotspots.Clear();
-        var transition = deck != Deck.Cockpit && deckBlend < 1 && !reducedMotion;
+        var transition = !captureSkyOnly && deck != Deck.Cockpit && deckBlend < 1 && !reducedMotion;
         if (transition)
         {
             GraphicsDevice.SetRenderTarget(deckFrame);
@@ -527,20 +527,23 @@ internal sealed partial class FarClaimGame : Game
         GraphicsDevice.SetRenderTarget(frame);
         GraphicsDevice.Clear(Ink.Background);
         DrawSky();
-        if (deck == Deck.Cockpit || transition) DrawFlight();
-        draw.Begin();
-        if (deck == Deck.Cockpit) DrawCockpit();
-        else if (transition)
+        if (!captureSkyOnly)
         {
-            var reveal = MathHelper.SmoothStep(0, 1, deckBlend);
-            var size = 1 - (1 - reveal) * .012f;
-            draw.Sprite(deckFrame, new(Width * .5f, Height * .5f), Width * size, Height * size, 0,
-                Ink.Alpha(Color.White, (int)(255 * reveal)));
+            if (deck == Deck.Cockpit || transition) DrawFlight();
+            draw.Begin();
+            if (deck == Deck.Cockpit) DrawCockpit();
+            else if (transition)
+            {
+                var reveal = MathHelper.SmoothStep(0, 1, deckBlend);
+                var size = 1 - (1 - reveal) * .012f;
+                draw.Sprite(deckFrame, new(Width * .5f, Height * .5f), Width * size, Height * size, 0,
+                    Ink.Alpha(Color.White, (int)(255 * reveal)));
+            }
+            else DrawDeck();
+            DrawTop();
+            DrawToast();
+            draw.End();
         }
-        else DrawDeck();
-        DrawTop();
-        DrawToast();
-        draw.End();
         hotspots.Clear();
         hotspots.AddRange(nextHotspots);
         GraphicsDevice.SetRenderTarget(null);

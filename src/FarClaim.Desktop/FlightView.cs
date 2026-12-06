@@ -8,39 +8,71 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private readonly (Vector2 Point, byte Tone, byte Layer)[] stars = MakeStars();
+    private readonly record struct SectorVista(Vector2 Anchor, float Diameter, float Drift, float Glow);
+
+    private static readonly SectorVista[] Vistas =
+    [
+        new(new(305, 350), 345, .062f, .26f), // Needle's Wake, burnt moon
+        new(new(1136, 281), 264, .048f, .28f), // Glass Orchard, fractured moon
+        new(new(283, 412), 298, .057f, .17f),
+        new(new(1131, 396), 306, .058f, .27f),
+        new(new(1129, 393), 376, .044f, .32f),
+        new(new(278, 411), 274, .072f, .29f),
+        new(new(1082, 444), 146, .035f, .12f),
+        new(new(1150, 335), 288, .048f, .20f),
+        new(new(289, 341), 386, .051f, .29f),
+        new(new(1132, 320), 183, .055f, .14f),
+        new(new(327, 342), 252, .064f, .26f),
+        new(new(267, 458), 232, .045f, .16f)
+    ];
 
     private static (Vector2 Point, byte Tone, byte Layer)[] MakeStars()
     {
         var random = new Random(25001);
-        var stars = new (Vector2 Point, byte Tone, byte Layer)[780];
+        var stars = new (Vector2 Point, byte Tone, byte Layer)[480];
         for (var i = 0; i < stars.Length; i++)
+        {
+            var magnitude = random.NextSingle();
             stars[i] = (new(random.NextSingle() * (Width + 160), random.NextSingle() * (Height + 160)),
-                (byte)random.Next(36, 182), (byte)(i % 4));
+                (byte)(20 + 166 * magnitude * magnitude), (byte)(i % 4));
+        }
         return stars;
     }
 
     private void DrawSky()
     {
-        var sector = Catalog.Sector(campaign.Flagship.Sector);
+        var id = campaign.Flagship.Sector;
+        var sector = Catalog.Sector(id);
+        var vista = Vistas[id.Value];
         var motionCamera = reducedMotion ? Vector2.Zero : camera;
         draw.Begin();
-        draw.Sprite(art.Sky(sector.Biome), new Vector2(Width / 2f, Height / 2f) - motionCamera * .026f,
-            Width + 236, Height + 170, 0, Color.White);
-        var parallaxPlanet = new Vector2(261, 344) - motionCamera * 0.082f;
-        var planet = Vector2.Clamp(parallaxPlanet, new(242, 312), new(Width - 242, 481));
-        draw.Glow(planet, 580, Ink.Alpha(Procedural.Biomes[(int)sector.Biome], 42));
-        draw.Sprite(art.Planet(sector.Biome), planet, 408, 408, 0, Color.White);
+        var skyDrift = Vector2.Clamp(motionCamera * .024f, new(-94, -66), new(94, 66));
+        draw.Sprite(art.Sky(sector.Biome), new Vector2(Width / 2f, Height / 2f) - skyDrift,
+            Width + 204, Height + 144, 0, Color.White);
         foreach (var star in stars)
         {
-            var depth = star.Layer * 0.082f + 0.028f;
-            var x = Loop(star.Point.X - motionCamera.X * depth, Width + 160) - 80;
-            var y = Loop(star.Point.Y - motionCamera.Y * depth, Height + 160) - 80;
-            var clr = star.Layer == 0 ? new Color(235, 192, 127, (int)star.Tone) : new Color(169, 195, 222, (int)star.Tone);
-            var side = star.Layer >= 2 && star.Tone > 111 ? 1.65f : 1.05f;
+            var depth = star.Layer * .046f + .018f;
+            var x = Loop(star.Point.X + id.Value * 113 - motionCamera.X * depth, Width + 160) - 80;
+            var y = Loop(star.Point.Y + id.Value * 69 - motionCamera.Y * depth, Height + 160) - 80;
+            var clr = star.Layer == 0 ? new Color(238, 200, 152, (int)star.Tone) : new Color(171, 202, 230, (int)star.Tone);
+            var side = star.Layer >= 2 && star.Tone > 125 ? 1.65f : 1f;
             draw.Rect(x, y, side, side, clr);
-            if (star.Layer == 3 && star.Tone > 161) draw.Glow(new(x, y), 12, Ink.Alpha(clr, 52));
+            if (star.Layer == 3 && star.Tone > 166) draw.Glow(new(x, y), 10, Ink.Alpha(clr, 36));
         }
+        if (id.Value == 1)
+            DrawDistantBody(Biome.Cinders, new(new(337, 287), 99, .025f, .09f), motionCamera);
+        DrawDistantBody(sector.Biome, vista, motionCamera);
         draw.End();
+    }
+
+    private void DrawDistantBody(Biome biome, SectorVista vista, Vector2 motionCamera)
+    {
+        var margin = vista.Diameter * .5f + 10;
+        var at = Vector2.Clamp(vista.Anchor - motionCamera * vista.Drift,
+            new(FlightSafe.Left + margin, FlightSafe.Top + margin),
+            new(FlightSafe.Right - margin, FlightSafe.Bottom - margin));
+        draw.Glow(at, vista.Diameter * 1.30f, Ink.Alpha(Procedural.Biomes[(int)biome], (int)(vista.Glow * 110)));
+        draw.Sprite(art.Planet(biome), at, vista.Diameter, vista.Diameter, 0, Color.White);
     }
 
     private static float Loop(float point, float cycle) => point - MathF.Floor(point / cycle) * cycle;
@@ -52,7 +84,7 @@ internal sealed partial class FarClaimGame
         var spec = Catalog.Sector(current.Id);
         PrepareFlightLayout(current, ship);
         draw.Begin(WorldMatrix);
-        var gridAlpha = zoom < .85f ? 40 : 21;
+        var gridAlpha = compressedContacts || zoom < .85f ? 24 : 8;
         for (var n = -2200; n <= 2200; n += 220)
         {
             draw.Line(new(n, -2200), new(n, 2200), Ink.Alpha(Ink.Faint, gridAlpha), 0.62f);
@@ -85,10 +117,7 @@ internal sealed partial class FarClaimGame
             draw.Sprite(art.Rock(spec.Biome, rock.Id.Value), point, radius * 2.45f, radius * 2.45f,
                 rock.Id.Value * .67f, Color.White);
             if (!rock.Scanned) continue;
-            var radial = radius * 0.7f;
-            draw.Line(point + new Vector2(-radial * .7f,-radial * .40f), point + new Vector2(radial * .4f,radial * .16f),
-                Ink.Alpha(tint, 76), 2.5f);
-            draw.Glow(point, radius * 1.75f, Ink.Alpha(tint, 42 + (int)Math.Min(130, rock.Fracture * 10)));
+            DrawAssayedSeam(rock, point, tint);
             if (compressedContacts || Numerics.DistanceSquared(ship.Position, rock.Position) >= 640 * 640) continue;
             draw.Dash(point + new Vector2(radius + 5, -radius + 9), point + new Vector2(radius + 5, radius - 3),
                 Ink.Alpha(tint, 120), 9, 1.15f);
@@ -98,9 +127,15 @@ internal sealed partial class FarClaimGame
             if (!ClearFlightBounds(debris.Position, 24)) continue;
             var point = X(debris.Position);
             var color = Procedural.Materials[(int)debris.Material];
-            draw.Glow(point, 42, Ink.Alpha(color, 90));
-            draw.Line(point + new Vector2(-4, 0), point + new Vector2(4, 0), color, 2);
-            draw.Line(point + new Vector2(0, -4), point + new Vector2(0, 4), color, 2);
+            var upper = point + new Vector2(-1, -7);
+            var lower = point + new Vector2(2, 6);
+            var left = point + new Vector2(-6, 0);
+            var right = point + new Vector2(6, -2);
+            draw.Glow(point, 30, Ink.Alpha(color, 88));
+            draw.Line(left, upper, Ink.Mix(color, Ink.Text, .36f), 1.9f);
+            draw.Line(upper, right, color, 2);
+            draw.Line(right, lower, color, 2);
+            draw.Line(lower, left, Ink.Alpha(color, 190), 1.5f);
         }
         foreach (var (contact, _) in detailContacts) DrawShipModel(contact, false);
         DrawShipModel(ship, true);
@@ -127,6 +162,26 @@ internal sealed partial class FarClaimGame
         DrawWaypoint(ship, current, sortie);
         if (sortie == SortieTask.Complete) DrawFlightLabels(ship, current);
         draw.End();
+    }
+
+    private void DrawAssayedSeam(Rock rock, Vector2 point, Color tint)
+    {
+        var heading = rock.Id.Value * .67f;
+        var axis = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
+        var across = new Vector2(-axis.Y, axis.X);
+        var stretch = rock.Radius * .54f;
+        var start = point - axis * stretch - across * (.22f * stretch);
+        var notch = point - axis * (.27f * stretch) + across * (.19f * stretch);
+        var ridge = point + axis * (.33f * stretch) - across * (.05f * stretch);
+        var end = point + axis * stretch + across * (.25f * stretch);
+        var pressure = (int)Math.Min(96, rock.Fracture * 9);
+        draw.Glow(notch, rock.Radius * 1.15f, Ink.Alpha(tint, 34 + pressure));
+        var seam = Ink.Alpha(tint, 123 + pressure);
+        draw.Line(start, notch, seam, 1.7f);
+        draw.Line(notch, ridge, seam, 2.3f);
+        draw.Line(ridge, end, seam, 1.5f);
+        if (!compressedContacts && rock.TraceRemaining > 0)
+            draw.Line(ridge, ridge + across * (.34f * stretch), Ink.Mix(tint, Ink.Text, .42f), 1.45f);
     }
 
     private void DrawProjectile(Projectile shot, bool sparse)

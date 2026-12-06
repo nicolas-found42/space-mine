@@ -16,6 +16,7 @@ internal sealed partial class FarClaimGame
     private int openingClick;
     private int openingActions;
     private bool sortieTargetPresented;
+    private bool captureSkyOnly;
     private SectorId? openFrontierOrder;
     private const string FrontierRouteMarker = "20-claim-routes-";
     private readonly List<double> renderSamples = new(3600);
@@ -60,7 +61,13 @@ internal sealed partial class FarClaimGame
             case 192: captureNext = "06-loaded-refit"; break;
             case 195: ProbeClick(1200, 790); break;
             case 210: captureNext = "07-hot-helm"; break;
-            case 212: Exit(); break;
+            case 213: CaptureVista(new(0), "08-needles-wake"); break;
+            case 215: CaptureVista(new(1), "09-glass-orchard"); break;
+            case 217: CaptureVista(new(2), "10-rime-cut"); break;
+            case 219: CaptureVista(new(4), "11-morrow-sound"); break;
+            case 221: CaptureVista(new(6), "12-lacuna"); break;
+            case 223: CaptureVista(new(0), "13-needles-wake-pan", new(1430, 380)); break;
+            case 225: Exit(); break;
         }
         if (probeFrame is > 63 and < 175)
         {
@@ -74,6 +81,17 @@ internal sealed partial class FarClaimGame
             }
             RunTicks(Campaign.StepTime, new(0, 0, true, false, false, false));
         }
+    }
+
+    private void CaptureVista(SectorId sector, string name, Numerics position = default)
+    {
+        captureSkyOnly = true;
+        campaign.Flagship.Sector = sector;
+        campaign.Flagship.Next = sector;
+        campaign.Flagship.Position = position;
+        campaign.Flagship.Velocity = default;
+        camera = X(position);
+        captureNext = name;
     }
 
     private void PrepareHandlingView()
