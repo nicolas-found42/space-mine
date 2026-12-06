@@ -526,7 +526,7 @@ internal sealed partial class FarClaimGame
         }
         if (LockedGate(ship) is { } gate)
         {
-            lockedGateCuePresented = DrawWaypointMarker(ship, gate, Catalog.Sector(selectedJump).Mark, 211, false);
+            lockedGateCuePresented = DrawWaypointMarker(ship, gate, Catalog.Sector(selectedJump).Mark, 211, false, Campaign.JumpRadius);
             return;
         }
         if (sortie == SortieTask.Cut)
@@ -561,7 +561,7 @@ internal sealed partial class FarClaimGame
     private Numerics? LockedGate(Ship ship) => laneLocked && !ship.Docked && Campaign.Connected(ship.Sector, selectedJump)
         ? Campaign.Gate(ship.Sector, selectedJump) : null;
 
-    private bool DrawWaypointMarker(Ship ship, Numerics target, string label, float targetRadius, bool markVisible)
+    private bool DrawWaypointMarker(Ship ship, Numerics target, string label, float targetRadius, bool markVisible, float arrivalRadius = 0)
     {
         var pt = Project(target);
         if (markVisible && ClearFlightBounds(target, targetRadius * 1.24f + 8))
@@ -585,7 +585,9 @@ internal sealed partial class FarClaimGame
         if (delta.LengthSquared() < 1) return false;
         var direction = Vector2.Normalize(delta);
         var pin = Vector2.Clamp(origin + direction * 500, new(115, 225), new(1327, 633));
-        var labelText = $"{label} {Numerics.Distance(target, ship.Position):0} u";
+        var distance = Numerics.Distance(target, ship.Position);
+        var range = arrivalRadius > 0 ? MathF.Max(0, MathF.Ceiling(distance - arrivalRadius)) : distance;
+        var labelText = $"{label} {range:0} u";
         var width = (int)MathF.Ceiling(draw.Mono.Measure(labelText, 15)) + 39;
         ReadOnlySpan<Vector2> shifts = [Vector2.Zero, new(0, -48), new(0, 48), new(-110, 0), new(110, 0)];
         foreach (var shift in shifts)
