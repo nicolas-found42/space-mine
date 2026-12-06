@@ -4,7 +4,8 @@ namespace FarClaim.Core;
 
 public enum BatteryPolicy { FireWhenReady, HoldForAssaults }
 public sealed record AssaultCommitment(SectorId Target, Banner Owner, long DueAt, bool Interrupted = false);
-public readonly record struct BatteryReadiness(BatteryPolicy Policy, int Cells, int Threats, int? NextStrikeSeconds, SupplyForecast Supply);
+public readonly record struct BatteryReadiness(BatteryPolicy Policy, int Cells, int Threats, int? NextStrikeSeconds, int Interrupted,
+    SupplyForecast Supply);
 
 public sealed partial class Campaign
 {
@@ -16,16 +17,18 @@ public sealed partial class Campaign
         if (!Valid(at) || At(at).Port is not { } port || !port.Has(Facility.Battery)) return default;
         var local = at == Flagship.Sector;
         var threats = 0;
+        var interrupted = 0;
         long? next = null;
         foreach (var ship in State.Ships)
         {
             if (!CanSiege(ship, at, port.Owner) || !InSiegeRange(ship, local)) continue;
             threats++;
-            if (ship.Assault is { Interrupted: false } strike && strike.Target == at && strike.Owner == port.Owner &&
-                (next is null || strike.DueAt < next)) next = strike.DueAt;
+            if (ship.Assault is not { } strike || strike.Target != at || strike.Owner != port.Owner) continue;
+            if (strike.Interrupted) interrupted++;
+            else if (next is null || strike.DueAt < next) next = strike.DueAt;
         }
         var seconds = next is { } due ? (int?)Math.Ceiling(Math.Max(0, due - State.Tick) / (double)TicksPerSecond) : null;
-        return new(port.BatteryPolicy, port.Stock.Cells, threats, seconds, ForecastSupply(at, Material.Cells, StockPool.Depot));
+        return new(port.BatteryPolicy, port.Stock.Cells, threats, seconds, interrupted, ForecastSupply(at, Material.Cells, StockPool.Depot));
     }
 
     private ActionResult PrepareBattery(SectorId at, BatteryPolicy policy)

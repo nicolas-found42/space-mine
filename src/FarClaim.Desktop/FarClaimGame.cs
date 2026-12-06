@@ -430,7 +430,7 @@ internal sealed partial class FarClaimGame : Game
             else if (command is Dock)
             {
                 clamping = campaign.Flagship.Docked;
-                clampLeft = reducedMotion ? 0 : ClampSeconds;
+                clampLeft = ClampSeconds;
             }
             if (command is Jump or Dock) PresentSignals();
             else audio.Play(command is Exchange or TradeHold ? NoticeKind.Trade : NoticeKind.Info, worldTime, muted);
@@ -569,7 +569,7 @@ internal sealed partial class FarClaimGame : Game
             else DrawDeck();
             DrawTop();
             DrawToast();
-            if (clampLeft > 0 && !reducedMotion && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
+            if (clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
             draw.End();
         }
         hotspots.Clear();

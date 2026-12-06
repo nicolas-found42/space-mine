@@ -29,11 +29,26 @@ var scenarios = new (string Name, Action Run)[]
     ("committed assaults and battery cells resolve in the same strategic tick", CommittedAssault),
     ("tactical bolts resolve the first hull intersection", ProjectileImpact),
     ("malformed and interrupted save recovery", Persistence),
+    ("process interruption preserves complete save generations at publication boundaries", SaveProcessInterruption),
     ("legacy save migration and active feedback histories", HistorySave),
     ("250-ship tactical workload", Stress)
 };
 try
 {
+    if (args is ["--interrupt-save", var savePath, var boundary] && Enum.TryParse<SaveBoundary>(boundary, out var stopAt))
+    {
+        var campaign = Campaign.Open(savePath).Campaign;
+        Check.Tick(campaign, 77);
+        campaign.Save(savePath, observed =>
+        {
+            if (observed != stopAt) return;
+            Console.WriteLine(observed);
+            Console.Out.Flush();
+            using var gate = new ManualResetEventSlim(false);
+            gate.Wait(TimeSpan.FromSeconds(10));
+        });
+        return 0;
+    }
     if (args is ["--record", _] || args is ["--record", _, "--trade-led" or "--opening" or "--opening-award" or "--frontier-recovery"])
     {
         var tradeLed = args is ["--record", _, "--trade-led"];
@@ -1534,6 +1549,63 @@ static void Persistence()
         catch (NewerCampaignSaveException) { return; }
         throw new InvalidOperationException("The newest generation was treated as a corrupt save.");
     }
+}
+
+static void SaveProcessInterruption()
+{
+    var root = Directory.CreateTempSubdirectory("farclaim-save-kill-");
+    try
+    {
+        foreach (var boundary in Enum.GetValues<SaveBoundary>())
+        {
+            var path = Path.Combine(root.CreateSubdirectory(boundary.ToString()).FullName, "campaign.json");
+            var campaign = Campaign.New(318);
+            Check.Park(campaign, Catalog.Home);
+            campaign.Save(path);
+            var older = campaign.Digest();
+            Check.Tick(campaign, 67);
+            campaign.Save(path);
+            var previous = campaign.Digest();
+            Check.Tick(campaign, 77);
+            var writing = campaign.Digest();
+
+            var executable = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate this scenario's executable.");
+            var args = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardOutput = true };
+            if (Path.GetFileNameWithoutExtension(executable) == "dotnet")
+                args.ArgumentList.Add(System.Reflection.Assembly.GetExecutingAssembly().Location);
+            args.ArgumentList.Add("--interrupt-save");
+            args.ArgumentList.Add(path);
+            args.ArgumentList.Add(boundary.ToString());
+            using var process = Process.Start(args) ?? throw new InvalidOperationException("Cannot launch the save writer.");
+            try
+            {
+                var observed = process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(6)).GetAwaiter().GetResult();
+                Check.That(observed == boundary.ToString() && !process.HasExited, $"Writer missed {boundary} (observed {observed}).");
+                process.Kill();
+                Check.That(process.WaitForExit(5000) && process.ExitCode != 0, $"Writer was not interrupted at {boundary}.");
+            }
+            finally
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill();
+                    process.WaitForExit(5000);
+                }
+            }
+
+            var expectedPrimary = boundary == SaveBoundary.PrimaryPublished ? writing : previous;
+            var expectedBackup = boundary is SaveBoundary.BackupPublished or SaveBoundary.PrimaryPublished ? previous : older;
+            Check.That(Campaign.Open(path).Campaign.Digest() == expectedPrimary &&
+                Campaign.Open(path + ".bak").Campaign.Digest() == expectedBackup,
+                $"Interrupted publication produced incomplete archive generations at {boundary}.");
+            var continued = Campaign.Open(path).Campaign;
+            Check.Tick(continued, 25);
+            continued.Save(path);
+            Check.That(Campaign.Open(path).Campaign.Digest() == continued.Digest(), $"Saving after {boundary} did not recover normally.");
+        }
+        Console.WriteLine("  killed a separate writer at four publication boundaries and reopened the exact primary and backup generations.");
+    }
+    finally { root.Delete(recursive: true); }
 }
 
 static void HistorySave()

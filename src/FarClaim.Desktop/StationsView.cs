@@ -62,6 +62,7 @@ internal sealed partial class FarClaimGame
             {
                 var defense = campaign.AssessBattery(sector.Id);
                 var outlook = defense.NextStrikeSeconds is { } strike ? $" · STRIKE IN {strike}s" :
+                    defense.Interrupted > 0 ? " · STRIKE INTERRUPTED" :
                     defense.Supply.ArrivalSeconds is { } eta ? $" · CELLS ETA {eta}s" : "";
                 DrawTrimmed($"{defense.Cells} CELLS · {defense.Threats} ASSAULTERS{outlook}", 1035, 674, 345, 13,
                     defense.Cells == 0 ? Ink.Red : Ink.Amber);

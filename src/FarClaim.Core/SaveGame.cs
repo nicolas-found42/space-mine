@@ -5,6 +5,7 @@ using System.Text.Json;
 namespace FarClaim.Core;
 
 public readonly record struct LoadResult(Campaign Campaign, string Path, bool Recovered);
+internal enum SaveBoundary { PendingPrimaryFlushed, PendingBackupFlushed, BackupPublished, PrimaryPublished }
 public sealed class NewerCampaignSaveException(int version)
     : IOException($"This campaign uses save version {version}. Open it with a newer Far Claim build.");
 
@@ -73,7 +74,9 @@ public sealed partial class Campaign
         return new(envelope.State);
     }
 
-    public void Save(string path)
+    public void Save(string path) => Save(path, null);
+
+    internal void Save(string path, Action<SaveBoundary>? observe)
     {
         var file = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName(file)!;
@@ -94,12 +97,16 @@ public sealed partial class Campaign
         try
         {
             WriteExact(pending, bytes);
+            observe?.Invoke(SaveBoundary.PendingPrimaryFlushed);
             if (hasPrevious)
             {
                 WriteExact(pendingBackup, previous!);
+                observe?.Invoke(SaveBoundary.PendingBackupFlushed);
                 File.Move(pendingBackup, backup, overwrite: true);
+                observe?.Invoke(SaveBoundary.BackupPublished);
             }
             File.Move(pending, file, overwrite: true);
+            observe?.Invoke(SaveBoundary.PrimaryPublished);
         }
         finally
         {

@@ -261,9 +261,26 @@ internal sealed partial class FarClaimGame
             case 475:
                 if (campaign.AssessBattery(Catalog.Home).Policy != BatteryPolicy.HoldForAssaults)
                     throw new InvalidOperationException("Battery policy control did not authorize the defensive hold mode.");
+                if (!Apply(new SetRelation(Banner.Cinder, Relation.War)).Ok)
+                    throw new InvalidOperationException("The battery fixture could not put an attack in range.");
+                var attacker = campaign.State.Ships.First(ship => ship.Banner == Banner.Cinder && ship.Hull == Hull.Escort);
+                attacker.Sector = attacker.Next = Catalog.Home;
+                attacker.Order = new(Duty.Assault, Catalog.Home, Catalog.Home);
+                attacker.Position = new(-720, 30);
+                attacker.Shield = 10;
+                attacker.ShieldDelay = 600;
+                for (var tick = 0; tick < Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                if (campaign.AssessBattery(Catalog.Home).NextStrikeSeconds != 2)
+                    throw new InvalidOperationException("Battery reserve did not display the pending hostile assault.");
                 captureNext = "32-battery-reserve";
                 break;
             case 477:
+                for (var tick = 0; tick < 2 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                if (campaign.AssessBattery(Catalog.Home) is not { NextStrikeSeconds: null, Interrupted: 1 })
+                    throw new InvalidOperationException("Battery reserve did not display the interrupted hostile assault.");
+                captureNext = "33-battery-interruption";
+                break;
+            case 479:
                 Console.WriteLine("Fleet linked a crew escort to its named flagship and the station authorized a battery hold.");
                 Exit();
                 break;

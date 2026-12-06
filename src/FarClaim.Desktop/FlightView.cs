@@ -89,7 +89,7 @@ internal sealed partial class FarClaimGame
     private void DrawBerthClamps()
     {
         var remaining = clampLeft / ClampSeconds;
-        var distance = MathHelper.SmoothStep(0, 1, clamping ? remaining : 1 - remaining);
+        var distance = reducedMotion ? clamping ? 0 : 1 : MathHelper.SmoothStep(0, 1, clamping ? remaining : 1 - remaining);
         var pilot = campaign.Flagship;
         var center = clamping ? new Vector2(Width / 2, 115) : Project(pilot.Position);
         var span = clamping ? (Math.Clamp((int)draw.Mono.Measure(toast, 17) + 54, 282, 1240) / 2f) + 3 :
@@ -97,7 +97,7 @@ internal sealed partial class FarClaimGame
         var depth = clamping ? 19 : span * .74f;
         var edges = new Vector2(span + distance * 17, depth);
         if (!clamping && (!FlightSafe.Contains((center - edges).ToPoint()) || !FlightSafe.Contains((center + edges).ToPoint()))) return;
-        var ink = Ink.Alpha(clamping ? Ink.Mint : Ink.Amber, (int)(216 * Math.Min(1, remaining * 4)));
+        var ink = Ink.Alpha(clamping ? Ink.Mint : Ink.Amber, reducedMotion ? 216 : (int)(216 * Math.Min(1, remaining * 4)));
         for (var side = -1; side <= 1; side += 2)
         {
             var rail = center + new Vector2(side * edges.X, 0);
