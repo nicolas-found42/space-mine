@@ -1538,8 +1538,9 @@ internal sealed partial class FarClaimGame
                 campaign.At(Catalog.Home).Port!.Stock = new(Cells: 30);
                 break;
             case 1610:
-                var draftControl = hotspots.Single(item => item.Label == "DRAFT CELL HAUL");
-                ProbeClick(draftControl.Rect.Center.X, draftControl.Rect.Center.Y);
+                var draftControl = hotspots.Single(item => item.Label == "DRAFT CELL HAUL").Rect.Center;
+                lastMouse = ProbePointer(draftControl.X, draftControl.Y, 0);
+                ReadInput(0, default, ProbePointer(draftControl.X, draftControl.Y, 0, ButtonState.Pressed), true);
                 if (routeDraft is not { RelaySupply: true })
                     throw new InvalidOperationException("A mapped click did not open the relay supply draft.");
                 break;

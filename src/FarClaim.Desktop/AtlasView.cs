@@ -49,9 +49,8 @@ internal sealed partial class FarClaimGame
             Control(new(764, 142, 237, 39), atlasDossier ? "ENLARGE CHART" : "INSPECT SECTOR",
                 () => SetAtlasDossier(!atlasDossier), style: ControlStyle.Primary, glyph: atlasDossier ? Mark.Atlas : Mark.Scanner);
         var selected = campaign.At(selectedSector);
-        var selectedBanner = selected.Port?.Owner ?? selected.Controller;
         Surface(new(38, 218, 960, 625), Cyan);
-        Surface(new(1014, 218, 391, 625), selectedBanner is { } government ? AtlasBoard.BannerColor(government) : null);
+        if (!directDossier) DrawDossierSurface(selected);
         var grid = new Rectangle(62, 232, 914, 550);
         DrawGrid(grid, Cyan, 47);
         for (var n = 0; n < 10; n++)
@@ -138,7 +137,8 @@ internal sealed partial class FarClaimGame
         foreach (var sector in campaign.State.Sectors) DrawMapSector(sector);
         if (probeDirectory is not null) atlasLayoutChecks++;
         DrawAtlasFooter();
-        DrawSectorInspector(campaign.At(selectedSector));
+        if (directDossier) dossierHotspotStart = nextHotspots.Count;
+        else DrawSectorInspector(selected);
     }
 
     private void DrawWideAtlasHeading()

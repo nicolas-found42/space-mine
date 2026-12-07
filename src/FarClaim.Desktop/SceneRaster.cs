@@ -43,7 +43,7 @@ internal sealed partial class FarClaimGame
             return Enlarges(HullPlateViewport(), Width, Height);
         if (stackedAtlas)
             return Enlarges(atlasHeaderViewport, Width, AtlasMastheadHeight) ||
-                Enlarges(atlasBodyViewport, atlasBodySource.Width, atlasBodySource.Height) ||
+                !directDossier && Enlarges(atlasBodyViewport, atlasBodySource.Width, atlasBodySource.Height) ||
                 atlasDossier && Enlarges(atlasOverviewViewport, AtlasChartSource.Width, AtlasChartSource.Height);
         if (!AdaptiveConsole) return Enlarges(viewport, Width, canvasHeight);
 

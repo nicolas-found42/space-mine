@@ -711,7 +711,8 @@ internal sealed partial class FarClaimGame : Game
         {
             PresentSceneRegion(atlasHeaderViewport, new(0, 0, Width, AtlasMastheadHeight));
             if (atlasDossier) PresentSceneRegion(atlasOverviewViewport, AtlasChartSource);
-            PresentSceneRegion(atlasBodyViewport, atlasBodySource);
+            if (directDossier) PresentAtlasDossier();
+            else PresentSceneRegion(atlasBodyViewport, atlasBodySource);
         }
         else if (AdaptiveConsole && captureLayer == CaptureLayer.Scene) PresentConsole();
         else PresentSceneRegion(viewport, new(0, 0, Width, canvasHeight));
@@ -895,6 +896,7 @@ internal sealed partial class FarClaimGame : Game
         art.Dispose();
         frame.Dispose();
         denseFrame?.Dispose();
+        dossierFrame?.Dispose();
         base.UnloadContent();
     }
 
@@ -940,6 +942,7 @@ internal sealed partial class FarClaimGame : Game
         if (benchmarkProbe) OnBenchmarkDraw(began);
         var capture = captureNext is not null;
         nextHotspots.Clear();
+        PrepareDossierFrame();
         BeginScene();
         GraphicsDevice.Clear(Ink.Background);
         if (captureLayer == CaptureLayer.Hulls) DrawHullPlate();
@@ -973,6 +976,7 @@ internal sealed partial class FarClaimGame : Game
             if (clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
             draw.End();
         }
+        if (directDossier) RenderDossierFrame();
         if (stackedAtlas && !atlasDossier)
             nextHotspots.RemoveAll(hotspot => hotspot.Rect.Top >= AtlasMastheadHeight && !AtlasChartSource.Contains(hotspot.Rect));
         if (portraitConsole && consolePane != ConsolePane.Overview)
