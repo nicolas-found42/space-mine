@@ -28,7 +28,7 @@ internal sealed partial class FarClaimGame
         atlasCorridorLinks.Clear();
 
         var caption = campaign.State.Progress.Won
-            ? $"THE FAR CLAIM RATIFIED  /  {atlasBoard.ConnectedClaimsCount} CURRENTLY LINKED"
+            ? $"THE FAR CLAIM RATIFIED  /  {atlasBoard.LargestSuppliedGroup} IN SUPPLIED GROUP"
             : layer switch
             {
                 ChartLayer.Routes => "Track active cargo corridors, transit flow, and stalled ships.",
@@ -144,7 +144,7 @@ internal sealed partial class FarClaimGame
     private void DrawWideAtlasHeading()
     {
         var caption = planningPaused ? "Campaign paused" : campaign.State.Progress.Won
-            ? $"Ratified · {atlasBoard.ConnectedClaimsCount} linked"
+            ? $"Ratified · {atlasBoard.LargestSuppliedGroup} in group"
             : layer switch
             {
                 ChartLayer.Routes => "Freight and delays",
@@ -180,7 +180,13 @@ internal sealed partial class FarClaimGame
         CheckAtlasMark(spot);
         var fill = selected ? Ink.Raised : hovered ? Ink.Mix(Ink.Background, Ink.Raised, 0.65f) : Ink.Background;
         CutFill(spot, 8, fill);
-        if (selected || keyed) CutOutline(spot, 8, Ink.Text, 2);
+        if (selected) CutOutline(spot, 8, Ink.Text, 2);
+        if (keyed)
+        {
+            var focusRing = spot;
+            focusRing.Inflate(4, 4);
+            CutOutline(focusRing, 10, Cyan, 2);
+        }
         else CutOutline(spot, 8, hovered ? Ink.Mix(tint, Ink.Text, 0.5f) : Ink.Alpha(tint, 165));
         if (sector.Port is { } port)
             for (var tier = 0; tier < Math.Clamp(port.Level, 1, 3); tier++)
@@ -448,8 +454,17 @@ internal sealed partial class FarClaimGame
         else
         {
             if (layer == ChartLayer.Claims && port is { Owner: Banner.Freehold } && port.Has(Facility.Relay))
+            {
+                if (sector.Id != Catalog.Home && sector.Controller == Banner.Freehold && campaign.Supplied(id) &&
+                    campaign.At(Catalog.Home).Port is { Owner: Banner.Freehold } && !campaign.Supplied(Catalog.Home))
+                    Control(new(1035, 622, 349, 29), "REVIEW HOME RELAY", () =>
+                    {
+                        SelectChartSector(Catalog.Home);
+                        ChooseAtlasLayer(ChartLayer.Routes);
+                    }, glyph: Mark.Relay);
                 Control(new(1035, 658, 349, 36), "VIEW SUPPLY ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes),
                     glyph: Mark.Haul, primaryFocus: true);
+            }
             else DrawInspectorCorridorBlock(sector, idx, validIdx, port);
         }
 
@@ -802,7 +817,7 @@ internal sealed partial class FarClaimGame
         }
         else
         {
-            rw.Append(atlasBoard.ConnectedClaimsCount);
+            rw.Append(atlasBoard.HomeLinkedClaims);
             rw.Append(" HOME-LINKED");
             if (atlasBoard.ContestedCount > 0)
             {
@@ -811,7 +826,7 @@ internal sealed partial class FarClaimGame
                 rw.Append(" CONTEST");
             }
             var tone = atlasBoard.ContestedCount > 0 ? Ink.Red
-                : atlasBoard.ConnectedClaimsCount >= Catalog.SectorCount ? Ink.Mint : Ink.Amber;
+                : atlasBoard.HomeLinkedClaims >= Catalog.SectorCount ? Ink.Mint : Ink.Amber;
             draw.Right(rw.Span, 978, 799, 14, tone);
         }
     }
@@ -1246,17 +1261,16 @@ internal sealed partial class FarClaimGame
 
     private void DrawInspectorCorridorBlock(Sector sector, int idx, bool validIdx, Port? port)
     {
-        var connected = atlasBoard.ConnectedClaimsCount;
+        var connected = atlasBoard.LargestSuppliedGroup;
         var holds = campaign.State.Progress.CampaignHolds;
         var reachedGoal = connected >= CorridorClaimGoal;
 
-        draw.Text("CORRIDOR GOAL", 1036, 629, 14, Ink.Amber);
+        draw.Text("LARGEST SUPPLIED GROUP", 1036, 629, 13, Ink.Amber);
         Span<char> buf = stackalloc char[40];
         var w = new AtlasBoard.SpanWriter(buf);
         w.Append(connected);
         w.Append('/');
         w.Append(CorridorClaimGoal);
-        w.Append(" LINKED");
         draw.Right(w.Span, 1383, 629, 14, reachedGoal ? Ink.Mint : Ink.Text);
 
         var frac = Math.Clamp(connected / (float)CorridorClaimGoal, 0f, 1f);
@@ -1273,7 +1287,9 @@ internal sealed partial class FarClaimGame
         }
         else if (port is not null && sector.Controller == Banner.Freehold && validIdx && !atlasBoard.CorridorReachable[idx])
         {
-            draw.Text("CLAIM AN ADJACENT SECTOR TO LINK HOME", 1036, 667, 13, Ink.Amber);
+            var note = campaign.Supplied(Catalog.Home) ? "CLAIM AN ADJACENT SECTOR TO LINK HOME" :
+                "RESTORE THE HOME RELAY TO REOPEN LINKS";
+            draw.Text(note, 1036, 667, 13, Ink.Amber);
         }
         else if (validIdx && atlasBoard.WaitingFreehold[idx] > 0)
         {
@@ -1447,7 +1463,8 @@ internal sealed partial class FarClaimGame
         public int[] TraceUnits = Array.Empty<int>();
         public int[] FlotsamCount = Array.Empty<int>();
         public readonly int[] BannerSectorCounts = new int[BannerSlotCount];
-        public int ConnectedClaimsCount;
+        public int LargestSuppliedGroup;
+        public int HomeLinkedClaims;
         public int ContestedCount;
 
         public int[] ParkedShips = Array.Empty<int>();
@@ -1715,7 +1732,8 @@ internal sealed partial class FarClaimGame
             Array.Clear(TraceUnits);
             Array.Clear(FlotsamCount);
             Array.Clear(BannerSectorCounts);
-            ConnectedClaimsCount = campaign.ConnectedClaims();
+            LargestSuppliedGroup = campaign.ConnectedClaims();
+            HomeLinkedClaims = 0;
             ContestedCount = 0;
 
             foreach (var sector in campaign.State.Sectors)
@@ -1775,6 +1793,7 @@ internal sealed partial class FarClaimGame
                     if (tail < BfsQueue.Length) BfsQueue[tail++] = v;
                 }
             }
+            HomeLinkedClaims = tail;
         }
 
         private void ComputeRoutes(Campaign campaign, SectorId selectedSector)

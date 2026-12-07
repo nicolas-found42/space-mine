@@ -37,7 +37,7 @@ internal sealed partial class FarClaimGame
         }
         draw.Rect(60, 607, 266, 1, Ink.Line);
         var corridor = campaign.AssessCorridor();
-        Label("CURRENT CORRIDOR CONTROL", 61, 630, Ink.Amber);
+        Label("LARGEST SUPPLIED GROUP", 61, 630, Ink.Amber);
         draw.Head($"{corridor.Connected} / {CorridorClaimGoal} sectors", 61, 654, 32, Ink.Text);
         Segments(61, 694, 265, 7, corridor.Connected / (float)CorridorClaimGoal, Ink.Amber, CorridorClaimGoal);
         DrawTrimmed(log.Won ? $"RECORDED PROOF · HOLD {corridor.Hold}/30"

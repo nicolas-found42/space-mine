@@ -1620,6 +1620,52 @@ internal sealed partial class FarClaimGame
                 ProbeNavigation(Keys.P, 0, Deck.Atlas, expectedPause: true);
                 ProbeNavigation(Keys.F1, 0, Deck.Cockpit, expectedPause: false);
                 Console.WriteLine("An explicit planning pause kept the clock and depot stable through Station, Fleet and Charters. Manual withdrawals worked, both resume inputs stayed on their deck, and Pilot resumed flight.");
+                campaign = Campaign.New();
+                var homeRelay = campaign.At(Catalog.Home);
+                homeRelay.Controller = null;
+                homeRelay.Port!.Stock = default;
+                homeRelay.Port.SupplySeconds = 0;
+                var settledClaim = campaign.At(new SectorId(1));
+                settledClaim.Controller = Banner.Freehold;
+                settledClaim.ControlSeconds = 16;
+                settledClaim.Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, SupplySeconds = 12 };
+                selectedSector = settledClaim.Id;
+                ChooseAtlasLayer(ChartLayer.Claims);
+                Navigate(Deck.Atlas);
+                SetPlanningPause(true);
+                break;
+            case 1630:
+                if (ribbonClaims != 1 || atlasBoard.LargestSuppliedGroup != 1 || atlasBoard.HomeLinkedClaims != 0 ||
+                    atlasBoard.CorridorReachable[selectedSector.Value])
+                    throw new InvalidOperationException("An isolated supplied claim was mistaken for a Home-linked relay.");
+                focus = hotspots.FindIndex(item => item.Label == Catalog.Sector(selectedSector).Name);
+                if (focus < 0)
+                    throw new InvalidOperationException("The selected Atlas sector was unavailable to keyboard focus.");
+                captureNext = "108-isolated-claim-supplied-group";
+                break;
+            case 1632:
+                var homeRelayControl = hotspots.Single(item => item.Label == "REVIEW HOME RELAY").Rect.Center;
+                lastMouse = ProbePointer(homeRelayControl.X, homeRelayControl.Y, 0);
+                ReadInput(0, default, ProbePointer(homeRelayControl.X, homeRelayControl.Y, 0, ButtonState.Pressed), true);
+                if (selectedSector != Catalog.Home || layer != ChartLayer.Routes || !planningPaused)
+                    throw new InvalidOperationException("The isolated claim did not open the paused Home supply record.");
+                captureNext = "109-home-relay-supply-record";
+                break;
+            case 1634:
+                campaign.At(Catalog.Home).Controller = Banner.Freehold;
+                campaign.At(Catalog.Home).Port!.SupplySeconds = 18;
+                corridorSampleIn = 0;
+                SelectChartSector(new(1));
+                ChooseAtlasLayer(ChartLayer.Claims);
+                break;
+            case 1636:
+                if (ribbonClaims != 2 || atlasBoard.LargestSuppliedGroup != 2 || atlasBoard.HomeLinkedClaims != 2 ||
+                    !atlasBoard.CorridorReachable[selectedSector.Value])
+                    throw new InvalidOperationException("Restoring Home did not bring the physical and ratification counts together.");
+                captureNext = "110-restored-home-links";
+                break;
+            case 1638:
+                Console.WriteLine("The Atlas distinguished one isolated supplied claim from zero Home links, opened the Home supply record, and displayed two for both counts after Home was restored.");
                 Exit();
                 break;
         }
