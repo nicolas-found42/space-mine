@@ -1390,13 +1390,22 @@ internal sealed partial class FarClaimGame
                 ChooseAtlasLayer(ChartLayer.Claims);
                 Navigate(Deck.Atlas);
                 break;
+            case 1571:
+                Navigate(Deck.Help);
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.Tab), default, true);
+                if (deck != Deck.Atlas || !atlasPaused)
+                    throw new InvalidOperationException("Opening Atlas from the paused handbook resumed the campaign.");
+                break;
             case 1572:
                 if (AlternateClaimAnchor() is not { Destination.Value: 1, Hops: 2 })
                     throw new InvalidOperationException("The occupied Rime Cut anchor did not prioritize Glass Orchard's Home link.");
                 lastKeyboard = default;
-                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
-                if (focus < 0 || hotspots[focus].Label != "REVIEW GLASS ORCHARD")
-                    throw new InvalidOperationException("The alternate anchor did not have a direct keyboard review action.");
+                var pauseTick = campaign.State.Tick;
+                ReadInput(6, new KeyboardState(Keys.PageDown), default, true);
+                if (!atlasPaused || campaign.State.Tick != pauseTick ||
+                    focus < 0 || hotspots[focus].Label != "REVIEW GLASS ORCHARD")
+                    throw new InvalidOperationException("Planning pause did not keep the alternate review stable and focusable.");
                 captureNext = "93-occupied-anchor-alternative";
                 break;
             case 1573:
@@ -1414,10 +1423,14 @@ internal sealed partial class FarClaimGame
                 break;
             case 1577:
                 ReadInput(0, new KeyboardState(Keys.Enter), default, true);
-                if (deck != Deck.Cockpit || !laneLocked || selectedJump != Catalog.Home ||
+                if (deck != Deck.Cockpit || atlasPaused || !laneLocked || selectedJump != Catalog.Home ||
                     claimCourse is not { Destination.Value: 1, Hops: 2 } || campaign.Flagship.Sector != new SectorId(2))
-                    throw new InvalidOperationException("Plotting failed to lock the first leg without jumping.");
+                    throw new InvalidOperationException("Plotting failed to resume time and lock the first leg without jumping.");
                 captureNext = "95-alternate-claim-first-leg";
+                break;
+            case 1578:
+                if (!lockedGateCuePresented)
+                    throw new InvalidOperationException("The planned first leg lost its visible next-gate cue.");
                 break;
             case 1580:
                 ProbeJumpClaimLeg();
@@ -1453,7 +1466,21 @@ internal sealed partial class FarClaimGame
                 captureNext = "98-alternate-claim-arrival";
                 break;
             case 1593:
-                Console.WriteLine("An occupied anchor offered Glass Orchard through Home. Review and plot left the ship in place. Manual jumps followed the route, rival construction interrupted a leg, and the final approach preserved the player's construction materials.");
+                if (!anchorRangePresented)
+                    throw new InvalidOperationException("Arrival lost the visible orbital anchor cue.");
+                foreach (var frontier in campaign.State.Sectors.Where(IsOpenClaimAnchor))
+                    frontier.Port = new() { Owner = Banner.Vesper, Facilities = Facilities.Relay };
+                selectedSector = campaign.Flagship.Sector;
+                toastSeconds = 0;
+                Navigate(Deck.Atlas);
+                break;
+            case 1596:
+                if (hotspots.SingleOrDefault(item => item.Label == "NO UNCHARTERED ANCHORS") is not { Enabled: false })
+                    throw new InvalidOperationException("The Atlas did not explain why no alternate plan was available.");
+                captureNext = "99-no-alternate-anchors";
+                break;
+            case 1598:
+                Console.WriteLine("The Atlas paused campaign time while the player reviewed an alternate. Plotting resumed time. Two manual jumps followed the route, rival construction interrupted a leg, and the final approach preserved construction materials. With all anchors occupied, the chart explained the missing alternative.");
                 Exit();
                 break;
         }

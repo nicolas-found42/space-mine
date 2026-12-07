@@ -16,13 +16,14 @@ internal sealed partial class FarClaimGame
             (["F", "RMB"], "Fire on hostile craft"), (["Z", "K"], "Precision-cut / operate the fitted plant")]),
         ("NAVIGATION & COMMAND", [
             (["C", "J"], "Lock nearest gate / jump inside its range"), (["WHEEL", "TAB"], "Zoom / open sector atlas"),
+            (["P"], "Open Atlas paused / resume campaign"),
             (["F1", "F2", "F3", "F4"], "Pilot / fleet / charters / station"),
             (["F5", "F8", "F10"], "Save / restore / handbook"), (["ESC", "ENTER"], "Back / activate focused control")])
     ];
 
     private void DrawHelp()
     {
-        Heading("Pilot handbook", "The campaign pauses while this panel is open.");
+        Heading("Pilot handbook", "Campaign paused. Open Atlas from here to plan without advancing time.");
         if (WideHandbook)
         {
             Surface(new(38, 212, 512, 430), Cyan);

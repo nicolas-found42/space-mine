@@ -297,7 +297,12 @@ internal sealed partial class FarClaimGame : Game
             return;
         }
         if (Press(Keys.F1)) Navigate(Deck.Cockpit);
-        if (Press(Keys.Tab) || Press(Keys.M)) Navigate(deck == Deck.Atlas ? Deck.Cockpit : Deck.Atlas);
+        if (Press(Keys.Tab) || Press(Keys.M))
+        {
+            var keepPause = deck == Deck.Help;
+            Navigate(deck == Deck.Atlas ? Deck.Cockpit : Deck.Atlas);
+            if (keepPause) ToggleAtlasPause();
+        }
         if (Press(Keys.F2)) Navigate(Deck.Fleet);
         if (Press(Keys.F3)) Navigate(Deck.Charter);
         if (Press(Keys.F4)) OpenLocalStation();
@@ -305,6 +310,11 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F6) && HomeDefenceAlert() is not null) OpenHomeDefence();
         if (Press(Keys.F8)) Restore();
         if (Press(Keys.F10)) Navigate(Deck.Help);
+        if (Press(Keys.P))
+        {
+            Navigate(Deck.Atlas);
+            ToggleAtlasPause();
+        }
         if (Press(Keys.Escape))
         {
             if (deck == Deck.Atlas && postureDraft is not null) postureDraft = null;
@@ -369,9 +379,15 @@ internal sealed partial class FarClaimGame : Game
         var controls = deck == Deck.Cockpit && navCooldown == 0
             ? new FlightInput(turn, thrust ? 1 : 0, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z))
             : new FlightInput(0, 0, true, false, false, false);
-        if (deck != Deck.Help) RunTicks(elapsed, controls);
+        if (deck != Deck.Help && !atlasPaused) RunTicks(elapsed, controls);
         lastKeyboard = keyboard;
         lastMouse = mouse;
+    }
+
+    private void ToggleAtlasPause()
+    {
+        atlasPaused = !atlasPaused;
+        flightClock.Reset();
     }
 
     private void ToggleHelmBerth()
@@ -570,6 +586,7 @@ internal sealed partial class FarClaimGame : Game
         if (deck == next) return;
         if (deck == Deck.Atlas)
         {
+            atlasPaused = false;
             CancelRouteDraft();
             postureDraft = null;
         }

@@ -216,10 +216,12 @@ internal sealed partial class FarClaimGame
         lockedGateCuePresented = false;
         draw.Begin();
         DrawContactMarkers();
+        var sortie = SortieTaskFor(ship, current);
+        var needsCourseCue = claimCourse is not null || constructionAnchor == current.Id;
+        if (needsCourseCue) DrawWaypoint(ship, current, sortie);
         DrawBerthRange(ship, current);
         DrawStationCallout(current);
-        var sortie = SortieTaskFor(ship, current);
-        DrawWaypoint(ship, current, sortie);
+        if (!needsCourseCue) DrawWaypoint(ship, current, sortie);
         if (!compressedContacts) DrawDriftVector(ship);
         if (sortie == SortieTask.Complete) DrawFlightLabels(ship, current);
         draw.End();
@@ -658,7 +660,8 @@ internal sealed partial class FarClaimGame
         }
         if (LockedGate(ship) is { } gate)
         {
-            lockedGateCuePresented = DrawWaypointMarker(ship, gate, Catalog.Sector(selectedJump).Mark, 211, false, Campaign.JumpRadius);
+            lockedGateCuePresented = DrawWaypointMarker(ship, gate, Catalog.Sector(selectedJump).Mark, 211, false,
+                Campaign.JumpRadius, showRangeAtTarget: claimCourse is not null);
             DrawLaneDirector(ship, gate);
             return;
         }
@@ -726,9 +729,9 @@ internal sealed partial class FarClaimGame
         float arrivalRadius = 0, Rock? seam = null, bool showRangeAtTarget = false)
     {
         var pt = Project(target);
-        var visible = markVisible && ClearFlightBounds(target, targetRadius * 1.24f + 8);
+        var visible = (markVisible || showRangeAtTarget) && ClearFlightBounds(target, targetRadius * 1.24f + 8);
         var radius = (targetRadius * 1.24f + 6) * FlightZoom;
-        if (visible)
+        if (visible && markVisible)
         {
             ReadOnlySpan<Vector2> corners = [new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)];
             foreach (var corner in corners)
@@ -750,7 +753,7 @@ internal sealed partial class FarClaimGame
             sortieTargetPresented = true;
             if (!showRangeAtTarget) return true;
         }
-        if (!markVisible && ClearFlightBounds(target, targetRadius)) return true;
+        if (!markVisible && !showRangeAtTarget && ClearFlightBounds(target, targetRadius)) return true;
 
         var origin = Project(ship.Position);
         var delta = pt - origin;
@@ -760,15 +763,20 @@ internal sealed partial class FarClaimGame
         var range = arrivalRadius > 0 ? MathF.Max(0, MathF.Ceiling(distance - arrivalRadius)) : distance;
         var labelText = showRangeAtTarget ? $"{label} · {range:0} U" : $"{label} {range:0} u";
         var width = (int)MathF.Ceiling(draw.Mono.Measure(labelText, 15)) + 39;
-        var pin = visible ? pt : Vector2.Clamp(origin + direction * 500, new(115, 225), new(1327, FlightSafe.Bottom - 70));
+        var margin = new Vector2(width / 2f + 10, 27);
+        var min = new Vector2(FlightSafe.Left, FlightSafe.Top) + margin;
+        var max = new Vector2(FlightSafe.Right, FlightSafe.Bottom) - margin;
+        var pin = visible ? pt : Vector2.Clamp(origin + direction * 500, min, max);
         var edgeOffset = radius + 28;
         var nearX = Math.Clamp(pt.X, FlightSafe.Left + width / 2f, FlightSafe.Right - width / 2f) - pt.X;
+        var across = new Vector2(-direction.Y, direction.X);
         ReadOnlySpan<Vector2> shifts = visible
             ? [new(nearX, -edgeOffset), new(nearX, edgeOffset), new(-width / 2f - edgeOffset, 0), new(width / 2f + edgeOffset, 0)]
-            : [Vector2.Zero, new(0, -48), new(0, 48), new(-110, 0), new(110, 0)];
+            : [Vector2.Zero, -across * 52, across * 52, -direction * 116, direction * 116,
+                -across * 104, across * 104, -direction * 220, -direction * 220 - across * 52, -direction * 220 + across * 52];
         foreach (var shift in shifts)
         {
-            var at = pin + shift;
+            var at = visible ? pin + shift : Vector2.Clamp(pin + shift, min, max);
             var box = new Rectangle((int)at.X - width / 2, (int)at.Y - 16, width, 33);
             if (!Reserve(box, 8)) continue;
             if (visible)

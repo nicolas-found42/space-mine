@@ -231,7 +231,8 @@ internal sealed partial class FarClaimGame
 
     private void DrawToast()
     {
-        if (toastSeconds <= 0) return;
+        if (toastSeconds <= 0 || deck == Deck.Cockpit && ClaimCourseInterrupted &&
+            toast.StartsWith("Lane clear.", StringComparison.Ordinal)) return;
         var box = ToastBounds();
         var tint = ToastTint;
         var opacity = reducedMotion ? 1 : Math.Clamp(toastSeconds / .24f, 0, 1);

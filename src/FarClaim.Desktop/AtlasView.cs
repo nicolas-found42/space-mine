@@ -7,6 +7,8 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private readonly AtlasBoard atlasBoard = new();
+    private static readonly Rectangle AtlasPauseControl = new(764, 186, 237, 27);
+    private bool atlasPaused;
 
     private static readonly Rectangle AtlasPlot = new(38, 218, 960, 590);
     private readonly List<Rectangle> atlasForeground = new(48);
@@ -33,7 +35,10 @@ internal sealed partial class FarClaimGame
                 ChartLayer.Markets => "Compare exchange spreads, stock depth, and lane arbitrage.",
                 _ => "Inspect claims, relay supply health, and Home corridor links."
             };
-        Heading("Sector atlas", caption);
+        Heading("Sector atlas", atlasPaused ? "Campaign paused while you plan." : caption);
+        Control(AtlasPauseControl, "ATLAS PLANNING PAUSE", ToggleAtlasPause,
+            selected: atlasPaused, style: ControlStyle.Tab, glyph: Mark.Standby, shortcut: "P",
+            visible: atlasPaused ? "RESUME CAMPAIGN" : "PAUSE CAMPAIGN");
         Control(new(1022, 142, 112, 39), "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims,
             ControlStyle.Tab, Mark.Relay);
         Control(new(1142, 142, 112, 39), "ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), true, layer == ChartLayer.Routes,
@@ -430,13 +435,22 @@ internal sealed partial class FarClaimGame
 
         var here = id == campaign.Flagship.Sector;
         var routeAction = new Rectangle(1035, 771, 349, 42);
-        if (layer == ChartLayer.Claims && here && port is { Owner: not Banner.Freehold } &&
-            AlternateClaimAnchor() is { } alternate)
+        if (layer == ChartLayer.Claims && here && port is { Owner: not Banner.Freehold })
         {
-            var name = Catalog.Sector(alternate.Destination).Name.ToUpperInvariant();
-            Label($"UNCHARTERED ANCHOR · {alternate.Hops} {(alternate.Hops == 1 ? "HOP" : "HOPS")}", 1037, 752, Ink.Amber);
-            Control(routeAction, $"REVIEW {name}", () => SelectChartSector(alternate.Destination),
-                style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true);
+            if (AlternateClaimAnchor() is { } alternate)
+            {
+                var name = Catalog.Sector(alternate.Destination).Name.ToUpperInvariant();
+                DrawTrimmed($"ANCHOR OCCUPIED · ALTERNATE {alternate.Hops} {(alternate.Hops == 1 ? "HOP" : "HOPS")}",
+                    1037, 752, 344, 13, Ink.Amber);
+                Control(routeAction, $"REVIEW {name}", () => SelectChartSector(alternate.Destination),
+                    style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true);
+            }
+            else
+            {
+                Label("LOCAL ANCHOR OCCUPIED", 1037, 752, Ink.Amber);
+                var status = campaign.State.Sectors.Any(IsOpenClaimAnchor) ? "NO SAFE COURSE TO AN ANCHOR" : "NO UNCHARTERED ANCHORS";
+                Control(routeAction, status, () => { }, enabled: false);
+            }
         }
         else if (layer == ChartLayer.Claims && !here && IsOpenClaimAnchor(sector))
         {
@@ -1188,6 +1202,8 @@ internal sealed partial class FarClaimGame
         }
         var cargo = campaign.Flagship.Cargo;
         DrawTrimmed($"IN HOLD · {cargo.Alloy} T ALLOY · {cargo.Cells} T CELLS", 1036, emptyY + 106, 347, 13, Cyan);
+        if (campaign.Credits < relay.Price)
+            Label($"BUILD FUNDING SHORT · {relay.Price - campaign.Credits:N0} CR", 1036, emptyY + 127, Ink.Amber);
     }
 
     private void DrawInspectorCorridorBlock(Sector sector, int idx, bool validIdx, Port? port)

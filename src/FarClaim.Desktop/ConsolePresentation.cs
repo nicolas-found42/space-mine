@@ -64,12 +64,13 @@ internal sealed partial class FarClaimGame
         consoleSource = new(38, 218, 1367, 625);
         var bodyArea = new Rectangle(railWidth + 9, top, width - railWidth - 20, height - top - 32);
         consoleBody = FitRegion(bodyArea, consoleSource.Width, consoleSource.Height);
-        sideControlCount = deck switch { Deck.Station or Deck.Fleet => 4, Deck.Atlas => 3, _ => 0 };
+        sideControlCount = deck switch { Deck.Station or Deck.Fleet or Deck.Atlas => 4, _ => 0 };
         for (var i = 0; i < sideControlCount; i++)
         {
             var source = deck switch
             {
                 Deck.Station => new Rectangle(705 + 172 * i, 143, 163, 40),
+                Deck.Atlas when i == 3 => AtlasPauseControl,
                 Deck.Atlas => new Rectangle(i == 0 ? 1022 : i == 1 ? 1142 : 1263, 142, i == 2 ? 142 : 112, 39),
                 _ => new Rectangle(720 + 171 * i, 129, 167, 65)
             };
