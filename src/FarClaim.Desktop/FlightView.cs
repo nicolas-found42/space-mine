@@ -408,14 +408,15 @@ internal sealed partial class FarClaimGame
     private void DrawBerthRange(Ship ship, Sector sector)
     {
         var distance = ship.Position.Length();
-        if (sector.Port is not { } port || ship.Docked || distance < 1 || distance > 400 || !ShowDockAction(ship, sector) ||
+        if (sector.Port is not { } port || ship.Docked || distance < 1 || !ShowDockAction(ship, sector) ||
             !campaign.Accessible(ship.Banner, sector.Id)) return;
         var edge = Project(ship.Position * (Campaign.BerthRadius / distance));
+        if (!BerthMarkerOnscreen(edge)) return;
 
-        var gap = (int)MathF.Ceiling(distance - Campaign.BerthRadius);
+        var gap = GapToBerthRing(distance);
         var speed = ship.Velocity.Length();
         var needsBrake = speed > Campaign.MaximumDockSpeed;
-        var label = gap > 0 ? $"{gap} U TO RING" : needsBrake ? $"BRAKE · {speed:0} U/S" : "DOCK READY";
+        var label = gap > 0 ? $"{gap} U TO BERTH RING" : needsBrake ? $"BRAKE · {MathF.Ceiling(speed):0} U/S" : "DOCK READY";
         var tint = gap > 0 || needsBrake ? Ink.Amber : Ink.Mint;
         var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 17)) + 22;
         var radial = X(ship.Position) / distance;
@@ -424,7 +425,8 @@ internal sealed partial class FarClaimGame
         var mid = Vector2.Lerp(edge, pilot, .5f);
         var right = (int)MathF.Round(pilot.X + width * .38f);
         var station = WorldBox(Numerics.Zero, StationRadius(port));
-        ReadOnlySpan<Vector2> points = [mid + cross * 60, mid - cross * 60,
+        var nearEdge = edge + radial * (37 + MathF.Abs(radial.X) * width * .5f);
+        ReadOnlySpan<Vector2> points = [nearEdge + cross * 33, nearEdge - cross * 33, mid + cross * 60, mid - cross * 60,
             edge + radial * (55 + MathF.Abs(radial.X) * width * .5f),
             edge + cross * (40 + MathF.Abs(cross.X) * width * .5f),
             edge - cross * (40 + MathF.Abs(cross.X) * width * .5f), new(right, pilotHit.Top - 43),
@@ -438,8 +440,11 @@ internal sealed partial class FarClaimGame
             if (!Reserve(rect, 6)) continue;
             var end = new Vector2(Math.Clamp(edge.X, rect.Left, rect.Right), Math.Clamp(edge.Y, rect.Top, rect.Bottom));
             var lead = end - edge;
-            if (lead.LengthSquared() > 36 && FlightSafe.Contains(edge.ToPoint()))
-                draw.Line(edge + Vector2.Normalize(lead) * 4, end, Ink.Alpha(tint, 125), 1.4f);
+            if (lead.LengthSquared() > 36 && !pilotHit.Contains(edge.ToPoint()))
+            {
+                draw.Circle(edge, 3, tint, 1.6f, 12);
+                draw.Line(edge + Vector2.Normalize(lead) * 4, end, Ink.Alpha(tint, 150), 1.4f);
+            }
             CutFill(rect, 5, Instrument);
             CutOutline(rect, 5, Ink.Alpha(tint, 155));
             draw.Center(label, new(rect.Center.X, rect.Top + 4), 17, tint);
@@ -447,6 +452,11 @@ internal sealed partial class FarClaimGame
             break;
         }
     }
+
+    private static int GapToBerthRing(float distance) => Math.Max(0, (int)MathF.Ceiling(distance - Campaign.BerthRadius));
+
+    private bool BerthMarkerOnscreen(Vector2 point) =>
+        point.X is >= 4 and < Width - 4 && point.Y >= FlightSafe.Top + 4 && point.Y < FlightSafe.Bottom - 4;
 
     private void DrawStationCallout(Sector sector)
     {
@@ -690,12 +700,14 @@ internal sealed partial class FarClaimGame
         if (sortie == SortieTask.Berth)
         {
             if (berthRangePresented) sortieTargetPresented = true;
-            else DrawWaypointMarker(ship, Numerics.Zero, "BERTH RING", Campaign.BerthRadius, !berthCuePresented, Campaign.BerthRadius);
+            else DrawWaypointMarker(ship, Numerics.Zero, "BERTH RING", Campaign.BerthRadius, !berthCuePresented,
+                Campaign.BerthRadius, rangeBeforeLabel: true);
             return;
         }
         if (sortie != SortieTask.Complete) return;
         if (sector.Port is not null && !berthCuePresented && !berthRangePresented)
-            DrawWaypointMarker(ship, Numerics.Zero, "BERTH RING", Campaign.BerthRadius, true, Campaign.BerthRadius);
+            DrawWaypointMarker(ship, Numerics.Zero, "BERTH RING", Campaign.BerthRadius, true, Campaign.BerthRadius,
+                rangeBeforeLabel: true);
         else if (sector.Port is not null && ship.Position.LengthSquared() > 670 * 670)
             DrawWaypointMarker(ship, Numerics.Zero, "ANCHOR", 212, false);
         else if (selectedJump != sector.Id && Campaign.Connected(sector.Id, selectedJump))
@@ -726,7 +738,7 @@ internal sealed partial class FarClaimGame
         ? Campaign.Gate(ship.Sector, selectedJump) : null;
 
     private bool DrawWaypointMarker(Ship ship, Numerics target, string label, float targetRadius, bool markVisible,
-        float arrivalRadius = 0, Rock? seam = null, bool showRangeAtTarget = false)
+        float arrivalRadius = 0, Rock? seam = null, bool showRangeAtTarget = false, bool rangeBeforeLabel = false)
     {
         var pt = Project(target);
         var visible = (markVisible || showRangeAtTarget) && ClearFlightBounds(target, targetRadius * 1.24f + 8);
@@ -761,7 +773,8 @@ internal sealed partial class FarClaimGame
         var direction = delta.LengthSquared() >= 1 ? Vector2.Normalize(delta) : new Vector2(0, -1);
         var distance = Numerics.Distance(target, ship.Position);
         var range = arrivalRadius > 0 ? MathF.Max(0, MathF.Ceiling(distance - arrivalRadius)) : distance;
-        var labelText = showRangeAtTarget ? $"{label} · {range:0} U" : $"{label} {range:0} u";
+        var labelText = rangeBeforeLabel ? $"{range:0} U TO {label}" :
+            showRangeAtTarget ? $"{label} · {range:0} U" : $"{label} {range:0} u";
         var width = (int)MathF.Ceiling(draw.Mono.Measure(labelText, 15)) + 39;
         var margin = new Vector2(width / 2f + 10, 27);
         var min = new Vector2(FlightSafe.Left, FlightSafe.Top) + margin;
@@ -984,9 +997,9 @@ internal sealed partial class FarClaimGame
                 var bearing = ((int)MathF.Round(MathHelper.ToDegrees(MathF.Atan2(-ship.Position.Y, -ship.Position.X))) + 360) % 360;
                 draw.Right($"BRG {bearing:000} DEG", 1380, 774, 14, tint);
             }
-            draw.Text(inRange ? "IN BERTH RING" : $"RANGE {distance:0}/{Campaign.BerthRadius} U MAX",
+            draw.Text(inRange ? "IN BERTH RING" : $"{GapToBerthRing(distance)} U TO BERTH RING",
                 1015, 795, 13, inRange ? Ink.Mint : Ink.Amber);
-            draw.Right($"DRIFT {speed:0}/{Campaign.MaximumDockSpeed} U/S MAX", 1380, 795, 13,
+            draw.Right($"DRIFT {MathF.Ceiling(speed):0}/{Campaign.MaximumDockSpeed} U/S MAX", 1380, 795, 13,
                 speed > Campaign.MaximumDockSpeed ? Ink.Amber : Ink.Mint);
         }
         if (ship.Docked)

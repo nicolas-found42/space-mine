@@ -862,7 +862,10 @@ internal sealed partial class FarClaimGame
                 SetBerthApproach(480);
                 break;
             case 1369:
-                if (berthCuePresented || berthRangePresented || !sortieTargetPresented)
+                var farBerth = campaign.Flagship.Position;
+                var ringPoint = Project(Numerics.Normalize(farBerth) * Campaign.BerthRadius);
+                if (berthCuePresented || berthRangePresented != BerthMarkerOnscreen(ringPoint) ||
+                    (!berthRangePresented && !sortieTargetPresented) || GapToBerthRing(farBerth.Length()) != 334)
                     throw new InvalidOperationException($"The out-of-frame Morrow berth did not get a bounded bearing at 480 u. " +
                         $"Cue {berthCuePresented}, range {berthRangePresented}, waypoint {sortieTargetPresented}; " +
                         $"station {Project(Numerics.Zero)}, pilot {Project(campaign.Flagship.Position)}, safe {FlightSafe}.");
@@ -870,7 +873,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 1371: SetBerthApproach(248); break;
             case 1394:
-                if (!berthRangePresented)
+                if (!berthRangePresented || GapToBerthRing(campaign.Flagship.Position.Length()) != 102)
                     throw new InvalidOperationException($"Closing to 248 u did not retain the Morrow berth range. " +
                         $"Range {campaign.Flagship.Position.Length():0}, docked {campaign.Flagship.Docked}, " +
                         $"shown {ShowDockAction(campaign.Flagship, campaign.Local)}, access {campaign.Accessible(Banner.Freehold, campaign.Local.Id)}.");
@@ -878,6 +881,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 1396:
                 Console.WriteLine("The Morrow berth kept an in-bounds cue at both approach distances with the full station outside safe bounds.");
+                Console.WriteLine("Morrow's 480 and 248 U center ranges showed actual 334 and 102 U ring gaps. The near scene marker attached to the visible boundary and the clipped cases kept an offscreen bearing.");
                 campaign = Campaign.New();
                 var tradingShip = campaign.Flagship;
                 tradingShip.Docked = true;
