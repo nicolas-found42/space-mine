@@ -599,18 +599,27 @@ internal sealed partial class FarClaimGame
             cargo / (float)Math.Max(1, capacity));
         var acceleration = after.ColdAcceleration - before.ColdAcceleration;
         var heat = after.ThrustHeatPerSecond - before.ThrustHeatPerSecond;
+        var thermalInk = after.ThrustHeatPerSecond > 0 ? Ink.Amber : Cyan;
+        draw.Text("NET THRUST HEAT", 1035, 649, 13, Ink.Dim);
+        draw.Right($"{after.ThrustHeatPerSecond:+0;-0;0}%/S ({heat:+0;-0;0})", 1381, 649, 13, thermalInk);
+        var thermalCenter = 1208f;
+        var thermalSpan = 173f;
+        var thermalOffset = thermalSpan * Math.Clamp(after.ThrustHeatPerSecond / 20f, -1, 1);
+        draw.Rect(1035, 668, 346, 6, Ink.Line);
+        draw.Rect(thermalCenter + Math.Min(0, thermalOffset), 668, Math.Abs(thermalOffset), 6, thermalInk);
+        draw.Rect(thermalCenter - 1, 666, 2, 10, Ink.Dim);
         DrawTrimmed($"ACCEL {after.ColdAcceleration:0} U/S^2 ({acceleration:+0;-0;0}) · MASS {after.LoadedMass:0.#} T",
-            1035, 651, 346, 13, acceleration < 0 ? Ink.Red : acceleration > 0 ? Ink.Mint : Ink.Text);
-        DrawTrimmed($"THERMAL {after.ThrustHeatPerSecond:+0;-0;0}%/S ({heat:+0;-0;0})", 1035, 676, 346, 13,
-            heat > 0 ? Ink.Red : heat < 0 ? Ink.Mint : Ink.Text);
-        DrawTrimmed($"TURN {MathHelper.ToDegrees(after.TurnRate):0} DEG/S · BRAKE {after.BrakeSeconds:0.00} S", 1035, 701, 346, 13, Ink.Dim);
+            1035, 692, 346, 13, acceleration < 0 ? Ink.Red : acceleration > 0 ? Ink.Mint : Ink.Text);
+        DrawTrimmed($"TURN {MathHelper.ToDegrees(after.TurnRate):0} DEG/S · BRAKE {after.BrakeSeconds:0.00} S", 1035, 717, 346, 13, Ink.Dim);
         if (preview is not null)
         {
             var powerNow = Catalog.Draw(current) / (float)Math.Max(1, Catalog.Part(current.Core).Rating);
             draw.Rect(1035 + 163 * Math.Clamp(powerNow, 0, 1), 625, 2, 10, Ink.Text);
             var holdNow = cargo / (float)Math.Max(1, ship.Capacity);
             draw.Rect(1216 + 163 * Math.Clamp(holdNow, 0, 1), 625, 2, 10, Ink.Text);
-            Label("WHITE TICK · CURRENT FIT", 1036, 729, Ink.Dim);
+            var thermalNow = thermalSpan * Math.Clamp(before.ThrustHeatPerSecond / 20f, -1, 1);
+            draw.Rect(thermalCenter + thermalNow - 1, 665, 2, 12, Ink.Text);
+            Label("WHITE TICK · CURRENT FIT", 1036, 739, Ink.Dim);
         }
     }
 
