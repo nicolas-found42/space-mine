@@ -23,6 +23,10 @@ internal sealed partial class FarClaimGame
 
     private static bool IsStalled(Ship ship) => ship.Voyage == Voyage.Waiting && !AtStockTarget(ship);
 
+    private static bool WaitingForDepotRoom(Ship ship) => ship.Voyage == Voyage.Waiting && IsCargoDuty(ship.Order.Duty) &&
+        !ship.Order.SettleAtExchange && (ship.Status.StartsWith("Depot has no free space · ", StringComparison.Ordinal) ||
+            ship.Status.Contains(" depot limit · ", StringComparison.Ordinal));
+
     private static bool FleetAlert(Ship ship) => ship.Posting is null && IsStalled(ship) ||
         ship.Withdrawal is not null || ship.HitPoints < ship.MaximumHull * .65f;
 
@@ -100,6 +104,7 @@ internal sealed partial class FarClaimGame
         var peaceBlocker = campaign.AssaultAwaitingWar(ship);
         var haulOrigin = ship.Order.Duty == Duty.Haul ? campaign.At(ship.Order.Source).Port : null;
         var routeBlocker = BlockedHaulPort(ship);
+        var depotWaiting = WaitingForDepotRoom(ship);
         var unchangedBlockedDraft = routeBlocker is not null && orderDuty == Duty.Haul &&
             orderStart == ship.Order.Source && orderEnd == ship.Order.Destination;
         var stockBlocked = routeBlocker is null && haulOrigin is not null &&
@@ -109,6 +114,7 @@ internal sealed partial class FarClaimGame
             routeBlocker is { } blockedAt ? DescribeBlockedHaulPort(blockedAt) :
             stockBlocked ? $"{Catalog.Sector(ship.Order.Source).Name} {(depotOrigin ? "depot" : "Exchange")} stock {ship.Status[OriginStockStatus.Length..]}" :
             AtStockTarget(ship) ? $"{Catalog.Sector(ship.Order.Destination).Name} · Active stock target met ({ship.Order.StockTarget} T)" :
+            depotWaiting ? $"{Catalog.Sector(ship.Order.Destination).Name} · {ship.Status[..ship.Status.IndexOf(" · ", StringComparison.Ordinal)]}" :
             ship.Status;
         var warning = peaceBlocker is not null || routeBlocker is not null || FleetAlert(ship);
         var statusTone = ship.HitPoints < ship.MaximumHull * .3f ? Ink.Red : warning ? Ink.Amber : Ink.Mint;
@@ -156,6 +162,8 @@ internal sealed partial class FarClaimGame
         }
         else if (AtStockTarget(ship))
             Label("Hauler waits until the receiving depot needs more stock.", 489, 436, Ink.Mint);
+        else if (depotWaiting)
+            Label("Crew retries delivery when the depot has room.", 489, 436, Ink.Amber);
         else if (depotDelivery)
             DrawTrimmed($"{deliverySpec.Name} depot · Unpaid stock. Sell at Exchange pays for new loads.",
                 489, 436, 608, 14, Ink.Amber);
@@ -203,6 +211,8 @@ internal sealed partial class FarClaimGame
         }
         else
         {
+            Keycap("PGUP", 674, 486, Cyan);
+            draw.Text("FOCUS DUTY", 736, 491, 13, Ink.Dim);
             if (IsCargoDuty(orderDuty))
             {
                 var exchangeMissing = willSell && draftDestination is not null && !draftDestination.Has(Facility.Exchange);
@@ -359,6 +369,7 @@ internal sealed partial class FarClaimGame
         var tone = alert ? Ink.Amber : selected ? Cyan : Ink.Dim;
         var status = helm ? "HELM" : ship.Posting is not null ? "POSTING" : ship.Withdrawal is not null ? "REPAIR" :
             AtStockTarget(ship) ? "TARGET MET" :
+            WaitingForDepotRoom(ship) ? "DEPOT WAIT" :
             ship.Voyage == Voyage.Waiting ? "STALLED" :
             ship.Voyage == Voyage.InLane ? "IN LANE" : ship.Order.Duty.ToString().ToUpperInvariant();
         var box = new Rectangle(59, y, 360, 43);

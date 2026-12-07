@@ -1766,6 +1766,60 @@ internal sealed partial class FarClaimGame
                 break;
             case 1660:
                 Console.WriteLine("First Furnace stayed locked with six tons made until An Extra Watch earned. The Industry dossier then marked the existing refinery award ready to file.");
+                SelectChartSector(new(1));
+                Navigate(Deck.Atlas);
+                probeRelayDigest = campaign.Digest();
+                break;
+            case 1662:
+                ProbeNavigation(Keys.D2, 0, Deck.Atlas, expectedPause: true);
+                if (layer != ChartLayer.Routes) throw new InvalidOperationException("2 did not open Routes.");
+                ProbeNavigation(Keys.D3, 0, Deck.Atlas, expectedPause: true);
+                if (layer != ChartLayer.Markets) throw new InvalidOperationException("3 did not open Markets.");
+                ProbeNavigation(Keys.D1, 0, Deck.Atlas, expectedPause: true);
+                if (layer != ChartLayer.Claims || selectedSector != new SectorId(1) || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("The Atlas layer shortcuts did not preserve the sector and campaign.");
+                ProbeNavigation(Keys.PageUp, 0, Deck.Atlas, expectedPause: true);
+                if (focus < 0 || hotspots[focus].Label != Catalog.Sector(selectedSector).Name)
+                    throw new InvalidOperationException("Page Up did not focus the selected chart marker.");
+                captureNext = "117-atlas-keyboard-map-jump";
+                break;
+            case 1664:
+                campaign = Campaign.New();
+                var iceDepot = campaign.Local.Port!;
+                iceDepot.Facilities = Facilities.Relay;
+                iceDepot.Stock = new(Ice: 94, Cells: 14);
+                var iceMiner = new Ship
+                {
+                    Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Miner, Name = "Icebound Kestrel",
+                    Sector = Catalog.Home, Next = Catalog.Home, Fit = Catalog.DefaultFit(Hull.Miner),
+                    Crew = Catalog.Ship(Hull.Miner).Crew, Fuel = 23,
+                    HitPoints = Catalog.Ship(Hull.Miner).HullPoints, Cargo = new(Ice: 34),
+                    Order = new(Duty.Mine, Catalog.Home, Catalog.Home, Material.Ice)
+                };
+                campaign.State.Ships.Add(iceMiner);
+                for (var tick = 0; tick < Campaign.TicksPerSecond; tick++) campaign.Step();
+                if (!WaitingForDepotRoom(iceMiner) || iceMiner.Deliveries != 0)
+                    throw new InvalidOperationException($"The ice miner did not wait at its depot limit. {iceMiner.Status}");
+                SelectShip(iceMiner);
+                Navigate(Deck.Fleet);
+                probeRelayDigest = campaign.Digest();
+                break;
+            case 1666:
+                ProbeNavigation(Keys.PageUp, 0, Deck.Fleet, expectedPause: true);
+                if (focus < 0 || hotspots[focus].Label != "MINE" || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Page Up did not reach the retained mining duty without changing it.");
+                captureNext = "118-fleet-waiting-for-depot-room";
+                break;
+            case 1668:
+                var automaticMiner = campaign.Find(selectedShip)!;
+                campaign.Local.Port!.Facilities |= Facilities.Refinery;
+                for (var tick = 0; tick < Campaign.TicksPerSecond * 30 && automaticMiner.Deliveries == 0; tick++) campaign.Step();
+                if (automaticMiner.Deliveries == 0 || automaticMiner.Order.Duty != Duty.Mine)
+                    throw new InvalidOperationException("A refinery did not free room for the unchanged standing order to retry delivery.");
+                captureNext = "119-fleet-depot-delivery-resumed";
+                break;
+            case 1670:
+                Console.WriteLine("Atlas keys 1–3 switched layers and Page Up reached the selected map marker or Fleet duty. The depot-limited miner delivered as soon as the refinery made room, without a new order.");
                 Exit();
                 break;
         }

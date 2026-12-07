@@ -39,12 +39,14 @@ internal sealed partial class FarClaimGame
         Control(stackedAtlas ? AtlasNarrowPauseControl : AtlasPauseControl, "ATLAS PLANNING PAUSE", TogglePlanningPause,
             selected: planningPaused, style: ControlStyle.Tab, glyph: Mark.Standby, shortcut: "P",
             visible: planningPaused ? "RESUME CAMPAIGN" : "PAUSE CAMPAIGN");
+        var layerShortcuts = routeDraft is null && postureDraft is null;
         Control(new(1022, 142, 112, 39), "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims,
-            ControlStyle.Tab, Mark.Relay);
+            ControlStyle.Tab, Mark.Relay, shortcut: layerShortcuts ? "1" : null);
         Control(new(1142, 142, 112, 39), "ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), true, layer == ChartLayer.Routes,
-            ControlStyle.Tab, Mark.Transit);
+            ControlStyle.Tab, Mark.Transit, shortcut: layerShortcuts ? "2" : null);
         Control(new(1263, 142, 142, 39), "MARKETS", () => ChooseAtlasLayer(ChartLayer.Markets), true, layer == ChartLayer.Markets,
-            ControlStyle.Tab, Mark.Exchange);
+            ControlStyle.Tab, Mark.Exchange, shortcut: layerShortcuts ? "3" : null);
+        if (!stackedAtlas && layerShortcuts) DrawMapFocusHint(992, 148);
         if (stackedAtlas)
             Control(new(764, 142, 237, 39), atlasDossier ? "ENLARGE CHART" : "INSPECT SECTOR",
                 () => SetAtlasDossier(!atlasDossier), style: ControlStyle.Primary, glyph: atlasDossier ? Mark.Atlas : Mark.Scanner);
@@ -833,6 +835,13 @@ internal sealed partial class FarClaimGame
         var tone = atlasBoard.ContestedCount > 0 ? Ink.Red
             : atlasBoard.HomeLinkedClaims >= Catalog.SectorCount ? Ink.Mint : Ink.Amber;
         draw.Right(label.Span, right, y, size, tone);
+    }
+
+    private void DrawMapFocusHint(int right, int y)
+    {
+        var key = right - KeyWidth("PGUP");
+        draw.Right("FOCUS MAP", key - 7, y + 4, 13, Ink.Dim);
+        Keycap("PGUP", key, y, Cyan);
     }
 
     private void DrawDistanceTag(SectorId id, int idx, bool validIdx, int hops)

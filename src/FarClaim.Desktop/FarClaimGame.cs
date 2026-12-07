@@ -340,6 +340,13 @@ internal sealed partial class FarClaimGame : Game
         if (deck == Deck.Cockpit && Press(Keys.K))
             Apply(new ServicePlant(campaign.Flagship.Fit.Plant == Module.Fractionator ? Material.Ice : Material.Ore));
         if (deck == Deck.Cockpit && Press(Keys.C)) ChooseNearestGate();
+        if (deck == Deck.Atlas && routeDraft is null && postureDraft is null)
+        {
+            if (Press(Keys.D1)) ChooseAtlasLayer(ChartLayer.Claims);
+            else if (Press(Keys.D2)) ChooseAtlasLayer(ChartLayer.Routes);
+            else if (Press(Keys.D3)) ChooseAtlasLayer(ChartLayer.Markets);
+        }
+        if (Press(Keys.PageUp)) FocusCommandWorkspace();
         if (onCanvas && mouse.ScrollWheelValue != lastMouse.ScrollWheelValue)
         {
             var change = Math.Sign(mouse.ScrollWheelValue - lastMouse.ScrollWheelValue);
@@ -469,6 +476,19 @@ internal sealed partial class FarClaimGame : Game
             focus = (focus + direction + hotspots.Count) % hotspots.Count;
             if (hotspots[focus].Enabled) return;
         }
+    }
+
+    private void FocusCommandWorkspace()
+    {
+        var label = deck switch
+        {
+            Deck.Atlas when routeDraft is null && postureDraft is null => Catalog.Sector(selectedSector).Name,
+            Deck.Fleet when !showCrewPostings => orderDuty.ToString().ToUpperInvariant(),
+            _ => null
+        };
+        if (label is null) return;
+        var target = hotspots.FindIndex(item => item.Enabled && item.Label == label);
+        if (target >= 0) focus = target;
     }
 
     private void MoveFocusAcross(int direction)
@@ -729,6 +749,8 @@ internal sealed partial class FarClaimGame : Game
             draw.Begin();
             Section("SELECTED SECTOR", map.X, map.Y - 60, Cyan, Mark.Atlas);
             draw.Head(name, map.X, map.Y - 39, 31, Ink.Text);
+            if (routeDraft is null && postureDraft is null)
+                DrawMapFocusHint(map.Right, map.Y - 63);
             if (layer == ChartLayer.Claims) DrawHomeLinkTally(map.Right, map.Bottom + 16, 15);
             else
             {
