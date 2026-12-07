@@ -61,9 +61,9 @@ internal sealed partial class FarClaimGame
         }
 
         DrawTrimmed($"{heading} · {hops} HOPS ROUND TRIP · AUTO AT {AutomaticFuelReserve} OR LESS · +{HopsPerFuelCell} PER CELL",
-            489, 819, 600, 14, cells == 0 ? Ink.Amber : Cyan);
+            489, 819, 565, 14, cells == 0 ? Ink.Amber : Cyan);
         if (cells >= 0)
-            DrawFuelDepotAction(new(1103, 813, 230, 26), depot, cells);
+            DrawFuelDepotAction(new(1065, 813, 268, 26), depot, cells);
         else
             draw.Right("CHECK PORT CELL STOCK", 1333, 821, 13, Ink.Dim);
     }
