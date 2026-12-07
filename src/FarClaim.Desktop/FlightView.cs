@@ -138,8 +138,7 @@ internal sealed partial class FarClaimGame
         {
             var radius = VisibleStationRadius(port, current, ship);
             berthCuePresented = radius > 0;
-            if (radius > BerthRingBounds || VisibleApproachModel(port, current, ship)) DrawStationModel(port, current);
-            else if (radius > 0) DrawBerthApproach(port, radius == BerthRingBounds);
+            if (FlightSafe.Intersects(WorldBox(Numerics.Zero, StationRadius(port)))) DrawStationModel(port, current);
         }
         else berthCuePresented = false;
         foreach (var lane in Catalog.Lanes)
@@ -341,9 +340,6 @@ internal sealed partial class FarClaimGame
     private static float StationRadius(Port port) => Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 32);
     private float StationAngle => reducedMotion ? 0 : worldTime * .075f;
 
-    private bool VisibleApproachModel(Port port, Sector sector, Ship ship) =>
-        ShowDockAction(ship, sector) && FlightSafe.Intersects(WorldBox(Numerics.Zero, StationRadius(port)));
-
     private float VisibleStationRadius(Port port, Sector sector, Ship ship)
     {
         var fullRadius = StationRadius(port);
@@ -351,15 +347,6 @@ internal sealed partial class FarClaimGame
         if (!ShowDockAction(ship, sector)) return 0;
         if (ClearFlightBounds(Numerics.Zero, BerthRingBounds)) return BerthRingBounds;
         return ClearFlightBounds(Numerics.Zero, BerthBeaconBounds) ? BerthBeaconBounds : 0;
-    }
-
-    private void DrawBerthApproach(Port port, bool showRing)
-    {
-        var paint = Procedural.Banners[(int)port.Owner];
-        if (showRing) draw.Circle(Vector2.Zero, Campaign.BerthRadius, Ink.Alpha(paint, 160), 1.5f, 48);
-        draw.Sprite(art.Station(port.FrameOrigin ?? port.Owner), Vector2.Zero, 44, 44, StationAngle, Color.White);
-        draw.Arc(Vector2.Zero, 23, -MathHelper.PiOver2, MathHelper.PiOver2, paint, 1.8f, 16);
-        draw.Arc(Vector2.Zero, 23, MathHelper.PiOver2, MathHelper.PiOver2, paint, 1.8f, 16);
     }
 
     private void DrawStationModel(Port port, Sector current)

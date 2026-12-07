@@ -165,7 +165,9 @@ internal sealed partial class FarClaimGame
         var buyQuantity = maxMarketLot ? MaximumMarketPurchase(sector.Id, port, holdFree) : marketQuantity;
         var buyer = campaign.QuoteBuyer(sector.Id, commodity, maxMarketLot ? movable : marketQuantity);
         var sellQuantity = maxMarketLot ? buyer.ExecutableUnits : marketQuantity;
-        var storeQuantity = maxMarketLot ? Math.Min(movable, campaign.AvailableCapacity(sector.Id, market: false)) : marketQuantity;
+        var ownDepot = docked && port.Owner == Banner.Freehold;
+        var depotRoom = ownDepot ? campaign.AvailableCapacity(sector.Id, market: false) : 0;
+        var storeQuantity = maxMarketLot ? Math.Min(movable, depotRoom) : marketQuantity;
         var withdrawQuantity = maxMarketLot ? Math.Min(holdFree, port.Stock[commodity]) : marketQuantity;
         var sale = campaign.TradeQuote(sector.Id, commodity, -sellQuantity);
         var buy = campaign.TradeQuote(sector.Id, commodity, buyQuantity);
@@ -176,9 +178,10 @@ internal sealed partial class FarClaimGame
             (long)port.Funds + buy > int.MaxValue ? "PORT TREASURY FULL" : null;
         var canSell = docked && market && sellQuantity > 0 && movable >= sellQuantity && buyer.ExecutableUnits >= sellQuantity
             && (long)campaign.Credits + sale <= int.MaxValue;
+        var canStore = ownDepot && storeQuantity > 0 && movable >= storeQuantity && depotRoom >= storeQuantity;
+        var canWithdraw = ownDepot && withdrawQuantity > 0 && holdFree >= withdrawQuantity && port.Stock[commodity] >= withdrawQuantity;
         var relaySupply = docked && commodity == Material.Cells && NeedsRelaySupply(port);
-        var supplyFromHold = relaySupply && storeQuantity > 0 && movable >= storeQuantity &&
-            campaign.AvailableCapacity(sector.Id, market: false) >= storeQuantity;
+        var supplyFromHold = relaySupply && canStore;
         for (var i = 0; i < MarketLots.Length; i++)
         {
             var lot = MarketLots[i];
@@ -197,10 +200,10 @@ internal sealed partial class FarClaimGame
             canSellHold, style: buyBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Depot,
             primaryFocus: !relaySupply && canSellHold);
         Control(new(617, 736, 166, 37), "STORE", () => Apply(new Store(commodity, -storeQuantity)),
-            docked && port.Owner == Banner.Freehold && storeQuantity > 0, style: supplyFromHold ? ControlStyle.Primary : ControlStyle.Secondary,
+            canStore, style: supplyFromHold ? ControlStyle.Primary : ControlStyle.Secondary,
             visible: maxMarketLot ? $"STORE {storeQuantity} T" : null, primaryFocus: supplyFromHold);
         Control(new(792, 736, 168, 37), "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
-            docked && port.Owner == Banner.Freehold && withdrawQuantity > 0, visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null);
+            canWithdraw, visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null);
         var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T HOLD" : $"BUY · {buyBlocker}";
         var salePreview = canSell
             ? sellQuantity < movable ? $"SELL UP TO {sellQuantity} T · {movable - sellQuantity} T LEFT IF SOLD" : $"SELL · {sellQuantity} T AVAILABLE"
@@ -212,6 +215,8 @@ internal sealed partial class FarClaimGame
         var exchangeNote = relaySupply ? "RELAY SUPPLY · CELLS IN THE DEPOT RECHARGE THE RELAY" :
             docked ? DescribeBuyer(buyer) : "Dock here to trade or transfer cargo.";
         Label(exchangeNote, 64, 790, relaySupply || docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : Ink.Dim);
+        if (ownDepot)
+            draw.Right($"DEPOT ROOM {depotRoom} T  ·  HOLD ROOM {holdFree} T", 959, 790, 12, Cyan);
         Label($"{DescribeSupply(forecast)} · LAST MINUTE {forecast.Delivered} T IN / {forecast.Consumed} T USED",
             64, 813, forecast.Condition is SupplyCondition.Shortfall or SupplyCondition.Delayed ? Ink.Amber : Ink.Dim);
     }

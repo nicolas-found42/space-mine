@@ -1103,7 +1103,8 @@ internal sealed partial class FarClaimGame
                 ReadInput(0, default, default, true);
                 ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
                 if (service != ServicePage.Exchange || commodity != Material.Cells || marketQuantity != 1 ||
-                    focus < 0 || hotspots[focus].Label != "BUY" || campaign.Flagship.Cargo.Cells != 0)
+                    focus < 0 || hotspots[focus].Label != "BUY" || campaign.Flagship.Cargo.Cells != 0 ||
+                    hotspots.Single(item => item.Label == "STORE").Enabled || hotspots.Single(item => item.Label == "WITHDRAW").Enabled)
                     throw new InvalidOperationException("Relay navigation did not focus an uncommitted one-cell purchase.");
                 captureNext = "82-relay-supply-purchase";
                 break;
