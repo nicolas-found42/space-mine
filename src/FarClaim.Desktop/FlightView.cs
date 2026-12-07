@@ -449,8 +449,8 @@ internal sealed partial class FarClaimGame
     {
         if (sector.Port is not { } port) return;
         var radius = StationRadius(port);
-        if (!ClearFlightBounds(Numerics.Zero, radius)) return;
         var position = Project(Numerics.Zero);
+        if (!FlightSafe.Contains(position.ToPoint())) return;
         var distance = radius * FlightZoom + 118;
         ReadOnlySpan<Vector2> sides = [new(1, 0), new(-1, 0), new(0, 1)];
         var name = PortName(sector.Id);
@@ -459,9 +459,9 @@ internal sealed partial class FarClaimGame
         {
             var center = position + offset * distance;
             var card = new Rectangle((int)center.X - width / 2, (int)center.Y - 24, width, 48);
-            if (!Reserve(card, 7)) continue;
-            var tint = Procedural.Banners[(int)port.Owner];
             var aim = position + offset * (radius * FlightZoom + 2);
+            if (!FlightSafe.Contains(aim.ToPoint()) || !Reserve(card, 7)) continue;
+            var tint = Procedural.Banners[(int)port.Owner];
             var edge = center - offset * (offset.X == 0 ? card.Height / 2f : card.Width / 2f);
             if (Vector2.Dot(edge - aim, offset) > 16f)
             {
@@ -831,9 +831,12 @@ internal sealed partial class FarClaimGame
         else
         {
             var instruction = FlightInstruction(ship, sector);
-            Section(instruction.Topic, 1015, 750, Ink.Amber, Mark.Charter);
-            draw.Head(instruction.Action, 1015, 777, 30, Ink.Text);
             var task = SortieTaskFor(ship, sector);
+            var topic = task is SortieTask.Survey or SortieTask.Cut or SortieTask.Collect
+                ? $"FIRST SORTIE · {Math.Max(0, Campaign.FirstSaleTons - campaign.State.Progress.Sold - ship.Cargo.Total)} T TO LOAD"
+                : instruction.Topic;
+            Section(topic, 1015, 750, Ink.Amber, Mark.Charter);
+            draw.Head(instruction.Action, 1015, 777, 30, Ink.Text);
             var binding = task switch
             {
                 SortieTask.Survey => "Q", SortieTask.Cut => "R", SortieTask.Collect => "W",
