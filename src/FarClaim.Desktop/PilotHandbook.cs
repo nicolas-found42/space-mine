@@ -94,8 +94,11 @@ internal sealed partial class FarClaimGame
         var mixer = top + step * 3;
         DrawMixSlider(new(left, mixer, sliderWidth, 43), "DRIVE", audio.DriveLevel, value => audio.DriveLevel = value);
         DrawMixSlider(new(right - sliderWidth, mixer, sliderWidth, 43), "AMBIENCE", audio.BedLevel, value => audio.BedLevel = value);
-        DrawTrimmed("Arrows move. Enter activates. PgDn focuses the marked action.", left,
-            mixer + (compact ? 51 : 62), width, compact ? 11 : 13, Ink.Text);
+        const string navigation = "Arrows move · Enter activates · PgDn jumps to button";
+        var navigationSize = compact ? 11 : 13;
+        if (probeDirectory is not null && draw.Mono.Measure(navigation, navigationSize) > width)
+            throw new InvalidOperationException("The handbook navigation guide does not fit beneath the mixer.");
+        draw.Text(navigation, left, mixer + (compact ? 51 : 62), navigationSize, Ink.Text);
         DrawTrimmed("Shift + Left/Right adjusts the focused level.", left, mixer + (compact ? 71 : 87), width, 14, Ink.Dim);
         var storage = saveProtection switch
         {
