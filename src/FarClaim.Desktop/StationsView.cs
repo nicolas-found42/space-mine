@@ -232,7 +232,8 @@ internal sealed partial class FarClaimGame
         var canWithdraw = ownDepot && withdrawQuantity > 0 && holdFree >= withdrawQuantity && port.Stock[commodity] >= withdrawQuantity;
         var relaySupply = docked && commodity == Material.Cells && NeedsRelaySupply(port);
         var canSellHold = docked && market && HasSellableCargo(sector.Id, ship);
-        var primary = relaySupply ? canStore ? "STORE" : "BUY" :
+        var primary = relaySupply && canStore ? "STORE" :
+            relaySupply && buyBlocker is null ? "BUY" :
             canSellHold ? "SELL HOLD" :
             buyBlocker is null ? "BUY" :
             canStore ? "STORE" :
@@ -267,7 +268,9 @@ internal sealed partial class FarClaimGame
         DrawTrimmed($"{purchasePreview}   /   {salePreview}", 72, 717, 882, 12,
             buyBlocker is null && canSell ? Ink.Dim : Ink.Amber);
         var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);
-        var exchangeNote = relaySupply ? RelaySupplyTicketNote(movable, market) :
+        var exchangeNote = relaySupply && primary == "SELL HOLD" && buy > campaign.Credits
+            ? $"RELAY SUPPLY · SELL CARGO TO RAISE {buy - campaign.Credits:N0} CR"
+            : relaySupply ? RelaySupplyTicketNote(movable, market) :
             primary == "WITHDRAW" ? $"WITHDRAW {withdrawQuantity} T FROM DEPOT · NO CHARGE" :
             primary == "STORE" ? $"STORE {storeQuantity} T IN DEPOT · NO PAYOUT" :
             canSellHold ? "SELL HOLD · ALL SELLABLE CARGO AT LIVE PRICES" :

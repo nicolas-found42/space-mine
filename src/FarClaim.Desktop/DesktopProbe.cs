@@ -1706,6 +1706,40 @@ internal sealed partial class FarClaimGame
                 break;
             case 1646:
                 Console.WriteLine("Relay recovery found the stocked reachable market by pointer and opened the exact local 1 T ticket by keyboard. Both actions kept the campaign paused and unchanged.");
+                campaign.Of(Banner.Freehold).Credits = 26;
+                campaign.Flagship.Cargo = new(Silica: 8);
+                probePlanningTick = campaign.State.Tick;
+                break;
+            case 1648:
+                if (hotspots.Single(item => item.Label == "BUY").Enabled)
+                    throw new InvalidOperationException("The relay quote unexpectedly accepted a purchase beyond available credits.");
+                probeRelayDigest = campaign.Digest();
+                ProbeFocusPrimary("SELL HOLD");
+                if (campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Focusing the suggested sale changed the campaign.");
+                captureNext = "113-relay-recovery-fund-purchase";
+                break;
+            case 1650:
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (campaign.Credits < campaign.TradeQuote(Catalog.Home, Material.Cells, 1) || campaign.Flagship.Cargo.Silica >= 8)
+                    throw new InvalidOperationException("The confirmed cargo sale did not fund the cell purchase.");
+                break;
+            case 1652:
+                ProbeFocusPrimary("BUY");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (campaign.Flagship.Cargo.Cells != 1 || campaign.Local.Port!.Stock.Cells != 0)
+                    throw new InvalidOperationException("The cell purchase did not leave one cell in the ship awaiting an explicit deposit.");
+                break;
+            case 1654:
+                ProbeFocusPrimary("STORE");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (campaign.Flagship.Cargo.Cells != 0 || campaign.Local.Port!.Stock.Cells != 1 ||
+                    campaign.State.Tick != probePlanningTick || !planningPaused)
+                    throw new InvalidOperationException("The separate depot transfer did not settle a cell or unpaused campaign time.");
+                captureNext = "114-relay-recovery-funded-and-stored";
+                break;
+            case 1656:
+                Console.WriteLine("Short on credits, the paused relay ticket focused Sell Hold, then Buy and Store after three explicit confirmations. One cell reached the depot without advancing the campaign clock.");
                 Exit();
                 break;
         }
