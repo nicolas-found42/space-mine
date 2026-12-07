@@ -102,8 +102,20 @@ internal sealed partial class FarClaimGame
             var stamp = age == 0 ? "RADIO" : $"RADIO / {age}S AGO";
             draw.Text(stamp, messageStart, 89, 13, Ink.Dim);
             var body = messageStart + (int)draw.Mono.Measure(stamp, 13) + 12;
-            DrawTrimmed(radio.TextOrEmpty(), body, 89, Width - body - 36, 13, Ink.Text);
+            DrawTrimmed(NamedRadioText(radio), body, 89, Width - body - 36, 13, Ink.Text);
         }
+    }
+
+    private static string NamedRadioText(Radio radio)
+    {
+        const string prefix = "Sector ";
+        var text = radio.TextOrEmpty();
+        if (!text.StartsWith(prefix, StringComparison.Ordinal)) return text;
+        var separator = text.IndexOf(' ', prefix.Length);
+        if (separator < 0 || !int.TryParse(text.AsSpan(prefix.Length, separator - prefix.Length), out var number) ||
+            number <= 0 || !Catalog.TrySector(new(number - 1), out var sector) || sector is null)
+            return text;
+        return sector.Name + text[separator..];
     }
 
     private HomeAlert? HomeDefenceAlert()

@@ -1293,6 +1293,14 @@ internal sealed partial class FarClaimGame
                 for (var tick = 0; tick < Campaign.TicksPerSecond &&
                     !campaign.State.Log.Any(entry => entry.TextOrEmpty().Contains("port captured by Vesper", StringComparison.Ordinal)); tick++)
                     campaign.Step();
+                var captureNotice = campaign.State.Log.FirstOrDefault(entry => entry.TextOrEmpty()
+                    .Contains("port captured by Vesper", StringComparison.Ordinal));
+                if (!NamedRadioText(captureNotice).StartsWith("Needle's Wake port captured by Vesper.", StringComparison.Ordinal))
+                    throw new InvalidOperationException("The radio omitted the captured station's sector name.");
+                var lostClaim = new Radio("Sector 2 control lost.", NoticeKind.Alert, campaign.State.Tick);
+                if (NamedRadioText(lostClaim) != "Glass Orchard control lost.")
+                    throw new InvalidOperationException("The lost-claim radio copy did not name Glass Orchard.");
+                Console.WriteLine("Radio named Needle's Wake in the live capture report and Glass Orchard in the lost-claim fixture.");
                 Navigate(Deck.Fleet);
                 break;
             case 1554:
