@@ -851,9 +851,14 @@ internal sealed partial class FarClaimGame : Game
     private ActionResult Apply(Command command)
     {
         var result = campaign.Execute(command);
-        var message = result.Ok && command is Construct { Facility: Facility.Relay } construction && !campaign.Supplied(construction.At)
-            ? $"Relay installed at {Catalog.Sector(construction.At).Name}. Store Flux cells in its depot to power it."
-            : result.Message;
+        var message = result.Ok ? command switch
+        {
+            Construct { Facility: Facility.Relay } construction when !campaign.Supplied(construction.At) =>
+                $"Relay installed at {Catalog.Sector(construction.At).Name}. Store Flux cells in its depot to power it.",
+            Assign { Order.Duty: Duty.Assault } assignment when campaign.Find(assignment.Ship) is { } ship =>
+                $"{ship.Name} · Assault order accepted for {Catalog.Sector(assignment.Order.Source).Name}.",
+            _ => result.Message
+        } : result.Message;
         Toast(message, result.Ok, trade: command is Exchange or TradeHold or SignFreight or DeliverFreight);
         if (result.Ok)
         {

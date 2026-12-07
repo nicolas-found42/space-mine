@@ -2108,6 +2108,39 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("The occupied frontier opened read-only claim options, a reachable owned shipyard and a staged assault draft. It preserved the remote station and flight controls. War review disclosed berth release and the alternate prospecting belt; cancel preserved the berth and only explicit confirmation released it.");
                 Console.WriteLine("Trade posture and trade review distinguish foreign ports without an installed Exchange.");
                 Console.WriteLine("Fleet Down moved from the selected Assault duty to the target selector, and Enter changed only the draft target.");
+                if (campaign.Find(selectedShip) is not { Name: "Breakwater", Order.Duty: Duty.Standby } readyEscort)
+                    throw new InvalidOperationException("The manual assault receipt needs the unassigned escort.");
+                SelectShip(readyEscort);
+                Navigate(Deck.Fleet);
+                probePlanningTick = campaign.State.Tick;
+                probeEnvoyBalance = campaign.Credits;
+                break;
+            case 1736:
+                ProbeNavigation(Keys.PageUp, 0, Deck.Fleet, expectedPause: true);
+                ProbeNavigation(Keys.Right, 0, Deck.Fleet, expectedPause: true);
+                ProbeNavigation(Keys.Enter, 0, Deck.Fleet, expectedPause: true);
+                break;
+            case 1737:
+                ProbeNavigation(Keys.Down, 0, Deck.Fleet, expectedPause: true);
+                if (focus < 0 || hotspots[focus].Label != ">")
+                    throw new InvalidOperationException("The manual assault draft did not focus its next target.");
+                ProbeNavigation(Keys.Enter, 0, Deck.Fleet, expectedPause: true);
+                if (orderDuty != Duty.Assault || orderStart != selectedSector || orderEnd != Catalog.Home)
+                    throw new InvalidOperationException("The manual assault draft did not target Glass Orchard with its original return field.");
+                break;
+            case 1738:
+                ProbeFocusPrimary("TRANSMIT ORDER");
+                ProbeNavigation(Keys.Enter, 0, Deck.Fleet, expectedPause: true);
+                if (!toastGood || toast != "Breakwater · Assault order accepted for Glass Orchard." ||
+                    campaign.Find(selectedShip) is not { Order.Duty: Duty.Assault } orderedEscort ||
+                    orderedEscort.Order.Source != selectedSector || orderedEscort.Order.Destination != Catalog.Home ||
+                    campaign.Between(Banner.Freehold, Banner.Meridian) != Relation.Trade ||
+                    campaign.State.Tick != probePlanningTick || campaign.Credits != probeEnvoyBalance)
+                    throw new InvalidOperationException("The manual assault receipt did not confirm only the target and preserve paused Trade.");
+                captureNext = "140-assault-target-receipt";
+                break;
+            case 1740:
+                Console.WriteLine("The manual Fleet assault receipt named Glass Orchard only and retained the paused tick, credits, and Trade.");
                 Exit();
                 break;
         }
