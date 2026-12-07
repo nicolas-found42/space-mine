@@ -1179,13 +1179,16 @@ internal sealed partial class FarClaimGame
         w.Append(connected);
         w.Append('/');
         w.Append(CorridorClaimGoal);
-        w.Append(" LINKED · ");
-        w.Append(holds);
-        w.Append("/30 HOLD");
+        w.Append(" LINKED");
         draw.Right(w.Span, 1383, 629, 14, reachedGoal ? Ink.Mint : Ink.Text);
 
         var frac = Math.Clamp(connected / (float)CorridorClaimGoal, 0f, 1f);
-        draw.Bar(1036, 651, 347, 6, frac, reachedGoal ? Ink.Mint : Ink.Amber, Ink.Line);
+        draw.Bar(1036, 653, 135, 5, frac, reachedGoal ? Ink.Mint : Ink.Amber, Ink.Line);
+        w = new AtlasBoard.SpanWriter(buf);
+        w.Append("HOLD ");
+        w.Append(holds);
+        w.Append("/30 ECONOMY TICKS");
+        draw.Right(w.Span, 1383, 648, 12, Ink.Dim);
 
         if (port is not null && !campaign.Supplied(sector.Id))
         {
