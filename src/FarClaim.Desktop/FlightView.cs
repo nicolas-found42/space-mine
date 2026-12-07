@@ -139,7 +139,11 @@ internal sealed partial class FarClaimGame
         {
             var radius = VisibleStationRadius(port, current, ship);
             berthCuePresented = radius > 0;
-            if (sceneryBounds.Intersects(WorldBox(Numerics.Zero, StationRadius(port)))) DrawStationModel(port, current);
+            if (sceneryBounds.Intersects(WorldBox(Numerics.Zero, StationRadius(port))))
+            {
+                DrawStationModel(port, current);
+                DrawBerthApproach(ship, current);
+            }
         }
         else berthCuePresented = false;
         foreach (var lane in Catalog.Lanes)
@@ -359,7 +363,7 @@ internal sealed partial class FarClaimGame
         if (ClearFlightBounds(Numerics.Zero, 224)) draw.Glow(Vector2.Zero, 445, Ink.Alpha(paint, 42));
         var original = port.FrameOrigin ?? port.Owner;
         var rotation = StationAngle;
-        draw.Sprite(art.Station(original), Vector2.Zero, size, size, rotation, Color.White);
+        draw.Sprite(art.Station(original, current.Id == Catalog.Home), Vector2.Zero, size, size, rotation, Color.White);
         foreach (var facility in Catalog.Facilities)
         {
             if (!port.Has(facility)) continue;
@@ -373,6 +377,26 @@ internal sealed partial class FarClaimGame
         }
         if (current.HostileSeconds > 0)
             draw.Circle(Vector2.Zero, Campaign.BerthRadius + 29, Ink.Alpha(Ink.Red, 145), 2.6f, 24);
+    }
+
+    private void DrawBerthApproach(Ship ship, Sector sector)
+    {
+        var distanceSquared = ship.Position.LengthSquared();
+        if (ship.Docked || distanceSquared < 1 || !ShowDockAction(ship, sector) ||
+            !campaign.Accessible(ship.Banner, sector.Id)) return;
+        var angle = MathF.Atan2(ship.Position.Y, ship.Position.X);
+        const float opening = .19f;
+        const float radius = Campaign.BerthRadius;
+        var ready = distanceSquared <= radius * radius &&
+            ship.Velocity.LengthSquared() <= Campaign.MaximumDockSpeed * Campaign.MaximumDockSpeed;
+        var tint = ready ? Ink.Mint : Ink.Amber;
+        draw.Arc(Vector2.Zero, radius, angle - opening, opening * 2, Ink.Alpha(tint, 202), 2.2f, 14);
+        for (var sign = -1; sign <= 1; sign += 2)
+        {
+            var axis = X(Campaign.Unit(angle + sign * opening));
+            var entry = axis * radius;
+            draw.Line(entry, entry + axis * 9, tint, 1.6f);
+        }
     }
 
     private void DrawStationCallout(Sector sector)

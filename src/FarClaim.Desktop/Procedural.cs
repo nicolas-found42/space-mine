@@ -24,6 +24,7 @@ internal sealed class Procedural : IDisposable
     private readonly Texture2D?[,] engineeringHulls = new Texture2D[BannerSlots, HullSlots];
     private readonly GraphicsDevice device;
     private readonly Texture2D[] stations = new Texture2D[BannerSlots];
+    private readonly Texture2D colonyBerth;
     private readonly Texture2D[,] facilities = new Texture2D[BannerSlots, FacilitySlots];
     private readonly Texture2D[,] rocks = new Texture2D[BiomeSlots, RockVariants];
     private readonly Texture2D[] worlds = new Texture2D[BiomeSlots];
@@ -67,6 +68,10 @@ internal sealed class Procedural : IDisposable
                     facilities[b, i] = FacilityTile(graphics, (Banner)b, (Facility)i);
             }
             for (var slot = 0; slot < BiomeSlots; slot++) BuildBiome(graphics, (Biome)slot, slot);
+            var charterGold = Banners[(int)Banner.Freehold];
+            var colony = new Tile(384, 217, surfaceSheen: .31f, weathering: .64f);
+            ColonyBerth(colony, charterGold);
+            colonyBerth = colony.Upload(graphics);
         }
         catch
         {
@@ -91,7 +96,8 @@ internal sealed class Procedural : IDisposable
         return engineeringHulls[b, h] ??= ShipTile(device, (Banner)b, (Hull)h, engineering: true);
     }
 
-    public Texture2D Station(Banner banner) => stations[Wrap((int)banner, BannerSlots)];
+    public Texture2D Station(Banner banner, bool home) =>
+        banner == Banner.Freehold && !home ? colonyBerth : stations[Wrap((int)banner, BannerSlots)];
     public Texture2D PortModule(Banner banner, Facility facility) =>
         facilities[Wrap((int)banner, BannerSlots), Wrap((int)facility, FacilitySlots)];
     public Texture2D Rock(Biome biome, int serial) => rocks[Wrap((int)biome, BiomeSlots), Wrap(serial, RockVariants)];
@@ -843,6 +849,61 @@ internal sealed class Procedural : IDisposable
         tile.Spill(0,-.32f,.29f,lamp,.22f);
     }
 
+    private static void ColonyBerth(Tile tile, Color charterGold)
+    {
+        var footing = new Color(26, 34, 43);
+        var wall = new Color(80, 86, 89);
+        var roof = new Color(114, 112, 96);
+        var grate = new Color(51, 66, 77);
+        var strip = new Color(161, 173, 160);
+        var guide = new Color(171, 232, 220);
+
+        // A recessed loading deck behind a raised gatehouse. The dark wall and projecting roof share no edge.
+        tile.Polygon(footing,(-.59f,-.64f),(.53f,-.65f),(.67f,-.32f),(.59f,.27f),(.24f,.73f),(-.25f,.73f),(-.63f,.24f));
+        tile.Polygon(wall,(-.55f,-.56f),(.48f,-.57f),(.42f,.21f),(.23f,.66f),(-.23f,.66f),(-.51f,.22f));
+        tile.Polygon(footing,(-.40f,-.40f),(.42f,-.40f),(.24f,.63f),(-.22f,.63f));
+        tile.Polygon(grate,(-.31f,.01f),(.31f,.01f),(.20f,.62f),(-.19f,.62f));
+        for (var track = 0; track < 8; track++)
+        {
+            var y = -.02f + track * .084f;
+            var halfSpan = .25f - track * .011f;
+            tile.Plate(-halfSpan,y,halfSpan * 2,.025f,footing);
+        }
+
+        for (var side = -1f; side <= 1f; side += 2f)
+        {
+            // Three separate chords leave the structure open to the sky between the connecting braces.
+            tile.Polygon(wall,(side*.30f,-.53f),(side*.91f,-.01f),(side*.90f,.08f),(side*.29f,-.42f));
+            tile.Polygon(wall,(side*.37f,.27f),(side*.89f,.18f),(side*.89f,.27f),(side*.32f,.37f));
+            tile.Polygon(grate,(side*.66f,.03f),(side*.74f,-.16f),(side*.79f,-.13f),(side*.72f,.23f),(side*.65f,.25f));
+            tile.Polygon(footing,(side*.75f,-.24f),(side*.92f,-.13f),(side*.95f,.33f),(side*.84f,.59f),
+                (side*.71f,.55f),(side*.74f,.23f));
+            tile.Polygon(roof,(side*.74f,-.26f),(side*.87f,-.15f),(side*.89f,.32f),(side*.80f,.51f),
+                (side*.71f,.46f),(side*.77f,.23f));
+            tile.Polygon(grate,(side*.79f,-.12f),(side*.84f,-.09f),(side*.85f,.32f),(side*.81f,.40f),(side*.76f,.38f));
+            tile.Plate(side*.81f-.04f,.10f,.08f,.057f,charterGold);
+
+            tile.Polygon(footing,(side*.39f,.03f),(side*.52f,.09f),(side*.51f,.63f),(side*.37f,.94f),
+                (side*.19f,.83f),(side*.24f,.28f));
+            tile.Polygon(roof,(side*.35f,.02f),(side*.45f,.08f),(side*.45f,.60f),(side*.34f,.84f),
+                (side*.22f,.78f),(side*.25f,.31f));
+            tile.Polygon(grate,(side*.33f,.19f),(side*.40f,.20f),(side*.40f,.57f),(side*.32f,.76f),
+                (side*.27f,.73f),(side*.31f,.35f));
+            tile.Plate(side*.29f-.023f,.51f,.046f,.17f,guide);
+            tile.Spill(side*.24f,.61f,.28f,guide,.32f);
+        }
+
+        tile.Polygon(footing,(-.49f,-.35f),(-.38f,-.02f),(.40f,-.02f),(.51f,-.34f),(.42f,-.50f),(-.41f,-.52f));
+        tile.Polygon(wall,(-.50f,-.43f),(-.40f,-.17f),(.40f,-.17f),(.51f,-.41f),(.43f,-.59f),(-.46f,-.62f));
+        tile.Polygon(roof,(-.49f,-.45f),(-.39f,-.75f),(.27f,-.83f),(.49f,-.62f),(.49f,-.43f),(.38f,-.31f),(-.39f,-.31f));
+        tile.Polygon(grate,(-.33f,-.61f),(.26f,-.70f),(.39f,-.57f),(.32f,-.43f),(-.35f,-.43f));
+        tile.Plate(-.26f,-.555f,.53f,.048f,strip);
+        tile.Plate(-.34f,-.284f,.68f,.063f,footing);
+        for (var lamp = 0; lamp < 5; lamp++)
+            tile.Plate(-.256f + lamp * .109f,-.270f,.071f,.025f,guide);
+        tile.Spill(0,-.23f,.36f,guide,.18f);
+    }
+
     private static Texture2D FacilityTile(GraphicsDevice device, Banner frame, Facility facility)
     {
         var tile = new Tile(112, 900 + (int)frame * 17 + (int)facility, surfaceSheen: .24f, weathering: .44f);
@@ -1491,6 +1552,7 @@ internal sealed class Procedural : IDisposable
         foreach (var texture in ships) texture?.Dispose();
         foreach (var texture in engineeringHulls) texture?.Dispose();
         foreach (var texture in stations) texture?.Dispose();
+        colonyBerth?.Dispose();
         foreach (var texture in facilities) texture?.Dispose();
         foreach (var texture in rocks) texture?.Dispose();
         foreach (var texture in worlds) texture?.Dispose();
