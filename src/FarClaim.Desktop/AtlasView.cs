@@ -2070,16 +2070,13 @@ internal sealed partial class FarClaimGame
     {
         var ownedRelay = sector.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay);
         var id = sector.Id;
-        const int firstCarrierRow = 462;
+        const int firstCarrierRow = 442;
         var y = firstCarrierRow;
         if (ownedRelay)
         {
             Label("FLUX CELLS TO DEPOT", 1036, 411, Ink.Amber);
             var stock = campaign.Inventory(id, Material.Cells);
             draw.Right($"{stock.Private} T · +{stock.PrivateInbound} BOOKED", 1381, 412, 13, Ink.Mint);
-            var charge = sector.Port!.SupplySeconds;
-            Label(charge > 0 ? $"RELAY CHARGE · {charge} S" : "RELAY CHARGE · EMPTY", 1036, 435,
-                charge > 0 ? Ink.Mint : Ink.Amber);
             foreach (var ship in campaign.State.Ships)
             {
                 if (!ship.Alive || ship.Id == campaign.Flagship.Id || !IsRelayFreighter(ship, id)) continue;
@@ -2093,7 +2090,10 @@ internal sealed partial class FarClaimGame
                 y += 52;
                 if (y >= 546) break;
             }
-            if (y == firstCarrierRow) y = DrawRelaySupplyOffer(sector, y);
+            var charge = sector.Port!.SupplySeconds;
+            Label(charge > 0 ? $"RELAY CHARGE · {charge} S" : "RELAY CHARGE · EMPTY", 1036,
+                y == firstCarrierRow ? 435 : y, charge > 0 ? Ink.Mint : Ink.Amber);
+            y = y == firstCarrierRow ? DrawRelaySupplyOffer(sector, 462) : y + 23;
             Label("OTHER MOVEMENTS", 1036, y + 3, Ink.Amber);
             y += 27;
         }
