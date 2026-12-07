@@ -94,12 +94,15 @@ internal sealed partial class FarClaimGame
         }
         var peaceBlocker = campaign.AssaultAwaitingWar(ship);
         var haulOrigin = ship.Order.Duty == Duty.Haul ? campaign.At(ship.Order.Source).Port : null;
-        var stockBlocked = haulOrigin is not null && ship.Status.StartsWith(OriginStockStatus, StringComparison.Ordinal);
+        var routeBlocker = BlockedHaulPort(ship);
+        var stockBlocked = routeBlocker is null && haulOrigin is not null &&
+            ship.Status.StartsWith(OriginStockStatus, StringComparison.Ordinal);
         var depotOrigin = haulOrigin?.Owner == ship.Banner;
         var status = peaceBlocker is { } atPeace ? $"Staged for assault · {Catalog.Faction(atPeace).Name} is at peace" :
+            routeBlocker is { } blockedAt ? DescribeBlockedHaulPort(blockedAt) :
             stockBlocked ? $"{Catalog.Sector(ship.Order.Source).Name} {(depotOrigin ? "depot" : "Exchange")} stock {ship.Status[OriginStockStatus.Length..]}" :
             ship.Status;
-        var warning = peaceBlocker is not null || FleetAlert(ship);
+        var warning = peaceBlocker is not null || routeBlocker is not null || FleetAlert(ship);
         var statusTone = ship.HitPoints < ship.MaximumHull * .3f ? Ink.Red : warning ? Ink.Amber : Ink.Mint;
         CutFill(new(489, 333, 716, 32), 5, Ink.Mix(Instrument, statusTone, .13f));
         DrawMark(warning ? Mark.Warning : Mark.Check, new(505, 349), 7, statusTone);
@@ -116,10 +119,12 @@ internal sealed partial class FarClaimGame
         DrawTrimmed($"{ship.TonsDelivered:N0} T · {ship.LifetimeMargin:+#,0;-#,0;0} CR NET", 1154, 404, 220, 13, Ink.Text);
         var deliveryAt = ship.Shipment?.Destination ?? ship.Order.Destination;
         var deliverySpec = Catalog.Sector(deliveryAt);
-        var depotDelivery = !owner && IsCargoDuty(ship.Order.Duty) &&
+        var depotDelivery = !owner && routeBlocker is null && IsCargoDuty(ship.Order.Duty) &&
             !(ship.Shipment?.Sale ?? ship.Order.SettleAtExchange) && campaign.At(deliveryAt).Port?.Owner == ship.Banner;
         if (ship.Withdrawal is { Phase: WithdrawalPhase.AtYard } && ship.HitPoints < ship.MaximumHull && repair.Blocker is { } reason)
             DrawTrimmed(reason, 489, 436, 850, 15, Ink.Amber);
+        else if (routeBlocker is not null)
+            Label("Change the port for this order, or restore access.", 489, 436, Ink.Amber);
         else if (ship.Shipment is { } itemShipment)
         {
             var settlement = itemShipment.Sale ? $"{itemShipment.Payout:N0} CR ON DELIVERY" : "DEPOT STOCK · NO PAYOUT";
@@ -194,20 +199,25 @@ internal sealed partial class FarClaimGame
                 x += 124;
             }
             CutFill(new(480, 577, 891, 86), 7, Ink.Mix(Instrument, Cyan, .09f));
-            var pickup = orderDuty == Duty.Haul ? campaign.At(orderStart).Port : null;
-            var pickupTitle = pickup is null ? "WORK SECTOR / ORIGIN" : pickup.Owner == ship.Banner
-                ? $"DEPOT STOCK · {pickup.Stock[orderMaterial]} T" : $"EXCHANGE STOCK · {pickup.MarketStock[orderMaterial]} T";
-            Label(pickupTitle, 489, 587);
-            Label("DELIVERY / RETURN PORT", 789, 587);
-            DrawMark(Mark.Transit, new(768, 634), 8, Cyan);
-            DrawMark(Mark.Transit, new(1069, 634), 8, Cyan);
-            Label(orderDuty == Duty.Escort ? "ESCORT WARD" : "COMMODITY", 1090, 587);
-            CycleSector(488, 615, orderStart, id => orderStart = id);
-            CycleSector(788, 615, orderEnd, id => orderEnd = id);
-            if (orderDuty == Duty.Escort)
-                Button(new(1089, 615, 264, 39), orderWard is { } wardId ? campaign.Find(wardId)?.Name ?? "WARD LOST" : "LANE SCREEN",
-                    () => CycleWard(ship), orderWard is not null || fleet.Any(candidate => campaign.CanEscortWard(ship, candidate)));
-            else CycleMaterial(1089, 615, orderMaterial, material => orderMaterial = material);
+            if (orderDuty == Duty.Assault) DrawAssaultTarget(ship);
+            else
+            {
+                var pickup = orderDuty == Duty.Haul ? campaign.At(orderStart).Port : null;
+                var pickupTitle = pickup is null ? "WORK SECTOR / ORIGIN" :
+                    !campaign.Accessible(ship.Banner, orderStart) ? "ORIGIN PORT CLOSED" : pickup.Owner == ship.Banner
+                    ? $"DEPOT STOCK · {pickup.Stock[orderMaterial]} T" : $"EXCHANGE STOCK · {pickup.MarketStock[orderMaterial]} T";
+                Label(pickupTitle, 489, 587);
+                Label("DELIVERY / RETURN PORT", 789, 587);
+                DrawMark(Mark.Transit, new(768, 634), 8, Cyan);
+                DrawMark(Mark.Transit, new(1069, 634), 8, Cyan);
+                Label(orderDuty == Duty.Escort ? "ESCORT WARD" : "COMMODITY", 1090, 587);
+                CycleSector(488, 615, orderStart, id => orderStart = id);
+                CycleSector(788, 615, orderEnd, id => orderEnd = id);
+                if (orderDuty == Duty.Escort)
+                    Button(new(1089, 615, 264, 39), orderWard is { } wardId ? campaign.Find(wardId)?.Name ?? "WARD LOST" : "LANE SCREEN",
+                        () => CycleWard(ship), orderWard is not null || fleet.Any(candidate => campaign.CanEscortWard(ship, candidate)));
+                else CycleMaterial(1089, 615, orderMaterial, material => orderMaterial = material);
+            }
             var captured = ship.Id;
             var needsCrew = ship.Crew < ship.RequiredCrew;
             var canTransmit = ship.Withdrawal is null && ship.Posting is null && (orderDuty == Duty.Standby ||
@@ -247,15 +257,49 @@ internal sealed partial class FarClaimGame
             repair.Price > 0 ? $"REPAIR HULL / {repair.Price:N0} CR" : "REPAIR HULL";
         Control(new(488, 765, 271, 43), repairLabel, () => Apply(new Repair(id, repair.Price, repair.Alloy)), repair.Blocker is null, glyph: Mark.Yard);
         Control(new(775, 765, 271, 43), "REFIT SHIP", () => { selectedSector = ship.Sector; service = ServicePage.Fittings; Navigate(Deck.Station); }, glyph: Mark.Core);
-        Control(new(1062, 765, 271, 43), peaceBlocker is null ? "LOCATE ON ATLAS" : "REVIEW DIPLOMACY", () =>
+        var locationLabel = routeBlocker is not null ? "VIEW ROUTE BLOCKER" : peaceBlocker is not null ? "REVIEW DIPLOMACY" : "LOCATE ON ATLAS";
+        Control(new(1062, 765, 271, 43), locationLabel, () =>
         {
-            selectedSector = ship.Sector;
+            selectedSector = routeBlocker ?? ship.Sector;
+            if (routeBlocker is not null) ChooseAtlasLayer(ChartLayer.Routes);
             Navigate(Deck.Atlas);
             if (campaign.AssaultAwaitingWar(ship) is not { } banner) return;
             ChooseAtlasLayer(ChartLayer.Markets);
             OpenPostureReview(ship.Sector, banner, Relation.War);
         }, style: peaceBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary,
             glyph: peaceBlocker is null ? Mark.Atlas : Mark.Diplomacy);
+    }
+
+    private SectorId? BlockedHaulPort(Ship ship)
+    {
+        if (ship.Order.Duty != Duty.Haul || ship.Shipment is not null || ship.Freight is not null ||
+            ship.Withdrawal is not null || ship.Posting is not null) return null;
+        if (!campaign.Accessible(ship.Banner, ship.Order.Source)) return ship.Order.Source;
+        return campaign.Accessible(ship.Banner, ship.Order.Destination) ? null : ship.Order.Destination;
+    }
+
+    private string DescribeBlockedHaulPort(SectorId at)
+    {
+        var name = Catalog.Sector(at).Name;
+        return campaign.At(at).Port is { } port
+            ? $"{name} closed to Freehold · Held by {Catalog.Faction(port.Owner).ShortName}"
+            : $"{name} has no port for this haul";
+    }
+
+    private void DrawAssaultTarget(Ship ship)
+    {
+        Label("ASSAULT TARGET SECTOR", 489, 587, Ink.Amber);
+        CycleSector(488, 615, orderStart, id => orderStart = id);
+        if (campaign.At(orderStart).Port is not { } target || target.Owner == ship.Banner)
+        {
+            Label("NO RIVAL PORT AT TARGET", 789, 587);
+            DrawTrimmed("This ship will hold in the target sector.", 789, 623, 562, 16, Ink.Text);
+            return;
+        }
+        var hostile = campaign.Between(ship.Banner, target.Owner) == Relation.War;
+        Section(Catalog.Faction(target.Owner).Name.ToUpperInvariant(), 789, 584, hostile ? Ink.Red : Ink.Amber, Mark.Station);
+        DrawTrimmed(hostile ? "Moves into siege range and engages." : "Stages on arrival. Declaring war lets this ship engage.",
+            789, 623, 562, 16, Ink.Text);
     }
 
     private static bool IsCargoDuty(Duty duty) => duty is Duty.Mine or Duty.Haul or Duty.Salvage;

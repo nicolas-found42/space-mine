@@ -671,6 +671,9 @@ internal sealed partial class FarClaimGame
             case 1138:
                 if (campaign.Find(selectedShip) is not { Assault: null } peaceShip || campaign.AssaultAwaitingWar(peaceShip) != Banner.Vesper)
                     throw new InvalidOperationException("The staged assault did not identify the peace-time restriction.");
+                if (!hotspots.Any(h => h.Enabled && h.Rect.Contains(new Point(730, 634))) ||
+                    hotspots.Any(h => h.Enabled && h.Rect.Top == 615 && h.Rect.Left >= 788))
+                    throw new InvalidOperationException("The assault draft did not isolate the selectable target sector.");
                 captureNext = "59-assault-staged-at-peace";
                 break;
             case 1140:
@@ -680,6 +683,13 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Review Diplomacy did not show the intended war terms without enacting them.");
                 break;
             case 1163: captureNext = "60-assault-diplomacy-review"; break;
+            case 1164:
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || hotspots[focus].Label != "CONFIRM WAR" ||
+                    campaign.Between(Banner.Freehold, Banner.Vesper) == Relation.War || campaign.Credits != probeEnvoyBalance)
+                    throw new InvalidOperationException("Page Down did not focus the war authorization without changing posture or credits.");
+                break;
             case 1165:
                 ProbeClick(1115, 730);
                 if (postureDraft is not null || campaign.Credits != probeEnvoyBalance || campaign.Between(Banner.Freehold, Banner.Vesper) == Relation.War)
@@ -1171,6 +1181,51 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("A hauler waited on zero owned depot cells despite available Exchange stock. The origin stock action selected the actual port and commodity.");
                 break;
             case 1547:
+                var home = campaign.At(Catalog.Home).Port!;
+                home.Integrity = home.MaximumIntegrity;
+                if (!Apply(new SetRelation(Banner.Vesper, Relation.War)).Ok)
+                    throw new InvalidOperationException("The home defence fixture could not enter war with Vesper.");
+                var raider = campaign.State.Ships.First(ship => ship.Banner == Banner.Vesper && ship.Alive);
+                raider.Sector = raider.Next = Catalog.Home;
+                raider.Position = new(460, 0);
+                raider.TransitSeconds = 0;
+                raider.Docked = false;
+                raider.Crew = raider.RequiredCrew;
+                raider.Order = new(Duty.Assault, Catalog.Home, Catalog.Home);
+                for (var tick = 0; tick < Campaign.TicksPerSecond * 2 && raider.Assault is null; tick++) campaign.Step();
+                if (home.Integrity != home.MaximumIntegrity || raider.Assault is null ||
+                    HomeDefenceAlert()?.Contains("UNDER SIEGE", StringComparison.Ordinal) != true)
+                    throw new InvalidOperationException("The home siege did not warn before the hostile ship's first strike.");
+                Navigate(Deck.Fleet);
+                break;
+            case 1549:
+                var homeAlert = hotspots.Single(item => item.Label == "OPEN HOME IN ATLAS");
+                captureNext = "88-home-siege-in-fleet";
+                if (!homeAlert.Rect.Intersects(CommandAlertRow))
+                    throw new InvalidOperationException("The home defence shortcut did not fit in the command rail.");
+                break;
+            case 1551:
+                ProbeClick(597, 93);
+                if (deck != Deck.Atlas || layer != ChartLayer.Claims || selectedSector != Catalog.Home)
+                    throw new InvalidOperationException("The command alert did not open the home claims record.");
+                campaign.At(Catalog.Home).Port!.Integrity = 1;
+                for (var tick = 0; tick < Campaign.TicksPerSecond * 5 && campaign.At(Catalog.Home).Port!.Owner == Banner.Freehold; tick++)
+                    campaign.Step();
+                if (campaign.At(Catalog.Home).Port!.Owner != Banner.Vesper ||
+                    HomeDefenceAlert()?.Contains("HELD BY VESPER", StringComparison.Ordinal) != true ||
+                    campaign.Find(selectedShip) is not { } stranded || BlockedHaulPort(stranded) != Catalog.Home)
+                    throw new InvalidOperationException("The actual port capture did not identify the lost haul origin.");
+                Navigate(Deck.Fleet);
+                break;
+            case 1554:
+                captureNext = "89-haul-origin-captured";
+                break;
+            case 1556:
+                var routeBlocker = hotspots.Single(item => item.Label == "VIEW ROUTE BLOCKER");
+                ProbeClick(routeBlocker.Rect.Center.X, routeBlocker.Rect.Center.Y);
+                if (deck != Deck.Atlas || layer != ChartLayer.Routes || selectedSector != Catalog.Home)
+                    throw new InvalidOperationException("The blocked haul did not open its lost origin in Atlas.");
+                Console.WriteLine("The live home siege warned before the first strike on Fleet. A real capture removed access, updated the command rail, and opened the exact lost origin.");
                 Exit();
                 break;
         }

@@ -7,8 +7,8 @@ internal sealed partial class FarClaimGame
 {
     private enum ConsolePane { Overview, Main, Sidebar }
 
-    private static readonly Rectangle ConsoleHeaderSource = new(0, 0, Width, 84);
-    private static readonly Rectangle ConsoleToolbarSource = new(0, 101, Width, 112);
+    private static readonly Rectangle ConsoleHeaderSource = new(0, 0, Width, CommandAlertRow.Bottom);
+    private static readonly Rectangle ConsoleToolbarSource = new(0, 104, Width, 109);
     private Rectangle consoleHeader;
     private Rectangle consoleToolbar;
     private Rectangle consoleBody;

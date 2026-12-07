@@ -57,7 +57,12 @@ internal sealed partial class FarClaimGame
             Segments(1216, 416, 168, 5, after.Ask / (float)scale, Ink.Mint, 10);
         }
         if (draft.Target == Relation.Trade) Label($"{review.ContinuingRoutes} ROUTES RETAIN ACCESS", 1036, 425);
-        Label($"{review.Routes.Count} STANDING ORDERS CHANGE", 1036, 452, Ink.Amber);
+        if (closing)
+        {
+            var staged = campaign.State.Ships.Count(ship => ship.Banner == Banner.Freehold && campaign.AssaultAwaitingWar(ship) == draft.Banner);
+            if (staged > 0) Label($"STAGED ASSAULTS CLEARED TO ENGAGE · {staged}", 1036, 425, Ink.Red);
+        }
+        Label($"{review.Routes.Count} FLEET ROUTES CHANGE", 1036, 452, Ink.Amber);
 
         var lastPage = Math.Max(0, (review.Routes.Count - 1) / RoutesPerReviewPage);
         var page = Math.Min(lastPage, draft.Page);
@@ -71,7 +76,7 @@ internal sealed partial class FarClaimGame
             Glyph(Banner.Freehold, new(1093, 555), 26, Ink.Amber);
             Glyph(draft.Banner, new(1327, 555), 26, other);
             draw.Dash(new(1135, 555), new(1284, 555), relationTint, 13, 2);
-            draw.Center("NO STANDING ORDERS AFFECTED", new(1209, 614), 13, Ink.Dim);
+            draw.Center("NO FLEET ROUTES AFFECTED", new(1209, 614), 13, Ink.Dim);
         }
         for (var i = 0; i < RoutesPerReviewPage && offset + i < review.Routes.Count; i++)
         {
@@ -91,12 +96,12 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(reason, 1070, y + 19, 310, 12, closing ? Ink.Amber : Ink.Dim);
         }
 
-        Control(new(1035, 709, 164, 42), "CANCEL", () => postureDraft = null, shortcut: "ESC");
-        Control(new(1210, 709, 174, 42), closing ? "CONFIRM WAR" : "AUTHORIZE", () =>
+        Control(new(1035, 709, 132, 42), "CANCEL", () => postureDraft = null, shortcut: "ESC");
+        Control(new(1176, 709, 208, 42), closing ? "CONFIRM WAR" : "AUTHORIZE", () =>
         {
             if (Apply(new SetRelation(draft.Banner, draft.Target, terms.Fee)).Ok) postureDraft = null;
             else OpenPostureReview(draft.Market, draft.Banner, draft.Target);
         }, terms.Blocker is null, style: closing ? ControlStyle.Hazard : ControlStyle.Primary,
-            glyph: closing ? Mark.Warning : Mark.Diplomacy);
+            glyph: closing ? Mark.Warning : Mark.Diplomacy, primaryFocus: true);
     }
 }

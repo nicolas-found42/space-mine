@@ -6,6 +6,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly Rectangle CommandAlertRow = new(0, 84, Width, 20);
     private static readonly (Deck Deck, string Label, string Key, int Width, Mark Icon)[] CommandTabs =
     [
         (Deck.Cockpit, "PILOT", "F1", 104, Mark.Pilot), (Deck.Atlas, "ATLAS", "TAB", 116, Mark.Atlas),
@@ -61,6 +62,55 @@ internal sealed partial class FarClaimGame
         Control(new(1350, 22, 58, 40), "F10", () => Navigate(Deck.Help), true, deck == Deck.Help,
             ControlStyle.Tab, shortcut: "F10", visible: "");
         draw.Center("MENU", new(1379, 65), 12, Ink.Dim);
+        DrawCommandAlert();
+    }
+
+    private void DrawCommandAlert()
+    {
+        var homeAlert = HomeDefenceAlert();
+        var radio = campaign.State.Log.FirstOrDefault(message => message.IsUrgent() &&
+            !(toastSeconds > 0 && message.Text == toast) &&
+            !message.IsStale(campaign.State.Tick, 30 * Campaign.TicksPerSecond));
+        if (homeAlert is null && radio.IsBlank()) return;
+
+        draw.Rect(CommandAlertRow.X, CommandAlertRow.Y, CommandAlertRow.Width, CommandAlertRow.Height,
+            Ink.Mix(Instrument, Ink.Red, .11f));
+        draw.Rect(0, CommandAlertRow.Bottom - 1, Width, 1, Ink.Alpha(Ink.Red, 142));
+        DrawMark(Mark.Warning, new(43, 93), 6, Ink.Red);
+        var messageStart = 61;
+        if (homeAlert is not null)
+        {
+            DrawTrimmed(homeAlert, 61, 87, 427, 13, Ink.Red);
+            Control(new(499, 84, 198, 20), "OPEN HOME IN ATLAS", OpenHomeDefence, glyph: Mark.Atlas, tint: Ink.Red);
+            messageStart = 716;
+        }
+        if (!radio.IsBlank()) DrawTrimmed(radio.TextOrEmpty(), messageStart, 87, Width - messageStart - 36, 13, Ink.Text);
+    }
+
+    private string? HomeDefenceAlert()
+    {
+        if (campaign.At(Catalog.Home).Port is not { } port) return null;
+        var name = Catalog.Sector(Catalog.Home).Name.ToUpperInvariant();
+        if (port.Owner != Banner.Freehold)
+            return $"{name} HELD BY {Catalog.Faction(port.Owner).ShortName.ToUpperInvariant()}";
+
+        var ships = campaign.State.Ships;
+        if (ships.Any(ship => ship.Alive && ship.Assault is { } strike && strike.Target == Catalog.Home &&
+            campaign.Between(ship.Banner, port.Owner) == Relation.War))
+            return $"{name} UNDER SIEGE · {port.Integrity}/{port.MaximumIntegrity}";
+        if (ships.Any(ship => ship.Alive && ship.TransitSeconds == 0 && ship.Sector == Catalog.Home &&
+            ship.Order is { Duty: Duty.Assault } order && order.Source == Catalog.Home &&
+            campaign.Between(ship.Banner, port.Owner) == Relation.War))
+            return $"HOSTILE FORCE APPROACHING {name}";
+        return null;
+    }
+
+    private void OpenHomeDefence()
+    {
+        ChooseAtlasLayer(ChartLayer.Claims);
+        SelectChartSector(Catalog.Home);
+        Navigate(Deck.Atlas);
+        if (stackedAtlas && !atlasDossier) SetAtlasDossier(true);
     }
 
     private void DrawDeck()

@@ -895,13 +895,6 @@ internal sealed partial class FarClaimGame
 
     private void DrawRadioAlert(Sector sector)
     {
-        foreach (var notice in campaign.State.Log)
-        {
-            if (campaign.State.Tick - notice.Tick > 6 * Campaign.TicksPerSecond) break;
-            if (notice.Kind != NoticeKind.Alert || toastSeconds > 0 && notice.Text == toast) continue;
-            DrawRadioLine("RADIO", notice.Text);
-            return;
-        }
         if (campaign.HasCriticalRelayReserve(sector.Id) && sector.Port is { } port)
         {
             var status = port.SupplySeconds > 0 ? $"relay has {port.SupplySeconds}s of reserve" : "relay is offline";
