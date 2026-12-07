@@ -1166,7 +1166,7 @@ internal sealed partial class FarClaimGame
         var total = Math.Max(1, Catalog.SectorCount);
         var holds = campaign.State.Progress.CampaignHolds;
 
-        draw.Text("FREEHOLD CORRIDOR", 1036, 629, 14, Ink.Amber);
+        draw.Text("HOME-LINKED SECTORS", 1036, 629, 14, Ink.Amber);
         Span<char> buf = stackalloc char[40];
         var w = new AtlasBoard.SpanWriter(buf);
         w.Append(connected);

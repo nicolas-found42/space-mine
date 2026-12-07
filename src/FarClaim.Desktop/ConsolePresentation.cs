@@ -1,0 +1,130 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    private enum ConsolePane { Overview, Main, Sidebar }
+
+    private static readonly Rectangle ConsoleHeaderSource = new(0, 0, Width, 84);
+    private static readonly Rectangle ConsoleToolbarSource = new(0, 101, Width, 112);
+    private Rectangle consoleHeader;
+    private Rectangle consoleToolbar;
+    private Rectangle consoleBody;
+    private Rectangle consoleSource;
+    private bool portraitConsole;
+    private bool landscapeConsole;
+    private bool AdaptiveConsole => portraitConsole || landscapeConsole;
+    private ConsolePane consolePane;
+    private readonly (Rectangle Source, Rectangle Destination)[] sideControls = new (Rectangle, Rectangle)[4];
+    private int sideControlCount;
+
+    private void FitConsole(int width, int height, float aspect)
+    {
+        var consoleDeck = deck is Deck.Station or Deck.Fleet or Deck.Charter;
+        portraitConsole = consoleDeck && aspect < 1.4f && width >= 540 && height >= 540;
+        landscapeConsole = (consoleDeck || deck == Deck.Atlas) && aspect > 1.9f && width >= 1000 && height >= 460;
+        if (!AdaptiveConsole) return;
+        consoleHeader = new(0, 0, width, (int)MathF.Round(width * ConsoleHeaderSource.Height / (float)Width));
+        if (landscapeConsole)
+        {
+            FitLandscapeConsole(width, height);
+            return;
+        }
+        sideControlCount = 0;
+        consoleToolbar = new(0, consoleHeader.Bottom, width, (int)MathF.Round(width * ConsoleToolbarSource.Height / (float)Width));
+        consoleSource = (deck, consolePane) switch
+        {
+            (Deck.Station, ConsolePane.Main) => new(38, 218, 957, 625),
+            (Deck.Station, ConsolePane.Sidebar) => new(1011, 218, 394, 625),
+            (Deck.Fleet, ConsolePane.Main) => new(455, 218, 950, 625),
+            (Deck.Fleet, ConsolePane.Sidebar) => new(38, 218, 400, 625),
+            (Deck.Charter, ConsolePane.Main) => new(366, 218, 1039, 625),
+            (Deck.Charter, ConsolePane.Sidebar) => new(38, 218, 311, 625),
+            _ => new(38, 218, 1367, 625)
+        };
+        var region = new Rectangle(14, consoleToolbar.Bottom + 5, width - 28, height - consoleToolbar.Bottom - 36);
+        consoleBody = FitRegion(region, consoleSource.Width, consoleSource.Height);
+        if (consolePane == ConsolePane.Overview)
+            consoleBody.Y = region.Y + Math.Min(14, Math.Max(0, region.Height - consoleBody.Height));
+    }
+
+    private static readonly Rectangle LandscapeTitleSource = new(36, 106, 613, 98);
+
+    private void FitLandscapeConsole(int width, int height)
+    {
+        var railWidth = (int)MathF.Round(width * .205f);
+        var top = consoleHeader.Bottom + 12;
+        consoleToolbar = FitRegion(new(15, top, railWidth - 19, 55), LandscapeTitleSource.Width, LandscapeTitleSource.Height);
+        consoleSource = new(38, 218, 1367, 625);
+        var bodyArea = new Rectangle(railWidth + 9, top, width - railWidth - 20, height - top - 32);
+        consoleBody = FitRegion(bodyArea, consoleSource.Width, consoleSource.Height);
+        sideControlCount = deck switch { Deck.Station or Deck.Fleet => 4, Deck.Atlas => 3, _ => 0 };
+        for (var i = 0; i < sideControlCount; i++)
+        {
+            var source = deck switch
+            {
+                Deck.Station => new Rectangle(705 + 172 * i, 143, 163, 40),
+                Deck.Atlas => new Rectangle(i == 0 ? 1022 : i == 1 ? 1142 : 1263, 142, i == 2 ? 142 : 112, 39),
+                _ => new Rectangle(720 + 171 * i, 129, 167, 65)
+            };
+            var dest = deck == Deck.Fleet
+                ? new Rectangle(17 + i % 2 * (railWidth / 2), top + 77 + i / 2 * 54, railWidth / 2 - 15, 46)
+                : new Rectangle(20, top + 74 + i * 47, railWidth - 29, 40);
+            sideControls[i] = (source, FitRegion(dest, source.Width, source.Height));
+        }
+    }
+
+    private bool MapConsolePointer(Vector2 input, bool toCanvas, out Vector2 output)
+    {
+        var toolbar = landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource;
+        if (MapConsoleRegion(input, consoleHeader, ConsoleHeaderSource, toCanvas, out output) ||
+            MapConsoleRegion(input, consoleToolbar, toolbar, toCanvas, out output) ||
+            MapConsoleRegion(input, consoleBody, consoleSource, toCanvas, out output)) return true;
+        for (var i = 0; i < sideControlCount; i++)
+        {
+            var (source, destination) = sideControls[i];
+            if (MapConsoleRegion(input, destination, source, toCanvas, out output)) return true;
+        }
+        return false;
+    }
+
+    private static bool MapConsoleRegion(Vector2 input, Rectangle window, Rectangle canvas, bool toCanvas, out Vector2 output) =>
+        toCanvas ? MapPointBetween(input, window, canvas, out output) : MapPointBetween(input, canvas, window, out output);
+
+    private void DrawConsolePaneControls()
+    {
+        var main = deck == Deck.Fleet ? "COMMAND" : deck == Deck.Charter ? "DOSSIERS" : "WORKSPACE";
+        var side = deck == Deck.Fleet ? "REGISTRY" : deck == Deck.Charter ? "FILING OFFICE" :
+            service == ServicePage.Fittings ? "HULL PREVIEW" : "PORT DETAILS";
+        DrawConsolePaneControl(new(730, 184, 176, 27), "OVERVIEW", ConsolePane.Overview);
+        DrawConsolePaneControl(new(916, 184, 206, 27), main, ConsolePane.Main);
+        DrawConsolePaneControl(new(1132, 184, 251, 27), side, ConsolePane.Sidebar);
+    }
+
+    private void DrawConsolePaneControl(Rectangle box, string label, ConsolePane pane)
+    {
+        Control(box, label, () =>
+        {
+            consolePane = pane;
+            FitViewport();
+        }, selected: consolePane == pane, style: ControlStyle.Tab);
+    }
+
+    private void PresentConsole()
+    {
+        var size = GraphicsDevice.PresentationParameters;
+        var sector = Catalog.Sector(campaign.Flagship.Sector);
+        draw.Batch.Draw(art.Sky(sector.Biome), new Rectangle(0, 0, size.BackBufferWidth, size.BackBufferHeight),
+            Ink.Mix(Ink.Background, Color.White, .20f));
+        draw.Batch.Draw(frame, consoleHeader, ConsoleHeaderSource, Color.White);
+        draw.Batch.Draw(frame, consoleToolbar, landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource, Color.White);
+        draw.Batch.Draw(frame, consoleBody, consoleSource, Color.White);
+        for (var i = 0; i < sideControlCount; i++)
+        {
+            var (source, destination) = sideControls[i];
+            draw.Batch.Draw(frame, destination, source, Color.White);
+        }
+    }
+}

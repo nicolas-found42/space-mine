@@ -37,7 +37,7 @@ internal sealed partial class FarClaimGame
         }
         draw.Rect(60, 607, 266, 1, Ink.Line);
         var corridor = campaign.AssessCorridor();
-        Label("CORRIDOR CONTROL", 61, 630, Ink.Amber);
+        Label("CURRENT CORRIDOR CONTROL", 61, 630, Ink.Amber);
         draw.Head($"{corridor.Connected} / 7 sectors", 61, 654, 32, Ink.Text);
         Segments(61, 694, 265, 7, corridor.Connected / 7f, Ink.Amber, 7);
         Label($"{corridor.Supplied}/{corridor.Claims} SUPPLIED · HOLD {corridor.Hold}/30", 61, 713);
@@ -62,7 +62,8 @@ internal sealed partial class FarClaimGame
             StatusTag(canFile ? "RATIFICATION READY" : "THE FAR CLAIM RATIFIED",
                 new(1116, 249, 254, 33), canFile ? Ink.Amber : Ink.Mint, Mark.Security);
         if (branch == Branch.Security)
-            Label(canFile ? "All ratification requirements satisfied." : Trim(corridor.Status, 971, 15), 398, 288, Ink.Mint);
+            Label(log.Won ? "Recorded proof qualified. Current claims are shown at left." :
+                Trim(corridor.Status, 971, 15), 398, 288, Ink.Mint);
         y = 320;
         for (var i = 0; i < Campaign.Charters.Count; i++)
         {

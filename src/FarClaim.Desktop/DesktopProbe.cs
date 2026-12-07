@@ -873,6 +873,42 @@ internal sealed partial class FarClaimGame
             case 1428: captureNext = "74-capital-hardpoint"; break;
             case 1431:
                 Console.WriteLine("Frigate and capital each drew a 288-pixel refit hull plate and selected hardpoint.");
+                ResizeProbeWindow(820, 700);
+                break;
+            case 1440:
+                if (!portraitConsole || consolePane != ConsolePane.Overview)
+                    throw new InvalidOperationException("Tall station did not show its overview with an adaptive pane control.");
+                ReadInput(0, default, ProbePointer(1003, 196, wheel: 120, left: ButtonState.Pressed), true);
+                if (consolePane != ConsolePane.Main) throw new InvalidOperationException("Tall workspace toggle did not activate.");
+                break;
+            case 1443:
+                if (!hotspots.Any(item => item.Label == "INSTALL") || hotspots.Any(item => item.Label == "DEPART BERTH [E]"))
+                    throw new InvalidOperationException("Workspace exposed a hidden berth action or lost the fitting option.");
+                captureNext = "75-tall-fitting-workspace";
+                break;
+            case 1446:
+                ReadInput(0, default, ProbePointer(1233, 195, wheel: 120), true);
+                ReadInput(0, default, ProbePointer(1233, 195, wheel: 120, left: ButtonState.Pressed), true);
+                if (consolePane != ConsolePane.Sidebar) throw new InvalidOperationException("Tall preview toggle did not activate.");
+                break;
+            case 1449:
+                if (!hotspots.Any(item => item.Label == "DEPART BERTH [E]") || hotspots.Any(item => item.Label == "INSTALL"))
+                    throw new InvalidOperationException("Tall preview exposed a hidden fitting action or lost the berth command.");
+                captureNext = "76-tall-hull-preview";
+                break;
+            case 1451:
+                Console.WriteLine("Tall console separated overview, workspace and hull preview. Native pointer navigation retained only visible fitting and berth actions.");
+                ResizeProbeWindow(1280, 560);
+                break;
+            case 1465:
+                if (!landscapeConsole) throw new InvalidOperationException("Wide station did not present its side service controls.");
+                ReadInput(0, default, ProbePointer(780, 161, wheel: 120), true);
+                ReadInput(0, default, ProbePointer(780, 161, wheel: 120, left: ButtonState.Pressed), true);
+                if (service != ServicePage.Exchange) throw new InvalidOperationException("The wide service rail did not open Exchange.");
+                captureNext = "77-wide-station-workspace";
+                break;
+            case 1469:
+                Console.WriteLine("Wide station mapped the side service rail to the original Exchange action.");
                 Exit();
                 break;
         }
@@ -987,11 +1023,13 @@ internal sealed partial class FarClaimGame
         var bounds = Window.ClientBounds;
         var buffer = GraphicsDevice.PresentationParameters;
         var client = new Vector2(x, y);
-        Vector2 pixel;
-        if (!stackedAtlas || !MapPointBetween(client, atlasBodySource, atlasBodyViewport, out pixel) &&
-            !(atlasDossier && MapPointBetween(client, AtlasChartSource, atlasOverviewViewport, out pixel)) &&
-            !MapPointBetween(client, new(0, 0, Width, AtlasMastheadHeight), atlasHeaderViewport, out pixel))
-            pixel = new(viewport.X + x * viewport.Width / (float)Width, viewport.Y + y * viewport.Height / (float)canvasHeight);
+        var pixel = new Vector2(viewport.X + x * viewport.Width / (float)Width, viewport.Y + y * viewport.Height / (float)canvasHeight);
+        if (AdaptiveConsole && MapConsolePointer(client, toCanvas: false, out var consolePoint))
+            pixel = consolePoint;
+        else if (stackedAtlas && (MapPointBetween(client, atlasBodySource, atlasBodyViewport, out var atlasPoint) ||
+            atlasDossier && MapPointBetween(client, AtlasChartSource, atlasOverviewViewport, out atlasPoint) ||
+            MapPointBetween(client, new(0, 0, Width, AtlasMastheadHeight), atlasHeaderViewport, out atlasPoint)))
+            pixel = atlasPoint;
         var clientX = (int)MathF.Round(pixel.X * bounds.Width / buffer.BackBufferWidth);
         var clientY = (int)MathF.Round(pixel.Y * bounds.Height / buffer.BackBufferHeight);
         if (clientX < 0 || clientX >= bounds.Width || clientY < 0 || clientY >= bounds.Height)

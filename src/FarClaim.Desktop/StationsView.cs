@@ -184,9 +184,9 @@ internal sealed partial class FarClaimGame
         Control(new(858, 682, 103, 34), "MAX", () => maxMarketLot = true, true, maxMarketLot, ControlStyle.Tab);
         Control(new(64, 736, 174, 37), $"BUY {buy} CR", () => Apply(new Exchange(commodity, buyQuantity)),
             buyBlocker is null && buyQuantity > 0, style: ControlStyle.Primary,
-            visible: buyBlocker is not null ? "BUY UNAVAILABLE" : maxMarketLot ? $"BUY {buyQuantity}T {buy}CR" : null);
+            visible: buyBlocker is not null ? "BUY LOCKED" : maxMarketLot ? $"BUY {buyQuantity}T {buy}CR" : null);
         Control(new(247, 736, 174, 37), $"SELL {sale} CR", () => Apply(new Exchange(commodity, -sellQuantity)), canSell,
-            visible: !canSell ? "SELL UNAVAILABLE" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : null);
+            visible: !canSell ? "SELL LOCKED" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : null);
         Control(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()),
             docked && market && ship.Cargo.Total > 0, style: buyBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary,
             glyph: Mark.Depot);
@@ -195,8 +195,10 @@ internal sealed partial class FarClaimGame
         Button(new(792, 736, 168, 37), maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
             docked && port.Owner == Banner.Freehold && withdrawQuantity > 0);
         var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T HOLD" : $"BUY · {buyBlocker}";
-        var salePreview = canSell ? $"SELL · -{sellQuantity} T HOLD" : movable < sellQuantity || movable == 0 ? $"SELL · {movable} T AVAILABLE" :
-            (long)campaign.Credits + sale > int.MaxValue ? "SELL · TREASURY FULL" : "SELL · CHECK BUYER";
+        var salePreview = canSell
+            ? sellQuantity < movable ? $"SELL · {sellQuantity} T SOLD, {movable - sellQuantity} T REMAINS" : $"SELL · {sellQuantity} T CLEARS"
+            : movable < sellQuantity || movable == 0 ? $"SELL · {movable} T AVAILABLE"
+            : (long)campaign.Credits + sale > int.MaxValue ? "SELL · TREASURY FULL" : $"SELL · {DescribeBuyer(buyer)}";
         DrawTrimmed($"{purchasePreview}   /   {salePreview}", 72, 717, 882, 12,
             buyBlocker is null && canSell ? Ink.Dim : Ink.Amber);
         var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);

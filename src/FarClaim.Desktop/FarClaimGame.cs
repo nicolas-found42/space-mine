@@ -497,6 +497,7 @@ internal sealed partial class FarClaimGame : Game
         if (deck == Deck.Fleet) showCrewPostings = false;
         deck = next;
         if (next == Deck.Atlas) atlasDossier = true;
+        consolePane = ConsolePane.Overview;
         FitViewport();
         deckBlend = reducedMotion ? 1 : 0;
         focus = -1;
@@ -530,6 +531,7 @@ internal sealed partial class FarClaimGame : Game
             _ => Height
         };
         viewport = FitRegion(new(0, 0, w, h), Width, canvasHeight);
+        FitConsole(w, h, aspect);
         if (!stackedAtlas) return;
         var masthead = Math.Max(1, (int)MathF.Round(w * AtlasMastheadHeight / (float)Width));
         atlasHeaderViewport = new(0, 0, w, masthead);
@@ -561,6 +563,10 @@ internal sealed partial class FarClaimGame : Game
             if (MapPointBetween(pointer, atlasBodyViewport, atlasBodySource, out point) ||
                 atlasDossier && MapPointBetween(pointer, atlasOverviewViewport, AtlasChartSource, out point) ||
                 MapPointBetween(pointer, atlasHeaderViewport, new(0, 0, Width, AtlasMastheadHeight), out point)) return true;
+        }
+        else if (AdaptiveConsole)
+        {
+            if (MapConsolePointer(pointer, toCanvas: true, out point)) return true;
         }
         else if (MapPointBetween(pointer, viewport, new(0, 0, Width, canvasHeight), out point)) return true;
         point = cursorInitial;
@@ -599,13 +605,14 @@ internal sealed partial class FarClaimGame : Game
             if (atlasDossier) draw.Batch.Draw(frame, atlasOverviewViewport, AtlasChartSource, Color.White);
             draw.Batch.Draw(frame, atlasBodyViewport, atlasBodySource, Color.White);
         }
+        else if (AdaptiveConsole && captureLayer == CaptureLayer.Scene) PresentConsole();
         else draw.Batch.Draw(frame, viewport, new Rectangle(0, 0, Width, canvasHeight), Color.White);
     }
 
-    private void DrawAtlasPresentationNotice(int width, int height)
+    private void DrawPresentationNotice(int width, int height)
     {
-        if (!stackedAtlas || captureLayer != CaptureLayer.Scene) return;
-        if (atlasDossier)
+        if (!(stackedAtlas || AdaptiveConsole) || captureLayer != CaptureLayer.Scene) return;
+        if (stackedAtlas && atlasDossier)
         {
             var map = atlasOverviewViewport;
             var name = Catalog.Sector(selectedSector).Name;
@@ -617,12 +624,13 @@ internal sealed partial class FarClaimGame : Game
         }
         if (toastSeconds <= 0) return;
         var tone = ToastTint;
-        var box = new Rectangle(16, height - 28, width - 32, 24);
+        var fit = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(toast, 14)) + 49, 220, width - 32);
+        var box = new Rectangle((width - fit) / 2, height - 28, fit, 24);
         draw.Begin();
         CutFill(box, 5, Instrument);
         CutOutline(box, 5, tone);
-        DrawMark(toastGood ? Mark.Radio : Mark.Warning, new(29, box.Center.Y), 6, tone);
-        DrawTrimmed(toast, 44, box.Y + 3, box.Width - 36, 14, Ink.Text);
+        DrawMark(toastGood ? Mark.Radio : Mark.Warning, new(box.X + 14, box.Center.Y), 6, tone);
+        DrawTrimmed(toast, box.X + 30, box.Y + 3, box.Width - 40, 14, Ink.Text);
         draw.End();
     }
 
@@ -836,16 +844,22 @@ internal sealed partial class FarClaimGame : Game
                 draw.End();
             }
             draw.Begin();
-            if (deck != Deck.Cockpit) DrawDeck();
+            if (deck != Deck.Cockpit)
+            {
+                DrawDeck();
+                if (portraitConsole) DrawConsolePaneControls();
+            }
             else if (ShowCharterAward)
                 Control(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), style: ControlStyle.Primary, glyph: Mark.Charter);
             if (deck != Deck.Recovery) DrawTop();
-            if (!stackedAtlas) DrawToast();
+            if (!stackedAtlas && !AdaptiveConsole) DrawToast();
             if (clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
             draw.End();
         }
         if (stackedAtlas && !atlasDossier)
             nextHotspots.RemoveAll(hotspot => hotspot.Rect.Top >= AtlasMastheadHeight && !AtlasChartSource.Contains(hotspot.Rect));
+        if (portraitConsole && consolePane != ConsolePane.Overview)
+            nextHotspots.RemoveAll(hotspot => hotspot.Rect.Top >= ConsoleToolbarSource.Bottom && !consoleSource.Contains(hotspot.Rect));
         var previous = focus >= 0 && focus < hotspots.Count ? hotspots[focus] : null;
         focus = previous is null ? -1 : nextHotspots.FindIndex(item =>
             item.Enabled && item.Rect == previous.Rect && item.Label == previous.Label);
@@ -862,7 +876,7 @@ internal sealed partial class FarClaimGame : Game
             draw.Begin(blend: BlendState.Opaque);
             PresentCanvas();
             draw.End();
-            DrawAtlasPresentationNotice(size.BackBufferWidth, size.BackBufferHeight);
+            DrawPresentationNotice(size.BackBufferWidth, size.BackBufferHeight);
             GraphicsDevice.SetRenderTarget(null);
             scaled.SaveAsPng(output, scaled.Width, scaled.Height);
             if (name is "05-tactical-battle" or "15-faction-hulls" && !compactProbe) SaveGrayDiagnostic(name);
@@ -872,7 +886,7 @@ internal sealed partial class FarClaimGame : Game
         draw.Begin(blend: BlendState.Opaque);
         PresentCanvas();
         draw.End();
-        DrawAtlasPresentationNotice(GraphicsDevice.PresentationParameters.BackBufferWidth, GraphicsDevice.PresentationParameters.BackBufferHeight);
+        DrawPresentationNotice(GraphicsDevice.PresentationParameters.BackBufferWidth, GraphicsDevice.PresentationParameters.BackBufferHeight);
         base.Draw(gameTime);
         if (!capture) SampleRender(began);
     }

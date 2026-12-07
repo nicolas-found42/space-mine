@@ -52,7 +52,7 @@ internal sealed partial class FarClaimGame
         draw.Text($"CYC {campaign.State.Tick / 60:0000}", 1102, 38, 14, Ink.Dim);
         DrawMark(Mark.Credits, new(1322, 29), 8, Ink.Amber);
         draw.Right($"{campaign.Credits:N0} CR", 1308, 17, 22, Ink.Amber);
-        if (creditDeltaSeconds > 0 && !reducedMotion)
+        if (creditDeltaSeconds > 0)
             draw.Right($"{creditDelta:+#,0;-#,0;0} CR", 1329, 47, 13, creditDelta > 0 ? Ink.Mint : Ink.Red);
         Control(new(1350, 22, 58, 40), "F10", () => Navigate(Deck.Help), true, deck == Deck.Help,
             ControlStyle.Tab, shortcut: "F10", visible: "");

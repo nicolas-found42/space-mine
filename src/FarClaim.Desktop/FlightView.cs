@@ -765,7 +765,15 @@ internal sealed partial class FarClaimGame
         if (port is not null)
         {
             draw.Right($"INTEGRITY {port.Integrity:0}", 1381, 751, 12, Ink.Dim);
-            Segments(1287, 780, 94, 5, port.Integrity / (float)port.MaximumIntegrity, tint, 9);
+            Segments(1287, 776, 94, 5, port.Integrity / (float)port.MaximumIntegrity, tint, 9);
+        }
+        if (!ship.Docked)
+        {
+            var excess = Math.Max(0, Math.Ceiling(ship.Position.Length() - Campaign.BerthRadius));
+            var speed = ship.Velocity.Length();
+            draw.Text(excess == 0 ? "IN BERTH RING" : $"{excess:0} U TO BERTH RING", 1015, 800, 11, excess == 0 ? Ink.Mint : Ink.Dim);
+            draw.Right($"DRIFT {speed:0}/{Campaign.MaximumDockSpeed} U/S", 1380, 800, 11,
+                speed > Campaign.MaximumDockSpeed ? Ink.Amber : Ink.Mint);
         }
         if (ship.Docked)
             Control(DockControl, "OPEN STATION SERVICES [F4]", () => Navigate(Deck.Station),
@@ -776,8 +784,8 @@ internal sealed partial class FarClaimGame
             var slowEnough = ship.Velocity.LengthSquared() <= Campaign.MaximumDockSpeed * Campaign.MaximumDockSpeed;
             var accessible = campaign.Accessible(ship.Banner, sector.Id);
             var canDock = inRing && slowEnough && accessible;
-            var label = !accessible ? "BERTH CLOSED" : !inRing ? "APPROACH RING · SPACE BRAKES" :
-                !slowEnough ? $"SPACE TO BRAKE · {Campaign.MaximumDockSpeed} U/S LIMIT" : "REQUEST DOCK [E]";
+            var label = !accessible ? "BERTH CLOSED" : !inRing && !slowEnough ? "CLOSE AND BRAKE [SPACE]" :
+                !inRing ? "APPROACH BERTH RING" : !slowEnough ? "SLOW FOR CLEARANCE [SPACE]" : "REQUEST DOCK [E]";
             Control(DockControl, label, ToggleHelmBerth, canDock, style: ControlStyle.Primary, glyph: Mark.Station, tint: tint, yHitOffset: FlightHudOffset);
         }
     }
