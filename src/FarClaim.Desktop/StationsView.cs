@@ -230,7 +230,12 @@ internal sealed partial class FarClaimGame
         var canStore = ownDepot && storeQuantity > 0 && movable >= storeQuantity && depotRoom >= storeQuantity;
         var canWithdraw = ownDepot && withdrawQuantity > 0 && holdFree >= withdrawQuantity && port.Stock[commodity] >= withdrawQuantity;
         var relaySupply = docked && commodity == Material.Cells && NeedsRelaySupply(port);
-        var supplyFromHold = relaySupply && canStore;
+        var canSellHold = docked && market && HasSellableCargo(sector.Id, ship);
+        var primary = relaySupply ? canStore ? "STORE" : "BUY" :
+            canSellHold ? "SELL HOLD" :
+            buyBlocker is null ? "BUY" :
+            canStore ? "STORE" :
+            canWithdraw ? "WITHDRAW" : null;
         for (var i = 0; i < MarketLots.Length; i++)
         {
             var lot = MarketLots[i];
@@ -239,20 +244,20 @@ internal sealed partial class FarClaimGame
         }
         Control(new(858, 682, 103, 34), "MAX", () => maxMarketLot = true, true, maxMarketLot, ControlStyle.Tab);
         Control(new(64, 736, 174, 37), "BUY", () => Apply(new Exchange(commodity, buyQuantity)),
-            buyBlocker is null && buyQuantity > 0, style: ControlStyle.Primary,
+            buyBlocker is null && buyQuantity > 0, style: primary == "BUY" ? ControlStyle.Primary : ControlStyle.Secondary,
             visible: buyBlocker is not null ? "BUY LOCKED" : maxMarketLot ? $"BUY {buyQuantity}T {buy}CR" : $"BUY {buy} CR",
-            primaryFocus: relaySupply && !supplyFromHold);
+            primaryFocus: primary == "BUY");
         Control(new(247, 736, 174, 37), "SELL", () => Apply(new Exchange(commodity, -sellQuantity)), canSell,
             visible: !canSell ? "SELL LOCKED" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : $"SELL {sale} CR");
-        var canSellHold = docked && market && HasSellableCargo(sector.Id, ship);
         Control(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()),
-            canSellHold, style: buyBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Depot,
-            primaryFocus: !relaySupply && canSellHold);
+            canSellHold, style: primary == "SELL HOLD" ? ControlStyle.Primary : ControlStyle.Secondary, glyph: Mark.Depot,
+            primaryFocus: primary == "SELL HOLD");
         Control(new(617, 736, 166, 37), "STORE", () => Apply(new Store(commodity, -storeQuantity)),
-            canStore, style: supplyFromHold ? ControlStyle.Primary : ControlStyle.Secondary,
-            visible: maxMarketLot ? $"STORE {storeQuantity} T" : null, primaryFocus: supplyFromHold);
+            canStore, style: primary == "STORE" ? ControlStyle.Primary : ControlStyle.Secondary,
+            visible: maxMarketLot ? $"STORE {storeQuantity} T" : null, primaryFocus: primary == "STORE");
         Control(new(792, 736, 168, 37), "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
-            canWithdraw, visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null);
+            canWithdraw, style: primary == "WITHDRAW" ? ControlStyle.Primary : ControlStyle.Secondary,
+            visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW");
         var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T HOLD" : $"BUY · {buyBlocker}";
         var salePreview = canSell
             ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT" : $"SELL LOT · {sellQuantity} T / {sale} CR"

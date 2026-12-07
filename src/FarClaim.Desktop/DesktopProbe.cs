@@ -1354,6 +1354,30 @@ internal sealed partial class FarClaimGame
             case 1565:
                 if (focus >= 0 || campaign.State.Progress.Settled != 0)
                     throw new InvalidOperationException("A newly prioritized charter retained focus on a different award.");
+                campaign = Campaign.New();
+                campaign.Flagship.Docked = true;
+                var localDepot = campaign.Local.Port!;
+                localDepot.Stock = localDepot.Stock.Add(Material.Alloy, 20 - localDepot.Stock.Alloy);
+                localDepot.MarketStock = localDepot.MarketStock.Add(Material.Alloy, -localDepot.MarketStock.Alloy);
+                selectedSector = Catalog.Home;
+                service = ServicePage.Exchange;
+                commodity = Material.Alloy;
+                marketQuantity = 5;
+                maxMarketLot = false;
+                Navigate(Deck.Station);
+                break;
+            case 1568:
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || hotspots[focus].Label != "WITHDRAW" || campaign.Flagship.Cargo.Alloy != 0)
+                    throw new InvalidOperationException("Page Down did not focus the selected depot lot without transferring it.");
+                captureNext = "92-depot-withdraw-focus";
+                break;
+            case 1569:
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (campaign.Flagship.Cargo.Alloy != 5 || campaign.Local.Port!.Stock.Alloy != 15)
+                    throw new InvalidOperationException("Enter did not withdraw the focused 5 t lot from the actual depot.");
+                Console.WriteLine("A selected depot-only alloy lot exposed a direct Page Down path and a separate 5 t withdrawal.");
                 Exit();
                 break;
         }
