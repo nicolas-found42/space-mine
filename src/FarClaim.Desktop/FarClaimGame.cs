@@ -58,6 +58,12 @@ internal sealed partial class FarClaimGame : Game
     private float worldTime;
     private readonly FlightClock flightClock = new();
     private float toastSeconds;
+    private int? lastRibbonCredits;
+    private long creditDelta;
+    private float creditDeltaSeconds;
+    private Campaign? ribbonCampaign;
+    private float corridorSampleIn;
+    private int ribbonClaims;
     private float navCooldown;
     private float autosave;
     private float hudBump;
@@ -185,6 +191,7 @@ internal sealed partial class FarClaimGame : Game
         {
             ReadInput(elapsed);
         }
+        UpdateRibbon(dt);
         effects.Update(dt);
         var ship = campaign.Flagship;
         audio.Update(dt, ship.DriveOutput, deck == Deck.Cockpit && !ship.Docked, muted || !IsActive);
@@ -203,6 +210,29 @@ internal sealed partial class FarClaimGame : Game
             }
         }
         base.Update(gameTime);
+    }
+
+    private void UpdateRibbon(float dt)
+    {
+        var credits = campaign.Credits;
+        creditDeltaSeconds = Math.Max(0, creditDeltaSeconds - dt);
+        corridorSampleIn -= dt;
+        if (ribbonCampaign != campaign)
+        {
+            ribbonCampaign = campaign;
+            lastRibbonCredits = credits;
+            creditDeltaSeconds = 0;
+            corridorSampleIn = 0;
+        }
+        if (lastRibbonCredits is { } previous && previous != credits)
+        {
+            creditDelta = (long)credits - previous;
+            creditDeltaSeconds = 2.2f;
+        }
+        lastRibbonCredits = credits;
+        if (corridorSampleIn > 0) return;
+        ribbonClaims = campaign.ConnectedClaims();
+        corridorSampleIn = .25f;
     }
 
     private void ReadInput(double elapsed)

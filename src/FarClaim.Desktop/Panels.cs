@@ -1,9 +1,3 @@
-// Panels.cs: top bar, shared widgets, charter office, handbook and fleet panel.
-// Was shallow: Trim guessed length from the width of "W"; charter masks shifted past 64 bits; a disabled autosave
-// (after an unreadable save) was invisible once its toast expired.
-// Now: Trim cuts at the measured glyph boundary (AtlasFont.Fit); charters beyond bit 63 are not shown rather than
-// aliased; the handbook shows seconds to the next autosave, or that autosave is off and how to restore it.
-// Behaviour changes: trimmed labels may keep one or two more characters; one new handbook line.
 // Left out: reasons on disabled buttons (Button's signature has no slot for them).
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
@@ -12,31 +6,58 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly (Deck Deck, string Label, string Key, int Width, Mark Icon)[] CommandTabs =
+    [
+        (Deck.Cockpit, "PILOT", "F1", 104, Mark.Pilot), (Deck.Atlas, "ATLAS", "TAB", 116, Mark.Atlas),
+        (Deck.Fleet, "FLEET", "F2", 104, Mark.Fleet), (Deck.Station, "STATION", "F4", 124, Mark.Station),
+        (Deck.Charter, "CHARTERS", "F3", 134, Mark.Charter)
+    ];
+
     private void DrawTop()
     {
         draw.Rect(0, 0, Width, 84, Ink.Alpha(Ink.Background, 251));
         draw.Rect(0, 83, Width, 1, Ink.Border);
-        Glyph(Banner.Freehold, new(50, 42), 13, Ink.Amber);
-        draw.Head("FAR CLAIM", 75, 20, 44, Ink.Text);
-        var items = new (Deck Deck, string Label, int Width)[]
-        {
-            (Deck.Cockpit, "PILOT F1", 104), (Deck.Atlas, "ATLAS TAB", 116), (Deck.Fleet, "FLEET F2", 104),
-            (Deck.Station, "STATION F4", 124), (Deck.Charter, "CHARTERS F3", 134)
-        };
+        var sector = Catalog.Sector(campaign.Flagship.Sector);
+        CutOutline(new(29, 18, 54, 48), 8, Ink.Amber, 2);
+        Glyph(Banner.Freehold, new(57, 42), 12, Ink.Amber);
+        draw.Head("FAR CLAIM", 97, 10, 37, Ink.Text);
+        draw.Rect(100, 60, 5, 5, Ink.Mint);
+        draw.Text(Trim($"{sector.Mark} · {sector.Name.ToUpperInvariant()}", 214, 13), 113, 55, 13, Ink.Dim);
+        var log = campaign.State.Progress;
         var x = 330;
-        foreach (var item in items)
+        foreach (var item in CommandTabs)
         {
             var current = item.Deck;
-            Button(new(x, 22, item.Width, 39), item.Label, () =>
+            Control(new(x, 22, item.Width, 39), $"{item.Label} {item.Key}", () =>
             {
                 if (current == Deck.Station) selectedSector = campaign.Flagship.Sector;
                 Navigate(current);
-            }, true, deck == current);
+            }, true, deck == current, ControlStyle.Tab, item.Icon, shortcut: item.Key, visible: item.Label);
+            var signal = current switch
+            {
+                Deck.Charter when (log.Earned & ~log.Settled) != 0 => Ink.Amber,
+                Deck.Fleet when campaign.State.Ships.Any(s => s.Banner == Banner.Freehold && s.Alive &&
+                    (s.Voyage == Voyage.Waiting || s.HitPoints < s.MaximumHull * .65f)) => Ink.Red,
+                Deck.Station when campaign.Flagship.Docked => Cyan,
+                _ => Color.Transparent
+            };
+            if (signal.A != 0) draw.Circle(new(x + item.Width - 9, 22), 3.5f, signal, 3, 12);
             x += item.Width + 8;
         }
-        draw.Right($"{campaign.Credits:N0} CR", 1332, 23, 22, Ink.Amber);
-        draw.Right($"{Catalog.Sector(campaign.Flagship.Sector).Mark} / CYCLE {campaign.State.Tick / 60:0000}", 1332, 50, 14, Ink.Dim);
-        Button(new(1350, 22, 58, 40), "F10", () => Navigate(Deck.Help), true, deck == Deck.Help);
+        var claims = ribbonClaims;
+        draw.Rect(960, 18, 1, 47, Ink.Line);
+        draw.Text("CORRIDOR", 975, 19, 12, Ink.Dim);
+        draw.Text($"{claims}/7", 975, 37, 15, Ink.Text);
+        Segments(1010, 43, 63, 6, claims / 7f, Ink.Amber, 7);
+        draw.Rect(1088, 18, 1, 47, Ink.Line);
+        draw.Text($"CYC {campaign.State.Tick / 60:0000}", 1102, 38, 14, Ink.Dim);
+        DrawMark(Mark.Credits, new(1322, 29), 8, Ink.Amber);
+        draw.Right($"{campaign.Credits:N0} CR", 1308, 17, 22, Ink.Amber);
+        if (creditDeltaSeconds > 0 && !reducedMotion)
+            draw.Right($"{creditDelta:+#,0;-#,0;0} CR", 1329, 47, 13, creditDelta > 0 ? Ink.Mint : Ink.Red);
+        Control(new(1350, 22, 58, 40), "F10", () => Navigate(Deck.Help), true, deck == Deck.Help,
+            ControlStyle.Tab, shortcut: "F10", visible: "");
+        draw.Center("MENU", new(1379, 65), 12, Ink.Dim);
     }
 
     private void DrawDeck()
@@ -59,25 +80,27 @@ internal sealed partial class FarClaimGame
         if (campaign.State.Progress.LastRecovery is not { } recovery) return;
         var loss = Catalog.Sector(recovery.LostAt).Name;
         var refuge = Catalog.Sector(recovery.Refuge).Name;
-        RectPanel(new(359, 235, 722, 458));
-        draw.Text("DISTRESS TUG", 402, 276, 16, Ink.Amber);
-        draw.Head(Trim($"{recovery.LostShip} was lost", 621, 40), 400, 307, 40, Ink.Text);
-        Label($"VESSEL LOST AT {loss.ToUpperInvariant()}", 403, 382);
-        Label($"{recovery.CargoAboard:N0} T OF CARGO ABOARD AT LOSS", 403, 415);
-        draw.Rect(402, 457, 635, 1, Ink.Line);
-        draw.Head(refuge, 401, 487, 34, Ink.Text);
-        Label($"LOANER WREN READY · TREASURY {campaign.Credits:N0} CR", 403, 544, Ink.Mint);
-        Button(new(403, 611, 633, 42), campaign.Flagship.Docked ? "GO TO STATION [ENTER]" : "RETURN TO FLIGHT [ENTER]",
-            AcceptRecovery, selected: true);
+        Surface(new(359, 235, 722, 458), Ink.Red);
+        Section("DISTRESS TUG DISPATCHED", 403, 276, Ink.Red, Mark.Warning);
+        draw.Head(recovery.LostShip, 402, 311, 48, Ink.Text);
+        StatusTag("VESSEL LOST", new(403, 377, 164, 29), Ink.Red, Mark.Warning);
+        Metric(new(403, 432, 296, 60), "LOSS SECTOR", loss, Ink.Text);
+        Metric(new(721, 432, 315, 60), "CARGO ABOARD AT LOSS", $"{recovery.CargoAboard:N0} T", Ink.Red);
+        draw.Head(refuge, 403, 518, 31, Ink.Text);
+        Label($"RECOVERY BERTH · LOANER WREN READY · {campaign.Credits:N0} CR", 403, 564, Ink.Mint);
+        Control(new(403, 611, 633, 42), campaign.Flagship.Docked ? "GO TO STATION [ENTER]" : "RETURN TO FLIGHT [ENTER]",
+            AcceptRecovery, selected: true, style: ControlStyle.Primary, glyph: Mark.Station);
     }
 
     private void DrawToast()
     {
         if (toastSeconds <= 0) return;
         var box = ToastBounds();
-        draw.Box(box, new(10, 19, 30, 245));
-        draw.Outline(box, toastGood ? Ink.Faint : Ink.Red);
-        draw.Center(Trim(toast, box.Width - 24, 17), new(box.Center.X, box.Center.Y - 8), 17, toastGood ? Ink.Text : Ink.Red);
+        var tint = toastGood ? Cyan : Ink.Red;
+        Surface(box, tint);
+        DrawMark(toastGood ? Mark.Radio : Mark.Warning, new(box.X + 15, box.Center.Y), 7, tint);
+        var line = Trim(toast, box.Width - 48, 17);
+        draw.Center(line, new(box.Center.X + 10, box.Center.Y - 8), 17, Ink.Text);
     }
 
     private Rectangle ToastBounds()
@@ -88,27 +111,15 @@ internal sealed partial class FarClaimGame
             : new((Width - width) / 2, 852, width, 36);
     }
 
-    private void RectPanel(Rectangle rect)
-    {
-        draw.Box(rect, Ink.Panel);
-        draw.Outline(rect, Ink.Border);
-    }
+    private void RectPanel(Rectangle rect) => Surface(rect);
 
-    private void Button(Rectangle box, string label, Action action, bool enabled = true, bool selected = false)
-    {
-        var hover = box.Contains(cursor.ToPoint());
-        var keyed = HasKeyboardFocus(box, label);
-        var tone = !enabled ? Ink.Faint : selected ? Ink.Amber : hover || keyed ? Ink.Text : Ink.Dim;
-        var fill = selected ? new Color(58, 47, 34) : hover && enabled ? new Color(34, 52, 68) : Ink.Raised;
-        if (enabled || selected) draw.Box(box, fill);
-        draw.Outline(box, keyed && enabled ? Ink.Text : selected ? Ink.Amber : Ink.Border);
-        draw.Center(Trim(label, box.Width - 10, 15), new(box.Center.X, box.Center.Y - 8), 15, tone);
-        nextHotspots.Add(new(box, label, action, enabled));
-    }
+    private void Button(Rectangle box, string label, Action action, bool enabled = true, bool selected = false) =>
+        Control(box, label, action, enabled, selected);
 
     private void Heading(string title, string caption)
     {
-        draw.Head(title, 38, 112, 52, Ink.Text);
+        draw.Head(title, 38, 109, 54, Ink.Text);
+        draw.Rect(40, 168, 52, 2, Ink.Amber);
         draw.Text(caption, 41, 176, 16, Ink.Dim);
     }
 
