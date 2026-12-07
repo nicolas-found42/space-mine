@@ -452,6 +452,7 @@ internal sealed partial class FarClaimGame : Game
         }
 
         var origin = FocusPosition(hotspots[focus]);
+        var columnWeight = deck == Deck.Fleet ? 1f : 4f;
         var best = float.PositiveInfinity;
         var next = -1;
         for (var i = 0; i < hotspots.Count; i++)
@@ -460,7 +461,7 @@ internal sealed partial class FarClaimGame : Game
             var delta = FocusPosition(hotspots[i]) - origin;
             var distance = direction * delta.Y;
             if (distance <= 8) continue;
-            var score = distance * distance + delta.X * delta.X * 4;
+            var score = distance * distance + delta.X * delta.X * columnWeight;
             if (score >= best) continue;
             best = score;
             next = i;

@@ -43,16 +43,23 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(log.Won ? $"RECORDED PROOF · HOLD {corridor.Hold}/30"
             : $"{corridor.Supplied}/{corridor.Claims} SUPPLIED · HOLD {corridor.Hold}/30", 61, 713, 265, 14, Ink.Dim);
         Segments(61, 736, 265, 6, corridor.Hold / 30f, Ink.Mint, 15);
-        var canRedeem = (log.Earned & ~log.Settled) != 0;
+        var pending = log.Earned & ~log.Settled;
+        var canRedeem = pending != 0;
         var canFile = campaign.CanFileRatification;
-        Control(new(61, 760, 265, 48), canFile ? "FILE RATIFICATION" : "REDEEM NEXT AWARD",
-            () => Apply(canFile ? new FileRatification() : new ClaimContract()), canFile || canRedeem,
+        var funding = canRedeem && !canFile ? campaign.QuoteCharterFunding() : default;
+        var next = canRedeem && !canFile ? PendingCommission(pending, funding.Reserve, funding.HomeTreasury) : null;
+        var action = canFile ? "FILE RATIFICATION" : "REDEEM NEXT AWARD";
+        var actionIdentity = next is null ? action : $"{action} · {next.Name}";
+        Control(new(61, 760, 265, 48), actionIdentity,
+            () =>
+            {
+                if (canFile) Apply(new FileRatification());
+                else RedeemDisplayedCommission(next);
+            }, canFile || canRedeem,
             style: log.Won && !canFile ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Charter,
-            primaryFocus: canFile || canRedeem);
+            visible: action, primaryFocus: canFile || canRedeem);
         if (!canFile && canRedeem)
         {
-            var funding = campaign.QuoteCharterFunding();
-            var next = PendingCommission(log.Earned & ~log.Settled, funding.Reserve, funding.HomeTreasury);
             DrawTrimmed(next is { } item ? $"{item.Name} · {item.Reward:N0} CR BASE" : "CHARTER FUNDS EXHAUSTED",
                 61, 813, 265, 12, Ink.Amber);
             if (funding.Reserve == 0 && funding.HomeTreasury > 0)
@@ -107,6 +114,15 @@ internal sealed partial class FarClaimGame
         else if (branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0)
             DrawWakeAward();
         else if (branch == Branch.Security) DrawCorridorProof();
+    }
+
+    private void RedeemDisplayedCommission(Charter? displayed)
+    {
+        var progress = campaign.State.Progress;
+        var funding = campaign.QuoteCharterFunding();
+        var pending = PendingCommission(progress.Earned & ~progress.Settled, funding.Reserve, funding.HomeTreasury);
+        if (pending == displayed) Apply(new ClaimContract());
+        else Toast("Another charter is ready. Review the next award before filing.", false);
     }
 
     private void DrawRatificationSeal(bool canFile)
