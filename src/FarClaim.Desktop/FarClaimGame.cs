@@ -760,7 +760,7 @@ internal sealed partial class FarClaimGame : Game
             Section("SELECTED SECTOR", map.X, map.Y - 60, Cyan, Mark.Atlas);
             draw.Head(name, map.X, map.Y - 39, 31, Ink.Text);
             if (routeDraft is null && postureDraft is null)
-                DrawMapFocusHint(map.Right, map.Y - 63);
+                DrawMapFocusHint(map.Right, MapMarkerHasFocus && map.Width < 380 ? map.Bottom + 40 : map.Y - 63);
             if (layer == ChartLayer.Claims) DrawHomeLinkTally(map.Right, map.Bottom + 16, 15);
             else
             {
@@ -768,6 +768,12 @@ internal sealed partial class FarClaimGame : Game
                     "Select a chart marker to inspect its record.";
                 draw.Text(chartHelp, map.X, map.Bottom + 16, 14, Ink.Dim);
             }
+            draw.End();
+        }
+        else if (stackedAtlas && MapMarkerHasFocus && routeDraft is null && postureDraft is null)
+        {
+            draw.Begin();
+            DrawMapFocusHint(atlasBodyViewport.Left + 232, atlasBodyViewport.Top + 30);
             draw.End();
         }
         if (toastSeconds <= 0) return;

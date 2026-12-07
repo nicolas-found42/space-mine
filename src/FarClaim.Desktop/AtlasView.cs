@@ -14,6 +14,7 @@ internal sealed partial class FarClaimGame
     private readonly List<Rectangle> atlasForeground = new(48);
     private readonly HashSet<SectorId> atlasCorridorLinks = [];
     private int atlasLayoutChecks;
+    private bool MapMarkerHasFocus => focus >= 0 && focus < hotspots.Count && hotspots[focus].ChartSector is not null;
 
     private static Vector2 MapPoint(SectorId id)
     {
@@ -231,7 +232,8 @@ internal sealed partial class FarClaimGame
             DrawAtlasLabel(tag, new(position.X, position.Y - 49f), 13f, Ink.Amber);
         }
 
-        DrawAtlasLabel(spec.Name, position + new Vector2(0, 25f), 15f, selected || hovered ? Ink.Text : Ink.Dim);
+        var nameTint = selected || hovered ? Ink.Text : keyed ? Cyan : Ink.Dim;
+        DrawAtlasLabel(spec.Name, position + new Vector2(0, 25f), 15f, nameTint);
         DrawMapSectorSubLabel(sector, idx, validIdx, position);
 
         if (routeDraft is not { RelaySupply: true })
@@ -240,7 +242,7 @@ internal sealed partial class FarClaimGame
 
     private bool MoveChartFocus(int xDirection, int yDirection)
     {
-        if (deck != Deck.Atlas || focus < 0 || focus >= hotspots.Count || hotspots[focus].ChartSector is null) return false;
+        if (deck != Deck.Atlas || !MapMarkerHasFocus) return false;
         var origin = FocusPosition(hotspots[focus]);
         var best = float.PositiveInfinity;
         var next = -1;
@@ -870,6 +872,17 @@ internal sealed partial class FarClaimGame
 
     private void DrawMapFocusHint(int right, int y)
     {
+        if (MapMarkerHasFocus)
+        {
+            var enter = right - (int)MathF.Ceiling(draw.Mono.Measure("SELECT", 13)) - 6 - KeyWidth("ENTER");
+            var move = enter - 13;
+            var arrows = move - (int)MathF.Ceiling(draw.Mono.Measure("MOVE", 13)) - 6 - KeyWidth("ARROWS");
+            Keycap("ARROWS", arrows, y, Cyan);
+            draw.Right("MOVE", move, y + 4, 13, Ink.Dim);
+            Keycap("ENTER", enter, y, Cyan);
+            draw.Right("SELECT", right, y + 4, 13, Ink.Dim);
+            return;
+        }
         var key = right - KeyWidth("PGUP");
         draw.Right("FOCUS MAP", key - 7, y + 4, 13, Ink.Dim);
         Keycap("PGUP", key, y, Cyan);

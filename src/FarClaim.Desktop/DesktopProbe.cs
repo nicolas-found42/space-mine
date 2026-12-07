@@ -1924,6 +1924,17 @@ internal sealed partial class FarClaimGame
                 break;
             case 1692:
                 Console.WriteLine("The paused command ribbon captured the observed 1,567-credit threshold and the maximum balance with a six-digit cycle on the separate text anchors.");
+                Navigate(Deck.Atlas);
+                if (stackedAtlas) SetAtlasDossier(false);
+                SelectChartSector(Catalog.Home);
+                break;
+            case 1694:
+                ProbeNavigation(Keys.PageUp, 0, Deck.Atlas, expectedPause: true);
+                if (!MapMarkerHasFocus || hotspots[focus].ChartSector != Catalog.Home || stackedAtlas && atlasDossier)
+                    throw new InvalidOperationException("The chart control hint was not exercised in the expected map layout.");
+                captureNext = "129-atlas-marker-bindings";
+                break;
+            case 1696:
                 Exit();
                 break;
         }
