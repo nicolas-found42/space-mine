@@ -88,7 +88,14 @@ internal sealed partial class FarClaimGame
                 shortcut: "F6", tint: Ink.Red, style: ControlStyle.Tab);
             messageStart = 769;
         }
-        if (!radio.IsBlank()) DrawTrimmed(radio.TextOrEmpty(), messageStart, 89, Width - messageStart - 36, 15, Ink.Text);
+        if (!radio.IsBlank())
+        {
+            var age = radio.Age(campaign.State.Tick) / Campaign.TicksPerSecond;
+            var stamp = age == 0 ? "RADIO" : $"RADIO / {age}S AGO";
+            draw.Text(stamp, messageStart, 89, 13, Ink.Dim);
+            var body = messageStart + (int)draw.Mono.Measure(stamp, 13) + 12;
+            DrawTrimmed(radio.TextOrEmpty(), body, 89, Width - body - 36, 13, Ink.Text);
+        }
     }
 
     private string? HomeDefenceAlert()
