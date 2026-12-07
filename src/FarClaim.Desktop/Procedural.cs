@@ -199,12 +199,11 @@ internal sealed class Procedural : IDisposable
 
     // Layered signed-distance compositor: analytic edge coverage, bevel relief, contact shadows and light spill
     // accumulated in premultiplied linear light.
-    private sealed class Tile(int size, int seed, float surfaceSheen = .07f)
+    private sealed class Tile(int size, int seed, float surfaceSheen = .07f, float weathering = .09f)
     {
         private const float HighlightGain = .55f;
         private const float ShadeGain = .42f;
         private const float ShadowGain = .38f;
-        private const float GrainGain = .09f;
 
         private readonly float[] red = new float[size * size];
         private readonly float[] green = new float[size * size];
@@ -422,7 +421,7 @@ internal sealed class Procedural : IDisposable
             var edge = 1f - Smooth(-sd / bevel);
             var relief = facing * edge * rise;
             var sheen = 1f + surfaceSheen * (px * KeyX + py * KeyY);
-            var grain = 1f + GrainGain * (Fractal(px * 6f + seed, py * 6f, seed, 3) - .5f); // plate weathering
+            var grain = 1f + weathering * (Fractal(px * 6f + seed, py * 6f, seed, 3) - .5f);
             var gain = sheen * grain;
             var r = ink.R * gain;
             var g = ink.G * gain;
@@ -700,7 +699,7 @@ internal sealed class Procedural : IDisposable
 
     private static Texture2D StationTile(GraphicsDevice device, Banner banner)
     {
-        var tile = new Tile(296, (int)banner * 53 + 17, surfaceSheen: .31f);
+        var tile = new Tile(384, (int)banner * 53 + 17, surfaceSheen: .31f, weathering: .73f);
         var color = Banners[Wrap((int)banner, Banners.Length)];
         var baseTint = Color.Lerp(new Color(43, 55, 72), color, .20f);
         var side = Color.Lerp(baseTint, color, .22f);
@@ -752,6 +751,9 @@ internal sealed class Procedural : IDisposable
         var rail = Color.Lerp(side, new Color(174, 188, 192), .47f);
         var lamp = new Color(175, 232, 225);
         var deck = new Color(55, 71, 86);
+        var aluminum = new Color(97, 108, 109);
+        var coating = new Color(67, 83, 92);
+        var oxide = new Color(104, 78, 58);
         var bayFloor = new Color(32, 49, 61);
         var keel = new Color(19, 30, 44);
         // The raised outer deck is open at the approach end. Its dark underside extends beyond the lit face.
@@ -759,6 +761,9 @@ internal sealed class Procedural : IDisposable
             (.24f,.94f),(.20f,.38f),(-.20f,.38f),(-.24f,.94f),(-.61f,.91f),(-.89f,.52f));
         tile.Polygon(hull,(-.89f,-.58f),(-.65f,-.85f),(.49f,-.84f),(.82f,-.59f),(.85f,.39f),(.58f,.84f),
             (.26f,.88f),(.22f,.31f),(-.22f,.31f),(-.26f,.88f),(-.60f,.86f),(-.88f,.45f));
+        tile.Polygon(side,(-.88f,-.57f),(-.65f,-.85f),(.49f,-.84f),(.73f,-.66f),(.45f,-.74f),(-.61f,-.73f),(-.81f,-.51f));
+        tile.Polygon(oxide,(-.87f,.21f),(-.81f,.38f),(-.56f,.76f),(-.30f,.80f),(-.29f,.86f),(-.59f,.85f),(-.87f,.44f));
+        tile.Polygon(shadow,(.79f,-.42f),(.83f,-.37f),(.85f,.38f),(.58f,.83f),(.33f,.86f),(.31f,.81f),(.56f,.77f),(.79f,.38f));
 
         // A well, ramp and lit inner walls define the working berth without filling the open mouth.
         tile.Polygon(shadow,(-.38f,.04f),(.38f,.04f),(.38f,.66f),(.19f,.69f),(.16f,.43f),(-.16f,.43f),(-.19f,.69f),(-.38f,.66f));
@@ -777,6 +782,8 @@ internal sealed class Procedural : IDisposable
             var outerX = sign * .72f;
             tile.Polygon(deck,(sign*.41f,-.56f),(sign*.72f,-.53f),(sign*.76f,.34f),
                 (sign*.55f,.71f),(sign*.42f,.72f),(sign*.49f,.19f));
+            tile.Polygon(coating,(sign*.43f,-.53f),(sign*.65f,-.49f),(sign*.68f,.25f),
+                (sign*.54f,.59f),(sign*.47f,.62f),(sign*.53f,.19f));
             tile.Plate(outerX - .036f,-.45f,.072f,.74f,keel);
             for (var rung = 0; rung < 6; rung++)
             {
@@ -793,6 +800,25 @@ internal sealed class Procedural : IDisposable
             tile.Spill(gantryX,.75f,.16f,paint,.22f);
         }
 
+        // Retrofit radiator and separate armored access panels give the two service decks different construction.
+        tile.Plate(-.649f,-.389f,.132f,.585f,aluminum);
+        tile.Plate(-.634f,-.369f,.099f,.545f,keel);
+        for (var slat = 0; slat < 12; slat++)
+        {
+            var y = -.344f + slat * .043f;
+            tile.Polygon(coating,(-.627f,y),(-.548f,y+.009f),(-.548f,y+.026f),(-.627f,y+.017f));
+        }
+        for (var panel = 0; panel < 3; panel++)
+        {
+            var y = -.43f + panel * .215f;
+            var x = .506f + panel * .027f;
+            tile.Polygon(shadow,(x,y),(x+.129f,y+.021f),(x+.129f,y+.194f),(x+.016f,y+.180f));
+            tile.Polygon(panel == 1 ? aluminum : rail,(x+.013f,y+.022f),(x+.114f,y+.037f),
+                (x+.114f,y+.164f),(x+.027f,y+.156f));
+            tile.Plate(x+.039f,y+.061f,.016f,.026f,keel);
+            tile.Plate(x+.073f,y+.117f,.028f,.015f,oxide);
+        }
+
         tile.Plate(-.55f,-.76f,1.10f,.15f,shadow);
         for (var bay = 0; bay < 10; bay++)
             tile.Plate(-.50f + bay * .104f,-.723f,.058f,.033f,bay % 3 == 2 ? paint : rail);
@@ -801,7 +827,17 @@ internal sealed class Procedural : IDisposable
         tile.Ring(.341f,.341f,deck,0,-.318f);
         tile.Ring(.312f,.045f,rail,0,-.318f);
         tile.Ring(.224f,.224f,keel,0,-.318f);
+        for (var mount = 0; mount < 8; mount++)
+        {
+            var angle = mount * MathF.PI / 4f + .20f;
+            var x = MathF.Cos(angle) * .289f;
+            var y = MathF.Sin(angle) * .289f - .318f;
+            tile.Ring(.017f,.017f,shadow,x,y);
+            tile.Ring(.008f,.008f,aluminum,x-.002f,y-.002f);
+        }
         tile.Ring(.175f,.028f,paint,0,-.318f);
+        tile.Ring(.143f,.143f,deck,0,-.318f);
+        tile.Ring(.126f,.032f,coating,0,-.318f);
         tile.Plate(-.112f,-.371f,.224f,.106f,shadow);
         tile.Plate(-.068f,-.343f,.136f,.043f,lamp);
         tile.Spill(0,-.32f,.29f,lamp,.22f);
@@ -809,20 +845,29 @@ internal sealed class Procedural : IDisposable
 
     private static Texture2D FacilityTile(GraphicsDevice device, Banner frame, Facility facility)
     {
-        var tile = new Tile(70, 900 + (int)frame * 17 + (int)facility);
+        var tile = new Tile(112, 900 + (int)frame * 17 + (int)facility, surfaceSheen: .24f, weathering: .44f);
         var tint = Banners[(int)frame];
         var steel = Ink.Mix(new Color(60, 77, 92), tint, .28f);
         var dark = new Color(18, 28, 42);
+        var rail = Ink.Mix(steel, new Color(161, 181, 186), .42f);
         var marker = Ink.Mix(tint, Ink.Text, .43f);
         tile.Plate(-.88f,-.135f,.82f,.27f,steel);
+        tile.Plate(-.85f,-.067f,.63f,.128f,dark);
+        tile.Plate(-.78f,-.019f,.57f,.041f,rail);
         switch (facility)
         {
             case Facility.Exchange:
-                tile.Plate(-.28f,-.60f,.43f,1.20f,steel);
-                tile.Plate(.05f,-.56f,.63f,.28f,steel);
-                tile.Plate(.05f,.28f,.63f,.28f,steel);
-                tile.Plate(.43f,-.48f,.23f,.12f,marker);
-                tile.Plate(.43f,.36f,.23f,.12f,marker);
+                tile.Polygon(steel,(-.28f,-.52f),(-.17f,-.62f),(.14f,-.62f),(.20f,.63f),(-.19f,.63f),(-.28f,.54f));
+                tile.Plate(-.19f,-.45f,.22f,.90f,dark);
+                for (var i = 0; i < 6; i++) tile.Plate(-.145f,-.39f + i * .15f,.12f,.053f,rail);
+                for (var side = -1; side <= 1; side += 2)
+                {
+                    var y = side * .43f;
+                    tile.Polygon(steel,(.04f,y-.14f),(.56f,y-.14f),(.69f,y-.075f),(.69f,y+.075f),(.56f,y+.14f),(.04f,y+.14f));
+                    tile.Plate(.09f,y-.047f,.53f,.094f,dark);
+                    tile.Plate(.23f,y-.036f,.22f,.066f,rail);
+                    tile.Plate(.56f,y-.082f,.084f,.164f,marker);
+                }
                 break;
             case Facility.Refinery:
                 tile.Polygon(steel,(-.40f,-.57f),(.36f,-.57f),(.68f,-.37f),(.54f,.40f),(.30f,.57f),(-.40f,.57f));
@@ -830,6 +875,10 @@ internal sealed class Procedural : IDisposable
                 tile.Ring(.25f,.22f,dark,.21f,.28f);
                 tile.Ring(.16f,.042f,marker,.21f,-.28f);
                 tile.Ring(.16f,.042f,marker,.21f,.28f);
+                tile.Plate(-.325f,-.43f,.25f,.86f,rail);
+                for (var pipe = 0; pipe < 4; pipe++) tile.Plate(-.294f,-.35f + pipe * .21f,.186f,.069f,dark);
+                tile.Spill(.21f,-.28f,.24f,marker,.17f);
+                tile.Spill(.21f,.28f,.24f,marker,.17f);
                 break;
             case Facility.Depot:
                 for (var row = -1; row <= 1; row++)
@@ -837,6 +886,8 @@ internal sealed class Procedural : IDisposable
                     var y = row * .40f - .17f;
                     tile.Plate(-.38f,y,.99f,.34f,steel);
                     tile.Plate(-.27f,y+.065f,.68f,.21f,dark);
+                    tile.Plate(-.24f,y+.080f,.52f,.12f,rail);
+                    for (var seam = 0; seam < 3; seam++) tile.Plate(-.08f + seam * .13f,y+.080f,.030f,.12f,steel);
                     tile.Plate(.37f,y+.072f,.16f,.19f,marker);
                 }
                 break;
@@ -846,17 +897,26 @@ internal sealed class Procedural : IDisposable
                 tile.Plate(-.22f,.49f,.89f,.19f,steel);
                 tile.Plate(.55f,-.65f,.19f,.30f,marker);
                 tile.Plate(.55f,.35f,.19f,.30f,marker);
+                tile.Plate(-.34f,-.49f,.14f,.98f,dark);
+                tile.Plate(-.09f,-.623f,.65f,.063f,rail);
+                tile.Plate(-.09f,.551f,.65f,.063f,rail);
                 break;
             case Facility.Battery:
                 tile.Polygon(steel,(-.48f,-.46f),(.22f,-.49f),(.56f,0),(.22f,.49f),(-.48f,.46f));
                 tile.Ring(.24f,.23f,dark,.15f,0);
                 tile.Plate(.17f,-.14f,.61f,.096f,marker);
                 tile.Plate(.17f,.045f,.61f,.096f,marker);
+                tile.Polygon(rail,(-.26f,-.21f),(.14f,-.21f),(.37f,0),(.14f,.21f),(-.26f,.21f));
+                tile.Plate(-.16f,-.088f,.26f,.176f,dark);
                 break;
             case Facility.Relay:
                 tile.Polygon(steel,(-.52f,-.47f),(-.06f,-.50f),(.39f,0),(-.06f,.50f),(-.52f,.47f));
                 tile.Plate(-.06f,-.057f,.83f,.11f,marker);
                 tile.Ring(.32f,.068f,marker,.45f,0);
+                tile.Ring(.22f,.031f,rail,.45f,0);
+                tile.Ring(.07f,.07f,marker,.45f,0);
+                tile.Plate(-.41f,-.25f,.158f,.50f,dark);
+                tile.Plate(-.38f,-.074f,.098f,.148f,rail);
                 break;
         }
         return tile.Upload(device);
