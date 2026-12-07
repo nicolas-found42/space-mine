@@ -1,4 +1,5 @@
 using FarClaim.Core;
+using Microsoft.Xna.Framework;
 
 namespace FarClaim.Desktop;
 
@@ -28,7 +29,11 @@ internal sealed partial class FarClaimGame
         var closing = draft.Target == Relation.War;
         draw.Head(draft.Target switch { Relation.War => "Declare war", Relation.Trade => "Open trade", _ => "Call a truce" },
             1035, 245, 34, Ink.Text);
-        Label(Catalog.Faction(draft.Banner).Name, 1036, 297);
+        var other = Procedural.Banners[(int)draft.Banner];
+        Glyph(Banner.Freehold, new(1047, 303), 9, Ink.Amber);
+        Glyph(draft.Banner, new(1372, 303), 9, other);
+        draw.Center($"{campaign.Between(Banner.Freehold, draft.Banner)} → {draft.Target}".ToUpperInvariant(),
+            new(1209, 294), 15, closing ? Ink.Red : other);
         Label($"ENVOY FEE {terms.Fee:N0} CR", 1036, 329, closing ? Ink.Red : Ink.Amber);
         if (terms.Rebate > 0) draw.Right($"REBATE {terms.Rebate:N0} CR", 1383, 330, 13, Ink.Mint);
         if (terms.Blocker is { } blocker) DrawTrimmed(blocker, 1036, 355, 346, 13, Ink.Amber);
@@ -38,11 +43,16 @@ internal sealed partial class FarClaimGame
             Label("PORTS CLOSED TO FREEHOLD", 1036, 399, Ink.Red);
         else if (review.ProposedMarket.Ask > 0)
         {
-            Label($"{ShortMaterial(draft.Commodity)}  BID / ASK", 1036, 399, Ink.Amber);
+            Section($"{ShortMaterial(draft.Commodity)} BID / ASK", 1036, 394,
+                Procedural.Materials[(int)draft.Commodity], CommodityMarks[(int)draft.Commodity]);
             var before = review.CurrentMarket;
             var after = review.ProposedMarket;
             var previous = campaign.Between(Banner.Freehold, draft.Banner) == Relation.War ? "CLOSED" : $"{before.Bid}/{before.Ask}";
-            draw.Right($"{previous} → {after.Bid}/{after.Ask}", 1383, 400, 13, Ink.Text);
+            draw.Right($"{previous} → {after.Bid}/{after.Ask}", 1383, 395, 13, Ink.Text);
+            var scale = Math.Max(1, Math.Max(before.Ask, after.Ask));
+            var openNow = campaign.Between(Banner.Freehold, draft.Banner) != Relation.War;
+            Segments(1036, 416, 168, 5, openNow ? before.Ask / (float)scale : 0, Ink.Faint, 10);
+            Segments(1216, 416, 168, 5, after.Ask / (float)scale, Ink.Mint, 10);
         }
         if (draft.Target == Relation.Trade) Label($"{review.ContinuingRoutes} ROUTES RETAIN ACCESS", 1036, 425);
         Label($"{review.Routes.Count} STANDING ORDERS CHANGE", 1036, 452, Ink.Amber);
@@ -52,6 +62,14 @@ internal sealed partial class FarClaimGame
         if (page > 0) Button(new(1276, 444, 45, 28), "‹", () => postureDraft = draft with { Page = page - 1 });
         if (page < lastPage) Button(new(1339, 444, 45, 28), "›", () => postureDraft = draft with { Page = page + 1 });
         var offset = page * RoutesPerReviewPage;
+        if (review.Routes.Count == 0)
+        {
+            Surface(new(1035, 479, 349, 183), closing ? Ink.Red : other, grid: true);
+            Glyph(Banner.Freehold, new(1093, 555), 26, Ink.Amber);
+            Glyph(draft.Banner, new(1327, 555), 26, other);
+            draw.Dash(new(1135, 555), new(1284, 555), closing ? Ink.Red : other, 13, 2);
+            draw.Center("NO STANDING ORDERS AFFECTED", new(1209, 614), 13, Ink.Dim);
+        }
         for (var i = 0; i < RoutesPerReviewPage && offset + i < review.Routes.Count; i++)
         {
             var impact = review.Routes[offset + i];
@@ -63,17 +81,19 @@ internal sealed partial class FarClaimGame
                 $"CORRIDOR {impact.Before.Transfer.Length} → {impact.After.Transfer.Length} HOPS";
             var ship = campaign.Find(impact.Ship);
             if (ship is null) continue;
-            DrawTrimmed(ship.Name, 1036, y, impact.After.CommittedHop is null ? 344 : 246, 14, Ink.Text);
+            draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(1051, y + 15), 25, 25, 0, Color.White);
+            DrawTrimmed(ship.Name, 1070, y, impact.After.CommittedHop is null ? 310 : 212, 14, Ink.Text);
             if (impact.After.CommittedHop is { } hop)
                 draw.Right($"LOCKED {Catalog.Sector(hop).Mark}", 1383, y + 1, 11, Ink.Dim);
-            DrawTrimmed(reason, 1036, y + 19, 344, 12, closing ? Ink.Amber : Ink.Dim);
+            DrawTrimmed(reason, 1070, y + 19, 310, 12, closing ? Ink.Amber : Ink.Dim);
         }
 
         Button(new(1035, 709, 164, 42), "CANCEL", () => postureDraft = null);
-        Button(new(1210, 709, 174, 42), closing ? "CONFIRM WAR" : "AUTHORIZE", () =>
+        Control(new(1210, 709, 174, 42), closing ? "CONFIRM WAR" : "AUTHORIZE", () =>
         {
             if (Apply(new SetRelation(draft.Banner, draft.Target, terms.Fee)).Ok) postureDraft = null;
             else OpenPostureReview(draft.Market, draft.Banner, draft.Target);
-        }, terms.Blocker is null, !closing);
+        }, terms.Blocker is null, style: closing ? ControlStyle.Hazard : ControlStyle.Primary,
+            glyph: closing ? Mark.Warning : Mark.Diplomacy);
     }
 }
