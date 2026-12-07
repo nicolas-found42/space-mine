@@ -56,13 +56,16 @@ internal sealed partial class FarClaimGame
             Segments(1036, 416, 168, 5, openNow ? before.Ask / (float)scale : 0, Ink.Faint, 10);
             Segments(1216, 416, 168, 5, after.Ask / (float)scale, Ink.Mint, 10);
         }
+        else if (draft.Target == Relation.Trade && campaign.At(draft.Market).Port is { } tradePort &&
+                 !tradePort.Has(Facility.Exchange))
+            Label("NO EXCHANGE AT THIS PORT", 1036, 399, Ink.Amber);
         if (draft.Target == Relation.Trade) Label($"{review.ContinuingRoutes} ROUTES RETAIN ACCESS", 1036, 425);
         if (closing)
         {
             var staged = campaign.State.Ships.Count(ship => ship.Banner == Banner.Freehold && campaign.AssaultAwaitingWar(ship) == draft.Banner);
             if (staged > 0) Label($"STAGED ASSAULTS CLEARED TO ENGAGE · {staged}", 1036, 425, Ink.Red);
         }
-        Label($"{review.Routes.Count} FLEET ROUTES CHANGE", 1036, 452, Ink.Amber);
+        Label($"{review.Routes.Count} STANDING ROUTE CHANGES", 1036, 452, Ink.Amber);
 
         var lastPage = Math.Max(0, (review.Routes.Count - 1) / RoutesPerReviewPage);
         var page = Math.Min(lastPage, draft.Page);
@@ -76,7 +79,7 @@ internal sealed partial class FarClaimGame
             Glyph(Banner.Freehold, new(1093, 555), 26, Ink.Amber);
             Glyph(draft.Banner, new(1327, 555), 26, other);
             draw.Dash(new(1135, 555), new(1284, 555), relationTint, 13, 2);
-            draw.Center("NO FLEET ROUTES AFFECTED", new(1209, 614), 13, Ink.Dim);
+            draw.Center("NO STANDING ROUTES AFFECTED", new(1209, 614), 13, Ink.Dim);
         }
         for (var i = 0; i < RoutesPerReviewPage && offset + i < review.Routes.Count; i++)
         {
@@ -98,12 +101,44 @@ internal sealed partial class FarClaimGame
 
         if (draft.Target == Relation.Trade)
             DrawTrimmed($"{Catalog.Faction(draft.Banner).Name.ToUpperInvariant()} RETAINS ITS PORTS", 1036, 675, 346, 13, Ink.Dim);
+        if (closing)
+        {
+            var berthReleases = WarReleasesCurrentBerth(draft.Banner);
+            if (berthReleases)
+                DrawTrimmed("CONFIRMING WAR RELEASES YOUR BERTH", 1036, 668, 346, 13, Ink.Red);
+            if (ProspectingClosure(draft.Banner) is { } closure)
+                DrawTrimmed(closure, 1036, berthReleases ? 687 : 679, 346, 12, Ink.Amber);
+        }
         Control(new(1035, 709, 132, 42), "CANCEL", () => postureDraft = null, shortcut: "ESC");
         Control(new(1176, 709, 208, 42), closing ? "CONFIRM WAR" : "AUTHORIZE", () =>
         {
-            if (Apply(new SetRelation(draft.Banner, draft.Target, terms.Fee)).Ok) postureDraft = null;
+            var berthReleases = closing && WarReleasesCurrentBerth(draft.Banner);
+            if (Apply(new SetRelation(draft.Banner, draft.Target, terms.Fee)).Ok)
+            {
+                postureDraft = null;
+                if (berthReleases && !campaign.Flagship.Docked) Toast("War confirmed · berth released.", true);
+            }
             else OpenPostureReview(draft.Market, draft.Banner, draft.Target);
         }, terms.Blocker is null, style: closing ? ControlStyle.Hazard : ControlStyle.Primary,
             glyph: closing ? Mark.Warning : Mark.Diplomacy, primaryFocus: true);
+    }
+
+    private bool WarReleasesCurrentBerth(Banner owner) => campaign.Flagship.Docked && campaign.Local.Port?.Owner == owner;
+
+    private string? ProspectingClosure(Banner owner)
+    {
+        string? single = null;
+        var count = 0;
+        foreach (var ship in campaign.State.Ships)
+        {
+            if (!ship.Alive || ship.Banner != Banner.Freehold || ship.Id == campaign.Flagship.Id ||
+                ship.Order is not { Duty: Duty.Mine, ProspectNearby: true } || ship.Crew < ship.RequiredCrew ||
+                ship.Withdrawal is not null || ship.Posting is not null || ship.ProspectingSector is not { } site ||
+                site == ship.Order.Source) continue;
+            var belt = campaign.At(site);
+            if (belt.Port?.Owner != owner && belt.Controller != owner) continue;
+            if (count++ == 0) single = $"{ship.Name.ToUpperInvariant()} LOSES {Catalog.Sector(site).Name.ToUpperInvariant()} BELT ACCESS";
+        }
+        return count > 1 ? $"{count} PROSPECTING SHIPS LOSE BELT ACCESS" : single;
     }
 }

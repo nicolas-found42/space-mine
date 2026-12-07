@@ -330,6 +330,7 @@ internal sealed partial class FarClaimGame : Game
         {
             if (deck == Deck.Atlas && postureDraft is not null) postureDraft = null;
             else if (deck == Deck.Atlas && routeDraft is not null) CancelRouteDraft();
+            else if (deck == Deck.Atlas && occupiedClaimReview is not null) occupiedClaimReview = null;
             else Navigate(deck == Deck.Cockpit ? Deck.Help : Deck.Cockpit);
         }
         if (deck == Deck.Cockpit && Press(Keys.E)) ToggleHelmBerth();
@@ -631,6 +632,7 @@ internal sealed partial class FarClaimGame : Game
         {
             CancelRouteDraft();
             postureDraft = null;
+            occupiedClaimReview = null;
         }
         if (next == Deck.Cockpit) SetPlanningPause(false);
         else if (deck == Deck.Help && next == Deck.Atlas) SetPlanningPause(true);
@@ -896,6 +898,8 @@ internal sealed partial class FarClaimGame : Game
             var loaded = Campaign.Open(saveFile);
             campaign = loaded.Campaign;
             CancelRouteDraft();
+            postureDraft = null;
+            occupiedClaimReview = null;
             camera = X(campaign.Flagship.Position);
             selectedShip = campaign.Flagship.Id;
             selectedSector = campaign.Flagship.Sector;

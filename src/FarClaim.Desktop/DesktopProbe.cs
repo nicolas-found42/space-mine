@@ -1485,16 +1485,12 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Atlas);
                 break;
             case 1596:
-                if (hotspots.SingleOrDefault(item => item.Label == "NO UNCHARTERED ANCHORS") is not { Enabled: false })
-                    throw new InvalidOperationException("The Atlas did not explain why no alternate plan was available.");
-                lastKeyboard = default;
-                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
-                if (focus < 0 || hotspots[focus].Label != "REVIEW TRADE")
-                    throw new InvalidOperationException("The exhausted frontier did not offer a direct keyboard path to review peaceful terms.");
+                ProbeFocusPrimary("REVIEW CLAIM OPTIONS");
                 captureNext = "99-no-alternate-anchors";
                 break;
             case 1597:
-                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                var tradeReview = hotspots.Single(item => item.Label == "REVIEW TRADE").Rect.Center;
+                ProbeClick(tradeReview.X, tradeReview.Y);
                 if (postureDraft is not { Target: Relation.Trade } ||
                     campaign.Between(Banner.Freehold, Banner.Vesper) != Relation.Neutral ||
                     campaign.Local.Port?.Owner != Banner.Vesper)
@@ -1983,6 +1979,117 @@ internal sealed partial class FarClaimGame
                 break;
             case 1702:
                 Console.WriteLine("A depleted fixed seam issued a prospecting order through Fleet. The paused receipt replaced the old stall while retaining the campaign tick. On resume the crew found ice in the neighboring belt and showed actual cutting.");
+                PrepareOccupiedClaimProbe();
+                break;
+            case 1704:
+                ProbeFocusPrimary("REVIEW CLAIM OPTIONS");
+                ProbeNavigation(Keys.Enter, 0, Deck.Atlas, expectedPause: true);
+                if (occupiedClaimReview != new SectorId(2) || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Claim review did not preserve the selected occupied port and paused campaign.");
+                captureNext = "132-occupied-claim-options";
+                break;
+            case 1706:
+                ProbeFocusPrimary("VIEW OWNED SHIPYARD");
+                ProbeNavigation(Keys.Enter, 0, Deck.Station, expectedPause: true);
+                if (service != ServicePage.Shipyard || selectedSector != Catalog.Home ||
+                    campaign.Digest() != probeRelayDigest || occupiedClaimReview is not null)
+                    throw new InvalidOperationException("The occupied claim's yard action did not open the owned yard without committing.");
+                captureNext = "133-occupied-claim-owned-yard";
+                break;
+            case 1708:
+                var availableEscort = new Ship
+                {
+                    Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Escort, Name = "Breakwater",
+                    Sector = Catalog.Home, Next = Catalog.Home, Fit = Catalog.DefaultFit(Hull.Escort),
+                    Crew = Catalog.Ship(Hull.Escort).Crew, Fuel = 17, HitPoints = Catalog.Ship(Hull.Escort).HullPoints,
+                    Order = new(Duty.Standby, Catalog.Home, Catalog.Home)
+                };
+                campaign.State.Ships.Add(availableEscort);
+                SelectChartSector(new(2));
+                Navigate(Deck.Atlas);
+                probeRelayDigest = campaign.Digest();
+                break;
+            case 1710:
+                var claimOptions = hotspots.Single(item => item.Label == "REVIEW CLAIM OPTIONS").Rect.Center;
+                ProbeClick(claimOptions.X, claimOptions.Y);
+                if (occupiedClaimReview != new SectorId(2) || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Pointer activation changed a paused occupied claim before explicit confirmation.");
+                captureNext = "134-occupied-claim-ready-escort";
+                break;
+            case 1712:
+                ProbeFocusPrimary("DRAFT FLEET ASSAULT");
+                ProbeNavigation(Keys.Enter, 0, Deck.Fleet, expectedPause: true);
+                if (campaign.Find(selectedShip) is not { Hull: Hull.Escort, Order.Duty: Duty.Standby } ||
+                    orderDuty != Duty.Assault || orderStart != new SectorId(2) || orderEnd != new SectorId(2) ||
+                    campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("The claim review prefilled the wrong escort or changed its active standing order.");
+                captureNext = "135-occupied-claim-fleet-draft";
+                break;
+            case 1714:
+                ProbeNavigation(Keys.Tab, 0, Deck.Atlas, expectedPause: true);
+                break;
+            case 1716:
+                ProbeFocusPrimary("REVIEW CLAIM OPTIONS");
+                ProbeNavigation(Keys.Enter, 0, Deck.Atlas, expectedPause: true);
+                break;
+            case 1718:
+                var reviewTerms = hotspots.Single(item => item.Label == "REVIEW WAR TERMS").Rect.Center;
+                ProbeClick(reviewTerms.X, reviewTerms.Y);
+                if (postureDraft is not { Target: Relation.War, Banner: Banner.Vesper } terms ||
+                    terms.Review.Routes.Count != 0 || !WarReleasesCurrentBerth(Banner.Vesper) ||
+                    WarReleasesCurrentBerth(Banner.Meridian) ||
+                    ProspectingClosure(Banner.Vesper) != "KESTREL 27 LOSES RIME CUT BELT ACCESS" ||
+                    campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException($"Unexpected war review. Target {postureDraft?.Banner}, " +
+                        $"standing routes {postureDraft?.Review.Routes.Count}, berth releases {WarReleasesCurrentBerth(Banner.Vesper)}, " +
+                        $"prospecting '{ProspectingClosure(Banner.Vesper)}', unchanged {campaign.Digest() == probeRelayDigest}.");
+                captureNext = "136-occupied-claim-war-review";
+                break;
+            case 1720:
+                ProbeNavigation(Keys.Escape, 0, Deck.Atlas, expectedPause: true);
+                if (postureDraft is not null || occupiedClaimReview != new SectorId(2) ||
+                    !campaign.Flagship.Docked || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Canceling the war review changed the berth or failed to return to claim options.");
+                break;
+            case 1722:
+                var reopenTerms = hotspots.Single(item => item.Label == "REVIEW WAR TERMS").Rect.Center;
+                ProbeClick(reopenTerms.X, reopenTerms.Y);
+                probePlanningTick = campaign.State.Tick;
+                break;
+            case 1724:
+                ProbeFocusPrimary("CONFIRM WAR");
+                ProbeNavigation(Keys.Enter, 0, Deck.Atlas, expectedPause: true);
+                if (campaign.Flagship.Docked || campaign.Between(Banner.Freehold, Banner.Vesper) != Relation.War ||
+                    campaign.Local.Port?.Owner != Banner.Vesper || campaign.State.Tick != probePlanningTick ||
+                    campaign.Find(selectedShip)?.Order.Duty != Duty.Standby || toast != "War confirmed · berth released.")
+                    throw new InvalidOperationException("Confirming war failed to release the berth or changed the untransmitted assault.");
+                captureNext = "137-occupied-claim-war-confirmed";
+                break;
+            case 1726:
+                ClickChartSector(new(3));
+                if (selectedSector != new SectorId(3) || occupiedClaimReview is not null)
+                    throw new InvalidOperationException("Changing the inspected port did not clear the earlier claim review.");
+                toastSeconds = 0;
+                break;
+            case 1728:
+                ProbeFocusPrimary("REVIEW CLAIM OPTIONS");
+                if (!hotspots.Any(item => item is { Enabled: true, Label: "OPEN STATION RECORD" }) ||
+                    !hotspots.Any(item => item.Enabled && item.Label.StartsWith("LOCK LANE", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("The remote claim option displaced the station record or lane shortcut.");
+                captureNext = "138-occupied-claim-remote-actions";
+                break;
+            case 1730:
+                ClickChartSector(new(1));
+                break;
+            case 1732:
+                if (selectedSector != new SectorId(1) || campaign.At(selectedSector).Port is not { Owner: Banner.Meridian } tradeAnchor ||
+                    tradeAnchor.Has(Facility.Exchange) || campaign.Between(Banner.Freehold, Banner.Meridian) != Relation.Trade)
+                    throw new InvalidOperationException("The foreign Trade state did not use a port lacking an Exchange.");
+                captureNext = "139-trade-port-without-exchange";
+                break;
+            case 1734:
+                Console.WriteLine("The occupied frontier opened read-only claim options, a reachable owned shipyard and a staged assault draft. It preserved the remote station and flight controls. War review disclosed berth release and the alternate prospecting belt; cancel preserved the berth and only explicit confirmation released it.");
+                Console.WriteLine("Trade posture and trade review distinguish foreign ports without an installed Exchange.");
                 Exit();
                 break;
         }
@@ -2302,6 +2409,42 @@ internal sealed partial class FarClaimGame
         ChooseAtlasLayer(ChartLayer.Claims);
         Navigate(Deck.Atlas);
         toastSeconds = 0;
+    }
+
+    private void PrepareOccupiedClaimProbe()
+    {
+        campaign = Campaign.New();
+        var target = new SectorId(2);
+        var unaffected = new SectorId(1);
+        foreach (var sector in campaign.State.Sectors)
+            if (sector.Port is null) sector.Port = new() { Owner = Banner.Vesper, Facilities = Facilities.Relay };
+        campaign.At(target).Port = new() { Owner = Banner.Vesper, Facilities = Facilities.Relay };
+        campaign.At(unaffected).Port = new() { Owner = Banner.Meridian, Facilities = Facilities.Relay };
+        campaign.At(unaffected).Controller = null;
+        campaign.State.Diplomacy.Single(relation => relation.A == Banner.Freehold && relation.B == Banner.Meridian).Status = Relation.Trade;
+        var home = campaign.At(Catalog.Home);
+        home.Port!.Facilities |= Facilities.Shipyard;
+        home.Port.SupplySeconds = 16;
+        home.Controller = Banner.Freehold;
+        var pilot = campaign.Flagship;
+        pilot.Sector = pilot.Next = target;
+        pilot.Position = default;
+        pilot.Docked = true;
+        foreach (var (name, belt) in new[] { ("Kestrel 27", target), ("Wayward", unaffected) })
+            campaign.State.Ships.Add(new()
+            {
+                Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Miner, Name = name,
+                Sector = Catalog.Home, Next = belt, TransitSeconds = 5, Fit = Catalog.DefaultFit(Hull.Miner),
+                Crew = Catalog.Ship(Hull.Miner).Crew, Fuel = 17, HitPoints = Catalog.Ship(Hull.Miner).HullPoints,
+                Order = new(Duty.Mine, Catalog.Home, Catalog.Home, Material.Ice, ProspectNearby: true),
+                ProspectingSector = belt, Voyage = Voyage.InLane
+            });
+        SelectChartSector(target);
+        ChooseAtlasLayer(ChartLayer.Claims);
+        Navigate(Deck.Atlas);
+        SetPlanningPause(true);
+        toastSeconds = 0;
+        probeRelayDigest = campaign.Digest();
     }
 
     private void ProbeFocusPrimary(string label)

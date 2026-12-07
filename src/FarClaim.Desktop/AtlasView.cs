@@ -394,6 +394,12 @@ internal sealed partial class FarClaimGame
             return;
         }
         postureDraft = null;
+        if (occupiedClaimReview == sector.Id && sector.Port is { Owner: not Banner.Freehold } held)
+        {
+            DrawOccupiedClaimReview(sector, held);
+            return;
+        }
+        occupiedClaimReview = null;
         if (routeDraft is { } draft)
         {
             DrawRouteDraft(draft);
@@ -405,6 +411,7 @@ internal sealed partial class FarClaimGame
         var spec = Catalog.Sector(id);
         var port = sector.Port;
         var hops = validIdx ? atlasBoard.Hops[idx] : -1;
+        var here = id == campaign.Flagship.Sector;
         var claimFrontierFull = layer == ChartLayer.Claims && port is { Owner: not Banner.Freehold } &&
             !campaign.State.Sectors.Any(IsUnchartedAnchor);
         var pledge = layer == ChartLayer.Claims && campaign.State.Progress is { Won: false, CorridorProof: { } proof } &&
@@ -473,7 +480,7 @@ internal sealed partial class FarClaimGame
             var postureEffect = status switch
             {
                 Relation.War => "PORTS CLOSED · HOSTILE",
-                Relation.Trade => "OPEN EXCHANGE · SAFE",
+                Relation.Trade => foreign.Has(Facility.Exchange) ? "EXCHANGE ACCESS" : "NO LOCAL EXCHANGE",
                 _ => "STANDARD ACCESS"
             };
             Label(postureLabel, 1036, 629, status == Relation.War ? Ink.Red : Ink.Mint);
@@ -481,8 +488,7 @@ internal sealed partial class FarClaimGame
             if (claimFrontierFull)
                 DrawTrimmed("TRADE ACCESS · PORT OWNERSHIP RETAINED", 1036, 646, 347, 12, Ink.Dim);
             Control(new(1035, 658, 203, 36), "REVIEW TRADE",
-                () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade,
-                primaryFocus: claimFrontierFull);
+                () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade);
             Button(new(1249, 658, 135, 36), status == Relation.War ? "REVIEW TRUCE" : "REVIEW WAR",
                 () => OpenPostureReview(id, foreign.Owner, status == Relation.War ? Relation.Neutral : Relation.War));
         }
@@ -505,11 +511,17 @@ internal sealed partial class FarClaimGame
 
         if (layer == ChartLayer.Routes)
             Button(new(1035, 709, 349, 42), "PLOT FLEET ORDER", OpenRouteDraft);
+        else if (claimFrontierFull && !here)
+        {
+            Control(new(1035, 709, 181, 42), "REVIEW CLAIM OPTIONS", () => OpenOccupiedClaimReview(id),
+                style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true, visible: "CLAIM OPTIONS");
+            Control(new(1225, 709, 159, 42), "OPEN STATION RECORD",
+                () => { service = ServicePage.Exchange; Navigate(Deck.Station); }, visible: "STATION RECORD");
+        }
         else
             Button(new(1035, 709, 349, 42), port is null ? "ANCHOR / CONSTRUCTION" : "OPEN STATION RECORD",
                 () => { service = port is null ? ServicePage.Facilities : ServicePage.Exchange; Navigate(Deck.Station); });
 
-        var here = id == campaign.Flagship.Sector;
         var routeAction = new Rectangle(1035, 771, 349, 42);
         if (layer == ChartLayer.Claims && here && port is { Owner: not Banner.Freehold })
         {
@@ -521,12 +533,14 @@ internal sealed partial class FarClaimGame
                 Control(routeAction, $"REVIEW {name}", () => SelectChartSector(alternate.Destination),
                     style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true);
             }
-            else
+            else if (claimFrontierFull)
             {
-                Label("LOCAL ANCHOR OCCUPIED", 1037, 752, Ink.Amber);
-                var status = claimFrontierFull ? "NO UNCHARTERED ANCHORS" : "NO SAFE COURSE TO AN ANCHOR";
-                Control(routeAction, status, () => { }, enabled: false);
+                Label("NO UNCHARTERED ANCHORS", 1037, 752, Ink.Amber);
+                Control(routeAction, "REVIEW CLAIM OPTIONS", () => OpenOccupiedClaimReview(id),
+                    style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true);
             }
+            else
+                Control(routeAction, "NO SAFE COURSE TO AN ANCHOR", () => { }, enabled: false);
         }
         else if (layer == ChartLayer.Claims && !here && IsOpenClaimAnchor(sector))
         {

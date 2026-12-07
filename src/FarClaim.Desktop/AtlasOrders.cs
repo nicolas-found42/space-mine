@@ -16,13 +16,18 @@ internal sealed partial class FarClaimGame
     {
         if (next != ChartLayer.Routes) CancelRouteDraft();
         postureDraft = null;
+        occupiedClaimReview = null;
         layer = next;
     }
 
     private void SelectChartSector(SectorId at)
     {
         if (routeDraft is { RelaySupply: true }) return;
-        if (selectedSector != at) postureDraft = null;
+        if (selectedSector != at)
+        {
+            postureDraft = null;
+            occupiedClaimReview = null;
+        }
         selectedSector = at;
         if (routeDraft is not { } draft) return;
         var order = draft.Field == RouteField.Origin
