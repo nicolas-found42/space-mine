@@ -316,9 +316,12 @@ internal sealed partial class FarClaimGame
         foreach (var (ship, hit) in detailContacts)
         {
             if (!view.Hostile(ship.Banner)) continue;
-            priorityTarget = ship.Id;
-            PlacePriorityReadout(hit);
-            break;
+            priorityTarget ??= ship.Id;
+            if (PlacePriorityReadout(hit, 160, 42) || PlacePriorityReadout(hit, 112, 26))
+            {
+                priorityTarget = ship.Id;
+                break;
+            }
         }
         for (var bucket = 0; bucket < groupSizes.Length; bucket++)
         {
@@ -360,26 +363,26 @@ internal sealed partial class FarClaimGame
         return false;
     }
 
-    private void PlacePriorityReadout(Rectangle hit)
+    private bool PlacePriorityReadout(Rectangle hit, int width, int height)
     {
-        const int width = 160;
-        const int height = 42;
-        ReadOnlySpan<Point> origins =
+        ReadOnlySpan<Point> directions =
         [
-            new(hit.Right + 22, hit.Center.Y - height / 2),
-            new(hit.Left - width - 22, hit.Center.Y - height / 2),
-            new(hit.Center.X - width / 2, hit.Top - height - 22),
-            new(hit.Center.X - width / 2, hit.Bottom + 22),
-            new(hit.Right + 19, hit.Top - height - 9),
-            new(hit.Left - width - 19, hit.Bottom + 9)
+            new(1, 0), new(-1, 0), new(0, -1), new(0, 1),
+            new(1, -1), new(-1, 1), new(-1, -1), new(1, 1)
         ];
-        foreach (var origin in origins)
+        for (var reach = 22; reach <= 102; reach += 40)
         {
-            var box = new Rectangle(origin.X, origin.Y, width, height);
-            if (!Reserve(box, 6)) continue;
-            priorityReadout = box;
-            return;
+            foreach (var direction in directions)
+            {
+                var x = hit.Center.X + direction.X * ((hit.Width + width) / 2 + reach) - width / 2;
+                var y = hit.Center.Y + direction.Y * ((hit.Height + height) / 2 + reach) - height / 2;
+                var box = new Rectangle(x, y, width, height);
+                if (!Reserve(box, 6)) continue;
+                priorityReadout = box;
+                return true;
+            }
         }
+        return false;
     }
 
     private void Protect(Rectangle rect, int padding)
@@ -527,6 +530,12 @@ internal sealed partial class FarClaimGame
         DrawContactLeader(anchor, box, Ink.Red);
         CutFill(box, 6, Ink.Mix(Instrument, Ink.Red, .13f));
         CutOutline(box, 6, Ink.Red, 1.45f);
+        if (box.Height < 42)
+        {
+            DrawMark(Mark.Assault, new(box.Left + 14, box.Center.Y), 6, Ink.Red);
+            draw.Text($"{range:0} U", box.Left + 27, box.Top + 5, 15, Ink.Text);
+            return;
+        }
         DrawMark(Mark.Assault, new(box.Left + 13, box.Top + 11), 6, Ink.Red);
         DrawTrimmed(ship.Name, box.Left + 25, box.Top + 4, box.Width - 33, 14, Ink.Text);
         draw.Text($"{range:0} U", box.Left + 10, box.Top + 23, 15, Ink.Text);
