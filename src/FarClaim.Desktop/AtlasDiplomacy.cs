@@ -14,6 +14,7 @@ internal sealed partial class FarClaimGame
     {
         var review = campaign.ReviewPosture(banner, target, market, commodity);
         postureDraft = new(market, banner, target, commodity, review, campaign.State.Tick);
+        if (stackedAtlas && !atlasDossier) SetAtlasDossier(true);
     }
 
     private void DrawPostureReview(PostureDraft draft)
@@ -30,13 +31,14 @@ internal sealed partial class FarClaimGame
         draw.Head(draft.Target switch { Relation.War => "Declare war", Relation.Trade => "Open trade", _ => "Call a truce" },
             1035, 245, 34, Ink.Text);
         var other = Procedural.Banners[(int)draft.Banner];
-        Glyph(Banner.Freehold, new(1047, 303), 9, Ink.Amber);
-        Glyph(draft.Banner, new(1372, 303), 9, other);
-        draw.Center($"{campaign.Between(Banner.Freehold, draft.Banner)} → {draft.Target}".ToUpperInvariant(),
-            new(1209, 294), 15, closing ? Ink.Red : other);
-        Label($"ENVOY FEE {terms.Fee:N0} CR", 1036, 329, closing ? Ink.Red : Ink.Amber);
-        if (terms.Rebate > 0) draw.Right($"REBATE {terms.Rebate:N0} CR", 1383, 330, 13, Ink.Mint);
-        if (terms.Blocker is { } blocker) DrawTrimmed(blocker, 1036, 355, 346, 13, Ink.Amber);
+        Glyph(draft.Banner, new(1371, 267), 13, other);
+        draw.Text(Catalog.Faction(draft.Banner).Name.ToUpperInvariant(), 1036, 289, 15, other);
+        Glyph(Banner.Freehold, new(1046, 326), 8, Ink.Amber);
+        DrawTrimmed($"FREEHOLD  {campaign.Between(Banner.Freehold, draft.Banner)} → {draft.Target}".ToUpperInvariant(),
+            1064, 317, 318, 14, closing ? Ink.Red : Ink.Text);
+        Label($"ENVOY FEE {terms.Fee:N0} CR", 1036, 344, closing ? Ink.Red : Ink.Amber);
+        if (terms.Rebate > 0) draw.Right($"REBATE {terms.Rebate:N0} CR", 1383, 345, 13, Ink.Mint);
+        if (terms.Blocker is { } blocker) DrawTrimmed(blocker, 1036, 368, 346, 13, Ink.Amber);
         draw.Rect(1035, 384, 349, 1, Ink.Line);
 
         if (closing)
@@ -64,10 +66,11 @@ internal sealed partial class FarClaimGame
         var offset = page * RoutesPerReviewPage;
         if (review.Routes.Count == 0)
         {
-            Surface(new(1035, 479, 349, 183), closing ? Ink.Red : other, grid: true);
+            var relationTint = closing ? Ink.Red : Ink.Mint;
+            Surface(new(1035, 479, 349, 183), relationTint, grid: true);
             Glyph(Banner.Freehold, new(1093, 555), 26, Ink.Amber);
             Glyph(draft.Banner, new(1327, 555), 26, other);
-            draw.Dash(new(1135, 555), new(1284, 555), closing ? Ink.Red : other, 13, 2);
+            draw.Dash(new(1135, 555), new(1284, 555), relationTint, 13, 2);
             draw.Center("NO STANDING ORDERS AFFECTED", new(1209, 614), 13, Ink.Dim);
         }
         for (var i = 0; i < RoutesPerReviewPage && offset + i < review.Routes.Count; i++)

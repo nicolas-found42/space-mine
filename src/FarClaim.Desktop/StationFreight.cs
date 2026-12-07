@@ -36,16 +36,24 @@ internal sealed partial class FarClaimGame
             DrawActiveFreight(ship, contract, supplier, docked);
             return;
         }
-        if (ship.LastFreight is { } receipt)
-            Label($"LAST CONTRACT {receipt.Id.Value} · {receipt.Outcome.ToString().ToUpperInvariant()}", 64, 737, Ink.Dim);
-
+        var receipt = ship.LastFreight;
         var offers = campaign.ListFreight(Banner.Freehold, supplier).ToArray();
+        if (offers.Length == 0 && receipt is { Outcome: FreightOutcome.Delivered } delivered)
+        {
+            draw.Head("Delivery receipt", 63, 378, 32, Ink.Text);
+            DrawManifestRoute(delivered.Terms, 425);
+            DrawFreightTerms(delivered.Terms, 526);
+            StatusTag($"CONTRACT {delivered.Id.Value} · DELIVERED", new(64, 605, 353, 35), Ink.Mint, Mark.Check);
+            Label("No new funded depot requests.", 64, 689, Ink.Dim);
+            return;
+        }
         if (offers.Length == 0)
         {
             Surface(new(63, 378, 895, 309), Ink.Amber, grid: true);
             DrawMark(Mark.Charter, new(510, 485), 46, Ink.Amber);
             draw.Center("NO FUNDED REQUESTS", new(510, 557), 23, Ink.Text);
             draw.Center("Depot requests appear here when funded.", new(510, 597), 15, Ink.Dim);
+            if (receipt is not null) Label($"LAST CONTRACT {receipt.Id.Value} · {receipt.Outcome.ToString().ToUpperInvariant()}", 64, 737, Ink.Dim);
             return;
         }
         var index = freightOfferIndex % offers.Length;
@@ -69,7 +77,14 @@ internal sealed partial class FarClaimGame
         Control(new(64, 671, 338, 42), "SIGN FREIGHT CONTRACT", () => Apply(new SignFreight(ship.Id, first)),
             blocker is null, style: ControlStyle.Primary, glyph: Mark.Charter);
         if (blocker is not null && ship.Id != campaign.Flagship.Id)
-            Button(new(421, 671, 286, 42), "OPEN CARRIER IN FLEET", () => { SelectShip(ship); Navigate(Deck.Fleet); });
+            Control(new(421, 671, 286, 42), "OPEN CARRIER IN FLEET", () => { SelectShip(ship); Navigate(Deck.Fleet); },
+                glyph: blocker.Contains("fuel", StringComparison.OrdinalIgnoreCase) ? Mark.Cells : Mark.Fleet,
+                visible: blocker.Contains("fuel", StringComparison.OrdinalIgnoreCase) ? "OPEN FLEET TO REFUEL" : null);
+        if (receipt is { } last)
+            DrawTrimmed(last.Outcome == FreightOutcome.Delivered
+                ? $"LAST DELIVERY · {last.Terms.Units} T {ShortMaterial(last.Terms.Material)} TO {Catalog.Sector(last.Terms.Destination).Name} · {last.Terms.Payout:N0} CR PAID"
+                : $"LAST CONTRACT {last.Id.Value} · {last.Outcome.ToString().ToUpperInvariant()}", 64, 737, 894, 14,
+                last.Outcome == FreightOutcome.Delivered ? Ink.Mint : Ink.Dim);
     }
 
     private void DrawActiveFreight(Ship ship, FreightContract contract, SectorId sector, bool docked)
@@ -120,7 +135,7 @@ internal sealed partial class FarClaimGame
         DrawMark(Mark.Transit, new(665, y + 62), 6, Cyan);
         var tint = Procedural.Materials[(int)terms.Material];
         var hops = campaign.FindLane(terms.Supplier, terms.Destination, Banner.Freehold, false, out _, out var count)
-            ? $" · {count} HOPS" : " · ROUTE CLOSED";
+            ? $" · {count} {(count == 1 ? "HOP" : "HOPS")}" : " · ROUTE CLOSED";
         StatusTag($"{terms.Units} T {ShortMaterial(terms.Material)}{hops}", new(350, y + 15, 318, 30),
             tint, CommodityMarks[(int)terms.Material]);
     }

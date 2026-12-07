@@ -1,0 +1,237 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    private void DrawCharters()
+    {
+        Heading("Charter office", "Earned commissions fund the next sortie, ship, or station.");
+        Surface(new(38, 218, 311, 625), Ink.Amber);
+        Surface(new(366, 218, 1039, 625), Ink.Amber);
+        var log = campaign.State.Progress;
+        var branches = Enum.GetValues<Branch>();
+        var y = 257;
+        foreach (var item in branches)
+        {
+            var current = item;
+            var total = 0;
+            var filed = 0;
+            var ready = 0;
+            for (var i = 0; i < Math.Min(64, Campaign.Charters.Count); i++)
+            {
+                if (Campaign.Charters[i].Branch != item) continue;
+                total++;
+                var flag = 1UL << i;
+                if ((log.Settled & flag) != 0) filed++;
+                else if ((log.Earned & flag) != 0) ready++;
+            }
+            var row = new Rectangle(60, y, 267, 46);
+            Control(row, item.ToString().ToUpperInvariant(), () => branch = current, true, branch == item,
+                ControlStyle.Tab, BranchMarks[(int)item]);
+            draw.Right($"{filed}/{total}", 313, y + 8, 12, Ink.Dim);
+            Segments(223, y + 30, 91, 4, filed / (float)Math.Max(1, total), Ink.Mint, Math.Max(1, total));
+            if (ready > 0) draw.Circle(new(row.Right - 7, row.Y + 2), 3.7f, Ink.Amber, 3, 12);
+            y += 55;
+        }
+        draw.Rect(60, 607, 266, 1, Ink.Line);
+        var corridor = campaign.AssessCorridor();
+        Label("CORRIDOR CONTROL", 61, 630, Ink.Amber);
+        draw.Head($"{corridor.Connected} / 7 sectors", 61, 654, 32, Ink.Text);
+        Segments(61, 694, 265, 7, corridor.Connected / 7f, Ink.Amber, 7);
+        Label($"{corridor.Supplied}/{corridor.Claims} SUPPLIED · HOLD {corridor.Hold}/30", 61, 713);
+        Segments(61, 736, 265, 6, corridor.Hold / 30f, Ink.Mint, 15);
+        var canRedeem = (log.Earned & ~log.Settled) != 0;
+        var canFile = campaign.CanFileRatification;
+        Control(new(61, 760, 265, 48), canFile ? "FILE RATIFICATION" : "REDEEM NEXT AWARD",
+            () => Apply(canFile ? new FileRatification() : new ClaimContract()), canFile || canRedeem,
+            style: ControlStyle.Primary, glyph: Mark.Charter);
+        if (!canFile && canRedeem)
+        {
+            var funding = campaign.QuoteCharterFunding();
+            var next = PendingCommission(log.Earned & ~log.Settled, funding.Reserve, funding.HomeTreasury);
+            DrawTrimmed(next is { } item ? $"{item.Name} · {item.Reward:N0} CR BASE" : "CHARTER FUNDS EXHAUSTED",
+                61, 813, 265, 12, Ink.Amber);
+            if (funding.Reserve == 0 && funding.HomeTreasury > 0)
+                DrawTrimmed($"HOME BACKING {funding.HomeTreasury:N0} CR", 61, 829, 265, 11, Ink.Dim);
+        }
+        DrawMark(BranchMarks[(int)branch], new(416, 264), 14, Ink.Amber);
+        draw.Head(branch.ToString(), 441, 244, 36, Ink.Text);
+        if (log.Won)
+            StatusTag(canFile ? "RATIFICATION READY" : "THE FAR CLAIM RATIFIED",
+                new(1116, 249, 254, 33), canFile ? Ink.Amber : Ink.Mint, Mark.Security);
+        if (branch == Branch.Security)
+            Label(canFile ? "All ratification requirements satisfied." : Trim(corridor.Status, 971, 15), 398, 288, Ink.Mint);
+        y = 320;
+        for (var i = 0; i < Campaign.Charters.Count; i++)
+        {
+            var charter = Campaign.Charters[i];
+            if (charter.Branch != branch) continue;
+            if (i >= 64) break; // award masks are 64 bits wide; a shift past that would alias charter 0
+            var mask = 1UL << i;
+            var claimed = (log.Settled & mask) != 0;
+            var earned = (log.Earned & mask) != 0 || i == 22 && canFile;
+            var opened = earned || charter.IsPrerequisiteSatisfied(log.Earned);
+            var tint = claimed ? Ink.Mint : earned ? Ink.Amber : opened ? Ink.Dim : Ink.Faint;
+            var dossier = new Rectangle(394, y - 8, 978, 67);
+            CutFill(dossier, 6, Ink.Mix(Instrument, tint, earned && !claimed ? .14f : .065f));
+            CutOutline(dossier, 6, Ink.Alpha(tint, earned && !claimed ? 170 : 63));
+            DrawMark(claimed ? Mark.Check : opened ? BranchMarks[(int)branch] : Mark.Lock, new(421, y + 23), 12, tint);
+            draw.Head(charter.Name, 450, y - 1, 27, opened ? Ink.Text : Ink.Dim);
+            DrawTrimmed(charter.Requirement, 450, y + 36, 715, 15, Ink.Dim);
+            StatusTag(claimed ? "FILED" : earned ? "READY TO FILE" : opened ? "OPEN" : "LOCKED",
+                new(1195, y, 160, 26), tint, claimed ? Mark.Check : opened ? Mark.None : Mark.Lock);
+            var reward = i == Campaign.WakeAward ? $"{charter.Reward:N0} CR BASE" :
+                charter.Reward > 0 ? $"{charter.Reward:N0} CR" : "CAMPAIGN";
+            draw.Right(reward, 1355, y + 37, 15, tint);
+            if (opened && !earned && CharterReadout(i, log) is { } progress)
+            {
+                draw.Right($"{progress.Value}/{progress.Target}", 1170, y + 1, 12, Cyan);
+                Segments(1058, y + 22, 112, 5, progress.Value / (float)progress.Target, Cyan, 10);
+            }
+            y += 78;
+        }
+        if (log.Won)
+        {
+            if (log.CorridorProof is { Offer: var completed })
+            {
+                var mode = completed.Mode == CorridorEvidence.ReserveEndurance ? "RESERVE ENDURANCE" : "FRONTIER DELIVERY";
+                DrawTrimmed($"{mode} · {Catalog.Sector(completed.First).Name} / {Catalog.Sector(completed.Second).Name}",
+                    398, 770, 974, 15, Ink.Mint);
+            }
+            Label(canFile ? "PHYSICAL PROOF COMPLETE · FILE THE CHARTER" :
+                "RATIFICATION FILED · FLIGHT OPERATIONS REMAIN OPEN", 398, 797, canFile ? Ink.Amber : Ink.Mint);
+        }
+        else if (branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0)
+            DrawWakeAward();
+        else if (branch == Branch.Security) DrawCorridorProof();
+    }
+
+    private static (int Value, int Target)? CharterReadout(int charter, Ledger log) => charter switch
+    {
+        0 => (log.Surveyed, 1), 1 => (log.Collected, 8), Campaign.WakeAward => (log.Sold, Campaign.FirstSaleTons),
+        3 => (log.Refit, 1), 8 => (log.Delivered, 18), 9 => (log.HaulDeliveries, 4), 10 => (log.TradeProfit, 500),
+        11 => (log.Delivered, 210), 19 => (log.Treaties, 1), 22 => (log.CampaignHolds, 30),
+        _ => null
+    };
+
+    private static Charter? PendingCommission(ulong pending, int reserve, int backing)
+    {
+        Charter? cheapest = null;
+        for (var i = 0; i < Math.Min(64, Campaign.Charters.Count); i++)
+        {
+            if ((pending & (1UL << i)) == 0) continue;
+            var charter = Campaign.Charters[i];
+            if (charter.Reward <= reserve) return charter;
+            if (cheapest is null || charter.Reward < cheapest.Reward) cheapest = charter;
+        }
+        return cheapest is { } fallback && fallback.Reward <= (long)reserve + backing ? fallback : null;
+    }
+
+    private void DrawCorridorProof()
+    {
+        var progress = campaign.State.Progress;
+        var canChoose = campaign.CanPledgeCorridorProof();
+        var delivery = campaign.QuoteCorridorProof(CorridorEvidence.FrontierDelivery);
+        var reserves = campaign.QuoteCorridorProof(CorridorEvidence.ReserveEndurance);
+        if (!canChoose || delivery is not { } lot || reserves is not { } endurance)
+        {
+            if (progress.CorridorProof is { } retained)
+            {
+                Label($"PLEDGED · {ProofEndpoints(retained.Offer)}", 398, 753, Ink.Text);
+                var (description, tint) = CorridorProofStatus(retained);
+                Label(description, 398, 782, tint);
+            }
+            return;
+        }
+        var x = 398;
+        foreach (var offer in new[] { lot, endurance })
+        {
+            var deliveryMode = offer.Mode == CorridorEvidence.FrontierDelivery;
+            CutFill(new(x - 2, 732, 473, 75), 6, Ink.Mix(Instrument, Ink.Amber, .08f));
+            Control(new(x, 740, 469, 36), deliveryMode ? "PLEDGE FRONTIER DELIVERY" : "PLEDGE RESERVE ENDURANCE",
+                () => Apply(new PledgeCorridor(offer.Mode, offer.First, offer.Second)), canChoose,
+                progress.CorridorProof?.Offer == offer, ControlStyle.Tab, deliveryMode ? Mark.Haul : Mark.Relay);
+            Label(ProofEndpoints(offer), x, 783);
+            x += 497;
+        }
+        if (progress.CorridorProof is { } proof)
+        {
+            var (description, tint) = CorridorProofStatus(proof);
+            DrawTrimmed($"PLEDGED · {ProofEndpoints(proof.Offer)} · {description}", 398, 816, 974, 13, tint);
+        }
+    }
+
+    private static string ProofEndpoints(CorridorOffer offer)
+    {
+        var first = Catalog.Sector(offer.First).Name;
+        var second = Catalog.Sector(offer.Second).Name;
+        return offer.Mode == CorridorEvidence.FrontierDelivery ? $"2 cells / {first} → {second}" : $"Recharge {first} and {second}";
+    }
+
+    private static string DescribeCorridorProof(CorridorProof proof) => proof.Offer.Mode switch
+    {
+        CorridorEvidence.ReserveEndurance => $"RESERVE ENDURANCE · {(proof.FirstRecharged ? 1 : 0) + (proof.SecondRecharged ? 1 : 0)}/2 RECHARGES",
+        _ when proof.SecondRecharged => "FRONTIER DELIVERY · RECHARGE WITNESSED",
+        _ when proof.InDepot >= 2 => "FRONTIER DELIVERY · AWAITING RELAY RECHARGE",
+        _ when proof.InHold > 0 => $"FRONTIER DELIVERY · {proof.InHold} T ABOARD",
+        _ => "FRONTIER DELIVERY · LOAD THE WITNESS LOT"
+    };
+
+    private (string Description, Color Tint) CorridorProofStatus(CorridorProof proof)
+    {
+        if (campaign.ProofEndpointsInCorridor(proof.Offer)) return (DescribeCorridorProof(proof), Ink.Mint);
+        var canReplace = campaign.QuoteCorridorProof(proof.Offer.Mode) is not null;
+        return (canReplace ? "RESTORE RELAYS OR PLEDGE AGAIN" : "RESTORE PLEDGED RELAYS", Ink.Amber);
+    }
+
+    private void DrawWakeAward()
+    {
+        draw.Rect(394, 711, 978, 1, Ink.Line);
+        Label("CASH AT THE WAKE · CHOOSE HOW TO FILE", 398, 721, Ink.Amber);
+        var x = 398;
+        foreach (var use in Enum.GetValues<AwardUse>())
+        {
+            var offer = campaign.QuoteWakeAward(use);
+            var caption = use switch
+            {
+                AwardUse.Cash => $"TAKE {offer.Payout} CR",
+                AwardUse.SurveyArray => "FIT FAR-FIELD ARRAY",
+                _ => "BUY SPOT FREIGHT"
+            };
+            CutFill(new(x - 3, 740, 318, 85), 7, Ink.Mix(Instrument, Ink.Amber, .08f));
+            var icon = use == AwardUse.Cash ? Mark.Credits : use == AwardUse.SurveyArray ? Mark.Scanner : Mark.Haul;
+            Control(new(x, 747, 312, 33), caption, () => Apply(new FileCharter(Campaign.WakeAward, use, offer.Terms)),
+                offer.Blocker is null, use == AwardUse.Cash, use == AwardUse.Cash ? ControlStyle.Primary : ControlStyle.Tab, icon);
+            if (offer.Blocker is { } blocker)
+            {
+                var count = draw.Mono.Fit(blocker, 13, 308);
+                var line = blocker.AsSpan();
+                if (count < line.Length)
+                {
+                    var gap = line[..count].LastIndexOf(' ');
+                    if (gap > 0) count = gap;
+                    draw.Text(line[count..].TrimStart(), x, 805, 13, Ink.Amber);
+                }
+                draw.Text(line[..count], x, 786, 13, Ink.Amber);
+            }
+            else
+            {
+                var remainder = campaign.Credits + offer.Payout - offer.Cost;
+                var detail = use switch
+                {
+                    AwardUse.Cash => $"{remainder} cr after filing",
+                    AwardUse.SurveyArray => $"{offer.Cost} cr after trade-in",
+                    _ => $"{offer.Quantity} t {Campaign.MaterialName(offer.Material!.Value)} · {offer.Cost} cr"
+                };
+                draw.Text(detail, x, 786, 13, Ink.Dim);
+                if (use == AwardUse.SurveyArray)
+                    draw.Text($"{offer.Discount} cr discount · {remainder} cr left", x, 805, 13, Ink.Dim);
+                else if (offer.Buyer is { } buyer)
+                    draw.Text($"{Catalog.Sector(buyer).Name} bids {offer.BuyerValue} cr", x, 805, 13, Ink.Dim);
+            }
+            x += 331;
+        }
+    }
+}

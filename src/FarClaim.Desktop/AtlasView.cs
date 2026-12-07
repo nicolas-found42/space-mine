@@ -40,6 +40,9 @@ internal sealed partial class FarClaimGame
             ControlStyle.Tab, Mark.Transit);
         Control(new(1263, 142, 142, 39), "MARKETS", () => ChooseAtlasLayer(ChartLayer.Markets), true, layer == ChartLayer.Markets,
             ControlStyle.Tab, Mark.Exchange);
+        if (stackedAtlas)
+            Control(new(764, 142, 237, 39), atlasDossier ? "ENLARGE CHART" : "INSPECT SECTOR",
+                () => SetAtlasDossier(!atlasDossier), style: ControlStyle.Primary, glyph: atlasDossier ? Mark.Atlas : Mark.Scanner);
         var selected = campaign.At(selectedSector);
         var selectedBanner = selected.Port?.Owner ?? selected.Controller;
         Surface(new(38, 218, 960, 625), Cyan);
@@ -679,7 +682,7 @@ internal sealed partial class FarClaimGame
             }
             else
             {
-                draw.Text("NO POSITIVE SPREAD", 732, 791, 14, Ink.Dim);
+                draw.Text("NO PROFITABLE BID / ASK", 732, 791, 14, Ink.Dim);
             }
 
             w = new AtlasBoard.SpanWriter(buf);
@@ -734,10 +737,8 @@ internal sealed partial class FarClaimGame
         }
         else
         {
-            rw.Append("CORRIDOR ");
             rw.Append(atlasBoard.ConnectedClaimsCount);
-            rw.Append('/');
-            rw.Append(Catalog.SectorCount);
+            rw.Append(" HOME-LINKED");
             if (atlasBoard.ContestedCount > 0)
             {
                 rw.Append(" · ");

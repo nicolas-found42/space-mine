@@ -26,6 +26,7 @@ internal sealed partial class FarClaimGame : Game
 {
     private const int Width = 1440;
     private const int Height = 900;
+    private const int MaximumCanvasHeight = 1280;
     private const int FleetVisibleRows = 10;
     private readonly GraphicsDeviceManager graphics;
     private readonly string saveFile;
@@ -44,8 +45,24 @@ internal sealed partial class FarClaimGame : Game
     private FlightAudio audio = null!;
     private KeyboardState lastKeyboard;
     private MouseState lastMouse;
+    private bool pointerActivation;
     private Vector2 cursor;
     private Rectangle viewport;
+    private Rectangle atlasHeaderViewport;
+    private Rectangle atlasBodyViewport;
+    private Rectangle atlasOverviewViewport;
+    private Rectangle atlasBodySource;
+    private static readonly Rectangle AtlasChartSource = new(38, 218, 960, 625);
+    private static readonly Rectangle AtlasDossierSource = new(1014, 218, 391, 625);
+    private const int WideHandbookHeight = 660;
+    private const int AtlasMastheadHeight = 204;
+    private int canvasHeight = Height;
+    private bool stackedAtlas;
+    private bool atlasDossier;
+    private bool WideHandbook => deck == Deck.Help && canvasHeight == WideHandbookHeight;
+    private int FlightHeight => deck == Deck.Cockpit ? canvasHeight : Height;
+    private int FlightHudOffset => FlightHeight - Height;
+    private float FlightZoom => zoom * Math.Clamp(1 + FlightHudOffset / 730f, .6f, 1f);
     private Vector2 camera;
     private float zoom = 1.06f;
     private float desiredZoom = 1.06f;
@@ -95,6 +112,8 @@ internal sealed partial class FarClaimGame : Game
     private int marketQuantity = 5;
     private string toast = "";
     private bool toastGood;
+    private bool toastTrade;
+    private Color ToastTint => !toastGood ? Ink.Red : toastTrade ? Ink.Amber : Cyan;
     private string? captureNext;
     private int probeFrame;
     public int ProbeExitCode { get; private set; }
@@ -109,13 +128,21 @@ internal sealed partial class FarClaimGame : Game
         benchmarkProbe = mode == ProbeMode.Benchmark;
         openingProbe = mode == ProbeMode.Opening;
         driveProbe = mode is ProbeMode.Opening or ProbeMode.Campaign;
+        var captureSize = mode == ProbeMode.Capture ? Environment.GetEnvironmentVariable("FAR_CLAIM_CAPTURE_SIZE") : null;
         var wideProbe = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_WIDE_CAPTURE") == "1";
         compactProbe = wideProbe || directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_COMPACT_CAPTURE") == "1";
+        var (captureWidth, captureHeight) = captureSize switch
+        {
+            "1280x560" => (1280, 560),
+            "820x700" => (820, 700),
+            "1440x810" => (1440, 810),
+            _ => (wideProbe ? 1280 : compactProbe ? 1024 : Width, wideProbe ? 720 : compactProbe ? 640 : Height)
+        };
         reducedMotion = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_REDUCED_CAPTURE") == "1";
         graphics = new(this)
         {
-            PreferredBackBufferWidth = wideProbe ? 1280 : compactProbe ? 1024 : Width,
-            PreferredBackBufferHeight = wideProbe ? 720 : compactProbe ? 640 : Height,
+            PreferredBackBufferWidth = captureWidth,
+            PreferredBackBufferHeight = captureHeight,
             GraphicsProfile = GraphicsProfile.Reach,
             SynchronizeWithVerticalRetrace = directory is null || benchmarkProbe
         };
@@ -132,7 +159,7 @@ internal sealed partial class FarClaimGame : Game
         if (probeDirectory is not null && !benchmarkProbe) ProbeWindow.Hide(Window.Handle);
         draw = new(GraphicsDevice);
         art = new(GraphicsDevice);
-        frame = new(GraphicsDevice, Width, Height, false, SurfaceFormat.Color, DepthFormat.None);
+        frame = new(GraphicsDevice, Width, MaximumCanvasHeight, false, SurfaceFormat.Color, DepthFormat.None);
         effects = new();
         audio = new(probeDirectory is not null);
         cursor = cursorInitial;
@@ -245,10 +272,7 @@ internal sealed partial class FarClaimGame : Game
         var bounds = Window.ClientBounds;
         var offset = new Vector2(mouse.X * (float)GraphicsDevice.PresentationParameters.BackBufferWidth / Math.Max(1, bounds.Width),
             mouse.Y * (float)GraphicsDevice.PresentationParameters.BackBufferHeight / Math.Max(1, bounds.Height));
-        var onCanvas = offset.X >= viewport.Left && offset.X < viewport.Right &&
-            offset.Y >= viewport.Top && offset.Y < viewport.Bottom;
-        cursor = onCanvas ? new((offset.X - viewport.X) * Width / viewport.Width,
-            (offset.Y - viewport.Y) * Height / viewport.Height) : cursorInitial;
+        var onCanvas = TryMapPointer(offset, out cursor);
         bool Press(Keys key) => keyboard.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
         if (!active)
         {
@@ -287,7 +311,7 @@ internal sealed partial class FarClaimGame : Game
         {
             var change = Math.Sign(mouse.ScrollWheelValue - lastMouse.ScrollWheelValue);
             if (deck == Deck.Fleet)
-                fleetOffset = Math.Clamp(fleetOffset - change, 0, Math.Max(0, OwnedFleet().Length - FleetVisibleRows));
+                fleetOffset = Math.Clamp(fleetOffset - change, 0, Math.Max(0, OwnedFleet().Count(FleetMatches) - FleetVisibleRows));
             else if (deck == Deck.Cockpit)
             {
                 if (desiredZoom < 0.47f && change < 0) Navigate(Deck.Atlas);
@@ -295,7 +319,15 @@ internal sealed partial class FarClaimGame : Game
             }
         }
         if (deck != Deck.Cockpit && (Press(Keys.Down) || Press(Keys.Up))) MoveFocus(Press(Keys.Down) ? 1 : -1);
-        if (deck != Deck.Cockpit && (Press(Keys.Right) || Press(Keys.Left))) MoveFocusAcross(Press(Keys.Right) ? 1 : -1);
+        if (deck != Deck.Cockpit && (Press(Keys.Right) || Press(Keys.Left)))
+        {
+            var direction = Press(Keys.Right) ? 1 : -1;
+            var name = focus >= 0 && focus < hotspots.Count ? hotspots[focus].Label : null;
+            var adjustLevel = deck == Deck.Help && (keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift));
+            if (adjustLevel && name == "DRIVE") audio.DriveLevel = Math.Clamp(audio.DriveLevel + direction * .05f, 0, 1);
+            else if (adjustLevel && name == "AMBIENCE") audio.BedLevel = Math.Clamp(audio.BedLevel + direction * .05f, 0, 1);
+            else MoveFocusAcross(direction);
+        }
         if (deck != Deck.Cockpit && Press(Keys.Enter) && focus >= 0 && focus < hotspots.Count && hotspots[focus].Enabled)
             hotspots[focus].Activate();
         var usedClick = onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released &&
@@ -304,7 +336,7 @@ internal sealed partial class FarClaimGame : Game
             (keyboard.IsKeyDown(Keys.A) || keyboard.IsKeyDown(Keys.Left) ? 1 : 0);
         var thrust = keyboard.IsKeyDown(Keys.W) || keyboard.IsKeyDown(Keys.Up);
         var brake = keyboard.IsKeyDown(Keys.Space) || keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down);
-        var overFlight = onCanvas && cursor.Y is > 90 and < 747;
+        var overFlight = onCanvas && cursor.Y > 90 && cursor.Y < 747 + FlightHudOffset;
         var mouseMine = overFlight && !usedClick && mouse.LeftButton == ButtonState.Pressed;
         var mouseFire = overFlight && mouse.RightButton == ButtonState.Pressed;
         var mine = mouseMine || keyboard.IsKeyDown(Keys.R);
@@ -347,7 +379,9 @@ internal sealed partial class FarClaimGame : Game
             if (hotspots[i].Enabled)
             {
                 focus = i;
-                hotspots[i].Activate();
+                pointerActivation = true;
+                try { hotspots[i].Activate(); }
+                finally { pointerActivation = false; }
             }
             return true;
         }
@@ -462,6 +496,8 @@ internal sealed partial class FarClaimGame : Game
         if (deck == Deck.Station) freightBoard = false;
         if (deck == Deck.Fleet) showCrewPostings = false;
         deck = next;
+        if (next == Deck.Atlas) atlasDossier = true;
+        FitViewport();
         deckBlend = reducedMotion ? 1 : 0;
         focus = -1;
         navCooldown = 0.16f;
@@ -482,23 +518,126 @@ internal sealed partial class FarClaimGame : Game
     private void FitViewport()
     {
         var settings = GraphicsDevice.PresentationParameters;
-        var scale = Math.Min(settings.BackBufferWidth / (float)Width, settings.BackBufferHeight / (float)Height);
-        var w = (int)(Width * scale);
-        var h = (int)(Height * scale);
-        viewport = new((settings.BackBufferWidth - w) / 2, (settings.BackBufferHeight - h) / 2, w, h);
+        var w = Math.Max(1, settings.BackBufferWidth);
+        var h = Math.Max(1, settings.BackBufferHeight);
+        var aspect = w / (float)h;
+        stackedAtlas = deck == Deck.Atlas && aspect < 1.4f && w >= 540 && h >= 540;
+        canvasHeight = deck switch
+        {
+            Deck.Cockpit when aspect > 1.87f || aspect < 1.4f =>
+                Math.Clamp((int)MathF.Round(Width / aspect), 620, MaximumCanvasHeight),
+            Deck.Help when aspect > 1.9f => WideHandbookHeight,
+            _ => Height
+        };
+        viewport = FitRegion(new(0, 0, w, h), Width, canvasHeight);
+        if (!stackedAtlas) return;
+        var masthead = Math.Max(1, (int)MathF.Round(w * AtlasMastheadHeight / (float)Width));
+        atlasHeaderViewport = new(0, 0, w, masthead);
+        atlasBodySource = atlasDossier ? AtlasDossierSource : AtlasChartSource;
+        var body = new Rectangle(14, masthead + 4, w - 28, h - masthead - 36);
+        if (atlasDossier)
+        {
+            var dossierWidth = Math.Min((int)MathF.Round(body.Height * AtlasDossierSource.Width / (float)AtlasDossierSource.Height),
+                (int)(body.Width * .46f));
+            atlasOverviewViewport = FitRegion(new(body.X, body.Y + 58, body.Width - dossierWidth - 14, body.Height - 116),
+                AtlasChartSource.Width, AtlasChartSource.Height);
+            body = new(body.Right - dossierWidth, body.Y, dossierWidth, body.Height);
+        }
+        atlasBodyViewport = FitRegion(body, atlasBodySource.Width, atlasBodySource.Height);
+    }
+
+    private static Rectangle FitRegion(Rectangle region, int width, int height)
+    {
+        var scale = Math.Min(region.Width / (float)width, region.Height / (float)height);
+        var w = Math.Max(1, (int)MathF.Round(width * scale));
+        var h = Math.Max(1, (int)MathF.Round(height * scale));
+        return new(region.X + (region.Width - w) / 2, region.Y + (region.Height - h) / 2, w, h);
+    }
+
+    private bool TryMapPointer(Vector2 pointer, out Vector2 point)
+    {
+        if (stackedAtlas)
+        {
+            if (MapPointBetween(pointer, atlasBodyViewport, atlasBodySource, out point) ||
+                atlasDossier && MapPointBetween(pointer, atlasOverviewViewport, AtlasChartSource, out point) ||
+                MapPointBetween(pointer, atlasHeaderViewport, new(0, 0, Width, AtlasMastheadHeight), out point)) return true;
+        }
+        else if (MapPointBetween(pointer, viewport, new(0, 0, Width, canvasHeight), out point)) return true;
+        point = cursorInitial;
+        return false;
+    }
+
+    private static bool MapPointBetween(Vector2 pointer, Rectangle from, Rectangle to, out Vector2 point)
+    {
+        if (pointer.X < from.Left || pointer.X >= from.Right || pointer.Y < from.Top || pointer.Y >= from.Bottom)
+        {
+            point = default;
+            return false;
+        }
+        point = new(to.X + (pointer.X - from.X) * to.Width / from.Width, to.Y + (pointer.Y - from.Y) * to.Height / from.Height);
+        return true;
+    }
+
+    private void SetAtlasDossier(bool visible)
+    {
+        atlasDossier = visible;
+        FitViewport();
+        focus = -1;
+    }
+
+    private void PresentCanvas()
+    {
+        if (captureLayer == CaptureLayer.Hulls)
+        {
+            var settings = GraphicsDevice.PresentationParameters;
+            var plate = FitRegion(new(0, 0, settings.BackBufferWidth, settings.BackBufferHeight), Width, Height);
+            draw.Batch.Draw(frame, plate, new Rectangle(0, 0, Width, Height), Color.White);
+        }
+        else if (stackedAtlas && captureLayer == CaptureLayer.Scene)
+        {
+            draw.Batch.Draw(frame, atlasHeaderViewport, new Rectangle(0, 0, Width, AtlasMastheadHeight), Color.White);
+            if (atlasDossier) draw.Batch.Draw(frame, atlasOverviewViewport, AtlasChartSource, Color.White);
+            draw.Batch.Draw(frame, atlasBodyViewport, atlasBodySource, Color.White);
+        }
+        else draw.Batch.Draw(frame, viewport, new Rectangle(0, 0, Width, canvasHeight), Color.White);
+    }
+
+    private void DrawAtlasPresentationNotice(int width, int height)
+    {
+        if (!stackedAtlas || captureLayer != CaptureLayer.Scene) return;
+        if (atlasDossier)
+        {
+            var map = atlasOverviewViewport;
+            var name = Catalog.Sector(selectedSector).Name;
+            draw.Begin();
+            Section("SELECTED SECTOR", map.X, map.Y - 60, Cyan, Mark.Atlas);
+            draw.Head(name, map.X, map.Y - 39, 31, Ink.Text);
+            draw.Text("Select a chart marker to inspect its record.", map.X, map.Bottom + 16, 14, Ink.Dim);
+            draw.End();
+        }
+        if (toastSeconds <= 0) return;
+        var tone = ToastTint;
+        var box = new Rectangle(16, height - 28, width - 32, 24);
+        draw.Begin();
+        CutFill(box, 5, Instrument);
+        CutOutline(box, 5, tone);
+        DrawMark(toastGood ? Mark.Radio : Mark.Warning, new(29, box.Center.Y), 6, tone);
+        DrawTrimmed(toast, 44, box.Y + 3, box.Width - 36, 14, Ink.Text);
+        draw.End();
     }
 
     private void KeepPilotInFrame(Ship ship)
     {
         var center = Project(ship.Position);
-        var margin = Campaign.ShipRadius(ship) * 2.45f * zoom + 21;
+        var margin = Campaign.ShipRadius(ship) * 2.45f * FlightZoom + 21;
         var constrained = Vector2.Clamp(center, new(FlightSafe.Left + margin, FlightSafe.Top + margin),
             new(FlightSafe.Right - margin, FlightSafe.Bottom - margin));
-        camera += (center - constrained) / zoom;
+        camera += (center - constrained) / FlightZoom;
     }
 
     private Matrix WorldMatrix => Matrix.CreateTranslation(-camera.X, -camera.Y, 0) *
-        Matrix.CreateScale(zoom) * Matrix.CreateTranslation(Width * 0.5f, Height * 0.53f, 0);
+        Matrix.CreateScale(FlightZoom) *
+        Matrix.CreateTranslation(Width * .5f, FlightHeight * .53f + Math.Min(0, FlightHudOffset) * .145f, 0);
 
     private Vector2 Unproject(Vector2 point) => Vector2.Transform(point, Matrix.Invert(WorldMatrix));
     private Vector2 Project(Numerics point) => Vector2.Transform(X(point), WorldMatrix);
@@ -547,7 +686,7 @@ internal sealed partial class FarClaimGame : Game
     private ActionResult Apply(Command command)
     {
         var result = campaign.Execute(command);
-        Toast(result.Message, result.Ok);
+        Toast(result.Message, result.Ok, trade: command is Exchange or TradeHold or SignFreight or DeliverFreight);
         if (result.Ok)
         {
             campaignDirty = true;
@@ -571,10 +710,11 @@ internal sealed partial class FarClaimGame : Game
         return result;
     }
 
-    private void Toast(string message, bool good, float lifetime = 4f)
+    private void Toast(string message, bool good, float lifetime = 4f, bool trade = false)
     {
         toast = message;
         toastGood = good;
+        toastTrade = trade;
         toastSeconds = lifetime;
     }
 
@@ -654,18 +794,19 @@ internal sealed partial class FarClaimGame : Game
 
     private void SaveGrayDiagnostic(string name)
     {
-        var colors = new Color[Width * Height];
-        frame.GetData(colors);
+        var height = captureLayer == CaptureLayer.Hulls ? Height : canvasHeight;
+        var colors = new Color[Width * height];
+        frame.GetData(0, new Rectangle(0, 0, Width, height), colors, 0, colors.Length);
         for (var i = 0; i < colors.Length; i++)
         {
             var pixel = colors[i];
             var tone = (byte)((pixel.R * 54 + pixel.G * 183 + pixel.B * 19) >> 8);
             colors[i] = new Color(tone, tone, tone, pixel.A);
         }
-        using var grayscale = new Texture2D(GraphicsDevice, Width, Height);
+        using var grayscale = new Texture2D(GraphicsDevice, Width, height);
         grayscale.SetData(colors);
         using var output = File.Create(Path.Combine(probeDirectory!, name + "-grayscale.png"));
-        grayscale.SaveAsPng(output, Width, Height);
+        grayscale.SaveAsPng(output, Width, height);
     }
 
     protected override void Draw(GameTime gameTime)
@@ -683,19 +824,28 @@ internal sealed partial class FarClaimGame : Game
             if (laneRevealLeft > 0 && !reducedMotion)
             {
                 draw.Begin();
-                draw.Rect(0, 0, Width, Height, Ink.Alpha(Ink.Background,
+                draw.Rect(0, 0, Width, canvasHeight, Ink.Alpha(Ink.Background,
                     (int)(155 * MathHelper.SmoothStep(0, 1, laneRevealLeft / LaneRevealSeconds))));
                 draw.End();
             }
-            if (deck == Deck.Cockpit) DrawFlight();
+            if (deck == Deck.Cockpit)
+            {
+                DrawFlight();
+                draw.Begin(Matrix.CreateTranslation(0, FlightHudOffset, 0));
+                DrawCockpit();
+                draw.End();
+            }
             draw.Begin();
-            if (deck == Deck.Cockpit) DrawCockpit();
-            else DrawDeck();
+            if (deck != Deck.Cockpit) DrawDeck();
+            else if (ShowCharterAward)
+                Control(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), style: ControlStyle.Primary, glyph: Mark.Charter);
             if (deck != Deck.Recovery) DrawTop();
-            DrawToast();
+            if (!stackedAtlas) DrawToast();
             if (clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
             draw.End();
         }
+        if (stackedAtlas && !atlasDossier)
+            nextHotspots.RemoveAll(hotspot => hotspot.Rect.Top >= AtlasMastheadHeight && !AtlasChartSource.Contains(hotspot.Rect));
         var previous = focus >= 0 && focus < hotspots.Count ? hotspots[focus] : null;
         focus = previous is null ? -1 : nextHotspots.FindIndex(item =>
             item.Enabled && item.Rect == previous.Rect && item.Label == previous.Label);
@@ -706,25 +856,23 @@ internal sealed partial class FarClaimGame : Game
         {
             using var output = File.Create(Path.Combine(probeDirectory, name + ".png"));
             var size = GraphicsDevice.PresentationParameters;
-            if (size.BackBufferWidth != Width || size.BackBufferHeight != Height)
-            {
-                using var scaled = new RenderTarget2D(GraphicsDevice, size.BackBufferWidth, size.BackBufferHeight);
-                GraphicsDevice.SetRenderTarget(scaled);
-                GraphicsDevice.Clear(Ink.Background);
-                draw.Begin(blend: BlendState.Opaque);
-                draw.Batch.Draw(frame, viewport, Color.White);
-                draw.End();
-                GraphicsDevice.SetRenderTarget(null);
-                scaled.SaveAsPng(output, scaled.Width, scaled.Height);
-            }
-            else frame.SaveAsPng(output, Width, Height);
+            using var scaled = new RenderTarget2D(GraphicsDevice, size.BackBufferWidth, size.BackBufferHeight);
+            GraphicsDevice.SetRenderTarget(scaled);
+            GraphicsDevice.Clear(Ink.Background);
+            draw.Begin(blend: BlendState.Opaque);
+            PresentCanvas();
+            draw.End();
+            DrawAtlasPresentationNotice(size.BackBufferWidth, size.BackBufferHeight);
+            GraphicsDevice.SetRenderTarget(null);
+            scaled.SaveAsPng(output, scaled.Width, scaled.Height);
             if (name is "05-tactical-battle" or "15-faction-hulls" && !compactProbe) SaveGrayDiagnostic(name);
             captureNext = null;
         }
         GraphicsDevice.Clear(new Color(5, 8, 15));
         draw.Begin(blend: BlendState.Opaque);
-        draw.Batch.Draw(frame, viewport, Color.White);
+        PresentCanvas();
         draw.End();
+        DrawAtlasPresentationNotice(GraphicsDevice.PresentationParameters.BackBufferWidth, GraphicsDevice.PresentationParameters.BackBufferHeight);
         base.Draw(gameTime);
         if (!capture) SampleRender(began);
     }

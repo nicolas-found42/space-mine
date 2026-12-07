@@ -451,16 +451,19 @@ internal sealed partial class FarClaimGame
                 ResizeProbeWindow(1280, 560);
                 break;
             case 775:
-                if (Window.ClientBounds is not { Width: 1280, Height: 560 } || viewport.X <= 0)
-                    throw new InvalidOperationException("The native client did not reach 1280×560 with side gutters.");
-                var outside = ProbePointer(-100, 350, wheel: 120, left: ButtonState.Pressed, right: ButtonState.Pressed);
+                if (Window.ClientBounds is not { Width: 1280, Height: 560 } || viewport.Width < 1278)
+                    throw new InvalidOperationException("The flight composition did not fill the wide native client.");
+                var outside = new MouseState(-5, 350, 120, ButtonState.Pressed, ButtonState.Released,
+                    ButtonState.Pressed, ButtonState.Released, ButtonState.Released);
                 var originalZoom = desiredZoom;
                 var originalHeading = campaign.Flagship.Heading;
                 ReadInput(Campaign.StepTime, new KeyboardState(Keys.LeftShift), outside, true);
                 if (cursor != cursorInitial || campaign.Flagship.FireCooldown != 0 ||
                     campaign.Flagship.Heading != originalHeading || originalZoom != desiredZoom)
                     throw new InvalidOperationException("The wide resize gutter sent pointer input to the active flight view.");
-                ReadInput(Campaign.StepTime, new KeyboardState(Keys.F), ProbePointer(-100, 350, wheel: 120), true);
+                ReadInput(Campaign.StepTime, new KeyboardState(Keys.F),
+                    new MouseState(-5, 350, 120, ButtonState.Released, ButtonState.Released, ButtonState.Released,
+                        ButtonState.Released, ButtonState.Released), true);
                 if (campaign.Flagship.FireCooldown == 0)
                     throw new InvalidOperationException("The keyboard could not fire while the pointer was in a resize gutter.");
                 captureNext = "47-resized-wide-cockpit";
@@ -484,9 +487,34 @@ internal sealed partial class FarClaimGame
                 if (deck != Deck.Atlas)
                     throw new InvalidOperationException("The canvas-scale click did not open the Atlas after the tall resize.");
                 break;
+            case 846:
+                if (!stackedAtlas || !atlasDossier || hotspots.All(item => item.Label != "OPEN STATION RECORD"))
+                    throw new InvalidOperationException("The tall Atlas did not show its chart and sector inspector together.");
+                ReadInput(0, default, ProbePointer(880, 161, wheel: 120), true);
+                ReadInput(0, default, ProbePointer(880, 161, wheel: 120, left: ButtonState.Pressed), true);
+                if (atlasDossier) throw new InvalidOperationException("The tall inspector could not enlarge its context chart.");
+                break;
             case 848: captureNext = "49-resized-tall-atlas"; break;
-            case 850:
-                Console.WriteLine("Resized the DesktopGL client to 1280×560 and 820×700. Gutters ignored aim, clicks and the wheel. Canvas clicks opened Handbook and Atlas, and keyboard fire still worked.");
+            case 849:
+                if (hotspots.Any(item => item.Label == "OPEN STATION RECORD"))
+                    throw new InvalidOperationException("The tall full chart exposed a hidden inspector action.");
+                ReadInput(0, default, ProbePointer(880, 161, wheel: 120), true);
+                ReadInput(0, default, ProbePointer(880, 161, wheel: 120, left: ButtonState.Pressed), true);
+                if (!atlasDossier) throw new InvalidOperationException("The tall chart could not open its sector inspector.");
+                break;
+            case 850: captureNext = "49b-resized-tall-inspector"; break;
+            case 851:
+                var contextNode = MapPoint(new(1));
+                if (!hotspots.Any(item => item.Label == "OPEN STATION RECORD") ||
+                    !hotspots.Any(item => item.Rect.Contains(contextNode.ToPoint())))
+                    throw new InvalidOperationException("The tall dossier lost its context map or the station record entry point.");
+                ReadInput(0, default, ProbePointer((int)contextNode.X, (int)contextNode.Y, wheel: 120), true);
+                ReadInput(0, default, ProbePointer((int)contextNode.X, (int)contextNode.Y, wheel: 120, left: ButtonState.Pressed), true);
+                if (selectedSector != new SectorId(1) || !atlasDossier || deck != Deck.Atlas)
+                    throw new InvalidOperationException("The tall dossier did not accept a click on the smaller context chart.");
+                break;
+            case 853:
+                Console.WriteLine("Resized to 1280×560 and 820×700. Gutters ignored aim, clicks and the wheel; the wide handbook and tall chart/inspector opened from mapped canvas clicks.");
                 ResizeProbeWindow(probeOriginalClient.X, probeOriginalClient.Y);
                 PrepareBerthProbe();
                 campaign.Flagship.Position = new(90, -51);
@@ -612,7 +640,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 1113:
                 Navigate(Deck.Cockpit);
-                if (FlightSafe.Intersects(ToastBounds()) || ToastBounds().Bottom > 733)
+                if (FlightSafe.Intersects(ToastBounds()) || ToastBounds().Bottom > 733 + FlightHudOffset)
                     throw new InvalidOperationException("The cockpit status area crossed the flight or instrument panel.");
                 captureNext = "58-flight-feedback";
                 break;
@@ -736,12 +764,22 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Help);
                 break;
             case 1319:
-                focus = hotspots.FindIndex(item => item.Label.StartsWith("DRIVE ", StringComparison.Ordinal));
+                focus = hotspots.FindIndex(item => item.Label == "DRIVE");
+                if (focus < 0) throw new InvalidOperationException("The handbook could not focus its Drive control.");
                 ReadInput(0, default, default, true);
                 ReadInput(0, new KeyboardState(Keys.Right), default, true);
-                if (focus < 0 || !hotspots[focus].Label.StartsWith("AMBIENCE ", StringComparison.Ordinal))
+                if (focus < 0 || hotspots[focus].Label != "AMBIENCE")
                     throw new InvalidOperationException("Right did not move across matching controls in the same row.");
-                Console.WriteLine("Fleet retained the focused action across reflow. Right moved to the adjacent setting without changing the vertical keyboard sequence.");
+                var beforeMix = audio.BedLevel;
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.LeftShift, Keys.Left), default, true);
+                if (focus < 0 || hotspots[focus].Label != "AMBIENCE" || Math.Abs(audio.BedLevel - (beforeMix - .05f)) > .001f)
+                    throw new InvalidOperationException("Shift+Left did not adjust the selected level while keeping focus.");
+                var slider = hotspots[focus].Rect;
+                ProbeClick(slider.Center.X, slider.Center.Y);
+                if (audio.BedLevel is < .48f or > .52f)
+                    throw new InvalidOperationException("The pointer did not set the mixer position.");
+                Console.WriteLine("Fleet retained focus across reflow. Right moved from Drive to Ambience, Shift+Left reduced Ambience by five points, and the pointer set its position.");
                 campaign.State.Progress.Won = true;
                 campaign.State.Progress.Earned |= 1;
                 campaign.State.Progress.CampaignHolds = 30;
@@ -781,6 +819,60 @@ internal sealed partial class FarClaimGame
                 break;
             case 1396:
                 Console.WriteLine("The Morrow berth kept an in-bounds cue at both approach distances with the full station outside safe bounds.");
+                campaign = Campaign.New();
+                var tradingShip = campaign.Flagship;
+                tradingShip.Docked = true;
+                tradingShip.Cargo = new(Ore: tradingShip.Capacity - 3);
+                campaign.Local.Port!.MarketStock = new(Ore: 10);
+                selectedSector = Catalog.Home;
+                commodity = Material.Ore;
+                maxMarketLot = false;
+                freightBoard = false;
+                service = ServicePage.Exchange;
+                Navigate(Deck.Station);
+                break;
+            case 1404: ProbeClick(914, 701); break;
+            case 1408:
+                probeEnvoyBalance = campaign.Credits;
+                var buyQuote = campaign.TradeQuote(Catalog.Home, Material.Ore, 3);
+                ProbeClick(148, 754);
+                if (campaign.Flagship.Cargo.Total != campaign.Flagship.Capacity ||
+                    campaign.Local.Port!.MarketStock.Ore != 7 || campaign.Credits != probeEnvoyBalance - buyQuote)
+                    throw new InvalidOperationException("MAX purchase did not settle exactly the available three tons of hold space.");
+                captureNext = "71-market-max-full-hold";
+                break;
+            case 1412:
+                if (hotspots.Single(h => h.Rect.Contains(new Point(148, 754))).Enabled)
+                    throw new InvalidOperationException("MAX offered a purchase against a full hold.");
+                if (hotspots.Single(h => h.Rect.Contains(new Point(330, 754))) is not { Enabled: true })
+                    throw new InvalidOperationException("MAX lost a funded sale when buy became unavailable.");
+                ProbeClick(330, 754);
+                if (campaign.Flagship.Cargo.Total != 1 || campaign.Local.Port!.MarketStock.Ore != 26)
+                    throw new InvalidOperationException("MAX sale ignored buyer intake or sold the final unmatched ton.");
+                Console.WriteLine("The Max ticket bought the three tons that fit, disabled buying at 20/20 t, then sold exactly 19 t of open buyer intake.");
+                captureNext = "72-market-max-sale";
+                break;
+            case 1420:
+                var hull = campaign.Flagship;
+                foreach (var variant in new[] { Hull.Frigate, Hull.Capital })
+                {
+                    var plate = art.EngineeringHull(hull.Banner, variant);
+                    if (plate.Width != 288 || plate.Height != 288)
+                        throw new InvalidOperationException("The engineering plate did not use the refit-resolution hull texture.");
+                }
+                hull.Hull = Hull.Frigate;
+                SelectShip(hull);
+                service = ServicePage.Fittings;
+                slot = Slot.Gun;
+                break;
+            case 1423: captureNext = "73-frigate-hardpoint"; break;
+            case 1425:
+                campaign.Flagship.Hull = Hull.Capital;
+                slot = Slot.Plant;
+                break;
+            case 1428: captureNext = "74-capital-hardpoint"; break;
+            case 1431:
+                Console.WriteLine("Frigate and capital each drew a 288-pixel refit hull plate and selected hardpoint.");
                 Exit();
                 break;
         }
@@ -894,8 +986,14 @@ internal sealed partial class FarClaimGame
     {
         var bounds = Window.ClientBounds;
         var buffer = GraphicsDevice.PresentationParameters;
-        var clientX = (int)MathF.Round((viewport.X + x * viewport.Width / (float)Width) * bounds.Width / buffer.BackBufferWidth);
-        var clientY = (int)MathF.Round((viewport.Y + y * viewport.Height / (float)Height) * bounds.Height / buffer.BackBufferHeight);
+        var client = new Vector2(x, y);
+        Vector2 pixel;
+        if (!stackedAtlas || !MapPointBetween(client, atlasBodySource, atlasBodyViewport, out pixel) &&
+            !(atlasDossier && MapPointBetween(client, AtlasChartSource, atlasOverviewViewport, out pixel)) &&
+            !MapPointBetween(client, new(0, 0, Width, AtlasMastheadHeight), atlasHeaderViewport, out pixel))
+            pixel = new(viewport.X + x * viewport.Width / (float)Width, viewport.Y + y * viewport.Height / (float)canvasHeight);
+        var clientX = (int)MathF.Round(pixel.X * bounds.Width / buffer.BackBufferWidth);
+        var clientY = (int)MathF.Round(pixel.Y * bounds.Height / buffer.BackBufferHeight);
         if (clientX < 0 || clientX >= bounds.Width || clientY < 0 || clientY >= bounds.Height)
             throw new InvalidOperationException("The resize case pointed outside the native client.");
         return new(clientX, clientY, wheel, left, ButtonState.Released, right, ButtonState.Released, ButtonState.Released);

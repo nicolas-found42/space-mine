@@ -21,6 +21,8 @@ internal sealed class Procedural : IDisposable
     private const float NoiseBound = 100000f;
 
     private readonly Texture2D[,] ships = new Texture2D[BannerSlots, HullSlots];
+    private readonly Texture2D?[,] engineeringHulls = new Texture2D[BannerSlots, HullSlots];
+    private readonly GraphicsDevice device;
     private readonly Texture2D[] stations = new Texture2D[BannerSlots];
     private readonly Texture2D[,] facilities = new Texture2D[BannerSlots, FacilitySlots];
     private readonly Texture2D[,] rocks = new Texture2D[BiomeSlots, RockVariants];
@@ -36,6 +38,7 @@ internal sealed class Procedural : IDisposable
     public Procedural(GraphicsDevice graphics)
     {
         ArgumentNullException.ThrowIfNull(graphics);
+        device = graphics;
         try
         {
             // `??=` keeps aliased or repeated catalog entries from orphaning an already-built GPU texture.
@@ -81,6 +84,13 @@ internal sealed class Procedural : IDisposable
 
     // Lookups wrap instead of throwing: negative rock serials and out-of-range enum values from old saves stay valid.
     public Texture2D Ship(Banner banner, Hull hull) => ships[Wrap((int)banner, BannerSlots), Wrap((int)hull, HullSlots)];
+    public Texture2D EngineeringHull(Banner banner, Hull hull)
+    {
+        var b = Wrap((int)banner, BannerSlots);
+        var h = Wrap((int)hull, HullSlots);
+        return engineeringHulls[b, h] ??= ShipTile(device, (Banner)b, (Hull)h, engineering: true);
+    }
+
     public Texture2D Station(Banner banner) => stations[Wrap((int)banner, BannerSlots)];
     public Texture2D PortModule(Banner banner, Facility facility) =>
         facilities[Wrap((int)banner, BannerSlots), Wrap((int)facility, FacilitySlots)];
@@ -440,9 +450,9 @@ internal sealed class Procedural : IDisposable
         }
     }
 
-    private static Texture2D ShipTile(GraphicsDevice device, Banner banner, Hull hull)
+    private static Texture2D ShipTile(GraphicsDevice device, Banner banner, Hull hull, bool engineering = false)
     {
-        var tile = new Tile(104, (int)banner * 31 + (int)hull * 7 + 5);
+        var tile = new Tile(engineering ? 288 : 104, (int)banner * 31 + (int)hull * 7 + 5);
         var paint = Banners[Wrap((int)banner, Banners.Length)];
         var shell = Color.Lerp(new Color(27, 43, 59), paint, 0.27f);
         var dark = new Color(16, 26, 40);
@@ -518,6 +528,19 @@ internal sealed class Procedural : IDisposable
             tile.Polygon(dark,(.18f,-.21f),(.55f,-.23f),(.48f,0),(.55f,.23f),(.18f,.21f),(.35f,0));
             tile.Polygon(steel,(.41f,-.26f),(.71f,-.37f),(.63f,-.23f),(.49f,-.19f));
             tile.Polygon(trim,(.41f,.26f),(.71f,.37f),(.63f,.23f),(.49f,.19f));
+        }
+        if (engineering)
+        {
+            var panelInk = Ink.Mix(dark, shell, .44f);
+            var steel = Ink.Mix(shell, Ink.Text, .42f);
+            for (var i = 0; i < 5; i++)
+            {
+                var x = -.62f + i * .13f;
+                Panel(x, -.105f, .083f, .017f, panelInk);
+                Panel(x, .091f, .083f, .017f, steel);
+            }
+            Panel(-.65f, -.054f, .13f, .016f, steel);
+            Panel(-.65f, .038f, .13f, .016f, steel);
         }
         return tile.Upload(device);
     }
@@ -1285,6 +1308,7 @@ internal sealed class Procedural : IDisposable
         if (disposed) return; // idempotent, and safe on a partially built instance
         disposed = true;
         foreach (var texture in ships) texture?.Dispose();
+        foreach (var texture in engineeringHulls) texture?.Dispose();
         foreach (var texture in stations) texture?.Dispose();
         foreach (var texture in facilities) texture?.Dispose();
         foreach (var texture in rocks) texture?.Dispose();

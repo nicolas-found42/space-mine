@@ -107,18 +107,22 @@ internal sealed partial class FarClaimGame
     private void Metric(Rectangle box, string label, string value, Color tint, float? fraction = null)
     {
         draw.Rect(box.X, box.Y, box.Width, 1, Ink.Alpha(tint, 94));
-        draw.Text(label, box.X, box.Y + 7, 13, Ink.Dim);
-        var size = Math.Min(27, 27 * box.Width / Math.Max(1, draw.Display.Measure(value, 27)));
-        draw.Head(value, box.X, box.Y + 21, size, tint);
+        var compact = box.Height <= 52;
+        draw.Text(label, box.X, box.Y + (compact ? 4 : 7), compact ? 12 : 13, Ink.Dim);
+        var preferred = compact ? 21f : 27f;
+        var size = Math.Min(preferred, preferred * box.Width / Math.Max(1, draw.Display.Measure(value, preferred)));
+        draw.Head(value, box.X, box.Y + (compact ? 17 : 21), size, tint);
         if (fraction is { } fill) Segments(box.X, box.Bottom - 5, box.Width, 5, fill, tint, 10);
     }
 
     private void Control(Rectangle box, string label, Action action, bool enabled = true, bool selected = false,
         ControlStyle style = ControlStyle.Secondary, Mark glyph = Mark.None, string? shortcut = null, Color? tint = null,
-        string? visible = null)
+        string? visible = null, int yHitOffset = 0)
     {
-        var hover = enabled && box.Contains(cursor.ToPoint());
-        var keyed = enabled && HasKeyboardFocus(box, label);
+        var hit = box;
+        hit.Offset(0, yHitOffset);
+        var hover = enabled && hit.Contains(cursor.ToPoint());
+        var keyed = enabled && HasKeyboardFocus(hit, label);
         var pressed = hover && lastMouse.LeftButton == ButtonState.Pressed;
         var accent = style == ControlStyle.Hazard ? Ink.Red : tint ?? (style == ControlStyle.Primary || selected ? Ink.Amber : Cyan);
         var neutral = style == ControlStyle.Tab ? Instrument : Ink.Raised;
@@ -149,7 +153,7 @@ internal sealed partial class FarClaimGame
         }
         var left = box.X + 6;
         var right = box.Right - 6;
-        var stateMark = !enabled && box.Width >= 75 ? Mark.Lock : glyph;
+        var stateMark = !enabled && !selected && box.Width >= 75 ? Mark.Lock : glyph;
         if (stateMark != Mark.None)
         {
             DrawMark(stateMark, new(left + 10, box.Center.Y), 7, foreground);
@@ -180,7 +184,7 @@ internal sealed partial class FarClaimGame
             var size = style == ControlStyle.Primary ? 16 : 15;
             draw.Center(Trim(text, right - left, size), new((left + right) / 2f, box.Center.Y - 8 + (pressed ? 1 : 0)), size, foreground);
         }
-        nextHotspots.Add(new(box, label, action, enabled));
+        nextHotspots.Add(new(hit, label, action, enabled));
     }
 
     private void ZoneToggle(Rectangle track, bool active, Color tint)
