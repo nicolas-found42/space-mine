@@ -8,6 +8,7 @@ internal sealed partial class FarClaimGame
 {
     private readonly AtlasBoard atlasBoard = new();
     private static readonly Rectangle AtlasPauseControl = new(764, 186, 237, 27);
+    private static readonly Rectangle AtlasNarrowPauseControl = new(515, 142, 235, 31);
     private bool atlasPaused;
 
     private static readonly Rectangle AtlasPlot = new(38, 218, 960, 590);
@@ -36,7 +37,7 @@ internal sealed partial class FarClaimGame
                 _ => "Inspect claims, relay supply health, and Home corridor links."
             };
         Heading("Sector atlas", atlasPaused ? "Campaign paused while you plan." : caption);
-        Control(AtlasPauseControl, "ATLAS PLANNING PAUSE", ToggleAtlasPause,
+        Control(stackedAtlas ? AtlasNarrowPauseControl : AtlasPauseControl, "ATLAS PLANNING PAUSE", ToggleAtlasPause,
             selected: atlasPaused, style: ControlStyle.Tab, glyph: Mark.Standby, shortcut: "P",
             visible: atlasPaused ? "RESUME CAMPAIGN" : "PAUSE CAMPAIGN");
         Control(new(1022, 142, 112, 39), "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims,
@@ -344,6 +345,8 @@ internal sealed partial class FarClaimGame
         var spec = Catalog.Sector(id);
         var port = sector.Port;
         var hops = validIdx ? atlasBoard.Hops[idx] : -1;
+        var claimFrontierFull = layer == ChartLayer.Claims && port is { Owner: not Banner.Freehold } &&
+            !campaign.State.Sectors.Any(IsUnchartedAnchor);
         var pledge = layer == ChartLayer.Claims && campaign.State.Progress is { Won: false, CorridorProof: { } proof } &&
             (proof.Offer.First == id || proof.Offer.Second == id) ? proof : null;
         var pledgeNeedsRecovery = pledge is not null && !campaign.ProofEndpointsInCorridor(pledge.Offer);
@@ -415,8 +418,11 @@ internal sealed partial class FarClaimGame
             };
             Label(postureLabel, 1036, 629, status == Relation.War ? Ink.Red : Ink.Mint);
             draw.Right(postureEffect, 1383, 630, 13, status == Relation.War ? Ink.Red : Ink.Dim);
-            Button(new(1035, 658, 164, 36), "REVIEW TRADE",
-                () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade);
+            if (claimFrontierFull)
+                DrawTrimmed("TRADE ACCESS · PORT OWNERSHIP RETAINED", 1036, 646, 347, 12, Ink.Dim);
+            Control(new(1035, 658, 164, 36), "REVIEW TRADE",
+                () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade,
+                primaryFocus: claimFrontierFull);
             Button(new(1210, 658, 174, 36), status == Relation.War ? "REVIEW TRUCE" : "REVIEW WAR",
                 () => OpenPostureReview(id, foreign.Owner, status == Relation.War ? Relation.Neutral : Relation.War));
         }
@@ -448,7 +454,7 @@ internal sealed partial class FarClaimGame
             else
             {
                 Label("LOCAL ANCHOR OCCUPIED", 1037, 752, Ink.Amber);
-                var status = campaign.State.Sectors.Any(IsOpenClaimAnchor) ? "NO SAFE COURSE TO AN ANCHOR" : "NO UNCHARTERED ANCHORS";
+                var status = claimFrontierFull ? "NO UNCHARTERED ANCHORS" : "NO SAFE COURSE TO AN ANCHOR";
                 Control(routeAction, status, () => { }, enabled: false);
             }
         }
@@ -461,6 +467,11 @@ internal sealed partial class FarClaimGame
         }
         else
         {
+            if (layer == ChartLayer.Claims && port is { Owner: not Banner.Freehold })
+            {
+                var occupation = claimFrontierFull ? "ANCHOR OCCUPIED · NO UNCHARTERED SITES" : "ANCHOR OCCUPIED";
+                DrawTrimmed(occupation, 1037, 752, 344, 13, Ink.Amber);
+            }
             var connected = Campaign.Connected(campaign.Flagship.Sector, id);
             var jumpLabel = atlasBoard.GetJumpButtonLabel(connected, here, laneLocked && id == selectedJump, hops);
             Button(routeAction, jumpLabel, () =>

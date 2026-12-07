@@ -96,6 +96,8 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(reason, 1070, y + 19, 310, 12, closing ? Ink.Amber : Ink.Dim);
         }
 
+        if (draft.Target == Relation.Trade)
+            DrawTrimmed($"{Catalog.Faction(draft.Banner).Name.ToUpperInvariant()} RETAINS ITS PORTS", 1036, 675, 346, 13, Ink.Dim);
         Control(new(1035, 709, 132, 42), "CANCEL", () => postureDraft = null, shortcut: "ESC");
         Control(new(1176, 709, 208, 42), closing ? "CONFIRM WAR" : "AUTHORIZE", () =>
         {

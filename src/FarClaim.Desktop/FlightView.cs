@@ -930,7 +930,7 @@ internal sealed partial class FarClaimGame
                 : "ANCHOR NO LONGER AVAILABLE";
             DrawTrimmed(reason, 1015, 800, 365, 13, Ink.Amber);
             Control(DockControl, "REVIEW CLAIM", () => UpdateClaimCourse(blocked.Destination),
-                style: ControlStyle.Primary, glyph: Mark.Atlas, yHitOffset: FlightHudOffset);
+                style: ControlStyle.Primary, glyph: Mark.Atlas, shortcut: "P", yHitOffset: FlightHudOffset);
             return;
         }
         var target = Catalog.Sector(selectedJump);

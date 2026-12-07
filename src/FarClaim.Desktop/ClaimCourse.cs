@@ -7,8 +7,9 @@ internal sealed partial class FarClaimGame
     private readonly record struct ClaimCourse(SectorId Destination, int Hops);
     private ClaimCourse? claimCourse;
 
-    private static bool IsOpenClaimAnchor(Sector sector) =>
-        sector is { Port: null, Controller: null, HostileSeconds: <= 0 };
+    private static bool IsUnchartedAnchor(Sector sector) => sector is { Port: null, Controller: null };
+
+    private static bool IsOpenClaimAnchor(Sector sector) => IsUnchartedAnchor(sector) && sector.HostileSeconds <= 0;
 
     private bool ClaimCourseInterrupted => claimCourse is { } course && !IsOpenClaimAnchor(campaign.At(course.Destination));
 
@@ -53,6 +54,7 @@ internal sealed partial class FarClaimGame
             ChooseAtlasLayer(ChartLayer.Claims);
             SelectChartSector(destination);
             Navigate(Deck.Atlas);
+            if (!atlasPaused) ToggleAtlasPause();
             Toast($"{Catalog.Sector(destination).Name} claim course unavailable. Review Atlas.", false);
             return false;
         }

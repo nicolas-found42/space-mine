@@ -312,8 +312,13 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F10)) Navigate(Deck.Help);
         if (Press(Keys.P))
         {
-            Navigate(Deck.Atlas);
-            ToggleAtlasPause();
+            if (deck == Deck.Cockpit && ClaimCourseInterrupted && claimCourse is { } interrupted)
+                UpdateClaimCourse(interrupted.Destination);
+            else
+            {
+                Navigate(Deck.Atlas);
+                ToggleAtlasPause();
+            }
         }
         if (Press(Keys.Escape))
         {

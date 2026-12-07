@@ -1406,6 +1406,9 @@ internal sealed partial class FarClaimGame
                 if (!atlasPaused || campaign.State.Tick != pauseTick ||
                     focus < 0 || hotspots[focus].Label != "REVIEW GLASS ORCHARD")
                     throw new InvalidOperationException("Planning pause did not keep the alternate review stable and focusable.");
+                if (stackedAtlas && !new Rectangle(0, 0, Width, AtlasMastheadHeight)
+                    .Contains(hotspots.Single(item => item.Label == "ATLAS PLANNING PAUSE").Rect))
+                    throw new InvalidOperationException("The planning control was partially outside the tall Atlas masthead.");
                 captureNext = "93-occupied-anchor-alternative";
                 break;
             case 1573:
@@ -1444,10 +1447,11 @@ internal sealed partial class FarClaimGame
                 captureNext = "97-alternate-claim-interrupted";
                 break;
             case 1585:
-                ProbeJumpClaimLeg();
-                if (deck != Deck.Atlas || campaign.Flagship.Sector != Catalog.Home ||
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.P), default, true);
+                if (deck != Deck.Atlas || !atlasPaused || campaign.Flagship.Sector != Catalog.Home ||
                     claimCourse is not null || selectedSector != new SectorId(1))
-                    throw new InvalidOperationException("A new rival port did not stop the plotted final leg for review.");
+                    throw new InvalidOperationException("Review Claim did not open its exact destination in paused Atlas via P.");
                 campaign.At(new(1)).Port = null;
                 break;
             case 1588:
@@ -1477,7 +1481,19 @@ internal sealed partial class FarClaimGame
             case 1596:
                 if (hotspots.SingleOrDefault(item => item.Label == "NO UNCHARTERED ANCHORS") is not { Enabled: false })
                     throw new InvalidOperationException("The Atlas did not explain why no alternate plan was available.");
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || hotspots[focus].Label != "REVIEW TRADE")
+                    throw new InvalidOperationException("The exhausted frontier did not offer a direct keyboard path to review peaceful terms.");
                 captureNext = "99-no-alternate-anchors";
+                break;
+            case 1597:
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (postureDraft is not { Target: Relation.Trade } ||
+                    campaign.Between(Banner.Freehold, Banner.Vesper) != Relation.Neutral ||
+                    campaign.Local.Port?.Owner != Banner.Vesper)
+                    throw new InvalidOperationException("Opening trade review changed the rival's access or ownership.");
+                captureNext = "99a-occupied-frontier-trade-review";
                 break;
             case 1598:
                 Console.WriteLine("The Atlas paused campaign time while the player reviewed an alternate. Plotting resumed time. Two manual jumps followed the route, rival construction interrupted a leg, and the final approach preserved construction materials. With all anchors occupied, the chart explained the missing alternative.");
