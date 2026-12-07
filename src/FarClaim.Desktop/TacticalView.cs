@@ -368,12 +368,24 @@ internal sealed partial class FarClaimGame
     {
         var view = tacticalView;
         var summaryShown = sectorContactCount > detailContacts.Count;
+        if (compressedContacts)
+        {
+            var center = view.Origin;
+            foreach (var range in new[] { 100, 220, 400 })
+            {
+                var radius = range * zoom;
+                if (!FlightSafe.Contains(Around(center, radius + 12))) continue;
+                draw.Circle(center, radius, Ink.Alpha(Cyan, 65), 1.1f, 40);
+                draw.Text($"{range} u", center.X + radius + 4, center.Y - 17, 12, Ink.Faint);
+            }
+        }
         Span<char> line = stackalloc char[64];
         if (summaryShown)
         {
-            RectPanel(ContactSummary);
+            Surface(ContactSummary, Cyan);
+            DrawMark(Mark.Scanner, new(68, 132), 7, Cyan);
             if (line.TryWrite($"{sectorContactCount} CONTACTS  /  {groupedContacts} GROUPED", out var used))
-                draw.Text(line[..used], 60, 125, 15, Ink.Text);
+                draw.Text(line[..used], 84, 125, 15, Ink.Text);
             var x = 68;
             foreach (var banner in Catalog.Banners)
             {

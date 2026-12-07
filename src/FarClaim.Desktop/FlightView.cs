@@ -595,8 +595,8 @@ internal sealed partial class FarClaimGame
             var at = pin + shift;
             var box = new Rectangle((int)at.X - width / 2, (int)at.Y - 16, width, 33);
             if (!Reserve(box, 8)) continue;
-            draw.Box(box, Ink.Alpha(Ink.Background, 238));
-            draw.Outline(box, Ink.Border);
+            CutFill(box, 6, Instrument);
+            CutOutline(box, 6, Ink.Alpha(Ink.Amber, 123));
             var tip = new Vector2(box.Left + 15, box.Center.Y);
             var normal = new Vector2(-direction.Y, direction.X);
             draw.Line(tip - direction * 7 + normal * 5, tip, Ink.Amber, 1.65f);
@@ -608,43 +608,104 @@ internal sealed partial class FarClaimGame
         return false;
     }
 
+    private static readonly float ThermalRedline = (Enumerable.Range(0, 101)
+        .First(heat => FlightPerformance.ThrustOutput(heat) < 1f) - 1) / 100f;
+
     private void DrawCockpit()
     {
         var ship = campaign.Flagship;
         var sector = campaign.Local;
         var tint = Procedural.Banners[(int)ship.Banner];
-        RectPanel(new(32, 733, 1376, 138));
-        draw.Head(ship.Name, 53, 749, 33, Ink.Text);
-        draw.Text($"{Catalog.Ship(ship.Hull).Name.ToUpperInvariant()} / HELM", 54, 791, 15, Ink.Amber);
-        draw.Text($"{ship.Velocity.Length():000} U/S  ·  HEADING {((int)(ship.Heading * 180 / MathF.PI) + 360) % 360:000}", 54, 821, 15, Ink.Dim);
-        Gauge("HULL", $"{ship.HitPoints:0}/{ship.MaximumHull}", 355, 769, ship.HitPoints / ship.MaximumHull,
-            hudBump > .15f ? Ink.Red : Ink.Mint);
-        Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 355, 818, ship.Shield / ship.MaximumShield, new(114, 183, 243));
-        Gauge("HOLD", $"{ship.Cargo.Total}/{ship.Capacity} T", 610, 769, (float)ship.Cargo.Total / ship.Capacity, tint);
+        Surface(new(32, 733, 192, 138), Cyan);
+        Surface(new(236, 733, 749, 138), tint);
+        Surface(new(997, 733, 411, 138), sector.Port is { } port ? Procedural.Banners[(int)port.Owner] : tint);
+        DrawRadar(111, 805, sector, ship);
+        draw.Text("SCOPE", 169, 749, 11, Cyan);
+        draw.Text("2.6K", 169, 789, 11, Ink.Dim);
+        draw.Text("U", 169, 804, 11, Ink.Dim);
+
+        draw.Head(Trim(ship.Name, 216, 31), 253, 743, 31, Ink.Text);
+        draw.Text(Trim(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), 211, 13), 254, 781, 13, tint);
+        var mode = ship.Docked ? "BERTHED" : ship.DriveOutput.Brake > 0 ? "BRAKE" :
+            ship.DriveOutput.Thrust > 0 ? "THRUST" : "COAST";
+        var modeTint = mode == "BRAKE" ? Ink.Amber : mode == "COAST" ? Ink.Dim : Ink.Mint;
+        draw.Rect(254, 804, 6, 6, modeTint);
+        draw.Text(mode, 267, 800, 12, modeTint);
+        var heading = (int)MathF.Round(MathHelper.ToDegrees(ship.Heading));
+        heading = (heading % 360 + 360) % 360;
+        draw.Head($"{ship.Velocity.Length():000}", 253, 814, 34, Ink.Text);
+        draw.Text("U/S", 328, 829, 12, Ink.Dim);
+        draw.Text($"HDG {heading:000}°", 378, 823, 13, Cyan);
+        for (var tick = 0; tick < 9; tick++)
+            draw.Rect(380 + tick * 8, 846, 1, tick == 4 ? 10 : 5, tick == 4 ? Cyan : Ink.Faint);
+        draw.Rect(482, 754, 1, 94, Ink.Line);
+
+        var hull = ship.HitPoints / ship.MaximumHull;
+        var hullTint = hull < .30f || hudBump > .15f ? Ink.Red : hull < .65f ? Ink.Amber : Ink.Mint;
+        Gauge("HULL", $"{ship.HitPoints:0}/{ship.MaximumHull}", 503, 751, hull, hullTint);
+        Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 503, 805,
+            ship.MaximumShield == 0 ? 0 : ship.Shield / ship.MaximumShield, Cyan);
+        Gauge("HOLD", $"{ship.Cargo.Total}/{ship.Capacity} T", 750, 751, 0, tint);
+        var offset = 750f;
+        foreach (var material in Catalog.Materials)
+        {
+            var width = 209f * ship.Cargo[material] / Math.Max(1, ship.Capacity);
+            draw.Rect(offset, 771, Math.Max(0, width - 1), 11, Procedural.Materials[(int)material]);
+            offset += width;
+        }
         var output = FlightPerformance.ThrustOutput(ship.Heat);
-        var thermal = output < .995f ? $"{ship.Heat:0}% / MAX {output:0%}" : $"{ship.Heat:0}%";
-        Gauge("HEAT", thermal, 610, 818, ship.Heat / 100, output < .995f ? Ink.Red : Ink.Amber);
-        draw.Rect(867, 756, 1, 88, Ink.Line);
-        DrawRadar(938, 802, sector, ship);
-        if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
+        var thermal = output < .995f;
+        Gauge(thermal ? "THROTTLE" : "HEAT", thermal ? $"{ship.Heat:0}% / {output:0%}" : $"{ship.Heat:0}%",
+            750, 805, ship.Heat / 100, thermal ? Ink.Red : Ink.Amber);
+        draw.Rect(750 + 209 * ThermalRedline, 822, 2, 17, Ink.Red);
+        if (thermal)
+            draw.Text($"THERMAL CAP {output:0%}", 750, 843, 12, Ink.Red);
+
+        if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
+        else if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
         else
         {
             var instruction = FlightInstruction(ship, sector);
-            draw.Text(instruction.Topic, 1040, 763, 15, Ink.Amber);
-            draw.Head(instruction.Action, 1040, 782, 25, Ink.Text);
-            draw.Text(instruction.Hint, 1040, 821, 13, Ink.Dim);
+            Section(instruction.Topic, 1015, 750, Ink.Amber, Mark.Charter);
+            draw.Head(instruction.Action, 1015, 777, 30, Ink.Text);
+            DrawTrimmed(instruction.Hint, 1015, 823, 369, 13, Ink.Dim);
         }
         DrawRadioAlert(sector);
         if (ShowCharterAward)
-            Button(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), true, true);
+            Control(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), style: ControlStyle.Primary, glyph: Mark.Charter);
+    }
+
+    private void DrawGateCard(Ship ship, Numerics gate)
+    {
+        var target = Catalog.Sector(selectedJump);
+        var direction = gate - ship.Position;
+        var remaining = Math.Max(0, MathF.Ceiling(direction.Length() - Campaign.JumpRadius));
+        var bearing = ((int)MathF.Round(MathF.Atan2(direction.Y, direction.X) * 180 / MathF.PI) + 360) % 360;
+        var ready = remaining == 0 && ship.JumpCooldown <= 0;
+        Section($"LOCKED GATE · {target.Mark}", 1015, 749, Cyan, Mark.Relay);
+        draw.Head(target.Name, 1015, 771, 28, Ink.Text);
+        draw.Right($"BRG {bearing:000}°", 1381, 776, 13, Ink.Dim);
+        Segments(1015, 807, 365, 4, 1 - remaining / 2200f, Cyan, 20);
+        var label = remaining > 0 ? $"{remaining:0} U TO JUMP ENVELOPE" :
+            ship.JumpCooldown > 0 ? "DRIVE RECHARGING" : "JUMP READY [J]";
+        Control(DockAction, label, JumpFromHelm, ready, style: ControlStyle.Primary, glyph: Mark.Transit, tint: Cyan);
     }
 
     private void DrawDockAction(Ship ship, Sector sector)
     {
-        draw.Text("BERTH", 1040, 763, 15, Ink.Amber);
-        draw.Head(PortName(sector.Id), 1040, 779, 25, Ink.Text);
+        var port = sector.Port;
+        var tint = port is null ? Ink.Amber : Procedural.Banners[(int)port.Owner];
+        if (port is not null) Glyph(port.Owner, new(1024, 759), 8, tint);
+        draw.Text(ship.Docked ? "BERTH SECURE" : "BERTH CONTROL", 1041, 751, 13, tint);
+        draw.Head(PortName(sector.Id), 1015, 771, 28, Ink.Text);
+        if (port is not null)
+        {
+            draw.Right($"INTEGRITY {port.Integrity:0}", 1381, 751, 12, Ink.Dim);
+            Segments(1287, 780, 94, 5, port.Integrity / (float)port.MaximumIntegrity, tint, 9);
+        }
         if (ship.Docked)
-            Button(DockAction, "OPEN STATION SERVICES [F4]", () => Navigate(Deck.Station), true, true);
+            Control(DockAction, "OPEN STATION SERVICES [F4]", () => Navigate(Deck.Station),
+                style: ControlStyle.Primary, glyph: Mark.Station, tint: tint);
         else
         {
             var inRing = ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius;
@@ -653,7 +714,7 @@ internal sealed partial class FarClaimGame
             var canDock = inRing && slowEnough && accessible;
             var label = !accessible ? "BERTH CLOSED" : !inRing ? "APPROACH RING · SPACE BRAKES" :
                 !slowEnough ? $"SPACE TO BRAKE · {Campaign.MaximumDockSpeed} U/S LIMIT" : "REQUEST DOCK [E]";
-            Button(DockAction, label, ToggleHelmBerth, canDock, canDock);
+            Control(DockAction, label, ToggleHelmBerth, canDock, style: ControlStyle.Primary, glyph: Mark.Station, tint: tint);
         }
     }
 
@@ -675,10 +736,12 @@ internal sealed partial class FarClaimGame
 
     private void DrawRadioLine(string label, string message)
     {
-        draw.Text(label, 53, 878, 13, Ink.Red);
-        var width = draw.Mono.Measure(message, 15);
-        var size = Math.Min(15, 1245 * 15 / Math.Max(1, width));
-        draw.Text(message, 116, 877, size, Ink.Dim);
+        var tint = label == "RELAY" ? Ink.Amber : Ink.Red;
+        CutFill(new(32, 874, 1376, 25), 6, Instrument);
+        draw.Rect(33, 875, 3, 16, tint);
+        DrawMark(Mark.Radio, new(49, 885), 6, tint);
+        draw.Text(label, 64, 877, 13, tint);
+        DrawTrimmed(message, 125, 876, 1253, 15, Ink.Text);
     }
 
     private (string Topic, string Action, string Hint) FlightInstruction(Ship ship, Sector sector)
@@ -718,10 +781,22 @@ internal sealed partial class FarClaimGame
     private void DrawRadar(float x, float y, Sector sector, Ship ship)
     {
         var center = new Vector2(x, y);
-        draw.Circle(center, 44, Ink.Line, 1.5f);
-        draw.Circle(center, 27, Ink.Line, 1.0f, 24);
-        draw.Line(center + new Vector2(-47, 0), center + new Vector2(47, 0), Ink.Line);
-        draw.Line(center + new Vector2(0, -47), center + new Vector2(0, 47), Ink.Line);
+        const float reachRadius = 50;
+        draw.Glow(center, 112, Ink.Alpha(Cyan, 64));
+        draw.Circle(center, reachRadius + 4, Ink.Alpha(Cyan, 170), 1.5f);
+        draw.Circle(center, 32, Ink.Line, 1.1f, 24);
+        draw.Circle(center, 16, Ink.Line, 1.1f, 18);
+        for (var i = 0; i < 24; i++)
+        {
+            var angle = i * MathF.Tau / 24;
+            var axis = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+            draw.Line(center + axis * (i % 6 == 0 ? 46 : 50), center + axis * 54, Ink.Alpha(Cyan, 130));
+        }
+        if (!reducedMotion)
+        {
+            var angle = worldTime * 1.2f;
+            draw.Line(center, center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * reachRadius, Ink.Alpha(Cyan, 76));
+        }
         foreach (var rock in sector.Rocks)
         {
             var point = center + X(rock.Position) / 52f;
@@ -734,7 +809,7 @@ internal sealed partial class FarClaimGame
         {
             var offset = X(contact.Position) / 52f;
             var reach = offset.LengthSquared();
-            if (reach > 42 * 42) offset *= 42f / MathF.Sqrt(reach);
+            if (reach > reachRadius * reachRadius) offset *= reachRadius / MathF.Sqrt(reach);
             var pip = center + offset;
             if (Vector2.DistanceSquared(player, pip) < 9 * 9 ||
                 sector.Port is not null && offset.LengthSquared() < 8 * 8) continue;
@@ -744,13 +819,19 @@ internal sealed partial class FarClaimGame
                 if (Vector2.DistanceSquared(pip, previous) < 6 * 6) { separated = false; break; }
             if (!separated) continue;
 
-            draw.Rect(pip.X - 1.5f, pip.Y - 1.5f, 3, 3, Procedural.Banners[(int)contact.Banner]);
+            Glyph(contact.Banner, pip, 3f, Procedural.Banners[(int)contact.Banner]);
             pips[occupied++] = pip;
             if (occupied == pips.Length) break;
         }
         if (sector.Port is { } port) Glyph(port.Owner, center, 4.4f, Procedural.Banners[(int)port.Owner]);
         draw.Circle(player, 3.2f, Ink.Text, 1.4f, 12);
-        draw.Line(player, player + X(Campaign.Unit(ship.Heading)) * 6, Ink.Text, 1.5f);
+        draw.Line(player, player + X(Campaign.Unit(ship.Heading)) * 10, Ink.Text, 1.5f);
+        if (LockedGate(ship) is { } gate)
+        {
+            var delta = X(gate - ship.Position);
+            if (delta.LengthSquared() > 1)
+                DrawMark(Mark.Transit, center + Vector2.Normalize(delta) * reachRadius, 4, Ink.Amber);
+        }
     }
 
     private void Gauge(string label, string readout, float x, float y, float amount, Color color)
@@ -759,7 +840,7 @@ internal sealed partial class FarClaimGame
             throw new InvalidOperationException($"The cockpit gauge {label} could not fit its reading {readout}.");
         draw.Text(label, x, y, 14, Ink.Dim);
         draw.Right(readout, x + 209, y, 15, Ink.Text);
-        Bar(x, y + 20, 209, 5, amount, color);
+        Segments(x, y + 20, 209, 11, amount, color);
     }
 
     private void Bar(float x, float y, float width, float height, float fraction, Color tint)
