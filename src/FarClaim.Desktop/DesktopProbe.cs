@@ -574,7 +574,13 @@ internal sealed partial class FarClaimGame
             case 980:
                 if (campaign.Local.Port is not { Owner: Banner.Freehold } built || !built.Has(Facility.Relay) || campaign.Flagship.Cargo.Total != 0)
                     throw new InvalidOperationException("The same orbital kit could not build at the actual range and velocity limits.");
+                if (campaign.Supplied(campaign.Flagship.Sector) || !toast.Contains("Store Flux cells", StringComparison.Ordinal) ||
+                    !hotspots.Any(item => item is { Enabled: true, Label: "DOCK TO SUPPLY [F1]" }))
+                    throw new InvalidOperationException("The relay installation did not disclose the unpowered state and next action.");
                 Console.WriteLine("Facilities showed the unbuilt anchor's range and drift. Locate Anchor produced a cockpit bearing, and the physical kit built at the exact limits.");
+                captureNext = "86-relay-installed-unpowered";
+                break;
+            case 982:
                 PrepareRescueProbe();
                 break;
             case 1004:
@@ -1125,6 +1131,40 @@ internal sealed partial class FarClaimGame
                 captureNext = "85-relay-supply-settled";
                 break;
             case 1540:
+                campaign = Campaign.New();
+                campaign.Of(Banner.Freehold).Credits = 4200;
+                campaign.Local.Port!.Stock = new(Alloy: 48, Cells: 42);
+                var destination = new SectorId(1);
+                campaign.At(destination).Port = new()
+                {
+                    Owner = Banner.Freehold,
+                    Facilities = Facilities.Relay
+                };
+                if (!Apply(new Commission(Hull.Hauler, Catalog.Home)).Ok)
+                    throw new InvalidOperationException("Could not commission the origin stock fixture.");
+                var supplyHauler = campaign.State.Ships[^1];
+                if (!Apply(new Recruit(supplyHauler.Id, supplyHauler.RequiredCrew)).Ok ||
+                    !Apply(new Assign(supplyHauler.Id, new(Duty.Haul, Catalog.Home, destination, Material.Cells))).Ok)
+                    throw new InvalidOperationException("Could not assign the origin stock fixture.");
+                campaign.Local.Port.Stock = default;
+                campaign.Local.Port.MarketStock = new(Cells: 16);
+                for (var tick = 0; tick < Campaign.TicksPerSecond * 2 && !supplyHauler.Status.StartsWith(OriginStockStatus, StringComparison.Ordinal); tick++)
+                    campaign.Step();
+                if (!supplyHauler.Status.StartsWith(OriginStockStatus, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"The hauler did not wait on its own depot stock: {supplyHauler.Status}");
+                SelectShip(supplyHauler);
+                Navigate(Deck.Fleet);
+                captureNext = "87-haul-owns-depot-stock";
+                break;
+            case 1544:
+                var originStock = hotspots.Single(item => item.Label == "VIEW ORIGIN STOCK");
+                ProbeClick(originStock.Rect.Center.X, originStock.Rect.Center.Y);
+                if (deck != Deck.Station || selectedSector != Catalog.Home || commodity != Material.Cells ||
+                    campaign.Local.Port is not { Stock.Cells: 0, MarketStock.Cells: > 0 })
+                    throw new InvalidOperationException("The waiting haul did not connect to the actual origin inventory.");
+                Console.WriteLine("A hauler waited on zero owned depot cells despite available Exchange stock. The origin stock action selected the actual port and commodity.");
+                break;
+            case 1547:
                 Exit();
                 break;
         }

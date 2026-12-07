@@ -308,6 +308,8 @@ internal sealed partial class FarClaimGame
             }
             if (item == Facility.Refinery)
                 draw.Text("2 ORE → 1 ALLOY  /  2 ICE → 1 CELL", 534, y + 34, 12, tint);
+            if (item == Facility.Relay && !installed)
+                draw.Text("DEPOT CELLS POWER THE RELAY", 526, y + 34, 12, Ink.Amber);
             if (item == Facility.Relay && installed && port is { } relay)
             {
                 DrawTrimmed($"{relay.SupplySeconds} S CHARGE · {relay.Stock.Cells} T DEPOT CELLS", 534, y + 34, 241, 13, tint);
@@ -321,6 +323,9 @@ internal sealed partial class FarClaimGame
                         service = ServicePage.Exchange;
                     }, style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
                 }
+                else if (local && NeedsRelaySupply(relay))
+                    Control(new(534, y + 1, 236, 27), "DOCK TO SUPPLY [F1]", () => Navigate(Deck.Cockpit),
+                        style: ControlStyle.Primary, glyph: Mark.Station);
             }
             var status = online ? "ONLINE" : installed ? "OFFLINE" : buildable ? "BUILD" : "ACCESS LOCKED";
             Control(new(783, y + 3, 183, 39), status, () => Apply(new Construct(sector.Id, item)),

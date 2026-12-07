@@ -744,7 +744,10 @@ internal sealed partial class FarClaimGame : Game
     private ActionResult Apply(Command command)
     {
         var result = campaign.Execute(command);
-        Toast(result.Message, result.Ok, trade: command is Exchange or TradeHold or SignFreight or DeliverFreight);
+        var message = result.Ok && command is Construct { Facility: Facility.Relay } construction && !campaign.Supplied(construction.At)
+            ? $"Relay installed at {Catalog.Sector(construction.At).Name}. Store Flux cells in its depot to power it."
+            : result.Message;
+        Toast(message, result.Ok, trade: command is Exchange or TradeHold or SignFreight or DeliverFreight);
         if (result.Ok)
         {
             campaignDirty = true;

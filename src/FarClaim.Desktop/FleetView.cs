@@ -8,6 +8,7 @@ internal sealed partial class FarClaimGame
     private enum FleetFilter { All, Industry, Combat, Alerts }
     private FleetFilter fleetFilter;
     private static readonly string[] FleetFilterLabels = ["ALL", "TRADE/MINE", "COMBAT", "ALERTS"];
+    private const string OriginStockStatus = "Origin stock ";
 
     private bool FleetMatches(Ship ship) => fleetFilter switch
     {
@@ -92,8 +93,12 @@ internal sealed partial class FarClaimGame
                     () => Apply(new Withdraw(ship.Id, yard)), ship.Crew >= ship.RequiredCrew);
         }
         var peaceBlocker = campaign.AssaultAwaitingWar(ship);
-        var status = peaceBlocker is { } atPeace
-            ? $"Staged for assault · {Catalog.Faction(atPeace).Name} is at peace" : ship.Status;
+        var haulOrigin = ship.Order.Duty == Duty.Haul ? campaign.At(ship.Order.Source).Port : null;
+        var stockBlocked = haulOrigin is not null && ship.Status.StartsWith(OriginStockStatus, StringComparison.Ordinal);
+        var depotOrigin = haulOrigin?.Owner == ship.Banner;
+        var status = peaceBlocker is { } atPeace ? $"Staged for assault · {Catalog.Faction(atPeace).Name} is at peace" :
+            stockBlocked ? $"{Catalog.Sector(ship.Order.Source).Name} {(depotOrigin ? "depot" : "Exchange")} stock {ship.Status[OriginStockStatus.Length..]}" :
+            ship.Status;
         var warning = peaceBlocker is not null || FleetAlert(ship);
         var statusTone = ship.HitPoints < ship.MaximumHull * .3f ? Ink.Red : warning ? Ink.Amber : Ink.Mint;
         CutFill(new(489, 333, 716, 32), 5, Ink.Mix(Instrument, statusTone, .13f));
@@ -130,6 +135,12 @@ internal sealed partial class FarClaimGame
             Label(assault.Interrupted ? $"ASSAULT INTERRUPTED · SHIELD BREAK · RETRY IN {time}s" :
                 $"ASSAULT WINDING · {Catalog.Sector(assault.Target).Name} · STRIKE IN {time}s", 489, 436, Ink.Amber);
         }
+        else if (stockBlocked)
+        {
+            var material = Campaign.MaterialName(ship.Order.Material);
+            DrawTrimmed(depotOrigin ? $"Add {material} above the depot reserve, or choose another origin." :
+                $"Choose an Exchange with {material} in stock.", 489, 436, 608, 15, Ink.Amber);
+        }
         else if (depotDelivery)
             DrawTrimmed($"{deliverySpec.Name} depot · Unpaid stock. Sell at Exchange pays for new loads.",
                 489, 436, 608, 14, Ink.Amber);
@@ -147,11 +158,12 @@ internal sealed partial class FarClaimGame
             else if (ship.Order.Duty == Duty.Standby)
                 Label("Review the work sector and destination, then transmit the order.", 489, 436, Ink.Amber);
         }
-        if (depotDelivery && ship.Withdrawal is null && ship.Freight is null)
-            Control(new(1103, 431, 264, 29), "VIEW DELIVERY DEPOT", () =>
+        SectorId? stockView = stockBlocked ? ship.Order.Source : depotDelivery ? deliveryAt : null;
+        if (stockView is { } stockAt && ship.Withdrawal is null && ship.Freight is null)
+            Control(new(1103, 431, 264, 29), stockBlocked ? "VIEW ORIGIN STOCK" : "VIEW DELIVERY DEPOT", () =>
             {
-                selectedSector = deliveryAt;
-                commodity = ship.Shipment?.Material ?? ship.Order.Material;
+                selectedSector = stockAt;
+                commodity = stockBlocked ? ship.Order.Material : ship.Shipment?.Material ?? ship.Order.Material;
                 service = ServicePage.Exchange;
                 Navigate(Deck.Station);
             }, glyph: Mark.Depot);
@@ -182,7 +194,10 @@ internal sealed partial class FarClaimGame
                 x += 124;
             }
             CutFill(new(480, 577, 891, 86), 7, Ink.Mix(Instrument, Cyan, .09f));
-            Label("WORK SECTOR / ORIGIN", 489, 587);
+            var pickup = orderDuty == Duty.Haul ? campaign.At(orderStart).Port : null;
+            var pickupTitle = pickup is null ? "WORK SECTOR / ORIGIN" : pickup.Owner == ship.Banner
+                ? $"DEPOT STOCK · {pickup.Stock[orderMaterial]} T" : $"EXCHANGE STOCK · {pickup.MarketStock[orderMaterial]} T";
+            Label(pickupTitle, 489, 587);
             Label("DELIVERY / RETURN PORT", 789, 587);
             DrawMark(Mark.Transit, new(768, 634), 8, Cyan);
             DrawMark(Mark.Transit, new(1069, 634), 8, Cyan);
