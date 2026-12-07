@@ -420,10 +420,10 @@ internal sealed partial class FarClaimGame
             draw.Right(postureEffect, 1383, 630, 13, status == Relation.War ? Ink.Red : Ink.Dim);
             if (claimFrontierFull)
                 DrawTrimmed("TRADE ACCESS · PORT OWNERSHIP RETAINED", 1036, 646, 347, 12, Ink.Dim);
-            Control(new(1035, 658, 164, 36), "REVIEW TRADE",
+            Control(new(1035, 658, 203, 36), "REVIEW TRADE",
                 () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade,
                 primaryFocus: claimFrontierFull);
-            Button(new(1210, 658, 174, 36), status == Relation.War ? "REVIEW TRUCE" : "REVIEW WAR",
+            Button(new(1249, 658, 135, 36), status == Relation.War ? "REVIEW TRUCE" : "REVIEW WAR",
                 () => OpenPostureReview(id, foreign.Owner, status == Relation.War ? Relation.Neutral : Relation.War));
         }
         else
