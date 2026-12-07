@@ -46,7 +46,7 @@ internal sealed partial class FarClaimGame
             ControlStyle.Tab, Mark.Transit, shortcut: layerShortcuts ? "2" : null);
         Control(new(1263, 142, 142, 39), "MARKETS", () => ChooseAtlasLayer(ChartLayer.Markets), true, layer == ChartLayer.Markets,
             ControlStyle.Tab, Mark.Exchange, shortcut: layerShortcuts ? "3" : null);
-        if (!stackedAtlas && layerShortcuts) DrawMapFocusHint(992, 148);
+        if (!stackedAtlas && !WideAtlas && layerShortcuts) DrawMapFocusHint(992, 148);
         if (stackedAtlas)
             Control(new(764, 142, 237, 39), atlasDossier ? "ENLARGE CHART" : "INSPECT SECTOR",
                 () => SetAtlasDossier(!atlasDossier), style: ControlStyle.Primary, glyph: atlasDossier ? Mark.Atlas : Mark.Scanner);
@@ -159,6 +159,11 @@ internal sealed partial class FarClaimGame
         draw.Head("Sector atlas", x, y, 29, Ink.Text);
         draw.Rect(x, y + 31, 31, 1, Ink.Amber);
         DrawTrimmed(caption, x, y + 38, consoleToolbar.Width - 4, 14, planningPaused ? Ink.Amber : Ink.Dim);
+        if (routeDraft is null && postureDraft is null)
+        {
+            var pause = sideControls[3].Destination;
+            DrawMapFocusHint(pause.Right, pause.Bottom + 14);
+        }
         draw.End();
     }
 
