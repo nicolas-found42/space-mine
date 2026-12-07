@@ -833,14 +833,16 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Cockpit);
                 break;
             case 1369:
-                if (berthCuePresented || !sortieTargetPresented)
+                if (berthCuePresented || berthRangePresented || !sortieTargetPresented)
                     throw new InvalidOperationException("The out-of-frame Morrow berth did not get a bounded bearing at 480 u.");
                 captureNext = "69-morrow-berth-bearing";
                 break;
             case 1371: SetBerthApproach(248); break;
             case 1394:
-                if (!berthCuePresented && !sortieTargetPresented)
-                    throw new InvalidOperationException("Closing to 248 u made the Morrow berth cue disappear.");
+                if (!berthRangePresented)
+                    throw new InvalidOperationException($"Closing to 248 u did not retain the Morrow berth range. " +
+                        $"Range {campaign.Flagship.Position.Length():0}, docked {campaign.Flagship.Docked}, " +
+                        $"shown {ShowDockAction(campaign.Flagship, campaign.Local)}, access {campaign.Accessible(Banner.Freehold, campaign.Local.Id)}.");
                 captureNext = "70-morrow-berth-close";
                 break;
             case 1396:
