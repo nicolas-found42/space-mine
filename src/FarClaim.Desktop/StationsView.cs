@@ -267,9 +267,13 @@ internal sealed partial class FarClaimGame
             buyBlocker is null && canSell ? Ink.Dim : Ink.Amber);
         var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);
         var exchangeNote = relaySupply ? "RELAY SUPPLY · CELLS IN THE DEPOT RECHARGE THE RELAY" :
+            primary == "WITHDRAW" ? $"WITHDRAW {withdrawQuantity} T FROM DEPOT · NO CHARGE" :
+            primary == "STORE" ? $"STORE {storeQuantity} T IN DEPOT · NO PAYOUT" :
             canSellHold ? "SELL HOLD · ALL SELLABLE CARGO AT LIVE PRICES" :
-            docked ? $"SELECTED LOT · {DescribeBuyer(buyer)}" : "Dock here to trade or transfer cargo.";
-        Label(exchangeNote, 64, 790, relaySupply || docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : canSellHold ? Cyan : Ink.Dim);
+            docked ? $"EXCHANGE SALE · {DescribeBuyer(buyer)}" : "Dock here to trade or transfer cargo.";
+        var noteTone = relaySupply ? Ink.Amber : canSellHold || primary is "WITHDRAW" or "STORE" ? Cyan :
+            docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : Ink.Dim;
+        Label(exchangeNote, 64, 790, noteTone);
         if (ownDepot)
             draw.Right($"DEPOT ROOM {depotRoom} T  ·  HOLD ROOM {holdFree} T", 959, 790, 12, Cyan);
         Label($"{DescribeSupply(forecast)} · LAST MINUTE {forecast.Delivered} T IN / {forecast.Consumed} T USED",

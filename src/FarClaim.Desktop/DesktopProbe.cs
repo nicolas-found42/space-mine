@@ -1364,6 +1364,7 @@ internal sealed partial class FarClaimGame
                 commodity = Material.Alloy;
                 marketQuantity = 5;
                 maxMarketLot = false;
+                toastSeconds = 0;
                 Navigate(Deck.Station);
                 break;
             case 1568:
