@@ -711,8 +711,8 @@ internal sealed partial class FarClaimGame
             draw.Text($"THERMAL CAP {output:0%}", 750, 843, 12, Ink.Red);
         }
 
-        if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
-        else if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
+        if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
+        else if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
         else
         {
             var instruction = FlightInstruction(ship, sector);
@@ -769,10 +769,12 @@ internal sealed partial class FarClaimGame
         }
         if (!ship.Docked)
         {
-            var excess = Math.Max(0, Math.Ceiling(ship.Position.Length() - Campaign.BerthRadius));
+            var distance = ship.Position.Length();
             var speed = ship.Velocity.Length();
-            draw.Text(excess == 0 ? "IN BERTH RING" : $"{excess:0} U TO BERTH RING", 1015, 800, 11, excess == 0 ? Ink.Mint : Ink.Dim);
-            draw.Right($"DRIFT {speed:0}/{Campaign.MaximumDockSpeed} U/S", 1380, 800, 11,
+            var inRange = distance <= Campaign.BerthRadius;
+            draw.Text(inRange ? "IN BERTH RING" : $"RANGE {distance:0} U · LIMIT {Campaign.BerthRadius} U",
+                1015, 800, 11, inRange ? Ink.Mint : Ink.Amber);
+            draw.Right($"DRIFT {speed:0} · LIMIT {Campaign.MaximumDockSpeed} U/S", 1380, 800, 11,
                 speed > Campaign.MaximumDockSpeed ? Ink.Amber : Ink.Mint);
         }
         if (ship.Docked)

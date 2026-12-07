@@ -187,16 +187,17 @@ internal sealed partial class FarClaimGame
             visible: buyBlocker is not null ? "BUY LOCKED" : maxMarketLot ? $"BUY {buyQuantity}T {buy}CR" : null);
         Control(new(247, 736, 174, 37), $"SELL {sale} CR", () => Apply(new Exchange(commodity, -sellQuantity)), canSell,
             visible: !canSell ? "SELL LOCKED" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : null);
+        var canSellHold = docked && market && HasSellableCargo(sector.Id, ship);
         Control(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()),
-            docked && market && ship.Cargo.Total > 0, style: buyBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary,
-            glyph: Mark.Depot);
+            canSellHold, style: buyBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Depot,
+            visible: canSellHold || ship.Cargo.Total == 0 ? "SELL HOLD" : "HOLD LOCKED");
         Button(new(617, 736, 166, 37), maxMarketLot ? $"STORE {storeQuantity} T" : "STORE", () => Apply(new Store(commodity, -storeQuantity)),
             docked && port.Owner == Banner.Freehold && storeQuantity > 0);
         Button(new(792, 736, 168, 37), maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
             docked && port.Owner == Banner.Freehold && withdrawQuantity > 0);
         var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T HOLD" : $"BUY · {buyBlocker}";
         var salePreview = canSell
-            ? sellQuantity < movable ? $"SELL · {sellQuantity} T SOLD, {movable - sellQuantity} T REMAINS" : $"SELL · {sellQuantity} T CLEARS"
+            ? sellQuantity < movable ? $"SELL UP TO {sellQuantity} T · {movable - sellQuantity} T LEFT IF SOLD" : $"SELL · {sellQuantity} T AVAILABLE"
             : movable < sellQuantity || movable == 0 ? $"SELL · {movable} T AVAILABLE"
             : (long)campaign.Credits + sale > int.MaxValue ? "SELL · TREASURY FULL" : $"SELL · {DescribeBuyer(buyer)}";
         DrawTrimmed($"{purchasePreview}   /   {salePreview}", 72, 717, 882, 12,
@@ -206,6 +207,19 @@ internal sealed partial class FarClaimGame
             docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : Ink.Dim);
         Label($"{DescribeSupply(forecast)} · LAST MINUTE {forecast.Delivered} T IN / {forecast.Consumed} T USED",
             64, 813, forecast.Condition is SupplyCondition.Shortfall or SupplyCondition.Delayed ? Ink.Amber : Ink.Dim);
+    }
+
+    private bool HasSellableCargo(SectorId at, Ship ship)
+    {
+        foreach (var material in Catalog.Materials)
+        {
+            var reserved = ship.Freight is { Phase: FreightPhase.Loaded } freight && freight.Terms.Material == material
+                ? freight.Terms.Units : 0;
+            if (ship.Cargo[material] <= reserved) continue;
+            var access = campaign.QuoteBuyer(at, material, 1);
+            if (access.ExecutableUnits > 0 && (long)campaign.Credits + access.ExecutableValue <= int.MaxValue) return true;
+        }
+        return false;
     }
 
     private int MaximumMarketPurchase(SectorId sector, Port port, int freeHold)
@@ -226,7 +240,7 @@ internal sealed partial class FarClaimGame
 
     private static string DescribeBuyer(BuyerQuote buyer) => buyer.Status switch
     {
-        BuyerStatus.Open => $"BUYER TAKES {buyer.ExecutableUnits} T / {buyer.ExecutableValue} CR",
+        BuyerStatus.Open => $"BUYER LIMIT {buyer.ExecutableUnits} T / {buyer.ExecutableValue} CR",
         BuyerStatus.Closed => "EXCHANGE CLOSED BY WAR",
         BuyerStatus.CapacityCommitted => "BUYER STORAGE COMMITTED",
         BuyerStatus.Unfunded => "BUYER HAS NO FREE FUNDS",

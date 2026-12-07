@@ -852,6 +852,10 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("The Max ticket bought the three tons that fit, disabled buying at 20/20 t, then sold exactly 19 t of open buyer intake.");
                 captureNext = "72-market-max-sale";
                 break;
+            case 1416:
+                if (hotspots.Single(h => h.Label == "SELL HOLD").Enabled)
+                    throw new InvalidOperationException("Sell Hold was enabled after the only carried commodity maxed out buyer storage.");
+                break;
             case 1420:
                 var hull = campaign.Flagship;
                 foreach (var variant in new[] { Hull.Frigate, Hull.Capital })
@@ -862,12 +866,19 @@ internal sealed partial class FarClaimGame
                 }
                 hull.Hull = Hull.Frigate;
                 SelectShip(hull);
-                service = ServicePage.Fittings;
+                Navigate(Deck.Fleet);
+                break;
+            case 1422:
+                ProbeClick(911, 785);
                 slot = Slot.Gun;
                 break;
             case 1423: captureNext = "73-frigate-hardpoint"; break;
             case 1425:
                 campaign.Flagship.Hull = Hull.Capital;
+                Navigate(Deck.Fleet);
+                break;
+            case 1427:
+                ProbeClick(911, 785);
                 slot = Slot.Plant;
                 break;
             case 1428: captureNext = "74-capital-hardpoint"; break;
@@ -887,9 +898,13 @@ internal sealed partial class FarClaimGame
                 captureNext = "75-tall-fitting-workspace";
                 break;
             case 1446:
-                ReadInput(0, default, ProbePointer(1233, 195, wheel: 120), true);
-                ReadInput(0, default, ProbePointer(1233, 195, wheel: 120, left: ButtonState.Pressed), true);
-                if (consolePane != ConsolePane.Sidebar) throw new InvalidOperationException("Tall preview toggle did not activate.");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Right), default, true);
+                if (focus < 0 || hotspots[focus].Label != "HULL PREVIEW")
+                    throw new InvalidOperationException("Keyboard focus did not move from the workspace to the visible hull preview.");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (consolePane != ConsolePane.Sidebar) throw new InvalidOperationException("Tall preview toggle did not activate by keyboard.");
                 break;
             case 1449:
                 if (!hotspots.Any(item => item.Label == "DEPART BERTH [E]") || hotspots.Any(item => item.Label == "INSTALL"))
@@ -897,7 +912,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "76-tall-hull-preview";
                 break;
             case 1451:
-                Console.WriteLine("Tall console separated overview, workspace and hull preview. Native pointer navigation retained only visible fitting and berth actions.");
+                Console.WriteLine("Tall console separated overview, workspace and hull preview. Pointer and keyboard navigation retained only visible fitting and berth actions.");
                 ResizeProbeWindow(1280, 560);
                 break;
             case 1465:

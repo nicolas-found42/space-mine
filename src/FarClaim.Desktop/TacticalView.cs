@@ -202,7 +202,7 @@ internal sealed partial class FarClaimGame
     {
         if (ship.Docked) return true;
         var distance = ship.Position.LengthSquared();
-        if (sector.Port is null || distance >= 315 * 315) return false;
+        if (sector.Port is null || distance >= 520 * 520) return false;
         return distance <= Campaign.BerthRadius * Campaign.BerthRadius ||
             campaign.State.Progress.Sold + ship.Cargo.Total >= Campaign.FirstSaleTons ||
             ship.Cargo.Total >= ship.Capacity;
@@ -398,12 +398,8 @@ internal sealed partial class FarClaimGame
                     draw.Text(line[..used], x + 13, 150, 13, tint);
                 x += 70;
             }
-            var column = 60f;
-            if (coveredContacts != 0 && line.TryWrite($"{coveredContacts} outside detail view", out used))
-            {
-                draw.Text(line[..used], column, 174, 13, Ink.Dim);
-                column += draw.Mono.Measure(line[..used], 13) + 14;
-            }
+            if (view.Hostiles == 0)
+                DrawTrimmed($"NO HOSTILES · {coveredContacts} OUTSIDE DETAIL", 60, 174, 289, 13, Ink.Dim);
             if (view.Hostiles != 0)
             {
                 var closest = float.PositiveInfinity;
@@ -435,11 +431,18 @@ internal sealed partial class FarClaimGame
         const float rangeSize = 12;
         var own = campaign.Flagship;
         var pointer = cursor.ToPoint();
+        var threatShown = false;
         foreach (var (ship, hit) in detailContacts)
         {
             var tint = Procedural.Banners[(int)ship.Banner];
             var hover = hit.Contains(pointer);
-            if (compressedContacts && !hover) continue;
+            var threat = !threatShown && view.Hostile(ship.Banner);
+            if (threat)
+            {
+                DrawLockBrackets(hit.Center.ToVector2(), Math.Max(hit.Width, hit.Height) * .5f, Ink.Red);
+                threatShown = true;
+            }
+            if (compressedContacts && !hover && !threat) continue;
             TacticalView.Motion(ship, own, out var range, out var closing);
             var written = 0;
             var built = closing >= TacticalView.ClosingFloor ? line.TryWrite($"{range:0} u  CLOSING {closing:0} u/s", out written) :

@@ -19,6 +19,8 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(ship.Status, 490, 421, 820, 15, ship.Voyage == Voyage.Waiting ? Ink.Amber : Ink.Dim);
             Segments(490, 398, 852, 7, remaining / (float)Math.Max(1, offer.Seconds), Ink.Amber, 24);
             Section($"RETAINED ORDER / {ship.Order.Duty.ToString().ToUpperInvariant()}", 490, 464, Cyan, DutyMarks[(int)ship.Order.Duty]);
+            Label(offer.Duty == PostingDuty.AssayTender ? $"VERIFIED ASSAY PAYS {offer.SamplePay:N0} CR" :
+                "PRIORITY LOADING FOR FLUX CELLS", 490, 493, Ink.Mint);
             var blocker = remaining > 0 ? $"TERM ENDS IN {remaining}S" :
                 ship.TransitSeconds > 0 ? "WAIT FOR LANE ARRIVAL" : ship.Shipment is not null ? "DELIVER THE RESERVED LOT" :
                 posting.SampleAboard && !posting.Filed ? "DELIVER THE ASSAY SAMPLE" : null;

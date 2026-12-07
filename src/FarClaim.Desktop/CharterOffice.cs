@@ -40,13 +40,14 @@ internal sealed partial class FarClaimGame
         Label("CURRENT CORRIDOR CONTROL", 61, 630, Ink.Amber);
         draw.Head($"{corridor.Connected} / 7 sectors", 61, 654, 32, Ink.Text);
         Segments(61, 694, 265, 7, corridor.Connected / 7f, Ink.Amber, 7);
-        Label($"{corridor.Supplied}/{corridor.Claims} SUPPLIED · HOLD {corridor.Hold}/30", 61, 713);
+        DrawTrimmed(log.Won ? $"RECORDED PROOF · HOLD {corridor.Hold}/30"
+            : $"{corridor.Supplied}/{corridor.Claims} SUPPLIED · HOLD {corridor.Hold}/30", 61, 713, 265, 14, Ink.Dim);
         Segments(61, 736, 265, 6, corridor.Hold / 30f, Ink.Mint, 15);
         var canRedeem = (log.Earned & ~log.Settled) != 0;
         var canFile = campaign.CanFileRatification;
         Control(new(61, 760, 265, 48), canFile ? "FILE RATIFICATION" : "REDEEM NEXT AWARD",
             () => Apply(canFile ? new FileRatification() : new ClaimContract()), canFile || canRedeem,
-            style: ControlStyle.Primary, glyph: Mark.Charter);
+            style: log.Won && !canFile ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Charter);
         if (!canFile && canRedeem)
         {
             var funding = campaign.QuoteCharterFunding();
@@ -75,12 +76,12 @@ internal sealed partial class FarClaimGame
             var earned = (log.Earned & mask) != 0 || i == 22 && canFile;
             var opened = earned || charter.IsPrerequisiteSatisfied(log.Earned);
             var tint = claimed ? Ink.Mint : earned ? Ink.Amber : opened ? Ink.Dim : Ink.Faint;
-            var dossier = new Rectangle(394, y - 8, 978, 67);
+            var dossier = new Rectangle(394, y - 8, 978, 71);
             CutFill(dossier, 6, Ink.Mix(Instrument, tint, earned && !claimed ? .14f : .065f));
             CutOutline(dossier, 6, Ink.Alpha(tint, earned && !claimed ? 170 : 63));
             DrawMark(claimed ? Mark.Check : opened ? BranchMarks[(int)branch] : Mark.Lock, new(421, y + 23), 12, tint);
             draw.Head(charter.Name, 450, y - 1, 27, opened ? Ink.Text : Ink.Dim);
-            DrawTrimmed(charter.Requirement, 450, y + 36, 715, 15, Ink.Dim);
+            DrawTrimmed(charter.Requirement, 450, y + 33, 715, 16, Ink.Dim);
             StatusTag(claimed ? "FILED" : earned ? "READY TO FILE" : opened ? "OPEN" : "LOCKED",
                 new(1195, y, 160, 26), tint, claimed ? Mark.Check : opened ? Mark.None : Mark.Lock);
             var reward = i == Campaign.WakeAward ? $"{charter.Reward:N0} CR BASE" :
