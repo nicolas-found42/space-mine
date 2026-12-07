@@ -344,6 +344,8 @@ internal sealed partial class FarClaimGame
                 nearestHostileTip = tip;
                 break;
             }
+            // The inner rim is already reserved for own-ship instruments.
+            nearestHostileTip ??= ownCenter + nearest.Bearing * (Math.Min(pilotHit.Width, pilotHit.Height) * .45f);
         }
         for (var bucket = 0; bucket < groupSizes.Length; bucket++)
         {

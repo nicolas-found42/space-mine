@@ -937,7 +937,8 @@ internal sealed partial class FarClaimGame
                 break;
             case 1473:
                 if (tacticalView.Hostiles == 0 || !highlightedHostile || priorityReadout.IsEmpty ||
-                    !FlightSafe.Contains(priorityReadout) || contactGroups.Any(group => group.Box.Intersects(priorityReadout)))
+                    !FlightSafe.Contains(priorityReadout) || contactGroups.Any(group => group.Box.Intersects(priorityReadout)) ||
+                    nearestHostile is { } contact && contact.Id != priorityTarget && nearestHostileTip is null)
                     throw new InvalidOperationException("The tactical field did not give its priority hostile a clear, on-screen readout.");
                 Console.WriteLine($"Tactical positive control classified {tacticalView.Hostiles} actual enemy contacts and gave the bracketed threat its own spatial readout.");
                 captureNext = "78-tactical-hostile-priority";
@@ -1120,6 +1121,7 @@ internal sealed partial class FarClaimGame
                 if (campaign.Flagship.Cargo.Cells != 0 || campaign.Local.Port!.Stock.Cells != 1)
                     throw new InvalidOperationException("The marked depot transfer did not store its selected cell.");
                 Console.WriteLine("Depleted relay opened the Flux cells order and marked Buy and Store in turn. Separate activation bought and transferred one cell.");
+                captureNext = "85-relay-supply-settled";
                 break;
             case 1540:
                 Exit();
