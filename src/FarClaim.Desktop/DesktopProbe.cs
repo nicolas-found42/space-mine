@@ -865,6 +865,7 @@ internal sealed partial class FarClaimGame
                         throw new InvalidOperationException("The engineering plate did not use the refit-resolution hull texture.");
                 }
                 hull.Hull = Hull.Frigate;
+                hull.Fit = Catalog.DefaultFit(hull.Hull);
                 SelectShip(hull);
                 Navigate(Deck.Fleet);
                 break;
@@ -875,6 +876,7 @@ internal sealed partial class FarClaimGame
             case 1423: captureNext = "73-frigate-hardpoint"; break;
             case 1425:
                 campaign.Flagship.Hull = Hull.Capital;
+                campaign.Flagship.Fit = Catalog.DefaultFit(Hull.Capital);
                 Navigate(Deck.Fleet);
                 break;
             case 1427:
@@ -930,9 +932,10 @@ internal sealed partial class FarClaimGame
                 if (!war.Ok) throw new InvalidOperationException($"Could not establish hostile tactical case: {war.Message}");
                 break;
             case 1473:
-                if (tacticalView.Hostiles == 0 || !highlightedHostile)
-                    throw new InvalidOperationException("The tactical field did not distinguish a real hostile from neutral contacts.");
-                Console.WriteLine($"Tactical positive control classified {tacticalView.Hostiles} actual enemy contacts and bracketed a visible priority threat.");
+                if (tacticalView.Hostiles == 0 || !highlightedHostile || priorityReadout.IsEmpty ||
+                    !FlightSafe.Contains(priorityReadout) || contactGroups.Any(group => group.Box.Intersects(priorityReadout)))
+                    throw new InvalidOperationException("The tactical field did not give its priority hostile a clear, on-screen readout.");
+                Console.WriteLine($"Tactical positive control classified {tacticalView.Hostiles} actual enemy contacts and gave the bracketed threat its own spatial readout.");
                 captureNext = "78-tactical-hostile-priority";
                 break;
             case 1478:
@@ -1044,6 +1047,63 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Page Down focused Recruit Crew without hiring. Keyboard hire focused the available mining order; Enter transmitted it. An incomplete haul kept draft focus.");
                 break;
             case 1516:
+                campaign = Campaign.New();
+                campaign.Flagship.Position = new(345, 115);
+                campaign.Flagship.Velocity = new(126, 48);
+                campaign.Flagship.Heading = MathHelper.ToRadians(359);
+                campaign.Flagship.Cargo = new(Ore: 15);
+                camera = X(campaign.Flagship.Position);
+                zoom = desiredZoom = 1.14f;
+                compressedContacts = false;
+                toastSeconds = 0;
+                Navigate(Deck.Cockpit);
+                break;
+            case 1519:
+                if (!driftVectorShown || CompassDegrees(-1) != 359 || CompassDegrees(360) != 0)
+                    throw new InvalidOperationException("The flight instruments lost visible drift or mishandled the heading wrap.");
+                Console.WriteLine("The loaded Wren approaching the berth showed a visible drift vector and a wrapped heading tape.");
+                captureNext = "81-berth-drift-instruments";
+                break;
+            case 1522:
+                campaign = Campaign.New();
+                campaign.Flagship.Docked = true;
+                campaign.Local.Port!.SupplySeconds = 0;
+                campaign.Local.Port.Stock = default;
+                selectedSector = Catalog.Home;
+                service = ServicePage.Facilities;
+                Navigate(Deck.Station);
+                break;
+            case 1525:
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || hotspots[focus].Label != "OPEN FLUX CELLS")
+                    throw new InvalidOperationException("The depleted relay offered no keyboard route to supply.");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                break;
+            case 1528:
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (service != ServicePage.Exchange || commodity != Material.Cells || marketQuantity != 1 ||
+                    focus < 0 || hotspots[focus].Label != "BUY" || campaign.Flagship.Cargo.Cells != 0)
+                    throw new InvalidOperationException("Relay navigation did not focus an uncommitted one-cell purchase.");
+                captureNext = "82-relay-supply-purchase";
+                break;
+            case 1531: ReadInput(0, new KeyboardState(Keys.Enter), default, true); break;
+            case 1534:
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || hotspots[focus].Label != "STORE" || campaign.Flagship.Cargo.Cells != 1 ||
+                    campaign.Local.Port!.Stock.Cells != 0)
+                    throw new InvalidOperationException("A purchased relay cell did not direct focus to the depot transfer.");
+                captureNext = "83-relay-supply-deposit";
+                break;
+            case 1537:
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (campaign.Flagship.Cargo.Cells != 0 || campaign.Local.Port!.Stock.Cells != 1)
+                    throw new InvalidOperationException("The marked depot transfer did not store its selected cell.");
+                Console.WriteLine("Depleted relay opened the Flux cells order and marked Buy and Store in turn. Separate activation bought and transferred one cell.");
+                break;
+            case 1540:
                 Exit();
                 break;
         }

@@ -41,6 +41,8 @@ internal sealed partial class FarClaimGame
     private readonly int[] groupSizes = new int[ContactColumns * ContactRows];
     private readonly TacticalView tacticalView = new();
     private Rectangle pilotHit;
+    private Rectangle priorityReadout;
+    private ShipId? priorityTarget;
     private bool compressedContacts;
     private int sectorContactCount;
     private int coveredContacts;
@@ -220,6 +222,8 @@ internal sealed partial class FarClaimGame
         Array.Clear(groupCounts);
         Array.Clear(groupCenters);
         Array.Clear(groupSizes);
+        priorityReadout = default;
+        priorityTarget = null;
         sectorContactCount = 0;
         coveredContacts = 0;
         groupedContacts = 0;
@@ -309,6 +313,13 @@ internal sealed partial class FarClaimGame
             groupSizes[bucket]++;
             if (hostile) view.GroupHostile[bucket]++;
         }
+        foreach (var (ship, hit) in detailContacts)
+        {
+            if (!view.Hostile(ship.Banner)) continue;
+            priorityTarget = ship.Id;
+            PlacePriorityReadout(hit);
+            break;
+        }
         for (var bucket = 0; bucket < groupSizes.Length; bucket++)
         {
             if (groupSizes[bucket] == 0) continue;
@@ -316,7 +327,7 @@ internal sealed partial class FarClaimGame
             var entries = 0;
             foreach (var banner in Catalog.Banners)
                 if (groupCounts[bucket, (int)banner] > 0) entries++;
-            var width = 24 + entries * 55;
+            var width = 12 + entries * 44;
             if (PlaceGroup(center, width, out var box))
             {
                 contactGroups.Add((box, bucket));
@@ -333,7 +344,7 @@ internal sealed partial class FarClaimGame
     {
         ReadOnlySpan<Vector2> offsets =
         [
-            Vector2.Zero, new(0, -53), new(0, 53), new(-121, 0), new(121, 0),
+            new(0, -27), new(0, -53), new(0, 53), new(-121, 0), new(121, 0),
             new(-117, -53), new(117, -53), new(-117, 53), new(117, 53),
             new(0, -108), new(0, 108), new(-225, 0), new(225, 0)
         ];
@@ -342,11 +353,33 @@ internal sealed partial class FarClaimGame
             var anchor = point + offset;
             box = new(
                 Math.Clamp((int)anchor.X - width / 2, FlightSafe.Left + 10, FlightSafe.Right - width - 10),
-                Math.Clamp((int)anchor.Y - 18, FlightSafe.Top + 10, FlightSafe.Bottom - 46), width, 36);
-            if (Reserve(box, 13)) return true;
+                Math.Clamp((int)anchor.Y - 13, FlightSafe.Top + 10, FlightSafe.Bottom - 36), width, 26);
+            if (Reserve(box, 10)) return true;
         }
         box = default;
         return false;
+    }
+
+    private void PlacePriorityReadout(Rectangle hit)
+    {
+        const int width = 160;
+        const int height = 42;
+        ReadOnlySpan<Point> origins =
+        [
+            new(hit.Right + 22, hit.Center.Y - height / 2),
+            new(hit.Left - width - 22, hit.Center.Y - height / 2),
+            new(hit.Center.X - width / 2, hit.Top - height - 22),
+            new(hit.Center.X - width / 2, hit.Bottom + 22),
+            new(hit.Right + 19, hit.Top - height - 9),
+            new(hit.Left - width - 19, hit.Bottom + 9)
+        ];
+        foreach (var origin in origins)
+        {
+            var box = new Rectangle(origin.X, origin.Y, width, height);
+            if (!Reserve(box, 6)) continue;
+            priorityReadout = box;
+            return;
+        }
     }
 
     private void Protect(Rectangle rect, int padding)
@@ -415,17 +448,22 @@ internal sealed partial class FarClaimGame
         }
         foreach (var (box, bucket) in contactGroups)
         {
-            draw.Box(box, Ink.Alpha(Ink.Background, 244));
-            draw.Outline(box, view.GroupHostile[bucket] > 0 ? Ink.Red : Ink.Border);
-            var x = box.Left + 17;
+            var centroid = groupCenters[bucket] / groupSizes[bucket];
+            var groupInk = view.GroupHostile[bucket] > 0 ? Ink.Alpha(Ink.Red, 155) : Ink.Alpha(Cyan, 123);
+            DrawContactLeader(centroid, box, groupInk);
+            if (!box.Contains(centroid.ToPoint()))
+                draw.Circle(centroid, 3, groupInk, 1.2f, 10);
+            CutFill(box, 5, Ink.Alpha(Ink.Background, 210));
+            draw.Rect(box.Left + 6, box.Bottom - 1, box.Width - 12, 1, groupInk);
+            var x = box.Left + 10;
             foreach (var banner in Catalog.Banners)
             {
                 var count = groupCounts[bucket, (int)banner];
                 if (count == 0) continue;
                 var tint = Procedural.Banners[(int)banner];
-                Glyph(banner, new(x, box.Center.Y), 7, tint);
-                if (count.TryFormat(line, out var used)) draw.Text(line[..used], x + 13, box.Top + 9, 16, tint);
-                x += 55;
+                Glyph(banner, new(x, box.Center.Y), 5, tint);
+                if (count.TryFormat(line, out var used)) draw.Text(line[..used], x + 9, box.Top + 6, 14, tint);
+                x += 44;
             }
         }
         const float titleSize = 15;
@@ -437,11 +475,16 @@ internal sealed partial class FarClaimGame
         {
             var tint = Procedural.Banners[(int)ship.Banner];
             var hover = hit.Contains(pointer);
-            var threat = !highlightedHostile && view.Hostile(ship.Banner);
+            var threat = ship.Id == priorityTarget;
             if (threat)
             {
                 DrawLockBrackets(hit.Center.ToVector2(), Math.Max(hit.Width, hit.Height) * .5f, Ink.Red);
                 highlightedHostile = true;
+                if (!priorityReadout.IsEmpty)
+                {
+                    DrawPriorityReadout(ship, own, hit);
+                    continue;
+                }
             }
             if (compressedContacts && !hover && !threat) continue;
             TacticalView.Motion(ship, own, out var range, out var closing);
@@ -467,6 +510,29 @@ internal sealed partial class FarClaimGame
                 draw.Center(detail, new(label.Center.X, label.Top + 22), rangeSize, view.Hostile(ship.Banner) ? Ink.Red : Ink.Dim);
         }
         view.DrawBearings(this);
+    }
+
+    private void DrawContactLeader(Vector2 anchor, Rectangle box, Color tint)
+    {
+        var edge = Vector2.Clamp(anchor, new(box.Left, box.Top), new(box.Right, box.Bottom));
+        if (Vector2.DistanceSquared(edge, anchor) >= 16)
+            draw.Line(anchor, edge, tint, 1.25f);
+    }
+
+    private void DrawPriorityReadout(Ship ship, Ship own, Rectangle hit)
+    {
+        var box = priorityReadout;
+        TacticalView.Motion(ship, own, out var range, out var closing);
+        var anchor = Vector2.Clamp(box.Center.ToVector2(), new(hit.Left, hit.Top), new(hit.Right, hit.Bottom));
+        DrawContactLeader(anchor, box, Ink.Red);
+        CutFill(box, 6, Ink.Mix(Instrument, Ink.Red, .13f));
+        CutOutline(box, 6, Ink.Red, 1.45f);
+        DrawMark(Mark.Assault, new(box.Left + 13, box.Top + 11), 6, Ink.Red);
+        DrawTrimmed(ship.Name, box.Left + 25, box.Top + 4, box.Width - 33, 14, Ink.Text);
+        draw.Text($"{range:0} U", box.Left + 10, box.Top + 23, 15, Ink.Text);
+        var motion = Math.Abs(closing) < TacticalView.ClosingFloor ? "HOLDING" :
+            closing > 0 ? $"CLOSING {closing:0}" : $"OPENING {-closing:0}";
+        draw.Right(motion, box.Right - 8, box.Top + 25, 11, Ink.Red);
     }
 
     private void VerifyTacticalLayout()
