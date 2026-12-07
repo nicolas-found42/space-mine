@@ -1635,7 +1635,7 @@ internal sealed partial class FarClaimGame
                 SetPlanningPause(true);
                 break;
             case 1630:
-                if (ribbonClaims != 1 || atlasBoard.LargestSuppliedGroup != 1 || atlasBoard.HomeLinkedClaims != 0 ||
+                if (ribbonClaims != 1 || atlasBoard.HomeLinkedClaims != 0 ||
                     atlasBoard.CorridorReachable[selectedSector.Value])
                     throw new InvalidOperationException("An isolated supplied claim was mistaken for a Home-linked relay.");
                 focus = hotspots.FindIndex(item => item.Label == Catalog.Sector(selectedSector).Name);
@@ -1654,18 +1654,57 @@ internal sealed partial class FarClaimGame
             case 1634:
                 campaign.At(Catalog.Home).Controller = Banner.Freehold;
                 campaign.At(Catalog.Home).Port!.SupplySeconds = 18;
-                corridorSampleIn = 0;
                 SelectChartSector(new(1));
                 ChooseAtlasLayer(ChartLayer.Claims);
                 break;
             case 1636:
-                if (ribbonClaims != 2 || atlasBoard.LargestSuppliedGroup != 2 || atlasBoard.HomeLinkedClaims != 2 ||
+                if (ribbonClaims != 2 || atlasBoard.HomeLinkedClaims != 2 ||
                     !atlasBoard.CorridorReachable[selectedSector.Value])
                     throw new InvalidOperationException("Restoring Home did not bring the physical and ratification counts together.");
                 captureNext = "110-restored-home-links";
                 break;
             case 1638:
                 Console.WriteLine("The Atlas distinguished one isolated supplied claim from zero Home links, opened the Home supply record, and displayed two for both counts after Home was restored.");
+                var dryHome = campaign.At(Catalog.Home).Port!;
+                dryHome.SupplySeconds = 0;
+                campaign.At(Catalog.Home).Controller = null;
+                campaign.At(Catalog.Home).ControlSeconds = 0;
+                foreach (var marketSector in campaign.State.Sectors)
+                    if (marketSector.Port is { } stockedPort)
+                        stockedPort.MarketStock = stockedPort.MarketStock.Add(Material.Cells, -stockedPort.MarketStock.Cells);
+                dryHome.MarketStock = dryHome.MarketStock.Add(Material.Cells, 6);
+                campaign.Flagship.Sector = campaign.Flagship.Next = new(1);
+                SelectChartSector(Catalog.Home);
+                ChooseAtlasLayer(ChartLayer.Routes);
+                probeRelayDigest = campaign.Digest();
+                break;
+            case 1640:
+                var findCells = hotspots.Single(item => item.Label == "FIND FLUX CELLS");
+                ProbeClick(findCells.Rect.Center.X, findCells.Rect.Center.Y);
+                if (layer != ChartLayer.Markets || commodity != Material.Cells || selectedSector != Catalog.Home ||
+                    ribbonClaims != 1 || !planningPaused || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("The remote recovery action failed to review the stocked cell market without spending or advancing time.");
+                captureNext = "111-relay-recovery-market";
+                break;
+            case 1642:
+                campaign.Flagship.Sector = campaign.Flagship.Next = Catalog.Home;
+                campaign.Flagship.Docked = true;
+                commodity = Material.Alloy;
+                marketQuantity = 5;
+                maxMarketLot = true;
+                ChooseAtlasLayer(ChartLayer.Routes);
+                probeRelayDigest = campaign.Digest();
+                break;
+            case 1644:
+                ProbeFocusPrimary("OPEN FLUX CELL TICKET");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (deck != Deck.Station || service != ServicePage.Exchange || commodity != Material.Cells ||
+                    marketQuantity != 1 || maxMarketLot || !planningPaused || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("The docked recovery shortcut did not open the exact lot without buying or advancing time.");
+                captureNext = "112-relay-recovery-cell-ticket";
+                break;
+            case 1646:
+                Console.WriteLine("Relay recovery found the stocked reachable market by pointer and opened the exact local 1 T ticket by keyboard. Both actions kept the campaign paused and unchanged.");
                 Exit();
                 break;
         }

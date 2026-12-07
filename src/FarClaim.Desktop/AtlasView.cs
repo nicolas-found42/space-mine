@@ -28,7 +28,7 @@ internal sealed partial class FarClaimGame
         atlasCorridorLinks.Clear();
 
         var caption = campaign.State.Progress.Won
-            ? $"THE FAR CLAIM RATIFIED  /  {atlasBoard.LargestSuppliedGroup} IN SUPPLIED GROUP"
+            ? $"THE FAR CLAIM RATIFIED  /  {ribbonClaims} IN SUPPLIED GROUP"
             : layer switch
             {
                 ChartLayer.Routes => "Track active cargo corridors, transit flow, and stalled ships.",
@@ -144,7 +144,7 @@ internal sealed partial class FarClaimGame
     private void DrawWideAtlasHeading()
     {
         var caption = planningPaused ? "Campaign paused" : campaign.State.Progress.Won
-            ? $"Ratified · {atlasBoard.LargestSuppliedGroup} in group"
+            ? $"Ratified · {ribbonClaims} in group"
             : layer switch
             {
                 ChartLayer.Routes => "Freight and delays",
@@ -1261,7 +1261,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawInspectorCorridorBlock(Sector sector, int idx, bool validIdx, Port? port)
     {
-        var connected = atlasBoard.LargestSuppliedGroup;
+        var connected = ribbonClaims;
         var holds = campaign.State.Progress.CampaignHolds;
         var reachedGoal = connected >= CorridorClaimGoal;
 
@@ -1281,7 +1281,11 @@ internal sealed partial class FarClaimGame
         w.Append("/30 ECONOMY TICKS");
         draw.Right(w.Span, 1383, 648, 12, Ink.Dim);
 
-        if (port is not null && !campaign.Supplied(sector.Id))
+        if (layer == ChartLayer.Routes && port is not null && NeedsRelaySupply(port))
+        {
+            DrawRelayRecovery(sector, port);
+        }
+        else if (port is not null && !campaign.Supplied(sector.Id))
         {
             draw.Text("SUPPLY CELLS TO RESTORE RELAY CLAIM", 1036, 667, 13, Ink.Red);
         }
@@ -1463,7 +1467,6 @@ internal sealed partial class FarClaimGame
         public int[] TraceUnits = Array.Empty<int>();
         public int[] FlotsamCount = Array.Empty<int>();
         public readonly int[] BannerSectorCounts = new int[BannerSlotCount];
-        public int LargestSuppliedGroup;
         public int HomeLinkedClaims;
         public int ContestedCount;
 
@@ -1732,7 +1735,6 @@ internal sealed partial class FarClaimGame
             Array.Clear(TraceUnits);
             Array.Clear(FlotsamCount);
             Array.Clear(BannerSectorCounts);
-            LargestSuppliedGroup = campaign.ConnectedClaims();
             HomeLinkedClaims = 0;
             ContestedCount = 0;
 

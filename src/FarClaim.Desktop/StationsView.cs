@@ -284,6 +284,14 @@ internal sealed partial class FarClaimGame
     private static bool NeedsRelaySupply(Port port) =>
         port is { Owner: Banner.Freehold, Integrity: > 0, Stock.Cells: 0 } && port.Has(Facility.Relay);
 
+    private void SelectFluxCellTicket()
+    {
+        commodity = Material.Cells;
+        marketQuantity = 1;
+        maxMarketLot = false;
+        service = ServicePage.Exchange;
+    }
+
     private bool HasSellableCargo(SectorId at, Ship ship)
     {
         foreach (var material in Catalog.Materials)
@@ -383,13 +391,8 @@ internal sealed partial class FarClaimGame
                 DrawTrimmed($"{relay.SupplySeconds} S CHARGE · {relay.Stock.Cells} T DEPOT CELLS", 534, y + 34, 241, 13, tint);
                 if (local && carrier.Docked && NeedsRelaySupply(relay))
                 {
-                    Control(new(534, y + 1, 236, 27), "OPEN FLUX CELLS", () =>
-                    {
-                        commodity = Material.Cells;
-                        marketQuantity = 1;
-                        maxMarketLot = false;
-                        service = ServicePage.Exchange;
-                    }, style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
+                    Control(new(534, y + 1, 236, 27), "OPEN FLUX CELLS", SelectFluxCellTicket,
+                        style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
                 }
                 else if (local && NeedsRelaySupply(relay))
                     Control(new(534, y + 1, 236, 27), "DOCK TO SUPPLY [F1]", () => Navigate(Deck.Cockpit),

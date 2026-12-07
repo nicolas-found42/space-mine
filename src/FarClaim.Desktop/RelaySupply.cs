@@ -60,6 +60,61 @@ internal sealed partial class FarClaimGame
 
     private static string SupplyHops(int hops) => $"{hops} FUEL {(hops == 1 ? "HOP" : "HOPS")}";
 
+    private void DrawRelayRecovery(Sector sector, Port port)
+    {
+        var ship = campaign.Flagship;
+        var here = ship.Sector == sector.Id;
+        var cellsAboard = AvailableConstructionCargo(ship).Cells;
+        if (here && ship.Docked && (cellsAboard > 0 || port.Has(Facility.Exchange) && port.MarketStock.Cells > 0))
+        {
+            Control(new(1035, 665, 349, 32), "OPEN FLUX CELL TICKET", () =>
+            {
+                SelectFluxCellTicket();
+                Navigate(Deck.Station);
+            }, style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
+        }
+        else if (cellsAboard > 0)
+        {
+            Label("FLUX CELLS ABOARD · DOCK TO STORE", 1036, 667, Ink.Amber);
+        }
+        else
+        {
+            Control(new(1035, 665, 349, 32), "FIND FLUX CELLS", OpenFluxCellMarkets,
+                style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
+        }
+    }
+
+    private void OpenFluxCellMarkets()
+    {
+        var current = campaign.Flagship.Sector;
+        SectorId? seller = null;
+        var bestAsk = int.MaxValue;
+        var bestHops = int.MaxValue;
+        foreach (var sector in campaign.State.Sectors)
+        {
+            if (sector.Port is not { MarketStock.Cells: > 0 } port || !port.Has(Facility.Exchange) ||
+                !campaign.Accessible(Banner.Freehold, sector.Id)) continue;
+            var hops = 0;
+            if (sector.Id != current && !campaign.FindLane(current, sector.Id, Banner.Freehold, false, out _, out hops)) continue;
+            var ask = campaign.TradeQuote(sector.Id, Material.Cells, 1);
+            if (ask <= 0 || ask > bestAsk || ask == bestAsk && hops >= bestHops) continue;
+            seller = sector.Id;
+            bestAsk = ask;
+            bestHops = hops;
+        }
+
+        commodity = Material.Cells;
+        ChooseAtlasLayer(ChartLayer.Markets);
+        if (seller is not { } market)
+        {
+            Toast("No reachable exchange has flux cells in stock.", false);
+            return;
+        }
+        SelectChartSector(market);
+        if (bestAsk > campaign.Credits)
+            Toast($"One flux cell costs {bestAsk:N0} CR · {bestAsk - campaign.Credits:N0} CR short.", false);
+    }
+
     private bool ValidateRelaySupply(ShipId carrier, Order order)
     {
         if (campaign.Find(carrier) is not { } ship || ship.Id == campaign.Flagship.Id || !CanDraftRelayCarrier(ship) ||

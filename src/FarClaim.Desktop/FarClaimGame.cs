@@ -270,7 +270,7 @@ internal sealed partial class FarClaimGame : Game
             creditDeltaSeconds = 2.2f;
         }
         lastRibbonCredits = credits;
-        if (corridorSampleIn > 0) return;
+        if (corridorSampleIn > 0 && deck is not (Deck.Atlas or Deck.Charter)) return;
         var linked = campaign.ConnectedClaims();
         if (!openedCampaign && linked < ribbonClaims) ribbonClaimLossSeconds = 6;
         ribbonClaims = linked;
