@@ -18,7 +18,12 @@ internal sealed partial class FarClaimGame
         _ => true
     };
 
-    private static bool FleetAlert(Ship ship) => ship.Posting is null && ship.Voyage == Voyage.Waiting ||
+    private static bool AtStockTarget(Ship ship) => ship.Voyage == Voyage.Waiting && ship.Order is { Duty: Duty.Haul, StockTarget: > 0 } &&
+        ship.Status.StartsWith("Holding ", StringComparison.Ordinal) && ship.Status.Contains(" stock target · ", StringComparison.Ordinal);
+
+    private static bool IsStalled(Ship ship) => ship.Voyage == Voyage.Waiting && !AtStockTarget(ship);
+
+    private static bool FleetAlert(Ship ship) => ship.Posting is null && IsStalled(ship) ||
         ship.Withdrawal is not null || ship.HitPoints < ship.MaximumHull * .65f;
 
     private void DrawFleet()
@@ -148,6 +153,8 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(depotOrigin ? $"Add {material} above the depot reserve, or choose another origin." :
                 $"Choose an Exchange with {material} in stock.", 489, 436, 608, 15, Ink.Amber);
         }
+        else if (AtStockTarget(ship))
+            Label("Hauler waits until the receiving depot needs more stock.", 489, 436, Ink.Mint);
         else if (depotDelivery)
             DrawTrimmed($"{deliverySpec.Name} depot · Unpaid stock. Sell at Exchange pays for new loads.",
                 489, 436, 608, 14, Ink.Amber);
@@ -268,16 +275,16 @@ internal sealed partial class FarClaimGame
         {
             Control(new(489, 729, 271, 28), "DELIVER ONE FUEL CELL", () => Apply(new DeliverFuel(id)),
                 campaign.Flagship.Cargo.Cells > 0 && ship.Sector == campaign.Flagship.Sector && ship.TransitSeconds == 0, glyph: Mark.Cells);
-            Control(new(775, 729, 271, 28), sellFleetCargo ? "SELL AT EXCHANGE" : "STORE AT OWN DEPOT",
+            Control(new(775, 729, 271, 28), "CARGO SETTLEMENT",
                 () => sellFleetCargo = !sellFleetCargo, IsCargoDuty(orderDuty),
-                sellFleetCargo, ControlStyle.Toggle, Mark.Depot);
+                sellFleetCargo, ControlStyle.Toggle, Mark.Depot, visible: sellFleetCargo ? "SELL AT EXCHANGE" : "STORE AT OWN DEPOT");
             if (orderDuty == Duty.Mine)
                 Button(new(1062, 729, 271, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
                     () => prospectNearby = !prospectNearby, true, prospectNearby);
             else if (orderDuty == Duty.Haul)
-                Button(new(1062, 729, 271, 28), deliveryStockTarget > 0 ? $"STOCK TARGET / {deliveryStockTarget} T" : "STOCK TARGET / BULK",
+                Control(new(1062, 729, 271, 28), "STOCK TARGET",
                     () => deliveryStockTarget = deliveryStockTarget switch { 0 => 15, 15 => 30, 30 => 60, 60 => 90, _ => 0 },
-                    true, deliveryStockTarget > 0);
+                    true, deliveryStockTarget > 0, visible: deliveryStockTarget > 0 ? $"STOCK TARGET / {deliveryStockTarget} T" : "STOCK TARGET / BULK");
         }
         var repairLabel = repair.Alloy > 0 ? $"REPAIR {repair.Price:N0} CR / {repair.Alloy} T ALLOY" :
             repair.Price > 0 ? $"REPAIR HULL / {repair.Price:N0} CR" : "REPAIR HULL";
@@ -345,6 +352,7 @@ internal sealed partial class FarClaimGame
         var alert = FleetAlert(ship);
         var tone = alert ? Ink.Amber : selected ? Cyan : Ink.Dim;
         var status = helm ? "HELM" : ship.Posting is not null ? "POSTING" : ship.Withdrawal is not null ? "REPAIR" :
+            AtStockTarget(ship) ? "TARGET MET" :
             ship.Voyage == Voyage.Waiting ? "STALLED" :
             ship.Voyage == Voyage.InLane ? "IN LANE" : ship.Order.Duty.ToString().ToUpperInvariant();
         var box = new Rectangle(59, y, 360, 43);

@@ -963,7 +963,12 @@ internal sealed partial class FarClaimGame
 
             var tw = new AtlasBoard.SpanWriter(tagBuf);
             Color tagColor;
-            if (ship.Voyage == Voyage.Waiting)
+            if (AtStockTarget(ship))
+            {
+                tw.Append("TARGET MET");
+                tagColor = Ink.Mint;
+            }
+            else if (IsStalled(ship))
             {
                 tw.Append("WAITING");
                 tagColor = Ink.Red;
@@ -999,7 +1004,7 @@ internal sealed partial class FarClaimGame
             draw.Right(tw.Span, 1383, y, 13, tagColor);
 
             var peaceBlocker = campaign.AssaultAwaitingWar(ship);
-            var statusColor = peaceBlocker is not null ? Ink.Amber : ship.Voyage == Voyage.Waiting ? Ink.Red : Ink.Faint;
+            var statusColor = peaceBlocker is not null ? Ink.Amber : IsStalled(ship) ? Ink.Red : Ink.Faint;
             DrawTrimmed(peaceBlocker is not null ? "Assault staged · at peace" : ship.Status, 1036, y + 15f, 347f, 12f, statusColor);
             y += 30;
         }
@@ -1703,7 +1708,7 @@ internal sealed partial class FarClaimGame
                         OutboundShips[secIdx]++;
                         SectorActivity[secIdx]++;
                     }
-                    if (ship.Banner == Banner.Freehold && ship.Voyage == Voyage.Waiting)
+                    if (ship.Banner == Banner.Freehold && IsStalled(ship))
                     {
                         WaitingFreehold[secIdx]++;
                         TotalWaitingFreehold++;
@@ -1767,7 +1772,7 @@ internal sealed partial class FarClaimGame
                 Array.Resize(ref InspectorShipPriority, nextSize);
             }
             var priority = 40;
-            if (ship.Banner == Banner.Freehold && ship.Voyage == Voyage.Waiting) priority = 0;
+            if (ship.Banner == Banner.Freehold && IsStalled(ship)) priority = 0;
             else if (inTransit && ship.Next == selectedSector) priority = 10;
             else if (ship.Shipment?.Destination == selectedSector) priority = 15;
             else if (inTransit && ship.Sector == selectedSector) priority = 20;
@@ -1978,7 +1983,7 @@ internal sealed partial class FarClaimGame
                     SelectShip(freighter);
                     Navigate(Deck.Fleet);
                 });
-                Label(Trim(ship.Status, 345, 15), 1036, y + 30, ship.Voyage == Voyage.Waiting ? Ink.Amber : Ink.Dim);
+                Label(Trim(ship.Status, 345, 15), 1036, y + 30, IsStalled(ship) ? Ink.Amber : Ink.Dim);
                 y += 52;
                 if (y >= 546) break;
             }

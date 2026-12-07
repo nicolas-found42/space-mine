@@ -560,7 +560,13 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Construction did not disclose the range and withhold deployment at the distant anchor.");
                 captureNext = "52-anchor-out-of-range";
                 break;
-            case 925: ProbeClick(1208, 419); break;
+            case 925:
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || hotspots[focus].Label != "LOCATE ANCHOR")
+                    throw new InvalidOperationException("Page Down did not focus the high-priority approach to the anchor.");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                break;
             case 950:
                 if (deck != Deck.Cockpit || constructionAnchor != campaign.Flagship.Sector || !sortieTargetPresented)
                     throw new InvalidOperationException("Locate Anchor did not show a bearing in the cockpit.");
@@ -569,7 +575,11 @@ internal sealed partial class FarClaimGame
             case 952:
                 campaign.Flagship.Position = new(Campaign.AnchorRange, 0);
                 campaign.Flagship.Velocity = new(0, Campaign.AnchorSpeed + 1);
-                ProbeClick(740, 41);
+                service = ServicePage.Exchange;
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.F4), default, true);
+                if (deck != Deck.Station || service != ServicePage.Facilities)
+                    throw new InvalidOperationException("F4 on a marked anchor did not open its deployment facilities.");
                 break;
             case 976:
                 if (campaign.AssessAnchor(campaign.Flagship.Sector) is not { InRange: true, BelowSpeedLimit: false } ||
@@ -1193,7 +1203,33 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The waiting haul did not connect to the actual origin inventory.");
                 Console.WriteLine("A hauler waited on zero owned depot cells despite available Exchange stock. The origin stock action selected the actual port and commodity.");
                 break;
+            case 1545:
+                var stockHauler = campaign.Find(selectedShip)!;
+                campaign.At(stockHauler.Order.Destination).Port!.Stock = new(Cells: 20);
+                if (!Apply(new Assign(stockHauler.Id, stockHauler.Order with { StockTarget = 15 })).Ok)
+                    throw new InvalidOperationException("Could not assign the stock-target case.");
+                for (var tick = 0; tick < Campaign.TicksPerSecond * 2 && !AtStockTarget(stockHauler); tick++) campaign.Step();
+                if (!AtStockTarget(stockHauler) || FleetAlert(stockHauler))
+                    throw new InvalidOperationException("A fulfilled stock target raised a fleet alert.");
+                SelectShip(stockHauler);
+                Navigate(Deck.Fleet);
+                break;
+            case 1546:
+                focus = hotspots.FindIndex(item => item.Label == "STOCK TARGET");
+                if (focus < 0) throw new InvalidOperationException("The satisfied route lost its stock target control.");
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (deliveryStockTarget != 30)
+                    throw new InvalidOperationException("The focused stock target did not advance the editable draft.");
+                captureNext = "91-haul-stock-target-met";
+                break;
             case 1547:
+                if (focus < 0 || hotspots[focus].Label != "STOCK TARGET")
+                    throw new InvalidOperationException("The stock target label change discarded keyboard focus.");
+                ReadInput(0, new KeyboardState(Keys.Left), default, true);
+                if (focus < 0 || hotspots[focus].Label != "CARGO SETTLEMENT")
+                    throw new InvalidOperationException("Left from Stock Target did not reach the adjacent settlement control.");
+                SelectShip(campaign.Find(selectedShip)!);
                 var home = campaign.At(Catalog.Home).Port!;
                 home.Integrity = home.MaximumIntegrity;
                 if (!Apply(new SetRelation(Banner.Vesper, Relation.War)).Ok)
