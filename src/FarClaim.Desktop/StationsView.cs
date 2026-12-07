@@ -269,7 +269,7 @@ internal sealed partial class FarClaimGame
             buyBlocker is null && canSell ? Ink.Dim : Ink.Amber);
         var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);
         var exchangeNote = relaySupply && primary == "SELL HOLD" && buy > campaign.Credits
-            ? $"RELAY SUPPLY · SELL CARGO TO RAISE {buy - campaign.Credits:N0} CR"
+            ? $"SELL HOLD · ALL SELLABLE CARGO · {buy - campaign.Credits:N0} CR SHORT FOR CELLS"
             : relaySupply ? RelaySupplyTicketNote(movable, market) :
             primary == "WITHDRAW" ? $"WITHDRAW {withdrawQuantity} T FROM DEPOT · NO CHARGE" :
             primary == "STORE" ? $"STORE {storeQuantity} T IN DEPOT · NO PAYOUT" :
