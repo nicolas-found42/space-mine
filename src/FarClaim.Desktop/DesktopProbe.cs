@@ -700,8 +700,8 @@ internal sealed partial class FarClaimGame
             case 1138:
                 if (campaign.Find(selectedShip) is not { Assault: null } peaceShip || campaign.AssaultAwaitingWar(peaceShip) != Banner.Vesper)
                     throw new InvalidOperationException("The staged assault did not identify the peace-time restriction.");
-                if (!hotspots.Any(h => h.Enabled && h.Rect.Contains(new Point(730, 634))) ||
-                    hotspots.Any(h => h.Enabled && h.Rect.Top == 615 && h.Rect.Left >= 788))
+                var targetControls = hotspots.Where(h => h.Enabled && h.Rect.Top == 615).ToArray();
+                if (targetControls is not [{ Label: "<" }, { Label: ">" }])
                     throw new InvalidOperationException("The assault draft did not isolate the selectable target sector.");
                 captureNext = "59-assault-staged-at-peace";
                 break;
@@ -2029,7 +2029,20 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The claim review prefilled the wrong escort or changed its active standing order.");
                 captureNext = "135-occupied-claim-fleet-draft";
                 break;
+            case 1713:
+                ProbeNavigation(Keys.PageUp, 0, Deck.Fleet, expectedPause: true);
+                if (focus < 0 || hotspots[focus].Label != "ASSAULT")
+                    throw new InvalidOperationException("The Fleet shortcut did not focus the prepared assault duty.");
+                ProbeNavigation(Keys.Down, 0, Deck.Fleet, expectedPause: true);
+                if (focus < 0 || hotspots[focus].Label != ">")
+                    throw new InvalidOperationException("Down from Assault did not reach the target sector.");
+                captureNext = "135a-fleet-assault-target-focus";
+                break;
             case 1714:
+                ProbeNavigation(Keys.Enter, 0, Deck.Fleet, expectedPause: true);
+                if (orderStart != new SectorId(3) || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Selecting the next assault target changed the committed fleet or time.");
+                orderStart = new SectorId(2);
                 ProbeNavigation(Keys.Tab, 0, Deck.Atlas, expectedPause: true);
                 break;
             case 1716:
@@ -2094,6 +2107,7 @@ internal sealed partial class FarClaimGame
             case 1734:
                 Console.WriteLine("The occupied frontier opened read-only claim options, a reachable owned shipyard and a staged assault draft. It preserved the remote station and flight controls. War review disclosed berth release and the alternate prospecting belt; cancel preserved the berth and only explicit confirmation released it.");
                 Console.WriteLine("Trade posture and trade review distinguish foreign ports without an installed Exchange.");
+                Console.WriteLine("Fleet Down moved from the selected Assault duty to the target selector, and Enter changed only the draft target.");
                 Exit();
                 break;
         }

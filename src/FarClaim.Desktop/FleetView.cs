@@ -184,8 +184,12 @@ internal sealed partial class FarClaimGame
             else if (orderDuty == Duty.Haul && orderStart == orderEnd)
                 Label("Select two different ports for this haul.", 489, 436, Ink.Amber);
             else if (ship.Order.Duty == Duty.Standby)
-                Label(orderDuty == Duty.Patrol ? "Review the watch sectors, then transmit the patrol." :
-                    "Review the work sector and destination, then transmit the order.", 489, 436, Ink.Amber);
+                Label(orderDuty switch
+                {
+                    Duty.Patrol => "Review the watch sectors, then transmit the patrol.",
+                    Duty.Assault => "Review the target sector, then transmit the assault order.",
+                    _ => "Review the work sector and destination, then transmit the order."
+                }, 489, 436, Ink.Amber);
         }
         SectorId? stockView = stockBlocked ? ship.Order.Source : depotDelivery ? deliveryAt : null;
         if (routeBlocker is { } routeAt)
@@ -342,18 +346,18 @@ internal sealed partial class FarClaimGame
 
     private void DrawAssaultTarget(Ship ship)
     {
-        Label("ASSAULT TARGET SECTOR", 489, 587, Ink.Amber);
-        CycleSector(488, 615, orderStart, id => orderStart = id);
+        Label("ASSAULT TARGET SECTOR", 789, 587, Ink.Amber);
+        CycleSector(788, 615, orderStart, id => orderStart = id);
         if (campaign.At(orderStart).Port is not { } target || target.Owner == ship.Banner)
         {
-            Label("NO RIVAL PORT AT TARGET", 789, 587);
-            DrawTrimmed("This ship will hold in the target sector.", 789, 623, 562, 16, Ink.Text);
+            Label("NO RIVAL PORT AT TARGET", 489, 587);
+            DrawTrimmed("Crew holds in this sector.", 489, 622, 282, 14, Ink.Text);
             return;
         }
         var hostile = campaign.Between(ship.Banner, target.Owner) == Relation.War;
-        Section(Catalog.Faction(target.Owner).Name.ToUpperInvariant(), 789, 584, hostile ? Ink.Red : Ink.Amber, Mark.Station);
-        DrawTrimmed(hostile ? "Moves into siege range and engages." : "Stages on arrival. Declaring war lets this ship engage.",
-            789, 623, 562, 16, Ink.Text);
+        Section(Catalog.Faction(target.Owner).Name.ToUpperInvariant(), 489, 584, hostile ? Ink.Red : Ink.Amber, Mark.Station);
+        DrawTrimmed(hostile ? "Engages in siege range." : "Stages on arrival.", 489, 620, 282, 14, Ink.Text);
+        if (!hostile) DrawTrimmed("Requires war to engage.", 489, 639, 282, 13, Ink.Dim);
     }
 
     private static bool IsCargoDuty(Duty duty) => duty is Duty.Mine or Duty.Haul or Duty.Salvage;
