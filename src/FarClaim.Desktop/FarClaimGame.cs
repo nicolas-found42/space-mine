@@ -300,7 +300,7 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.Tab) || Press(Keys.M)) Navigate(deck == Deck.Atlas ? Deck.Cockpit : Deck.Atlas);
         if (Press(Keys.F2)) Navigate(Deck.Fleet);
         if (Press(Keys.F3)) Navigate(Deck.Charter);
-        if (Press(Keys.F4)) { selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); }
+        if (Press(Keys.F4)) OpenLocalStation();
         if (Press(Keys.F5)) Save(announce: true);
         if (Press(Keys.F6) && HomeDefenceAlert() is not null) OpenHomeDefence();
         if (Press(Keys.F8)) Restore();
@@ -381,6 +381,13 @@ internal sealed partial class FarClaimGame : Game
         selectedSector = campaign.Flagship.Sector;
         if (campaign.Flagship.Cargo.Total > 0 && campaign.State.Progress.Sold < Campaign.FirstSaleTons)
             service = ServicePage.Exchange;
+        Navigate(Deck.Station);
+    }
+
+    private void OpenLocalStation()
+    {
+        selectedSector = campaign.Flagship.Sector;
+        if (constructionAnchor == selectedSector && campaign.Local.Port is null) service = ServicePage.Facilities;
         Navigate(Deck.Station);
     }
 

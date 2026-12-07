@@ -18,7 +18,7 @@ internal sealed partial class FarClaimGame
         var docked = ship.Docked && ship.Sector == sector.Id && campaign.Accessible(ship.Banner, sector.Id);
         var local = ship.Sector == sector.Id;
         var accent = port is null ? Ink.Amber : Procedural.Banners[(int)port.Owner];
-        var subtitle = port is null ? "Deploy a construction kit from a local ship." :
+        var subtitle = port is null ? "Build with carried hull alloy, flux cells, and credits." :
             $"{Catalog.Faction(port.Owner).Name} · LEVEL {port.Level}";
         Heading(PortName(sector.Id), subtitle);
         if (port is not null) Glyph(port.Owner, new(586, 145), 17, accent);
@@ -109,8 +109,9 @@ internal sealed partial class FarClaimGame
                 Control(new(1035, 400, 346, 38), "LOCATE ANCHOR", () =>
                 {
                     constructionAnchor = sector.Id;
+                    laneLocked = false;
                     Navigate(Deck.Cockpit);
-                }, style: ControlStyle.Primary, glyph: Mark.Found);
+                }, style: ControlStyle.Primary, glyph: Mark.Found, primaryFocus: !approach.Ready);
             }
             else Label("Carry alloy and cells into this sector.", 1035, 345);
         }
@@ -260,7 +261,7 @@ internal sealed partial class FarClaimGame
         var exchangeNote = relaySupply ? "RELAY SUPPLY · CELLS IN THE DEPOT RECHARGE THE RELAY" :
             canSellHold ? "SELL HOLD · ALL SELLABLE CARGO AT LIVE PRICES" :
             docked ? $"SELECTED LOT · {DescribeBuyer(buyer)}" : "Dock here to trade or transfer cargo.";
-        Label(exchangeNote, 64, 790, relaySupply || docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : Ink.Dim);
+        Label(exchangeNote, 64, 790, relaySupply || docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : canSellHold ? Cyan : Ink.Dim);
         if (ownDepot)
             draw.Right($"DEPOT ROOM {depotRoom} T  ·  HOLD ROOM {holdFree} T", 959, 790, 12, Cyan);
         Label($"{DescribeSupply(forecast)} · LAST MINUTE {forecast.Delivered} T IN / {forecast.Consumed} T USED",
@@ -329,7 +330,17 @@ internal sealed partial class FarClaimGame
     {
         draw.Head("Orbital facilities", 59, 245, 35, Ink.Text);
         var port = sector.Port;
-        var buildable = port is { Owner: Banner.Freehold } || port is null && local && campaign.AssessAnchor(sector.Id) is { Ready: true };
+        var accessBlocker = port is { Owner: not Banner.Freehold } ? "FOREIGN PORT" : port is { Integrity: <= 0 } ? "REPAIR STATION" : null;
+        if (port is null)
+        {
+            var anchor = campaign.AssessAnchor(sector.Id);
+            accessBlocker = !local ? "REACH THIS SECTOR" : anchor is not { InRange: true } ? "APPROACH ANCHOR" :
+                !anchor.Value.BelowSpeedLimit ? "BRAKE AT ANCHOR" : null;
+        }
+        var carrier = campaign.Flagship;
+        var unreserved = carrier.Freight is { Phase: FreightPhase.Loaded } freight
+            ? carrier.Cargo.Add(freight.Terms.Material, -freight.Terms.Units) : carrier.Cargo;
+        var materialStock = (port?.Stock ?? default) + (local && (port is null || carrier.Docked) ? unreserved : default);
         var y = 314;
         foreach (var facility in Catalog.Facilities)
         {
@@ -343,8 +354,6 @@ internal sealed partial class FarClaimGame
             DrawMark(FacilityMarks[(int)item], new(89, y + 21), 17, tint);
             draw.Head(spec.Name, 119, y - 1, 27, Ink.Text);
             DrawTrimmed(spec.Effect, 119, y + 33, item is Facility.Refinery or Facility.Relay ? 405 : 538, 13, Ink.Dim);
-            var carrier = campaign.Flagship;
-            var materialStock = (port?.Stock ?? default) + (local && (port is null || carrier.Docked) ? carrier.Cargo : default);
             if (!installed)
             {
                 StatusTag($"{spec.Cost.Alloy} ALLOY", new(409, y + 3, 111, 28), materialStock.Alloy >= spec.Cost.Alloy ? Ink.Mint : Ink.Red, Mark.Alloy);
@@ -373,9 +382,16 @@ internal sealed partial class FarClaimGame
                     Control(new(534, y + 1, 236, 27), "DOCK TO SUPPLY [F1]", () => Navigate(Deck.Cockpit),
                         style: ControlStyle.Primary, glyph: Mark.Station);
             }
-            var status = online ? "ONLINE" : installed ? "OFFLINE" : buildable ? "BUILD" : "ACCESS LOCKED";
+            var shortOnMaterials = !materialStock.Covers(spec.Cost);
+            var materialBlocker = !shortOnMaterials ? null : local && !carrier.Docked && port is { } existingPort &&
+                (existingPort.Stock + unreserved).Covers(spec.Cost) ? "DOCK TO USE HOLD" : "NEED MATERIALS";
+            var blocker = accessBlocker ?? materialBlocker ?? (campaign.Credits < spec.Price ? "NEED CREDITS" : null);
+            var canBuild = !installed && blocker is null;
+            var deployRelay = canBuild && port is null && item == Facility.Relay;
+            var status = online ? "ONLINE" : installed ? "OFFLINE" : blocker ?? "BUILD";
             Control(new(783, y + 3, 183, 39), status, () => Apply(new Construct(sector.Id, item)),
-                !installed && buildable, installed, glyph: FacilityMarks[(int)item], tint: tint);
+                canBuild, installed, style: deployRelay ? ControlStyle.Primary : ControlStyle.Secondary,
+                glyph: FacilityMarks[(int)item], tint: tint, primaryFocus: deployRelay);
             y += 71;
         }
         if (port is { } existing)
@@ -614,7 +630,7 @@ internal sealed partial class FarClaimGame
         var axis = new Vector2(assembly * .518f, 0);
         draw.Circle(center, assembly * .417f, Ink.Alpha(Cyan, 64), 1.2f);
         draw.Dash(center - axis, center + axis, Ink.Alpha(Cyan, 108), 13);
-        DrawShipAssembly(ship, center, assembly, 0, true, engineering: true);
+        DrawShipAssembly(ship, center, assembly, 0, true, engineering: true, proposedFit: preview is null ? null : offered);
         var sockets = Sockets[(int)ship.Banner];
         var locus = slot switch
         {
@@ -634,12 +650,14 @@ internal sealed partial class FarClaimGame
         if (supported)
         {
             var elbow = new Vector2(plate.Right - 105, plate.Bottom - 37);
-            draw.Line(hardpoint, elbow, Cyan, 1.3f);
-            draw.Line(elbow, new(plate.Right - 21, elbow.Y), Cyan, 1.3f);
-            draw.Circle(hardpoint, 8, Ink.Text, 1.6f, 18);
+            var guide = preview is null ? Cyan : Ink.Amber;
+            draw.Line(hardpoint, elbow, guide, 1.3f);
+            draw.Line(elbow, new(plate.Right - 21, elbow.Y), guide, 1.3f);
+            draw.Circle(hardpoint, preview is null ? 8 : 12, guide, 1.6f, 18);
         }
-        DrawTrimmed(preview is null || expanded ? label : preview.Name.ToUpperInvariant(), plate.Left + 14, plate.Bottom - 27, plate.Width - 30, 13,
-            supported ? Cyan : Ink.Amber);
+        var shownFit = preview is null ? label : $"PROPOSED · {preview.Name.ToUpperInvariant()}";
+        DrawTrimmed(shownFit, plate.Left + 14, plate.Bottom - 27, plate.Width - 30, 13,
+            supported && preview is null ? Cyan : Ink.Amber);
 
         if (expanded)
         {

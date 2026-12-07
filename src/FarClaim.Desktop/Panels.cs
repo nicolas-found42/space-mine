@@ -33,8 +33,8 @@ internal sealed partial class FarClaimGame
             var current = item.Deck;
             Control(new(x, 22, item.Width, 39), $"{item.Label} {item.Key}", () =>
             {
-                if (current == Deck.Station) selectedSector = campaign.Flagship.Sector;
-                Navigate(current);
+                if (current == Deck.Station) OpenLocalStation();
+                else Navigate(current);
             }, true, deck == current, ControlStyle.Tab, item.Icon, shortcut: item.Key, visible: item.Label);
             var signal = current switch
             {

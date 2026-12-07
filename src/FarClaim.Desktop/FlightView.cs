@@ -553,17 +553,19 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private void DrawShipAssembly(Ship ship, Vector2 center, float size, float heading, bool detail, bool engineering = false)
+    private void DrawShipAssembly(Ship ship, Vector2 center, float size, float heading, bool detail,
+        bool engineering = false, Fitting? proposedFit = null)
     {
         var texture = engineering ? art.EngineeringHull(ship.Banner, ship.Hull) : art.Ship(ship.Banner, ship.Hull);
         draw.Sprite(texture, center, size, size, heading, Color.White);
         if (!detail) return;
+        var fit = proposedFit ?? ship.Fit;
         var forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading)) * size;
         var across = new Vector2(-forward.Y, forward.X);
         var sockets = Sockets[(int)ship.Banner];
         var tint = Procedural.Banners[(int)ship.Banner];
         Vector2 At(Vector2 point) => center + forward * point.X + across * point.Y;
-        if (ship.Fit.Scanner == Module.SurveyArray)
+        if (fit.Scanner == Module.SurveyArray)
         {
             var mount = At(sockets.Scanner);
             var tip = mount - across * .13f;
@@ -572,13 +574,13 @@ internal sealed partial class FarClaimGame
             draw.Line(tip - forward * .07f, tip + forward * .07f, Ink.Mint, size * .018f);
             draw.Glow(tip, size * .15f, Ink.Alpha(Ink.Mint, 76));
         }
-        if (ship.Fit.Beam != Module.StarterBeam)
+        if (fit.Beam != Module.StarterBeam)
         {
             var mount = At(sockets.Tool);
             draw.Line(mount, mount + forward * .15f, Ink.Alpha(tint, 192), size * .06f);
             draw.Line(mount + forward * .12f, mount + forward * .18f, Ink.Text, size * .034f);
         }
-        if (ship.Fit.Gun == Module.ArcLance)
+        if (fit.Gun == Module.ArcLance)
         {
             var mount = At(sockets.Gun);
             draw.Line(mount - forward * .043f, mount + forward * .065f, Ink.Background, size * .099f);
@@ -591,7 +593,7 @@ internal sealed partial class FarClaimGame
             }
             draw.Line(mount - across * .031f, mount + across * .031f, Cyan, size * .015f);
         }
-        if (ship.Fit.Hold != Module.Rack || ship.Cargo.Total > ship.Capacity / 2)
+        if (fit.Hold != Module.Rack || ship.Cargo.Total > ship.Capacity / 2)
         {
             var cargo = At(sockets.Cargo);
             var support = At(new(sockets.Cargo.X, sockets.Cargo.Y * .57f));
@@ -606,13 +608,16 @@ internal sealed partial class FarClaimGame
             var mount = At(PlantSocket);
             var bay = new Rectangle((int)(mount.X - size * .116f), (int)(mount.Y - size * .072f),
                 (int)(size * .232f), (int)(size * .144f));
-            var fitted = ship.Fit.Plant.HasValue;
+            var fitted = fit.Plant.HasValue;
+            var fractionator = fit.Plant == Module.Fractionator;
             CutFill(bay, 5, Ink.Background);
             CutOutline(bay, 5, Ink.Mix(Cyan, Ink.Dim, .44f));
             for (var pipe = 0; pipe < 3; pipe++)
             {
                 var x = bay.Left + 8 + pipe * (bay.Width - 16) / 3f;
-                draw.Rect(x, bay.Top + 6, fitted ? 8 : 2, bay.Height - 12, fitted ? Ink.Amber : Ink.Raised);
+                if (fractionator)
+                    draw.Circle(new(x + 4, bay.Center.Y), (bay.Height - 12) * .32f, Cyan, 2, 12);
+                else draw.Rect(x, bay.Top + 6, fitted ? 8 : 2, bay.Height - 12, fitted ? Ink.Amber : Ink.Raised);
             }
             if (!fitted)
                 draw.Line(new(bay.Left + 7, bay.Bottom - 7), new(bay.Right - 7, bay.Bottom - 7), Ink.Dim, 1.3f);
@@ -645,7 +650,7 @@ internal sealed partial class FarClaimGame
     {
         if (constructionAnchor == sector.Id && sector.Port is null)
         {
-            DrawWaypointMarker(ship, Numerics.Zero, "ORBITAL ANCHOR", 16, true);
+            DrawWaypointMarker(ship, Numerics.Zero, "ORBITAL ANCHOR", 16, true, Campaign.AnchorRange);
             return;
         }
         if (LockedGate(ship) is { } gate)
@@ -827,6 +832,7 @@ internal sealed partial class FarClaimGame
         }
 
         if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
+        else if (constructionAnchor == sector.Id && campaign.AssessAnchor(sector.Id) is { } anchor) DrawAnchorCard(ship, anchor);
         else if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
         else
         {
@@ -857,6 +863,21 @@ internal sealed partial class FarClaimGame
     }
 
     private static int CompassDegrees(int degrees) => (degrees % 360 + 360) % 360;
+
+    private void DrawAnchorCard(Ship ship, AnchorApproach anchor)
+    {
+        var bearing = CompassDegrees((int)MathF.Round(MathHelper.ToDegrees(MathF.Atan2(-ship.Position.Y, -ship.Position.X))));
+        Section("CONSTRUCTION ANCHOR", 1015, 749, Cyan, Mark.Found);
+        draw.Head("Deploy an orbital", 1015, 771, 28, Ink.Text);
+        if (!anchor.InRange) draw.Right($"BRG {bearing:000} DEG", 1381, 776, 13, Cyan);
+        draw.Text(anchor.InRange ? "WITHIN RANGE" : $"{anchor.Distance - Campaign.AnchorRange} U TO LIMIT",
+            1015, 802, 13, anchor.InRange ? Ink.Mint : Ink.Amber);
+        draw.Right($"DRIFT {anchor.Speed}/{Campaign.AnchorSpeed} U/S MAX", 1380, 802, 13,
+            anchor.BelowSpeedLimit ? Ink.Mint : Ink.Amber);
+        var label = anchor.Ready ? "OPEN FACILITIES" : !anchor.InRange ? "APPROACH ANCHOR" : "BRAKE AT ANCHOR";
+        Control(new(1040, 826, 340, 30), label, OpenLocalStation, anchor.Ready, style: ControlStyle.Primary,
+            glyph: Mark.Found, shortcut: anchor.Ready ? "F4" : null, yHitOffset: FlightHudOffset);
+    }
 
     private void DrawHeadingTape(Ship ship)
     {
@@ -971,12 +992,6 @@ internal sealed partial class FarClaimGame
             var remaining = MathF.Ceiling(direction.Length() - Campaign.JumpRadius);
             var hint = remaining > 0 ? $"{remaining:0} U TO GATE · BEARING {bearing:000}" : "IN RANGE · J JUMPS";
             return ("LOCKED GATE", Catalog.Sector(selectedJump).Name, hint);
-        }
-        if (constructionAnchor == sector.Id && campaign.AssessAnchor(sector.Id) is { } approach)
-        {
-            if (!approach.InRange) return ("CONSTRUCTION", "Approach the anchor", $"{approach.Distance} u away · build within {Campaign.AnchorRange} u");
-            if (!approach.BelowSpeedLimit) return ("CONSTRUCTION", "Brake near the anchor", $"SPACE brakes · {Campaign.AnchorSpeed} u/s limit");
-            return ("CONSTRUCTION", "Ready to place an orbital", "F4 · Facilities");
         }
         if (compressedContacts) return ("TACTICAL VIEW", "Fleet contacts", "Wheel up for local detail · TAB atlas");
         return SortieTaskFor(ship, sector) switch
