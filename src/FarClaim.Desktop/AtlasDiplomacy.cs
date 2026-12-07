@@ -65,7 +65,7 @@ internal sealed partial class FarClaimGame
             var staged = campaign.State.Ships.Count(ship => ship.Banner == Banner.Freehold && campaign.AssaultAwaitingWar(ship) == draft.Banner);
             if (staged > 0) Label($"STAGED ASSAULTS CLEARED TO ENGAGE · {staged}", 1036, 425, Ink.Red);
         }
-        Label($"{review.Routes.Count} STANDING ROUTE CHANGES", 1036, 452, Ink.Amber);
+        Label($"{review.Routes.Count} ASSIGNED CARGO ROUTE CHANGES", 1036, 452, Ink.Amber);
 
         var lastPage = Math.Max(0, (review.Routes.Count - 1) / RoutesPerReviewPage);
         var page = Math.Min(lastPage, draft.Page);
@@ -79,7 +79,6 @@ internal sealed partial class FarClaimGame
             Glyph(Banner.Freehold, new(1093, 555), 26, Ink.Amber);
             Glyph(draft.Banner, new(1327, 555), 26, other);
             draw.Dash(new(1135, 555), new(1284, 555), relationTint, 13, 2);
-            draw.Center("NO STANDING ROUTES AFFECTED", new(1209, 614), 13, Ink.Dim);
         }
         for (var i = 0; i < RoutesPerReviewPage && offset + i < review.Routes.Count; i++)
         {

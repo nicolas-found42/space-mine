@@ -31,7 +31,7 @@ internal sealed partial class FarClaimGame
             1036, 415, 346, 13, Ink.Dim);
         DrawTrimmed("Trade retains current port ownership.", 1036, 436, 346, 13, Ink.Dim);
 
-        Section("ESTABLISH THE CLAIM", 1036, 474, Cyan, Mark.Relay);
+        Section("AFTER CAPTURE", 1036, 474, Cyan, Mark.Relay);
         DrawTrimmed(port.Has(Facility.Relay) ? "Supply the relay with Flux cells." : "Install a relay and supply it with Flux cells.",
             1036, 499, 346, 13, Ink.Text);
         DrawTrimmed("Hold the supplied sector clear of hostiles.", 1036, 520, 346, 13, Ink.Text);

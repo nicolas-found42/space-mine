@@ -486,7 +486,7 @@ internal sealed partial class FarClaimGame
             Label(postureLabel, 1036, 629, status == Relation.War ? Ink.Red : Ink.Mint);
             draw.Right(postureEffect, 1383, 630, 13, status == Relation.War ? Ink.Red : Ink.Dim);
             if (claimFrontierFull)
-                DrawTrimmed("TRADE ACCESS · PORT OWNERSHIP RETAINED", 1036, 646, 347, 12, Ink.Dim);
+                DrawTrimmed("TRADE RETAINS PORT OWNERSHIP", 1036, 646, 347, 12, Ink.Dim);
             Control(new(1035, 658, 203, 36), "REVIEW TRADE",
                 () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade);
             Button(new(1249, 658, 135, 36), status == Relation.War ? "REVIEW TRUCE" : "REVIEW WAR",
@@ -513,10 +513,10 @@ internal sealed partial class FarClaimGame
             Button(new(1035, 709, 349, 42), "PLOT FLEET ORDER", OpenRouteDraft);
         else if (claimFrontierFull && !here)
         {
-            Control(new(1035, 709, 181, 42), "REVIEW CLAIM OPTIONS", () => OpenOccupiedClaimReview(id),
+            Control(new(1035, 709, 220, 42), "REVIEW CLAIM OPTIONS", () => OpenOccupiedClaimReview(id),
                 style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true, visible: "CLAIM OPTIONS");
-            Control(new(1225, 709, 159, 42), "OPEN STATION RECORD",
-                () => { service = ServicePage.Exchange; Navigate(Deck.Station); }, visible: "STATION RECORD");
+            Control(new(1264, 709, 120, 42), "OPEN STATION RECORD",
+                () => { service = ServicePage.Exchange; Navigate(Deck.Station); }, visible: "PORT RECORD");
         }
         else
             Button(new(1035, 709, 349, 42), port is null ? "ANCHOR / CONSTRUCTION" : "OPEN STATION RECORD",
