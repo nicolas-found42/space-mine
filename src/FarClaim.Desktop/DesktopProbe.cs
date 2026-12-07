@@ -1203,6 +1203,10 @@ internal sealed partial class FarClaimGame
                 captureNext = "88-home-siege-in-fleet";
                 if (!homeAlert.Rect.Intersects(CommandAlertRow))
                     throw new InvalidOperationException("The home defence shortcut did not fit in the command rail.");
+                if (AdaptiveConsole && (!MapConsolePointer(new(homeAlert.Rect.Center.X, homeAlert.Rect.Center.Y),
+                    toCanvas: false, out var alertPoint) ||
+                    !consoleHeader.Contains(alertPoint.ToPoint())))
+                    throw new InvalidOperationException("The resized console lost its command ribbon or home alert.");
                 break;
             case 1551:
                 ProbeClick(597, 93);

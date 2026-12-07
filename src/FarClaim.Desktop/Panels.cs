@@ -6,7 +6,8 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private static readonly Rectangle CommandAlertRow = new(0, 84, Width, 20);
+    private const int CommandAlertBottom = 104;
+    private static readonly Rectangle CommandAlertRow = new(0, 84, Width, CommandAlertBottom - 84);
     private static readonly (Deck Deck, string Label, string Key, int Width, Mark Icon)[] CommandTabs =
     [
         (Deck.Cockpit, "PILOT", "F1", 104, Mark.Pilot), (Deck.Atlas, "ATLAS", "TAB", 116, Mark.Atlas),
