@@ -36,7 +36,7 @@ internal sealed partial class FarClaimGame
                 ChartLayer.Markets => "Compare exchange spreads, stock depth, and lane arbitrage.",
                 _ => "Inspect claims, relay supply health, and Home corridor links."
             };
-        Heading("Sector atlas", atlasPaused ? "Campaign paused while you plan." : caption);
+        if (!landscapeConsole) Heading("Sector atlas", atlasPaused ? "Campaign paused while you plan." : caption);
         Control(stackedAtlas ? AtlasNarrowPauseControl : AtlasPauseControl, "ATLAS PLANNING PAUSE", ToggleAtlasPause,
             selected: atlasPaused, style: ControlStyle.Tab, glyph: Mark.Standby, shortcut: "P",
             visible: atlasPaused ? "RESUME CAMPAIGN" : "PAUSE CAMPAIGN");
@@ -140,6 +140,25 @@ internal sealed partial class FarClaimGame
         if (probeDirectory is not null) atlasLayoutChecks++;
         DrawAtlasFooter();
         DrawSectorInspector(campaign.At(selectedSector));
+    }
+
+    private void DrawWideAtlasHeading()
+    {
+        var caption = atlasPaused ? "Campaign paused" : campaign.State.Progress.Won
+            ? $"Ratified · {atlasBoard.ConnectedClaimsCount} linked"
+            : layer switch
+            {
+                ChartLayer.Routes => "Freight and delays",
+                ChartLayer.Markets => "Prices and stock",
+                _ => "Relay supply and links"
+            };
+        var x = consoleToolbar.Left + 2;
+        var y = consoleToolbar.Top;
+        draw.Begin();
+        draw.Head("Sector atlas", x, y, 29, Ink.Text);
+        draw.Rect(x, y + 31, 31, 1, Ink.Amber);
+        DrawTrimmed(caption, x, y + 38, consoleToolbar.Width - 4, 14, atlasPaused ? Ink.Amber : Ink.Dim);
+        draw.End();
     }
 
     private void DrawMapSector(Sector sector)

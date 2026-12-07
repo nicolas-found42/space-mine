@@ -17,6 +17,7 @@ internal sealed partial class FarClaimGame
     private bool portraitConsole;
     private bool landscapeConsole;
     private bool AdaptiveConsole => portraitConsole || landscapeConsole;
+    private bool WideAtlas => landscapeConsole && deck == Deck.Atlas;
     private bool ExpandedFittingView => portraitConsole && deck == Deck.Station && service == ServicePage.Fittings &&
         consolePane == ConsolePane.Sidebar;
     private ConsolePane consolePane;
@@ -85,7 +86,7 @@ internal sealed partial class FarClaimGame
     {
         var toolbar = landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource;
         if (MapConsoleRegion(input, consoleHeader, ConsoleHeaderSource, toCanvas, out output) ||
-            MapConsoleRegion(input, consoleToolbar, toolbar, toCanvas, out output) ||
+            !WideAtlas && MapConsoleRegion(input, consoleToolbar, toolbar, toCanvas, out output) ||
             MapConsoleRegion(input, consoleBody, consoleSource, toCanvas, out output)) return true;
         for (var i = 0; i < sideControlCount; i++)
         {
@@ -124,7 +125,7 @@ internal sealed partial class FarClaimGame
         draw.Batch.Draw(art.Sky(sector.Biome), new Rectangle(0, 0, size.BackBufferWidth, size.BackBufferHeight),
             Ink.Mix(Ink.Background, Color.White, .20f));
         PresentSceneRegion(consoleHeader, ConsoleHeaderSource);
-        PresentSceneRegion(consoleToolbar, landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource);
+        if (!WideAtlas) PresentSceneRegion(consoleToolbar, landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource);
         PresentSceneRegion(consoleBody, consoleSource);
         for (var i = 0; i < sideControlCount; i++)
         {

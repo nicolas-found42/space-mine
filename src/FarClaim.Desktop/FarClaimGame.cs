@@ -715,6 +715,7 @@ internal sealed partial class FarClaimGame : Game
     private void DrawPresentationNotice(int width, int height)
     {
         if (!(stackedAtlas || AdaptiveConsole) || captureLayer != CaptureLayer.Scene) return;
+        if (WideAtlas) DrawWideAtlasHeading();
         if (stackedAtlas && atlasDossier)
         {
             var map = atlasOverviewViewport;
