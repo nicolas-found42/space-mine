@@ -1884,6 +1884,32 @@ internal sealed partial class FarClaimGame
                 break;
             case 1682:
                 Console.WriteLine("Haul fuel showed a two-hop round trip and opened the correct paused depot. The standing crew turned one depot cell into twelve hops at ten remaining; manual transfer rejected excessive distance or a full tank and accepted exactly 310 units.");
+                toastSeconds = 0;
+                SelectChartSector(Catalog.Home);
+                ChooseAtlasLayer(ChartLayer.Claims);
+                Navigate(Deck.Atlas);
+                probeRelayDigest = campaign.Digest();
+                break;
+            case 1684:
+                ProbeNavigation(Keys.PageUp, 0, Deck.Atlas, expectedPause: true);
+                ProbeNavigation(Keys.Down, 0, Deck.Atlas, expectedPause: true);
+                if (focus < 0 || hotspots[focus].ChartSector != new SectorId(2) || selectedSector != Catalog.Home ||
+                    campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Down from Home did not focus Rime Cut without selecting it.");
+                captureNext = "125-atlas-directional-focus";
+                break;
+            case 1686:
+                ProbeNavigation(Keys.Left, 0, Deck.Atlas, expectedPause: true);
+                if (focus < 0 || hotspots[focus].ChartSector != Catalog.Home)
+                    throw new InvalidOperationException("Left did not return the chart focus to Home.");
+                ProbeNavigation(Keys.Down, 0, Deck.Atlas, expectedPause: true);
+                ProbeNavigation(Keys.Enter, 0, Deck.Atlas, expectedPause: true);
+                if (selectedSector != new SectorId(2) || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Enter did not inspect the focused Rime Cut marker while preserving the campaign.");
+                captureNext = "126-atlas-directional-selection";
+                break;
+            case 1688:
+                Console.WriteLine("Atlas Down focused the visible Rime Cut marker below Home, Left returned to Home, and Enter selected the focused sector without advancing campaign time.");
                 Exit();
                 break;
         }

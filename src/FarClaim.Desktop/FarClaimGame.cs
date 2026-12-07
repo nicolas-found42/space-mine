@@ -20,7 +20,8 @@ internal enum SaveProtection { None, Unreadable, NewerVersion }
 internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help, Recovery }
 internal enum ChartLayer { Claims, Routes, Markets }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
-internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled, bool PrimaryFocus = false);
+internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled, bool PrimaryFocus = false,
+    SectorId? ChartSector = null);
 
 internal sealed partial class FarClaimGame : Game
 {
@@ -361,8 +362,11 @@ internal sealed partial class FarClaimGame : Game
         if (deck != Deck.Cockpit && (Press(Keys.Down) || Press(Keys.Up)))
         {
             var direction = Press(Keys.Down) ? 1 : -1;
-            if (deck is Deck.Fleet or Deck.Station) MoveFocusVertically(direction);
-            else MoveFocus(direction);
+            if (!MoveChartFocus(0, direction))
+            {
+                if (deck is Deck.Fleet or Deck.Station) MoveFocusVertically(direction);
+                else MoveFocus(direction);
+            }
         }
         if (deck != Deck.Cockpit && (Press(Keys.Right) || Press(Keys.Left)))
         {
@@ -371,7 +375,7 @@ internal sealed partial class FarClaimGame : Game
             var adjustLevel = deck == Deck.Help && (keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift));
             if (adjustLevel && name == "DRIVE") audio.DriveLevel = Math.Clamp(audio.DriveLevel + direction * .05f, 0, 1);
             else if (adjustLevel && name == "AMBIENCE") audio.BedLevel = Math.Clamp(audio.BedLevel + direction * .05f, 0, 1);
-            else MoveFocusAcross(direction);
+            else if (!MoveChartFocus(direction, 0)) MoveFocusAcross(direction);
         }
         if (deck != Deck.Cockpit && Press(Keys.PageDown))
         {
@@ -545,6 +549,12 @@ internal sealed partial class FarClaimGame : Game
     private Vector2 FocusPosition(Hotspot item)
     {
         var center = item.Rect.Center.ToVector2();
+        if (stackedAtlas)
+        {
+            if (MapPointBetween(center, atlasBodySource, atlasBodyViewport, out var body)) return body;
+            if (atlasDossier && MapPointBetween(center, AtlasChartSource, atlasOverviewViewport, out var chart)) return chart;
+            if (MapPointBetween(center, new(0, 0, Width, AtlasMastheadHeight), atlasHeaderViewport, out var header)) return header;
+        }
         return AdaptiveConsole && MapConsolePointer(center, toCanvas: false, out var mapped) ? mapped : center;
     }
 

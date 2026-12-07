@@ -235,7 +235,33 @@ internal sealed partial class FarClaimGame
         DrawMapSectorSubLabel(sector, idx, validIdx, position);
 
         if (routeDraft is not { RelaySupply: true })
-            nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true));
+            nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true, ChartSector: id));
+    }
+
+    private bool MoveChartFocus(int xDirection, int yDirection)
+    {
+        if (deck != Deck.Atlas || focus < 0 || focus >= hotspots.Count || hotspots[focus].ChartSector is null) return false;
+        var origin = FocusPosition(hotspots[focus]);
+        var best = float.PositiveInfinity;
+        var next = -1;
+        var nextIsMarker = false;
+        for (var i = 0; i < hotspots.Count; i++)
+        {
+            var candidate = hotspots[i];
+            var marker = candidate.ChartSector is not null;
+            if (!candidate.Enabled || nextIsMarker && !marker) continue;
+            var delta = FocusPosition(candidate) - origin;
+            var ahead = xDirection * delta.X + yDirection * delta.Y;
+            if (ahead <= 3) continue;
+            var across = yDirection * delta.X - xDirection * delta.Y;
+            var score = ahead * ahead + 2f * across * across;
+            if (marker == nextIsMarker && score >= best) continue;
+            best = score;
+            next = i;
+            nextIsMarker = marker;
+        }
+        if (next >= 0) focus = next;
+        return true;
     }
 
     private void DrawNodeCollar(Vector2 position, float space, Color tint, float weight)
