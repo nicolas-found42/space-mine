@@ -59,9 +59,7 @@ internal sealed partial class FarClaimGame
         }
         DrawMark(BranchMarks[(int)branch], new(416, 264), 14, Ink.Amber);
         draw.Head(branch.ToString(), 441, 244, 36, Ink.Text);
-        if (log.Won)
-            StatusTag(canFile ? "RATIFICATION READY" : "THE FAR CLAIM RATIFIED",
-                new(1116, 249, 254, 33), canFile ? Ink.Amber : Ink.Mint, Mark.Security);
+        if (log.Won) DrawRatificationSeal(canFile);
         if (branch == Branch.Security)
             Label(log.Won ? "Recorded proof qualified. Current claims are shown at left." :
                 Trim(corridor.Status, 971, 15), 398, 288, Ink.Mint);
@@ -108,6 +106,20 @@ internal sealed partial class FarClaimGame
         else if (branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0)
             DrawWakeAward();
         else if (branch == Branch.Security) DrawCorridorProof();
+    }
+
+    private void DrawRatificationSeal(bool canFile)
+    {
+        var box = new Rectangle(1003, 233, 367, 66);
+        var tint = canFile ? Ink.Amber : Ink.Mint;
+        CutFill(box, 7, Ink.Mix(Instrument, tint, .17f));
+        CutOutline(box, 7, Ink.Alpha(tint, 194));
+        var seal = new Vector2(box.Left + 32, box.Center.Y);
+        draw.Circle(seal, 21, Ink.Alpha(tint, 160), 1.3f);
+        draw.Circle(seal, 16, Ink.Alpha(tint, 104), 1.2f);
+        DrawMark(canFile ? Mark.Charter : Mark.Check, seal, 10, tint);
+        draw.Head(canFile ? "Ratification ready" : "The Far Claim ratified", box.Left + 63, box.Top + 8, 29, Ink.Text);
+        draw.Text(canFile ? "PROOF QUALIFIED" : "CORRIDOR CHARTER SEALED", box.Left + 65, box.Top + 44, 13, tint);
     }
 
     private void DrawCharterRequirement(string requirement, int y)

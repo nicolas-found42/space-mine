@@ -80,13 +80,26 @@ internal sealed partial class FarClaimGame
         var loss = Catalog.Sector(recovery.LostAt).Name;
         var refuge = Catalog.Sector(recovery.Refuge).Name;
         Surface(new(359, 235, 722, 458), Ink.Red);
+        CutFill(new(386, 257, 668, 149), 8, Ink.Mix(Instrument, Ink.Red, .15f));
+        for (var stripe = 0; stripe < 11; stripe++)
+        {
+            var x = 401 + stripe * 9;
+            draw.Line(new(x, 270), new(x + 7, 259), Ink.Alpha(Ink.Red, 135), 2);
+        }
         Section("DISTRESS TUG DISPATCHED", 403, 276, Ink.Red, Mark.Warning);
-        draw.Head(recovery.LostShip, 402, 311, 48, Ink.Text);
+        var shipSize = Math.Min(48, 48 * 393 / Math.Max(1, draw.Display.Measure(recovery.LostShip, 48)));
+        draw.Head(recovery.LostShip, 402, 311, shipSize, Ink.Text);
         StatusTag("VESSEL LOST", new(403, 377, 164, 29), Ink.Red, Mark.Warning);
+        var loaner = campaign.Flagship;
+        var center = new Vector2(942, 327);
+        draw.Circle(center, 45, Ink.Alpha(Cyan, 131), 1.2f);
+        draw.Line(center - new Vector2(63, 0), center + new Vector2(63, 0), Ink.Alpha(Cyan, 84));
+        DrawShipAssembly(loaner, center, 117, 0, detail: true);
+        draw.Center("LOANER · " + Catalog.Ship(loaner.Hull).Name.ToUpperInvariant(), new(942, 383), 13, Ink.Mint);
         Metric(new(403, 432, 296, 60), "LOSS SECTOR", loss, Ink.Text);
         Metric(new(721, 432, 315, 60), "CARGO ABOARD AT LOSS", $"{recovery.CargoAboard:N0} T", Ink.Red);
         draw.Head(refuge, 403, 518, 31, Ink.Text);
-        Label("RECOVERY BERTH · LOANER WREN READY", 403, 564, Ink.Mint);
+        Label(loaner.Docked ? "RECOVERY BERTH" : "RECOVERY SECTOR", 403, 564, Ink.Mint);
         draw.Right($"BALANCE {campaign.Credits:N0} CR", 1035, 564, 15, Ink.Text);
         Control(new(403, 611, 633, 42), campaign.Flagship.Docked ? "GO TO STATION [ENTER]" : "RETURN TO FLIGHT [ENTER]",
             AcceptRecovery, selected: true, style: ControlStyle.Primary, glyph: Mark.Station);

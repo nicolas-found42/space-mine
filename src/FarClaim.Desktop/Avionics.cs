@@ -48,6 +48,9 @@ internal sealed partial class FarClaimGame
     private void Surface(Rectangle box, Color? tint = null, bool grid = false)
     {
         CutFill(box, 12, Instrument);
+        var light = new Rectangle(box.X + 8, box.Y + 5, box.Width - 16, box.Height - 10);
+        if (light.Width > 0 && light.Height > 0)
+            draw.Batch.Draw(draw.SurfaceLight, light, Ink.Mix(Color.White, tint ?? Cyan, .32f));
         CutOutline(box, 12, Ink.Mix(Ink.Border, tint ?? Ink.Dim, .22f));
         draw.Rect(box.X + 1, box.Y + 1, box.Width - 16, 2, Ink.Alpha(tint ?? Cyan, tint is null ? 49 : 180));
         draw.Line(new(box.Right - 20, box.Bottom), new(box.Right, box.Bottom), Ink.Alpha(tint ?? Cyan, 150), 2);
@@ -140,6 +143,11 @@ internal sealed partial class FarClaimGame
         {
             draw.Line(new(box.X, box.Y), new(box.X + 14, box.Y), accent, 2);
             draw.Line(new(box.X, box.Y), new(box.X, box.Y + 10), accent, 2);
+        }
+        if (keyed)
+        {
+            draw.Line(new Vector2(box.Left + 6, box.Top + 4), new(box.Left + 17, box.Top + 4), Ink.Text, 1.4f);
+            draw.Line(new Vector2(box.Right - 17, box.Bottom - 5), new(box.Right - 6, box.Bottom - 5), Ink.Text, 1.4f);
         }
         if (style == ControlStyle.Hazard && enabled)
             for (var n = 0; n < 3; n++)

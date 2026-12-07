@@ -247,6 +247,7 @@ internal sealed class Drawing : IDisposable
     public AtlasFont Display { get; }
     public Texture2D Pixel { get; }
     public Texture2D GlowTexture { get; }
+    public Texture2D SurfaceLight { get; }
 
     // Left-centre pivot of the 1x1 pixel: scaling X gives length, scaling Y gives centred thickness.
     private static readonly Vector2 LineOrigin = new(0f, 0.5f);
@@ -266,6 +267,7 @@ internal sealed class Drawing : IDisposable
         SpriteBatch? batch = null;
         Texture2D? pixel = null;
         Texture2D? glow = null;
+        Texture2D? surfaceLight = null;
         AtlasFont? mono = null;
         AtlasFont? display = null;
         try
@@ -278,6 +280,13 @@ internal sealed class Drawing : IDisposable
                 var radial = new Vector2(x / 47.5f - 1, y / 47.5f - 1).Length();
                 return new Color(255, 255, 255, (int)(MathF.Pow(Math.Max(0, 1 - radial), 2.1f) * 255));
             });
+            surfaceLight = Procedural.Texture(device, 64, 96, (x, y) =>
+            {
+                var t = y / 95f;
+                var inset = Math.Min(1, Math.Min(x, 63 - x) / 4f) * Math.Min(1, Math.Min(y, 95 - y) / 4f);
+                var sheen = 34 * MathF.Exp(-3.6f * t) + 7 * t * t;
+                return new Color(150, 178, 203, (int)(inset * sheen));
+            });
             mono = new AtlasFont(device, "Mono");
             display = new AtlasFont(device, "Display");
         }
@@ -286,6 +295,7 @@ internal sealed class Drawing : IDisposable
             // A missing font must not strand the GPU resources created before it.
             display?.Dispose();
             mono?.Dispose();
+            surfaceLight?.Dispose();
             glow?.Dispose();
             pixel?.Dispose();
             batch?.Dispose();
@@ -294,6 +304,7 @@ internal sealed class Drawing : IDisposable
         Batch = batch;
         Pixel = pixel;
         GlowTexture = glow;
+        SurfaceLight = surfaceLight;
         Mono = mono;
         Display = display;
     }
@@ -479,6 +490,7 @@ internal sealed class Drawing : IDisposable
         Batch.Dispose();
         Pixel.Dispose();
         GlowTexture.Dispose();
+        SurfaceLight.Dispose();
         Mono.Dispose();
         Display.Dispose();
     }
