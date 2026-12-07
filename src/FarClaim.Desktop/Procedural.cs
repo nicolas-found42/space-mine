@@ -869,6 +869,26 @@ internal sealed class Procedural : IDisposable
             var halfSpan = .25f - track * .011f;
             tile.Plate(-halfSpan,y,halfSpan * 2,.025f,footing);
         }
+        // Container stacks and a service airlock establish the scale of the loading deck.
+        var container = new Color(135, 109, 75);
+        for (var stack = 0; stack < 3; stack++)
+        {
+            var x = -.25f + stack * .018f;
+            var y = .06f + stack * .13f;
+            tile.Polygon(footing,(x,y),(x+.115f,y),(x+.132f,y+.085f),(x+.098f,y+.108f),(x+.017f,y+.100f));
+            tile.Plate(x+.009f,y+.006f,.102f,.072f,stack == 1 ? wall : container);
+            tile.Plate(x+.024f,y+.017f,.020f,.046f,footing);
+            tile.Plate(x+.079f,y+.017f,.012f,.046f,footing);
+        }
+        tile.Polygon(wall,(.121f,-.132f),(.278f,-.136f),(.251f,.192f),(.146f,.206f));
+        tile.Polygon(footing,(.140f,-.111f),(.252f,-.107f),(.229f,.142f),(.155f,.153f));
+        tile.Plate(.170f,-.042f,.048f,.128f,strip);
+        tile.Plate(.168f,.041f,.051f,.018f,guide);
+        for (var inset = 0; inset < 5; inset++)
+        {
+            var y = .19f + inset * .083f;
+            tile.Plate(.087f - inset * .006f,y,.024f,.027f,guide);
+        }
 
         for (var side = -1f; side <= 1f; side += 2f)
         {
