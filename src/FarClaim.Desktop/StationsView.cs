@@ -113,6 +113,7 @@ internal sealed partial class FarClaimGame
                 {
                     constructionAnchor = sector.Id;
                     laneLocked = false;
+                    claimCourse = null;
                     Navigate(Deck.Cockpit);
                 }, style: ControlStyle.Primary, glyph: Mark.Found, primaryFocus: !approach.Ready);
             }

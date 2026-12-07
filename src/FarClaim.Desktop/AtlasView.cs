@@ -21,7 +21,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawAtlas()
     {
-        atlasBoard.Refresh(campaign, selectedSector, commodity);
+        atlasBoard.Refresh(campaign, selectedSector, commodity, layer == ChartLayer.Claims);
         atlasForeground.Clear();
         atlasCorridorLinks.Clear();
 
@@ -109,8 +109,8 @@ internal sealed partial class FarClaimGame
             else
                 draw.Line(start, stop, tint, common is null ? 1.3f : 2f);
 
-            var isLockedLane = (lane.A == flagshipSector && lane.B == selectedJump)
-                || (lane.B == flagshipSector && lane.A == selectedJump);
+            var isLockedLane = laneLocked && ((lane.A == flagshipSector && lane.B == selectedJump)
+                || (lane.B == flagshipSector && lane.A == selectedJump));
             if (isLockedLane)
             {
                 var from = lane.A == flagshipSector ? start : stop;
@@ -428,13 +428,33 @@ internal sealed partial class FarClaimGame
             Button(new(1035, 709, 349, 42), port is null ? "ANCHOR / CONSTRUCTION" : "OPEN STATION RECORD",
                 () => { service = port is null ? ServicePage.Facilities : ServicePage.Exchange; Navigate(Deck.Station); });
 
-        var connected = Campaign.Connected(campaign.Flagship.Sector, id);
-        var jumpLabel = atlasBoard.GetJumpButtonLabel(connected, id == campaign.Flagship.Sector, id == selectedJump, hops);
-        Button(new(1035, 771, 349, 42), jumpLabel, () =>
+        var here = id == campaign.Flagship.Sector;
+        var routeAction = new Rectangle(1035, 771, 349, 42);
+        if (layer == ChartLayer.Claims && here && port is { Owner: not Banner.Freehold } &&
+            AlternateClaimAnchor() is { } alternate)
         {
-            LockLane(id);
-            Navigate(Deck.Cockpit);
-        }, connected, connected);
+            var name = Catalog.Sector(alternate.Destination).Name.ToUpperInvariant();
+            Label($"UNCHARTERED ANCHOR · {alternate.Hops} {(alternate.Hops == 1 ? "HOP" : "HOPS")}", 1037, 752, Ink.Amber);
+            Control(routeAction, $"REVIEW {name}", () => SelectChartSector(alternate.Destination),
+                style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true);
+        }
+        else if (layer == ChartLayer.Claims && !here && IsOpenClaimAnchor(sector))
+        {
+            Control(routeAction, hops > 0 ? "PLOT CLAIM COURSE" : "NO SAFE COURSE", () =>
+            {
+                if (UpdateClaimCourse(id)) Navigate(Deck.Cockpit);
+            }, hops > 0, style: ControlStyle.Primary, glyph: Mark.Passage, primaryFocus: hops > 0);
+        }
+        else
+        {
+            var connected = Campaign.Connected(campaign.Flagship.Sector, id);
+            var jumpLabel = atlasBoard.GetJumpButtonLabel(connected, here, laneLocked && id == selectedJump, hops);
+            Button(routeAction, jumpLabel, () =>
+            {
+                LockLane(id);
+                Navigate(Deck.Cockpit);
+            }, connected, connected);
+        }
         if (pledgeNeedsRecovery)
             Button(new(1035, 817, 349, 24), "REVIEW PLEDGE", () => { branch = Branch.Security; Navigate(Deck.Charter); }, selected: true);
         else if (pledge is not null)
@@ -763,8 +783,9 @@ internal sealed partial class FarClaimGame
         }
         else if (hops == 1)
         {
-            w.Append(id == selectedJump ? "1 HOP · LOCKED" : "1 HOP · DIRECT");
-            color = id == selectedJump ? Ink.Amber : Ink.Mint;
+            var locked = laneLocked && id == selectedJump;
+            w.Append(locked ? "1 HOP · LOCKED" : "1 HOP · DIRECT");
+            color = locked ? Ink.Amber : Ink.Mint;
         }
         else if (hops > 1 && validIdx && Campaign.Valid(atlasBoard.FirstHop[idx]))
         {
@@ -1165,6 +1186,8 @@ internal sealed partial class FarClaimGame
             w.Append(Catalog.Sector(atlasBoard.FirstHop[idx]).Name);
             DrawTrimmed(w.Span, 1036, emptyY + 82, 347f, 13f, Ink.Dim);
         }
+        var cargo = campaign.Flagship.Cargo;
+        DrawTrimmed($"IN HOLD · {cargo.Alloy} T ALLOY · {cargo.Cells} T CELLS", 1036, emptyY + 106, 347, 13, Cyan);
     }
 
     private void DrawInspectorCorridorBlock(Sector sector, int idx, bool validIdx, Port? port)
@@ -1463,11 +1486,11 @@ internal sealed partial class FarClaimGame
             return "NO DIRECT LANE FROM FLAGSHIP";
         }
 
-        public void Refresh(Campaign campaign, SectorId selectedSector, Material commodity)
+        public void Refresh(Campaign campaign, SectorId selectedSector, Material commodity, bool claims)
         {
             EnsureCapacity();
             CaptureLanes();
-            ComputeNavigation(campaign, campaign.Flagship.Sector, selectedSector);
+            ComputeNavigation(campaign, campaign.Flagship.Sector, selectedSector, claims && IsOpenClaimAnchor(campaign.At(selectedSector)));
             ComputeClaims(campaign);
             ComputeRoutes(campaign, selectedSector);
             ComputeMarkets(campaign, selectedSector, commodity);
@@ -1534,7 +1557,7 @@ internal sealed partial class FarClaimGame
             LaneCount = i;
         }
 
-        private void ComputeNavigation(Campaign campaign, SectorId start, SectorId selected)
+        private void ComputeNavigation(Campaign campaign, SectorId start, SectorId selected, bool claimRoute)
         {
             Array.Fill(Hops, -1);
             Array.Fill(FirstHop, new SectorId(-1));
@@ -1579,30 +1602,45 @@ internal sealed partial class FarClaimGame
                 }
             }
 
-            if (selected == start || !IsValidSector(selected.Value) || Hops[selected.Value] <= 0) return;
+            if (selected == start || !IsValidSector(selected.Value)) return;
+            if (claimRoute)
+            {
+                var banner = campaign.Flagship.Banner;
+                if (!campaign.FindLane(start, selected, banner, false, out var first, out var hops))
+                {
+                    Hops[selected.Value] = -1;
+                    return;
+                }
+                Hops[selected.Value] = hops;
+                FirstHop[selected.Value] = first;
+                MarkPathLane(start, first);
+                for (var at = first; at != selected &&
+                    campaign.FindLane(at, selected, banner, false, out var next, out _); at = next)
+                    MarkPathLane(at, next);
+                return;
+            }
             var cur = selected.Value;
             var guard = SectorCount;
             while (cur != start.Value && guard-- > 0)
             {
                 var prev = Parent[cur];
                 if (!IsValidSector(prev)) break;
-                for (var i = 0; i < LaneCount; i++)
-                {
-                    var lane = Lanes[i];
-                    if (lane.A.Value == prev && lane.B.Value == cur)
-                    {
-                        LaneOnSelectedPath[i] = true;
-                        LaneSelectedForward[i] = true;
-                        break;
-                    }
-                    if (lane.B.Value == prev && lane.A.Value == cur)
-                    {
-                        LaneOnSelectedPath[i] = true;
-                        LaneSelectedForward[i] = false;
-                        break;
-                    }
-                }
+                MarkPathLane(new(prev), new(cur));
                 cur = prev;
+            }
+        }
+
+        private void MarkPathLane(SectorId from, SectorId to)
+        {
+            for (var i = 0; i < LaneCount; i++)
+            {
+                var lane = Lanes[i];
+                if (lane.A == from && lane.B == to || lane.A == to && lane.B == from)
+                {
+                    LaneOnSelectedPath[i] = true;
+                    LaneSelectedForward[i] = lane.A == from;
+                    return;
+                }
             }
         }
 

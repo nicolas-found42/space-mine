@@ -1379,6 +1379,81 @@ internal sealed partial class FarClaimGame
                 if (campaign.Flagship.Cargo.Alloy != 5 || campaign.Local.Port!.Stock.Alloy != 15)
                     throw new InvalidOperationException("Enter did not withdraw the focused 5 t lot from the actual depot.");
                 Console.WriteLine("A selected depot-only alloy lot exposed a direct Page Down path and a separate 5 t withdrawal.");
+                campaign = Campaign.New();
+                var rimeCut = new SectorId(2);
+                campaign.Flagship.Sector = campaign.Flagship.Next = rimeCut;
+                campaign.Flagship.Position = new(1033, 0);
+                campaign.Flagship.Cargo = new(Alloy: 10, Cells: 10);
+                campaign.At(rimeCut).Port = new() { Owner = Banner.Vesper, Facilities = Facilities.Relay };
+                selectedSector = rimeCut;
+                toastSeconds = 0;
+                ChooseAtlasLayer(ChartLayer.Claims);
+                Navigate(Deck.Atlas);
+                break;
+            case 1572:
+                if (AlternateClaimAnchor() is not { Destination.Value: 1, Hops: 2 })
+                    throw new InvalidOperationException("The occupied Rime Cut anchor did not prioritize Glass Orchard's Home link.");
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || hotspots[focus].Label != "REVIEW GLASS ORCHARD")
+                    throw new InvalidOperationException("The alternate anchor did not have a direct keyboard review action.");
+                captureNext = "93-occupied-anchor-alternative";
+                break;
+            case 1573:
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (selectedSector != new SectorId(1) || campaign.Flagship.Sector != new SectorId(2) || claimCourse is not null)
+                    throw new InvalidOperationException("Reviewing the alternate anchor changed the helm before plotting.");
+                break;
+            case 1576:
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || hotspots[focus].Label != "PLOT CLAIM COURSE" || atlasBoard.FirstHop[1] != Catalog.Home ||
+                    atlasBoard.LaneOnSelectedPath.Count(active => active) != 2)
+                    throw new InvalidOperationException("The Atlas preview did not match the two-hop route through Home.");
+                captureNext = "94-plot-alternate-claim";
+                break;
+            case 1577:
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (deck != Deck.Cockpit || !laneLocked || selectedJump != Catalog.Home ||
+                    claimCourse is not { Destination.Value: 1, Hops: 2 } || campaign.Flagship.Sector != new SectorId(2))
+                    throw new InvalidOperationException("Plotting failed to lock the first leg without jumping.");
+                captureNext = "95-alternate-claim-first-leg";
+                break;
+            case 1580:
+                ProbeJumpClaimLeg();
+                if (campaign.Flagship.Sector != Catalog.Home || selectedJump != new SectorId(1) ||
+                    claimCourse is not { Destination.Value: 1, Hops: 1 })
+                    throw new InvalidOperationException("The first real jump did not reveal the remaining Glass Orchard leg.");
+                captureNext = "96-alternate-claim-second-leg";
+                break;
+            case 1583:
+                campaign.At(new(1)).Port = new() { Owner = Banner.Vesper, Facilities = Facilities.Relay };
+                captureNext = "97-alternate-claim-interrupted";
+                break;
+            case 1585:
+                ProbeJumpClaimLeg();
+                if (deck != Deck.Atlas || campaign.Flagship.Sector != Catalog.Home ||
+                    claimCourse is not null || selectedSector != new SectorId(1))
+                    throw new InvalidOperationException("A new rival port did not stop the plotted final leg for review.");
+                campaign.At(new(1)).Port = null;
+                break;
+            case 1588:
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (deck != Deck.Cockpit || claimCourse is not { Hops: 1 })
+                    throw new InvalidOperationException("A now-available anchor could not be explicitly replotted.");
+                break;
+            case 1591:
+                ProbeJumpClaimLeg();
+                if (campaign.Flagship.Sector != new SectorId(1) || claimCourse is not null || laneLocked ||
+                    constructionAnchor != new SectorId(1) || campaign.Local.Port is not null ||
+                    campaign.Flagship.Cargo is not { Alloy: 10, Cells: 10 })
+                    throw new InvalidOperationException("The final jump did not hand off to manual construction with its cargo intact.");
+                captureNext = "98-alternate-claim-arrival";
+                break;
+            case 1593:
+                Console.WriteLine("An occupied anchor offered Glass Orchard through Home. Review and plot left the ship in place. Manual jumps followed the route, rival construction interrupted a leg, and the final approach preserved the player's construction materials.");
                 Exit();
                 break;
         }
@@ -1394,6 +1469,15 @@ internal sealed partial class FarClaimGame
             }
             RunTicks(Campaign.StepTime, new(0, 0, true, false, false, false));
         }
+    }
+
+    private void ProbeJumpClaimLeg()
+    {
+        var ship = campaign.Flagship;
+        ship.Position = Campaign.Gate(ship.Sector, selectedJump);
+        ship.JumpCooldown = 0;
+        lastKeyboard = default;
+        ReadInput(0, new KeyboardState(Keys.J), default, true);
     }
 
     private void SetKilnApproach(float remaining)

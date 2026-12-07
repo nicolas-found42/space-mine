@@ -377,7 +377,7 @@ internal sealed partial class FarClaimGame : Game
     private void ToggleHelmBerth()
     {
         if (!Apply(new Dock()).Ok || !campaign.Flagship.Docked) return;
-        laneLocked = false;
+        laneLocked = claimCourse is not null;
         selectedSector = campaign.Flagship.Sector;
         if (campaign.Flagship.Cargo.Total > 0 && campaign.State.Progress.Sold < Campaign.FirstSaleTons)
             service = ServicePage.Exchange;
@@ -398,11 +398,22 @@ internal sealed partial class FarClaimGame : Game
     private void JumpFromHelm()
     {
         var origin = campaign.Flagship.Sector;
+        if (claimCourse is { } course)
+        {
+            var shownGate = selectedJump;
+            if (!UpdateClaimCourse(course.Destination) || claimCourse is null) return;
+            if (selectedJump != shownGate)
+            {
+                Toast($"Course updated via {Catalog.Sector(selectedJump).Name}.", true);
+                return;
+            }
+        }
         laneLocked = Campaign.Connected(origin, selectedJump);
         if (!Apply(new Jump(selectedJump)).Ok) return;
         laneLocked = false;
         selectedSector = campaign.Flagship.Sector;
         selectedJump = origin;
+        if (claimCourse is { } arrival) UpdateClaimCourse(arrival.Destination);
     }
 
     private bool ActivateAt(Vector2 location)
@@ -518,6 +529,7 @@ internal sealed partial class FarClaimGame : Game
         selectedSector = campaign.Flagship.Sector;
         selectedJump = FirstLane(selectedSector);
         laneLocked = false;
+        claimCourse = null;
         SelectShip(campaign.Flagship);
         constructionAnchor = null;
         camera = X(campaign.Flagship.Position);
@@ -755,6 +767,7 @@ internal sealed partial class FarClaimGame : Game
     {
         selectedJump = destination;
         laneLocked = true;
+        claimCourse = null;
         constructionAnchor = null;
         Toast("Lane locked · " + Catalog.Sector(destination).Name, true);
     }
@@ -814,6 +827,7 @@ internal sealed partial class FarClaimGame : Game
             selectedSector = campaign.Flagship.Sector;
             selectedJump = FirstLane(selectedSector);
             laneLocked = false;
+            claimCourse = null;
             constructionAnchor = null;
             effects.Clear();
             flightClock.Reset();

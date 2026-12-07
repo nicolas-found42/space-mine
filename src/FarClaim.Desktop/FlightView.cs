@@ -649,6 +649,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawWaypoint(Ship ship, Sector sector, SortieTask sortie)
     {
+        if (ClaimCourseInterrupted) return;
         if (constructionAnchor == sector.Id && sector.Port is null)
         {
             anchorRangePresented = DrawWaypointMarker(ship, Numerics.Zero, "ORBITAL ANCHOR", 16, true,
@@ -912,12 +913,27 @@ internal sealed partial class FarClaimGame
 
     private void DrawGateCard(Ship ship, Numerics gate)
     {
+        if (ClaimCourseInterrupted && claimCourse is { } blocked)
+        {
+            Section("CLAIM COURSE INTERRUPTED", 1015, 749, Ink.Amber, Mark.Warning);
+            draw.Head(Catalog.Sector(blocked.Destination).Name, 1015, 771, 28, Ink.Text);
+            var reason = campaign.At(blocked.Destination).Port is { } port
+                ? $"{Catalog.Faction(port.Owner).ShortName.ToUpperInvariant()} PORT OCCUPIES THE ANCHOR"
+                : "ANCHOR NO LONGER AVAILABLE";
+            DrawTrimmed(reason, 1015, 800, 365, 13, Ink.Amber);
+            Control(DockControl, "REVIEW CLAIM", () => UpdateClaimCourse(blocked.Destination),
+                style: ControlStyle.Primary, glyph: Mark.Atlas, yHitOffset: FlightHudOffset);
+            return;
+        }
         var target = Catalog.Sector(selectedJump);
         var direction = gate - ship.Position;
         var remaining = Math.Max(0, MathF.Ceiling(direction.Length() - Campaign.JumpRadius));
         var bearing = ((int)MathF.Round(MathF.Atan2(direction.Y, direction.X) * 180 / MathF.PI) + 360) % 360;
         var ready = remaining == 0 && ship.JumpCooldown <= 0;
-        Section($"LOCKED GATE · {target.Mark}", 1015, 749, Cyan, Mark.Relay);
+        var subject = claimCourse is { } course
+            ? $"TO {Catalog.Sector(course.Destination).Name.ToUpperInvariant()} · {course.Hops} {(course.Hops == 1 ? "HOP" : "HOPS")}"
+            : $"LOCKED GATE · {target.Mark}";
+        Section(Trim(subject, 333, 14), 1015, 749, Cyan, Mark.Relay);
         draw.Head(target.Name, 1015, 771, 28, Ink.Text);
         draw.Right($"BRG {bearing:000} DEG", 1381, 776, 13, Ink.Dim);
         Segments(1015, 807, 365, 4, 1 - remaining / 2200f, Cyan, 20);
