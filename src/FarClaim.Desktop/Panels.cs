@@ -8,6 +8,7 @@ internal sealed partial class FarClaimGame
 {
     private const int CommandAlertBottom = 109;
     private static readonly Rectangle CommandAlertRow = new(0, 84, Width, CommandAlertBottom - 84);
+    private readonly record struct HomeAlert(string Heading, string? Defence);
     private static readonly (Deck Deck, string Label, string Key, int Width, Mark Icon)[] CommandTabs =
     [
         (Deck.Cockpit, "PILOT", "F1", 104, Mark.Pilot), (Deck.Atlas, "ATLAS", "TAB", 116, Mark.Atlas),
@@ -81,15 +82,19 @@ internal sealed partial class FarClaimGame
         var messageStart = 61;
         var textSize = portraitConsole ? 19 : 15;
         var textY = portraitConsole ? 87 : 89;
-        if (homeAlert is not null)
+        if (homeAlert is { } alert)
         {
-            var captured = campaign.At(Catalog.Home).Port?.Owner != Banner.Freehold;
-            var titleWidth = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(homeAlert, textSize)) + 18, 303, 473);
+            var titleWidth = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(alert.Heading, textSize)) + 18, 303, 473);
             var homeAction = new Rectangle(61 + titleWidth, 84, 210, CommandAlertRow.Height);
-            DrawTrimmed(homeAlert, 61, textY, titleWidth - 8, textSize, Ink.Red);
-            Control(homeAction, captured ? "OPEN HOME IN ATLAS" : "REVIEW HOME DEFENCE", OpenHomeDefence,
+            DrawTrimmed(alert.Heading, 61, textY, titleWidth - 8, textSize, Ink.Red);
+            Control(homeAction, alert.Defence is null ? "OPEN HOME IN ATLAS" : "REVIEW HOME DEFENCE", OpenHomeDefence,
                 shortcut: "F6", tint: Ink.Red, style: ControlStyle.Tab);
             messageStart = homeAction.Right + 17;
+            if (alert.Defence is { } defence)
+            {
+                DrawTrimmed(defence, messageStart, textY, Width - messageStart - 36, textSize, Ink.Text);
+                return;
+            }
         }
         if (!radio.IsBlank())
         {
@@ -101,22 +106,35 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private string? HomeDefenceAlert()
+    private HomeAlert? HomeDefenceAlert()
     {
         if (campaign.At(Catalog.Home).Port is not { } port) return null;
         var name = Catalog.Sector(Catalog.Home).Name.ToUpperInvariant();
         if (port.Owner != Banner.Freehold)
-            return $"{name} HELD BY {Catalog.Faction(port.Owner).ShortName.ToUpperInvariant()}";
+            return new($"{name} HELD BY {Catalog.Faction(port.Owner).ShortName.ToUpperInvariant()}", null);
 
-        var ships = campaign.State.Ships;
-        if (ships.Any(ship => ship.Alive && ship.Assault is { } strike && strike.Target == Catalog.Home &&
-            campaign.Between(ship.Banner, port.Owner) == Relation.War))
-            return $"{name} UNDER SIEGE · {port.Integrity}/{port.MaximumIntegrity}";
-        if (ships.Any(ship => ship.Alive && ship.TransitSeconds == 0 && ship.Sector == Catalog.Home &&
-            ship.Order is { Duty: Duty.Assault } order && order.Source == Catalog.Home &&
-            campaign.Between(ship.Banner, port.Owner) == Relation.War))
-            return $"HOSTILE FORCE APPROACHING {name}";
-        return null;
+        var attackers = 0;
+        long? nextStrike = null;
+        var underSiege = false;
+        foreach (var ship in campaign.State.Ships)
+        {
+            if (!ship.Alive || ship.Docked || ship.Sector != Catalog.Home || ship.TransitSeconds > 0 ||
+                ship.Withdrawal is not null || ship.Crew < ship.RequiredCrew ||
+                ship.Order is not { Duty: Duty.Assault } order || order.Source != Catalog.Home ||
+                campaign.Between(ship.Banner, port.Owner) != Relation.War) continue;
+            attackers++;
+            if (ship.Assault is not { } strike || strike.Target != Catalog.Home) continue;
+            underSiege = true;
+            if (!strike.Interrupted && (nextStrike is null || strike.DueAt < nextStrike)) nextStrike = strike.DueAt;
+        }
+        if (attackers == 0) return null;
+
+        var threat = attackers == 1 ? "1 HOSTILE SHIP" : $"{attackers} HOSTILE SHIPS";
+        if (!underSiege) return new($"HOSTILE FORCE APPROACHING {name}", threat);
+        var heading = $"{name} UNDER SIEGE · {port.Integrity}/{port.MaximumIntegrity}";
+        if (nextStrike is not { } due) return new(heading, threat);
+        var seconds = Math.Max(0, Math.Ceiling((due - campaign.State.Tick) / (double)Campaign.TicksPerSecond));
+        return new(heading, $"{threat} · NEXT STRIKE {seconds:0} S");
     }
 
     private void OpenHomeDefence()

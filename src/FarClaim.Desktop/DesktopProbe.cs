@@ -890,7 +890,7 @@ internal sealed partial class FarClaimGame
                 foreach (var variant in new[] { Hull.Frigate, Hull.Capital })
                 {
                     var plate = art.EngineeringHull(hull.Banner, variant);
-                    if (plate.Width != 288 || plate.Height != 288)
+                    if (plate.Width != Procedural.EngineeringTextureSize || plate.Height != Procedural.EngineeringTextureSize)
                         throw new InvalidOperationException("The engineering plate did not use the refit-resolution hull texture.");
                 }
                 hull.Hull = Hull.Frigate;
@@ -914,7 +914,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 1428: captureNext = "74-capital-hardpoint"; break;
             case 1431:
-                Console.WriteLine("Frigate and capital each drew a 288-pixel refit hull plate and selected hardpoint.");
+                Console.WriteLine("Frigate and capital each drew a high-resolution refit hull plate and the selected hardpoint.");
                 ResizeProbeWindow(820, 700);
                 break;
             case 1440:
@@ -941,6 +941,16 @@ internal sealed partial class FarClaimGame
                 if (!hotspots.Any(item => item.Label == "DEPART BERTH [E]") || hotspots.Any(item => item.Label == "INSTALL"))
                     throw new InvalidOperationException("Tall preview exposed a hidden fitting action or lost the berth command.");
                 captureNext = "76-tall-hull-preview";
+                break;
+            case 1450:
+                var shipBeforePreview = campaign.Find(selectedShip) ?? campaign.Flagship;
+                var fitBeforePreview = shipBeforePreview.Fit;
+                var compare = hotspots.Single(item => item.Label == "COMPARE NEXT MODULE").Rect.Center;
+                lastMouse = ProbePointer(compare.X, compare.Y, 120);
+                ReadInput(0, default, ProbePointer(compare.X, compare.Y, 120, left: ButtonState.Pressed), true);
+                if (fittingPreview is not { } viewed || Catalog.Part(viewed).Slot != slot || shipBeforePreview.Fit != fitBeforePreview)
+                    throw new InvalidOperationException("The expanded fittings view did not stage a real comparison without installing it.");
+                captureNext = "76a-tall-hull-comparison";
                 break;
             case 1451:
                 Console.WriteLine("Tall console separated overview, workspace and hull preview. Pointer and keyboard navigation retained only visible fitting and berth actions.");
@@ -1197,7 +1207,8 @@ internal sealed partial class FarClaimGame
                 raider.Order = new(Duty.Assault, Catalog.Home, Catalog.Home);
                 for (var tick = 0; tick < Campaign.TicksPerSecond * 2 && raider.Assault is null; tick++) campaign.Step();
                 if (home.Integrity != home.MaximumIntegrity || raider.Assault is null ||
-                    HomeDefenceAlert()?.Contains("UNDER SIEGE", StringComparison.Ordinal) != true)
+                    HomeDefenceAlert() is not { Defence: { } raidStatus } ||
+                    !raidStatus.Contains("1 HOSTILE SHIP · NEXT STRIKE", StringComparison.Ordinal))
                     throw new InvalidOperationException("The home siege did not warn before the hostile ship's first strike.");
                 Navigate(Deck.Fleet);
                 break;
@@ -1239,7 +1250,7 @@ internal sealed partial class FarClaimGame
                 for (var tick = 0; tick < Campaign.TicksPerSecond * 5 && campaign.At(Catalog.Home).Port!.Owner == Banner.Freehold; tick++)
                     campaign.Step();
                 if (campaign.At(Catalog.Home).Port!.Owner != Banner.Vesper ||
-                    HomeDefenceAlert()?.Contains("HELD BY VESPER", StringComparison.Ordinal) != true ||
+                    HomeDefenceAlert()?.Heading.Contains("HELD BY VESPER", StringComparison.Ordinal) != true ||
                     campaign.Find(selectedShip) is not { } stranded || BlockedHaulPort(stranded) != Catalog.Home)
                     throw new InvalidOperationException("The actual port capture did not identify the lost haul origin.");
                 for (var tick = 0; tick < Campaign.TicksPerSecond &&
@@ -1267,6 +1278,20 @@ internal sealed partial class FarClaimGame
                 if (deck != Deck.Atlas || layer != ChartLayer.Claims || selectedSector != Catalog.Home)
                     throw new InvalidOperationException("F6 did not open the same home status as the command alert button.");
                 Console.WriteLine("The home siege warned before damage. The mapped action opened home facilities, F6 prepared a defence draft without deployment, and after capture each shortcut retained the correct home sector.");
+                campaign = Campaign.New();
+                campaign.State.Progress.Earned = 1UL << 5;
+                Navigate(Deck.Charter);
+                break;
+            case 1562:
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || !hotspots[focus].Label.StartsWith("REDEEM NEXT AWARD · ", StringComparison.Ordinal))
+                    throw new InvalidOperationException("The charter offer was not focusable by keyboard.");
+                campaign.State.Progress.Earned |= 1;
+                break;
+            case 1565:
+                if (focus >= 0 || campaign.State.Progress.Settled != 0)
+                    throw new InvalidOperationException("A newly prioritized charter retained focus on a different award.");
                 Exit();
                 break;
         }

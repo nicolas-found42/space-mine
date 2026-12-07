@@ -159,7 +159,7 @@ internal sealed partial class FarClaimGame
         else if (!owner && orderDuty != Duty.Standby)
         {
             var missing = ship.RequiredCrew - ship.Crew;
-            if (missing > 0) Label($"Recruit {missing} to activate this order.", 489, 436, Ink.Amber);
+            if (missing > 0) Label($"Hire {missing} at the current yard wage to activate this order.", 489, 436, Ink.Amber);
             else if (orderDuty == Duty.Haul && orderStart == orderEnd)
                 Label("Select two different ports for this haul.", 489, 436, Ink.Amber);
             else if (ship.Order.Duty == Duty.Standby)
@@ -200,6 +200,10 @@ internal sealed partial class FarClaimGame
                     "DRAFT · STORE IN DEPOT WITHOUT PAYOUT";
                 draw.Right(delivery, 1354, 492, 14, endpoint is null ? Ink.Red : Cyan);
             }
+            else if (orderDuty == Duty.Patrol && orderStart == Catalog.Home && orderEnd == Catalog.Home &&
+                !(ship.Order.Duty == Duty.Patrol && ship.Order.Source == Catalog.Home && ship.Order.Destination == Catalog.Home) &&
+                HomeDefenceAlert() is { Defence: not null })
+                draw.Right("DRAFT · HOME DEFENCE PATROL", 1354, 492, 14, Ink.Amber);
             var visibleDuties = Catalog.Duties.Where(duty => duty != Duty.Found).ToArray();
             var x = 488;
             foreach (var item in visibleDuties)
@@ -250,7 +254,8 @@ internal sealed partial class FarClaimGame
                 if (Apply(new Recruit(captured, ship.RequiredCrew)).Ok && !pointerActivation && ship.Crew >= ship.RequiredCrew)
                     focusOrderAfterRecruit = true;
             },
-                needsCrew, glyph: Mark.Fleet, primaryFocus: needsCrew);
+                needsCrew, glyph: Mark.Fleet, visible: needsCrew ? $"HIRE {ship.RequiredCrew - ship.Crew} CREW" : null,
+                primaryFocus: needsCrew);
             var helmBlocker = HelmBlocker(ship);
             Control(new(1062, 677, 271, 44), "TAKE HELM", () => Apply(new SwitchFlagship(captured)),
                 campaign.Flagship.Docked, style: helmBlocker is null ? ControlStyle.Primary : ControlStyle.Secondary,
