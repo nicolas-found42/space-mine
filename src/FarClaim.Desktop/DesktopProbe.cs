@@ -1820,6 +1820,69 @@ internal sealed partial class FarClaimGame
                 break;
             case 1670:
                 Console.WriteLine("Atlas keys 1–3 switched layers and Page Up reached the selected map marker or Fleet duty. The depot-limited miner delivered as soon as the refinery made room, without a new order.");
+                campaign = Campaign.New();
+                campaign.Local.Port!.Stock = new(Cells: 11);
+                campaign.At(new(1)).Port = new Port { Owner = Banner.Freehold, Facilities = Facilities.Depot | Facilities.Relay, SupplySeconds = 14 };
+                campaign.Flagship.Docked = false;
+                campaign.Flagship.Position = default;
+                campaign.Flagship.Cargo = new(Cells: 2);
+                var fuelCarrier = new Ship
+                {
+                    Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Rig, Name = "Relay Shuttle",
+                    Sector = Catalog.Home, Next = Catalog.Home, Fit = Catalog.DefaultFit(Hull.Rig), Crew = Catalog.Ship(Hull.Rig).Crew,
+                    Fuel = 11, HitPoints = Catalog.Ship(Hull.Rig).HullPoints, Position = new(360, 0),
+                    Order = new(Duty.Haul, Catalog.Home, new(1), Material.Cells, StockTarget: 15)
+                };
+                campaign.State.Ships.Add(fuelCarrier);
+                SelectShip(fuelCarrier);
+                Navigate(Deck.Fleet);
+                probeRelayDigest = campaign.Digest();
+                break;
+            case 1672:
+                var fuelButton = hotspots.Single(item => item.Label == "DELIVER ONE FUEL CELL");
+                if (fuelButton.Enabled || campaign.Find(selectedShip) is not { } remoteShuttle ||
+                    FuelTransferBlocker(remoteShuttle) != "CLOSE WITHIN 310 U" ||
+                    HaulRoundTrip(remoteShuttle.Banner, remoteShuttle.Order.Source, remoteShuttle.Order.Destination) != 2)
+                    throw new InvalidOperationException("The haul route and out-of-range transfer were not disclosed correctly.");
+                captureNext = "120-haul-fuel-plan-and-range";
+                break;
+            case 1674:
+                var fuelDepotAction = hotspots.Single(item => item.Label == "REVIEW FUEL DEPOT").Rect.Center;
+                ProbeClick(fuelDepotAction.X, fuelDepotAction.Y);
+                if (deck != Deck.Station || service != ServicePage.Exchange || selectedSector != Catalog.Home || commodity != Material.Cells ||
+                    !planningPaused || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Review Fuel Depot did not open the exact paused cell ticket without altering the campaign.");
+                captureNext = "121-review-route-fuel-depot";
+                break;
+            case 1676:
+                var automaticShuttle = campaign.Find(selectedShip)!;
+                automaticShuttle.Fuel = 10;
+                var fuelOrder = automaticShuttle.Order;
+                for (var tick = 0; tick < Campaign.TicksPerSecond; tick++) campaign.Step();
+                if (automaticShuttle.Fuel != 22 || campaign.Local.Port!.Stock.Cells != 10 || automaticShuttle.Order != fuelOrder)
+                    throw new InvalidOperationException("The real standing order did not turn one depot cell into twelve fuel hops at its existing threshold.");
+                Navigate(Deck.Fleet);
+                captureNext = "122-haul-fuel-depot-refill";
+                break;
+            case 1678:
+                if (hotspots.Single(item => item.Label == "DELIVER ONE FUEL CELL").Enabled)
+                    throw new InvalidOperationException("Manual transfer looked available without enough tank room.");
+                var closeShuttle = campaign.Find(selectedShip)!;
+                closeShuttle.Fuel = 12;
+                closeShuttle.Position = campaign.Flagship.Position + new Numerics(310, 0);
+                probePlanningTick = campaign.State.Tick;
+                break;
+            case 1680:
+                var transferCell = hotspots.Single(item => item.Label == "DELIVER ONE FUEL CELL");
+                if (!transferCell.Enabled) throw new InvalidOperationException("The exact transfer range did not offer manual fuel.");
+                ProbeClick(transferCell.Rect.Center.X, transferCell.Rect.Center.Y);
+                if (campaign.Find(selectedShip)?.Fuel != 24 || campaign.Flagship.Cargo.Cells != 1 ||
+                    campaign.State.Tick != probePlanningTick || !planningPaused)
+                    throw new InvalidOperationException("Manual transfer did not consume exactly one cell and restore twelve hops while paused.");
+                captureNext = "123-haul-manual-fuel-transfer";
+                break;
+            case 1682:
+                Console.WriteLine("Haul fuel showed a two-hop round trip and opened the correct paused depot. The standing crew turned one depot cell into twelve hops at ten remaining; manual transfer rejected excessive distance or a full tank and accepted exactly 310 units.");
                 Exit();
                 break;
         }

@@ -181,6 +181,11 @@ internal sealed partial class FarClaimGame
             var hops = routePreview.Approach.Length + routePreview.Transfer.Length;
             Label($"{SupplyHops(hops)} TO DELIVER · {routePreview.Fuel} ABOARD", 1036, 607, Ink.Mint);
             Label("Transmit to replace the active order.", 1036, 643, Ink.Amber);
+            if (ship is not null && HaulRoundTrip(ship.Banner, order.Source, order.Destination) is { } roundTrip)
+            {
+                Label($"{roundTrip} HOPS ROUND TRIP · +{HopsPerFuelCell} PER CELL", 1036, 681, Cyan);
+                Label($"AUTO-REFUEL AT {AutomaticFuelReserve} HOPS OR LESS", 1036, 708, Ink.Dim);
+            }
         }
         else
             Label("Plan changed · cancel to review.", 1036, 607, Ink.Amber);

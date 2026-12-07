@@ -287,8 +287,9 @@ internal sealed partial class FarClaimGame
         var id = ship.Id;
         if (!owner)
         {
+            var fuelBlocker = FuelTransferBlocker(ship);
             Control(new(489, 729, 271, 28), "DELIVER ONE FUEL CELL", () => Apply(new DeliverFuel(id)),
-                campaign.Flagship.Cargo.Cells > 0 && ship.Sector == campaign.Flagship.Sector && ship.TransitSeconds == 0, glyph: Mark.Cells);
+                fuelBlocker is null, glyph: Mark.Cells, visible: fuelBlocker ?? $"TRANSFER CELL · +{HopsPerFuelCell} HOPS");
             var canEditSettlement = IsCargoDuty(orderDuty);
             Control(new(775, 729, 132, 28), "DEPOT SETTLEMENT", () => sellFleetCargo = false,
                 canEditSettlement && !exchangeRequired, !willSell, ControlStyle.Tab, Mark.Depot, visible: "DEPOT");
@@ -315,6 +316,7 @@ internal sealed partial class FarClaimGame
             OpenPostureReview(ship.Sector, banner, Relation.War);
         }, style: peaceBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary,
             glyph: peaceBlocker is null ? Mark.Atlas : Mark.Diplomacy);
+        if (!owner) DrawHaulFuelPlan(ship);
     }
 
     private SectorId? BlockedHaulPort(Ship ship)
