@@ -370,16 +370,17 @@ internal sealed partial class FarClaimGame
         var distance = radius * FlightZoom + 118;
         ReadOnlySpan<Vector2> sides = [new(1, 0), new(-1, 0), new(0, 1)];
         var name = PortName(sector.Id);
-        var width = (int)MathF.Ceiling(draw.Mono.Measure(name, 17)) + 28;
+        var width = (int)MathF.Ceiling(draw.Display.Measure(name, 23)) + 34;
         foreach (var offset in sides)
         {
             var center = position + offset * distance;
             var card = new Rectangle((int)center.X - width / 2, (int)center.Y - 24, width, 48);
             if (!Reserve(card, 7)) continue;
-            draw.Box(card, Ink.Alpha(Ink.Background, 239));
-            draw.Outline(card, Ink.Border);
-            draw.Center(name, new(card.Center.X, card.Top + 7), 17, Procedural.Banners[(int)port.Owner]);
-            draw.Center($"BERTH {port.Level} / {port.Integrity}/{port.MaximumIntegrity}", new(card.Center.X, card.Top + 27), 13, Ink.Dim);
+            var tint = Procedural.Banners[(int)port.Owner];
+            CutFill(card, 5, Instrument);
+            CutOutline(card, 5, Ink.Alpha(tint, 145));
+            draw.Head(name, card.Center.X - draw.Display.Measure(name, 23) * .5f, card.Top + 3, 23, Ink.Text);
+            draw.Center($"BERTH {port.Level} · {port.Integrity}/{port.MaximumIntegrity}", new(card.Center.X, card.Top + 28), 14, tint);
             break;
         }
     }
@@ -733,7 +734,7 @@ internal sealed partial class FarClaimGame
                 Keycap(binding, textX, 818, Ink.Amber);
                 textX += KeyWidth(binding) + 9;
             }
-            DrawTrimmed(detail, textX, 822, 1384 - textX, 13, Ink.Dim);
+            DrawTrimmed(detail, textX, 819, 1384 - textX, 16, Ink.Text);
         }
         DrawRadioAlert(sector);
     }
@@ -765,16 +766,21 @@ internal sealed partial class FarClaimGame
         if (port is not null)
         {
             draw.Right($"INTEGRITY {port.Integrity:0}", 1381, 751, 12, Ink.Dim);
-            Segments(1287, 776, 94, 5, port.Integrity / (float)port.MaximumIntegrity, tint, 9);
+            if (ship.Docked) Segments(1287, 776, 94, 5, port.Integrity / (float)port.MaximumIntegrity, tint, 9);
         }
         if (!ship.Docked)
         {
             var distance = ship.Position.Length();
             var speed = ship.Velocity.Length();
             var inRange = distance <= Campaign.BerthRadius;
-            draw.Text(inRange ? "IN BERTH RING" : $"RANGE {distance:0} U · LIMIT {Campaign.BerthRadius} U",
-                1015, 800, 11, inRange ? Ink.Mint : Ink.Amber);
-            draw.Right($"DRIFT {speed:0} · LIMIT {Campaign.MaximumDockSpeed} U/S", 1380, 800, 11,
+            if (!inRange)
+            {
+                var bearing = ((int)MathF.Round(MathHelper.ToDegrees(MathF.Atan2(-ship.Position.Y, -ship.Position.X))) + 360) % 360;
+                draw.Right($"BRG {bearing:000} DEG", 1380, 774, 14, tint);
+            }
+            draw.Text(inRange ? "IN BERTH RING" : $"RANGE {distance:0}/{Campaign.BerthRadius} U MAX",
+                1015, 795, 13, inRange ? Ink.Mint : Ink.Amber);
+            draw.Right($"DRIFT {speed:0}/{Campaign.MaximumDockSpeed} U/S MAX", 1380, 795, 13,
                 speed > Campaign.MaximumDockSpeed ? Ink.Amber : Ink.Mint);
         }
         if (ship.Docked)
@@ -786,9 +792,17 @@ internal sealed partial class FarClaimGame
             var slowEnough = ship.Velocity.LengthSquared() <= Campaign.MaximumDockSpeed * Campaign.MaximumDockSpeed;
             var accessible = campaign.Accessible(ship.Banner, sector.Id);
             var canDock = inRing && slowEnough && accessible;
-            var label = !accessible ? "BERTH CLOSED" : !inRing && !slowEnough ? "CLOSE AND BRAKE [SPACE]" :
-                !inRing ? "APPROACH BERTH RING" : !slowEnough ? "SLOW FOR CLEARANCE [SPACE]" : "REQUEST DOCK [E]";
-            Control(DockControl, label, ToggleHelmBerth, canDock, style: ControlStyle.Primary, glyph: Mark.Station, tint: tint, yHitOffset: FlightHudOffset);
+            var label = !accessible ? "BERTH CLOSED" : !inRing && !slowEnough ? "CLOSE AND BRAKE" :
+                !inRing ? "APPROACH BERTH RING" : !slowEnough ? "SLOW FOR CLEARANCE" : "REQUEST DOCK";
+            var box = accessible && !canDock ? new Rectangle(1015, 816, 365, 27) : DockControl;
+            Control(box, label, ToggleHelmBerth, canDock, style: ControlStyle.Primary, glyph: Mark.Station,
+                tint: tint, shortcut: canDock ? "E" : null, yHitOffset: FlightHudOffset);
+            if (accessible && !canDock)
+            {
+                draw.Text("A / D  TURN", 1015, 847, 13, Ink.Text);
+                draw.Text("W  THRUST", 1127, 847, 13, Ink.Text);
+                draw.Right("SPACE  BRAKE", 1380, 847, 13, Ink.Text);
+            }
         }
     }
 

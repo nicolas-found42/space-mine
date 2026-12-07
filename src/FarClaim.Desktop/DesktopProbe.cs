@@ -936,6 +936,56 @@ internal sealed partial class FarClaimGame
                 captureNext = "78-tactical-hostile-priority";
                 break;
             case 1478:
+                campaign = Campaign.New();
+                campaign.Flagship.Docked = true;
+                campaign.Flagship.Cargo = new(Ore: 15);
+                campaign.Local.Port!.MarketStock = new(Ore: 1);
+                selectedSector = Catalog.Home;
+                commodity = Material.Ore;
+                marketQuantity = 5;
+                maxMarketLot = false;
+                service = ServicePage.Exchange;
+                Navigate(Deck.Station);
+                break;
+            case 1482:
+                focus = hotspots.FindIndex(hotspot => hotspot is { Label: "SELL", Enabled: true });
+                if (focus < 0) throw new InvalidOperationException("The first sale had no enabled control.");
+                probeEnvoyBalance = campaign.TradeQuote(Catalog.Home, Material.Ore, -5);
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (campaign.Flagship.Cargo.Ore != 10)
+                    throw new InvalidOperationException("The first keyboard sale did not settle five tons.");
+                break;
+            case 1485:
+                if (campaign.TradeQuote(Catalog.Home, Material.Ore, -5) == probeEnvoyBalance ||
+                    focus < 0 || hotspots[focus] is not { Label: "SELL", Enabled: true })
+                    throw new InvalidOperationException("Sell focus did not survive an actual quote change.");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (campaign.Flagship.Cargo.Ore != 5)
+                    throw new InvalidOperationException("A second keyboard sale required refocusing the ticket.");
+                Console.WriteLine("Sell kept focus while its quote changed and accepted a second keyboard sale.");
+                break;
+            case 1488:
+                campaign.Local.Port!.Facilities |= Facilities.Relay;
+                campaign.Local.Port.SupplySeconds = 0;
+                campaign.Local.Port.Stock = default;
+                service = ServicePage.Facilities;
+                break;
+            case 1490:
+                if (hotspots.Single(hotspot => hotspot.Rect.Contains(new Point(880, 688))).Label != "OFFLINE")
+                    throw new InvalidOperationException("Facilities showed an intact but unpowered relay as online.");
+                captureNext = "79-facilities-relay-offline";
+                break;
+            case 1492:
+                campaign.Local.Port!.SupplySeconds = 12;
+                break;
+            case 1494:
+                if (hotspots.Single(hotspot => hotspot.Rect.Contains(new Point(880, 688))).Label != "ONLINE")
+                    throw new InvalidOperationException("Facilities failed to recognize the charged relay.");
+                Console.WriteLine("Facilities states separated a depleted installed relay from a charged installation.");
+                break;
+            case 1496:
                 Exit();
                 break;
         }

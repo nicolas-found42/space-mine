@@ -182,18 +182,18 @@ internal sealed partial class FarClaimGame
                 true, !maxMarketLot && marketQuantity == lot, ControlStyle.Tab);
         }
         Control(new(858, 682, 103, 34), "MAX", () => maxMarketLot = true, true, maxMarketLot, ControlStyle.Tab);
-        Control(new(64, 736, 174, 37), $"BUY {buy} CR", () => Apply(new Exchange(commodity, buyQuantity)),
+        Control(new(64, 736, 174, 37), "BUY", () => Apply(new Exchange(commodity, buyQuantity)),
             buyBlocker is null && buyQuantity > 0, style: ControlStyle.Primary,
-            visible: buyBlocker is not null ? "BUY LOCKED" : maxMarketLot ? $"BUY {buyQuantity}T {buy}CR" : null);
-        Control(new(247, 736, 174, 37), $"SELL {sale} CR", () => Apply(new Exchange(commodity, -sellQuantity)), canSell,
-            visible: !canSell ? "SELL LOCKED" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : null);
+            visible: buyBlocker is not null ? "BUY LOCKED" : maxMarketLot ? $"BUY {buyQuantity}T {buy}CR" : $"BUY {buy} CR");
+        Control(new(247, 736, 174, 37), "SELL", () => Apply(new Exchange(commodity, -sellQuantity)), canSell,
+            visible: !canSell ? "SELL LOCKED" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : $"SELL {sale} CR");
         var canSellHold = docked && market && HasSellableCargo(sector.Id, ship);
         Control(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()),
             canSellHold, style: buyBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Depot);
-        Button(new(617, 736, 166, 37), maxMarketLot ? $"STORE {storeQuantity} T" : "STORE", () => Apply(new Store(commodity, -storeQuantity)),
-            docked && port.Owner == Banner.Freehold && storeQuantity > 0);
-        Button(new(792, 736, 168, 37), maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
-            docked && port.Owner == Banner.Freehold && withdrawQuantity > 0);
+        Control(new(617, 736, 166, 37), "STORE", () => Apply(new Store(commodity, -storeQuantity)),
+            docked && port.Owner == Banner.Freehold && storeQuantity > 0, visible: maxMarketLot ? $"STORE {storeQuantity} T" : null);
+        Control(new(792, 736, 168, 37), "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
+            docked && port.Owner == Banner.Freehold && withdrawQuantity > 0, visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null);
         var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T HOLD" : $"BUY · {buyBlocker}";
         var salePreview = canSell
             ? sellQuantity < movable ? $"SELL UP TO {sellQuantity} T · {movable - sellQuantity} T LEFT IF SOLD" : $"SELL · {sellQuantity} T AVAILABLE"
@@ -274,12 +274,13 @@ internal sealed partial class FarClaimGame
             var item = facility;
             var spec = Catalog.Station(item);
             var installed = port?.Has(item) ?? false;
-            var tint = installed ? Ink.Mint : Cyan;
+            var online = installed && port?.Integrity > 0 && (item != Facility.Relay || campaign.Supplied(sector.Id));
+            var tint = online ? Ink.Mint : installed ? Ink.Amber : Cyan;
             CutFill(new(60, y - 9, 907, 62), 5, Ink.Mix(Instrument, tint, .07f));
             draw.Rect(60, y - 9, 901, 1, Ink.Line);
             DrawMark(FacilityMarks[(int)item], new(89, y + 21), 17, tint);
             draw.Head(spec.Name, 119, y - 1, 27, Ink.Text);
-            DrawTrimmed(spec.Effect, 119, y + 33, item == Facility.Refinery ? 405 : 538, 13, Ink.Dim);
+            DrawTrimmed(spec.Effect, 119, y + 33, item is Facility.Refinery or Facility.Relay ? 405 : 538, 13, Ink.Dim);
             var carrier = campaign.Flagship;
             var materialStock = (port?.Stock ?? default) + (local && (port is null || carrier.Docked) ? carrier.Cargo : default);
             if (!installed)
@@ -291,7 +292,9 @@ internal sealed partial class FarClaimGame
             }
             if (item == Facility.Refinery)
                 draw.Text("2 ORE → 1 ALLOY  /  2 ICE → 1 CELL", 534, y + 34, 12, tint);
-            var status = installed ? port?.Integrity > 0 ? "ONLINE" : "OFFLINE" : buildable ? "BUILD" : "ACCESS LOCKED";
+            if (item == Facility.Relay && installed && port is { } relay)
+                DrawTrimmed($"{relay.SupplySeconds} S CHARGE · {relay.Stock.Cells} T DEPOT CELLS", 534, y + 34, 241, 13, tint);
+            var status = online ? "ONLINE" : installed ? "OFFLINE" : buildable ? "BUILD" : "ACCESS LOCKED";
             Control(new(783, y + 3, 183, 39), status, () => Apply(new Construct(sector.Id, item)),
                 !installed && buildable, installed, glyph: FacilityMarks[(int)item], tint: tint);
             y += 71;
