@@ -168,7 +168,11 @@ internal sealed partial class FarClaimGame
             Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo, orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul ? deliveryStockTarget : 0, orderDuty == Duty.Escort ? orderWard : null))),
                 ship.Withdrawal is null && ship.Posting is null && (orderDuty == Duty.Standby || ship.Crew >= ship.RequiredCrew &&
                     (orderDuty != Duty.Haul || orderStart != orderEnd)), style: ControlStyle.Primary, glyph: Mark.Radio);
-            Control(new(775, 677, 271, 44), "RECRUIT CREW", () => Apply(new Recruit(captured, ship.RequiredCrew)),
+            Control(new(775, 677, 271, 44), "RECRUIT CREW", () =>
+            {
+                if (Apply(new Recruit(captured, ship.RequiredCrew)).Ok && !pointerActivation && ship.Crew >= ship.RequiredCrew)
+                    focusOrderAfterRecruit = true;
+            },
                 ship.Crew < ship.RequiredCrew, glyph: Mark.Fleet);
             var helmBlocker = HelmBlocker(ship);
             Control(new(1062, 677, 271, 44), "TAKE HELM", () => Apply(new SwitchFlagship(captured)),

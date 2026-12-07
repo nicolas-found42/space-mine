@@ -108,6 +108,7 @@ internal sealed partial class FarClaimGame : Game
     private ServicePage service = ServicePage.Exchange;
     private Slot slot = Slot.Drive;
     private int focus = -1;
+    private bool focusOrderAfterRecruit;
     private int fleetOffset;
     private int marketQuantity = 5;
     private string toast = "";
@@ -863,6 +864,19 @@ internal sealed partial class FarClaimGame : Game
         var previous = focus >= 0 && focus < hotspots.Count ? hotspots[focus] : null;
         focus = previous is null ? -1 : nextHotspots.FindIndex(item =>
             item.Enabled && item.Rect == previous.Rect && item.Label == previous.Label);
+        if (focusOrderAfterRecruit)
+        {
+            focusOrderAfterRecruit = false;
+            if (deck == Deck.Fleet)
+            {
+                focus = nextHotspots.FindIndex(item => item is { Enabled: true, Label: "TRANSMIT ORDER" });
+                if (focus < 0)
+                {
+                    var duty = orderDuty.ToString().ToUpperInvariant();
+                    focus = nextHotspots.FindIndex(item => item.Enabled && item.Label == duty);
+                }
+            }
+        }
         hotspots.Clear();
         hotspots.AddRange(nextHotspots);
         GraphicsDevice.SetRenderTarget(null);

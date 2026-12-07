@@ -986,6 +986,46 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Facilities states separated a depleted installed relay from a charged installation.");
                 break;
             case 1496:
+                campaign = Campaign.New();
+                campaign.Of(Banner.Freehold).Credits = 1200;
+                campaign.Local.Port!.Stock = new(Alloy: 12, Cells: 8);
+                if (!Apply(new Commission(Hull.Rig, Catalog.Home)).Ok)
+                    throw new InvalidOperationException("Could not commission the keyboard hire fixture.");
+                SelectShip(campaign.State.Ships[^1]);
+                Navigate(Deck.Fleet);
+                break;
+            case 1501:
+                focus = hotspots.FindIndex(item => item is { Enabled: true, Label: "RECRUIT CREW" });
+                if (focus < 0) throw new InvalidOperationException("The recruit action was unavailable before hire.");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                break;
+            case 1504:
+                if (focus < 0 || hotspots[focus] is not { Enabled: true, Label: "TRANSMIT ORDER" })
+                    throw new InvalidOperationException("Hiring the last crew did not focus the newly available order action.");
+                captureNext = "80-fleet-recruit-focus-handoff";
+                ReadInput(0, default, default, true);
+                break;
+            case 1507:
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (campaign.Find(selectedShip)?.Order.Duty != Duty.Mine)
+                    throw new InvalidOperationException("Enter did not transmit the selected mining order after hire.");
+                var hired = campaign.Find(selectedShip)!;
+                hired.Crew = 0;
+                orderDuty = Duty.Haul;
+                break;
+            case 1510:
+                focus = hotspots.FindIndex(item => item is { Enabled: true, Label: "RECRUIT CREW" });
+                if (focus < 0) throw new InvalidOperationException("Could not focus the second hire case.");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                break;
+            case 1513:
+                if (focus < 0 || hotspots[focus].Label != "HAUL" || hotspots.Any(item => item is { Enabled: true, Label: "TRANSMIT ORDER" }))
+                    throw new InvalidOperationException("A blocked haul did not retain keyboard focus on its order draft.");
+                Console.WriteLine("Keyboard hire focused the newly available mining order and Enter transmitted it. An incomplete haul stayed focused in its draft.");
+                break;
+            case 1516:
                 Exit();
                 break;
         }
