@@ -117,7 +117,7 @@ internal sealed partial class FarClaimGame
 
     private void Control(Rectangle box, string label, Action action, bool enabled = true, bool selected = false,
         ControlStyle style = ControlStyle.Secondary, Mark glyph = Mark.None, string? shortcut = null, Color? tint = null,
-        string? visible = null, int yHitOffset = 0)
+        string? visible = null, int yHitOffset = 0, bool primaryFocus = false)
     {
         var hit = box;
         hit.Offset(0, yHitOffset);
@@ -146,6 +146,7 @@ internal sealed partial class FarClaimGame
                 draw.Line(new(box.X + 4 + n * 4, box.Bottom - 9), new(box.X + 8 + n * 4, box.Bottom - 14), Ink.Alpha(accent, 150), 2);
 
         var text = visible ?? label;
+        if (enabled && primaryFocus) shortcut = "PGDN";
         if (shortcut is null && text.EndsWith(']') && text.LastIndexOf(" [", StringComparison.Ordinal) is var start && start >= 0)
         {
             shortcut = text[(start + 2)..^1];
@@ -184,7 +185,7 @@ internal sealed partial class FarClaimGame
             var size = style == ControlStyle.Primary ? 16 : 15;
             draw.Center(Trim(text, right - left, size), new((left + right) / 2f, box.Center.Y - 8 + (pressed ? 1 : 0)), size, foreground);
         }
-        nextHotspots.Add(new(hit, label, action, enabled));
+        nextHotspots.Add(new(hit, label, action, enabled, primaryFocus));
     }
 
     private void ZoneToggle(Rectangle track, bool active, Color tint)

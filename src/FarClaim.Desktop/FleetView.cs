@@ -165,15 +165,17 @@ internal sealed partial class FarClaimGame
                     () => CycleWard(ship), orderWard is not null || fleet.Any(candidate => campaign.CanEscortWard(ship, candidate)));
             else CycleMaterial(1089, 615, orderMaterial, material => orderMaterial = material);
             var captured = ship.Id;
+            var needsCrew = ship.Crew < ship.RequiredCrew;
+            var canTransmit = ship.Withdrawal is null && ship.Posting is null && (orderDuty == Duty.Standby ||
+                !needsCrew && (orderDuty != Duty.Haul || orderStart != orderEnd));
             Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo, orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul ? deliveryStockTarget : 0, orderDuty == Duty.Escort ? orderWard : null))),
-                ship.Withdrawal is null && ship.Posting is null && (orderDuty == Duty.Standby || ship.Crew >= ship.RequiredCrew &&
-                    (orderDuty != Duty.Haul || orderStart != orderEnd)), style: ControlStyle.Primary, glyph: Mark.Radio);
+                canTransmit, style: ControlStyle.Primary, glyph: Mark.Radio, primaryFocus: !needsCrew && canTransmit);
             Control(new(775, 677, 271, 44), "RECRUIT CREW", () =>
             {
                 if (Apply(new Recruit(captured, ship.RequiredCrew)).Ok && !pointerActivation && ship.Crew >= ship.RequiredCrew)
                     focusOrderAfterRecruit = true;
             },
-                ship.Crew < ship.RequiredCrew, glyph: Mark.Fleet);
+                needsCrew, glyph: Mark.Fleet, primaryFocus: needsCrew);
             var helmBlocker = HelmBlocker(ship);
             Control(new(1062, 677, 271, 44), "TAKE HELM", () => Apply(new SwitchFlagship(captured)),
                 campaign.Flagship.Docked, style: helmBlocker is null ? ControlStyle.Primary : ControlStyle.Secondary,

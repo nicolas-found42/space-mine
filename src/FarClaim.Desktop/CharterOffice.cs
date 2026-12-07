@@ -81,7 +81,7 @@ internal sealed partial class FarClaimGame
             CutOutline(dossier, 6, Ink.Alpha(tint, earned && !claimed ? 170 : 63));
             DrawMark(claimed ? Mark.Check : opened ? BranchMarks[(int)branch] : Mark.Lock, new(421, y + 23), 12, tint);
             draw.Head(charter.Name, 450, y - 1, 27, opened ? Ink.Text : Ink.Dim);
-            DrawCharterRequirement(charter.Requirement, y + 29);
+            DrawCharterRequirement(charter.Requirement, y + 28);
             StatusTag(claimed ? "FILED" : earned ? "READY TO FILE" : opened ? "OPEN" : "LOCKED",
                 new(1195, y, 160, 26), tint, claimed ? Mark.Check : opened ? Mark.None : Mark.Lock);
             var reward = i == Campaign.WakeAward ? $"{charter.Reward:N0} CR BASE" :
@@ -121,9 +121,11 @@ internal sealed partial class FarClaimGame
             return;
         }
         var end = requirement.AsSpan(0, fit).LastIndexOf(' ');
+        if (end > 0 && !requirement.AsSpan(end + 1).Contains(' '))
+            end = requirement.AsSpan(0, draw.Mono.Fit(requirement, size, width * .78f)).LastIndexOf(' ');
         if (end > 0) fit = end;
         draw.Text(requirement.AsSpan(0, fit), 450, y, size, Ink.Text);
-        DrawTrimmed(requirement.AsSpan(fit).TrimStart(), 450, y + 18, width, size, Ink.Text);
+        DrawTrimmed(requirement.AsSpan(fit).TrimStart(), 450, y + 17, width, size, Ink.Text);
     }
 
     private static (int Value, int Target)? CharterReadout(int charter, Ledger log) => charter switch

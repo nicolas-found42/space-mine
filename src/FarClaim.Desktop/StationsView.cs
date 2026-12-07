@@ -151,7 +151,8 @@ internal sealed partial class FarClaimGame
             Label($"{inv.Private} / {ship.Cargo[material]} T", 665, y + 4);
             Segments(665, y + 28, 66, 5, inv.Private / (float)port.WarehouseCapacity, tint, 8);
             Segments(740, y + 28, 55, 5, ship.Cargo[material] / (float)ship.Capacity, Cyan, 7);
-            Button(new(807, y + 2, 150, 36), commodity == material ? "SELECTED" : "SELECT", () => commodity = current, true, commodity == material);
+            Control(new(807, y + 2, 150, 36), $"SELECT {Campaign.MaterialName(material)}", () => commodity = current,
+                selected: selected, visible: selected ? "SELECTED" : "SELECT");
             y += 52;
         }
         CutFill(new(59, 675, 909, 102), 8, Ink.Mix(Instrument, Ink.Amber, .09f));
@@ -189,7 +190,7 @@ internal sealed partial class FarClaimGame
             visible: !canSell ? "SELL LOCKED" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : $"SELL {sale} CR");
         var canSellHold = docked && market && HasSellableCargo(sector.Id, ship);
         Control(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()),
-            canSellHold, style: buyBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Depot);
+            canSellHold, style: buyBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Depot, primaryFocus: canSellHold);
         Control(new(617, 736, 166, 37), "STORE", () => Apply(new Store(commodity, -storeQuantity)),
             docked && port.Owner == Banner.Freehold && storeQuantity > 0, visible: maxMarketLot ? $"STORE {storeQuantity} T" : null);
         Control(new(792, 736, 168, 37), "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),

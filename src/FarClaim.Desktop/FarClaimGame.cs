@@ -20,7 +20,7 @@ internal enum SaveProtection { None, Unreadable, NewerVersion }
 internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help, Recovery }
 internal enum ChartLayer { Claims, Routes, Markets }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
-internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled);
+internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled, bool PrimaryFocus = false);
 
 internal sealed partial class FarClaimGame : Game
 {
@@ -328,6 +328,11 @@ internal sealed partial class FarClaimGame : Game
             if (adjustLevel && name == "DRIVE") audio.DriveLevel = Math.Clamp(audio.DriveLevel + direction * .05f, 0, 1);
             else if (adjustLevel && name == "AMBIENCE") audio.BedLevel = Math.Clamp(audio.BedLevel + direction * .05f, 0, 1);
             else MoveFocusAcross(direction);
+        }
+        if (deck != Deck.Cockpit && Press(Keys.PageDown))
+        {
+            var primary = hotspots.FindIndex(item => item is { Enabled: true, PrimaryFocus: true });
+            if (primary >= 0) focus = primary;
         }
         if (deck != Deck.Cockpit && Press(Keys.Enter) && focus >= 0 && focus < hotspots.Count && hotspots[focus].Enabled)
             hotspots[focus].Activate();

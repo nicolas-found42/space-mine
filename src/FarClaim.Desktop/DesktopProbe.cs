@@ -544,7 +544,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 900:
                 ProbeKeyboardSale();
-                Console.WriteLine($"Kept a physical berth cue on close approach. Opened the berth from the HUD and sold {campaign.State.Progress.Sold} t using only Down and Enter.");
+                Console.WriteLine($"Kept a physical berth cue on close approach. Opened the berth from the HUD and sold {campaign.State.Progress.Sold} t after focusing Sell Hold with Page Down.");
                 PrepareAnchorProbe();
                 break;
             case 923:
@@ -947,6 +947,22 @@ internal sealed partial class FarClaimGame
                 service = ServicePage.Exchange;
                 Navigate(Deck.Station);
                 break;
+            case 1480:
+                focus = hotspots.FindIndex(item => item.Label == $"SELECT {Campaign.MaterialName(Material.Cells)}");
+                if (focus < 0) throw new InvalidOperationException("The Flux cells selection was unavailable by keyboard.");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                break;
+            case 1481:
+                if (commodity != Material.Cells || focus < 0 || hotspots[focus].Label != $"SELECT {Campaign.MaterialName(Material.Cells)}")
+                    throw new InvalidOperationException("Commodity focus reset when its selection changed.");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Down), default, true);
+                if (focus < 0 || hotspots[focus].Label != $"SELECT {Campaign.MaterialName(Material.Relics)}")
+                    throw new InvalidOperationException("Arrow movement did not continue from the selected commodity row.");
+                commodity = Material.Ore;
+                Console.WriteLine("Selecting Flux cells kept its focus, and Down moved to the following Relics row.");
+                break;
             case 1482:
                 focus = hotspots.FindIndex(hotspot => hotspot is { Label: "SELL", Enabled: true });
                 if (focus < 0) throw new InvalidOperationException("The first sale had no enabled control.");
@@ -995,8 +1011,10 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Fleet);
                 break;
             case 1501:
-                focus = hotspots.FindIndex(item => item is { Enabled: true, Label: "RECRUIT CREW" });
-                if (focus < 0) throw new InvalidOperationException("The recruit action was unavailable before hire.");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || hotspots[focus].Label != "RECRUIT CREW" || campaign.Find(selectedShip)?.Crew != 0)
+                    throw new InvalidOperationException("Page Down must focus Recruit Crew without hiring.");
                 ReadInput(0, default, default, true);
                 ReadInput(0, new KeyboardState(Keys.Enter), default, true);
                 break;
@@ -1023,7 +1041,7 @@ internal sealed partial class FarClaimGame
             case 1513:
                 if (focus < 0 || hotspots[focus].Label != "HAUL" || hotspots.Any(item => item is { Enabled: true, Label: "TRANSMIT ORDER" }))
                     throw new InvalidOperationException("A blocked haul did not retain keyboard focus on its order draft.");
-                Console.WriteLine("Keyboard hire focused the newly available mining order and Enter transmitted it. An incomplete haul stayed focused in its draft.");
+                Console.WriteLine("Page Down focused Recruit Crew without hiring. Keyboard hire focused the available mining order; Enter transmitted it. An incomplete haul kept draft focus.");
                 break;
             case 1516:
                 Exit();
@@ -1114,13 +1132,10 @@ internal sealed partial class FarClaimGame
     private void ProbeKeyboardSale()
     {
         var sellHold = new Point(519, 753);
-        for (var step = 0; step < hotspots.Count && !hotspots[focus].Rect.Contains(sellHold); step++)
-        {
-            ReadInput(0, default, default, true);
-            ReadInput(0, new KeyboardState(Keys.Down), default, true);
-        }
-        if (!hotspots[focus].Rect.Contains(sellHold))
-            throw new InvalidOperationException("The keyboard could not reach Sell Hold in the Exchange.");
+        ReadInput(0, default, default, true);
+        ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+        if (focus < 0 || !hotspots[focus].Rect.Contains(sellHold) || campaign.State.Progress.Sold != 0)
+            throw new InvalidOperationException("Page Down must focus Sell Hold in the Exchange without selling.");
         ReadInput(0, new KeyboardState(Keys.Enter), default, true);
         var sold = campaign.State.Progress.Sold;
         if (sold < Campaign.FirstSaleTons || sold + campaign.Flagship.Cargo.Ore != 20)
