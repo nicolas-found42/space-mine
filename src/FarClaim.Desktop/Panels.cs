@@ -6,7 +6,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private const int CommandAlertBottom = 104;
+    private const int CommandAlertBottom = 109;
     private static readonly Rectangle CommandAlertRow = new(0, 84, Width, CommandAlertBottom - 84);
     private static readonly (Deck Deck, string Label, string Key, int Width, Mark Icon)[] CommandTabs =
     [
@@ -77,15 +77,18 @@ internal sealed partial class FarClaimGame
         draw.Rect(CommandAlertRow.X, CommandAlertRow.Y, CommandAlertRow.Width, CommandAlertRow.Height,
             Ink.Mix(Instrument, Ink.Red, .11f));
         draw.Rect(0, CommandAlertRow.Bottom - 1, Width, 1, Ink.Alpha(Ink.Red, 142));
-        DrawMark(Mark.Warning, new(43, 93), 6, Ink.Red);
+        DrawMark(Mark.Warning, new(43, CommandAlertRow.Center.Y), 7, Ink.Red);
         var messageStart = 61;
+        var textSize = portraitConsole ? 19 : 15;
+        var textY = portraitConsole ? 87 : 89;
         if (homeAlert is not null)
         {
-            DrawTrimmed(homeAlert, 61, 87, 427, 13, Ink.Red);
-            Control(new(499, 84, 198, 20), "OPEN HOME IN ATLAS", OpenHomeDefence, glyph: Mark.Atlas, tint: Ink.Red);
-            messageStart = 716;
+            DrawTrimmed(homeAlert, 61, textY, 473, textSize, Ink.Red);
+            Control(new(542, 84, 210, CommandAlertRow.Height), "OPEN HOME IN ATLAS", OpenHomeDefence,
+                shortcut: "F6", tint: Ink.Red, style: ControlStyle.Tab);
+            messageStart = 769;
         }
-        if (!radio.IsBlank()) DrawTrimmed(radio.TextOrEmpty(), messageStart, 87, Width - messageStart - 36, 13, Ink.Text);
+        if (!radio.IsBlank()) DrawTrimmed(radio.TextOrEmpty(), messageStart, 89, Width - messageStart - 36, 15, Ink.Text);
     }
 
     private string? HomeDefenceAlert()

@@ -302,6 +302,7 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F3)) Navigate(Deck.Charter);
         if (Press(Keys.F4)) { selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); }
         if (Press(Keys.F5)) Save(announce: true);
+        if (Press(Keys.F6) && HomeDefenceAlert() is not null) OpenHomeDefence();
         if (Press(Keys.F8)) Restore();
         if (Press(Keys.F10)) Navigate(Deck.Help);
         if (Press(Keys.Escape))

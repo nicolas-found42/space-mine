@@ -1094,9 +1094,9 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Cockpit);
                 break;
             case 1519:
-                if (!driftVectorShown || CompassDegrees(-1) != 359 || CompassDegrees(360) != 0)
-                    throw new InvalidOperationException("The flight instruments lost visible drift or mishandled the heading wrap.");
-                Console.WriteLine("The loaded Wren approaching the berth showed a visible drift vector and a wrapped heading tape.");
+                if (!driftVectorShown || !berthRangePresented || CompassDegrees(-1) != 359 || CompassDegrees(360) != 0)
+                    throw new InvalidOperationException("The flight instruments lost berth range or visible drift, or mishandled the heading wrap.");
+                Console.WriteLine("The loaded Wren approaching the berth showed local range, visible drift and a wrapped heading tape.");
                 captureNext = "81-berth-drift-instruments";
                 break;
             case 1522:
@@ -1209,7 +1209,8 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The resized console lost its command ribbon or home alert.");
                 break;
             case 1551:
-                ProbeClick(597, 93);
+                lastMouse = ProbePointer(646, 96, 0);
+                ReadInput(0, default, ProbePointer(646, 96, 0, ButtonState.Pressed), true);
                 if (deck != Deck.Atlas || layer != ChartLayer.Claims || selectedSector != Catalog.Home)
                     throw new InvalidOperationException("The command alert did not open the home claims record.");
                 campaign.At(Catalog.Home).Port!.Integrity = 1;
@@ -1226,10 +1227,21 @@ internal sealed partial class FarClaimGame
                 break;
             case 1556:
                 var routeBlocker = hotspots.Single(item => item.Label == "VIEW ROUTE BLOCKER");
-                ProbeClick(routeBlocker.Rect.Center.X, routeBlocker.Rect.Center.Y);
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || hotspots[focus] != routeBlocker || deck != Deck.Fleet)
+                    throw new InvalidOperationException("Page Down did not focus the current haul blocker without leaving Fleet.");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
                 if (deck != Deck.Atlas || layer != ChartLayer.Routes || selectedSector != Catalog.Home)
                     throw new InvalidOperationException("The blocked haul did not open its lost origin in Atlas.");
-                Console.WriteLine("The live home siege warned before the first strike on Fleet. A real capture removed access, updated the command rail, and opened the exact lost origin.");
+                Navigate(Deck.Help);
+                break;
+            case 1559:
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.F6), default, true);
+                if (deck != Deck.Atlas || layer != ChartLayer.Claims || selectedSector != Catalog.Home)
+                    throw new InvalidOperationException("F6 did not open the same home status as the command alert button.");
+                Console.WriteLine("The live home siege warned before the first strike on Fleet. After the capture, the mapped click and F6 opened home, and Page Down located the exact blocked origin.");
                 Exit();
                 break;
         }

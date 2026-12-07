@@ -11,6 +11,7 @@ internal sealed partial class FarClaimGame
     private Rectangle DockAction => new(DockControl.X, DockControl.Y + FlightHudOffset, DockControl.Width, DockControl.Height);
     private const int BerthRingBounds = Campaign.BerthRadius + 3;
     private const int BerthBeaconBounds = 24;
+    private bool berthRangePresented;
 
     private readonly (Vector2 Point, byte Tone, byte Layer)[] stars = MakeStars();
     private readonly record struct SectorVista(Vector2 Anchor, float Diameter, float Drift, float Glow);
@@ -124,6 +125,7 @@ internal sealed partial class FarClaimGame
         var ship = campaign.Flagship;
         var spec = Catalog.Sector(current.Id);
         driftVectorShown = false;
+        berthRangePresented = false;
         PrepareFlightLayout(current, ship);
         var sceneryBounds = new Rectangle(0, 84, Width, FlightSafe.Bottom - 84);
         GraphicsDevice.ScissorRectangle = sceneryBounds;
@@ -213,6 +215,7 @@ internal sealed partial class FarClaimGame
         lockedGateCuePresented = false;
         draw.Begin();
         DrawContactMarkers();
+        DrawBerthRange(ship, current);
         DrawStationCallout(current);
         var sortie = SortieTaskFor(ship, current);
         DrawWaypoint(ship, current, sortie);
@@ -396,6 +399,45 @@ internal sealed partial class FarClaimGame
             var axis = X(Campaign.Unit(angle + sign * opening));
             var entry = axis * radius;
             draw.Line(entry, entry + axis * 9, tint, 1.6f);
+        }
+    }
+
+    private void DrawBerthRange(Ship ship, Sector sector)
+    {
+        var distance = ship.Position.Length();
+        if (ship.Docked || distance < 1 || compressedContacts || !ShowDockAction(ship, sector) ||
+            !campaign.Accessible(ship.Banner, sector.Id)) return;
+        var edge = Project(ship.Position * (Campaign.BerthRadius / distance));
+        if (!FlightSafe.Contains(edge.ToPoint())) return;
+
+        var gap = (int)MathF.Ceiling(distance - Campaign.BerthRadius);
+        var speed = ship.Velocity.Length();
+        var needsBrake = speed > Campaign.MaximumDockSpeed;
+        var label = gap > 0 ? $"{gap} U TO BERTH" : needsBrake ? $"BRAKE · {speed:0} U/S" : "DOCK READY";
+        var tint = gap > 0 || needsBrake ? Ink.Amber : Ink.Mint;
+        var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 17)) + 22;
+        var radial = X(ship.Position) / distance;
+        var cross = new Vector2(radial.Y, -radial.X);
+        var pilot = Project(ship.Position);
+        var mid = Vector2.Lerp(edge, pilot, .5f);
+        ReadOnlySpan<Vector2> points = [mid + cross * 60, mid - cross * 60,
+            edge + radial * (55 + MathF.Abs(radial.X) * width * .5f),
+            edge + cross * (40 + MathF.Abs(cross.X) * width * .5f),
+            edge - cross * (40 + MathF.Abs(cross.X) * width * .5f), pilot + new Vector2(7, -110),
+            pilot + new Vector2(7, 110)];
+        foreach (var point in points)
+        {
+            var rect = new Rectangle((int)MathF.Round(point.X) - width / 2, (int)MathF.Round(point.Y) - 13, width, 26);
+            if (!Reserve(rect, 6)) continue;
+            var end = new Vector2(Math.Clamp(edge.X, rect.Left, rect.Right), Math.Clamp(edge.Y, rect.Top, rect.Bottom));
+            var lead = end - edge;
+            if (lead.LengthSquared() > 36)
+                draw.Line(end - Vector2.Normalize(lead) * Math.Min(92, lead.Length() - 3), end, Ink.Alpha(tint, 149), 1.4f);
+            CutFill(rect, 5, Instrument);
+            CutOutline(rect, 5, Ink.Alpha(tint, 155));
+            draw.Center(label, new(rect.Center.X, rect.Top + 4), 17, tint);
+            berthRangePresented = true;
+            break;
         }
     }
 

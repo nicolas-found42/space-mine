@@ -25,7 +25,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private Rectangle FlightSafe => new(42, 105, 1356, 598 + FlightHudOffset);
+    private Rectangle FlightSafe => new(42, CommandAlertBottom, 1356, 703 - CommandAlertBottom + FlightHudOffset);
     private static readonly Rectangle ContactSummary = new(47, 111, 319, 82);
     private static readonly Rectangle CharterAction = new(1150, 110, 258, 38);
     private const int ContactColumns = 3;

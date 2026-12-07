@@ -95,6 +95,8 @@ internal sealed partial class FarClaimGame
         var peaceBlocker = campaign.AssaultAwaitingWar(ship);
         var haulOrigin = ship.Order.Duty == Duty.Haul ? campaign.At(ship.Order.Source).Port : null;
         var routeBlocker = BlockedHaulPort(ship);
+        var unchangedBlockedDraft = routeBlocker is not null && orderDuty == Duty.Haul &&
+            orderStart == ship.Order.Source && orderEnd == ship.Order.Destination;
         var stockBlocked = routeBlocker is null && haulOrigin is not null &&
             ship.Status.StartsWith(OriginStockStatus, StringComparison.Ordinal);
         var depotOrigin = haulOrigin?.Owner == ship.Banner;
@@ -164,7 +166,15 @@ internal sealed partial class FarClaimGame
                 Label("Review the work sector and destination, then transmit the order.", 489, 436, Ink.Amber);
         }
         SectorId? stockView = stockBlocked ? ship.Order.Source : depotDelivery ? deliveryAt : null;
-        if (stockView is { } stockAt && ship.Withdrawal is null && ship.Freight is null)
+        if (routeBlocker is { } routeAt)
+            Control(new(1103, 431, 264, 29), "VIEW ROUTE BLOCKER", () =>
+            {
+                selectedSector = routeAt;
+                ChooseAtlasLayer(ChartLayer.Routes);
+                Navigate(Deck.Atlas);
+            }, style: unchangedBlockedDraft ? ControlStyle.Primary : ControlStyle.Secondary,
+                glyph: Mark.Atlas, primaryFocus: unchangedBlockedDraft);
+        else if (stockView is { } stockAt && ship.Withdrawal is null && ship.Freight is null)
             Control(new(1103, 431, 264, 29), stockBlocked ? "VIEW ORIGIN STOCK" : "VIEW DELIVERY DEPOT", () =>
             {
                 selectedSector = stockAt;
@@ -223,7 +233,8 @@ internal sealed partial class FarClaimGame
             var canTransmit = ship.Withdrawal is null && ship.Posting is null && (orderDuty == Duty.Standby ||
                 !needsCrew && (orderDuty != Duty.Haul || orderStart != orderEnd));
             Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo, orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul ? deliveryStockTarget : 0, orderDuty == Duty.Escort ? orderWard : null))),
-                canTransmit, style: ControlStyle.Primary, glyph: Mark.Radio, primaryFocus: !needsCrew && canTransmit);
+                canTransmit, style: unchangedBlockedDraft ? ControlStyle.Secondary : ControlStyle.Primary,
+                glyph: Mark.Radio, primaryFocus: !unchangedBlockedDraft && !needsCrew && canTransmit);
             Control(new(775, 677, 271, 44), "RECRUIT CREW", () =>
             {
                 if (Apply(new Recruit(captured, ship.RequiredCrew)).Ok && !pointerActivation && ship.Crew >= ship.RequiredCrew)
@@ -257,11 +268,9 @@ internal sealed partial class FarClaimGame
             repair.Price > 0 ? $"REPAIR HULL / {repair.Price:N0} CR" : "REPAIR HULL";
         Control(new(488, 765, 271, 43), repairLabel, () => Apply(new Repair(id, repair.Price, repair.Alloy)), repair.Blocker is null, glyph: Mark.Yard);
         Control(new(775, 765, 271, 43), "REFIT SHIP", () => { selectedSector = ship.Sector; service = ServicePage.Fittings; Navigate(Deck.Station); }, glyph: Mark.Core);
-        var locationLabel = routeBlocker is not null ? "VIEW ROUTE BLOCKER" : peaceBlocker is not null ? "REVIEW DIPLOMACY" : "LOCATE ON ATLAS";
-        Control(new(1062, 765, 271, 43), locationLabel, () =>
+        Control(new(1062, 765, 271, 43), peaceBlocker is null ? "LOCATE ON ATLAS" : "REVIEW DIPLOMACY", () =>
         {
-            selectedSector = routeBlocker ?? ship.Sector;
-            if (routeBlocker is not null) ChooseAtlasLayer(ChartLayer.Routes);
+            selectedSector = ship.Sector;
             Navigate(Deck.Atlas);
             if (campaign.AssaultAwaitingWar(ship) is not { } banner) return;
             ChooseAtlasLayer(ChartLayer.Markets);
