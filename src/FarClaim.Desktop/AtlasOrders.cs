@@ -138,7 +138,7 @@ internal sealed partial class FarClaimGame
             Label("APPROACH", 1036, 677, Ink.Amber);
             draw.Right("STANDING ROUTE", 1384, 677, 15, Ink.Mint);
         }
-        Button(new(1035, 756, 143, 44), "CANCEL", CancelRouteDraft);
+        Control(new(1035, 756, 143, 44), "CANCEL", CancelRouteDraft, shortcut: "ESC");
         Button(new(1190, 756, 194, 44), "TRANSMIT ORDER", () =>
         {
             if (!Apply(new Assign(draft.Ship, order)).Ok) return;

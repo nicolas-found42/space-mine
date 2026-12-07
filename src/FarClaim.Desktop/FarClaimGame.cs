@@ -304,7 +304,12 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F5)) Save(announce: true);
         if (Press(Keys.F8)) Restore();
         if (Press(Keys.F10)) Navigate(Deck.Help);
-        if (Press(Keys.Escape)) Navigate(deck == Deck.Cockpit ? Deck.Help : Deck.Cockpit);
+        if (Press(Keys.Escape))
+        {
+            if (deck == Deck.Atlas && postureDraft is not null) postureDraft = null;
+            else if (deck == Deck.Atlas && routeDraft is not null) CancelRouteDraft();
+            else Navigate(deck == Deck.Cockpit ? Deck.Help : Deck.Cockpit);
+        }
         if (deck == Deck.Cockpit && Press(Keys.E)) ToggleHelmBerth();
         else if (deck == Deck.Station && Press(Keys.E) && campaign.Flagship.Docked)
         {

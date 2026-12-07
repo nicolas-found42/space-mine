@@ -99,10 +99,13 @@ internal sealed partial class FarClaimGame
                 ProbeClick(1200, 731);
                 break;
             case 257: ClickChartSector(new(6)); break;
-            case 259: ProbeClick(1100, 779); break;
+            case 259:
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.Escape), default, true);
+                break;
             case 261:
-                if (routeDraft is not null || selectedSector != new SectorId(4))
-                    throw new InvalidOperationException("Cancelling the Atlas plot did not restore the selected sector.");
+                if (deck != Deck.Atlas || routeDraft is not null || selectedSector != new SectorId(4))
+                    throw new InvalidOperationException("Escape did not cancel the Atlas plot and restore the selected sector.");
                 break;
             case 263:
                 VerifyHullSilhouettes();
@@ -182,11 +185,14 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("War review did not show the closed route endpoint.");
                 captureNext = "22-war-posture-review";
                 break;
-            case 345: ProbeClick(1116, 730); break;
+            case 345:
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.Escape), default, true);
+                break;
             case 347:
-                if (postureDraft is not null || campaign.Credits != probeEnvoyBalance ||
+                if (deck != Deck.Atlas || postureDraft is not null || campaign.Credits != probeEnvoyBalance ||
                     campaign.Between(Banner.Freehold, probeEnvoy) != Relation.Neutral)
-                    throw new InvalidOperationException("Cancelling the review changed the relation or credits.");
+                    throw new InvalidOperationException("Escape did not return to Atlas with relation and credits intact.");
                 ProbeClick(1113, 674);
                 break;
             case 349: captureNext = "23-trade-posture-review"; break;

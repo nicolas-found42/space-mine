@@ -91,7 +91,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(reason, 1070, y + 19, 310, 12, closing ? Ink.Amber : Ink.Dim);
         }
 
-        Button(new(1035, 709, 164, 42), "CANCEL", () => postureDraft = null);
+        Control(new(1035, 709, 164, 42), "CANCEL", () => postureDraft = null, shortcut: "ESC");
         Control(new(1210, 709, 174, 42), closing ? "CONFIRM WAR" : "AUTHORIZE", () =>
         {
             if (Apply(new SetRelation(draft.Banner, draft.Target, terms.Fee)).Ok) postureDraft = null;
