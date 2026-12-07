@@ -550,7 +550,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "50a-locked-gate-at-berth";
                 break;
             case 875:
-                var dockAtGate = hotspots.Single(item => item.Label == "DOCK" && item.Enabled);
+                var dockAtGate = hotspots.Single(item => item.Label == "LOCAL DOCK" && item.Enabled);
                 if (!hotspots.Any(item => item.Label.EndsWith("U TO JUMP ENVELOPE", StringComparison.Ordinal)))
                     throw new InvalidOperationException("The berth suppressed the locked gate's bearing and range instruments.");
                 ProbeClick(dockAtGate.Rect.Center.X, dockAtGate.Rect.Center.Y);

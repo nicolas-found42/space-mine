@@ -7,6 +7,7 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private const int CommandAlertBottom = 109;
+    private const int CorridorClaimGoal = 7;
     private static readonly Rectangle CommandAlertRow = new(0, 84, Width, CommandAlertBottom - 84);
     private readonly record struct HomeAlert(string Heading, string? Defence);
     private static readonly (Deck Deck, string Label, string Key, int Width, Mark Icon)[] CommandTabs =
@@ -53,8 +54,8 @@ internal sealed partial class FarClaimGame
         var corridorStatus = linkAlert ? localRelayOffline ? "RELAY OFFLINE" : "LINK LOST" : "LINKED CLAIMS";
         draw.Rect(960, 18, 1, 47, Ink.Line);
         draw.Text(corridorStatus, 975, 19, 12, linkAlert ? Ink.Amber : Ink.Dim);
-        draw.Text($"{claims}/7", 975, 37, 15, linkAlert ? Ink.Amber : Ink.Text);
-        Segments(1010, 43, 63, 6, claims / 7f, Ink.Amber, 7);
+        draw.Text($"{claims}/{CorridorClaimGoal}", 975, 37, 15, linkAlert ? Ink.Amber : Ink.Text);
+        Segments(1018, 43, 55, 6, claims / (float)CorridorClaimGoal, Ink.Amber, CorridorClaimGoal);
         draw.Rect(1088, 18, 1, 47, Ink.Line);
         draw.Text($"CYC {campaign.State.Tick / 60:0000}", 1102, 38, 14, Ink.Dim);
         DrawMark(Mark.Credits, new(1322, 29), 8, Ink.Amber);

@@ -387,7 +387,11 @@ internal sealed partial class FarClaimGame : Game
     private void OpenLocalStation()
     {
         selectedSector = campaign.Flagship.Sector;
-        if (campaign.Local.Port is null) service = ServicePage.Facilities;
+        if (campaign.Local.Port is null && service != ServicePage.Facilities)
+        {
+            service = ServicePage.Facilities;
+            if (deck == Deck.Station && portraitConsole) FitViewport();
+        }
         Navigate(Deck.Station);
     }
 

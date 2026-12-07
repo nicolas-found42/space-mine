@@ -1132,8 +1132,8 @@ internal sealed partial class FarClaimGame
 
         var emptyY = y + 58;
         var relay = Catalog.Station(Facility.Relay);
-        draw.Text("UNCHARTERED ANCHOR", 1036, emptyY, 15, Ink.Amber);
-        draw.Text($"RELAY · {relay.Cost.Alloy} T ALLOY · {relay.Cost.Cells} T CELLS · {relay.Price:N0} CR",
+        draw.Text("CLAIM RELAY CONSTRUCTION", 1036, emptyY, 15, Ink.Amber);
+        draw.Text($"{relay.Cost.Alloy} T ALLOY · {relay.Cost.Cells} T CELLS · {relay.Price:N0} CR",
             1036, emptyY + 25, 14, Ink.Text);
 
         if (validIdx)
@@ -1170,22 +1170,22 @@ internal sealed partial class FarClaimGame
     private void DrawInspectorCorridorBlock(Sector sector, int idx, bool validIdx, Port? port)
     {
         var connected = atlasBoard.ConnectedClaimsCount;
-        var total = Math.Max(1, Catalog.SectorCount);
         var holds = campaign.State.Progress.CampaignHolds;
+        var reachedGoal = connected >= CorridorClaimGoal;
 
-        draw.Text("HOME-LINKED SECTORS", 1036, 629, 14, Ink.Amber);
+        draw.Text("CORRIDOR GOAL", 1036, 629, 14, Ink.Amber);
         Span<char> buf = stackalloc char[40];
         var w = new AtlasBoard.SpanWriter(buf);
         w.Append(connected);
         w.Append('/');
-        w.Append(total);
-        w.Append(" · ");
+        w.Append(CorridorClaimGoal);
+        w.Append(" LINKED · ");
         w.Append(holds);
         w.Append("/30 HOLD");
-        draw.Right(w.Span, 1383, 629, 14, connected >= total ? Ink.Mint : Ink.Text);
+        draw.Right(w.Span, 1383, 629, 14, reachedGoal ? Ink.Mint : Ink.Text);
 
-        var frac = Math.Clamp(connected / (float)total, 0f, 1f);
-        draw.Bar(1036, 651, 347, 6, frac, connected >= total ? Ink.Mint : Ink.Amber, Ink.Line);
+        var frac = Math.Clamp(connected / (float)CorridorClaimGoal, 0f, 1f);
+        draw.Bar(1036, 651, 347, 6, frac, reachedGoal ? Ink.Mint : Ink.Amber, Ink.Line);
 
         if (port is not null && !campaign.Supplied(sector.Id))
         {

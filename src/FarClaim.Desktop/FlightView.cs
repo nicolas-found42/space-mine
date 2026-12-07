@@ -929,8 +929,8 @@ internal sealed partial class FarClaimGame
         var gateAction = DockControl;
         if (canDock)
         {
-            gateAction.Width = 236;
-            Control(new(DockControl.Right - 94, DockControl.Y, 94, DockControl.Height), "DOCK", ToggleHelmBerth,
+            gateAction.Width = 186;
+            Control(new(DockControl.Right - 144, DockControl.Y, 144, DockControl.Height), "LOCAL DOCK", ToggleHelmBerth,
                 shortcut: "E", yHitOffset: FlightHudOffset);
         }
         Control(gateAction, label, JumpFromHelm, ready, style: ControlStyle.Primary, glyph: Mark.Transit, tint: Cyan,
