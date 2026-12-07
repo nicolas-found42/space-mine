@@ -352,8 +352,7 @@ internal sealed partial class FarClaimGame
                 !anchor.Value.BelowSpeedLimit ? "BRAKE AT ANCHOR" : null;
         }
         var carrier = campaign.Flagship;
-        var unreserved = carrier.Freight is { Phase: FreightPhase.Loaded } freight
-            ? carrier.Cargo.Add(freight.Terms.Material, -freight.Terms.Units) : carrier.Cargo;
+        var unreserved = AvailableConstructionCargo(carrier);
         var materialStock = (port?.Stock ?? default) + (local && (port is null || carrier.Docked) ? unreserved : default);
         var y = 314;
         foreach (var facility in Catalog.Facilities)
@@ -378,7 +377,7 @@ internal sealed partial class FarClaimGame
             if (item == Facility.Refinery)
                 draw.Text("2 ORE → 1 ALLOY  /  2 ICE → 1 CELL", 534, y + 34, 12, tint);
             if (item == Facility.Relay && !installed)
-                draw.Text("DEPOT CELLS POWER THE RELAY", 526, y + 34, 12, Ink.Amber);
+                draw.Text("STORE EXTRA CELLS TO POWER THE RELAY", 526, y + 34, 12, Ink.Amber);
             if (item == Facility.Relay && installed && port is { } relay)
             {
                 DrawTrimmed($"{relay.SupplySeconds} S CHARGE · {relay.Stock.Cells} T DEPOT CELLS", 534, y + 34, 241, 13, tint);
@@ -420,7 +419,7 @@ internal sealed partial class FarClaimGame
             Control(new(783, 766, 183, 46), "EXPAND PORT", () => Apply(new Upgrade(sector.Id)),
                 existing.Owner == Banner.Freehold && existing.Level < 3, style: ControlStyle.Primary);
         }
-        else Label("Start with a relay to establish control. Add cells to keep the claim powered.", 63, 780, Ink.Amber);
+        else Label("The build uses its cells. Store extra cells in the new depot to power the relay.", 63, 780, Ink.Amber);
     }
 
     private void DrawYard(Sector sector)

@@ -27,6 +27,8 @@ internal sealed partial class FarClaimGame
     private Banner probeEnvoy;
     private Point probeOriginalClient;
     private int probeEnvoyBalance;
+    private ShipId probeRelayCarrier;
+    private string? probeRelayDigest;
     private string? requestedSaveDigest;
     private readonly int[] presentedTransitions = new int[Enum.GetValues<NoticeKind>().Length];
     private const string FrontierRouteMarker = "20-claim-routes-";
@@ -1422,7 +1424,8 @@ internal sealed partial class FarClaimGame
                 lastKeyboard = default;
                 ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
                 if (focus < 0 || hotspots[focus].Label != "PLOT CLAIM COURSE" || atlasBoard.FirstHop[1] != Catalog.Home ||
-                    atlasBoard.LaneOnSelectedPath.Count(active => active) != 2)
+                    atlasBoard.LaneOnSelectedPath.Count(active => active) != 2 || NeighboringHomeLink(new(1)) != Catalog.Home ||
+                    NeighboringHomeLink(new(6)) is not null)
                     throw new InvalidOperationException("The Atlas preview did not match the two-hop route through Home.");
                 captureNext = "94-plot-alternate-claim";
                 break;
@@ -1499,6 +1502,75 @@ internal sealed partial class FarClaimGame
                 break;
             case 1598:
                 Console.WriteLine("The Atlas paused campaign time while the player reviewed an alternate. Plotting resumed time. Two manual jumps followed the route, rival construction interrupted a leg, and the final approach preserved construction materials. With all anchors occupied, the chart explained the missing alternative.");
+                PrepareRelaySupplyProbe();
+                break;
+            case 1601:
+                ProbeFocusPrimary("VIEW SUPPLY ROUTES");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (layer != ChartLayer.Routes || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Opening relay supply changed the campaign.");
+                break;
+            case 1603:
+                ProbeFocusPrimary("DRAFT CELL HAUL");
+                captureNext = "100-relay-supply-offer";
+                break;
+            case 1604:
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (routeDraft is not { RelaySupply: true, Order: { Duty: Duty.Haul, Material: Material.Cells,
+                        Source.Value: 0, Destination.Value: 1, StockTarget: RelayStockTarget, SettleAtExchange: false } } planned ||
+                    planned.Ship != probeRelayCarrier || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("The relay supply review did not preserve the crew's active mining order.");
+                captureNext = "101-relay-supply-draft";
+                break;
+            case 1606:
+                ReadInput(0, new KeyboardState(Keys.Escape), default, true);
+                if (routeDraft is not null || selectedSector != new SectorId(1) || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Canceling the cell haul changed the selected relay or standing order.");
+                campaign.At(Catalog.Home).Port!.Stock = new(Cells: DepotHaulReserve);
+                break;
+            case 1608:
+                if (hotspots.Any(item => item is { Enabled: true, Label: "DRAFT CELL HAUL" }))
+                    throw new InvalidOperationException("The planner offered stock inside the hauling reserve.");
+                captureNext = "102-relay-supply-reserve";
+                break;
+            case 1609:
+                campaign.At(Catalog.Home).Port!.Stock = new(Cells: 30);
+                break;
+            case 1610:
+                var draftControl = hotspots.Single(item => item.Label == "DRAFT CELL HAUL");
+                ProbeClick(draftControl.Rect.Center.X, draftControl.Rect.Center.Y);
+                if (routeDraft is not { RelaySupply: true })
+                    throw new InvalidOperationException("A mapped click did not open the relay supply draft.");
+                break;
+            case 1612:
+                ProbeFocusPrimary("TRANSMIT ORDER");
+                campaign.At(Catalog.Home).Port!.Stock = new(Cells: DepotHaulReserve);
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (routeDraft is not { RelaySupply: true } || campaign.Find(probeRelayCarrier)?.Order.Duty != Duty.Mine)
+                    throw new InvalidOperationException("The stale relay supply quote overwrote the mining order.");
+                captureNext = "103-relay-supply-stale-draft";
+                break;
+            case 1614:
+                if (hotspots.Any(item => item is { Enabled: true, Label: "TRANSMIT ORDER" }))
+                    throw new InvalidOperationException("An unavailable relay supply draft could still be transmitted.");
+                campaign.At(Catalog.Home).Port!.Stock = new(Cells: 30);
+                toastSeconds = 0;
+                break;
+            case 1616:
+                ProbeFocusPrimary("TRANSMIT ORDER");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                var supplyShip = campaign.Find(probeRelayCarrier)!;
+                if (supplyShip.Order is not { Duty: Duty.Haul, Source.Value: 0, Destination.Value: 1, Material: Material.Cells,
+                        StockTarget: RelayStockTarget, SettleAtExchange: false } || routeDraft is not null)
+                    throw new InvalidOperationException("The explicit transmit did not install the exact supply order.");
+                for (var tick = 0; tick < Campaign.TicksPerSecond * 30 && supplyShip.Deliveries == 0; tick++) campaign.Step();
+                if (supplyShip.Deliveries != 1 || campaign.At(new(1)).Port is not { Stock.Cells: > 0, SupplySeconds: > 0 } ||
+                    campaign.At(Catalog.Home).Port!.Stock.Cells < DepotHaulReserve)
+                    throw new InvalidOperationException("The confirmed supply order did not deliver cells and energize the relay.");
+                captureNext = "104-relay-supply-delivered";
+                break;
+            case 1618:
+                Console.WriteLine("Relay supply used the owned depot, kept the reserve, preserved the original order through review and cancel, rejected stale stock, and powered the relay after explicit transmission.");
                 Exit();
                 break;
         }
@@ -1787,6 +1859,45 @@ internal sealed partial class FarClaimGame
         selectedSector = Catalog.Home;
         ChooseAtlasLayer(ChartLayer.Routes);
         Navigate(Deck.Atlas);
+    }
+
+    private void PrepareRelaySupplyProbe()
+    {
+        campaign = Campaign.New();
+        campaign.Of(Banner.Freehold).Credits = 4500;
+        var ship = campaign.Flagship;
+        var destination = new SectorId(1);
+        var relay = Catalog.Station(Facility.Relay);
+        ship.Sector = ship.Next = destination;
+        ship.Docked = false;
+        ship.Position = Numerics.Zero;
+        ship.Cargo = relay.Cost;
+        if (!Apply(new Construct(destination, Facility.Relay)).Ok || ship.Cargo.Cells != 0 || campaign.Supplied(destination))
+            throw new InvalidOperationException("The construction recipe unexpectedly powered its new relay.");
+        ship.Sector = ship.Next = Catalog.Home;
+        ship.Docked = true;
+        campaign.At(Catalog.Home).Port!.Stock = new(Alloy: 48, Cells: 42);
+        if (!Apply(new Commission(Hull.Hauler, Catalog.Home)).Ok)
+            throw new InvalidOperationException("Could not commission the relay supply carrier.");
+        var carrier = campaign.State.Ships[^1];
+        if (!Apply(new Recruit(carrier.Id, carrier.RequiredCrew)).Ok ||
+            !Apply(new Assign(carrier.Id, new(Duty.Mine, Catalog.Home, Catalog.Home))).Ok)
+            throw new InvalidOperationException("Could not crew the relay supply carrier and assign its original mining order.");
+        campaign.At(Catalog.Home).Port!.Stock = new(Cells: 30);
+        probeRelayCarrier = carrier.Id;
+        probeRelayDigest = campaign.Digest();
+        SelectChartSector(destination);
+        ChooseAtlasLayer(ChartLayer.Claims);
+        Navigate(Deck.Atlas);
+        toastSeconds = 0;
+    }
+
+    private void ProbeFocusPrimary(string label)
+    {
+        lastKeyboard = default;
+        ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+        if (focus < 0 || hotspots[focus].Label != label)
+            throw new InvalidOperationException($"Page Down did not focus {label}.");
     }
 
     private void ClickChartSector(SectorId id)

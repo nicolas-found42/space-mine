@@ -222,7 +222,8 @@ internal sealed partial class FarClaimGame
         DrawAtlasLabel(spec.Name, position + new Vector2(0, 25f), 15f, selected || hovered ? Ink.Text : Ink.Dim);
         DrawMapSectorSubLabel(sector, idx, validIdx, position);
 
-        nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true));
+        if (routeDraft is not { RelaySupply: true })
+            nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true));
     }
 
     private void DrawNodeCollar(Vector2 position, float space, Color tint, float weight)
@@ -448,7 +449,8 @@ internal sealed partial class FarClaimGame
         else
         {
             if (layer == ChartLayer.Claims && port is { Owner: Banner.Freehold } && port.Has(Facility.Relay))
-                Button(new(1035, 658, 349, 36), "VIEW SUPPLY ROUTES", () => layer = ChartLayer.Routes);
+                Control(new(1035, 658, 349, 36), "VIEW SUPPLY ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes),
+                    glyph: Mark.Haul, primaryFocus: true);
             else DrawInspectorCorridorBlock(sector, idx, validIdx, port);
         }
 
@@ -1230,10 +1232,17 @@ internal sealed partial class FarClaimGame
             w.Append(Catalog.Sector(atlasBoard.FirstHop[idx]).Name);
             DrawTrimmed(w.Span, 1036, emptyY + 82, 347f, 13f, Ink.Dim);
         }
-        var cargo = campaign.Flagship.Cargo;
+        var cargo = AvailableConstructionCargo(campaign.Flagship);
         DrawTrimmed($"IN HOLD · {cargo.Alloy} T ALLOY · {cargo.Cells} T CELLS", 1036, emptyY + 106, 347, 13, Cyan);
         if (campaign.Credits < relay.Price)
             Label($"BUILD FUNDING SHORT · {relay.Price - campaign.Credits:N0} CR", 1036, emptyY + 127, Ink.Amber);
+        if (layer == ChartLayer.Claims)
+        {
+            var spareCells = Math.Max(0, cargo.Cells - relay.Cost.Cells);
+            var supply = spareCells == 0 ? "POWER · BRING EXTRA CELLS TO STORE" :
+                $"POWER · {spareCells} T SPARE AFTER BUILD";
+            DrawTrimmed(supply, 1036, emptyY + 148, 347, 13, spareCells == 0 ? Ink.Amber : Ink.Mint);
+        }
     }
 
     private void DrawInspectorCorridorBlock(Sector sector, int idx, bool validIdx, Port? port)
@@ -1276,7 +1285,11 @@ internal sealed partial class FarClaimGame
         }
         else if (port is null)
         {
-            draw.Text("ANCHOR A RELAY HERE TO EXTEND CORRIDOR", 1036, 667, 13, Ink.Dim);
+            var link = NeighboringHomeLink(sector.Id);
+            var note = sector.HostileSeconds > 0 ? "CONTESTED · CLAIM ON HOLD" : link is { } neighbor
+                ? $"LINK ON CLAIM · VIA {Catalog.Sector(neighbor).Name.ToUpperInvariant()}"
+                : "ISOLATED CLAIM · LINK AN ADJACENT SECTOR";
+            DrawTrimmed(note, 1036, 667, 347, 13, link is not null && sector.HostileSeconds == 0 ? Ink.Mint : Ink.Amber);
         }
         else if (sector.Controller is null)
         {
@@ -2057,12 +2070,16 @@ internal sealed partial class FarClaimGame
     {
         var ownedRelay = sector.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay);
         var id = sector.Id;
-        var y = 442;
+        const int firstCarrierRow = 462;
+        var y = firstCarrierRow;
         if (ownedRelay)
         {
             Label("FLUX CELLS TO DEPOT", 1036, 411, Ink.Amber);
             var stock = campaign.Inventory(id, Material.Cells);
-            draw.Right($"+{stock.PrivateInbound} t booked", 1381, 411, 14, Ink.Mint);
+            draw.Right($"{stock.Private} T · +{stock.PrivateInbound} BOOKED", 1381, 412, 13, Ink.Mint);
+            var charge = sector.Port!.SupplySeconds;
+            Label(charge > 0 ? $"RELAY CHARGE · {charge} S" : "RELAY CHARGE · EMPTY", 1036, 435,
+                charge > 0 ? Ink.Mint : Ink.Amber);
             foreach (var ship in campaign.State.Ships)
             {
                 if (!ship.Alive || ship.Id == campaign.Flagship.Id || !IsRelayFreighter(ship, id)) continue;
@@ -2076,11 +2093,7 @@ internal sealed partial class FarClaimGame
                 y += 52;
                 if (y >= 546) break;
             }
-            if (y == 442)
-            {
-                Label("No cell hauler assigned.", 1036, y);
-                y += 30;
-            }
+            if (y == firstCarrierRow) y = DrawRelaySupplyOffer(sector, y);
             Label("OTHER MOVEMENTS", 1036, y + 3, Ink.Amber);
             y += 27;
         }
@@ -2089,12 +2102,12 @@ internal sealed partial class FarClaimGame
         var first = y;
         foreach (var ship in campaign.State.Ships)
         {
+            if (y + 18 > 620) break;
             if (!ship.Alive || (ownedRelay && IsRelayFreighter(ship, id)) ||
                 ship.Sector != id && (ship.TransitSeconds == 0 || ship.Next != id) && ship.Shipment?.Destination != id)
                 continue;
             Label(Trim($"{ship.Name} / {ship.Status}", 345, 15), 1036, y, Procedural.Banners[(int)ship.Banner]);
             y += 27;
-            if (y > 628) break;
         }
         if (y == first) Label("No other movements.", 1036, y);
     }

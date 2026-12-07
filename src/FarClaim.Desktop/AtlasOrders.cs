@@ -6,7 +6,8 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private enum RouteField { Origin, Destination }
-    private sealed record RouteDraft(ShipId Ship, Order Order, SectorId OriginalSelection, RouteField Field);
+    private sealed record RouteDraft(ShipId Ship, Order Order, SectorId OriginalSelection, RouteField Field,
+        bool RelaySupply = false);
     private static readonly Duty[] DraftDuties = [Duty.Mine, Duty.Haul, Duty.Patrol, Duty.Escort, Duty.Assault];
     private RouteDraft? routeDraft;
     private OrderRoutePreview routePreview;
@@ -20,6 +21,7 @@ internal sealed partial class FarClaimGame
 
     private void SelectChartSector(SectorId at)
     {
+        if (routeDraft is { RelaySupply: true }) return;
         if (selectedSector != at) postureDraft = null;
         selectedSector = at;
         if (routeDraft is not { } draft) return;
@@ -85,6 +87,11 @@ internal sealed partial class FarClaimGame
 
     private void DrawRouteDraft(RouteDraft draft)
     {
+        if (draft.RelaySupply)
+        {
+            DrawRelaySupplyDraft(draft);
+            return;
+        }
         var ship = campaign.Find(draft.Ship);
         var order = draft.Order;
         draw.Head("Plot fleet order", 1035, 245, 33, Ink.Text);
@@ -139,11 +146,13 @@ internal sealed partial class FarClaimGame
             draw.Right("STANDING ROUTE", 1384, 677, 15, Ink.Mint);
         }
         Control(new(1035, 756, 143, 44), "CANCEL", CancelRouteDraft, shortcut: "ESC");
-        Button(new(1190, 756, 194, 44), "TRANSMIT ORDER", () =>
-        {
-            if (!Apply(new Assign(draft.Ship, order)).Ok) return;
-            if (campaign.Find(draft.Ship) is { } assigned) SelectShip(assigned);
-            routeDraft = null;
-        }, routePreview.CanTransmit, true);
+        Button(new(1190, 756, 194, 44), "TRANSMIT ORDER", () => TransmitRouteDraft(draft), routePreview.CanTransmit, true);
+    }
+
+    private void TransmitRouteDraft(RouteDraft draft)
+    {
+        if (!Apply(new Assign(draft.Ship, draft.Order)).Ok) return;
+        if (campaign.Find(draft.Ship) is { } assigned) SelectShip(assigned);
+        routeDraft = null;
     }
 }

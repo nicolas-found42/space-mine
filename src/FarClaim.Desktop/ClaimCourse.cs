@@ -24,16 +24,7 @@ internal sealed partial class FarClaimGame
                 !campaign.FindLane(ship.Sector, sector.Id, ship.Banner, false, out _, out var hops))
                 continue;
 
-            var extendsCorridor = false;
-            foreach (var lane in Catalog.Lanes)
-            {
-                if (lane.A == sector.Id && atlasBoard.CorridorReachable[lane.B.Value] ||
-                    lane.B == sector.Id && atlasBoard.CorridorReachable[lane.A.Value])
-                {
-                    extendsCorridor = true;
-                    break;
-                }
-            }
+            var extendsCorridor = NeighboringHomeLink(sector.Id) is not null;
             if (best is { } previous && (bestExtendsCorridor && !extendsCorridor ||
                 bestExtendsCorridor == extendsCorridor && previous.Hops <= hops))
                 continue;
@@ -41,6 +32,16 @@ internal sealed partial class FarClaimGame
             bestExtendsCorridor = extendsCorridor;
         }
         return best;
+    }
+
+    private SectorId? NeighboringHomeLink(SectorId sector)
+    {
+        foreach (var lane in Catalog.Lanes)
+        {
+            if (lane.A == sector && atlasBoard.CorridorReachable[lane.B.Value]) return lane.B;
+            if (lane.B == sector && atlasBoard.CorridorReachable[lane.A.Value]) return lane.A;
+        }
+        return null;
     }
 
     private bool UpdateClaimCourse(SectorId destination)
