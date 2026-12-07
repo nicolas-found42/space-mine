@@ -328,7 +328,9 @@ internal sealed partial class FarClaimGame
         {
             if (!view.Hostile(ship.Banner)) continue;
             priorityTarget ??= ship.Id;
-            if (PlacePriorityReadout(hit, 160, 42) || PlacePriorityReadout(hit, 112, 26))
+            var namedWidth = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(ship.Name, 14)) + 36, 160, 256);
+            if (PlacePriorityReadout(hit, namedWidth, 42) || namedWidth > 160 && PlacePriorityReadout(hit, 160, 42) ||
+                PlacePriorityReadout(hit, 123, 26))
             {
                 priorityTarget = ship.Id;
                 break;
@@ -563,11 +565,12 @@ internal sealed partial class FarClaimGame
         if (box.Height < 42)
         {
             DrawMark(Mark.Assault, new(box.Left + 14, box.Center.Y), 6, Ink.Red);
-            draw.Text($"TRK {range:0} U", box.Left + 25, box.Top + 5, 13, Ink.Text);
+            DrawTrimmed($"#{ship.Id.Value} · {range:0} U", box.Left + 25, box.Top + 5, box.Width - 33, 13, Ink.Text);
             return;
         }
         DrawMark(Mark.Assault, new(box.Left + 13, box.Top + 11), 6, Ink.Red);
-        DrawTrimmed($"TRACK {ship.Name}", box.Left + 25, box.Top + 4, box.Width - 33, 14, Ink.Text);
+        var name = draw.Mono.Measure(ship.Name, 14) <= box.Width - 33 ? ship.Name : $"CONTACT #{ship.Id.Value}";
+        draw.Text(name, box.Left + 25, box.Top + 4, 14, Ink.Text);
         draw.Text($"{range:0} U", box.Left + 10, box.Top + 23, 15, Ink.Text);
         var motion = Math.Abs(closing) < TacticalView.ClosingFloor ? "HOLDING" :
             closing > 0 ? $"CLOSING {closing:0}" : $"OPENING {-closing:0}";
