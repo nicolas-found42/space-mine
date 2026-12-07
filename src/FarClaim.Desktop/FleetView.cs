@@ -30,6 +30,9 @@ internal sealed partial class FarClaimGame
     private static bool FleetAlert(Ship ship) => ship.Posting is null && IsStalled(ship) ||
         ship.Withdrawal is not null || ship.HitPoints < ship.MaximumHull * .65f;
 
+    private string StandingOrderStatus(Ship ship) => ship.Voyage != Voyage.Departing ? ship.Status :
+        planningPaused ? "Order accepted · starts on resume" : "Order accepted · crew preparing";
+
     private void DrawFleet()
     {
         var fleet = OwnedFleet();
@@ -107,19 +110,21 @@ internal sealed partial class FarClaimGame
         var depotWaiting = WaitingForDepotRoom(ship);
         var unchangedBlockedDraft = routeBlocker is not null && orderDuty == Duty.Haul &&
             orderStart == ship.Order.Source && orderEnd == ship.Order.Destination;
-        var stockBlocked = routeBlocker is null && haulOrigin is not null &&
+        var stockBlocked = routeBlocker is null && haulOrigin is not null && ship.Voyage == Voyage.Waiting &&
             ship.Status.StartsWith(OriginStockStatus, StringComparison.Ordinal);
+        var orderPending = ship.Voyage == Voyage.Departing;
         var depotOrigin = haulOrigin?.Owner == ship.Banner;
         var status = peaceBlocker is { } atPeace ? $"Staged for assault · {Catalog.Faction(atPeace).Name} is at peace" :
             routeBlocker is { } blockedAt ? DescribeBlockedHaulPort(blockedAt) :
             stockBlocked ? $"{Catalog.Sector(ship.Order.Source).Name} {(depotOrigin ? "depot" : "Exchange")} stock {ship.Status[OriginStockStatus.Length..]}" :
             AtStockTarget(ship) ? $"{Catalog.Sector(ship.Order.Destination).Name} · Active stock target met ({ship.Order.StockTarget} T)" :
             depotWaiting ? $"{Catalog.Sector(ship.Order.Destination).Name} · {ship.Status[..ship.Status.IndexOf(" · ", StringComparison.Ordinal)]}" :
-            ship.Status;
+            StandingOrderStatus(ship);
         var warning = peaceBlocker is not null || routeBlocker is not null || FleetAlert(ship);
-        var statusTone = ship.HitPoints < ship.MaximumHull * .3f ? Ink.Red : warning ? Ink.Amber : Ink.Mint;
+        var statusTone = ship.HitPoints < ship.MaximumHull * .3f ? Ink.Red : warning ? Ink.Amber :
+            orderPending ? Cyan : Ink.Mint;
         CutFill(new(489, 333, 716, 32), 5, Ink.Mix(Instrument, statusTone, .13f));
-        DrawMark(warning ? Mark.Warning : Mark.Check, new(505, 349), 7, statusTone);
+        DrawMark(warning ? Mark.Warning : orderPending ? Mark.Radio : Mark.Check, new(505, 349), 7, statusTone);
         DrawTrimmed(status, 522, 340, 668, 15, statusTone);
         Metric(new(489, 377, 149, 49), "CREW", $"{ship.Crew}/{ship.RequiredCrew}", Ink.Mint,
             ship.Crew / (float)ship.RequiredCrew);

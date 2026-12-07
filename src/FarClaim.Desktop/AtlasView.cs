@@ -1143,7 +1143,8 @@ internal sealed partial class FarClaimGame
 
             var peaceBlocker = campaign.AssaultAwaitingWar(ship);
             var statusColor = peaceBlocker is not null ? Ink.Amber : IsStalled(ship) ? Ink.Red : Ink.Faint;
-            DrawTrimmed(peaceBlocker is not null ? "Assault staged · at peace" : ship.Status, 1036, y + 15f, 347f, 12f, statusColor);
+            DrawTrimmed(peaceBlocker is not null ? "Assault staged · at peace" : StandingOrderStatus(ship),
+                1036, y + 15f, 347f, 12f, statusColor);
             y += 30;
         }
 
@@ -2163,7 +2164,7 @@ internal sealed partial class FarClaimGame
                     SelectShip(freighter);
                     Navigate(Deck.Fleet);
                 });
-                Label(Trim(ship.Status, 345, 15), 1036, y + 30, IsStalled(ship) ? Ink.Amber : Ink.Dim);
+                Label(Trim(StandingOrderStatus(ship), 345, 15), 1036, y + 30, IsStalled(ship) ? Ink.Amber : Ink.Dim);
                 y += 52;
                 if (y >= 546) break;
             }
@@ -2183,7 +2184,7 @@ internal sealed partial class FarClaimGame
             if (!ship.Alive || (ownedRelay && IsRelayFreighter(ship, id)) ||
                 ship.Sector != id && (ship.TransitSeconds == 0 || ship.Next != id) && ship.Shipment?.Destination != id)
                 continue;
-            Label(Trim($"{ship.Name} / {ship.Status}", 345, 15), 1036, y, Procedural.Banners[(int)ship.Banner]);
+            Label(Trim($"{ship.Name} / {StandingOrderStatus(ship)}", 345, 15), 1036, y, Procedural.Banners[(int)ship.Banner]);
             y += 27;
         }
         if (y == first) Label("No other movements.", 1036, y);

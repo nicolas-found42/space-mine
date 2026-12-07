@@ -1935,6 +1935,54 @@ internal sealed partial class FarClaimGame
                 captureNext = "129-atlas-marker-bindings";
                 break;
             case 1696:
+                campaign = Campaign.New();
+                var replacementBelt = new SectorId(1);
+                foreach (var sector in campaign.State.Sectors)
+                    sector.Rocks.RemoveAll(rock => rock.Material == Material.Ice);
+                campaign.At(replacementBelt).Rocks.Add(new()
+                {
+                    Id = new(campaign.State.NextRock++), Material = Material.Ice, Units = 60, Radius = 35
+                });
+                var prospectingMiner = new Ship
+                {
+                    Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Miner, Name = "Kestrel",
+                    Sector = Catalog.Home, Next = Catalog.Home, Fit = Catalog.DefaultFit(Hull.Miner),
+                    Crew = Catalog.Ship(Hull.Miner).Crew, Fuel = 23, HitPoints = Catalog.Ship(Hull.Miner).HullPoints,
+                    Order = new(Duty.Mine, Catalog.Home, Catalog.Home, Material.Ice)
+                };
+                campaign.State.Ships.Add(prospectingMiner);
+                for (var tick = 0; tick < Campaign.TicksPerSecond; tick++) campaign.Step();
+                if (!IsStalled(prospectingMiner) || !prospectingMiner.Status.Contains("enable prospecting", StringComparison.Ordinal))
+                    throw new InvalidOperationException("The fixed mining order did not report the depleted local seam.");
+                SelectShip(prospectingMiner);
+                Navigate(Deck.Fleet);
+                toastSeconds = 0;
+                break;
+            case 1698:
+                var prospectingToggle = hotspots.Single(item => item.Label == "BELTS / FIXED SOURCE");
+                ProbeClick(prospectingToggle.Rect.Center.X, prospectingToggle.Rect.Center.Y);
+                ProbeNavigation(Keys.PageDown, 0, Deck.Fleet, expectedPause: true);
+                probePlanningTick = campaign.State.Tick;
+                ProbeNavigation(Keys.Enter, 0, Deck.Fleet, expectedPause: true);
+                var newMineOrder = campaign.Find(selectedShip)!;
+                if (!newMineOrder.Order.ProspectNearby || newMineOrder.Voyage != Voyage.Departing ||
+                    !newMineOrder.Status.Contains("enable prospecting", StringComparison.Ordinal) ||
+                    StandingOrderStatus(newMineOrder) != "Order accepted · starts on resume" ||
+                    FleetAlert(newMineOrder) || campaign.State.Tick != probePlanningTick)
+                    throw new InvalidOperationException("The accepted replacement did not get a paused status distinct from its previous stall.");
+                captureNext = "130-prospecting-order-accepted";
+                break;
+            case 1700:
+                ProbeNavigation(Keys.P, 0, Deck.Fleet, expectedPause: false);
+                var prospectingCrew = campaign.Find(selectedShip)!;
+                for (var tick = 0; tick < Campaign.TicksPerSecond * 15 && prospectingCrew.Cargo.Ice == 0; tick++) campaign.Step();
+                if (prospectingCrew.ProspectingSector != new SectorId(1) || prospectingCrew.Cargo.Ice == 0 ||
+                    prospectingCrew.Voyage != Voyage.Working || StandingOrderStatus(prospectingCrew) != prospectingCrew.Status)
+                    throw new InvalidOperationException("The prospecting crew did not replace the pending status with an actual mining result.");
+                captureNext = "131-prospecting-mining-resumed";
+                break;
+            case 1702:
+                Console.WriteLine("A depleted fixed seam issued a prospecting order through Fleet. The paused receipt replaced the old stall while retaining the campaign tick. On resume the crew found ice in the neighboring belt and showed actual cutting.");
                 Exit();
                 break;
         }
