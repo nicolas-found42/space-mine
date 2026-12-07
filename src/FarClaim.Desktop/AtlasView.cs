@@ -1131,8 +1131,10 @@ internal sealed partial class FarClaimGame
         }
 
         var emptyY = y + 58;
+        var relay = Catalog.Station(Facility.Relay);
         draw.Text("UNCHARTERED ANCHOR", 1036, emptyY, 15, Ink.Amber);
-        draw.Text("Deploy a relay from Facilities to claim.", 1036, emptyY + 25, 14, Ink.Dim);
+        draw.Text($"RELAY · {relay.Cost.Alloy} T ALLOY · {relay.Cost.Cells} T CELLS · {relay.Price:N0} CR",
+            1036, emptyY + 25, 14, Ink.Text);
 
         if (validIdx)
         {

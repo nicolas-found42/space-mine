@@ -351,6 +351,12 @@ internal sealed partial class FarClaimGame
             case 595: captureNext = "39-atlas-unclaimed-port"; break;
             case 597: ClickChartSector(new(5)); break;
             case 599: captureNext = "40-atlas-hostile-signal"; break;
+            case 600:
+                ClickChartSector(new(7));
+                if (selectedSector != new SectorId(7) || campaign.At(selectedSector).Port is not null)
+                    throw new InvalidOperationException("The Atlas construction preview did not select an uncharted destination.");
+                captureNext = "40a-atlas-anchor-costs";
+                break;
             case 601:
                 Console.WriteLine("Charters selected a named corridor proof. Atlas captured occupied, unclaimed and contested status independently of the port owner.");
                 PrepareCrewPostingProbe();
@@ -538,8 +544,16 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The close berth lost its physical or dock-ready cue, or covered the flight region with the dock button.");
                 captureNext = "50-close-berth-approach";
                 break;
+            case 874:
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.C), default, true);
+                captureNext = "50a-locked-gate-at-berth";
+                break;
             case 875:
-                ProbeClick(DockAction.Center.X, DockAction.Center.Y);
+                var dockAtGate = hotspots.Single(item => item.Label == "DOCK" && item.Enabled);
+                if (!hotspots.Any(item => item.Label.EndsWith("U TO JUMP ENVELOPE", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("The berth suppressed the locked gate's bearing and range instruments.");
+                ProbeClick(dockAtGate.Rect.Center.X, dockAtGate.Rect.Center.Y);
                 if (deck != Deck.Station || !campaign.Flagship.Docked)
                     throw new InvalidOperationException("The cockpit HUD did not dock at the visible berth.");
                 break;
@@ -1228,8 +1242,11 @@ internal sealed partial class FarClaimGame
                 if (focus < 0 || hotspots[focus].Label != "STOCK TARGET")
                     throw new InvalidOperationException("The stock target label change discarded keyboard focus.");
                 ReadInput(0, new KeyboardState(Keys.Left), default, true);
-                if (focus < 0 || hotspots[focus].Label != "CARGO SETTLEMENT")
+                if (focus < 0 || hotspots[focus].Label != "EXCHANGE SETTLEMENT")
                     throw new InvalidOperationException("Left from Stock Target did not reach the adjacent settlement control.");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (!sellFleetCargo || campaign.Find(selectedShip)?.Order.SettleAtExchange != false)
+                    throw new InvalidOperationException("Switching the draft settlement did not preserve the active depot order.");
                 SelectShip(campaign.Find(selectedShip)!);
                 var home = campaign.At(Catalog.Home).Port!;
                 home.Integrity = home.MaximumIntegrity;
@@ -1416,8 +1433,13 @@ internal sealed partial class FarClaimGame
         ship.Position = new(800, 0);
         ship.Cargo = Catalog.Station(Facility.Relay).Cost;
         campaign.Of(Banner.Freehold).Credits = 1600;
-        selectedSector = ship.Sector;
-        service = ServicePage.Facilities;
+        constructionAnchor = null;
+        service = ServicePage.Shipyard;
+        Navigate(Deck.Cockpit);
+        lastKeyboard = default;
+        ReadInput(0, new KeyboardState(Keys.F4), default, true);
+        if (deck != Deck.Station || selectedSector != ship.Sector || service != ServicePage.Facilities)
+            throw new InvalidOperationException("F4 at an uncharted sector preserved the unrelated previous station service.");
         camera = X(ship.Position);
         toastSeconds = 0;
     }

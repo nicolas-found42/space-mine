@@ -193,6 +193,9 @@ internal sealed partial class FarClaimGame
             }, glyph: Mark.Depot);
         draw.Rect(488, 467, 881, 1, Ink.Line);
         Section("STANDING ORDERS", 489, 491, Ink.Amber, Mark.Charter);
+        var draftDestination = campaign.At(orderEnd).Port;
+        var exchangeRequired = draftDestination is not null && draftDestination.Owner != ship.Banner;
+        var willSell = exchangeRequired || sellFleetCargo;
         if (owner)
         {
             Label("You hold this ship's controls. Commission another hull to automate it.", 489, 530);
@@ -202,11 +205,11 @@ internal sealed partial class FarClaimGame
         {
             if (IsCargoDuty(orderDuty))
             {
-                var endpoint = campaign.At(orderEnd).Port;
-                var delivery = endpoint is null ? "NO STATION AT DELIVERY SECTOR" :
-                    sellFleetCargo || endpoint.Owner != ship.Banner ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" :
+                var exchangeMissing = willSell && draftDestination is not null && !draftDestination.Has(Facility.Exchange);
+                var delivery = draftDestination is null ? "NO STATION AT DELIVERY SECTOR" :
+                    exchangeMissing ? "DRAFT · DESTINATION EXCHANGE NOT BUILT" : willSell ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" :
                     "DRAFT · STORE IN DEPOT WITHOUT PAYOUT";
-                draw.Right(delivery, 1354, 492, 14, endpoint is null ? Ink.Red : Cyan);
+                draw.Right(delivery, 1354, 492, 14, draftDestination is null || exchangeMissing ? Ink.Amber : Cyan);
             }
             else if (orderDuty == Duty.Patrol && orderStart == Catalog.Home && orderEnd == Catalog.Home &&
                 !(ship.Order.Duty == Duty.Patrol && ship.Order.Source == Catalog.Home && ship.Order.Destination == Catalog.Home) &&
@@ -276,9 +279,11 @@ internal sealed partial class FarClaimGame
         {
             Control(new(489, 729, 271, 28), "DELIVER ONE FUEL CELL", () => Apply(new DeliverFuel(id)),
                 campaign.Flagship.Cargo.Cells > 0 && ship.Sector == campaign.Flagship.Sector && ship.TransitSeconds == 0, glyph: Mark.Cells);
-            Control(new(775, 729, 271, 28), "CARGO SETTLEMENT",
-                () => sellFleetCargo = !sellFleetCargo, IsCargoDuty(orderDuty),
-                sellFleetCargo, ControlStyle.Toggle, Mark.Depot, visible: sellFleetCargo ? "SELL AT EXCHANGE" : "STORE AT OWN DEPOT");
+            var canEditSettlement = IsCargoDuty(orderDuty);
+            Control(new(775, 729, 132, 28), "DEPOT SETTLEMENT", () => sellFleetCargo = false,
+                canEditSettlement && !exchangeRequired, !willSell, ControlStyle.Tab, Mark.Depot, visible: "DEPOT");
+            Control(new(914, 729, 132, 28), "EXCHANGE SETTLEMENT", () => sellFleetCargo = true,
+                canEditSettlement, willSell, ControlStyle.Tab, Mark.Exchange, visible: "EXCHANGE");
             if (orderDuty == Duty.Mine)
                 Button(new(1062, 729, 271, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
                     () => prospectNearby = !prospectNearby, true, prospectNearby);

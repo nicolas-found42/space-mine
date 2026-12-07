@@ -844,9 +844,9 @@ internal sealed partial class FarClaimGame
             draw.Text($"THERMAL CAP {output:0%}", 750, 843, 12, Ink.Red);
         }
 
-        if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
+        if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
+        else if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
         else if (constructionAnchor == sector.Id && campaign.AssessAnchor(sector.Id) is { } anchor) DrawAnchorCard(ship, anchor);
-        else if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
         else
         {
             var instruction = FlightInstruction(ship, sector);
@@ -923,7 +923,18 @@ internal sealed partial class FarClaimGame
         Segments(1015, 807, 365, 4, 1 - remaining / 2200f, Cyan, 20);
         var label = remaining > 0 ? $"{remaining:0} U TO JUMP ENVELOPE" :
             ship.JumpCooldown > 0 ? "DRIVE RECHARGING" : "JUMP READY [J]";
-        Control(DockControl, label, JumpFromHelm, ready, style: ControlStyle.Primary, glyph: Mark.Transit, tint: Cyan,
+        var canDock = ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius &&
+            ship.Velocity.LengthSquared() <= Campaign.MaximumDockSpeed * Campaign.MaximumDockSpeed &&
+            campaign.Accessible(ship.Banner, ship.Sector);
+        var gateAction = DockControl;
+        if (canDock)
+        {
+            gateAction.Width = 236;
+            Control(new(DockControl.Right - 94, DockControl.Y, 94, DockControl.Height), "DOCK", ToggleHelmBerth,
+                shortcut: "E", yHitOffset: FlightHudOffset);
+        }
+        Control(gateAction, label, JumpFromHelm, ready, style: ControlStyle.Primary, glyph: Mark.Transit, tint: Cyan,
+            visible: canDock && remaining > 0 ? $"{remaining:0} U TO JUMP" : null,
             yHitOffset: FlightHudOffset);
     }
 
@@ -1018,6 +1029,7 @@ internal sealed partial class FarClaimGame
             SortieTask.Depart => ("FIRST SORTIE", "Leave the berth", "E · release clamps"),
             SortieTask.FindExchange => ("FIRST SALE", "Find an open exchange",
                 ship.Docked ? "E to depart · TAB to check markets" : "TAB · check markets"),
+            SortieTask.Complete when sector.Port is null => ("UNCHARTED SECTOR", "Plan an orbital", "F4 · construction requirements"),
             _ => ship.Docked
                 ? ("BERTH SECURE", "Station services", "F4 for market, fitting, and yard")
                 : ("FLIGHT CONTROLS", Catalog.Sector(ship.Sector).Name, "TAB atlas  ·  C lock gate  ·  J jump")
