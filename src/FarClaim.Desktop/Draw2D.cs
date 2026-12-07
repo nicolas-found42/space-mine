@@ -248,6 +248,7 @@ internal sealed class Drawing : IDisposable
     public Texture2D Pixel { get; }
     public Texture2D GlowTexture { get; }
     public Texture2D SurfaceLight { get; }
+    private readonly RasterizerState clipped;
 
     // Left-centre pivot of the 1x1 pixel: scaling X gives length, scaling Y gives centred thickness.
     private static readonly Vector2 LineOrigin = new(0f, 0.5f);
@@ -268,11 +269,13 @@ internal sealed class Drawing : IDisposable
         Texture2D? pixel = null;
         Texture2D? glow = null;
         Texture2D? surfaceLight = null;
+        RasterizerState? clipState = null;
         AtlasFont? mono = null;
         AtlasFont? display = null;
         try
         {
             batch = new SpriteBatch(device);
+            clipState = new RasterizerState { CullMode = CullMode.None, ScissorTestEnable = true };
             pixel = new Texture2D(device, 1, 1);
             pixel.SetData(new[] { Color.White });
             glow = Procedural.Texture(device, 96, 96, (x, y) =>
@@ -296,6 +299,7 @@ internal sealed class Drawing : IDisposable
             display?.Dispose();
             mono?.Dispose();
             surfaceLight?.Dispose();
+            clipState?.Dispose();
             glow?.Dispose();
             pixel?.Dispose();
             batch?.Dispose();
@@ -305,13 +309,14 @@ internal sealed class Drawing : IDisposable
         Pixel = pixel;
         GlowTexture = glow;
         SurfaceLight = surfaceLight;
+        clipped = clipState;
         Mono = mono;
         Display = display;
     }
 
-    public void Begin(Matrix? transform = null, BlendState? blend = null) =>
+    public void Begin(Matrix? transform = null, BlendState? blend = null, bool scissor = false) =>
         Batch.Begin(SpriteSortMode.Deferred, blend ?? BlendState.NonPremultiplied, SamplerState.LinearClamp,
-            DepthStencilState.None, RasterizerState.CullNone, null, transform);
+            DepthStencilState.None, scissor ? clipped : RasterizerState.CullNone, null, transform);
     public void End() => Batch.End();
 
     public void Rect(float x, float y, float width, float height, Color color)
@@ -491,6 +496,7 @@ internal sealed class Drawing : IDisposable
         Pixel.Dispose();
         GlowTexture.Dispose();
         SurfaceLight.Dispose();
+        clipped.Dispose();
         Mono.Dispose();
         Display.Dispose();
     }

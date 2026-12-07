@@ -125,7 +125,8 @@ internal sealed partial class FarClaimGame
         var spec = Catalog.Sector(current.Id);
         driftVectorShown = false;
         PrepareFlightLayout(current, ship);
-        draw.Begin(WorldMatrix);
+        GraphicsDevice.ScissorRectangle = FlightSafe;
+        draw.Begin(WorldMatrix, scissor: true);
         var gridAlpha = compressedContacts || FlightZoom < .85f ? 24 : 8;
         for (var n = -2200; n <= 2200; n += 220)
         {
@@ -137,7 +138,7 @@ internal sealed partial class FarClaimGame
         {
             var radius = VisibleStationRadius(port, current, ship);
             berthCuePresented = radius > 0;
-            if (radius > BerthRingBounds) DrawStationModel(port, current);
+            if (radius > BerthRingBounds || VisibleApproachModel(port, current, ship)) DrawStationModel(port, current);
             else if (radius > 0) DrawBerthApproach(port, radius == BerthRingBounds);
         }
         else berthCuePresented = false;
@@ -338,6 +339,10 @@ internal sealed partial class FarClaimGame
     }
 
     private static float StationRadius(Port port) => Math.Max((218 + port.Level * 25) * .72f, Campaign.BerthRadius + 32);
+    private float StationAngle => reducedMotion ? 0 : worldTime * .075f;
+
+    private bool VisibleApproachModel(Port port, Sector sector, Ship ship) =>
+        ShowDockAction(ship, sector) && FlightSafe.Intersects(WorldBox(Numerics.Zero, StationRadius(port)));
 
     private float VisibleStationRadius(Port port, Sector sector, Ship ship)
     {
@@ -352,8 +357,9 @@ internal sealed partial class FarClaimGame
     {
         var paint = Procedural.Banners[(int)port.Owner];
         if (showRing) draw.Circle(Vector2.Zero, Campaign.BerthRadius, Ink.Alpha(paint, 160), 1.5f, 48);
-        draw.Circle(Vector2.Zero, 21, paint, 1.6f, 24);
-        Glyph(port.Owner, Vector2.Zero, 10, paint);
+        draw.Sprite(art.Station(port.FrameOrigin ?? port.Owner), Vector2.Zero, 44, 44, StationAngle, Color.White);
+        draw.Arc(Vector2.Zero, 23, -MathHelper.PiOver2, MathHelper.PiOver2, paint, 1.8f, 16);
+        draw.Arc(Vector2.Zero, 23, MathHelper.PiOver2, MathHelper.PiOver2, paint, 1.8f, 16);
     }
 
     private void DrawStationModel(Port port, Sector current)
@@ -364,7 +370,7 @@ internal sealed partial class FarClaimGame
         draw.Circle(Vector2.Zero, Campaign.BerthRadius + 18, Ink.Alpha(paint, 49), 1.2f, 48);
         if (ClearFlightBounds(Numerics.Zero, 224)) draw.Glow(Vector2.Zero, 445, Ink.Alpha(paint, 42));
         var original = port.FrameOrigin ?? port.Owner;
-        var rotation = reducedMotion ? 0 : worldTime * .075f;
+        var rotation = StationAngle;
         draw.Sprite(art.Station(original), Vector2.Zero, size, size, rotation, Color.White);
         foreach (var facility in Catalog.Facilities)
         {

@@ -43,6 +43,8 @@ internal sealed partial class FarClaimGame
     private Rectangle pilotHit;
     private Rectangle priorityReadout;
     private ShipId? priorityTarget;
+    private (ShipId Id, float RangeSquared, Vector2 Bearing)? nearestHostile;
+    private Vector2? nearestHostileTip;
     private bool compressedContacts;
     private int sectorContactCount;
     private int coveredContacts;
@@ -224,6 +226,8 @@ internal sealed partial class FarClaimGame
         Array.Clear(groupSizes);
         priorityReadout = default;
         priorityTarget = null;
+        nearestHostile = null;
+        nearestHostileTip = null;
         sectorContactCount = 0;
         coveredContacts = 0;
         groupedContacts = 0;
@@ -259,7 +263,14 @@ internal sealed partial class FarClaimGame
             sectorContactCount++;
             sectorCounts[(int)ship.Banner]++;
             var hostile = view.Hostile(ship.Banner);
-            if (hostile) view.Hostiles++;
+            if (hostile)
+            {
+                view.Hostiles++;
+                var relative = ship.Position - flagship.Position;
+                var range = relative.LengthSquared();
+                if (nearestHostile is null || range < nearestHostile.Value.RangeSquared)
+                    nearestHostile = (ship.Id, range, range > .01f ? X(relative) / MathF.Sqrt(range) : Vector2.Zero);
+            }
             var point = Project(ship.Position);
             var hull = Around(point, Campaign.ShipRadius(ship) * 1.91f * FlightZoom + 4);
             var priority = view.Priority(ship, flagship, hostile);
@@ -320,6 +331,17 @@ internal sealed partial class FarClaimGame
             if (PlacePriorityReadout(hit, 160, 42) || PlacePriorityReadout(hit, 112, 26))
             {
                 priorityTarget = ship.Id;
+                break;
+            }
+        }
+        if (nearestHostile is { } nearest && nearest.Id != priorityTarget && nearest.Bearing != Vector2.Zero)
+        {
+            var reach = Math.Max(pilotHit.Width, pilotHit.Height) * .5f + 41;
+            for (var offset = 0; offset <= 54; offset += 18)
+            {
+                var tip = ownCenter + nearest.Bearing * (reach + offset);
+                if (!Reserve(Around(tip, 13), 4)) continue;
+                nearestHostileTip = tip;
                 break;
             }
         }
@@ -437,17 +459,23 @@ internal sealed partial class FarClaimGame
             }
             if (view.Hostiles == 0)
                 DrawTrimmed($"NO HOSTILES · {coveredContacts} OUTSIDE DETAIL", 60, 174, 289, 13, Ink.Dim);
-            if (view.Hostiles != 0)
+            if (nearestHostile is { } nearest)
             {
-                var closest = float.PositiveInfinity;
-                foreach (var (contact, _, _, _) in contacts)
-                    if (view.Hostile(contact.Banner)) closest = Math.Min(closest, Numerics.Distance(contact.Position, campaign.Flagship.Position));
-                if (line.TryWrite($"{view.Hostiles} HOSTILE · NEAR {closest:0} U", out used))
+                var bearing = CompassDegrees((int)MathF.Round(MathHelper.ToDegrees(MathF.Atan2(nearest.Bearing.Y, nearest.Bearing.X))));
+                if (line.TryWrite($"{view.Hostiles} HOSTILE  /  NEAREST {MathF.Sqrt(nearest.RangeSquared):0} U · BRG {bearing:000}", out used))
                 {
                     draw.Rect(60, 170, 289, 19, Instrument);
-                    draw.Text(line[..used], 60, 173, 13, Ink.Red);
+                    draw.Text(line[..used], 60, 173, 12, Ink.Red);
                 }
             }
+        }
+        if (nearestHostileTip is { } tip && nearestHostile is { } local)
+        {
+            var side = new Vector2(-local.Bearing.Y, local.Bearing.X);
+            var back = tip - local.Bearing * 10;
+            draw.Polyline([back + side * 7, tip, back - side * 7], Ink.Background, 5);
+            draw.Polyline([back + side * 7, tip, back - side * 7], Ink.Red, 2.4f);
+            draw.Circle(back - local.Bearing * 5, 2.5f, Ink.Red, 1.3f);
         }
         foreach (var (box, bucket) in contactGroups)
         {
@@ -533,11 +561,11 @@ internal sealed partial class FarClaimGame
         if (box.Height < 42)
         {
             DrawMark(Mark.Assault, new(box.Left + 14, box.Center.Y), 6, Ink.Red);
-            draw.Text($"{range:0} U", box.Left + 27, box.Top + 5, 15, Ink.Text);
+            draw.Text($"TRK {range:0} U", box.Left + 25, box.Top + 5, 13, Ink.Text);
             return;
         }
         DrawMark(Mark.Assault, new(box.Left + 13, box.Top + 11), 6, Ink.Red);
-        DrawTrimmed(ship.Name, box.Left + 25, box.Top + 4, box.Width - 33, 14, Ink.Text);
+        DrawTrimmed($"TRACK {ship.Name}", box.Left + 25, box.Top + 4, box.Width - 33, 14, Ink.Text);
         draw.Text($"{range:0} U", box.Left + 10, box.Top + 23, 15, Ink.Text);
         var motion = Math.Abs(closing) < TacticalView.ClosingFloor ? "HOLDING" :
             closing > 0 ? $"CLOSING {closing:0}" : $"OPENING {-closing:0}";

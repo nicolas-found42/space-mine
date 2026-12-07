@@ -44,9 +44,13 @@ internal sealed partial class FarClaimGame
             x += item.Width + 8;
         }
         var claims = ribbonClaims;
+        var localRelayOffline = campaign.Local.Port is { Owner: Banner.Freehold } localPort &&
+            localPort.Has(Facility.Relay) && !campaign.Supplied(campaign.Flagship.Sector);
+        var linkAlert = ribbonClaimLossSeconds > 0 || claims == 0 && localRelayOffline;
+        var corridorStatus = linkAlert ? localRelayOffline ? "RELAY OFFLINE" : "LINK LOST" : "CHARTER GOAL";
         draw.Rect(960, 18, 1, 47, Ink.Line);
-        draw.Text("CHARTER GOAL", 975, 19, 12, Ink.Dim);
-        draw.Text($"{claims}/7", 975, 37, 15, Ink.Text);
+        draw.Text(corridorStatus, 975, 19, 12, linkAlert ? Ink.Amber : Ink.Dim);
+        draw.Text($"{claims}/7", 975, 37, 15, linkAlert ? Ink.Amber : Ink.Text);
         Segments(1010, 43, 63, 6, claims / 7f, Ink.Amber, 7);
         draw.Rect(1088, 18, 1, 47, Ink.Line);
         draw.Text($"CYC {campaign.State.Tick / 60:0000}", 1102, 38, 14, Ink.Dim);

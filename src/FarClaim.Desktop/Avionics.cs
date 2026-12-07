@@ -83,7 +83,9 @@ internal sealed partial class FarClaimGame
             new(box.Center.X + iconWidth / 2f, box.Center.Y - 7), 13, tint);
     }
 
-    private int KeyWidth(string key) => Math.Max(24, (int)MathF.Ceiling(draw.Mono.Measure(key, 13)) + 12);
+    private const int KeyTextSize = 14;
+
+    private int KeyWidth(string key) => Math.Max(24, (int)MathF.Ceiling(draw.Mono.Measure(key, KeyTextSize)) + 12);
 
     private void Keycap(string key, int x, int y, Color tint)
     {
@@ -91,7 +93,7 @@ internal sealed partial class FarClaimGame
         CutFill(new(x, y, width, 22), 3, Ink.Background);
         CutOutline(new(x, y, width, 22), 3, Ink.Alpha(tint, 160));
         draw.Rect(x + 4, y + 19, width - 5, 2, Ink.Alpha(tint, 105));
-        draw.Center(key, new(x + width / 2f, y + 4), 13, tint);
+        draw.Center(key, new(x + width / 2f, y + 3), KeyTextSize, tint);
     }
 
     private void Segments(float x, float y, float width, float height, float fraction, Color tint, int count = 12)

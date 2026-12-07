@@ -108,11 +108,18 @@ internal sealed partial class FarClaimGame
         Metric(new(984, 377, 149, 49), "HULL", $"{ship.HitPoints:0}/{ship.MaximumHull}", statusTone,
             ship.HitPoints / ship.MaximumHull);
         DrawTrimmed($"{ship.Deliveries:N0} DELIVERIES", 1154, 382, 220, 13, Ink.Dim);
-        DrawTrimmed($"{ship.TonsDelivered:N0} T · {ship.LifetimeMargin:+#,0;-#,0;0} CR", 1154, 404, 220, 13, Ink.Text);
+        DrawTrimmed($"{ship.TonsDelivered:N0} T · {ship.LifetimeMargin:+#,0;-#,0;0} CR NET", 1154, 404, 220, 13, Ink.Text);
+        var deliveryAt = ship.Shipment?.Destination ?? ship.Order.Destination;
+        var deliverySpec = Catalog.Sector(deliveryAt);
+        var depotDelivery = !owner && IsCargoDuty(ship.Order.Duty) &&
+            !(ship.Shipment?.Sale ?? ship.Order.SettleAtExchange) && campaign.At(deliveryAt).Port?.Owner == ship.Banner;
         if (ship.Withdrawal is { Phase: WithdrawalPhase.AtYard } && ship.HitPoints < ship.MaximumHull && repair.Blocker is { } reason)
             DrawTrimmed(reason, 489, 436, 850, 15, Ink.Amber);
         else if (ship.Shipment is { } itemShipment)
-            Label($"RESERVED {itemShipment.Units} T → {Catalog.Sector(itemShipment.Destination).Name}   {itemShipment.Payout:N0} CR", 489, 436, Ink.Mint);
+        {
+            var settlement = itemShipment.Sale ? $"{itemShipment.Payout:N0} CR ON DELIVERY" : "DEPOT STOCK · NO PAYOUT";
+            DrawTrimmed($"{itemShipment.Units} T → {deliverySpec.Name} · {settlement}", 489, 436, 608, 15, Ink.Mint);
+        }
         else if (ship.Freight is { } contract)
             Label($"CONTRACT {contract.Id.Value} · {contract.Terms.Units} T → {Catalog.Sector(contract.Terms.Destination).Name}", 489, 436, Ink.Mint);
         else if (ship.Order.Ward is { } ward)
@@ -123,6 +130,12 @@ internal sealed partial class FarClaimGame
             Label(assault.Interrupted ? $"ASSAULT INTERRUPTED · SHIELD BREAK · RETRY IN {time}s" :
                 $"ASSAULT WINDING · {Catalog.Sector(assault.Target).Name} · STRIKE IN {time}s", 489, 436, Ink.Amber);
         }
+        else if (depotDelivery)
+            DrawTrimmed($"{deliverySpec.Name} depot · Unpaid stock. Sell at Exchange pays for new loads.",
+                489, 436, 608, 14, Ink.Amber);
+        else if (!owner && IsCargoDuty(ship.Order.Duty) && campaign.At(deliveryAt).Port is { } destination &&
+            (ship.Order.SettleAtExchange || destination.Owner != ship.Banner))
+            DrawTrimmed($"{deliverySpec.Name} Exchange · Proceeds depend on buyer demand.", 489, 436, 850, 15, Ink.Mint);
         else if (ship.ProspectingSector is { } belt && belt != ship.Order.Source)
             Label($"PROSPECTING / {Catalog.Sector(belt).Name}", 489, 436, Ink.Mint);
         else if (!owner && orderDuty != Duty.Standby)
@@ -134,6 +147,14 @@ internal sealed partial class FarClaimGame
             else if (ship.Order.Duty == Duty.Standby)
                 Label("Review the work sector and destination, then transmit the order.", 489, 436, Ink.Amber);
         }
+        if (depotDelivery && ship.Withdrawal is null && ship.Freight is null)
+            Control(new(1103, 431, 264, 29), "VIEW DELIVERY DEPOT", () =>
+            {
+                selectedSector = deliveryAt;
+                commodity = ship.Shipment?.Material ?? ship.Order.Material;
+                service = ServicePage.Exchange;
+                Navigate(Deck.Station);
+            }, glyph: Mark.Depot);
         draw.Rect(488, 467, 881, 1, Ink.Line);
         Section("STANDING ORDERS", 489, 491, Ink.Amber, Mark.Charter);
         if (owner)
@@ -143,6 +164,14 @@ internal sealed partial class FarClaimGame
         }
         else
         {
+            if (IsCargoDuty(orderDuty))
+            {
+                var endpoint = campaign.At(orderEnd).Port;
+                var delivery = endpoint is null ? "NO STATION AT DELIVERY SECTOR" :
+                    sellFleetCargo || endpoint.Owner != ship.Banner ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" :
+                    "DRAFT · STORE IN DEPOT WITHOUT PAYOUT";
+                draw.Right(delivery, 1354, 492, 14, endpoint is null ? Ink.Red : Cyan);
+            }
             var visibleDuties = Catalog.Duties.Where(duty => duty != Duty.Found).ToArray();
             var x = 488;
             foreach (var item in visibleDuties)
@@ -189,7 +218,7 @@ internal sealed partial class FarClaimGame
             Control(new(489, 729, 271, 28), "DELIVER ONE FUEL CELL", () => Apply(new DeliverFuel(id)),
                 campaign.Flagship.Cargo.Cells > 0 && ship.Sector == campaign.Flagship.Sector && ship.TransitSeconds == 0, glyph: Mark.Cells);
             Control(new(775, 729, 271, 28), sellFleetCargo ? "SELL AT EXCHANGE" : "STORE AT OWN DEPOT",
-                () => sellFleetCargo = !sellFleetCargo, orderDuty is Duty.Mine or Duty.Haul or Duty.Salvage,
+                () => sellFleetCargo = !sellFleetCargo, IsCargoDuty(orderDuty),
                 sellFleetCargo, ControlStyle.Toggle, Mark.Depot);
             if (orderDuty == Duty.Mine)
                 Button(new(1062, 729, 271, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
@@ -213,6 +242,8 @@ internal sealed partial class FarClaimGame
         }, style: peaceBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary,
             glyph: peaceBlocker is null ? Mark.Atlas : Mark.Diplomacy);
     }
+
+    private static bool IsCargoDuty(Duty duty) => duty is Duty.Mine or Duty.Haul or Duty.Salvage;
 
     private string? HelmBlocker(Ship ship)
     {

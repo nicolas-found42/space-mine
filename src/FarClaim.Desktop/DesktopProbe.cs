@@ -793,7 +793,11 @@ internal sealed partial class FarClaimGame
             case 1344:
                 if (hotspots.All(item => item.Label != "FILE RATIFICATION"))
                     throw new InvalidOperationException("The completed proof did not offer a direct ratification action.");
-                ProbeClick(194, 785);
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                if (focus < 0 || hotspots[focus].Label != "FILE RATIFICATION" || !campaign.CanFileRatification)
+                    throw new InvalidOperationException("Page Down did not focus the unfiled charter action.");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
                 if (!toastGood || campaign.CanFileRatification || campaign.Credits != probeEnvoyBalance ||
                     (campaign.State.Progress.Settled & 1) != 0)
                     throw new InvalidOperationException("The filing action altered credits or settled an unrelated commission.");
@@ -1031,6 +1035,14 @@ internal sealed partial class FarClaimGame
                 ReadInput(0, new KeyboardState(Keys.Enter), default, true);
                 if (campaign.Find(selectedShip)?.Order.Duty != Duty.Mine)
                     throw new InvalidOperationException("Enter did not transmit the selected mining order after hire.");
+                captureNext = "84-fleet-depot-delivery";
+                break;
+            case 1509:
+                var depot = hotspots.Single(item => item.Label == "VIEW DELIVERY DEPOT");
+                ProbeClick(depot.Rect.Center.X, depot.Rect.Center.Y);
+                if (deck != Deck.Station || service != ServicePage.Exchange || selectedSector != Catalog.Home || commodity != Material.Ore)
+                    throw new InvalidOperationException("The unpaid mining order did not open its freight recipient and own commodity.");
+                Navigate(Deck.Fleet);
                 var hired = campaign.Find(selectedShip)!;
                 hired.Crew = 0;
                 orderDuty = Duty.Haul;
@@ -1067,13 +1079,19 @@ internal sealed partial class FarClaimGame
             case 1522:
                 campaign = Campaign.New();
                 campaign.Flagship.Docked = true;
-                campaign.Local.Port!.SupplySeconds = 0;
-                campaign.Local.Port.Stock = default;
                 selectedSector = Catalog.Home;
                 service = ServicePage.Facilities;
                 Navigate(Deck.Station);
                 break;
+            case 1523:
+                if (ribbonClaims < 1) throw new InvalidOperationException("The link-loss fixture did not start with a linked claim.");
+                campaign.Local.Port!.SupplySeconds = 0;
+                campaign.Local.Port.Stock = default;
+                corridorSampleIn = 0;
+                break;
             case 1525:
+                if (ribbonClaims != 0 || ribbonClaimLossSeconds <= 0)
+                    throw new InvalidOperationException("A depleted home relay did not mark the charter ribbon's loss.");
                 ReadInput(0, default, default, true);
                 ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
                 if (focus < 0 || hotspots[focus].Label != "OPEN FLUX CELLS")

@@ -81,6 +81,7 @@ internal sealed partial class FarClaimGame : Game
     private Campaign? ribbonCampaign;
     private float corridorSampleIn;
     private int ribbonClaims;
+    private float ribbonClaimLossSeconds;
     private float navCooldown;
     private float autosave;
     private float hudBump;
@@ -244,12 +245,15 @@ internal sealed partial class FarClaimGame : Game
     {
         var credits = campaign.Credits;
         creditDeltaSeconds = Math.Max(0, creditDeltaSeconds - dt);
+        ribbonClaimLossSeconds = Math.Max(0, ribbonClaimLossSeconds - dt);
         corridorSampleIn -= dt;
-        if (ribbonCampaign != campaign)
+        var openedCampaign = ribbonCampaign != campaign;
+        if (openedCampaign)
         {
             ribbonCampaign = campaign;
             lastRibbonCredits = credits;
             creditDeltaSeconds = 0;
+            ribbonClaimLossSeconds = 0;
             corridorSampleIn = 0;
         }
         if (lastRibbonCredits is { } previous && previous != credits)
@@ -259,7 +263,9 @@ internal sealed partial class FarClaimGame : Game
         }
         lastRibbonCredits = credits;
         if (corridorSampleIn > 0) return;
-        ribbonClaims = campaign.ConnectedClaims();
+        var linked = campaign.ConnectedClaims();
+        if (!openedCampaign && linked < ribbonClaims) ribbonClaimLossSeconds = 6;
+        ribbonClaims = linked;
         corridorSampleIn = .25f;
     }
 
@@ -319,7 +325,12 @@ internal sealed partial class FarClaimGame : Game
                 else desiredZoom = Math.Clamp(desiredZoom * (change > 0 ? 1.13f : 1f / 1.13f), 0.44f, 2.1f);
             }
         }
-        if (deck != Deck.Cockpit && (Press(Keys.Down) || Press(Keys.Up))) MoveFocus(Press(Keys.Down) ? 1 : -1);
+        if (deck != Deck.Cockpit && (Press(Keys.Down) || Press(Keys.Up)))
+        {
+            var direction = Press(Keys.Down) ? 1 : -1;
+            if (deck is Deck.Fleet or Deck.Station) MoveFocusVertically(direction);
+            else MoveFocus(direction);
+        }
         if (deck != Deck.Cockpit && (Press(Keys.Right) || Press(Keys.Left)))
         {
             var direction = Press(Keys.Right) ? 1 : -1;
@@ -424,6 +435,39 @@ internal sealed partial class FarClaimGame : Game
             best = score;
             focus = i;
         }
+    }
+
+    private void MoveFocusVertically(int direction)
+    {
+        if (focus < 0 || focus >= hotspots.Count)
+        {
+            MoveFocus(direction);
+            return;
+        }
+
+        var origin = FocusPosition(hotspots[focus]);
+        var best = float.PositiveInfinity;
+        var next = -1;
+        for (var i = 0; i < hotspots.Count; i++)
+        {
+            if (!hotspots[i].Enabled) continue;
+            var delta = FocusPosition(hotspots[i]) - origin;
+            var distance = direction * delta.Y;
+            if (distance <= 8) continue;
+            var score = distance * distance + delta.X * delta.X * 4;
+            if (score >= best) continue;
+            best = score;
+            next = i;
+        }
+
+        if (next >= 0) focus = next;
+        else MoveFocus(direction);
+    }
+
+    private Vector2 FocusPosition(Hotspot item)
+    {
+        var center = item.Rect.Center.ToVector2();
+        return AdaptiveConsole && MapConsolePointer(center, toCanvas: false, out var mapped) ? mapped : center;
     }
 
     private bool HasKeyboardFocus(Rectangle bounds, string label) => deck != Deck.Cockpit && focus >= 0 && focus < hotspots.Count &&

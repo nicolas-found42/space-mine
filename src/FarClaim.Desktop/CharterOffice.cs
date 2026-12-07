@@ -47,7 +47,8 @@ internal sealed partial class FarClaimGame
         var canFile = campaign.CanFileRatification;
         Control(new(61, 760, 265, 48), canFile ? "FILE RATIFICATION" : "REDEEM NEXT AWARD",
             () => Apply(canFile ? new FileRatification() : new ClaimContract()), canFile || canRedeem,
-            style: log.Won && !canFile ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Charter);
+            style: log.Won && !canFile ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Charter,
+            primaryFocus: canFile || canRedeem);
         if (!canFile && canRedeem)
         {
             var funding = campaign.QuoteCharterFunding();
