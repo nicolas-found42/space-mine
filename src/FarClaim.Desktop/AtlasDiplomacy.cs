@@ -8,6 +8,7 @@ internal sealed partial class FarClaimGame
     private const int RoutesPerReviewPage = 4;
     private sealed record PostureDraft(SectorId Market, Banner Banner, Relation Target, Material Commodity,
         PostureReview Review, long RefreshedAt, int Page = 0);
+    private readonly record struct BeltClosure(string CrewAndBelt, string Warning);
     private PostureDraft? postureDraft;
 
     private void OpenPostureReview(SectorId market, Banner banner, Relation target)
@@ -28,6 +29,18 @@ internal sealed partial class FarClaimGame
         var review = draft.Review;
         var terms = review.Terms;
         var closing = draft.Target == Relation.War;
+        var berthReleases = closing && WarReleasesCurrentBerth(draft.Banner);
+        var beltClosure = closing ? ProspectingClosure(draft.Banner) : null;
+        Ship? stagedShip = null;
+        var stagedCount = 0;
+        if (closing)
+            foreach (var ship in campaign.State.Ships)
+            {
+                if (ship.Banner != Banner.Freehold || campaign.AssaultAwaitingWar(ship) != draft.Banner) continue;
+                stagedCount++;
+                if (stagedShip is null || stagedShip.Sector != draft.Market && ship.Sector == draft.Market)
+                    stagedShip = ship;
+            }
         draw.Head(draft.Target switch { Relation.War => "Declare war", Relation.Trade => "Open trade", _ => "Call a truce" },
             1035, 245, 34, Ink.Text);
         var other = Procedural.Banners[(int)draft.Banner];
@@ -60,11 +73,7 @@ internal sealed partial class FarClaimGame
                  !tradePort.Has(Facility.Exchange))
             Label("NO EXCHANGE AT THIS PORT", 1036, 399, Ink.Amber);
         if (draft.Target == Relation.Trade) Label($"{review.ContinuingRoutes} ROUTES RETAIN ACCESS", 1036, 425);
-        if (closing)
-        {
-            var staged = campaign.State.Ships.Count(ship => ship.Banner == Banner.Freehold && campaign.AssaultAwaitingWar(ship) == draft.Banner);
-            if (staged > 0) Label($"STAGED ASSAULTS CLEARED TO ENGAGE · {staged}", 1036, 425, Ink.Red);
-        }
+        if (stagedCount > 0) Label($"STAGED ASSAULTS CLEARED TO ENGAGE · {stagedCount}", 1036, 425, Ink.Red);
         Label($"{review.Routes.Count} ASSIGNED CARGO ROUTE CHANGES", 1036, 452, Ink.Amber);
 
         var lastPage = Math.Max(0, (review.Routes.Count - 1) / RoutesPerReviewPage);
@@ -72,7 +81,10 @@ internal sealed partial class FarClaimGame
         if (page > 0) Button(new(1276, 444, 45, 28), "‹", () => postureDraft = draft with { Page = page - 1 });
         if (page < lastPage) Button(new(1339, 444, 45, 28), "›", () => postureDraft = draft with { Page = page + 1 });
         var offset = page * RoutesPerReviewPage;
-        if (review.Routes.Count == 0)
+        var showOperations = review.Routes.Count == 0 && (stagedShip is not null || berthReleases || beltClosure is not null);
+        if (showOperations)
+            DrawWarOperations(stagedShip, berthReleases, beltClosure);
+        else if (review.Routes.Count == 0)
         {
             var relationTint = closing ? Ink.Red : Ink.Mint;
             Surface(new(1035, 479, 349, 183), relationTint, grid: true);
@@ -100,33 +112,65 @@ internal sealed partial class FarClaimGame
 
         if (draft.Target == Relation.Trade)
             DrawTrimmed($"{Catalog.Faction(draft.Banner).Name.ToUpperInvariant()} RETAINS ITS PORTS", 1036, 675, 346, 13, Ink.Dim);
-        if (closing)
+        if (closing && !showOperations)
         {
-            var berthReleases = WarReleasesCurrentBerth(draft.Banner);
             if (berthReleases)
                 DrawTrimmed("CONFIRMING WAR RELEASES YOUR BERTH", 1036, 668, 346, 13, Ink.Red);
-            if (ProspectingClosure(draft.Banner) is { } closure)
-                DrawTrimmed(closure, 1036, berthReleases ? 687 : 679, 346, 12, Ink.Amber);
+            if (beltClosure is { } closedBelt)
+                DrawTrimmed(closedBelt.Warning, 1036, berthReleases ? 687 : 679, 346, 12, Ink.Amber);
         }
         Control(new(1035, 709, 132, 42), "CANCEL", () => postureDraft = null, shortcut: "ESC");
         Control(new(1176, 709, 208, 42), closing ? "CONFIRM WAR" : "AUTHORIZE", () =>
         {
-            var berthReleases = closing && WarReleasesCurrentBerth(draft.Banner);
+            var releaseOnConfirm = closing && WarReleasesCurrentBerth(draft.Banner);
             if (Apply(new SetRelation(draft.Banner, draft.Target, terms.Fee)).Ok)
             {
                 postureDraft = null;
-                if (berthReleases && !campaign.Flagship.Docked) Toast("War confirmed · berth released.", true);
+                if (releaseOnConfirm && !campaign.Flagship.Docked) Toast("War confirmed · berth released.", true);
             }
             else OpenPostureReview(draft.Market, draft.Banner, draft.Target);
         }, terms.Blocker is null, style: closing ? ControlStyle.Hazard : ControlStyle.Primary,
             glyph: closing ? Mark.Warning : Mark.Diplomacy, primaryFocus: true);
     }
 
+    private void DrawWarOperations(Ship? stagedShip, bool berthReleases, BeltClosure? beltClosure)
+    {
+        var count = (stagedShip is null ? 0 : 1) + (berthReleases ? 1 : 0) + (beltClosure is null ? 0 : 1);
+        var panel = new Rectangle(1035, 479, 349, 40 + count * 56);
+        Surface(panel, Ink.Red, grid: true);
+        Section("EFFECTS ON CONFIRMATION", 1047, 492, Ink.Red, Mark.Warning);
+        var y = 519;
+        if (stagedShip is not null)
+        {
+            DrawWarOperationRow(y, $"ENGAGES AT {Catalog.Sector(stagedShip.Sector).Name.ToUpperInvariant()}",
+                stagedShip.Name, Ink.Red, Mark.Assault);
+            y += 56;
+        }
+        if (berthReleases)
+        {
+            DrawWarOperationRow(y, "CONFIRMING WAR RELEASES YOUR BERTH", Catalog.Sector(campaign.Flagship.Sector).Name,
+                Ink.Red, Mark.Station);
+            y += 56;
+        }
+        if (beltClosure is { } closedBelt)
+            DrawWarOperationRow(y, "BELT ACCESS CLOSES", closedBelt.CrewAndBelt, Ink.Amber, Mark.Mine);
+    }
+
+    private void DrawWarOperationRow(int y, string label, string detail, Color tone, Mark mark)
+    {
+        var row = new Rectangle(1046, y, 327, 47);
+        CutFill(row, 5, Ink.Mix(Instrument, tone, .11f));
+        DrawMark(mark, new(row.X + 16, row.Center.Y), 8, tone);
+        DrawTrimmed(label, row.X + 34, row.Y + 6, row.Width - 45, 13, tone);
+        DrawTrimmed(detail, row.X + 34, row.Y + 25, row.Width - 45, 13, Ink.Text);
+    }
+
     private bool WarReleasesCurrentBerth(Banner owner) => campaign.Flagship.Docked && campaign.Local.Port?.Owner == owner;
 
-    private string? ProspectingClosure(Banner owner)
+    private BeltClosure? ProspectingClosure(Banner owner)
     {
-        string? single = null;
+        Ship? firstCrew = null;
+        var firstSite = default(SectorId);
         var count = 0;
         foreach (var ship in campaign.State.Ships)
         {
@@ -136,8 +180,15 @@ internal sealed partial class FarClaimGame
                 site == ship.Order.Source) continue;
             var belt = campaign.At(site);
             if (belt.Port?.Owner != owner && belt.Controller != owner) continue;
-            if (count++ == 0) single = $"{ship.Name.ToUpperInvariant()} LOSES {Catalog.Sector(site).Name.ToUpperInvariant()} BELT ACCESS";
+            if (count++ == 0)
+            {
+                firstCrew = ship;
+                firstSite = site;
+            }
         }
-        return count > 1 ? $"{count} PROSPECTING SHIPS LOSE BELT ACCESS" : single;
+        if (count > 1) return new($"{count} prospecting ships", $"{count} PROSPECTING SHIPS LOSE BELT ACCESS");
+        if (firstCrew is null) return null;
+        var name = Catalog.Sector(firstSite).Name;
+        return new($"{firstCrew.Name} · {name}", $"{firstCrew.Name.ToUpperInvariant()} LOSES {name.ToUpperInvariant()} BELT ACCESS");
     }
 }

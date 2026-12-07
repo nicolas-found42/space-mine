@@ -707,7 +707,8 @@ internal sealed partial class FarClaimGame
                 break;
             case 1140:
                 ProbeClick(1195, 786);
-                if (deck != Deck.Atlas || postureDraft is not { Target: Relation.War, Banner: Banner.Vesper } ||
+                if (deck != Deck.Atlas || postureDraft is not { Target: Relation.War, Banner: Banner.Vesper } stagedReview ||
+                    stagedReview.Market != campaign.Find(selectedShip)?.Sector ||
                     campaign.Credits != probeEnvoyBalance || campaign.Between(Banner.Freehold, Banner.Vesper) == Relation.War)
                     throw new InvalidOperationException("Review Diplomacy did not show the intended war terms without enacting them.");
                 break;
@@ -2055,7 +2056,7 @@ internal sealed partial class FarClaimGame
                 if (postureDraft is not { Target: Relation.War, Banner: Banner.Vesper } terms ||
                     terms.Review.Routes.Count != 0 || !WarReleasesCurrentBerth(Banner.Vesper) ||
                     WarReleasesCurrentBerth(Banner.Meridian) ||
-                    ProspectingClosure(Banner.Vesper) != "KESTREL 27 LOSES RIME CUT BELT ACCESS" ||
+                    ProspectingClosure(Banner.Vesper)?.CrewAndBelt != "Kestrel 27 · Rime Cut" ||
                     campaign.Digest() != probeRelayDigest)
                     throw new InvalidOperationException($"Unexpected war review. Target {postureDraft?.Banner}, " +
                         $"standing routes {postureDraft?.Review.Routes.Count}, berth releases {WarReleasesCurrentBerth(Banner.Vesper)}, " +
