@@ -29,6 +29,7 @@ internal sealed partial class FarClaimGame
     private int probeEnvoyBalance;
     private ShipId probeRelayCarrier;
     private string? probeRelayDigest;
+    private long probePlanningTick;
     private string? requestedSaveDigest;
     private readonly int[] presentedTransitions = new int[Enum.GetValues<NoticeKind>().Length];
     private const string FrontierRouteMarker = "20-claim-routes-";
@@ -1398,7 +1399,7 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Help);
                 lastKeyboard = default;
                 ReadInput(0, new KeyboardState(Keys.Tab), default, true);
-                if (deck != Deck.Atlas || !atlasPaused)
+                if (deck != Deck.Atlas || !planningPaused)
                     throw new InvalidOperationException("Opening Atlas from the paused handbook resumed the campaign.");
                 break;
             case 1572:
@@ -1407,7 +1408,7 @@ internal sealed partial class FarClaimGame
                 lastKeyboard = default;
                 var pauseTick = campaign.State.Tick;
                 ReadInput(6, new KeyboardState(Keys.PageDown), default, true);
-                if (!atlasPaused || campaign.State.Tick != pauseTick ||
+                if (!planningPaused || campaign.State.Tick != pauseTick ||
                     focus < 0 || hotspots[focus].Label != "REVIEW GLASS ORCHARD")
                     throw new InvalidOperationException("Planning pause did not keep the alternate review stable and focusable.");
                 if (stackedAtlas && !new Rectangle(0, 0, Width, AtlasMastheadHeight)
@@ -1431,7 +1432,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 1577:
                 ReadInput(0, new KeyboardState(Keys.Enter), default, true);
-                if (deck != Deck.Cockpit || atlasPaused || !laneLocked || selectedJump != Catalog.Home ||
+                if (deck != Deck.Cockpit || planningPaused || !laneLocked || selectedJump != Catalog.Home ||
                     claimCourse is not { Destination.Value: 1, Hops: 2 } || campaign.Flagship.Sector != new SectorId(2))
                     throw new InvalidOperationException("Plotting failed to resume time and lock the first leg without jumping.");
                 captureNext = "95-alternate-claim-first-leg";
@@ -1454,7 +1455,7 @@ internal sealed partial class FarClaimGame
             case 1585:
                 lastKeyboard = default;
                 ReadInput(0, new KeyboardState(Keys.P), default, true);
-                if (deck != Deck.Atlas || !atlasPaused || campaign.Flagship.Sector != Catalog.Home ||
+                if (deck != Deck.Atlas || !planningPaused || campaign.Flagship.Sector != Catalog.Home ||
                     claimCourse is not null || selectedSector != new SectorId(1))
                     throw new InvalidOperationException("Review Claim did not open its exact destination in paused Atlas via P.");
                 campaign.At(new(1)).Port = null;
@@ -1571,6 +1572,53 @@ internal sealed partial class FarClaimGame
                 break;
             case 1618:
                 Console.WriteLine("Relay supply used the owned depot, kept the reserve, preserved the original order through review and cancel, rejected stale stock, and powered the relay after explicit transmission.");
+                campaign = Campaign.New();
+                campaign.Flagship.Docked = true;
+                campaign.Local.Port!.Stock = new(Cells: 7);
+                commodity = Material.Cells;
+                marketQuantity = 1;
+                maxMarketLot = false;
+                service = ServicePage.Exchange;
+                SetPlanningPause(false);
+                probePlanningTick = campaign.State.Tick;
+                ProbeNavigation(Keys.P, 0, Deck.Atlas, expectedPause: true);
+                break;
+            case 1620:
+                ProbeNavigation(Keys.F4, 4, Deck.Station, expectedPause: true);
+                if (campaign.Local.Port!.Stock.Cells != 7 || campaign.State.Tick != probePlanningTick)
+                    throw new InvalidOperationException("The depot and campaign advanced during the paused Atlas to Station handoff.");
+                captureNext = "105-paused-station-supply";
+                break;
+            case 1622:
+                var withdraw = hotspots.Single(item => item.Label == "WITHDRAW");
+                ProbeClick(withdraw.Rect.Center.X, withdraw.Rect.Center.Y);
+                ProbeNavigation(Keys.F2, 4, Deck.Fleet, expectedPause: true);
+                if (campaign.Local.Port!.Stock.Cells != 6 || campaign.Flagship.Cargo.Cells != 1 || campaign.State.Tick != probePlanningTick)
+                    throw new InvalidOperationException("The paused depot transfer or Fleet handoff altered unrelated campaign time or stock.");
+                captureNext = "106-paused-fleet";
+                break;
+            case 1624:
+                ProbeNavigation(Keys.F3, 4, Deck.Charter, expectedPause: true);
+                if (campaign.State.Tick != probePlanningTick)
+                    throw new InvalidOperationException("The Charter office resumed a paused campaign.");
+                captureNext = "107-paused-charters";
+                break;
+            case 1626:
+                ProbeNavigation(Keys.P, 1, Deck.Charter, expectedPause: false);
+                if (campaign.State.Tick <= probePlanningTick)
+                    throw new InvalidOperationException("The in-place keyboard resume did not advance campaign time.");
+                ProbeNavigation(Keys.P, 0, Deck.Atlas, expectedPause: true);
+                ProbeNavigation(Keys.F4, 0, Deck.Station, expectedPause: true);
+                break;
+            case 1628:
+                var resume = hotspots.Single(item => item.Label == "RESUME CAMPAIGN").Rect.Center;
+                lastMouse = ProbePointer(resume.X, resume.Y, 0);
+                ReadInput(0, default, ProbePointer(resume.X, resume.Y, 0, ButtonState.Pressed), true);
+                if (planningPaused || deck != Deck.Station)
+                    throw new InvalidOperationException("The visible resume control did not resume time in place.");
+                ProbeNavigation(Keys.P, 0, Deck.Atlas, expectedPause: true);
+                ProbeNavigation(Keys.F1, 0, Deck.Cockpit, expectedPause: false);
+                Console.WriteLine("An explicit planning pause kept the clock and depot stable through Station, Fleet and Charters. Manual withdrawals worked, both resume inputs stayed on their deck, and Pilot resumed flight.");
                 Exit();
                 break;
         }
@@ -1898,6 +1946,14 @@ internal sealed partial class FarClaimGame
         ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
         if (focus < 0 || hotspots[focus].Label != label)
             throw new InvalidOperationException($"Page Down did not focus {label}.");
+    }
+
+    private void ProbeNavigation(Keys key, double elapsed, Deck expectedDeck, bool expectedPause)
+    {
+        lastKeyboard = default;
+        ReadInput(elapsed, new KeyboardState(key), default, true);
+        if (deck != expectedDeck || planningPaused != expectedPause)
+            throw new InvalidOperationException($"{key} did not open {expectedDeck} with pause {expectedPause}.");
     }
 
     private void ClickChartSector(SectorId id)

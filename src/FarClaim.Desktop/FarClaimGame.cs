@@ -60,6 +60,8 @@ internal sealed partial class FarClaimGame : Game
     private int canvasHeight = Height;
     private bool stackedAtlas;
     private bool atlasDossier;
+    private bool planningPaused;
+    private bool IsPlanningConsole => deck is Deck.Station or Deck.Fleet or Deck.Charter;
     private bool WideHandbook => deck == Deck.Help && canvasHeight == WideHandbookHeight;
     private int FlightHeight => deck == Deck.Cockpit ? canvasHeight : Height;
     private int FlightHudOffset => FlightHeight - Height;
@@ -303,12 +305,7 @@ internal sealed partial class FarClaimGame : Game
             return;
         }
         if (Press(Keys.F1)) Navigate(Deck.Cockpit);
-        if (Press(Keys.Tab) || Press(Keys.M))
-        {
-            var keepPause = deck == Deck.Help;
-            Navigate(deck == Deck.Atlas ? Deck.Cockpit : Deck.Atlas);
-            if (keepPause) ToggleAtlasPause();
-        }
+        if (Press(Keys.Tab) || Press(Keys.M)) Navigate(deck == Deck.Atlas ? Deck.Cockpit : Deck.Atlas);
         if (Press(Keys.F2)) Navigate(Deck.Fleet);
         if (Press(Keys.F3)) Navigate(Deck.Charter);
         if (Press(Keys.F4)) OpenLocalStation();
@@ -320,10 +317,12 @@ internal sealed partial class FarClaimGame : Game
         {
             if (deck == Deck.Cockpit && ClaimCourseInterrupted && claimCourse is { } interrupted)
                 UpdateClaimCourse(interrupted.Destination);
+            else if (deck == Deck.Atlas || planningPaused && IsPlanningConsole)
+                TogglePlanningPause();
             else
             {
                 Navigate(Deck.Atlas);
-                ToggleAtlasPause();
+                SetPlanningPause(true);
             }
         }
         if (Press(Keys.Escape))
@@ -390,14 +389,17 @@ internal sealed partial class FarClaimGame : Game
         var controls = deck == Deck.Cockpit && navCooldown == 0
             ? new FlightInput(turn, thrust ? 1 : 0, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z))
             : new FlightInput(0, 0, true, false, false, false);
-        if (deck != Deck.Help && !atlasPaused) RunTicks(elapsed, controls);
+        if (deck != Deck.Help && !planningPaused) RunTicks(elapsed, controls);
         lastKeyboard = keyboard;
         lastMouse = mouse;
     }
 
-    private void ToggleAtlasPause()
+    private void TogglePlanningPause() => SetPlanningPause(!planningPaused);
+
+    private void SetPlanningPause(bool paused)
     {
-        atlasPaused = !atlasPaused;
+        if (planningPaused == paused) return;
+        planningPaused = paused;
         flightClock.Reset();
     }
 
@@ -597,10 +599,11 @@ internal sealed partial class FarClaimGame : Game
         if (deck == next) return;
         if (deck == Deck.Atlas)
         {
-            atlasPaused = false;
             CancelRouteDraft();
             postureDraft = null;
         }
+        if (next == Deck.Cockpit) SetPlanningPause(false);
+        else if (deck == Deck.Help && next == Deck.Atlas) SetPlanningPause(true);
         if (deck == Deck.Station) freightBoard = false;
         if (deck == Deck.Fleet) showCrewPostings = false;
         deck = next;

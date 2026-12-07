@@ -55,7 +55,7 @@ internal sealed partial class FarClaimGame
             ChooseAtlasLayer(ChartLayer.Claims);
             SelectChartSector(destination);
             Navigate(Deck.Atlas);
-            if (!atlasPaused) ToggleAtlasPause();
+            SetPlanningPause(true);
             Toast($"{Catalog.Sector(destination).Name} claim course unavailable. Review Atlas.", false);
             return false;
         }

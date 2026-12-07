@@ -9,7 +9,6 @@ internal sealed partial class FarClaimGame
     private readonly AtlasBoard atlasBoard = new();
     private static readonly Rectangle AtlasPauseControl = new(764, 186, 237, 27);
     private static readonly Rectangle AtlasNarrowPauseControl = new(515, 142, 235, 31);
-    private bool atlasPaused;
 
     private static readonly Rectangle AtlasPlot = new(38, 218, 960, 590);
     private readonly List<Rectangle> atlasForeground = new(48);
@@ -36,10 +35,10 @@ internal sealed partial class FarClaimGame
                 ChartLayer.Markets => "Compare exchange spreads, stock depth, and lane arbitrage.",
                 _ => "Inspect claims, relay supply health, and Home corridor links."
             };
-        if (!landscapeConsole) Heading("Sector atlas", atlasPaused ? "Campaign paused while you plan." : caption);
-        Control(stackedAtlas ? AtlasNarrowPauseControl : AtlasPauseControl, "ATLAS PLANNING PAUSE", ToggleAtlasPause,
-            selected: atlasPaused, style: ControlStyle.Tab, glyph: Mark.Standby, shortcut: "P",
-            visible: atlasPaused ? "RESUME CAMPAIGN" : "PAUSE CAMPAIGN");
+        if (!landscapeConsole) Heading("Sector atlas", planningPaused ? "Campaign paused while you plan." : caption);
+        Control(stackedAtlas ? AtlasNarrowPauseControl : AtlasPauseControl, "ATLAS PLANNING PAUSE", TogglePlanningPause,
+            selected: planningPaused, style: ControlStyle.Tab, glyph: Mark.Standby, shortcut: "P",
+            visible: planningPaused ? "RESUME CAMPAIGN" : "PAUSE CAMPAIGN");
         Control(new(1022, 142, 112, 39), "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims,
             ControlStyle.Tab, Mark.Relay);
         Control(new(1142, 142, 112, 39), "ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), true, layer == ChartLayer.Routes,
@@ -144,7 +143,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawWideAtlasHeading()
     {
-        var caption = atlasPaused ? "Campaign paused" : campaign.State.Progress.Won
+        var caption = planningPaused ? "Campaign paused" : campaign.State.Progress.Won
             ? $"Ratified · {atlasBoard.ConnectedClaimsCount} linked"
             : layer switch
             {
@@ -157,7 +156,7 @@ internal sealed partial class FarClaimGame
         draw.Begin();
         draw.Head("Sector atlas", x, y, 29, Ink.Text);
         draw.Rect(x, y + 31, 31, 1, Ink.Amber);
-        DrawTrimmed(caption, x, y + 38, consoleToolbar.Width - 4, 14, atlasPaused ? Ink.Amber : Ink.Dim);
+        DrawTrimmed(caption, x, y + 38, consoleToolbar.Width - 4, 14, planningPaused ? Ink.Amber : Ink.Dim);
         draw.End();
     }
 

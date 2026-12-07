@@ -57,7 +57,14 @@ internal sealed partial class FarClaimGame
         draw.Text($"{claims}/{CorridorClaimGoal}", 975, 37, 15, linkAlert ? Ink.Amber : Ink.Text);
         Segments(1018, 43, 55, 6, claims / (float)CorridorClaimGoal, Ink.Amber, CorridorClaimGoal);
         draw.Rect(1088, 18, 1, 47, Ink.Line);
-        draw.Text($"CYC {campaign.State.Tick / 60:0000}", 1102, 38, 14, Ink.Dim);
+        var cycle = $"CYC {campaign.State.Tick / Campaign.TicksPerSecond:0000}";
+        if (planningPaused && IsPlanningConsole)
+        {
+            draw.Text($"PAUSED · {cycle}", 1102, 15, 12, Ink.Amber);
+            Control(new(1100, 34, 123, 31), "RESUME CAMPAIGN", TogglePlanningPause, selected: true,
+                style: ControlStyle.Tab, shortcut: "P", visible: "RESUME");
+        }
+        else draw.Text(cycle, 1102, 38, 14, Ink.Dim);
         DrawMark(Mark.Credits, new(1322, 29), 8, Ink.Amber);
         draw.Right($"{campaign.Credits:N0} CR", 1308, 17, 22, Ink.Amber);
         if (creditDeltaSeconds > 0)
