@@ -1871,6 +1871,7 @@ internal sealed partial class FarClaimGame
                 closeShuttle.Fuel = 12;
                 closeShuttle.Position = campaign.Flagship.Position + new Numerics(310, 0);
                 probePlanningTick = campaign.State.Tick;
+                captureNext = "123-haul-manual-transfer-ready";
                 break;
             case 1680:
                 var transferCell = hotspots.Single(item => item.Label == "DELIVER ONE FUEL CELL");
@@ -1879,7 +1880,7 @@ internal sealed partial class FarClaimGame
                 if (campaign.Find(selectedShip)?.Fuel != 24 || campaign.Flagship.Cargo.Cells != 1 ||
                     campaign.State.Tick != probePlanningTick || !planningPaused)
                     throw new InvalidOperationException("Manual transfer did not consume exactly one cell and restore twelve hops while paused.");
-                captureNext = "123-haul-manual-fuel-transfer";
+                captureNext = "124-haul-manual-fuel-transfer";
                 break;
             case 1682:
                 Console.WriteLine("Haul fuel showed a two-hop round trip and opened the correct paused depot. The standing crew turned one depot cell into twelve hops at ten remaining; manual transfer rejected excessive distance or a full tank and accepted exactly 310 units.");

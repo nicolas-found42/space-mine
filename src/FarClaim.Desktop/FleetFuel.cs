@@ -25,7 +25,7 @@ internal sealed partial class FarClaimGame
         var pilot = campaign.Flagship;
         if (ship.TransitSeconds > 0) return "WAIT FOR LANE ARRIVAL";
         if (ship.Sector != pilot.Sector) return "REACH THE SAME SECTOR";
-        if (ship.Fuel > HopsPerFuelCell) return "NO ROOM FOR A FUEL CELL";
+        if (ship.Fuel > HopsPerFuelCell) return $"TANK ABOVE {HopsPerFuelCell} HOPS";
         if (AvailableConstructionCargo(pilot).Cells <= 0) return "NEED 1 FREE FLUX CELL";
 
         var sharedBerth = pilot.Docked && campaign.Local.Port is { Owner: Banner.Freehold } &&
@@ -44,7 +44,7 @@ internal sealed partial class FarClaimGame
         if (HaulRoundTrip(ship.Banner, source, destination) is not { } hops) return;
 
         var sameRoute = ship.Order.Duty == Duty.Haul && ship.Order.Source == source && ship.Order.Destination == destination;
-        var heading = sameRoute ? "HAUL FUEL" : "DRAFT FUEL";
+        var heading = sameRoute ? "ACTIVE HAUL" : "DRAFT HAUL";
         var preference = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
         var first = preference == destination ? destination : source;
         var second = first == source ? destination : source;
@@ -76,6 +76,6 @@ internal sealed partial class FarClaimGame
             SelectFluxCellTicket();
             Navigate(Deck.Station);
         }, glyph: Mark.Cells, tint: cells == 0 ? Ink.Amber : Cyan,
-            visible: $"{Catalog.Sector(depot).Mark} FUEL DEPOT · {cells} T");
+            visible: $"VIEW {Catalog.Sector(depot).Mark} FUEL DEPOT · {cells} T");
     }
 }
