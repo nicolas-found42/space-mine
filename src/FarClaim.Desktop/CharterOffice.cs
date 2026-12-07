@@ -93,7 +93,13 @@ internal sealed partial class FarClaimGame
             var reward = i == Campaign.WakeAward ? $"{charter.Reward:N0} CR BASE" :
                 charter.Reward > 0 ? $"{charter.Reward:N0} CR" : "CAMPAIGN";
             draw.Right(reward, 1355, y + 37, 15, tint);
-            if (opened && !earned && CharterReadout(i, log) is { } progress)
+            if (!opened && charter.Prerequisite >= 0 && charter.Prerequisite < Campaign.Charters.Count)
+            {
+                var prerequisite = Campaign.Charters[charter.Prerequisite];
+                DrawTrimmed($"REQUIRES {prerequisite.Branch.ToString().ToUpperInvariant()} · {prerequisite.Name}",
+                    812, y + 5, 359, 14, Ink.Amber);
+            }
+            else if (opened && !earned && CharterReadout(i, log) is { } progress)
             {
                 draw.Right($"{progress.Value}/{progress.Target}", 1170, y + 1, 12, Cyan);
                 Segments(1058, y + 22, 112, 5, progress.Value / (float)progress.Target, Cyan, 10);
@@ -161,7 +167,7 @@ internal sealed partial class FarClaimGame
     {
         0 => (log.Surveyed, 1), 1 => (log.Collected, 8), Campaign.WakeAward => (log.Sold, Campaign.FirstSaleTons),
         3 => (log.Refit, 1), 8 => (log.Delivered, 18), 9 => (log.HaulDeliveries, 4), 10 => (log.TradeProfit, 500),
-        11 => (log.Delivered, 210), 19 => (log.Treaties, 1), 22 => (log.CampaignHolds, 30),
+        11 => (log.Delivered, 210), 12 => (log.Smelted, 6), 19 => (log.Treaties, 1), 22 => (log.CampaignHolds, 30),
         _ => null
     };
 

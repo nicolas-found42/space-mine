@@ -1740,6 +1740,32 @@ internal sealed partial class FarClaimGame
                 break;
             case 1656:
                 Console.WriteLine("Short on credits, the paused relay ticket focused Sell Hold, then Buy and Store after three explicit confirmations. One cell reached the depot without advancing the campaign clock.");
+                campaign = Campaign.New();
+                var furnaceLog = campaign.State.Progress;
+                furnaceLog.Earned = (1UL << 4) - 1;
+                furnaceLog.Settled = furnaceLog.Earned;
+                furnaceLog.FacilityMask = 1 << (int)Facility.Refinery;
+                furnaceLog.Smelted = 6;
+                campaign.Local.Port!.Facilities |= Facilities.Refinery;
+                for (var tick = 0; tick < Campaign.TicksPerSecond; tick++) campaign.Step();
+                if ((furnaceLog.Earned & (1UL << 12)) != 0 || Campaign.Charters[12].IsPrerequisiteSatisfied(furnaceLog.Earned))
+                    throw new InvalidOperationException("First Furnace unexpectedly earned before its Passage prerequisite.");
+                branch = Branch.Industry;
+                Navigate(Deck.Charter);
+                SetPlanningPause(true);
+                toastSeconds = 0;
+                captureNext = "115-furnace-awaits-passage";
+                break;
+            case 1658:
+                campaign.State.Progress.Commissioned = 1;
+                campaign.State.Progress.CrewHired = 2;
+                for (var tick = 0; tick < Campaign.TicksPerSecond; tick++) campaign.Step();
+                if ((campaign.State.Progress.Earned & (1UL << 12)) == 0)
+                    throw new InvalidOperationException("The previously met refinery criteria did not open First Furnace after its Passage prerequisite.");
+                captureNext = "116-furnace-ready-to-file";
+                break;
+            case 1660:
+                Console.WriteLine("First Furnace stayed locked with six tons made until An Extra Watch earned. The Industry dossier then marked the existing refinery award ready to file.");
                 Exit();
                 break;
         }
