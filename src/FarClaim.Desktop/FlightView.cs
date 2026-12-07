@@ -125,7 +125,8 @@ internal sealed partial class FarClaimGame
         var spec = Catalog.Sector(current.Id);
         driftVectorShown = false;
         PrepareFlightLayout(current, ship);
-        GraphicsDevice.ScissorRectangle = FlightSafe;
+        var sceneryBounds = new Rectangle(0, 84, Width, FlightSafe.Bottom - 84);
+        GraphicsDevice.ScissorRectangle = sceneryBounds;
         draw.Begin(WorldMatrix, scissor: true);
         var gridAlpha = compressedContacts || FlightZoom < .85f ? 24 : 8;
         for (var n = -2200; n <= 2200; n += 220)
@@ -138,7 +139,7 @@ internal sealed partial class FarClaimGame
         {
             var radius = VisibleStationRadius(port, current, ship);
             berthCuePresented = radius > 0;
-            if (FlightSafe.Intersects(WorldBox(Numerics.Zero, StationRadius(port)))) DrawStationModel(port, current);
+            if (sceneryBounds.Intersects(WorldBox(Numerics.Zero, StationRadius(port)))) DrawStationModel(port, current);
         }
         else berthCuePresented = false;
         foreach (var lane in Catalog.Lanes)

@@ -199,12 +199,11 @@ internal sealed class Procedural : IDisposable
 
     // Layered signed-distance compositor: analytic edge coverage, bevel relief, contact shadows and light spill
     // accumulated in premultiplied linear light.
-    private sealed class Tile(int size, int seed)
+    private sealed class Tile(int size, int seed, float surfaceSheen = .07f)
     {
         private const float HighlightGain = .55f;
         private const float ShadeGain = .42f;
         private const float ShadowGain = .38f;
-        private const float SheenGain = .07f;
         private const float GrainGain = .09f;
 
         private readonly float[] red = new float[size * size];
@@ -422,7 +421,7 @@ internal sealed class Procedural : IDisposable
 
             var edge = 1f - Smooth(-sd / bevel);
             var relief = facing * edge * rise;
-            var sheen = 1f + SheenGain * (px * KeyX + py * KeyY);
+            var sheen = 1f + surfaceSheen * (px * KeyX + py * KeyY);
             var grain = 1f + GrainGain * (Fractal(px * 6f + seed, py * 6f, seed, 3) - .5f); // plate weathering
             var gain = sheen * grain;
             var r = ink.R * gain;
@@ -701,7 +700,7 @@ internal sealed class Procedural : IDisposable
 
     private static Texture2D StationTile(GraphicsDevice device, Banner banner)
     {
-        var tile = new Tile(296, (int)banner * 53 + 17);
+        var tile = new Tile(296, (int)banner * 53 + 17, surfaceSheen: .31f);
         var color = Banners[Wrap((int)banner, Banners.Length)];
         var baseTint = Color.Lerp(new Color(43, 55, 72), color, .20f);
         var side = Color.Lerp(baseTint, color, .22f);
