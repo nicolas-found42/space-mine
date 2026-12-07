@@ -1,4 +1,5 @@
 using FarClaim.Core;
+using Microsoft.Xna.Framework;
 
 namespace FarClaim.Desktop;
 
@@ -16,13 +17,20 @@ internal sealed partial class FarClaimGame
         var carrier = campaign.Find(freightCarrier ?? campaign.Flagship.Id);
         if (carrier is not { Alive: true, Banner: Banner.Freehold }) carrier = campaign.Flagship;
         var ship = carrier;
-        Label("CARRIER", 64, 317, Ink.Amber);
+        Section("CARRIER", 62, 316, Ink.Amber, Mark.Haul);
         Button(new(153, 304, 242, 38), ship.Name, () =>
         {
             var index = Array.FindIndex(fleet, item => item.Id == ship.Id);
             freightCarrier = fleet[(index + 1) % fleet.Length].Id;
         }, fleet.Length > 1);
-        Label($"HOLD {ship.Cargo.Total}/{ship.Capacity} T", 436, 317);
+        draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(414, 322), 36, 36, 0, Color.White);
+        Label($"HOLD {ship.Cargo.Total}/{ship.Capacity} T", 444, 309);
+        Segments(444, 331, 137, 6, ship.Cargo.Total / (float)ship.Capacity, Cyan, 10);
+        if (ship.Id != campaign.Flagship.Id)
+        {
+            Label($"FUEL {ship.Fuel} HOPS", 619, 309);
+            Segments(619, 331, 130, 6, ship.Fuel / 23f, Ink.Amber, 12);
+        }
         if (ship.Freight is { } contract)
         {
             DrawActiveFreight(ship, contract, supplier, docked);
@@ -34,25 +42,32 @@ internal sealed partial class FarClaimGame
         var offers = campaign.ListFreight(Banner.Freehold, supplier).ToArray();
         if (offers.Length == 0)
         {
-            Label("No funded depot requests from this exchange.", 64, 385);
+            Surface(new(63, 378, 895, 309), Ink.Amber, grid: true);
+            DrawMark(Mark.Charter, new(510, 485), 46, Ink.Amber);
+            draw.Center("NO FUNDED REQUESTS", new(510, 557), 23, Ink.Text);
+            draw.Center("Depot requests appear here when funded.", new(510, 597), 15, Ink.Dim);
             return;
         }
         var index = freightOfferIndex % offers.Length;
         var first = offers[index];
         var origin = Catalog.Sector(first.Supplier);
-        var destination = Catalog.Sector(first.Destination);
-        draw.Head(destination.Name, 63, 388, 33, Ink.Text);
-        Label($"{first.Units} T {Campaign.MaterialName(first.Material).ToUpperInvariant()} · {origin.Name} TO {destination.Name}", 64, 441, Ink.Amber);
-        Label($"PICKUP COST {first.Purchase:N0} CR", 64, 481);
-        Label($"DELIVERY PAYS {first.Payout:N0} CR · NET {first.Payout - first.Purchase:N0} CR", 64, 510, Ink.Mint);
-        Label($"DELIVERY WINDOW {first.Seconds}s PLUS PICKUP TRAVEL", 64, 554);
+        draw.Head("Bill of lading", 63, 378, 32, Ink.Text);
+        DrawManifestRoute(first, 425);
+        DrawFreightTerms(first, 526);
         var spot = campaign.Market(first.Supplier, first.Material);
-        Label($"{origin.Name.ToUpperInvariant()} EXCHANGE ASKS {spot.Ask} CR/T ON THE SPOT MARKET", 64, 586, Ink.Dim);
+        DrawTrimmed($"{origin.Name.ToUpperInvariant()} SPOT ASK {spot.Ask} CR/T · {first.Seconds}s DELIVERY WINDOW AFTER PICKUP",
+            64, 594, 891, 13, Ink.Dim);
         if (offers.Length > 1)
             Button(new(754, 382, 202, 38), $"NEXT OFFER {index + 1}/{offers.Length}", () => freightOfferIndex = (index + 1) % offers.Length);
         var blocker = campaign.FreightCarrierBlocker(ship, first);
-        if (blocker is not null) DrawTrimmed(blocker, 64, 633, 880, 15, Ink.Amber);
-        Button(new(64, 671, 338, 42), "SIGN FREIGHT CONTRACT", () => Apply(new SignFreight(ship.Id, first)), blocker is null, blocker is null);
+        if (blocker is not null)
+        {
+            CutFill(new(64, 623, 894, 34), 5, Ink.Mix(Instrument, Ink.Amber, .17f));
+            DrawMark(Mark.Warning, new(82, 640), 8, Ink.Amber);
+            DrawTrimmed(blocker, 101, 630, 836, 15, Ink.Amber);
+        }
+        Control(new(64, 671, 338, 42), "SIGN FREIGHT CONTRACT", () => Apply(new SignFreight(ship.Id, first)),
+            blocker is null, style: ControlStyle.Primary, glyph: Mark.Charter);
         if (blocker is not null && ship.Id != campaign.Flagship.Id)
             Button(new(421, 671, 286, 42), "OPEN CARRIER IN FLEET", () => { SelectShip(ship); Navigate(Deck.Fleet); });
     }
@@ -64,10 +79,13 @@ internal sealed partial class FarClaimGame
         var next = loaded ? terms.Destination : terms.Supplier;
         var time = (int)Math.Ceiling(Math.Max(0, contract.Deadline - campaign.State.Tick) / (double)Campaign.TicksPerSecond);
         var at = Catalog.Sector(next);
-        draw.Head(loaded ? "Cargo committed" : "Pickup reserved", 63, 388, 33, Ink.Text);
-        Label($"{terms.Units} T {Campaign.MaterialName(terms.Material).ToUpperInvariant()} · {time}s LEFT", 64, 443, Ink.Amber);
-        Label($"{(loaded ? "DELIVER TO" : "PICK UP AT")} {at.Name}", 64, 482);
-        Label($"PAYOUT {terms.Payout:N0} CR", 64, 517, Ink.Mint);
+        draw.Head(loaded ? "Cargo committed" : "Pickup reserved", 63, 378, 33, Ink.Text);
+        StatusTag($"{time}S LEFT", new(775, 382, 183, 30), time < 12 ? Ink.Red : Ink.Amber, Mark.Warning);
+        DrawManifestRoute(terms, 425);
+        var scale = terms.Seconds;
+        Segments(64, 516, 893, 7, time / (float)Math.Max(1, scale), time < 12 ? Ink.Red : Ink.Amber, 25);
+        DrawTrimmed($"{(loaded ? "DELIVER TO" : "PICK UP AT")} {at.Name.ToUpperInvariant()} · PAYOUT {terms.Payout:N0} CR",
+            64, 533, 893, 14, Ink.Mint);
         if (ship.Id != campaign.Flagship.Id) DrawTrimmed(ship.Status, 64, 554, 830, 15, Ink.Dim);
         else
         {
@@ -83,7 +101,36 @@ internal sealed partial class FarClaimGame
                 else Apply(new LoadFreight(contract.Id));
             }, atBerth, atBerth);
         }
-        Button(new(425, 671, 238, 42), "RELEASE CONTRACT", () => Apply(new CancelFreight(ship.Id, contract.Id)));
+        Control(new(425, 671, 238, 42), "RELEASE CONTRACT", () => Apply(new CancelFreight(ship.Id, contract.Id)),
+            style: ControlStyle.Hazard, glyph: Mark.Warning);
+    }
+
+    private void DrawManifestRoute(FreightTerms terms, int y)
+    {
+        var frame = new Rectangle(63, y, 895, 79);
+        Surface(frame, Cyan, grid: true);
+        Glyph(terms.OriginOwner, new(92, y + 42), 13, Procedural.Banners[(int)terms.OriginOwner]);
+        Glyph(terms.Receiver, new(926, y + 42), 13, Procedural.Banners[(int)terms.Receiver]);
+        draw.Text("ORIGIN", 120, y + 13, 12, Ink.Dim);
+        draw.Head(Catalog.Sector(terms.Supplier).Name, 120, y + 31, 28, Ink.Text);
+        draw.Right("DESTINATION", 896, y + 13, 12, Ink.Dim);
+        var destination = Catalog.Sector(terms.Destination).Name;
+        draw.Head(destination, 895 - draw.Display.Measure(destination, 28), y + 31, 28, Ink.Text);
+        draw.Dash(new(351, y + 62), new(660, y + 62), Ink.Alpha(Cyan, 147), 15, 1.5f);
+        DrawMark(Mark.Transit, new(665, y + 62), 6, Cyan);
+        var tint = Procedural.Materials[(int)terms.Material];
+        var hops = campaign.FindLane(terms.Supplier, terms.Destination, Banner.Freehold, false, out _, out var count)
+            ? $" · {count} HOPS" : " · ROUTE CLOSED";
+        StatusTag($"{terms.Units} T {ShortMaterial(terms.Material)}{hops}", new(350, y + 15, 318, 30),
+            tint, CommodityMarks[(int)terms.Material]);
+    }
+
+    private void DrawFreightTerms(FreightTerms terms, int y)
+    {
+        var margin = (long)terms.Payout - terms.Purchase;
+        Metric(new(64, y, 275, 53), "PICKUP COST", $"{terms.Purchase:N0} CR", Ink.Text);
+        Metric(new(373, y, 275, 53), "CONTRACT PAYOUT", $"{terms.Payout:N0} CR", Ink.Amber);
+        Metric(new(681, y, 276, 53), "NET CREDIT", $"{margin:+#,0;-#,0;0} CR", margin >= 0 ? Ink.Mint : Ink.Red);
     }
 
     private void DrawFreightRoute(Ship ship, FreightContract freight)
