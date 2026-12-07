@@ -28,9 +28,22 @@ internal sealed partial class FarClaimGame
         foreach (var page in Enum.GetValues<ServicePage>())
         {
             var current = page;
-            Control(new(x, 143, 163, 40), page.ToString().ToUpperInvariant(), () => service = current, true, current == service,
+            Control(new(x, 143, 163, 40), page.ToString().ToUpperInvariant(), () =>
+            {
+                service = current;
+                if (portraitConsole) FitViewport();
+            }, true, current == service,
                 ControlStyle.Tab, ServiceMarks[(int)page], tint: accent);
             x += 172;
+        }
+        if (ExpandedFittingView)
+        {
+            var selected = campaign.Find(selectedShip) ?? ship;
+            Surface(ExpandedFittingSource, accent);
+            DrawExpandedFittingControls(selected);
+            DrawFittingBlueprint(selected);
+            DrawStationExit(docked, accent);
+            return;
         }
         Surface(new(38, 218, 957, 625), accent);
         Surface(new(1011, 218, 394, 625), accent);
@@ -101,11 +114,43 @@ internal sealed partial class FarClaimGame
             }
             else Label("Carry alloy and cells into this sector.", 1035, 345);
         }
+        DrawStationExit(docked, accent);
+    }
+
+    private void DrawStationExit(bool docked, Color accent)
+    {
+        var action = ExpandedFittingView ? new Rectangle(1112, 768, 270, 43) : new Rectangle(1035, 768, 346, 43);
         if (docked)
-            Control(new(1035, 768, 346, 43), "DEPART BERTH [E]", () => { if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit); },
+            Control(action, "DEPART BERTH [E]", () => { if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit); },
                 style: ControlStyle.Secondary, glyph: Mark.Transit, tint: accent);
         else
-            Button(new(1035, 768, 346, 43), "RETURN TO FLIGHT", () => Navigate(Deck.Cockpit), true, true);
+            Button(action, "RETURN TO FLIGHT", () => Navigate(Deck.Cockpit), true, true);
+    }
+
+    private void DrawExpandedFittingControls(Ship ship)
+    {
+        foreach (var hardpoint in Catalog.Slots)
+        {
+            var mount = hardpoint;
+            var button = new Rectangle(605 + (int)mount * 98, 272, 93, 36);
+            Control(button, mount.ToString().ToUpperInvariant(), () =>
+            {
+                slot = mount;
+                fittingPreview = null;
+            }, true, slot == mount, ControlStyle.Tab, SlotMarks[(int)mount]);
+            if (ship.Fit.At(mount) is not null) draw.Rect(button.Right - 10, button.Y + 5, 4, 4, Ink.Mint);
+        }
+        var installed = ship.Fit.At(slot);
+        var usable = Catalog.Ship(ship.Hull).SupportsSlot(slot) &&
+            Catalog.Modules.Any(module => Catalog.Part(module).Slot == slot && module != installed);
+        Control(new(1112, 470, 270, 42), "COMPARE NEXT MODULE", () =>
+        {
+            var options = Catalog.Modules.Where(module => Catalog.Part(module).Slot == slot && module != installed).ToArray();
+            var index = fittingPreview is { } selected ? Array.IndexOf(options, selected) : -1;
+            fittingPreview = options[(index + 1) % options.Length];
+        }, usable, glyph: Mark.Core);
+        if (fittingPreview is not null)
+            Control(new(1112, 518, 270, 31), "CLEAR COMPARISON", () => fittingPreview = null);
     }
 
     private void DrawExchange(Sector sector, bool docked)
@@ -206,14 +251,15 @@ internal sealed partial class FarClaimGame
             canWithdraw, visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null);
         var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T HOLD" : $"BUY · {buyBlocker}";
         var salePreview = canSell
-            ? sellQuantity < movable ? $"SELL UP TO {sellQuantity} T · {movable - sellQuantity} T LEFT IF SOLD" : $"SELL · {sellQuantity} T AVAILABLE"
-            : movable < sellQuantity || movable == 0 ? $"SELL · {movable} T AVAILABLE"
-            : (long)campaign.Credits + sale > int.MaxValue ? "SELL · TREASURY FULL" : $"SELL · {DescribeBuyer(buyer)}";
+            ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT" : $"SELL LOT · {sellQuantity} T / {sale} CR"
+            : movable < sellQuantity || movable == 0 ? $"SELL LOT · {movable} T AVAILABLE"
+            : (long)campaign.Credits + sale > int.MaxValue ? "SELL LOT · TREASURY FULL" : $"SELL LOT · {DescribeBuyer(buyer)}";
         DrawTrimmed($"{purchasePreview}   /   {salePreview}", 72, 717, 882, 12,
             buyBlocker is null && canSell ? Ink.Dim : Ink.Amber);
         var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);
         var exchangeNote = relaySupply ? "RELAY SUPPLY · CELLS IN THE DEPOT RECHARGE THE RELAY" :
-            docked ? DescribeBuyer(buyer) : "Dock here to trade or transfer cargo.";
+            canSellHold ? "SELL HOLD · ALL SELLABLE CARGO AT LIVE PRICES" :
+            docked ? $"SELECTED LOT · {DescribeBuyer(buyer)}" : "Dock here to trade or transfer cargo.";
         Label(exchangeNote, 64, 790, relaySupply || docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : Ink.Dim);
         if (ownDepot)
             draw.Right($"DEPOT ROOM {depotRoom} T  ·  HOLD ROOM {holdFree} T", 959, 790, 12, Cyan);
@@ -549,22 +595,26 @@ internal sealed partial class FarClaimGame
     }
     private void DrawFittingBlueprint(Ship ship)
     {
+        var expanded = ExpandedFittingView;
         var current = ship.Fit;
-        var preview = fittingPreview is { } module && current.At(slot) != module ? Catalog.Part(module) : null;
+        var preview = fittingPreview is { } module && Catalog.Part(module).Slot == slot && current.At(slot) != module
+            ? Catalog.Part(module) : null;
         var offered = fittingPreview is { } candidate && preview is not null ? campaign.QuoteRefit(ship, candidate).Plan : current;
         var cargo = ship.Cargo.Total;
         var before = Campaign.DescribeFlight(ship.Hull, current, cargo);
         var after = preview is null ? before : Campaign.DescribeFlight(ship.Hull, offered, cargo);
         var tint = Procedural.Banners[(int)ship.Banner];
 
-        draw.Head("Hull and fittings", 1034, 245, 34, Ink.Text);
-        var plate = new Rectangle(1035, 296, 346, 265);
+        draw.Head("Hull and fittings", expanded ? 605 : 1034, expanded ? 228 : 245, 34, Ink.Text);
+        var plate = expanded ? new Rectangle(605, 322, 477, 455) : new Rectangle(1035, 296, 346, 265);
         Surface(plate, Cyan, grid: true);
-        Label(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), 1049, 310, tint);
-        var center = new Vector2(1208, 431);
-        draw.Circle(center, 95, Ink.Alpha(Cyan, 64), 1.2f);
-        draw.Dash(center - new Vector2(118, 0), center + new Vector2(118, 0), Ink.Alpha(Cyan, 108), 13);
-        DrawShipAssembly(ship, center, 228, 0, true, engineering: true);
+        Label(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), plate.Left + 14, plate.Top + 14, tint);
+        var center = new Vector2(plate.Center.X, plate.Center.Y + 3);
+        var assembly = expanded ? 408 : 228;
+        var axis = new Vector2(assembly * .518f, 0);
+        draw.Circle(center, assembly * .417f, Ink.Alpha(Cyan, 64), 1.2f);
+        draw.Dash(center - axis, center + axis, Ink.Alpha(Cyan, 108), 13);
+        DrawShipAssembly(ship, center, assembly, 0, true, engineering: true);
         var sockets = Sockets[(int)ship.Banner];
         var locus = slot switch
         {
@@ -577,49 +627,66 @@ internal sealed partial class FarClaimGame
             Slot.Plant => PlantSocket,
             _ => Vector2.Zero
         };
-        var hardpoint = center + locus * 228;
+        var hardpoint = center + locus * assembly;
         var supported = Catalog.Ship(ship.Hull).SupportsSlot(slot);
-        var label = !supported ? "NO MOUNT ON THIS HULL" : ship.Fit.At(slot) is { } installed
+        var label = !supported ? "NO MOUNT ON THIS HULL" : current.At(slot) is { } installed
             ? $"{Catalog.Part(installed).Name.ToUpperInvariant()} · INSTALLED" : "EMPTY PLANT BAY";
         if (supported)
         {
-            draw.Line(hardpoint, new(1276, 524), Cyan, 1.3f);
-            draw.Line(new(1276, 524), new(1360, 524), Cyan, 1.3f);
+            var elbow = new Vector2(plate.Right - 105, plate.Bottom - 37);
+            draw.Line(hardpoint, elbow, Cyan, 1.3f);
+            draw.Line(elbow, new(plate.Right - 21, elbow.Y), Cyan, 1.3f);
             draw.Circle(hardpoint, 8, Ink.Text, 1.6f, 18);
         }
-        DrawTrimmed(preview is null ? label : preview.Name.ToUpperInvariant(), 1049, 534, 316, 13,
+        DrawTrimmed(preview is null || expanded ? label : preview.Name.ToUpperInvariant(), plate.Left + 14, plate.Bottom - 27, plate.Width - 30, 13,
             supported ? Cyan : Ink.Amber);
 
+        if (expanded)
+        {
+            Section(slot.ToString().ToUpperInvariant(), 1111, 328, Cyan, SlotMarks[(int)slot]);
+            DrawTrimmed(label, 1111, 359, 271, 14, Ink.Text);
+            if (preview is not null)
+            {
+                DrawTrimmed(preview.Name.ToUpperInvariant(), 1111, 409, 271, 14, Ink.Amber);
+                DrawTrimmed(preview.Effect, 1111, 433, 271, 13, Ink.Text);
+            }
+        }
+
+        var left = expanded ? 1111 : 1035;
+        var top = expanded ? 556 : 577;
+        var width = 1381 - left;
+        var half = (width - 18) / 2;
+        var rightMetric = left + half + 18;
         var power = Catalog.Part(offered.Core).Rating;
         var drawPower = Catalog.Draw(offered);
-        Metric(new(1035, 577, 165, 56), "POWER BUDGET", $"{drawPower}/{power}", drawPower > power ? Ink.Red : Cyan,
+        Metric(new(left, top, half, 56), "POWER BUDGET", $"{drawPower}/{power}", drawPower > power ? Ink.Red : Cyan,
             (float)drawPower / Math.Max(1, power));
         var capacity = Catalog.Ship(ship.Hull).EffectiveCargoCapacity(Catalog.Part(offered.Hold));
-        Metric(new(1216, 577, 165, 56), "HOLD", $"{cargo}/{capacity} T", cargo > capacity ? Ink.Red : Ink.Mint,
+        Metric(new(rightMetric, top, half, 56), "HOLD", $"{cargo}/{capacity} T", cargo > capacity ? Ink.Red : Ink.Mint,
             cargo / (float)Math.Max(1, capacity));
         var acceleration = after.ColdAcceleration - before.ColdAcceleration;
         var heat = after.ThrustHeatPerSecond - before.ThrustHeatPerSecond;
         var thermalInk = after.ThrustHeatPerSecond > 0 ? Ink.Amber : Cyan;
-        draw.Text("NET THRUST HEAT", 1035, 649, 13, Ink.Dim);
-        draw.Right($"{after.ThrustHeatPerSecond:+0;-0;0}%/S ({heat:+0;-0;0})", 1381, 649, 13, thermalInk);
-        var thermalCenter = 1208f;
-        var thermalSpan = 173f;
+        draw.Text("NET THRUST HEAT", left, top + 72, 13, Ink.Dim);
+        draw.Right($"{after.ThrustHeatPerSecond:+0;-0;0}%/S ({heat:+0;-0;0})", 1381, top + 72, 13, thermalInk);
+        var thermalSpan = width * .5f;
+        var thermalCenter = left + thermalSpan;
         var thermalOffset = thermalSpan * Math.Clamp(after.ThrustHeatPerSecond / 20f, -1, 1);
-        draw.Rect(1035, 668, 346, 6, Ink.Line);
-        draw.Rect(thermalCenter + Math.Min(0, thermalOffset), 668, Math.Abs(thermalOffset), 6, thermalInk);
-        draw.Rect(thermalCenter - 1, 666, 2, 10, Ink.Dim);
+        draw.Rect(left, top + 91, width, 6, Ink.Line);
+        draw.Rect(thermalCenter + Math.Min(0, thermalOffset), top + 91, Math.Abs(thermalOffset), 6, thermalInk);
+        draw.Rect(thermalCenter - 1, top + 89, 2, 10, Ink.Dim);
         DrawTrimmed($"ACCEL {after.ColdAcceleration:0} U/S^2 ({acceleration:+0;-0;0}) · MASS {after.LoadedMass:0.#} T",
-            1035, 692, 346, 13, acceleration < 0 ? Ink.Red : acceleration > 0 ? Ink.Mint : Ink.Text);
-        DrawTrimmed($"TURN {MathHelper.ToDegrees(after.TurnRate):0} DEG/S · BRAKE {after.BrakeSeconds:0.00} S", 1035, 717, 346, 13, Ink.Dim);
+            left, top + 115, width, 13, acceleration < 0 ? Ink.Red : acceleration > 0 ? Ink.Mint : Ink.Text);
+        DrawTrimmed($"TURN {MathHelper.ToDegrees(after.TurnRate):0} DEG/S · BRAKE {after.BrakeSeconds:0.00} S", left, top + 140, width, 13, Ink.Dim);
         if (preview is not null)
         {
             var powerNow = Catalog.Draw(current) / (float)Math.Max(1, Catalog.Part(current.Core).Rating);
-            draw.Rect(1035 + 163 * Math.Clamp(powerNow, 0, 1), 625, 2, 10, Ink.Text);
+            draw.Rect(left + (half - 2) * Math.Clamp(powerNow, 0, 1), top + 48, 2, 10, Ink.Text);
             var holdNow = cargo / (float)Math.Max(1, ship.Capacity);
-            draw.Rect(1216 + 163 * Math.Clamp(holdNow, 0, 1), 625, 2, 10, Ink.Text);
+            draw.Rect(rightMetric + (half - 2) * Math.Clamp(holdNow, 0, 1), top + 48, 2, 10, Ink.Text);
             var thermalNow = thermalSpan * Math.Clamp(before.ThrustHeatPerSecond / 20f, -1, 1);
-            draw.Rect(thermalCenter + thermalNow - 1, 665, 2, 12, Ink.Text);
-            Label("WHITE TICK · CURRENT FIT", 1036, 739, Ink.Dim);
+            draw.Rect(thermalCenter + thermalNow - 1, top + 88, 2, 12, Ink.Text);
+            Label("WHITE TICK · CURRENT FIT", left, top + 162, Ink.Dim);
         }
     }
 

@@ -6,6 +6,7 @@ namespace FarClaim.Desktop;
 
 internal sealed class Procedural : IDisposable
 {
+    public const int EngineeringTextureSize = 384;
     private const int BannerSlots = 4;
     private const int HullSlots = 6;
     private const int FacilitySlots = 6;
@@ -478,7 +479,7 @@ internal sealed class Procedural : IDisposable
 
     private static Texture2D ShipTile(GraphicsDevice device, Banner banner, Hull hull, bool engineering = false)
     {
-        var tile = new Tile(engineering ? 288 : 104, (int)banner * 31 + (int)hull * 7 + 5,
+        var tile = new Tile(engineering ? EngineeringTextureSize : 104, (int)banner * 31 + (int)hull * 7 + 5,
             surfaceSheen: engineering ? .28f : .07f, weathering: engineering ? .53f : .09f);
         var paint = Banners[Wrap((int)banner, Banners.Length)];
         var shell = Color.Lerp(new Color(27, 43, 59), paint, banner == Banner.Freehold && hull != Hull.Rig ? .17f : .27f);
