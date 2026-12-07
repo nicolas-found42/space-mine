@@ -729,9 +729,13 @@ internal sealed partial class FarClaimGame : Game
             draw.Begin();
             Section("SELECTED SECTOR", map.X, map.Y - 60, Cyan, Mark.Atlas);
             draw.Head(name, map.X, map.Y - 39, 31, Ink.Text);
-            var chartHelp = routeDraft is { RelaySupply: true } ? "Cancel the draft to inspect another sector." :
-                "Select a chart marker to inspect its record.";
-            draw.Text(chartHelp, map.X, map.Bottom + 16, 14, Ink.Dim);
+            if (layer == ChartLayer.Claims) DrawHomeLinkTally(map.Right, map.Bottom + 16, 15);
+            else
+            {
+                var chartHelp = routeDraft is { RelaySupply: true } ? "Cancel the draft to inspect another sector." :
+                    "Select a chart marker to inspect its record.";
+                draw.Text(chartHelp, map.X, map.Bottom + 16, 14, Ink.Dim);
+            }
             draw.End();
         }
         if (toastSeconds <= 0) return;

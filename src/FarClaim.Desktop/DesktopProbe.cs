@@ -1621,6 +1621,7 @@ internal sealed partial class FarClaimGame
                 ProbeNavigation(Keys.F1, 0, Deck.Cockpit, expectedPause: false);
                 Console.WriteLine("An explicit planning pause kept the clock and depot stable through Station, Fleet and Charters. Manual withdrawals worked, both resume inputs stayed on their deck, and Pilot resumed flight.");
                 campaign = Campaign.New();
+                toastSeconds = 0;
                 var homeRelay = campaign.At(Catalog.Home);
                 homeRelay.Controller = null;
                 homeRelay.Port!.Stock = default;

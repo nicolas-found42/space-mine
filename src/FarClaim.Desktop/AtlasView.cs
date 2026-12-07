@@ -815,20 +815,24 @@ internal sealed partial class FarClaimGame
                 draw.Right(rw.Span, 978, 799, 14, Ink.Mint);
             }
         }
-        else
+        else if (!stackedAtlas || !atlasDossier) DrawHomeLinkTally(978, 799, 14);
+    }
+
+    private void DrawHomeLinkTally(int right, int y, int size)
+    {
+        Span<char> buffer = stackalloc char[48];
+        var label = new AtlasBoard.SpanWriter(buffer);
+        label.Append(atlasBoard.HomeLinkedClaims);
+        label.Append(" HOME-LINKED");
+        if (atlasBoard.ContestedCount > 0)
         {
-            rw.Append(atlasBoard.HomeLinkedClaims);
-            rw.Append(" HOME-LINKED");
-            if (atlasBoard.ContestedCount > 0)
-            {
-                rw.Append(" · ");
-                rw.Append(atlasBoard.ContestedCount);
-                rw.Append(" CONTEST");
-            }
-            var tone = atlasBoard.ContestedCount > 0 ? Ink.Red
-                : atlasBoard.HomeLinkedClaims >= Catalog.SectorCount ? Ink.Mint : Ink.Amber;
-            draw.Right(rw.Span, 978, 799, 14, tone);
+            label.Append(" · ");
+            label.Append(atlasBoard.ContestedCount);
+            label.Append(" CONTEST");
         }
+        var tone = atlasBoard.ContestedCount > 0 ? Ink.Red
+            : atlasBoard.HomeLinkedClaims >= Catalog.SectorCount ? Ink.Mint : Ink.Amber;
+        draw.Right(label.Span, right, y, size, tone);
     }
 
     private void DrawDistanceTag(SectorId id, int idx, bool validIdx, int hops)
@@ -999,10 +1003,10 @@ internal sealed partial class FarClaimGame
 
         var buyer = campaign.QuoteBuyer(sector.Id, commodity, marketQuantity);
         var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);
-        var buyerLine = DescribeBuyer(buyer);
+        var buyerLine = buyer.Status == BuyerStatus.Open ? $"PORT BUYS {buyer.ExecutableUnits} T / {buyer.ExecutableValue} CR" : DescribeBuyer(buyer);
         if (buyer.LeadingRival is { } rival)
             buyerLine = buyer.Status == BuyerStatus.Open
-                ? $"TAKES {buyer.ExecutableUnits} T · {buyer.RivalInbound} T RIVAL IN / {Catalog.Faction(rival).ShortName} LEADS"
+                ? $"PORT BUYS {buyer.ExecutableUnits} T · {buyer.RivalInbound} T RIVAL IN / {Catalog.Faction(rival).ShortName} LEADS"
                 : $"{buyerLine} · {buyer.RivalInbound} T RIVAL IN";
         DrawTrimmed(buyerLine, 1036, 586, 347, 12, buyer.Status == BuyerStatus.Open ? Ink.Text : Ink.Amber);
         DrawTrimmed(DescribeSupply(forecast), 1036, 603, 347, 12,

@@ -267,7 +267,7 @@ internal sealed partial class FarClaimGame
         DrawTrimmed($"{purchasePreview}   /   {salePreview}", 72, 717, 882, 12,
             buyBlocker is null && canSell ? Ink.Dim : Ink.Amber);
         var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);
-        var exchangeNote = relaySupply ? "RELAY SUPPLY · CELLS IN THE DEPOT RECHARGE THE RELAY" :
+        var exchangeNote = relaySupply ? RelaySupplyTicketNote(movable, market) :
             primary == "WITHDRAW" ? $"WITHDRAW {withdrawQuantity} T FROM DEPOT · NO CHARGE" :
             primary == "STORE" ? $"STORE {storeQuantity} T IN DEPOT · NO PAYOUT" :
             canSellHold ? "SELL HOLD · ALL SELLABLE CARGO AT LIVE PRICES" :
@@ -283,6 +283,11 @@ internal sealed partial class FarClaimGame
 
     private static bool NeedsRelaySupply(Port port) =>
         port is { Owner: Banner.Freehold, Integrity: > 0, Stock.Cells: 0 } && port.Has(Facility.Relay);
+
+    private static string RelaySupplyTicketNote(int cellsAboard, bool market) => cellsAboard > 0
+        ? "RELAY SUPPLY · STORE CELLS IN DEPOT TO RECHARGE"
+        : market ? "RELAY SUPPLY · BUY CELLS, THEN STORE IN DEPOT"
+        : "RELAY SUPPLY · BRING FLUX CELLS TO THIS DEPOT";
 
     private void SelectFluxCellTicket()
     {
