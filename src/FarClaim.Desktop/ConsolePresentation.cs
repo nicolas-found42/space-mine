@@ -123,13 +123,13 @@ internal sealed partial class FarClaimGame
         var sector = Catalog.Sector(campaign.Flagship.Sector);
         draw.Batch.Draw(art.Sky(sector.Biome), new Rectangle(0, 0, size.BackBufferWidth, size.BackBufferHeight),
             Ink.Mix(Ink.Background, Color.White, .20f));
-        draw.Batch.Draw(frame, consoleHeader, ConsoleHeaderSource, Color.White);
-        draw.Batch.Draw(frame, consoleToolbar, landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource, Color.White);
-        draw.Batch.Draw(frame, consoleBody, consoleSource, Color.White);
+        PresentSceneRegion(consoleHeader, ConsoleHeaderSource);
+        PresentSceneRegion(consoleToolbar, landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource);
+        PresentSceneRegion(consoleBody, consoleSource);
         for (var i = 0; i < sideControlCount; i++)
         {
             var (source, destination) = sideControls[i];
-            draw.Batch.Draw(frame, destination, source, Color.White);
+            PresentSceneRegion(destination, source);
         }
     }
 }

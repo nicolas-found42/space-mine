@@ -128,7 +128,7 @@ internal sealed partial class FarClaimGame
         berthRangePresented = false;
         PrepareFlightLayout(current, ship);
         var sceneryBounds = new Rectangle(0, 84, Width, FlightSafe.Bottom - 84);
-        GraphicsDevice.ScissorRectangle = sceneryBounds;
+        GraphicsDevice.ScissorRectangle = ScenePixels(sceneryBounds);
         draw.Begin(WorldMatrix, scissor: true);
         var gridAlpha = compressedContacts || FlightZoom < .85f ? 24 : 8;
         for (var n = -2200; n <= 2200; n += 220)

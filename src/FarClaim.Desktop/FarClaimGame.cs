@@ -130,7 +130,9 @@ internal sealed partial class FarClaimGame : Game
         benchmarkProbe = mode == ProbeMode.Benchmark;
         openingProbe = mode == ProbeMode.Opening;
         driveProbe = mode is ProbeMode.Opening or ProbeMode.Campaign;
-        var captureSize = mode == ProbeMode.Capture ? Environment.GetEnvironmentVariable("FAR_CLAIM_CAPTURE_SIZE") : null;
+        var rasterProbe = mode is ProbeMode.Capture or ProbeMode.Benchmark;
+        var captureSize = rasterProbe ? Environment.GetEnvironmentVariable("FAR_CLAIM_CAPTURE_SIZE") : null;
+        compareStandardRaster = rasterProbe && Environment.GetEnvironmentVariable("FAR_CLAIM_CAPTURE_STANDARD_RASTER") == "1";
         var wideProbe = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_WIDE_CAPTURE") == "1";
         compactProbe = wideProbe || directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_COMPACT_CAPTURE") == "1";
         var (captureWidth, captureHeight) = captureSize switch
@@ -138,6 +140,9 @@ internal sealed partial class FarClaimGame : Game
             "1280x560" => (1280, 560),
             "820x700" => (820, 700),
             "1440x810" => (1440, 810),
+            "1920x1200" => (1920, 1200),
+            "1920x900" => (1920, 900),
+            "1600x1320" => (1600, 1320),
             _ => (wideProbe ? 1280 : compactProbe ? 1024 : Width, wideProbe ? 720 : compactProbe ? 640 : Height)
         };
         reducedMotion = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_REDUCED_CAPTURE") == "1";
@@ -696,19 +701,15 @@ internal sealed partial class FarClaimGame : Game
     private void PresentCanvas()
     {
         if (captureLayer == CaptureLayer.Hulls)
-        {
-            var settings = GraphicsDevice.PresentationParameters;
-            var plate = FitRegion(new(0, 0, settings.BackBufferWidth, settings.BackBufferHeight), Width, Height);
-            draw.Batch.Draw(frame, plate, new Rectangle(0, 0, Width, Height), Color.White);
-        }
+            PresentSceneRegion(HullPlateViewport(), new(0, 0, Width, Height));
         else if (stackedAtlas && captureLayer == CaptureLayer.Scene)
         {
-            draw.Batch.Draw(frame, atlasHeaderViewport, new Rectangle(0, 0, Width, AtlasMastheadHeight), Color.White);
-            if (atlasDossier) draw.Batch.Draw(frame, atlasOverviewViewport, AtlasChartSource, Color.White);
-            draw.Batch.Draw(frame, atlasBodyViewport, atlasBodySource, Color.White);
+            PresentSceneRegion(atlasHeaderViewport, new(0, 0, Width, AtlasMastheadHeight));
+            if (atlasDossier) PresentSceneRegion(atlasOverviewViewport, AtlasChartSource);
+            PresentSceneRegion(atlasBodyViewport, atlasBodySource);
         }
         else if (AdaptiveConsole && captureLayer == CaptureLayer.Scene) PresentConsole();
-        else draw.Batch.Draw(frame, viewport, new Rectangle(0, 0, Width, canvasHeight), Color.White);
+        else PresentSceneRegion(viewport, new(0, 0, Width, canvasHeight));
     }
 
     private void DrawPresentationNotice(int width, int height)
@@ -885,6 +886,7 @@ internal sealed partial class FarClaimGame : Game
         draw.Dispose();
         art.Dispose();
         frame.Dispose();
+        denseFrame?.Dispose();
         base.UnloadContent();
     }
 
@@ -909,19 +911,19 @@ internal sealed partial class FarClaimGame : Game
 
     private void SaveGrayDiagnostic(string name)
     {
-        var height = captureLayer == CaptureLayer.Hulls ? Height : canvasHeight;
-        var colors = new Color[Width * height];
-        frame.GetData(0, new Rectangle(0, 0, Width, height), colors, 0, colors.Length);
+        var region = ScenePixels(new(0, 0, Width, captureLayer == CaptureLayer.Hulls ? Height : canvasHeight));
+        var colors = new Color[region.Width * region.Height];
+        SceneFrame.GetData(0, region, colors, 0, colors.Length);
         for (var i = 0; i < colors.Length; i++)
         {
             var pixel = colors[i];
             var tone = (byte)((pixel.R * 54 + pixel.G * 183 + pixel.B * 19) >> 8);
             colors[i] = new Color(tone, tone, tone, pixel.A);
         }
-        using var grayscale = new Texture2D(GraphicsDevice, Width, height);
+        using var grayscale = new Texture2D(GraphicsDevice, region.Width, region.Height);
         grayscale.SetData(colors);
         using var output = File.Create(Path.Combine(probeDirectory!, name + "-grayscale.png"));
-        grayscale.SaveAsPng(output, Width, height);
+        grayscale.SaveAsPng(output, region.Width, region.Height);
     }
 
     protected override void Draw(GameTime gameTime)
@@ -930,7 +932,7 @@ internal sealed partial class FarClaimGame : Game
         if (benchmarkProbe) OnBenchmarkDraw(began);
         var capture = captureNext is not null;
         nextHotspots.Clear();
-        GraphicsDevice.SetRenderTarget(frame);
+        BeginScene();
         GraphicsDevice.Clear(Ink.Background);
         if (captureLayer == CaptureLayer.Hulls) DrawHullPlate();
         else DrawSky();
@@ -986,6 +988,7 @@ internal sealed partial class FarClaimGame : Game
         hotspots.Clear();
         hotspots.AddRange(nextHotspots);
         GraphicsDevice.SetRenderTarget(null);
+        draw.RasterScale = 1;
         if (captureNext is { } name && probeDirectory is not null)
         {
             using var output = File.Create(Path.Combine(probeDirectory, name + ".png"));

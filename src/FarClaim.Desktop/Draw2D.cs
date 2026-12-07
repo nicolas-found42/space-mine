@@ -314,9 +314,16 @@ internal sealed class Drawing : IDisposable
         Display = display;
     }
 
-    public void Begin(Matrix? transform = null, BlendState? blend = null, bool scissor = false) =>
+    public int RasterScale { get; set; } = 1;
+
+    public void Begin(Matrix? transform = null, BlendState? blend = null, bool scissor = false)
+    {
+        // Camera and HUD translations stay in logical units. Scale only the final raster.
+        if (RasterScale != 1)
+            transform = (transform ?? Matrix.Identity) * Matrix.CreateScale(RasterScale, RasterScale, 1f);
         Batch.Begin(SpriteSortMode.Deferred, blend ?? BlendState.NonPremultiplied, SamplerState.LinearClamp,
             DepthStencilState.None, scissor ? clipped : RasterizerState.CullNone, null, transform);
+    }
     public void End() => Batch.End();
 
     public void Rect(float x, float y, float width, float height, Color color)
