@@ -18,6 +18,7 @@ internal sealed partial class FarClaimGame
     private int openingClick;
     private int openingActions;
     private bool sortieTargetPresented;
+    private bool anchorRangePresented;
     private bool lockedGateCuePresented;
     private bool berthCuePresented;
     private enum CaptureLayer { Scene, Sky, Hulls }
@@ -568,8 +569,8 @@ internal sealed partial class FarClaimGame
                 ReadInput(0, new KeyboardState(Keys.Enter), default, true);
                 break;
             case 950:
-                if (deck != Deck.Cockpit || constructionAnchor != campaign.Flagship.Sector || !sortieTargetPresented)
-                    throw new InvalidOperationException("Locate Anchor did not show a bearing in the cockpit.");
+                if (deck != Deck.Cockpit || constructionAnchor != campaign.Flagship.Sector || !anchorRangePresented)
+                    throw new InvalidOperationException("Locate Anchor did not show the in-world bearing and range in the cockpit.");
                 captureNext = "53-anchor-bearing";
                 break;
             case 952:
@@ -1219,8 +1220,8 @@ internal sealed partial class FarClaimGame
                 if (focus < 0) throw new InvalidOperationException("The satisfied route lost its stock target control.");
                 lastKeyboard = default;
                 ReadInput(0, new KeyboardState(Keys.Enter), default, true);
-                if (deliveryStockTarget != 30)
-                    throw new InvalidOperationException("The focused stock target did not advance the editable draft.");
+                if (deliveryStockTarget != 30 || campaign.Find(selectedShip)?.Order.StockTarget != 15)
+                    throw new InvalidOperationException("The focused stock target did not advance only the editable draft.");
                 captureNext = "91-haul-stock-target-met";
                 break;
             case 1547:

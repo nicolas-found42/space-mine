@@ -18,12 +18,15 @@ internal sealed partial class FarClaimGame
         var docked = ship.Docked && ship.Sector == sector.Id && campaign.Accessible(ship.Banner, sector.Id);
         var local = ship.Sector == sector.Id;
         var accent = port is null ? Ink.Amber : Procedural.Banners[(int)port.Owner];
-        var subtitle = port is null ? "Build with carried hull alloy, flux cells, and credits." :
+        var subtitle = port is null ? "Orbital construction site" :
             $"{Catalog.Faction(port.Owner).Name} · LEVEL {port.Level}";
         Heading(PortName(sector.Id), subtitle);
-        if (port is not null) Glyph(port.Owner, new(586, 145), 17, accent);
-        StatusTag(port is null ? "UNBUILT ANCHOR" : docked ? "BERTH SECURE" : "REMOTE RECORD",
-            new(468, 179, 199, 24), docked ? Ink.Mint : accent, port is null ? Mark.Found : Mark.Station);
+        if (port is not null)
+        {
+            Glyph(port.Owner, new(586, 145), 17, accent);
+            StatusTag(docked ? "BERTH SECURE" : "REMOTE RECORD",
+                new(468, 179, 199, 24), docked ? Ink.Mint : accent, Mark.Station);
+        }
         var x = 705;
         foreach (var page in Enum.GetValues<ServicePage>())
         {
@@ -99,7 +102,7 @@ internal sealed partial class FarClaimGame
         else
         {
             draw.Head("Port summary", 1034, 245, 34, Ink.Text);
-            Label("NO ORBITAL BUILT", 1035, 307, Ink.Amber);
+            StatusTag("UNBUILT ANCHOR", new(1035, 300, 199, 24), Ink.Amber, Mark.Found);
             if (campaign.AssessAnchor(sector.Id) is { } approach)
             {
                 Metric(new(1035, 335, 162, 60), "ANCHOR RANGE", $"{approach.Distance}/{Campaign.AnchorRange} U",
@@ -125,7 +128,7 @@ internal sealed partial class FarClaimGame
             Control(action, "DEPART BERTH [E]", () => { if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit); },
                 style: ControlStyle.Secondary, glyph: Mark.Transit, tint: accent);
         else
-            Button(action, "RETURN TO FLIGHT", () => Navigate(Deck.Cockpit), true, true);
+            Control(action, "RETURN TO FLIGHT", () => Navigate(Deck.Cockpit), glyph: Mark.Pilot);
     }
 
     private void DrawExpandedFittingControls(Ship ship)
@@ -333,6 +336,7 @@ internal sealed partial class FarClaimGame
         var accessBlocker = port is { Owner: not Banner.Freehold } ? "FOREIGN PORT" : port is { Integrity: <= 0 } ? "REPAIR STATION" : null;
         if (port is null)
         {
+            Label("Build with carried hull alloy, flux cells, and credits.", 61, 282);
             var anchor = campaign.AssessAnchor(sector.Id);
             accessBlocker = !local ? "REACH THIS SECTOR" : anchor is not { InRange: true } ? "APPROACH ANCHOR" :
                 !anchor.Value.BelowSpeedLimit ? "BRAKE AT ANCHOR" : null;

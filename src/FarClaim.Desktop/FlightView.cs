@@ -212,6 +212,7 @@ internal sealed partial class FarClaimGame
         draw.End();
         if (deck != Deck.Cockpit) return;
         sortieTargetPresented = false;
+        anchorRangePresented = false;
         lockedGateCuePresented = false;
         draw.Begin();
         DrawContactMarkers();
@@ -650,7 +651,8 @@ internal sealed partial class FarClaimGame
     {
         if (constructionAnchor == sector.Id && sector.Port is null)
         {
-            DrawWaypointMarker(ship, Numerics.Zero, "ORBITAL ANCHOR", 16, true, Campaign.AnchorRange);
+            anchorRangePresented = DrawWaypointMarker(ship, Numerics.Zero, "ORBITAL ANCHOR", 16, true,
+                Campaign.AnchorRange, showRangeAtTarget: true);
             return;
         }
         if (LockedGate(ship) is { } gate)
@@ -720,12 +722,13 @@ internal sealed partial class FarClaimGame
         ? Campaign.Gate(ship.Sector, selectedJump) : null;
 
     private bool DrawWaypointMarker(Ship ship, Numerics target, string label, float targetRadius, bool markVisible,
-        float arrivalRadius = 0, Rock? seam = null)
+        float arrivalRadius = 0, Rock? seam = null, bool showRangeAtTarget = false)
     {
         var pt = Project(target);
-        if (markVisible && ClearFlightBounds(target, targetRadius * 1.24f + 8))
+        var visible = markVisible && ClearFlightBounds(target, targetRadius * 1.24f + 8);
+        var radius = (targetRadius * 1.24f + 6) * FlightZoom;
+        if (visible)
         {
-            var radius = (targetRadius * 1.24f + 6) * FlightZoom;
             ReadOnlySpan<Vector2> corners = [new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)];
             foreach (var corner in corners)
             {
@@ -744,25 +747,35 @@ internal sealed partial class FarClaimGame
                 draw.Arc(pt, radius - 1, MathHelper.PiOver4, sweep, artColor, 2.3f, 14);
             }
             sortieTargetPresented = true;
-            return true;
+            if (!showRangeAtTarget) return true;
         }
         if (!markVisible && ClearFlightBounds(target, targetRadius)) return true;
 
         var origin = Project(ship.Position);
         var delta = pt - origin;
-        if (delta.LengthSquared() < 1) return false;
-        var direction = Vector2.Normalize(delta);
-        var pin = Vector2.Clamp(origin + direction * 500, new(115, 225), new(1327, FlightSafe.Bottom - 70));
+        if (!visible && delta.LengthSquared() < 1) return false;
+        var direction = delta.LengthSquared() >= 1 ? Vector2.Normalize(delta) : new Vector2(0, -1);
         var distance = Numerics.Distance(target, ship.Position);
         var range = arrivalRadius > 0 ? MathF.Max(0, MathF.Ceiling(distance - arrivalRadius)) : distance;
-        var labelText = $"{label} {range:0} u";
+        var labelText = showRangeAtTarget ? $"{label} · {range:0} U" : $"{label} {range:0} u";
         var width = (int)MathF.Ceiling(draw.Mono.Measure(labelText, 15)) + 39;
-        ReadOnlySpan<Vector2> shifts = [Vector2.Zero, new(0, -48), new(0, 48), new(-110, 0), new(110, 0)];
+        var pin = visible ? pt : Vector2.Clamp(origin + direction * 500, new(115, 225), new(1327, FlightSafe.Bottom - 70));
+        var edgeOffset = radius + 28;
+        var nearX = Math.Clamp(pt.X, FlightSafe.Left + width / 2f, FlightSafe.Right - width / 2f) - pt.X;
+        ReadOnlySpan<Vector2> shifts = visible
+            ? [new(nearX, -edgeOffset), new(nearX, edgeOffset), new(-width / 2f - edgeOffset, 0), new(width / 2f + edgeOffset, 0)]
+            : [Vector2.Zero, new(0, -48), new(0, 48), new(-110, 0), new(110, 0)];
         foreach (var shift in shifts)
         {
             var at = pin + shift;
             var box = new Rectangle((int)at.X - width / 2, (int)at.Y - 16, width, 33);
             if (!Reserve(box, 8)) continue;
+            if (visible)
+            {
+                var edge = Vector2.Clamp(pt, new(box.Left, box.Top), new(box.Right, box.Bottom));
+                var marker = pt + Vector2.Normalize(edge - pt) * radius;
+                draw.Line(marker, edge, Ink.Alpha(Ink.Amber, 140), 1.25f);
+            }
             CutFill(box, 6, Instrument);
             CutOutline(box, 6, Ink.Alpha(Ink.Amber, 123));
             var tip = new Vector2(box.Left + 15, box.Center.Y);

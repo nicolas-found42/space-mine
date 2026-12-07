@@ -108,6 +108,7 @@ internal sealed partial class FarClaimGame
         var status = peaceBlocker is { } atPeace ? $"Staged for assault · {Catalog.Faction(atPeace).Name} is at peace" :
             routeBlocker is { } blockedAt ? DescribeBlockedHaulPort(blockedAt) :
             stockBlocked ? $"{Catalog.Sector(ship.Order.Source).Name} {(depotOrigin ? "depot" : "Exchange")} stock {ship.Status[OriginStockStatus.Length..]}" :
+            AtStockTarget(ship) ? $"{Catalog.Sector(ship.Order.Destination).Name} · Active stock target met ({ship.Order.StockTarget} T)" :
             ship.Status;
         var warning = peaceBlocker is not null || routeBlocker is not null || FleetAlert(ship);
         var statusTone = ship.HitPoints < ship.MaximumHull * .3f ? Ink.Red : warning ? Ink.Amber : Ink.Mint;
@@ -284,7 +285,7 @@ internal sealed partial class FarClaimGame
             else if (orderDuty == Duty.Haul)
                 Control(new(1062, 729, 271, 28), "STOCK TARGET",
                     () => deliveryStockTarget = deliveryStockTarget switch { 0 => 15, 15 => 30, 30 => 60, 60 => 90, _ => 0 },
-                    true, deliveryStockTarget > 0, visible: deliveryStockTarget > 0 ? $"STOCK TARGET / {deliveryStockTarget} T" : "STOCK TARGET / BULK");
+                    true, deliveryStockTarget > 0, visible: deliveryStockTarget > 0 ? $"DRAFT TARGET / {deliveryStockTarget} T" : "DRAFT TARGET / NONE");
         }
         var repairLabel = repair.Alloy > 0 ? $"REPAIR {repair.Price:N0} CR / {repair.Alloy} T ALLOY" :
             repair.Price > 0 ? $"REPAIR HULL / {repair.Price:N0} CR" : "REPAIR HULL";
