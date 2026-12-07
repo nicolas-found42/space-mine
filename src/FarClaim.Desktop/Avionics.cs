@@ -108,7 +108,8 @@ internal sealed partial class FarClaimGame
     {
         draw.Rect(box.X, box.Y, box.Width, 1, Ink.Alpha(tint, 94));
         draw.Text(label, box.X, box.Y + 7, 13, Ink.Dim);
-        draw.Head(value, box.X, box.Y + 21, 27, tint);
+        var size = Math.Min(27, 27 * box.Width / Math.Max(1, draw.Display.Measure(value, 27)));
+        draw.Head(value, box.X, box.Y + 21, size, tint);
         if (fraction is { } fill) Segments(box.X, box.Bottom - 5, box.Width, 5, fill, tint, 10);
     }
 
