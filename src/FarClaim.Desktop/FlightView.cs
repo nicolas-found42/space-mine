@@ -405,7 +405,7 @@ internal sealed partial class FarClaimGame
     private void DrawBerthRange(Ship ship, Sector sector)
     {
         var distance = ship.Position.Length();
-        if (ship.Docked || distance < 1 || distance > 400 || !ShowDockAction(ship, sector) ||
+        if (sector.Port is not { } port || ship.Docked || distance < 1 || distance > 400 || !ShowDockAction(ship, sector) ||
             !campaign.Accessible(ship.Banner, sector.Id)) return;
         var edge = Project(ship.Position * (Campaign.BerthRadius / distance));
 
@@ -420,12 +420,15 @@ internal sealed partial class FarClaimGame
         var pilot = Project(ship.Position);
         var mid = Vector2.Lerp(edge, pilot, .5f);
         var right = (int)MathF.Round(pilot.X + width * .38f);
+        var station = WorldBox(Numerics.Zero, StationRadius(port));
         ReadOnlySpan<Vector2> points = [mid + cross * 60, mid - cross * 60,
             edge + radial * (55 + MathF.Abs(radial.X) * width * .5f),
             edge + cross * (40 + MathF.Abs(cross.X) * width * .5f),
             edge - cross * (40 + MathF.Abs(cross.X) * width * .5f), new(right, pilotHit.Top - 43),
             new(right, pilotHit.Bottom + 43), new(pilotHit.Right + width / 2 + 32, pilot.Y - 42),
-            new(pilotHit.Left - width / 2 - 32, pilot.Y - 42)];
+            new(pilotHit.Left - width / 2 - 32, pilot.Y - 42), new(station.Center.X, station.Top - 47),
+            new(station.Center.X, station.Bottom + 47), new(station.Right + width / 2 + 44, station.Center.Y),
+            new(station.Left - width / 2 - 44, station.Center.Y)];
         foreach (var point in points)
         {
             var rect = new Rectangle((int)MathF.Round(point.X) - width / 2, (int)MathF.Round(point.Y) - 13, width, 26);
@@ -433,7 +436,7 @@ internal sealed partial class FarClaimGame
             var end = new Vector2(Math.Clamp(edge.X, rect.Left, rect.Right), Math.Clamp(edge.Y, rect.Top, rect.Bottom));
             var lead = end - edge;
             if (lead.LengthSquared() > 36 && FlightSafe.Contains(edge.ToPoint()))
-                draw.Line(end - Vector2.Normalize(lead) * Math.Min(92, lead.Length() - 3), end, Ink.Alpha(tint, 149), 1.4f);
+                draw.Line(edge + Vector2.Normalize(lead) * 4, end, Ink.Alpha(tint, 125), 1.4f);
             CutFill(rect, 5, Instrument);
             CutOutline(rect, 5, Ink.Alpha(tint, 155));
             draw.Center(label, new(rect.Center.X, rect.Top + 4), 17, tint);

@@ -83,10 +83,13 @@ internal sealed partial class FarClaimGame
         var textY = portraitConsole ? 87 : 89;
         if (homeAlert is not null)
         {
-            DrawTrimmed(homeAlert, 61, textY, 473, textSize, Ink.Red);
-            Control(new(542, 84, 210, CommandAlertRow.Height), "OPEN HOME IN ATLAS", OpenHomeDefence,
+            var captured = campaign.At(Catalog.Home).Port?.Owner != Banner.Freehold;
+            var titleWidth = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(homeAlert, textSize)) + 18, 303, 473);
+            var homeAction = new Rectangle(61 + titleWidth, 84, 210, CommandAlertRow.Height);
+            DrawTrimmed(homeAlert, 61, textY, titleWidth - 8, textSize, Ink.Red);
+            Control(homeAction, captured ? "OPEN HOME IN ATLAS" : "REVIEW HOME DEFENCE", OpenHomeDefence,
                 shortcut: "F6", tint: Ink.Red, style: ControlStyle.Tab);
-            messageStart = 769;
+            messageStart = homeAction.Right + 17;
         }
         if (!radio.IsBlank())
         {
@@ -118,10 +121,35 @@ internal sealed partial class FarClaimGame
 
     private void OpenHomeDefence()
     {
-        ChooseAtlasLayer(ChartLayer.Claims);
-        SelectChartSector(Catalog.Home);
-        Navigate(Deck.Atlas);
-        if (stackedAtlas && !atlasDossier) SetAtlasDossier(true);
+        if (campaign.At(Catalog.Home).Port?.Owner != Banner.Freehold)
+        {
+            ChooseAtlasLayer(ChartLayer.Claims);
+            SelectChartSector(Catalog.Home);
+            Navigate(Deck.Atlas);
+            if (stackedAtlas && !atlasDossier) SetAtlasDossier(true);
+            return;
+        }
+
+        var defender = campaign.State.Ships.FirstOrDefault(ship => ship.Alive && ship.Banner == Banner.Freehold &&
+            ship.Id != campaign.State.Flagship && ship.Sector == Catalog.Home && ship.TransitSeconds == 0 &&
+            ship.Hull is Hull.Escort or Hull.Frigate or Hull.Capital && ship.Crew >= ship.RequiredCrew &&
+            ship.Withdrawal is null && ship.Posting is null && ship.Shipment is null && ship.Freight is null &&
+            ship.Order.Duty != Duty.Assault);
+        if (defender is null)
+        {
+            selectedSector = Catalog.Home;
+            service = ServicePage.Facilities;
+            Navigate(Deck.Station);
+            return;
+        }
+
+        Navigate(Deck.Fleet);
+        SelectShip(defender);
+        fleetFilter = FleetFilter.All;
+        fleetOffset = Array.IndexOf(OwnedFleet(), defender);
+        showCrewPostings = false;
+        orderDuty = Duty.Patrol;
+        orderStart = orderEnd = Catalog.Home;
     }
 
     private void DrawDeck()

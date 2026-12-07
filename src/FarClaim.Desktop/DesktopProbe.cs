@@ -532,8 +532,9 @@ internal sealed partial class FarClaimGame
                 desiredZoom = zoom = 1.06f;
                 break;
             case 873:
-                if (!berthCuePresented || !hotspots.Any(item => item.Enabled && item.Rect == DockAction) || FlightSafe.Intersects(DockAction))
-                    throw new InvalidOperationException("The close berth approach had no physical cue or covered the flight region with the dock button.");
+                if (!berthCuePresented || !berthRangePresented || !hotspots.Any(item => item.Enabled && item.Rect == DockAction) ||
+                    FlightSafe.Intersects(DockAction))
+                    throw new InvalidOperationException("The close berth lost its physical or dock-ready cue, or covered the flight region with the dock button.");
                 captureNext = "50-close-berth-approach";
                 break;
             case 875:
@@ -1201,7 +1202,7 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Fleet);
                 break;
             case 1549:
-                var homeAlert = hotspots.Single(item => item.Label == "OPEN HOME IN ATLAS");
+                var homeAlert = hotspots.Single(item => item.Label == "REVIEW HOME DEFENCE");
                 captureNext = "88-home-siege-in-fleet";
                 if (!homeAlert.Rect.Intersects(CommandAlertRow))
                     throw new InvalidOperationException("The home defence shortcut did not fit in the command rail.");
@@ -1211,10 +1212,29 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The resized console lost its command ribbon or home alert.");
                 break;
             case 1551:
-                lastMouse = ProbePointer(646, 96, 0);
-                ReadInput(0, default, ProbePointer(646, 96, 0, ButtonState.Pressed), true);
-                if (deck != Deck.Atlas || layer != ChartLayer.Claims || selectedSector != Catalog.Home)
-                    throw new InvalidOperationException("The command alert did not open the home claims record.");
+                var homeAction = hotspots.Single(item => item.Label == "REVIEW HOME DEFENCE").Rect.Center;
+                lastMouse = ProbePointer(homeAction.X, homeAction.Y, 0);
+                ReadInput(0, default, ProbePointer(homeAction.X, homeAction.Y, 0, ButtonState.Pressed), true);
+                if (deck != Deck.Station || service != ServicePage.Facilities || selectedSector != Catalog.Home)
+                    throw new InvalidOperationException("Without a local escort, the home alert did not open the threatened port's defence facilities.");
+                campaign.State.Ships.Add(new()
+                {
+                    Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Escort, Name = "Relief Pike",
+                    Sector = Catalog.Home, Next = Catalog.Home, Crew = Catalog.Ship(Hull.Escort).Crew,
+                    HitPoints = Catalog.Ship(Hull.Escort).HullPoints, Order = new(Duty.Standby, Catalog.Home, Catalog.Home)
+                });
+                break;
+            case 1552:
+                lastKeyboard = default;
+                ReadInput(0, new KeyboardState(Keys.F6), default, true);
+                if (deck != Deck.Fleet || campaign.Find(selectedShip) is not { Name: "Relief Pike", Order.Duty: Duty.Standby } ||
+                    orderDuty != Duty.Patrol || orderStart != Catalog.Home || orderEnd != Catalog.Home)
+                    throw new InvalidOperationException("F6 during the siege did not prepare an explicit, untransmitted home patrol.");
+                captureNext = "90-home-patrol-draft";
+                break;
+            case 1553:
+                campaign.State.Ships.RemoveAll(ship => ship.Name == "Relief Pike");
+                SelectShip(campaign.State.Ships.Single(ship => ship.Banner == Banner.Freehold && ship.Order.Duty == Duty.Haul));
                 campaign.At(Catalog.Home).Port!.Integrity = 1;
                 for (var tick = 0; tick < Campaign.TicksPerSecond * 5 && campaign.At(Catalog.Home).Port!.Owner == Banner.Freehold; tick++)
                     campaign.Step();
@@ -1222,6 +1242,9 @@ internal sealed partial class FarClaimGame
                     HomeDefenceAlert()?.Contains("HELD BY VESPER", StringComparison.Ordinal) != true ||
                     campaign.Find(selectedShip) is not { } stranded || BlockedHaulPort(stranded) != Catalog.Home)
                     throw new InvalidOperationException("The actual port capture did not identify the lost haul origin.");
+                for (var tick = 0; tick < Campaign.TicksPerSecond &&
+                    !campaign.State.Log.Any(entry => entry.TextOrEmpty().Contains("port captured by Vesper", StringComparison.Ordinal)); tick++)
+                    campaign.Step();
                 Navigate(Deck.Fleet);
                 break;
             case 1554:
@@ -1243,7 +1266,7 @@ internal sealed partial class FarClaimGame
                 ReadInput(0, new KeyboardState(Keys.F6), default, true);
                 if (deck != Deck.Atlas || layer != ChartLayer.Claims || selectedSector != Catalog.Home)
                     throw new InvalidOperationException("F6 did not open the same home status as the command alert button.");
-                Console.WriteLine("The live home siege warned before the first strike on Fleet. After the capture, the mapped click and F6 opened home, and Page Down located the exact blocked origin.");
+                Console.WriteLine("The home siege warned before damage. The mapped action opened home facilities, F6 prepared a defence draft without deployment, and after capture each shortcut retained the correct home sector.");
                 Exit();
                 break;
         }

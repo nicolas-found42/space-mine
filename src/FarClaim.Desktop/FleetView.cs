@@ -163,7 +163,8 @@ internal sealed partial class FarClaimGame
             else if (orderDuty == Duty.Haul && orderStart == orderEnd)
                 Label("Select two different ports for this haul.", 489, 436, Ink.Amber);
             else if (ship.Order.Duty == Duty.Standby)
-                Label("Review the work sector and destination, then transmit the order.", 489, 436, Ink.Amber);
+                Label(orderDuty == Duty.Patrol ? "Review the watch sectors, then transmit the patrol." :
+                    "Review the work sector and destination, then transmit the order.", 489, 436, Ink.Amber);
         }
         SectorId? stockView = stockBlocked ? ship.Order.Source : depotDelivery ? deliveryAt : null;
         if (routeBlocker is { } routeAt)
@@ -210,6 +211,15 @@ internal sealed partial class FarClaimGame
             }
             CutFill(new(480, 577, 891, 86), 7, Ink.Mix(Instrument, Cyan, .09f));
             if (orderDuty == Duty.Assault) DrawAssaultTarget(ship);
+            else if (orderDuty == Duty.Patrol)
+            {
+                Label("FIRST WATCH SECTOR", 489, 587, Ink.Amber);
+                CycleSector(488, 615, orderStart, id => orderStart = id);
+                DrawMark(Mark.Transit, new(768, 634), 8, Cyan);
+                Label("SECOND WATCH SECTOR", 789, 587, Ink.Amber);
+                CycleSector(788, 615, orderEnd, id => orderEnd = id);
+                Label(orderStart == orderEnd ? "HOLDS IN THE SELECTED SECTOR" : "ALTERNATES BETWEEN SECTORS", 1089, 623, Ink.Text);
+            }
             else
             {
                 var pickup = orderDuty == Duty.Haul ? campaign.At(orderStart).Port : null;
