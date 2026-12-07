@@ -56,6 +56,7 @@ internal sealed partial class FarClaimGame : Game
     private static readonly Rectangle AtlasDossierSource = new(1014, 218, 391, 625);
     private const int WideHandbookHeight = 660;
     private const int AtlasMastheadHeight = 204;
+    private const float AtlasDossierMaxScale = 1.4f;
     private int canvasHeight = Height;
     private bool stackedAtlas;
     private bool atlasDossier;
@@ -646,8 +647,9 @@ internal sealed partial class FarClaimGame : Game
         var body = new Rectangle(14, masthead + 4, w - 28, h - masthead - 36);
         if (atlasDossier)
         {
+            var dossierLimit = Math.Min(body.Width * .46f, AtlasDossierSource.Width * AtlasDossierMaxScale);
             var dossierWidth = Math.Min((int)MathF.Round(body.Height * AtlasDossierSource.Width / (float)AtlasDossierSource.Height),
-                (int)(body.Width * .46f));
+                (int)dossierLimit);
             atlasOverviewViewport = FitRegion(new(body.X, body.Y + 58, body.Width - dossierWidth - 14, body.Height - 116),
                 AtlasChartSource.Width, AtlasChartSource.Height);
             body = new(body.Right - dossierWidth, body.Y, dossierWidth, body.Height);
