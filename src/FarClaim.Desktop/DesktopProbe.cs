@@ -1910,6 +1910,20 @@ internal sealed partial class FarClaimGame
                 break;
             case 1688:
                 Console.WriteLine("Atlas Down focused the visible Rime Cut marker below Home, Left returned to Home, and Enter selected the focused sector without advancing campaign time.");
+                campaign.State.Tick = 1174L * Campaign.TicksPerSecond;
+                lastRibbonCredits = 947;
+                campaign.Of(Banner.Freehold).Credits = 1567;
+                Navigate(Deck.Charter);
+                SetPlanningPause(true);
+                captureNext = "127-ribbon-four-digit-values";
+                break;
+            case 1690:
+                campaign.State.Tick = 123456L * Campaign.TicksPerSecond;
+                campaign.Of(Banner.Freehold).Credits = int.MaxValue;
+                captureNext = "128-ribbon-large-balance";
+                break;
+            case 1692:
+                Console.WriteLine("The paused command ribbon captured the observed 1,567-credit threshold and the maximum balance with a six-digit cycle on the separate text anchors.");
                 Exit();
                 break;
         }

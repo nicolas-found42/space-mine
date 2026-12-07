@@ -57,22 +57,43 @@ internal sealed partial class FarClaimGame
         draw.Text($"{claims}/{CorridorClaimGoal}", 975, 37, 15, linkAlert ? Ink.Amber : Ink.Text);
         Segments(1018, 43, 55, 6, claims / (float)CorridorClaimGoal, Ink.Amber, CorridorClaimGoal);
         draw.Rect(1088, 18, 1, 47, Ink.Line);
+        const int cycleLeft = 1102;
+        const int creditLeft = 1231;
         var cycle = $"CYC {campaign.State.Tick / Campaign.TicksPerSecond:0000}";
         if (planningPaused && IsPlanningConsole)
         {
-            draw.Text($"PAUSED · {cycle}", 1102, 15, 12, Ink.Amber);
+            var pausedCycle = $"PAUSED · {cycle}";
+            draw.Text(pausedCycle, cycleLeft, 15, RibbonTextSize(pausedCycle, creditLeft - cycleLeft - 7, 12), Ink.Amber);
             Control(new(1100, 34, 123, 31), "RESUME CAMPAIGN", TogglePlanningPause, selected: true,
                 style: ControlStyle.Tab, shortcut: "P", visible: "RESUME");
         }
-        else draw.Text(cycle, 1102, 38, 14, Ink.Dim);
+        else draw.Text(cycle, cycleLeft, 38, RibbonTextSize(cycle, creditLeft - cycleLeft - 7, 14), Ink.Dim);
         DrawMark(Mark.Credits, new(1322, 29), 8, Ink.Amber);
-        draw.Right($"{campaign.Credits:N0} CR", 1308, 17, 22, Ink.Amber);
+        DrawRibbonCredits(campaign.Credits, creditLeft, 1308, 17, 22, Ink.Amber);
         if (creditDeltaSeconds > 0)
-            draw.Right($"{creditDelta:+#,0;-#,0;0} CR", 1329, 47, 13, creditDelta > 0 ? Ink.Mint : Ink.Red);
+            DrawRibbonCredits(creditDelta, creditLeft, 1329, 47, 13, creditDelta > 0 ? Ink.Mint : Ink.Red, showSign: true);
         Control(new(1350, 22, 58, 40), "F10", () => Navigate(Deck.Help), true, deck == Deck.Help,
             ControlStyle.Tab, shortcut: "F10", visible: "");
         draw.Center("MENU", new(1379, 65), 12, Ink.Dim);
         DrawCommandAlert();
+    }
+
+    private float RibbonTextSize(string text, int width, float preferred) =>
+        Math.Min(preferred, preferred * width / Math.Max(1, draw.Mono.Measure(text, preferred)));
+
+    private void DrawRibbonCredits(long credits, int left, int right, int y, float size, Color tone, bool showSign = false)
+    {
+        var label = showSign ? $"{credits:+#,0;-#,0;0} CR" : $"{credits:N0} CR";
+        var width = right - left;
+        if (draw.Mono.Measure(label, 13) > width)
+        {
+            var magnitude = Math.Abs(credits);
+            var (scale, suffix) = magnitude >= 1_000_000_000 ? (1_000_000_000d, "B") :
+                magnitude >= 1_000_000 ? (1_000_000d, "M") : (1_000d, "K");
+            var sign = credits < 0 ? "-" : showSign ? "+" : "";
+            label = $"{sign}{magnitude / scale:0.#}{suffix} CR";
+        }
+        draw.Right(label, right, y, RibbonTextSize(label, width, size), tone);
     }
 
     private void DrawCommandAlert()
