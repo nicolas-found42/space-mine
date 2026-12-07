@@ -924,6 +924,18 @@ internal sealed partial class FarClaimGame
                 break;
             case 1469:
                 Console.WriteLine("Wide station mapped the side service rail to the original Exchange action.");
+                ResizeProbeWindow(probeOriginalClient.X, probeOriginalClient.Y);
+                PrepareStressView();
+                var war = campaign.Execute(new SetRelation(Banner.Cinder, Relation.War));
+                if (!war.Ok) throw new InvalidOperationException($"Could not establish hostile tactical case: {war.Message}");
+                break;
+            case 1473:
+                if (tacticalView.Hostiles == 0 || !highlightedHostile)
+                    throw new InvalidOperationException("The tactical field did not distinguish a real hostile from neutral contacts.");
+                Console.WriteLine($"Tactical positive control classified {tacticalView.Hostiles} actual enemy contacts and bracketed a visible priority threat.");
+                captureNext = "78-tactical-hostile-priority";
+                break;
+            case 1478:
                 Exit();
                 break;
         }

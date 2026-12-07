@@ -49,6 +49,7 @@ internal sealed partial class FarClaimGame
     private int mostDetailContacts;
     private int mostGroups;
     private int flightLayoutChecks;
+    private bool highlightedHostile;
 
     // Threat model and off-view bearings for the contact layout. Transient: rebuilt from campaign state every frame,
     // except Held, which only biases which contacts keep their detail slot.
@@ -431,16 +432,16 @@ internal sealed partial class FarClaimGame
         const float rangeSize = 12;
         var own = campaign.Flagship;
         var pointer = cursor.ToPoint();
-        var threatShown = false;
+        highlightedHostile = false;
         foreach (var (ship, hit) in detailContacts)
         {
             var tint = Procedural.Banners[(int)ship.Banner];
             var hover = hit.Contains(pointer);
-            var threat = !threatShown && view.Hostile(ship.Banner);
+            var threat = !highlightedHostile && view.Hostile(ship.Banner);
             if (threat)
             {
                 DrawLockBrackets(hit.Center.ToVector2(), Math.Max(hit.Width, hit.Height) * .5f, Ink.Red);
-                threatShown = true;
+                highlightedHostile = true;
             }
             if (compressedContacts && !hover && !threat) continue;
             TacticalView.Motion(ship, own, out var range, out var closing);

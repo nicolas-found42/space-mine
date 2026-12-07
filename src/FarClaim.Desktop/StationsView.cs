@@ -189,8 +189,7 @@ internal sealed partial class FarClaimGame
             visible: !canSell ? "SELL LOCKED" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : null);
         var canSellHold = docked && market && HasSellableCargo(sector.Id, ship);
         Control(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()),
-            canSellHold, style: buyBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Depot,
-            visible: canSellHold || ship.Cargo.Total == 0 ? "SELL HOLD" : "HOLD LOCKED");
+            canSellHold, style: buyBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Depot);
         Button(new(617, 736, 166, 37), maxMarketLot ? $"STORE {storeQuantity} T" : "STORE", () => Apply(new Store(commodity, -storeQuantity)),
             docked && port.Owner == Banner.Freehold && storeQuantity > 0);
         Button(new(792, 736, 168, 37), maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
