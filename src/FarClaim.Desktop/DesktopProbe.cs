@@ -855,12 +855,14 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Charters displayed the completed Reserve Endurance endpoints and filed only the ratification with credits unchanged.");
                 campaign.Flagship.Sector = campaign.Flagship.Next = new SectorId(4);
                 toastSeconds = 0;
-                SetBerthApproach(480);
                 Navigate(Deck.Cockpit);
+                SetBerthApproach(480);
                 break;
             case 1369:
                 if (berthCuePresented || berthRangePresented || !sortieTargetPresented)
-                    throw new InvalidOperationException("The out-of-frame Morrow berth did not get a bounded bearing at 480 u.");
+                    throw new InvalidOperationException($"The out-of-frame Morrow berth did not get a bounded bearing at 480 u. " +
+                        $"Cue {berthCuePresented}, range {berthRangePresented}, waypoint {sortieTargetPresented}; " +
+                        $"station {Project(Numerics.Zero)}, pilot {Project(campaign.Flagship.Position)}, safe {FlightSafe}.");
                 captureNext = "69-morrow-berth-bearing";
                 break;
             case 1371: SetBerthApproach(248); break;
@@ -1534,7 +1536,10 @@ internal sealed partial class FarClaimGame
 
     private void SetBerthApproach(float range)
     {
-        campaign.Flagship.Position = new(range, 0);
+        // Approach diagonally in a short viewport so the far berth lies outside the flight area.
+        var bearing = range > 400 && FlightHudOffset < -200 ? Campaign.Unit(.5f) : Numerics.UnitX;
+        campaign.Flagship.Position = bearing * range;
+        campaign.Flagship.Velocity = Numerics.Zero;
         camera = X(campaign.Flagship.Position);
         zoom = desiredZoom = 2.1f;
     }
