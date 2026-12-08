@@ -43,7 +43,8 @@ var scenarios = new (string Name, Action Run)[]
     ("shared native load moves freight while tactical and remote combat run", CombinedLoad),
     ("squadron templates reinforce from nearest yard and player withdrawals auto-resume", SquadronsAndOutliner),
     ("ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FitDoctrinesAndUndo),
-    ("per-module overheating, burnout, repair paste, and damage-type counters", OverheatAndDamageMatrix)
+    ("per-module overheating, burnout, repair paste, and damage-type counters", OverheatAndDamageMatrix),
+    ("combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", CombinedArmsAndTactics)
 };
 try
 {
@@ -2368,4 +2369,51 @@ static void OverheatAndDamageMatrix()
     Check.That(pasteRes.Ok && !Campaign.IsModuleBurnedOut(ship, Slot.Gun) && ship.RepairPaste == 1 &&
                Campaign.OverheatOutputMultiplier(ship, Slot.Gun) == 1f,
         $"RepairPaste failed to restore burned-out module (wear={Campaign.GetModuleWear(ship, Slot.Gun)}).");
+}
+
+static void CombinedArmsAndTactics()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    var home = game.At(Catalog.Home).Port!;
+    home.Stock = home.Stock + new Load(Alloy: 80, Cells: 40);
+    game.Of(Banner.Freehold).Credits = 6000;
+
+    // Spawn 2 player escorts (one EWAR Webber, one Repair Tender) + 1 hostile Meridian ship in Home.
+    var ewar = new Ship
+    {
+        Id = new(game.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Escort, Name = "Webber-1",
+        Sector = Catalog.Home, Next = Catalog.Home, Fit = Catalog.DefaultFit(Hull.Escort),
+        Position = new(240, 0), HitPoints = 180, Shield = 40, Crew = 3, Order = new(Duty.Patrol, Catalog.Home, Catalog.Home)
+    };
+    var tender = new Ship
+    {
+        Id = new(game.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Escort, Name = "Tender-1",
+        Sector = Catalog.Home, Next = Catalog.Home, Fit = Catalog.DefaultFit(Hull.Escort),
+        Position = new(260, 40), HitPoints = 180, Shield = 40, Crew = 3, Order = new(Duty.Escort, Catalog.Home, Catalog.Home, Ward: ewar.Id)
+    };
+    var raider = new Ship
+    {
+        Id = new(game.State.NextShip++), Banner = Banner.Meridian, Hull = Hull.Escort, Name = "Raider-1",
+        Sector = Catalog.Home, Next = Catalog.Home, Fit = Catalog.DefaultFit(Hull.Escort),
+        Position = new(420, 0), HitPoints = 180, Shield = 40, Crew = 3, Order = new(Duty.Patrol, Catalog.Home, Catalog.Home)
+    };
+    game.State.Ships.Add(ewar);
+    game.State.Ships.Add(tender);
+    game.State.Ships.Add(raider);
+    game.Execute(new SetRelation(Banner.Meridian, Relation.War));
+
+    ewar.HitPoints = 100f;
+    ewar.Shield = 5f;
+    Check.That(game.Execute(new SetShipDoctrine(ewar.Id, TargetingDoctrine.HuntRaiders, FleetRole.EwarWebber, DroneMode.Defense)).Ok, "Failed to configure EWAR ship.");
+    Check.That(game.Execute(new SetShipDoctrine(tender.Id, TargetingDoctrine.ProtectHaulers, FleetRole.RepairTender, DroneMode.Repair)).Ok, "Failed to configure Tender ship.");
+    Check.That(game.Execute(new SetFocusTarget(Catalog.Home, raider.Id)).Ok && game.GetFocusTarget(Catalog.Home) == raider.Id, "Failed to set focus target.");
+    Check.That(game.Execute(new SetTacticalPause(true)).Ok && game.State.TacticalPaused, "Failed to engage tactical pause.");
+    Check.That(game.Execute(new SetTacticalPause(false)).Ok && !game.State.TacticalPaused, "Failed to release tactical pause.");
+
+    Check.Tick(game, 2 * Campaign.TicksPerSecond);
+    Check.That(raider.EwarSlowRemaining > 0f && Campaign.EffectiveSpeedMultiplier(raider) < 0.7f,
+        $"EWAR Webber did not slow raider (slow={raider.EwarSlowRemaining}).");
+    Check.That(ewar.HitPoints > 100f && ewar.Shield > 5f,
+        $"Repair Tender did not restore ward HP/Shield (hp={ewar.HitPoints}, shield={ewar.Shield}).");
 }

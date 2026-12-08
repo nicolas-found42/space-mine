@@ -766,6 +766,7 @@ public sealed partial class Campaign
             foreach (var s in State.Ships)
                 if (s.Id != State.Flagship && s.OverheatMask != 0)
                     StepShipOverheat(s, 1f);
+            StepCombinedArms();
             UpdateEconomy();
             AdvanceCharters();
             UpdateMacroTelemetry();
@@ -835,6 +836,9 @@ public sealed partial class Campaign
             ToggleOverheat ovh => ToggleModuleOverheat(ovh),
             BuyRepairPaste paste => PurchaseRepairPaste(paste),
             ApplyRepairPaste usePaste => UseRepairPaste(usePaste),
+            SetShipDoctrine doc => ConfigureShipTactics(doc),
+            SetFocusTarget focus => DesignateFocusTarget(focus),
+            SetTacticalPause pause => ToggleTacticalPause(pause.Paused),
             _ => ActionResult.Reject("Unknown instruction.")
         };
 

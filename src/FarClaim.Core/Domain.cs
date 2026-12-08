@@ -595,6 +595,9 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(ToggleOverheat), "ToggleOverheat")]
 [JsonDerivedType(typeof(BuyRepairPaste), "BuyRepairPaste")]
 [JsonDerivedType(typeof(ApplyRepairPaste), "ApplyRepairPaste")]
+[JsonDerivedType(typeof(SetShipDoctrine), "SetShipDoctrine")]
+[JsonDerivedType(typeof(SetFocusTarget), "SetFocusTarget")]
+[JsonDerivedType(typeof(SetTacticalPause), "SetTacticalPause")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -683,6 +686,16 @@ public sealed record ToggleOverheat(ShipId Ship, Slot Slot) : Command
 }
 public sealed record BuyRepairPaste(ShipId Ship, int Packs) : Command;
 public sealed record ApplyRepairPaste(ShipId Ship) : Command;
+public sealed record SetShipDoctrine(ShipId Ship, TargetingDoctrine Doctrine, FleetRole Role, DroneMode Drones) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Doctrine) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(TargetingDoctrine), (int)Doctrine))
+        : !Enum.IsDefined(Role) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(FleetRole), (int)Role))
+        : !Enum.IsDefined(Drones) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(DroneMode), (int)Drones))
+        : WellFormed;
+}
+public sealed record SetFocusTarget(SectorId Sector, ShipId? Target) : Command;
+public sealed record SetTacticalPause(bool Paused) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();
