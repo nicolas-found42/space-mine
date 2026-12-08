@@ -42,12 +42,18 @@ internal sealed partial class FarClaimGame
         }
     }
 
+    private static T NextEnum<T>(T value) where T : struct, Enum
+    {
+        var values = Enum.GetValues<T>();
+        var idx = Array.IndexOf(values, value);
+        return values[(idx + 1) % values.Length];
+    }
+
     private void DrawCommandTactics()
     {
         var ship = campaign.Find(selectedShip) ?? campaign.Flagship;
         var sector = ship.Sector;
 
-        // Left: Squadrons & Auto-Resume (F1)
         RectPanel(new(41, 254, 434, 578));
         draw.Head("SQUADRONS & WITHDRAWAL", 62, 272, 24, Ink.Amber);
         var autoRes = campaign.State.AutoResumeWithdrawals;
@@ -76,7 +82,6 @@ internal sealed partial class FarClaimGame
             }
         }
 
-        // Middle: Per-Module Overheating & Repair Paste (F3)
         RectPanel(new(492, 254, 444, 578));
         draw.Head("OVERHEAT & REPAIR PASTE", 513, 272, 24, Ink.Amber);
         Label($"SHIP: {ship.Name} ({Catalog.Ship(ship.Hull).Name})  ·  PASTE: {ship.RepairPaste}", 513, 308, Ink.Text);
@@ -102,7 +107,6 @@ internal sealed partial class FarClaimGame
         Label($"FITTED GUN: {Catalog.Part(ship.Fit.Gun).Name} ({dmgType})", 513, 594, Ink.Dim);
         Label($"VS SHIELDS: {Campaign.DamageMultiplier(dmgType, true):0.00}x  /  VS HULL: {Campaign.DamageMultiplier(dmgType, false):0.00}x", 513, 618, Ink.Mint);
 
-        // Right: Combined-Arms Fleet Roles & Tactical Command (F4)
         RectPanel(new(953, 254, 452, 578));
         draw.Head("COMBINED-ARMS TACTICS", 974, 272, 24, Ink.Amber);
         var paused = campaign.State.TacticalPaused;
@@ -110,17 +114,17 @@ internal sealed partial class FarClaimGame
             () => Apply(new SetTacticalPause(!paused)), true, paused);
 
         Label($"DOCTRINE: {ship.Doctrine}", 974, 362, Ink.Text);
-        var nextDoc = (TargetingDoctrine)(((int)ship.Doctrine + 1) % Enum.GetValues<TargetingDoctrine>().Length);
+        var nextDoc = NextEnum(ship.Doctrine);
         Button(new(974, 386, 410, 34), $"CYCLE DOCTRINE -> {nextDoc}",
             () => Apply(new SetShipDoctrine(ship.Id, nextDoc, ship.Role, ship.Drones)), true, false);
 
         Label($"FLEET ROLE: {ship.Role}", 974, 436, Ink.Text);
-        var nextRole = (FleetRole)(((int)ship.Role + 1) % Enum.GetValues<FleetRole>().Length);
+        var nextRole = NextEnum(ship.Role);
         Button(new(974, 460, 410, 34), $"CYCLE ROLE -> {nextRole}",
             () => Apply(new SetShipDoctrine(ship.Id, ship.Doctrine, nextRole, ship.Drones)), true, false);
 
         Label($"UTILITY DRONES: {ship.Drones}", 974, 510, Ink.Text);
-        var nextDrone = (DroneMode)(((int)ship.Drones + 1) % Enum.GetValues<DroneMode>().Length);
+        var nextDrone = NextEnum(ship.Drones);
         Button(new(974, 534, 410, 34), $"CYCLE DRONES -> {nextDrone}",
             () => Apply(new SetShipDoctrine(ship.Id, ship.Doctrine, ship.Role, nextDrone)), true, false);
 
@@ -139,7 +143,6 @@ internal sealed partial class FarClaimGame
         var port = campaign.At(sector).Port;
         var owned = port is { Owner: Banner.Freehold };
 
-        // Left: Sector Hub Specialization, Core/Feeder & Siege Reinforcement (F5)
         RectPanel(new(41, 254, 434, 578));
         draw.Head("HUBS & REINFORCEMENT", 62, 272, 24, Ink.Amber);
         Label($"SECTOR: {Catalog.Sector(sector).Name}  ({(owned ? port!.Specialization.ToString() : "NOT OWNED")})", 62, 308, Ink.Text);
@@ -162,7 +165,6 @@ internal sealed partial class FarClaimGame
         if (owned && port!.ReinforcedSeconds > 0)
             Label($"REINFORCED WINDOW: {port.ReinforcedSeconds}s REMAINING", 62, 636, Ink.Amber);
 
-        // Middle: Named Officers & Loyalty (F6)
         RectPanel(new(492, 254, 444, 578));
         draw.Head("OFFICERS & LOYALTY", 513, 272, 24, Ink.Amber);
         var gov = campaign.Governance;
@@ -189,7 +191,6 @@ internal sealed partial class FarClaimGame
             }
         }
 
-        // Right: Doctrine Tree, Respec Debt, Operating Policies & Directives (F6)
         RectPanel(new(953, 254, 452, 578));
         draw.Head("DOCTRINES & DIRECTIVES", 974, 272, 24, Ink.Amber);
         Label($"DATA: {gov.OperationalData}  ·  RESPEC DEBT: {gov.RespecDebt}  ·  AUTH: {gov.CharterAuthority}", 974, 306, Ink.Mint);
@@ -206,7 +207,7 @@ internal sealed partial class FarClaimGame
         }
         Button(new(974, 486, 410, 32), "RESPEC DOCTRINES (50% XP DEBT)", () => Apply(new RespecDoctrines()), true, false);
 
-        var nextPol = (OperatingPolicy)(((int)gov.Policy + 1) % Enum.GetValues<OperatingPolicy>().Length);
+        var nextPol = NextEnum(gov.Policy);
         Button(new(974, 530, 410, 34), $"POLICY: {gov.Policy} -> {nextPol}", () => Apply(new SetOperatingPolicy(nextPol)), true, false);
 
         Label("CHARTER DIRECTIVES (20 AUTHORITY):", 974, 580, Ink.Amber);
@@ -223,7 +224,6 @@ internal sealed partial class FarClaimGame
         var sector = selectedSector;
         var exp = campaign.Exploration;
 
-        // Left: Probes & Anomalies
         RectPanel(new(41, 254, 434, 578));
         draw.Head("PROBES & EXCAVATIONS", 62, 272, 24, Ink.Amber);
         Button(new(62, 312, 392, 36), $"LAUNCH SCAN PROBE AT {Catalog.Sector(sector).Name} ({Campaign.ProbeCostCredits} CR)",
@@ -246,7 +246,6 @@ internal sealed partial class FarClaimGame
             }
         }
 
-        // Middle: Blueprints ME/TE Research
         RectPanel(new(492, 254, 444, 578));
         draw.Head("BLUEPRINT ME / TE RESEARCH", 513, 272, 24, Ink.Amber);
         Label($"COST: {Campaign.BlueprintResearchCredits} CR + {Campaign.BlueprintResearchData} DATA", 513, 306, Ink.Dim);
@@ -261,7 +260,6 @@ internal sealed partial class FarClaimGame
             by += 44;
         }
 
-        // Right: Relics & Graded Rival Intel
         RectPanel(new(953, 254, 452, 578));
         draw.Head("RELICS & RIVAL INTEL", 974, 272, 24, Ink.Amber);
         var ry = 314;
@@ -296,7 +294,6 @@ internal sealed partial class FarClaimGame
         var sector = selectedSector;
         var strat = campaign.Strategic;
 
-        // Left: Claim Warrants, War Exhaustion, Vassals & Commercial Flip
         RectPanel(new(41, 254, 668, 578));
         draw.Head("STRUCTURED DIPLOMACY & INFLUENCE", 62, 272, 24, Ink.Amber);
         Button(new(62, 312, 300, 34), $"CLAIM WARRANT ({Campaign.ClaimWarrantCost} CR)",
@@ -320,7 +317,6 @@ internal sealed partial class FarClaimGame
             dy += 74;
         }
 
-        // Right: Limit Orders, Price History, Couriers & Moon Drills
         RectPanel(new(726, 254, 679, 578));
         draw.Head("EXCHANGE ORDERS, COURIERS & DRILLS", 747, 272, 24, Ink.Amber);
         var q = campaign.Market(sector, commodity);
@@ -349,14 +345,13 @@ internal sealed partial class FarClaimGame
         var eg = campaign.Endgame;
         var eval = campaign.EvaluateVictoryTracks();
 
-        // Left: Frontier Crisis & Multi-Stage Megastructures (F9)
         RectPanel(new(41, 254, 434, 578));
         draw.Head("CRISIS & MEGASTRUCTURES", 62, 272, 24, Ink.Amber);
         Label(eg.Crisis == CrisisKind.None ? "CRISIS: DORMANT" : $"CRISIS: {eg.Crisis} STAGE {eg.CrisisStage}/4 ({eg.SituationProgress}%)", 62, 306, eg.Crisis == CrisisKind.None ? Ink.Dim : Ink.Red);
         Button(new(62, 336, 190, 32), "TRIGGER FLUX STORM", () => Apply(new TriggerCrisis(CrisisKind.FluxStorm, sector)), eg.Crisis == CrisisKind.None, false);
         Button(new(262, 336, 192, 32), "PURGE SECTOR", () => Apply(new CounterCrisisSector(sector)), eg.AffectedSectors.Contains(sector.Value), false);
 
-        var nextApp = (SituationApproach)(((int)eg.Approach + 1) % 3);
+        var nextApp = NextEnum(eg.Approach);
         Button(new(62, 378, 392, 32), $"APPROACH: {eg.Approach} -> {nextApp}", () => Apply(new SetCrisisApproach(nextApp)), eg.Crisis != CrisisKind.None && !eg.CrisisDefeated, false);
 
         draw.Head("MEGASTRUCTURES (3 STAGES)", 62, 430, 18, Ink.Amber);
@@ -371,7 +366,6 @@ internal sealed partial class FarClaimGame
         Button(new(62, 670, 190, 32), "RATIFY CONQUEST", () => Apply(new RatifyVictoryTrack(VictoryTrack.ConquestHegemony)), eval.ConquestReady, eval.AchievedTrack == VictoryTrack.ConquestHegemony);
         Button(new(262, 670, 192, 32), "RATIFY PRESTIGE", () => Apply(new RatifyVictoryTrack(VictoryTrack.FrontierPrestige)), eval.PrestigeReady, eval.AchievedTrack == VictoryTrack.FrontierPrestige);
 
-        // Middle: Tabbed Sector Overview & Bookmarks (F10)
         RectPanel(new(492, 254, 444, 578));
         draw.Head("SECTOR OVERVIEW & BOOKMARKS", 513, 272, 24, Ink.Amber);
         var ox = 513;
@@ -396,7 +390,6 @@ internal sealed partial class FarClaimGame
             ry += 28;
         }
 
-        // Right: Atlas Lenses, Security Tiers & Contextual Side Objectives (F10)
         RectPanel(new(953, 254, 452, 578));
         draw.Head("ATLAS LENSES & OBJECTIVES", 974, 272, 24, Ink.Amber);
         Label($"SECURITY TIER: {campaign.GetSecurityTier(sector)}  ·  IRONMAN: {(campaign.IsIronman ? "ON" : "OFF")}", 974, 306, Ink.Mint);

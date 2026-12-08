@@ -662,15 +662,7 @@ internal sealed partial class FarClaimGame : Game
             }
             if (deck == Deck.Cockpit) DrawFlight();
             draw.Begin();
-            if (deck == Deck.Cockpit)
-            {
-                if (!PromoHideCockpit) DrawCockpit();
-            }
-            else DrawDeck();
-            if (deck != Deck.Recovery && !PromoHideTopBar) DrawTop();
-            if (!PromoHideCockpit) DrawToast();
-            if (clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
-            if (promoProbe) DrawPromoOverlay();
+            DrawHudChrome();
             draw.End();
         }
         var previous = focus >= 0 && focus < hotspots.Count ? hotspots[focus] : null;

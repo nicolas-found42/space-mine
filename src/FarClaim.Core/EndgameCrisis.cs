@@ -206,7 +206,6 @@ public sealed partial class Campaign
         var eg = State.Endgame;
         var secTick = State.Tick / TicksPerSecond;
 
-        // Megastructure passive production (DeepCoreStripper every 5s).
         if (secTick % 5 == 0)
         {
             foreach (var m in eg.Megastructures)
@@ -217,7 +216,6 @@ public sealed partial class Campaign
             }
         }
 
-        // Crisis Situation escalation & relay drain.
         if (eg.Crisis == CrisisKind.None || eg.CrisisDefeated) return;
         var rate = eg.Approach switch
         {
@@ -230,18 +228,7 @@ public sealed partial class Campaign
         if (nextStage > eg.CrisisStage)
         {
             eg.CrisisStage = nextStage;
-            // Spread to an adjacent sector if available.
-            foreach (var affectedId in eg.AffectedSectors.ToArray())
-            {
-                foreach (var n in Catalog.Neighbors(new SectorId(affectedId)))
-                {
-                    if (eg.AffectedSectors.Contains(n.Value)) continue;
-                    eg.AffectedSectors.Add(n.Value);
-                    Report($"{eg.Crisis} Stage {eg.CrisisStage} spread to {Catalog.Sector(n).Name}!", NoticeKind.Alert);
-                    goto SpreadDone;
-                }
-            }
-            SpreadDone:;
+            SpreadCrisisToNeighbor(eg);
         }
 
         if (eg.Approach != SituationApproach.Overcharge)
@@ -251,6 +238,20 @@ public sealed partial class Campaign
                 var p = At(new SectorId(sid)).Port;
                 if (p is not null && p.SupplySeconds > 0)
                     p.SupplySeconds = Math.Max(0, p.SupplySeconds - 1);
+            }
+        }
+    }
+
+    private void SpreadCrisisToNeighbor(EndgameState eg)
+    {
+        foreach (var affectedId in eg.AffectedSectors.ToArray())
+        {
+            foreach (var n in Catalog.Neighbors(new SectorId(affectedId)))
+            {
+                if (eg.AffectedSectors.Contains(n.Value)) continue;
+                eg.AffectedSectors.Add(n.Value);
+                Report($"{eg.Crisis} Stage {eg.CrisisStage} spread to {Catalog.Sector(n).Name}!", NoticeKind.Alert);
+                return;
             }
         }
     }

@@ -77,6 +77,9 @@ public sealed partial class Campaign
         return ActionResult.Accept($"Filed formal Claim Warrant on {Catalog.Sector(cmd.Sector).Name}.");
     }
 
+    private Relations? FindFreeholdRelation(Banner target) =>
+        State.Diplomacy.Find(r => (r.A == Banner.Freehold && r.B == target) || (r.A == target && r.B == Banner.Freehold));
+
     private ActionResult ForceStatusQuoPeace(EnforceStatusQuo cmd)
     {
         if (cmd.Target == Banner.Freehold || !Enum.IsDefined(cmd.Target))
@@ -87,8 +90,7 @@ public sealed partial class Campaign
         if (strat.WarExhaustion[(int)cmd.Target] < 100)
             return ActionResult.Reject($"{Catalog.Faction(cmd.Target).Name} War Exhaustion must reach 100% (currently {strat.WarExhaustion[(int)cmd.Target]}%).");
 
-        var pair = State.Diplomacy.Find(r => (r.A == Banner.Freehold && r.B == cmd.Target) || (r.A == cmd.Target && r.B == Banner.Freehold));
-        if (pair is not null)
+        if (FindFreeholdRelation(cmd.Target) is { } pair)
         {
             pair.Status = Relation.Neutral;
             pair.ChangedAt = State.Tick;
@@ -110,8 +112,11 @@ public sealed partial class Campaign
         if (!exhausted && !trading)
             return ActionResult.Reject("Vassalage requires Trade posture or >= 80% rival War Exhaustion.");
 
-        var pair = State.Diplomacy.Find(r => (r.A == Banner.Freehold && r.B == cmd.Target) || (r.A == cmd.Target && r.B == Banner.Freehold));
-        if (pair is not null) { pair.Status = Relation.Trade; pair.ChangedAt = State.Tick; }
+        if (FindFreeholdRelation(cmd.Target) is { } pair)
+        {
+            pair.Status = Relation.Trade;
+            pair.ChangedAt = State.Tick;
+        }
         strat.VassalTributePercent[(int)cmd.Target] = cmd.TributePercent;
         return ActionResult.Accept($"{Catalog.Faction(cmd.Target).Name} signed a Subcontractor Vassal pact ({cmd.TributePercent}% tribute).");
     }
@@ -217,9 +222,14 @@ public sealed partial class Campaign
     {
         if (State.Strategic is null) return;
         var strat = State.Strategic;
-        var secTick = State.Tick / TicksPerSecond;
+        StepRaiderHeat(strat);
+        StepLimitOrders(strat);
+        if ((State.Tick / TicksPerSecond) % 5 == 0)
+            StepPassiveDiplomacyAndDrills(strat);
+    }
 
-        // 1. Lane Raider Heat accumulation & patrol suppression.
+    private void StepRaiderHeat(StrategicDiplomacyState strat)
+    {
         foreach (var sector in State.Sectors)
         {
             var haulers = 0;
@@ -236,8 +246,10 @@ public sealed partial class Campaign
             var next = Math.Clamp(cur + delta, 0f, 100f);
             if (next > 0f || cur > 0f) strat.RaiderHeat[sector.Id.Value] = next;
         }
+    }
 
-        // 2. Standing Limit Orders & 30-cycle Price History.
+    private void StepLimitOrders(StrategicDiplomacyState strat)
+    {
         for (var i = strat.LimitOrders.Count - 1; i >= 0; i--)
         {
             var lo = strat.LimitOrders[i];
@@ -276,10 +288,10 @@ public sealed partial class Campaign
                 }
             }
         }
+    }
 
-        // 3. Periodic passive Moon Drill extraction, Vassal tribute, and Commercial Influence projection (every 5s).
-        if (secTick % 5 != 0) return;
-
+    private void StepPassiveDiplomacyAndDrills(StrategicDiplomacyState strat)
+    {
         foreach (var sid in strat.MoonDrillSectors)
         {
             var s = new SectorId(sid);
@@ -287,12 +299,8 @@ public sealed partial class Campaign
                 p.Stock = p.Stock.Add(Catalog.Sector(s).Ore, 3);
         }
 
-        foreach (var (bannerIdx, pct) in strat.VassalTributePercent)
-        {
-            if (pct <= 0) continue;
-            var tribute = Math.Max(15, pct * 2);
-            Of(Banner.Freehold).Credits += tribute;
-        }
+        foreach (var (_, pct) in strat.VassalTributePercent)
+            if (pct > 0) Of(Banner.Freehold).Credits += Math.Max(15, pct * 2);
 
         foreach (var sector in State.Sectors)
         {

@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import array
 import math
-import os
 import subprocess
 import sys
 import wave

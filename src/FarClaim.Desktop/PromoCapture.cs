@@ -7,10 +7,22 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private const int PromoTotalFrames = 660;
+    private const int PromoSeed = 41702;
     private int promoStep;
 
-    private bool PromoHideTopBar => promoProbe;
-    private bool PromoHideCockpit => promoProbe && promoStep >= 598;
+    private void DrawHudChrome()
+    {
+        var hideCockpit = promoProbe && promoStep >= 598;
+        if (deck == Deck.Cockpit)
+        {
+            if (!hideCockpit) DrawCockpit();
+        }
+        else DrawDeck();
+        if (deck != Deck.Recovery && !promoProbe) DrawTop();
+        if (!hideCockpit) DrawToast();
+        if (clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
+        if (promoProbe) DrawPromoOverlay();
+    }
 
     private void RunPromoFrame()
     {
@@ -154,7 +166,7 @@ internal sealed partial class FarClaimGame
 
     private void SetupPromoScene1Mining()
     {
-        campaign = Campaign.New(41702);
+        campaign = Campaign.New(PromoSeed);
         captureLayer = CaptureLayer.Scene;
         atlasLens = AtlasLens.Standard;
         deck = Deck.Cockpit;
@@ -192,7 +204,7 @@ internal sealed partial class FarClaimGame
 
     private void SetupPromoScene2Atlas()
     {
-        campaign = Campaign.New(41702);
+        campaign = Campaign.New(PromoSeed);
         var home = campaign.At(Catalog.Home).Port!;
         home.Stock = home.Stock + new Load(Alloy: 80, Cells: 60);
         campaign.Of(Banner.Freehold).Credits = 6400;
@@ -225,7 +237,7 @@ internal sealed partial class FarClaimGame
 
     private void SetupPromoScene3Battle()
     {
-        campaign = Campaign.New(41702);
+        campaign = Campaign.New(PromoSeed);
         captureLayer = CaptureLayer.Scene;
         atlasLens = AtlasLens.Standard;
         deck = Deck.Cockpit;
@@ -281,7 +293,7 @@ internal sealed partial class FarClaimGame
 
     private void SetupPromoScene4Command()
     {
-        campaign = Campaign.New(41702);
+        campaign = Campaign.New(PromoSeed);
         var home = campaign.At(Catalog.Home).Port!;
         home.Stock = home.Stock + new Load(Alloy: 200, Cells: 120);
         campaign.Of(Banner.Freehold).Credits = 9500;
@@ -307,7 +319,7 @@ internal sealed partial class FarClaimGame
     private void SetupPromoScene5BiomeSweep(SectorId sector)
     {
         // Fresh clean Campaign prevents stale Crisis/Overheat alerts or Outliner boxes from Scene 4.
-        campaign = Campaign.New(41702);
+        campaign = Campaign.New(PromoSeed);
         captureLayer = CaptureLayer.Scene;
         atlasLens = AtlasLens.Standard;
         deck = Deck.Cockpit;
