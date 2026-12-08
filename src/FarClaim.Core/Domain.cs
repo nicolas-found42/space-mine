@@ -601,6 +601,13 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(SetHubSpecialization), "SetHubSpecialization")]
 [JsonDerivedType(typeof(DesignateCoreDepot), "DesignateCoreDepot")]
 [JsonDerivedType(typeof(ArmReinforcement), "ArmReinforcement")]
+[JsonDerivedType(typeof(RecruitOfficer), "RecruitOfficer")]
+[JsonDerivedType(typeof(AssignOfficer), "AssignOfficer")]
+[JsonDerivedType(typeof(RewardOfficer), "RewardOfficer")]
+[JsonDerivedType(typeof(UnlockDoctrineRank), "UnlockDoctrineRank")]
+[JsonDerivedType(typeof(RespecDoctrines), "RespecDoctrines")]
+[JsonDerivedType(typeof(SetOperatingPolicy), "SetOperatingPolicy")]
+[JsonDerivedType(typeof(IssueDirective), "IssueDirective")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -706,6 +713,31 @@ public sealed record SetHubSpecialization(SectorId At, HubSpecialization Spec) :
 }
 public sealed record DesignateCoreDepot(SectorId At, bool IsCore) : Command;
 public sealed record ArmReinforcement(SectorId At, bool Armed) : Command;
+public sealed record RecruitOfficer(string Name, OfficerRole Role, OfficerTrait Trait) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Role) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(OfficerRole), (int)Role))
+        : !Enum.IsDefined(Trait) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(OfficerTrait), (int)Trait))
+        : WellFormed;
+}
+public sealed record AssignOfficer(OfficerId Officer, ShipId? Ship = null, SectorId? Sector = null) : Command;
+public sealed record RewardOfficer(OfficerId Officer, int BonusCredits) : Command;
+public sealed record UnlockDoctrineRank(DoctrineBranch Branch) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Branch) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(DoctrineBranch), (int)Branch)) : WellFormed;
+}
+public sealed record RespecDoctrines : Command;
+public sealed record SetOperatingPolicy(OperatingPolicy Policy) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Policy) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(OperatingPolicy), (int)Policy)) : WellFormed;
+}
+public sealed record IssueDirective(ExecutiveDirective Directive, SectorId Target) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Directive) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(ExecutiveDirective), (int)Directive)) : WellFormed;
+}
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();

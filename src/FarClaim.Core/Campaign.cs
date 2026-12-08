@@ -768,6 +768,7 @@ public sealed partial class Campaign
                     StepShipOverheat(s, 1f);
             StepCombinedArms();
             StepHubsAndFeeders();
+            StepGovernance();
             UpdateEconomy();
             AdvanceCharters();
             UpdateMacroTelemetry();
@@ -843,6 +844,13 @@ public sealed partial class Campaign
             SetHubSpecialization spec => ConfigureHubSpecialization(spec),
             DesignateCoreDepot core => SetCoreDepotFlag(core),
             ArmReinforcement arm => SetReinforcementArmed(arm),
+            RecruitOfficer rec => HireOfficer(rec),
+            AssignOfficer post => PostOfficer(post),
+            RewardOfficer pay => PayOfficerBonus(pay),
+            UnlockDoctrineRank docRank => AdvanceDoctrine(docRank),
+            RespecDoctrines => ExecuteDoctrineRespec(),
+            SetOperatingPolicy pol => ChangeOperatingPolicy(pol),
+            IssueDirective dir => ExecuteDirective(dir),
             _ => ActionResult.Reject("Unknown instruction.")
         };
 

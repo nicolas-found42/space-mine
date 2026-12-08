@@ -45,6 +45,8 @@ public sealed class CampaignState
     public Dictionary<int, ShipId>? SectorFocusTargets { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool TacticalPaused { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CompanyGovernance? Governance { get; set; }
 }
 
 public sealed record FlagshipRecovery(long At, string LostShip, SectorId LostAt, SectorId Refuge, int CargoAboard, bool Acknowledged = false);

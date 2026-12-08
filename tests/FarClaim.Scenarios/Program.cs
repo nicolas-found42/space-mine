@@ -45,7 +45,8 @@ var scenarios = new (string Name, Action Run)[]
     ("ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FitDoctrinesAndUndo),
     ("per-module overheating, burnout, repair paste, and damage-type counters", OverheatAndDamageMatrix),
     ("combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", CombinedArmsAndTactics),
-    ("specialized sector hubs, supply-line bonuses, auto-feeders, and siege reinforcement timers", HubsFeedersAndReinforcement)
+    ("specialized sector hubs, supply-line bonuses, auto-feeders, and siege reinforcement timers", HubsFeedersAndReinforcement),
+    ("named officers, loyalty, doctrine tree with XP-debt respec, policies, and directives", OfficersDoctrinesAndDirectives)
 };
 try
 {
@@ -2468,4 +2469,49 @@ static void HubsFeedersAndReinforcement()
     Check.Tick(game, 5 * Campaign.TicksPerSecond);
     Check.That(feederPort.Owner == Banner.Freehold && feederPort.ReinforcedSeconds > 0 && feederPort.Integrity >= feederPort.MaximumIntegrity / 4,
         $"Siege reinforcement failed: owner={feederPort.Owner}, reinforced={feederPort.ReinforcedSeconds}, hp={feederPort.Integrity}.");
+}
+
+static void OfficersDoctrinesAndDirectives()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    game.Of(Banner.Freehold).Credits = 3000;
+
+    // Recruit and assign a Captain + Station Chief; verify trait bonuses and loyalty skimming/recovery.
+    Check.That(game.Execute(new RecruitOfficer("Capt. Vance", OfficerRole.Captain, OfficerTrait.PrecisionCutter)).Ok, "Failed to recruit Captain.");
+    Check.That(game.Execute(new RecruitOfficer("Chief Orlov", OfficerRole.StationChief, OfficerTrait.ChiefMetallurgist)).Ok, "Failed to recruit Station Chief.");
+    var vance = game.Governance.Officers[0];
+    var orlov = game.Governance.Officers[1];
+    Check.That(game.Execute(new AssignOfficer(vance.Id, Ship: game.Flagship.Id)).Ok, "Failed to assign Captain.");
+    Check.That(game.Execute(new AssignOfficer(orlov.Id, Sector: Catalog.Home)).Ok, "Failed to assign Chief.");
+    Check.That(game.OfficerYieldMultiplier(game.Flagship) > 1.15f && game.OfficerRefineryMultiplier(Catalog.Home) > 1.18f,
+        "Officer trait multipliers did not apply.");
+
+    vance.Loyalty = 20;
+    Check.That(game.OfficerYieldMultiplier(game.Flagship) < 0.8f, "Low-loyalty officer should incur skimming penalty.");
+    Check.That(game.Execute(new RewardOfficer(vance.Id, 400)).Ok && vance.Loyalty >= 60, "Officer bonus did not restore loyalty.");
+
+    // Doctrine unlock + XP-debt Respec + debt payoff.
+    game.AwardOperationalData(350);
+    Check.That(game.Execute(new UnlockDoctrineRank(DoctrineBranch.Extraction)).Ok, "Rank 1 Extraction unlock failed.");
+    Check.That(game.Execute(new UnlockDoctrineRank(DoctrineBranch.Extraction)).Ok, "Rank 2 Extraction unlock failed.");
+    Check.That(game.GetDoctrineRank(DoctrineBranch.Extraction) == 2 && game.Governance.OperationalData == 50, "Doctrine rank/data mismatch.");
+    Check.That(game.Execute(new RespecDoctrines()).Ok && game.GetDoctrineRank(DoctrineBranch.Extraction) == 0 && game.Governance.RespecDebt == 150,
+        $"Respec failed: debt={game.Governance.RespecDebt}, data={game.Governance.OperationalData}.");
+    Check.That(!game.Execute(new UnlockDoctrineRank(DoctrineBranch.Logistics)).Ok, "Unlock should be blocked while XP-debt remains.");
+    game.AwardOperationalData(150);
+    Check.That(game.Governance.RespecDebt == 0 && game.Execute(new UnlockDoctrineRank(DoctrineBranch.Logistics)).Ok,
+        "Clearing XP-debt did not re-enable doctrine unlocks.");
+
+    // Operating policy + Charter Authority directive.
+    Check.That(game.Execute(new SetOperatingPolicy(OperatingPolicy.HazardPay)).Ok, "Failed to set operating policy.");
+    game.Governance.CharterAuthority = 40;
+    var alloyBefore = game.At(Catalog.Home).Port!.Stock.Alloy;
+    Check.That(game.Execute(new IssueDirective(ExecutiveDirective.RequisitionConvoy, Catalog.Home)).Ok &&
+               game.At(Catalog.Home).Port!.Stock.Alloy == alloyBefore + 12 && game.Governance.CharterAuthority == 20,
+        "RequisitionConvoy directive did not deliver alloy or deduct Charter Authority.");
+    var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+    Check.That(game.Execute(new IssueDirective(ExecutiveDirective.DeepScanSweep, neighbor)).Ok &&
+               game.At(neighbor).Rocks.All(r => r.Scanned),
+        "DeepScanSweep directive did not scan all rocks in target sector.");
 }
