@@ -48,7 +48,8 @@ var scenarios = new (string Name, Action Run)[]
     ("specialized sector hubs, supply-line bonuses, auto-feeders, and siege reinforcement timers", HubsFeedersAndReinforcement),
     ("named officers, loyalty, doctrine tree with XP-debt respec, policies, and directives", OfficersDoctrinesAndDirectives),
     ("probe scanning, multi-stage excavations, blueprint ME/TE research, relics, and graded intel", ExplorationRelicsAndIntel),
-    ("war exhaustion truces, vassals, commercial flipping, raider heat, limit orders, and couriers", StrategicDiplomacyAndMarkets)
+    ("war exhaustion truces, vassals, commercial flipping, raider heat, limit orders, and couriers", StrategicDiplomacyAndMarkets),
+    ("escalating frontier crisis, situations, multi-stage megastructures, and 4 victory charters", CrisisMegastructuresAndVictories)
 };
 try
 {
@@ -2586,4 +2587,45 @@ static void StrategicDiplomacyAndMarkets()
     Check.Tick(game, 6 * Campaign.TicksPerSecond);
     Check.That(game.GetPriceHistory(Catalog.Home, Material.Ore).Count > 0 && game.At(Catalog.Home).Port!.Stock.Ore > oreBefore,
         "Limit order fill, price history, or passive Moon Drill did not execute.");
+}
+
+static void CrisisMegastructuresAndVictories()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    var home = game.At(Catalog.Home).Port!;
+    home.Stock = home.Stock + new Load(Alloy: 200, Cells: 120);
+    game.Of(Banner.Freehold).Credits = 10000;
+
+    // 1. Multi-stage Megastructure (JumpGatePair + DeepCoreStripper).
+    var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+    game.At(neighbor).Port = new Port { Owner = Banner.Freehold, Facilities = Facilities.Relay | Facilities.Depot, Level = 1, Integrity = 220, SupplySeconds = 30 };
+    for (var stage = 0; stage < 3; stage++)
+        Check.That(game.Execute(new AdvanceMegastructure(MegastructureKind.JumpGatePair, Catalog.Home, neighbor)).Ok, $"JumpGate stage {stage + 1} failed.");
+    Check.That(game.HasJumpGateLink(Catalog.Home, neighbor), "Completed JumpGatePair did not link sectors.");
+
+    for (var stage = 0; stage < 3; stage++)
+        Check.That(game.Execute(new AdvanceMegastructure(MegastructureKind.DeepCoreStripper, Catalog.Home)).Ok, $"Stripper stage {stage + 1} failed.");
+
+    // 2. Escalating Frontier Crisis + Situation Approach + Purge Victory.
+    Check.That(game.Execute(new TriggerCrisis(CrisisKind.FluxStorm, neighbor)).Ok && game.Endgame.CrisisStage == 1, "Crisis did not ignite.");
+    Check.That(game.Execute(new SetCrisisApproach(SituationApproach.Contain)).Ok, "Approach switch failed.");
+    Check.Tick(game, 5 * Campaign.TicksPerSecond);
+    Check.That(game.Endgame.SituationProgress > 10, "Crisis situation did not advance.");
+
+    var defender = new Ship
+    {
+        Id = new(game.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Frigate, Name = "Vanguard",
+        Sector = neighbor, Next = neighbor, Fit = Catalog.DefaultFit(Hull.Frigate),
+        HitPoints = 320, Shield = 60, Crew = 4, Order = new(Duty.Patrol, neighbor, neighbor)
+    };
+    game.State.Ships.Add(defender);
+    Check.That(game.Execute(new CounterCrisisSector(neighbor)).Ok && game.Endgame.CrisisDefeated, "Crisis purge did not defeat single-sector crisis.");
+
+    // 3. Multi-metric Frontier Prestige Victory ratification (2 Megas = 50 + Crisis = 35 + 2 claims = 20 => 100%).
+    var eval = game.EvaluateVictoryTracks();
+    Check.That(eval.PrestigeReady && eval.PrestigePercent == 100, $"Prestige should be 100% (got {eval.PrestigePercent}%).");
+    Check.That(game.Execute(new RatifyVictoryTrack(VictoryTrack.FrontierPrestige)).Ok && game.State.Progress.Won &&
+               game.Endgame.AchievedVictory == VictoryTrack.FrontierPrestige,
+        "RatifyVictoryTrack failed for FrontierPrestige.");
 }

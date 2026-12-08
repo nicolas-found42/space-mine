@@ -770,6 +770,7 @@ public sealed partial class Campaign
             StepHubsAndFeeders();
             StepGovernance();
             StepStrategicDiplomacyAndMarkets();
+            StepEndgameCrisisAndMegastructures();
             UpdateEconomy();
             AdvanceCharters();
             UpdateMacroTelemetry();
@@ -864,6 +865,11 @@ public sealed partial class Campaign
             PostCollateralCourier courier => CreateCollateralCourier(courier),
             ResolveCollateralCourier settle => SettleCollateralCourier(settle),
             InstallMoonDrill drill => BuildMoonDrill(drill),
+            TriggerCrisis crisis => StartCrisis(crisis),
+            SetCrisisApproach approach => ChangeCrisisApproach(approach),
+            CounterCrisisSector purge => PurgeCrisisSector(purge),
+            AdvanceMegastructure mega => BuildMegastructureStage(mega),
+            RatifyVictoryTrack victory => ClaimVictoryTrack(victory),
             _ => ActionResult.Reject("Unknown instruction.")
         };
 

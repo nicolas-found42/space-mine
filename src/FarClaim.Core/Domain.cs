@@ -620,6 +620,11 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(PostCollateralCourier), "PostCollateralCourier")]
 [JsonDerivedType(typeof(ResolveCollateralCourier), "ResolveCollateralCourier")]
 [JsonDerivedType(typeof(InstallMoonDrill), "InstallMoonDrill")]
+[JsonDerivedType(typeof(TriggerCrisis), "TriggerCrisis")]
+[JsonDerivedType(typeof(SetCrisisApproach), "SetCrisisApproach")]
+[JsonDerivedType(typeof(CounterCrisisSector), "CounterCrisisSector")]
+[JsonDerivedType(typeof(AdvanceMegastructure), "AdvanceMegastructure")]
+[JsonDerivedType(typeof(RatifyVictoryTrack), "RatifyVictoryTrack")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -790,6 +795,27 @@ public sealed record PostCollateralCourier(SectorId Origin, SectorId Destination
 }
 public sealed record ResolveCollateralCourier(int CourierId, bool Delivered) : Command;
 public sealed record InstallMoonDrill(SectorId Sector) : Command;
+public sealed record TriggerCrisis(CrisisKind Kind, SectorId Epicenter) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Kind) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(CrisisKind), (int)Kind)) : WellFormed;
+}
+public sealed record SetCrisisApproach(SituationApproach Approach) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Approach) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(SituationApproach), (int)Approach)) : WellFormed;
+}
+public sealed record CounterCrisisSector(SectorId Sector) : Command;
+public sealed record AdvanceMegastructure(MegastructureKind Kind, SectorId Sector, SectorId? LinkedSector = null) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Kind) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(MegastructureKind), (int)Kind)) : WellFormed;
+}
+public sealed record RatifyVictoryTrack(VictoryTrack Track) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Track) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(VictoryTrack), (int)Track)) : WellFormed;
+}
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();
