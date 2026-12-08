@@ -35,7 +35,8 @@ internal sealed partial class FarClaimGame
     {
         try
         {
-            if (driveProbe) PlayProbe();
+            if (promoProbe) RunPromoFrame();
+            else if (driveProbe) PlayProbe();
             else CaptureProbe();
         }
         catch (Exception error)

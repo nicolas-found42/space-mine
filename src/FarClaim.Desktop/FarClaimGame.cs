@@ -15,7 +15,7 @@ using Numerics = System.Numerics.Vector2;
 
 namespace FarClaim.Desktop;
 
-internal enum ProbeMode { None, Capture, Campaign, Opening, Benchmark }
+internal enum ProbeMode { None, Capture, Campaign, Opening, Benchmark, Promo }
 internal enum SaveProtection { None, Unreadable, NewerVersion }
 internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Recovery }
 internal enum ChartLayer { Claims, Routes, Markets }
@@ -32,6 +32,7 @@ internal sealed partial class FarClaimGame : Game
     private readonly string? probeDirectory;
     private readonly bool driveProbe;
     private readonly bool openingProbe;
+    private readonly bool promoProbe;
     private readonly bool compactProbe;
     private readonly List<Hotspot> hotspots = new(80);
     private readonly List<Hotspot> nextHotspots = new(80);
@@ -102,6 +103,7 @@ internal sealed partial class FarClaimGame : Game
         probeDirectory = directory;
         benchmarkProbe = mode == ProbeMode.Benchmark;
         openingProbe = mode == ProbeMode.Opening;
+        promoProbe = mode == ProbeMode.Promo;
         driveProbe = mode is ProbeMode.Opening or ProbeMode.Campaign;
         var wideProbe = directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_WIDE_CAPTURE") == "1";
         compactProbe = wideProbe || directory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_COMPACT_CAPTURE") == "1";
@@ -660,11 +662,15 @@ internal sealed partial class FarClaimGame : Game
             }
             if (deck == Deck.Cockpit) DrawFlight();
             draw.Begin();
-            if (deck == Deck.Cockpit) DrawCockpit();
+            if (deck == Deck.Cockpit)
+            {
+                if (!PromoHideCockpit) DrawCockpit();
+            }
             else DrawDeck();
-            if (deck != Deck.Recovery) DrawTop();
-            DrawToast();
+            if (deck != Deck.Recovery && !PromoHideTopBar) DrawTop();
+            if (!PromoHideCockpit) DrawToast();
             if (clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
+            if (promoProbe) DrawPromoOverlay();
             draw.End();
         }
         var previous = focus >= 0 && focus < hotspots.Count ? hotspots[focus] : null;
