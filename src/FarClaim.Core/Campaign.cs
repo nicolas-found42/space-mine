@@ -769,6 +769,7 @@ public sealed partial class Campaign
             StepCombinedArms();
             StepHubsAndFeeders();
             StepGovernance();
+            StepStrategicDiplomacyAndMarkets();
             UpdateEconomy();
             AdvanceCharters();
             UpdateMacroTelemetry();
@@ -855,6 +856,14 @@ public sealed partial class Campaign
             ResolveAnomaly anom => WorkAnomaly(anom),
             ResearchBlueprint bp => AdvanceBlueprintResearch(bp),
             ActivateRelicTriumph relic => TriggerRelicTriumph(relic),
+            FileClaimWarrant warrant => SubmitClaimWarrant(warrant),
+            EnforceStatusQuo peace => ForceStatusQuoPeace(peace),
+            OfferVassalage vassal => EstablishVassalage(vassal),
+            TriggerCommercialFlip flip => AttemptCommercialFlip(flip),
+            PlaceLimitOrder limit => RegisterLimitOrder(limit),
+            PostCollateralCourier courier => CreateCollateralCourier(courier),
+            ResolveCollateralCourier settle => SettleCollateralCourier(settle),
+            InstallMoonDrill drill => BuildMoonDrill(drill),
             _ => ActionResult.Reject("Unknown instruction.")
         };
 

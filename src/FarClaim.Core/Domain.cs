@@ -612,6 +612,14 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(ResolveAnomaly), "ResolveAnomaly")]
 [JsonDerivedType(typeof(ResearchBlueprint), "ResearchBlueprint")]
 [JsonDerivedType(typeof(ActivateRelicTriumph), "ActivateRelicTriumph")]
+[JsonDerivedType(typeof(FileClaimWarrant), "FileClaimWarrant")]
+[JsonDerivedType(typeof(EnforceStatusQuo), "EnforceStatusQuo")]
+[JsonDerivedType(typeof(OfferVassalage), "OfferVassalage")]
+[JsonDerivedType(typeof(TriggerCommercialFlip), "TriggerCommercialFlip")]
+[JsonDerivedType(typeof(PlaceLimitOrder), "PlaceLimitOrder")]
+[JsonDerivedType(typeof(PostCollateralCourier), "PostCollateralCourier")]
+[JsonDerivedType(typeof(ResolveCollateralCourier), "ResolveCollateralCourier")]
+[JsonDerivedType(typeof(InstallMoonDrill), "InstallMoonDrill")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -758,6 +766,30 @@ public sealed record ActivateRelicTriumph(RelicKind Relic) : Command
     public override ActionResult ValidateShape() =>
         !Enum.IsDefined(Relic) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(RelicKind), (int)Relic)) : WellFormed;
 }
+public sealed record FileClaimWarrant(SectorId Sector) : Command;
+public sealed record EnforceStatusQuo(Banner Target) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Target) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Banner), (int)Target)) : WellFormed;
+}
+public sealed record OfferVassalage(Banner Target, int TributePercent) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Target) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Banner), (int)Target)) : WellFormed;
+}
+public sealed record TriggerCommercialFlip(SectorId Sector) : Command;
+public sealed record PlaceLimitOrder(SectorId Sector, Material Material, bool IsBuy, int LimitPrice, int Units) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material)) : WellFormed;
+}
+public sealed record PostCollateralCourier(SectorId Origin, SectorId Destination, Material Material, int Units, int Reward, int Collateral) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material)) : WellFormed;
+}
+public sealed record ResolveCollateralCourier(int CourierId, bool Delivered) : Command;
+public sealed record InstallMoonDrill(SectorId Sector) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();

@@ -47,7 +47,8 @@ var scenarios = new (string Name, Action Run)[]
     ("combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", CombinedArmsAndTactics),
     ("specialized sector hubs, supply-line bonuses, auto-feeders, and siege reinforcement timers", HubsFeedersAndReinforcement),
     ("named officers, loyalty, doctrine tree with XP-debt respec, policies, and directives", OfficersDoctrinesAndDirectives),
-    ("probe scanning, multi-stage excavations, blueprint ME/TE research, relics, and graded intel", ExplorationRelicsAndIntel)
+    ("probe scanning, multi-stage excavations, blueprint ME/TE research, relics, and graded intel", ExplorationRelicsAndIntel),
+    ("war exhaustion truces, vassals, commercial flipping, raider heat, limit orders, and couriers", StrategicDiplomacyAndMarkets)
 };
 try
 {
@@ -2546,4 +2547,43 @@ static void ExplorationRelicsAndIntel()
     Check.That(game.Execute(new ResearchBlueprint(Hull.Escort, MaterialEfficiency: false)).Ok, "TE research failed.");
     var (matScale, workScale) = game.BlueprintEfficiencyFor(Hull.Escort);
     Check.That(matScale < 0.99f && workScale < 0.99f, $"Blueprint ME/TE scaling failed: mat={matScale}, work={workScale}.");
+}
+
+static void StrategicDiplomacyAndMarkets()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    game.Of(Banner.Freehold).Credits = 6000;
+
+    // 1. Claim Warrant + War Exhaustion forced Status Quo truce.
+    var foreignSector = game.State.Sectors.First(s => s.Port is { Owner: Banner.Meridian });
+    Check.That(game.Execute(new FileClaimWarrant(foreignSector.Id)).Ok, "Claim warrant failed.");
+    Check.That(game.Execute(new SetRelation(Banner.Meridian, Relation.War)).Ok, "War declaration failed.");
+    game.Strategic.WarExhaustion[(int)Banner.Meridian] = 100;
+    Check.That(game.Execute(new EnforceStatusQuo(Banner.Meridian)).Ok && game.Between(Banner.Freehold, Banner.Meridian) == Relation.Neutral,
+        "EnforceStatusQuo did not restore Neutral posture with truce.");
+
+    // 2. Vassal pact + Commercial Influence peaceful flip.
+    game.Strategic.WarExhaustion[(int)Banner.Vesper] = 85;
+    Check.That(game.Execute(new OfferVassalage(Banner.Vesper, 15)).Ok && game.Strategic.VassalTributePercent[(int)Banner.Vesper] == 15,
+        "OfferVassalage failed.");
+    game.Strategic.CommercialInfluence[foreignSector.Id.Value] = 100;
+    Check.That(game.Execute(new TriggerCommercialFlip(foreignSector.Id)).Ok && foreignSector.Port!.Owner == Banner.Freehold,
+        "Commercial flip did not peacefully transfer foreign port.");
+
+    // 3. Standing Limit Order + Price History + Collateralized Courier + Moon Drill.
+    var homeQuote = game.Market(Catalog.Home, Material.Ore);
+    Check.That(game.Execute(new PlaceLimitOrder(Catalog.Home, Material.Ore, IsBuy: true, LimitPrice: homeQuote.Ask + 5, Units: 5)).Ok,
+        "PlaceLimitOrder failed.");
+    Check.That(game.Execute(new InstallMoonDrill(Catalog.Home)).Ok, "InstallMoonDrill failed.");
+    var creditsPreCourier = game.Credits;
+    Check.That(game.Execute(new PostCollateralCourier(Catalog.Home, foreignSector.Id, Material.Alloy, 4, Reward: 80, Collateral: 200)).Ok,
+        "PostCollateralCourier failed.");
+    Check.That(game.Execute(new ResolveCollateralCourier(1, Delivered: false)).Ok && game.Credits == creditsPreCourier - 200,
+        $"Failed courier did not forfeit exact collateral ({game.Credits} vs {creditsPreCourier - 200}).");
+
+    var oreBefore = game.At(Catalog.Home).Port!.Stock.Ore;
+    Check.Tick(game, 6 * Campaign.TicksPerSecond);
+    Check.That(game.GetPriceHistory(Catalog.Home, Material.Ore).Count > 0 && game.At(Catalog.Home).Port!.Stock.Ore > oreBefore,
+        "Limit order fill, price history, or passive Moon Drill did not execute.");
 }
