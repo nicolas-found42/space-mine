@@ -585,6 +585,10 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(ServicePlant), "ServicePlant")]
 [JsonDerivedType(typeof(DeliverFuel), "DeliverFuel")]
 [JsonDerivedType(typeof(AcknowledgeRecovery), "AcknowledgeRecovery")]
+[JsonDerivedType(typeof(CreateSquadron), "CreateSquadron")]
+[JsonDerivedType(typeof(AssignToSquadron), "AssignToSquadron")]
+[JsonDerivedType(typeof(ReinforceSquadron), "ReinforceSquadron")]
+[JsonDerivedType(typeof(SetAutoResumeWithdrawals), "SetAutoResumeWithdrawals")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -650,6 +654,15 @@ public sealed record Withdraw(ShipId Ship, SectorId Yard) : Command;
 public sealed record ResumeDuty(ShipId Ship, bool StandBy = false) : Command;
 public sealed record TakePosting(ShipId Ship, PostingOffer Offer) : Command;
 public sealed record EndPosting(ShipId Ship) : Command;
+public sealed record CreateSquadron(string Name, SectorId HomeYard, Order StandingOrder, Hull TargetHull, int TargetCount) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(TargetHull) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)TargetHull))
+        : StandingOrder.ValidateShape();
+}
+public sealed record AssignToSquadron(SquadronId Squadron, ShipId Ship) : Command;
+public sealed record ReinforceSquadron(SquadronId Squadron) : Command;
+public sealed record SetAutoResumeWithdrawals(bool Enabled) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();

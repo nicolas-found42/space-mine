@@ -29,6 +29,12 @@ public sealed class CampaignState
     public List<Projectile> Shots { get => shots; set => shots = value ?? []; }
     public Ledger Progress { get => progress; set => progress = value ?? new(); }
     public CampaignTelemetry Telemetry { get; set; } = new();
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int NextSquadronId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<SquadronTemplate>? Squadrons { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AutoResumeWithdrawals { get; set; }
 }
 
 public sealed record FlagshipRecovery(long At, string LostShip, SectorId LostAt, SectorId Refuge, int CargoAboard, bool Acknowledged = false);

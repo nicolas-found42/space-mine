@@ -821,6 +821,10 @@ public sealed partial class Campaign
             ServicePlant recipe => RunPlant(recipe.Material),
             DeliverFuel supply => SupplyCrewShip(supply.Ship),
             AcknowledgeRecovery recovery => CompleteRecovery(recovery.At),
+            CreateSquadron squad => CreateSquadronTemplate(squad),
+            AssignToSquadron assignSquad => AssignShipToSquadron(assignSquad),
+            ReinforceSquadron reinforce => ReinforceSquadronTemplate(reinforce),
+            SetAutoResumeWithdrawals autoResume => ToggleAutoResumeWithdrawals(autoResume.Enabled),
             _ => ActionResult.Reject("Unknown instruction.")
         };
 

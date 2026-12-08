@@ -40,7 +40,8 @@ var scenarios = new (string Name, Action Run)[]
     ("legacy save migration and active feedback histories", HistorySave),
     ("replay proof identifies a divergent tick across frame cadences", ReplayCadence),
     ("250-ship tactical workload", Stress),
-    ("shared native load moves freight while tactical and remote combat run", CombinedLoad)
+    ("shared native load moves freight while tactical and remote combat run", CombinedLoad),
+    ("squadron templates reinforce from nearest yard and player withdrawals auto-resume", SquadronsAndOutliner)
 };
 try
 {
@@ -2263,4 +2264,43 @@ static void Stress()
     Console.WriteLine($"  headless 250 initial active ships, emitted={shotsFired}, hits={hits}, max live bolts={maxShots}, p95={elapsed[341]:F3} ms p99={elapsed[356]:F3} ms");
     Check.That(shotsFired > 500 && hits > 200 && maxShots <= 1024 && elapsed[341] < 16.7,
         "Stress fixture stopped exercising combat or exceeded the headless step budget.");
+}
+
+static void SquadronsAndOutliner()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    var home = game.At(Catalog.Home).Port!;
+    home.Stock = home.Stock + new Load(Alloy: 80, Cells: 40);
+    game.Of(Banner.Freehold).Credits = 6000;
+
+    var order = new Order(Duty.Patrol, Catalog.Home, Catalog.Home);
+    var r1 = game.Execute(new CreateSquadron("Wake Guard", Catalog.Home, order, Hull.Escort, 2));
+    Check.That(r1.Ok, r1.Message);
+    var squadId = game.State.Squadrons![0].Id;
+
+    var r2 = game.Execute(new ReinforceSquadron(squadId));
+    Check.That(r2.Ok, r2.Message);
+    Check.That(home.Build is { Squadron: { } sq } && sq == squadId, "Reinforce did not queue a squadron hull.");
+    var snapDuring = game.GetOutlinerSnapshot();
+    Check.That(snapDuring.Squadrons.Count == 1 && snapDuring.Squadrons[0].Queued == 1, "Outliner missed queued squadron reinforcement.");
+
+    Check.Tick(game, 30 * Campaign.TicksPerSecond);
+    var squad = game.FindSquadron(squadId)!;
+    Check.That(squad.Members.Count == 1, $"Launched hull did not auto-join squadron (members={squad.Members.Count}).");
+    var escort = game.Find(squad.Members[0])!;
+    Check.That(escort.Crew >= escort.RequiredCrew && escort.Order.Duty == Duty.Patrol, "Launched squadron hull did not crew and assume standing order.");
+
+    // Verify player auto-repair and auto-resume withdrawal toggle.
+    var r3 = game.Execute(new SetAutoResumeWithdrawals(true));
+    Check.That(r3.Ok, r3.Message);
+    escort.HitPoints = escort.MaximumHull * 0.4f;
+    var r4 = game.Execute(new Withdraw(escort.Id, Catalog.Home));
+    Check.That(r4.Ok, r4.Message);
+    Check.Tick(game, 10 * Campaign.TicksPerSecond);
+    Check.That(escort.Withdrawal is null && escort.HitPoints >= escort.MaximumHull * 0.9f && escort.Order.Duty == Duty.Patrol,
+        $"Auto-resume withdrawal failed: withdrawal={escort.Withdrawal?.Phase}, hp={escort.HitPoints}/{escort.MaximumHull}.");
+    var snapAfter = game.GetOutlinerSnapshot();
+    Check.That(snapAfter.AutoResumeWithdrawals && snapAfter.Ships.Count >= 1 && snapAfter.Relays.Count >= 1,
+        "Outliner snapshot missing fleet or relay telemetry.");
 }

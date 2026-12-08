@@ -635,8 +635,68 @@ internal sealed partial class FarClaimGame
             draw.Text(instruction.Hint, 1040, 821, 13, Ink.Dim);
         }
         DrawRadioAlert(sector);
+        DrawOutliner();
         if (ShowCharterAward)
             Button(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), true, true);
+    }
+
+    private bool outlinerOpen = true;
+
+    private void DrawOutliner()
+    {
+        var snap = campaign.GetOutlinerSnapshot();
+        if (snap.Squadrons.Count == 0 && snap.Ships.Count == 0 && snap.Relays.Count <= 1) return;
+        var x = 1144;
+        var y = 84;
+        var w = 264;
+        if (!outlinerOpen)
+        {
+            Button(new(x + w - 122, y, 122, 26), "OUTLINER [+]", () => outlinerOpen = true, true, false);
+            return;
+        }
+        var rows = Math.Min(snap.Squadrons.Count, 3) + Math.Min(snap.Ships.Count, 4) + Math.Min(snap.Relays.Count, 3);
+        var h = 44 + rows * 20 + (snap.Squadrons.Count > 0 ? 18 : 0) + (snap.Ships.Count > 0 ? 18 : 0) + (snap.Relays.Count > 0 ? 18 : 0);
+        RectPanel(new(x, y, w, h));
+        draw.Text("OUTLINER", x + 12, y + 8, 13, Ink.Amber);
+        Button(new(x + w - 42, y + 4, 34, 22), "[-]", () => outlinerOpen = false, true, false);
+        var cy = y + 32;
+        if (snap.Squadrons.Count > 0)
+        {
+            draw.Text("SQUADRONS", x + 12, cy, 11, Ink.Dim);
+            cy += 16;
+            for (var i = 0; i < Math.Min(snap.Squadrons.Count, 3); i++)
+            {
+                var sq = snap.Squadrons[i];
+                var q = sq.Queued > 0 ? $" +{sq.Queued}" : "";
+                draw.Text($"{sq.Name}", x + 12, cy, 12, Ink.Text);
+                draw.Right($"{sq.ActiveMembers}/{sq.TargetCount}{q}", x + w - 12, cy, 12, sq.ActiveMembers < sq.TargetCount ? Ink.Amber : Ink.Mint);
+                cy += 20;
+            }
+        }
+        if (snap.Ships.Count > 0)
+        {
+            draw.Text("FLEET", x + 12, cy, 11, Ink.Dim);
+            cy += 16;
+            for (var i = 0; i < Math.Min(snap.Ships.Count, 4); i++)
+            {
+                var sh = snap.Ships[i];
+                draw.Text($"{sh.Name}", x + 12, cy, 12, sh.NeedsAttention ? Ink.Red : Ink.Text);
+                draw.Right(sh.Duty.ToString().ToUpperInvariant(), x + w - 12, cy, 11, Ink.Dim);
+                cy += 20;
+            }
+        }
+        if (snap.Relays.Count > 0)
+        {
+            draw.Text("RELAYS", x + 12, cy, 11, Ink.Dim);
+            cy += 16;
+            for (var i = 0; i < Math.Min(snap.Relays.Count, 3); i++)
+            {
+                var r = snap.Relays[i];
+                draw.Text(r.Name, x + 12, cy, 12, r.Critical ? Ink.Red : Ink.Text);
+                draw.Right($"{r.SupplySeconds}s", x + w - 12, cy, 12, r.Critical ? Ink.Red : Ink.Mint);
+                cy += 20;
+            }
+        }
     }
 
     private void DrawDockAction(Ship ship, Sector sector)
