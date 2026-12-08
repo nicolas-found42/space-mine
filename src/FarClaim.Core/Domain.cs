@@ -592,6 +592,9 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(SaveFitDoctrine), "SaveFitDoctrine")]
 [JsonDerivedType(typeof(ApplyFitDoctrine), "ApplyFitDoctrine")]
 [JsonDerivedType(typeof(UndoRefit), "UndoRefit")]
+[JsonDerivedType(typeof(ToggleOverheat), "ToggleOverheat")]
+[JsonDerivedType(typeof(BuyRepairPaste), "BuyRepairPaste")]
+[JsonDerivedType(typeof(ApplyRepairPaste), "ApplyRepairPaste")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -673,6 +676,13 @@ public sealed record SaveFitDoctrine(string Name, Hull Hull, Fitting Fit) : Comm
 }
 public sealed record ApplyFitDoctrine(ShipId Ship, FitDoctrineId Doctrine) : Command;
 public sealed record UndoRefit(ShipId Ship) : Command;
+public sealed record ToggleOverheat(ShipId Ship, Slot Slot) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Slot) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Slot), (int)Slot)) : WellFormed;
+}
+public sealed record BuyRepairPaste(ShipId Ship, int Packs) : Command;
+public sealed record ApplyRepairPaste(ShipId Ship) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();

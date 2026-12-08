@@ -624,6 +624,8 @@ internal sealed partial class FarClaimGame
         var output = FlightPerformance.ThrustOutput(ship.Heat);
         var thermal = output < .995f ? $"{ship.Heat:0}% / MAX {output:0%}" : $"{ship.Heat:0}%";
         Gauge("HEAT", thermal, 610, 818, ship.Heat / 100, output < .995f ? Ink.Red : Ink.Amber);
+        if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
+            draw.Text($"OVH:{Convert.ToString(ship.OverheatMask, 2)}  PASTE:{ship.RepairPaste}", 610, 845, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
         draw.Rect(867, 756, 1, 88, Ink.Line);
         DrawRadar(938, 802, sector, ship);
         if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);

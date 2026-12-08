@@ -42,7 +42,8 @@ var scenarios = new (string Name, Action Run)[]
     ("250-ship tactical workload", Stress),
     ("shared native load moves freight while tactical and remote combat run", CombinedLoad),
     ("squadron templates reinforce from nearest yard and player withdrawals auto-resume", SquadronsAndOutliner),
-    ("ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FitDoctrinesAndUndo)
+    ("ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FitDoctrinesAndUndo),
+    ("per-module overheating, burnout, repair paste, and damage-type counters", OverheatAndDamageMatrix)
 };
 try
 {
@@ -2334,4 +2335,37 @@ static void FitDoctrinesAndUndo()
     Check.That(undoRes.Ok, undoRes.Message);
     Check.That(ship.Fit == initialFit && game.Credits == creditsBefore,
         $"UndoRefit did not restore exact fit and credits ({game.Credits} vs {creditsBefore}).");
+}
+
+static void OverheatAndDamageMatrix()
+{
+    // Verify 3-damage-type vs shield/armor counter matrix.
+    Check.That(Campaign.DamageMultiplier(Campaign.WeaponDamageType(Module.ArcLance), true) >
+               Campaign.DamageMultiplier(Campaign.WeaponDamageType(Module.Coilgun), true),
+        "EM ArcLance should deal higher multiplier to shields than Kinetic Coilgun.");
+    Check.That(Campaign.DamageMultiplier(Campaign.WeaponDamageType(Module.Coilgun), false) >
+               Campaign.DamageMultiplier(Campaign.WeaponDamageType(Module.ArcLance), false),
+        "Kinetic Coilgun should deal higher multiplier to hull/armor than EM ArcLance.");
+
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    game.Of(Banner.Freehold).Credits = 1000;
+    var ship = game.Flagship;
+
+    var buyRes = game.Execute(new BuyRepairPaste(ship.Id, 2));
+    Check.That(buyRes.Ok && ship.RepairPaste == 2, buyRes.Message);
+
+    // Undock to run active overheating until burnout.
+    Check.That(game.Execute(new Dock()).Ok, "Flagship failed to undock.");
+    var ovhRes = game.Execute(new ToggleOverheat(ship.Id, Slot.Gun));
+    Check.That(ovhRes.Ok && Campaign.OverheatOutputMultiplier(ship, Slot.Gun) > 1.4f, "Overheat did not boost Gun output.");
+
+    Check.Tick(game, 8 * Campaign.TicksPerSecond);
+    Check.That(Campaign.IsModuleBurnedOut(ship, Slot.Gun) && Campaign.OverheatOutputMultiplier(ship, Slot.Gun) == 0f,
+        $"Gun did not burn out after sustained overheat (wear={Campaign.GetModuleWear(ship, Slot.Gun)}).");
+
+    var pasteRes = game.Execute(new ApplyRepairPaste(ship.Id));
+    Check.That(pasteRes.Ok && !Campaign.IsModuleBurnedOut(ship, Slot.Gun) && ship.RepairPaste == 1 &&
+               Campaign.OverheatOutputMultiplier(ship, Slot.Gun) == 1f,
+        $"RepairPaste failed to restore burned-out module (wear={Campaign.GetModuleWear(ship, Slot.Gun)}).");
 }

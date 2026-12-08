@@ -752,6 +752,7 @@ public sealed partial class Campaign
         var ship = Flagship;
         SanitizeShipPosition(ship);
         Fly(ship, input);
+        StepShipOverheat(ship, StepTime);
         SanitizeShipPosition(ship);
 
         var sector = At(ship.Sector);
@@ -762,6 +763,9 @@ public sealed partial class Campaign
 
         if (State.Tick % TicksPerSecond == 0)
         {
+            foreach (var s in State.Ships)
+                if (s.Id != State.Flagship && s.OverheatMask != 0)
+                    StepShipOverheat(s, 1f);
             UpdateEconomy();
             AdvanceCharters();
             UpdateMacroTelemetry();
@@ -828,6 +832,9 @@ public sealed partial class Campaign
             SaveFitDoctrine saveDoc => SaveDoctrineTemplate(saveDoc),
             ApplyFitDoctrine applyDoc => ApplyDoctrineTemplate(applyDoc),
             UndoRefit undoRefit => UndoShipRefit(undoRefit),
+            ToggleOverheat ovh => ToggleModuleOverheat(ovh),
+            BuyRepairPaste paste => PurchaseRepairPaste(paste),
+            ApplyRepairPaste usePaste => UseRepairPaste(usePaste),
             _ => ActionResult.Reject("Unknown instruction.")
         };
 

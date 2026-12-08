@@ -256,6 +256,12 @@ public sealed class Ship
     public int MaximumShield => Catalog.Part(Fit.Shield).Rating;
     public int RequiredCrew => Catalog.Ship(Hull).Crew;
     public bool Alive => HitPoints > 0;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public byte OverheatMask { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public float[]? ModuleWear { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int RepairPaste { get; set; }
 }
 
 public sealed class Projectile
