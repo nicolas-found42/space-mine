@@ -851,6 +851,10 @@ public sealed partial class Campaign
             RespecDoctrines => ExecuteDoctrineRespec(),
             SetOperatingPolicy pol => ChangeOperatingPolicy(pol),
             IssueDirective dir => ExecuteDirective(dir),
+            LaunchScanProbe probe => LaunchProbeSweep(probe),
+            ResolveAnomaly anom => WorkAnomaly(anom),
+            ResearchBlueprint bp => AdvanceBlueprintResearch(bp),
+            ActivateRelicTriumph relic => TriggerRelicTriumph(relic),
             _ => ActionResult.Reject("Unknown instruction.")
         };
 

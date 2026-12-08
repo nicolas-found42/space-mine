@@ -608,6 +608,10 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(RespecDoctrines), "RespecDoctrines")]
 [JsonDerivedType(typeof(SetOperatingPolicy), "SetOperatingPolicy")]
 [JsonDerivedType(typeof(IssueDirective), "IssueDirective")]
+[JsonDerivedType(typeof(LaunchScanProbe), "LaunchScanProbe")]
+[JsonDerivedType(typeof(ResolveAnomaly), "ResolveAnomaly")]
+[JsonDerivedType(typeof(ResearchBlueprint), "ResearchBlueprint")]
+[JsonDerivedType(typeof(ActivateRelicTriumph), "ActivateRelicTriumph")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -737,6 +741,22 @@ public sealed record IssueDirective(ExecutiveDirective Directive, SectorId Targe
 {
     public override ActionResult ValidateShape() =>
         !Enum.IsDefined(Directive) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(ExecutiveDirective), (int)Directive)) : WellFormed;
+}
+public sealed record LaunchScanProbe(SectorId Sector) : Command;
+public sealed record ResolveAnomaly(int AnomalyId, AnomalyChoice Choice) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Choice) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(AnomalyChoice), (int)Choice)) : WellFormed;
+}
+public sealed record ResearchBlueprint(Hull Hull, bool MaterialEfficiency) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Hull) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)Hull)) : WellFormed;
+}
+public sealed record ActivateRelicTriumph(RelicKind Relic) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Relic) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(RelicKind), (int)Relic)) : WellFormed;
 }
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {

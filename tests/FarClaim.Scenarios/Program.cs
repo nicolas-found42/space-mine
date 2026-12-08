@@ -46,7 +46,8 @@ var scenarios = new (string Name, Action Run)[]
     ("per-module overheating, burnout, repair paste, and damage-type counters", OverheatAndDamageMatrix),
     ("combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", CombinedArmsAndTactics),
     ("specialized sector hubs, supply-line bonuses, auto-feeders, and siege reinforcement timers", HubsFeedersAndReinforcement),
-    ("named officers, loyalty, doctrine tree with XP-debt respec, policies, and directives", OfficersDoctrinesAndDirectives)
+    ("named officers, loyalty, doctrine tree with XP-debt respec, policies, and directives", OfficersDoctrinesAndDirectives),
+    ("probe scanning, multi-stage excavations, blueprint ME/TE research, relics, and graded intel", ExplorationRelicsAndIntel)
 };
 try
 {
@@ -2514,4 +2515,35 @@ static void OfficersDoctrinesAndDirectives()
     Check.That(game.Execute(new IssueDirective(ExecutiveDirective.DeepScanSweep, neighbor)).Ok &&
                game.At(neighbor).Rocks.All(r => r.Scanned),
         "DeepScanSweep directive did not scan all rocks in target sector.");
+}
+
+static void ExplorationRelicsAndIntel()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    game.Of(Banner.Freehold).Credits = 3000;
+    game.AwardOperationalData(300);
+
+    // Find a foreign sector to probe and verify graded Intel progression.
+    var foreignSector = game.State.Sectors.First(s => s.Port is { Owner: not Banner.Freehold });
+    var foreignBanner = foreignSector.Port!.Owner;
+    Check.That(game.GetIntelTier(foreignBanner) == IntelTier.None, "Initial rival intel should be None.");
+    Check.That(game.Execute(new LaunchScanProbe(foreignSector.Id)).Ok && game.GetIntelTier(foreignBanner) == IntelTier.Low,
+        $"Probe did not advance intel tier (intel={game.GetBannerIntel(foreignBanner)}).");
+
+    // Probe Home and resolve anomaly to stabilize a collectible Relic, then activate its Triumph.
+    Check.That(game.Execute(new LaunchScanProbe(Catalog.Home)).Ok, "Probe on Home failed.");
+    var homeAnomaly = game.Exploration.Anomalies.First(a => a.Sector == Catalog.Home);
+    for (var s = 0; s < homeAnomaly.StagesTotal; s++)
+        Check.That(game.Execute(new ResolveAnomaly(homeAnomaly.Id, AnomalyChoice.StabilizeRelic)).Ok, "Anomaly resolution failed.");
+    Check.That(homeAnomaly.Resolved && game.Exploration.Relics.Count == 1, "Relic was not stabilized.");
+    var relic = game.Exploration.Relics[0];
+    Check.That(game.Execute(new ActivateRelicTriumph(relic)).Ok, "Relic Triumph activation failed.");
+    Check.That(!game.Execute(new ActivateRelicTriumph(relic)).Ok, "Shared Relic Triumph cooldown should block immediate reuse.");
+
+    // Research Blueprint Original ME and TE and verify cost/work scaling.
+    Check.That(game.Execute(new ResearchBlueprint(Hull.Escort, MaterialEfficiency: true)).Ok, "ME research failed.");
+    Check.That(game.Execute(new ResearchBlueprint(Hull.Escort, MaterialEfficiency: false)).Ok, "TE research failed.");
+    var (matScale, workScale) = game.BlueprintEfficiencyFor(Hull.Escort);
+    Check.That(matScale < 0.99f && workScale < 0.99f, $"Blueprint ME/TE scaling failed: mat={matScale}, work={workScale}.");
 }
