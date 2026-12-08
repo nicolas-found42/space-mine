@@ -825,6 +825,9 @@ public sealed partial class Campaign
             AssignToSquadron assignSquad => AssignShipToSquadron(assignSquad),
             ReinforceSquadron reinforce => ReinforceSquadronTemplate(reinforce),
             SetAutoResumeWithdrawals autoResume => ToggleAutoResumeWithdrawals(autoResume.Enabled),
+            SaveFitDoctrine saveDoc => SaveDoctrineTemplate(saveDoc),
+            ApplyFitDoctrine applyDoc => ApplyDoctrineTemplate(applyDoc),
+            UndoRefit undoRefit => UndoShipRefit(undoRefit),
             _ => ActionResult.Reject("Unknown instruction.")
         };
 

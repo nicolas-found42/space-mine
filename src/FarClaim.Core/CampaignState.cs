@@ -35,6 +35,12 @@ public sealed class CampaignState
     public List<SquadronTemplate>? Squadrons { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool AutoResumeWithdrawals { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int NextFitDoctrineId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<FitDoctrine>? FitDoctrines { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<RefitUndoEntry>? RefitUndo { get; set; }
 }
 
 public sealed record FlagshipRecovery(long At, string LostShip, SectorId LostAt, SectorId Refuge, int CargoAboard, bool Acknowledged = false);

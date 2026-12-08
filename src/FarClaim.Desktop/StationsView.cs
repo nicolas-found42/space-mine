@@ -333,6 +333,9 @@ internal sealed partial class FarClaimGame
         }
         Label(atYard ? "Cool thrust at current load. Brake time to 10% speed, thrust released." :
             "Bring this ship to an available service yard. The flagship must dock.", 63, 770, atYard ? Ink.Dim : Ink.Red);
+        if (campaign.CanUndoRefit(ship.Id))
+            Button(new(468, 765, 146, 42), "UNDO REFIT", () => Apply(new UndoRefit(ship.Id)), true, false);
+        Button(new(622, 765, 153, 42), "SAVE DOCTRINE", () => Apply(new SaveFitDoctrine($"{Catalog.Ship(ship.Hull).Name} Spec", ship.Hull, ship.Fit)), true, false);
         Button(new(783, 765, 181, 42), "SELECT SHIP", () => Navigate(Deck.Fleet));
     }
 }

@@ -787,11 +787,13 @@ public sealed partial class Campaign
         var spec = Catalog.Part(module);
         var cost = offer.NetCost;
         if ((long)port.Funds + cost > int.MaxValue) return ActionResult.Reject("Shipyard treasury limit reached.");
+        var previousFit = ship.Fit;
         Of(ship.Banner).Credits -= cost;
         port.Funds += cost;
         ship.Fit = offer.Plan;
         ship.Shield = Math.Min(ship.Shield, ship.MaximumShield);
         State.Progress.Refit++;
+        RecordRefitUndo(ship.Id, ship.Sector, previousFit, cost);
 
         // Module fabrication creates localized demand ripples in industrial components.
         var pulse = Math.Min(0.18, spec.Price / 2500.0);

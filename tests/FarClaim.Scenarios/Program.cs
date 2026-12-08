@@ -41,7 +41,8 @@ var scenarios = new (string Name, Action Run)[]
     ("replay proof identifies a divergent tick across frame cadences", ReplayCadence),
     ("250-ship tactical workload", Stress),
     ("shared native load moves freight while tactical and remote combat run", CombinedLoad),
-    ("squadron templates reinforce from nearest yard and player withdrawals auto-resume", SquadronsAndOutliner)
+    ("squadron templates reinforce from nearest yard and player withdrawals auto-resume", SquadronsAndOutliner),
+    ("ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FitDoctrinesAndUndo)
 };
 try
 {
@@ -2303,4 +2304,34 @@ static void SquadronsAndOutliner()
     var snapAfter = game.GetOutlinerSnapshot();
     Check.That(snapAfter.AutoResumeWithdrawals && snapAfter.Ships.Count >= 1 && snapAfter.Relays.Count >= 1,
         "Outliner snapshot missing fleet or relay telemetry.");
+}
+
+static void FitDoctrinesAndUndo()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    game.Of(Banner.Freehold).Credits = 4000;
+    var ship = game.Flagship;
+    var initialFit = ship.Fit;
+    var proposed = initialFit.With(Slot.Core, Module.HotCore).With(Slot.Drive, Module.Torch).With(Slot.Gun, Module.ArcLance);
+
+    var ghost = game.SimulateFit(ship.Id, proposed);
+    Check.That(ghost.Blocker is null && ghost.ChangedSlots == 3 && ghost.ProposedProfile.WeaponBurstDps > ghost.CurrentProfile.WeaponBurstDps,
+        $"Ghost fit preview failed: blocker={ghost.Blocker}, changed={ghost.ChangedSlots}.");
+
+    var saveRes = game.Execute(new SaveFitDoctrine("Strike Rig", ship.Hull, proposed));
+    Check.That(saveRes.Ok, saveRes.Message);
+    var docId = game.State.FitDoctrines![0].Id;
+
+    var creditsBefore = game.Credits;
+    var applyRes = game.Execute(new ApplyFitDoctrine(ship.Id, docId));
+    Check.That(applyRes.Ok, applyRes.Message);
+    Check.That(ship.Fit == proposed && game.Credits == creditsBefore - ghost.NetCost,
+        $"Doctrine apply mismatch: credits {game.Credits} vs expected {creditsBefore - ghost.NetCost}.");
+    Check.That(game.CanUndoRefit(ship.Id), "UndoRefit should be available right after doctrine refit.");
+
+    var undoRes = game.Execute(new UndoRefit(ship.Id));
+    Check.That(undoRes.Ok, undoRes.Message);
+    Check.That(ship.Fit == initialFit && game.Credits == creditsBefore,
+        $"UndoRefit did not restore exact fit and credits ({game.Credits} vs {creditsBefore}).");
 }
