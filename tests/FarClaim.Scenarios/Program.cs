@@ -44,7 +44,8 @@ var scenarios = new (string Name, Action Run)[]
     ("squadron templates reinforce from nearest yard and player withdrawals auto-resume", SquadronsAndOutliner),
     ("ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FitDoctrinesAndUndo),
     ("per-module overheating, burnout, repair paste, and damage-type counters", OverheatAndDamageMatrix),
-    ("combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", CombinedArmsAndTactics)
+    ("combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", CombinedArmsAndTactics),
+    ("specialized sector hubs, supply-line bonuses, auto-feeders, and siege reinforcement timers", HubsFeedersAndReinforcement)
 };
 try
 {
@@ -2416,4 +2417,55 @@ static void CombinedArmsAndTactics()
         $"EWAR Webber did not slow raider (slow={raider.EwarSlowRemaining}).");
     Check.That(ewar.HitPoints > 100f && ewar.Shield > 5f,
         $"Repair Tender did not restore ward HP/Shield (hp={ewar.HitPoints}, shield={ewar.Shield}).");
+}
+
+static void HubsFeedersAndReinforcement()
+{
+    var game = Campaign.New();
+    Check.Park(game, Catalog.Home);
+    var home = game.At(Catalog.Home).Port!;
+    home.Stock = home.Stock + new Load(Alloy: 40, Cells: 20);
+    game.Of(Banner.Freehold).Credits = 4000;
+
+    // Specialize Home as Industrial, install a Depot, and designate it a Core Depot.
+    Check.That(game.Execute(new Construct(Catalog.Home, Facility.Depot)).Ok, "Failed to build Home Depot.");
+    Check.That(game.Execute(new SetHubSpecialization(Catalog.Home, HubSpecialization.Industrial)).Ok, "Failed to specialize Home.");
+    Check.That(game.Execute(new DesignateCoreDepot(Catalog.Home, true)).Ok && home.IsCoreDepot, "Failed to designate Core Depot.");
+
+    // Place a Freehold feeder outpost on an adjacent sector with surplus ore and specialize it as Bastion.
+    var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+    var feederPort = new Port
+    {
+        Owner = Banner.Freehold, Facilities = Facilities.Relay | Facilities.Depot, Level = 1, Integrity = 220,
+        Stock = new Load(Ore: 45, Alloy: 10, Cells: 10), SupplySeconds = 20
+    };
+    game.At(neighbor).Port = feederPort;
+    game.At(neighbor).Controller = Banner.Freehold;
+    Check.That(game.Execute(new SetHubSpecialization(neighbor, HubSpecialization.Bastion)).Ok && feederPort.ReinforcementArmed,
+        "Bastion specialization did not arm reinforcement.");
+
+    // Connected supply-line manufacturing bonus should recognize 2 specialized linked hubs.
+    var bonus = game.EvaluateSupplyLineBonus(Catalog.Home);
+    Check.That(bonus.ConnectedSpecializedHubs == 2 && bonus.PartTier == 2 && bonus.HullMultiplier > 1.15f,
+        $"Supply-line bonus mismatch: hubs={bonus.ConnectedSpecializedHubs}, tier={bonus.PartTier}, mult={bonus.HullMultiplier}.");
+
+    // Auto-feeder transfers surplus ore to Core Depot.
+    var homeOreBefore = home.Stock.Ore;
+    Check.Tick(game, 3 * Campaign.TicksPerSecond);
+    Check.That(home.Stock.Ore > homeOreBefore && feederPort.Stock.Ore < 45,
+        $"Feeder did not auto-transfer surplus ore (home={home.Stock.Ore}, feeder={feederPort.Stock.Ore}).");
+
+    // Siege reinforcement timer triggers at 25% integrity and blocks instant capture.
+    feederPort.Integrity = feederPort.MaximumIntegrity / 4 + 1;
+    var attacker = new Ship
+    {
+        Id = new(game.State.NextShip++), Banner = Banner.Meridian, Hull = Hull.Capital, Name = "Siege-1",
+        Sector = neighbor, Next = neighbor, Fit = Catalog.DefaultFit(Hull.Capital),
+        HitPoints = 620, Shield = 80, Crew = 6, Order = new(Duty.Assault, neighbor, neighbor)
+    };
+    game.State.Ships.Add(attacker);
+    game.Execute(new SetRelation(Banner.Meridian, Relation.War));
+    Check.Tick(game, 5 * Campaign.TicksPerSecond);
+    Check.That(feederPort.Owner == Banner.Freehold && feederPort.ReinforcedSeconds > 0 && feederPort.Integrity >= feederPort.MaximumIntegrity / 4,
+        $"Siege reinforcement failed: owner={feederPort.Owner}, reinforced={feederPort.ReinforcedSeconds}, hp={feederPort.Integrity}.");
 }

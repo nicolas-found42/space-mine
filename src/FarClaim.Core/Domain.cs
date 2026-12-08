@@ -598,6 +598,9 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(SetShipDoctrine), "SetShipDoctrine")]
 [JsonDerivedType(typeof(SetFocusTarget), "SetFocusTarget")]
 [JsonDerivedType(typeof(SetTacticalPause), "SetTacticalPause")]
+[JsonDerivedType(typeof(SetHubSpecialization), "SetHubSpecialization")]
+[JsonDerivedType(typeof(DesignateCoreDepot), "DesignateCoreDepot")]
+[JsonDerivedType(typeof(ArmReinforcement), "ArmReinforcement")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -696,6 +699,13 @@ public sealed record SetShipDoctrine(ShipId Ship, TargetingDoctrine Doctrine, Fl
 }
 public sealed record SetFocusTarget(SectorId Sector, ShipId? Target) : Command;
 public sealed record SetTacticalPause(bool Paused) : Command;
+public sealed record SetHubSpecialization(SectorId At, HubSpecialization Spec) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Spec) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(HubSpecialization), (int)Spec)) : WellFormed;
+}
+public sealed record DesignateCoreDepot(SectorId At, bool IsCore) : Command;
+public sealed record ArmReinforcement(SectorId At, bool Armed) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();

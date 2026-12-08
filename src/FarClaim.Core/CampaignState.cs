@@ -154,6 +154,14 @@ public sealed class Port
     public int MarketVolume { get; set; }
     public int Hired { get; set; }
     public PortProcessing Processing { get; set; } = new();
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public HubSpecialization Specialization { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsCoreDepot { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReinforcementArmed { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int ReinforcedSeconds { get; set; }
     public int Capacity => 365 + Tier * 110 + (Has(Facility.Depot) ? 400 : 0);
     public int MarketCapacity => 147 + Tier * 32 + (Has(Facility.Depot) ? 110 : 0);
     public int MarketQuota => 20 + Tier * 6 + (Has(Facility.Depot) ? 15 : 0);

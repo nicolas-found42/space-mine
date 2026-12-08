@@ -767,6 +767,7 @@ public sealed partial class Campaign
                 if (s.Id != State.Flagship && s.OverheatMask != 0)
                     StepShipOverheat(s, 1f);
             StepCombinedArms();
+            StepHubsAndFeeders();
             UpdateEconomy();
             AdvanceCharters();
             UpdateMacroTelemetry();
@@ -839,6 +840,9 @@ public sealed partial class Campaign
             SetShipDoctrine doc => ConfigureShipTactics(doc),
             SetFocusTarget focus => DesignateFocusTarget(focus),
             SetTacticalPause pause => ToggleTacticalPause(pause.Paused),
+            SetHubSpecialization spec => ConfigureHubSpecialization(spec),
+            DesignateCoreDepot core => SetCoreDepotFlag(core),
+            ArmReinforcement arm => SetReinforcementArmed(arm),
             _ => ActionResult.Reject("Unknown instruction.")
         };
 

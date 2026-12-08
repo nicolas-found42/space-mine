@@ -73,6 +73,7 @@ public sealed partial class Campaign
             siegeShips.Add(ship);
         }
         if (siegeShips.Count == 0) return hostile;
+        if (port.ReinforcedSeconds > 0) return hostile;
         siegeShips.Sort(static (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         var portRatio = Math.Clamp((float)port.Integrity / port.MaximumIntegrity, 0f, 1f);
         var sustainedDefense = port.Has(Facility.Battery) && port.Stock.Cells > 0 && port.BatteryPolicy == BatteryPolicy.FireWhenReady;
@@ -88,6 +89,16 @@ public sealed partial class Campaign
             var damage = Math.Max(2, (int)MathF.Round(baseDamage * burstMitigation * (1f - .72f * mitigation)));
             attacker.Assault = due with { DueAt = State.Tick + AssaultWindup };
             port.Integrity -= damage;
+            var triggerFloor = Math.Max(1, port.MaximumIntegrity / 4);
+            if (port.ReinforcementArmed && port.Integrity <= triggerFloor)
+            {
+                port.Integrity = triggerFloor;
+                port.ReinforcementArmed = false;
+                port.ReinforcedSeconds = DefaultReinforcementSeconds;
+                if (port.Owner == Banner.Freehold)
+                    Report($"{Catalog.Sector(sector.Id).Name} entered {DefaultReinforcementSeconds}s siege reinforcement!", NoticeKind.Alert);
+                break;
+            }
             if (port.Integrity <= 0)
             {
                 foreach (var ship in siegeShips) ship.Assault = null;
