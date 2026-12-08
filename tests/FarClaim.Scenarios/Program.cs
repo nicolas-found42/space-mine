@@ -49,7 +49,8 @@ var scenarios = new (string Name, Action Run)[]
     ("named officers, loyalty, doctrine tree with XP-debt respec, policies, and directives", OfficersDoctrinesAndDirectives),
     ("probe scanning, multi-stage excavations, blueprint ME/TE research, relics, and graded intel", ExplorationRelicsAndIntel),
     ("war exhaustion truces, vassals, commercial flipping, raider heat, limit orders, and couriers", StrategicDiplomacyAndMarkets),
-    ("escalating frontier crisis, situations, multi-stage megastructures, and 4 victory charters", CrisisMegastructuresAndVictories)
+    ("escalating frontier crisis, situations, multi-stage megastructures, and 4 victory charters", CrisisMegastructuresAndVictories),
+    ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", GalaxyConfigAndTelemetry)
 };
 try
 {
@@ -2628,4 +2629,41 @@ static void CrisisMegastructuresAndVictories()
     Check.That(game.Execute(new RatifyVictoryTrack(VictoryTrack.FrontierPrestige)).Ok && game.State.Progress.Won &&
                game.Endgame.AchievedVictory == VictoryTrack.FrontierPrestige,
         "RatifyVictoryTrack failed for FrontierPrestige.");
+}
+
+static void GalaxyConfigAndTelemetry()
+{
+    var baseline = Campaign.New(41702);
+    var baselineOre = baseline.At(Catalog.Home).Rocks.Sum(r => r.Units);
+
+    var richConfig = new CampaignConfig
+    {
+        Seed = 41702, AsteroidRichness = 1.5f, PeacefulSandbox = true, Ironman = true,
+        DeadspaceSectors = [Catalog.Neighbors(Catalog.Home)[0].Value]
+    };
+    var game = Campaign.NewConfigured(richConfig);
+    Check.That(game.IsIronman && game.At(Catalog.Home).Rocks.Sum(r => r.Units) > baselineOre,
+        "CampaignConfig richness or Ironman flag did not apply.");
+    Check.That(game.GetSecurityTier(Catalog.Home) == SecurityTier.CharteredCore &&
+               game.GetSecurityTier(Catalog.Neighbors(Catalog.Home)[0]) == SecurityTier.UnstableDrift,
+        "SecurityTier classification mismatch for Core vs Deadspace.");
+
+    // Precondition-driven Side Objectives.
+    game.Flagship.Heat = 82f;
+    game.Flagship.Cargo = game.Flagship.Cargo.Add(Material.Ore, 12);
+    var objectives = game.EvaluateSideObjectives();
+    Check.That(objectives.Any(o => o.Kind == SideObjectiveKind.CoolHeat) &&
+               objectives.Any(o => o.Kind == SideObjectiveKind.RefineSurplusOre),
+        "Precondition-driven Side Objectives did not fire for heat and raw ore.");
+
+    // Tactical Bookmarks + Tabbed Sector Overview + Atlas Lenses.
+    Check.That(game.Execute(new DropBookmark(Catalog.Home, "Rich Seam Alpha", new Vector2(300, -150))).Ok, "DropBookmark failed.");
+    var miningTab = game.GetSectorOverview(OverviewTab.Mining);
+    var structTab = game.GetSectorOverview(OverviewTab.Structures);
+    Check.That(miningTab.Count > 0 && structTab.Any(r => r.Label == "Rich Seam Alpha"),
+        "Tabbed Sector Overview missed rocks or saved bookmark.");
+    var oreLens = game.GetAtlasLensReading(Catalog.Home, AtlasLens.OreRichness);
+    var fluxLens = game.GetAtlasLensReading(Catalog.Home, AtlasLens.FluxNetwork);
+    Check.That(oreLens.Intensity > 0f && fluxLens.Intensity > 0f,
+        $"Atlas lens readings failed: ore={oreLens.Intensity}, flux={fluxLens.Intensity}.");
 }

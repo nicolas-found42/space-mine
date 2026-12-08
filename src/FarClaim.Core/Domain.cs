@@ -625,6 +625,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(CounterCrisisSector), "CounterCrisisSector")]
 [JsonDerivedType(typeof(AdvanceMegastructure), "AdvanceMegastructure")]
 [JsonDerivedType(typeof(RatifyVictoryTrack), "RatifyVictoryTrack")]
+[JsonDerivedType(typeof(DropBookmark), "DropBookmark")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -816,6 +817,7 @@ public sealed record RatifyVictoryTrack(VictoryTrack Track) : Command
     public override ActionResult ValidateShape() =>
         !Enum.IsDefined(Track) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(VictoryTrack), (int)Track)) : WellFormed;
 }
+public sealed record DropBookmark(SectorId Sector, string Label, Vector2 Position) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();

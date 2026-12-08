@@ -870,6 +870,7 @@ public sealed partial class Campaign
             CounterCrisisSector purge => PurgeCrisisSector(purge),
             AdvanceMegastructure mega => BuildMegastructureStage(mega),
             RatifyVictoryTrack victory => ClaimVictoryTrack(victory),
+            DropBookmark bookmark => AddTacticalBookmark(bookmark),
             _ => ActionResult.Reject("Unknown instruction.")
         };
 
