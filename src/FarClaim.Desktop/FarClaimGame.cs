@@ -17,7 +17,7 @@ namespace FarClaim.Desktop;
 
 internal enum ProbeMode { None, Capture, Campaign, Opening, Benchmark }
 internal enum SaveProtection { None, Unreadable, NewerVersion }
-internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help, Recovery }
+internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Recovery }
 internal enum ChartLayer { Claims, Routes, Markets }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
 internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled);
@@ -240,6 +240,7 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F2)) Navigate(Deck.Fleet);
         if (Press(Keys.F3)) Navigate(Deck.Charter);
         if (Press(Keys.F4)) { selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); }
+        if (Press(Keys.F6)) Navigate(Deck.Command);
         if (Press(Keys.F5)) Save(announce: true);
         if (Press(Keys.F8)) Restore();
         if (Press(Keys.F10)) Navigate(Deck.Help);

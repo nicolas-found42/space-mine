@@ -118,6 +118,16 @@ internal sealed partial class FarClaimGame
         else if (layer == ChartLayer.Markets) DrawMarketArbitrageLanes();
 
         foreach (var sector in campaign.State.Sectors) DrawMapSector(sector);
+        if (atlasLens != AtlasLens.Standard)
+        {
+            draw.Text($"LENS: {atlasLens.ToString().ToUpperInvariant()}", 56, 228, 13, Ink.Amber);
+            foreach (var sector in campaign.State.Sectors)
+            {
+                var reading = campaign.GetAtlasLensReading(sector.Id, atlasLens);
+                var pt = MapPoint(sector.Id);
+                draw.Center(reading.Label, new(pt.X, pt.Y + 34), 11, reading.Intensity > 0.5f ? Ink.Mint : Ink.Dim);
+            }
+        }
         if (probeDirectory is not null) atlasLayoutChecks++;
         DrawAtlasFooter();
         DrawSectorInspector(campaign.At(selectedSector));

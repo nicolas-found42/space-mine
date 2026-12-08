@@ -21,7 +21,7 @@ internal sealed partial class FarClaimGame
         var items = new (Deck Deck, string Label, int Width)[]
         {
             (Deck.Cockpit, "PILOT F1", 104), (Deck.Atlas, "ATLAS TAB", 116), (Deck.Fleet, "FLEET F2", 104),
-            (Deck.Station, "STATION F4", 124), (Deck.Charter, "CHARTERS F3", 134)
+            (Deck.Station, "STATION F4", 124), (Deck.Charter, "CHARTERS F3", 134), (Deck.Command, "COMMAND F6", 138)
         };
         var x = 330;
         foreach (var item in items)
@@ -49,6 +49,7 @@ internal sealed partial class FarClaimGame
             case Deck.Fleet: DrawFleet(); break;
             case Deck.Station: DrawServices(); break;
             case Deck.Charter: DrawCharters(); break;
+            case Deck.Command: DrawCommandDeck(); break;
             case Deck.Help: DrawHelp(); break;
             case Deck.Recovery: DrawRecovery(); break;
         }

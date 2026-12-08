@@ -781,6 +781,54 @@ internal sealed partial class FarClaimGame
                 break;
             case 1396:
                 Console.WriteLine("The Morrow berth kept an in-bounds cue at both approach distances with the full station outside safe bounds.");
+                selectedSector = Catalog.Home;
+                campaign.Of(Banner.Freehold).Credits = Math.Max(campaign.Credits, 4000);
+                ProbeClick(1020, 41); // COMMAND F6 top-bar button
+                break;
+            case 1400:
+                if (deck != Deck.Command)
+                    throw new InvalidOperationException("Clicking COMMAND F6 did not navigate to the Command deck.");
+                ProbeClick(200, 328); // AUTO-RESUME WITHDRAWALS toggle
+                ProbeClick(200, 372); // CREATE PATROL SQUADRON
+                captureNext = "71-command-tactics";
+                break;
+            case 1404:
+                if (!campaign.State.AutoResumeWithdrawals || (campaign.State.Squadrons?.Count ?? 0) == 0)
+                    throw new InvalidOperationException("Command Tactics buttons did not update AutoResume or create a Squadron.");
+                ProbeClick(290, 222); // HUBS & OFFICERS tab
+                break;
+            case 1408:
+                ProbeClick(600, 328); // RECRUIT CAPTAIN
+                captureNext = "72-command-hubs-officers";
+                break;
+            case 1412:
+                if (campaign.Governance.Officers.Count == 0)
+                    throw new InvalidOperationException("Command Hubs & Officers button did not recruit an officer.");
+                ProbeClick(470, 222); // EXPLORE & INTEL tab
+                break;
+            case 1416:
+                ProbeClick(200, 328); // LAUNCH SCAN PROBE
+                captureNext = "73-command-explore-intel";
+                break;
+            case 1420:
+                if (campaign.Exploration.Anomalies.Count == 0)
+                    throw new InvalidOperationException("Command Explore & Intel button did not launch a scan probe.");
+                ProbeClick(650, 222); // DIPLOMACY & MKT tab
+                break;
+            case 1424:
+                captureNext = "74-command-diplomacy-market";
+                break;
+            case 1428:
+                ProbeClick(840, 222); // ENDGAME & GALAXY tab
+                break;
+            case 1432:
+                ProbeClick(800, 358); // DROP BOOKMARK HERE
+                captureNext = "75-command-endgame-galaxy";
+                break;
+            case 1436:
+                if ((campaign.State.Bookmarks?.Count ?? 0) == 0)
+                    throw new InvalidOperationException("Command Endgame & Galaxy button did not drop a tactical bookmark.");
+                Console.WriteLine("All 5 Command & Operations tabs rendered and executed live clicks across Features 1-10.");
                 Exit();
                 break;
         }
