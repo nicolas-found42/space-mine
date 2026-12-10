@@ -87,7 +87,8 @@ internal sealed partial class FarClaimGame
     {
         var ship = campaign.Find(draft.Ship);
         var order = draft.Order;
-        draw.Head("Plot fleet order", 1035, 245, 33, Ink.Text);
+        draw.Head("Plot fleet order", 1035, 240, 33, Ink.Text);
+        draw.SectionRule(1035, 279, 349, "DISPATCH CONSOLE", Ink.Amber);
         Button(new(1035, 298, 349, 38), ship is null ? "CHOOSE SHIP" : $"SHIP · {ship.Name}", () => CycleDraftShip(draft));
         Button(new(1035, 345, 168, 35), order.Duty.ToString().ToUpperInvariant(), () =>
         {
