@@ -304,4 +304,58 @@ internal static class MiningScenarios
                 pulse == Run(TrialCut.Pulse) && game.Digest() == start, $"Trial accounting failed at grade {grade}.");
         }
     }
+
+    public static void MiningRoute()
+    {
+        const int seed = 41702;
+        var pilot = new Pilot(seed);
+        var game = pilot.Game;
+        var at = Catalog.Home;
+        var face = game.Local.Rocks[0];
+        var pulse = new FlightInput { Aim = face.Position, Brake = true, Pulse = true };
+        pilot.Tick(60, pulse with { Scan = true, Pulse = false });
+        pilot.Command(new MarkSeam(at, face.Id));
+        pilot.Command(new WorkDeposit(at, face.Id, TapAction.Survey));
+        if (game.Local.Deposit!.Nest) pilot.Command(new WorkDeposit(at, face.Id, TapAction.Preserve));
+        pilot.Command(new WorkDeposit(at, face.Id, TapAction.Careful));
+        pilot.Tick(140, pulse);
+        pilot.ConfirmResume(140, pulse, "first core split");
+        Check.That(game.State.Progress.CoresSplit == 1, "Starter cutter could not split its first surveyed face.");
+        pilot.Tick(80, new() { Strip = true, Aim = face.Position, Brake = true });
+        pilot.FlyTo(game.Local.Flotsam.First().Position, 25);
+        pilot.Tick(180, new() { Brake = true });
+        Check.That(pilot.Ship.Cargo.Ore == 19 && game.State.Progress.Residue == 1,
+            $"Opening extraction left {pilot.Ship.Cargo.Ore} ore, {game.State.Progress.Residue} residue, {face.Units} uncut.");
+        pilot.Command(new WorkDeposit(at, face.Id, TapAction.Collect));
+        pilot.Command(new PressOre(Material.Ore));
+        pilot.Dock();
+        pilot.Command(new TradeHold());
+        pilot.Command(new PressOre(Material.Ore, Unpack: true));
+        pilot.Command(new TradeHold());
+        pilot.Command(new InstallMoonDrill(at));
+        pilot.Command(new StartLift(at, false));
+        pilot.ConfirmResume(24 * Campaign.TicksPerSecond, context: "lunar lift with live tap");
+        pilot.Command(new OpenLift(at));
+        var moon = game.Local.Rocks.First(r => r.Lunar);
+        pilot.Command(new MarkSeam(at, moon.Id));
+        Check.That(game.State.Progress.Sold == 19 && game.Local.Deposit is { Stored: 12 } && moon.Priority,
+            "First sale did not progress to a cluster and a full bin.");
+        Check.World(game);
+
+        var path = Path.Combine(Path.GetTempPath(), $"mining-{Guid.NewGuid():N}");
+        try
+        {
+            pilot.Write(path);
+            var replay = ReplayRecording.Read(Path.Combine(path, "campaign.replay.json"));
+            var second = Campaign.New(replay.Seed);
+            foreach (var segment in replay.Segments)
+            {
+                foreach (var command in segment.Commands) Check.Give(second, command);
+                Check.Tick(second, segment.Ticks, segment.Input);
+            }
+            Check.That(second.Digest() == replay.FinalDigest, "Serialized mining route diverged.");
+            Console.WriteLine($"    {game.State.Tick} ticks · sold {game.State.Progress.Sold} t · {game.Credits} cr · {game.Local.Rocks.Count(r => r.Lunar)} lunar seams");
+        }
+        finally { if (Directory.Exists(path)) Directory.Delete(path, true); }
+    }
 }

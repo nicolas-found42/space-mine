@@ -19,6 +19,7 @@ var scenarios = new (string Name, Action Run)[]
     ("moving vapor scoop shares ice with the surface and respects intake", MiningScenarios.Vapor),
     ("remote cutters recheck the marked rock before taking cargo", MiningScenarios.Drone),
     ("draft trials expose cutting losses without spending campaign reserves", MiningScenarios.Bench),
+    ("new campaign from surveyed face to financed lunar cluster through serialized inputs", MiningScenarios.MiningRoute),
     ("precision assay and mass balance", Assay),
     ("handling trade-offs and denial preserve state", Handling),
     ("braking and thermal thrust match the helm profile", FlightProfile),
