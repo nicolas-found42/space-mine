@@ -76,4 +76,60 @@ internal static class MiningScenarios
         Check.Tick(blind, 360, pulse);
         Check.That(blind.State.PulseTarget == null && blind.Local.Rocks.Single().Units == 20, "Pulsed a hidden face.");
     }
+
+    public static void Lifts()
+    {
+        foreach (var deep in new[] { false, true })
+        {
+            var game = Campaign.New();
+            var at = Catalog.Home;
+            game.Of(Banner.Freehold).Credits = 3000;
+            var port = game.Local.Port!;
+            Check.That(!game.Execute(new StartLift(at, deep)).Ok, "Lift worked without a drill.");
+            Check.Give(game, new InstallMoonDrill(at));
+            var stock = port.Stock;
+            Check.Give(game, new StartLift(at, deep));
+            var lift = game.Local.Lift!;
+            Check.That(!game.Execute(new StartLift(at, deep)).Ok && port.Stock == stock - MoonLift.Cost(deep) &&
+                !game.Execute(new OpenLift(at)).Ok, "Lift charged twice or opened early.");
+            Check.Tick(game, lift.Seconds * Campaign.TicksPerSecond - 1);
+            var late = Campaign.Deserialize(game.Serialize());
+            Check.That(!game.Execute(new OpenLift(at)).Ok, "Lift opened one tick early.");
+            game.Step();
+            Check.Give(game, new OpenLift(at));
+            var cluster = game.Local.Rocks.Where(r => r.Lunar).ToArray();
+            Check.That(cluster.Length == lift.Pieces && cluster.Sum(r => r.Units) == lift.Tons &&
+                !game.Execute(new OpenLift(at)).Ok && game.Local.Rocks.Count <= 38, "Bad cluster or repeated lift.");
+            Check.World(game);
+            var restored = Campaign.Deserialize(game.Serialize());
+            Check.That(restored.Digest() == game.Digest(), "Cluster changed on load.");
+            late.State.Tick = lift.Deadline - 1;
+            var depot = late.Local.Port!;
+            depot.Stock = new(Ore: depot.WarehouseCapacity);
+            late.Step();
+            Check.That(late.Local.Lift != null && !late.Execute(new OpenLift(at)).Ok, "Late recovery overflowed or reopened.");
+            depot.Stock = default;
+            Check.Tick(late, 60);
+            Check.That(depot.Stock.Ore == lift.Tons / 3 && late.State.Progress.Residue == lift.Tons - depot.Stock.Ore &&
+                late.Local.Lift == null, "Late recovery lost escrow.");
+        }
+
+        var crew = Face(1);
+        crew.Of(Banner.Freehold).Credits = 2000;
+        var first = crew.Local.Rocks.Single();
+        var second = Campaign.New().Local.Rocks[1];
+        second.Grade = 4;
+        crew.Local.Rocks.Add(second);
+        Check.That(!crew.Execute(new MarkSeam(Catalog.Home, second.Id)).Ok, "Marked an unknown rock.");
+        Check.Give(crew, new MarkSeam(Catalog.Home, first.Id));
+        Check.Give(crew, new Commission(Hull.Miner, Catalog.Home));
+        var miner = crew.State.Ships[^1];
+        Check.Give(crew, new Recruit(miner.Id, miner.RequiredCrew));
+        Check.Give(crew, new Assign(miner.Id, new(Duty.Mine, Catalog.Home, Catalog.Home)));
+        Check.Tick(crew, 60);
+        Check.That(first.Units < 20 && second.Units == 20 && miner.Cargo.Ore == 20 - first.Units, "Probe failed to steer crew.");
+        Check.Give(crew, new MarkSeam(Catalog.Home, first.Id));
+        Check.Tick(crew, 60);
+        Check.That(second.Units < 20, "Recalled probe still controlled the crew.");
+    }
 }

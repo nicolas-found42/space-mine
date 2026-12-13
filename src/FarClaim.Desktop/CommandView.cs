@@ -3,7 +3,7 @@ using Microsoft.Xna.Framework;
 
 namespace FarClaim.Desktop;
 
-internal enum CommandTab { Tactics, HubsOfficers, ExploreIntel, DiplomacyMarket, EndgameGalaxy }
+internal enum CommandTab { Tactics, HubsOfficers, ExploreIntel, DiplomacyMarket, EndgameGalaxy, Mining }
 
 internal sealed partial class FarClaimGame
 {
@@ -14,7 +14,9 @@ internal sealed partial class FarClaimGame
 
     private void DrawCommandDeck()
     {
-        Heading("Command & operations", "Manage squadrons, overheating, combined-arms tactics, hubs, officers, exploration, diplomacy, and endgame.");
+        Heading(commandTab == CommandTab.Mining ? "Mining operations" : "Command & operations",
+            commandTab == CommandTab.Mining ? "Q surveys nearby seams. Mark a face to guide matching crews. F1 returns to the helm." :
+            "Manage squadrons, overheating, combined-arms tactics, hubs, officers, exploration, diplomacy, and endgame.");
 
         var tabs = new (CommandTab Tab, string Label, int Width)[]
         {
@@ -22,7 +24,8 @@ internal sealed partial class FarClaimGame
             (CommandTab.HubsOfficers, "HUBS & OFFICERS", 172),
             (CommandTab.ExploreIntel, "EXPLORE & INTEL", 172),
             (CommandTab.DiplomacyMarket, "DIPLOMACY & MKT", 178),
-            (CommandTab.EndgameGalaxy, "ENDGAME & GALAXY", 184)
+            (CommandTab.EndgameGalaxy, "ENDGAME & GALAXY", 184),
+            (CommandTab.Mining, "MINING   V", 142)
         };
         var tx = 41;
         foreach (var t in tabs)
@@ -34,6 +37,7 @@ internal sealed partial class FarClaimGame
 
         switch (commandTab)
         {
+            case CommandTab.Mining: DrawMining(); break;
             case CommandTab.Tactics: DrawCommandTactics(); break;
             case CommandTab.HubsOfficers: DrawCommandHubsOfficers(); break;
             case CommandTab.ExploreIntel: DrawCommandExploreIntel(); break;

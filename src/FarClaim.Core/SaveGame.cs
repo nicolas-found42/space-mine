@@ -274,6 +274,10 @@ public sealed partial class Campaign
             state.Progress?.Ratification is null || !ValidTelemetry(state.Telemetry))
             throw new InvalidDataException("Save has invalid campaign counts.");
 
+        if (state.Strategic is { } strategy && (strategy.MoonDrillSectors is null ||
+            strategy.MoonDrillSectors.Any(s => !Valid(new(s))) ||
+            strategy.MoonDrillSectors.Distinct().Count() != strategy.MoonDrillSectors.Count))
+            throw new InvalidDataException("Invalid moon drill registry.");
         var rockIds = new HashSet<RockId>();
         var yardIds = new HashSet<YardProjectId>();
         for (var i = 0; i < state.Sectors.Count; i++)
@@ -308,9 +312,14 @@ public sealed partial class Campaign
                 (build.Phase == YardPhase.AwaitingFunding && build.Work != 0) ||
                 (build.Phase == YardPhase.ReadyToLaunch && build.Work != build.WorkTarget)))
                 throw new InvalidDataException("Save has an invalid yard project.");
+            if (sector.Lift is { } lift && (lift.Started < 0 || lift.Started > state.Tick ||
+                state.Strategic?.MoonDrillSectors.Contains(i) != true) ||
+                sector.Rocks.Count(r => r is { Priority: true }) > 1)
+                throw new InvalidDataException("Invalid lunar lift or mining probe.");
             foreach (var rock in sector.Rocks)
                 if (rock is null || !Finite(rock.Position) || rock.Id.Value <= 0 || rock.Id.Value >= state.NextRock ||
-                    !rockIds.Add(rock.Id) || rock.NotchTicks is < 0 or >= SplitTicks || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
+                    !rockIds.Add(rock.Id) || (rock.Priority || rock.Lunar) && !rock.Scanned ||
+                    rock.NotchTicks is < 0 or >= SplitTicks || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
                     rock.Radius is < 1 or > 100 || !Enum.IsDefined(rock.Material))
                     throw new InvalidDataException("Save has invalid asteroid state.");
             foreach (var debris in sector.Flotsam)

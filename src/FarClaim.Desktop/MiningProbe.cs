@@ -51,6 +51,30 @@ internal sealed partial class FarClaimGame
                 break;
             case 10:
                 Console.WriteLine("Survey, steady pulse and strip keys recovered a trace core and vented one ton.");
+                campaign.Of(Banner.Freehold).Credits = 1200;
+                Hold(1, Keys.V);
+                break;
+            case 13:
+                if (deck != Deck.Command || commandTab != CommandTab.Mining)
+                    throw new InvalidOperationException("V missed mining operations.");
+                ProbeClick(686, 480);
+                break;
+            case 16: ProbeClick(686, 690); break;
+            case 19:
+                var lift = campaign.Local.Lift ?? throw new InvalidOperationException($"Missing lift. {toast}");
+                toastSeconds = 0;
+                while (campaign.State.Tick < lift.Ready) { campaign.Step(); campaign.ClearSignals(); }
+                captureNext = "112-lift";
+                break;
+            case 22: ProbeClick(694, 748); break;
+            case 25: ProbeClick(231, 559); break;
+            case 28:
+                if (campaign.Local.Lift != null || !campaign.Local.Rocks.Any(r => r.Priority && r.Lunar))
+                    throw new InvalidOperationException($"Could not mark a lifted face. {toast}");
+                captureNext = "113-belt";
+                break;
+            case 31:
+                Console.WriteLine("Mining controls installed a drill, lifted a cluster and placed a crew probe.");
                 Exit();
                 break;
         }

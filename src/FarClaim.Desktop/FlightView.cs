@@ -694,6 +694,12 @@ internal sealed partial class FarClaimGame
             DrawLaneDirector(ship, gate);
             return;
         }
+        if (sortie is SortieTask.Cut or SortieTask.Complete && ship.Cargo.Total < ship.Capacity &&
+            sector.Rocks.Find(r => r.Priority) is { } marked)
+        {
+            DrawWaypointMarker(ship, marked.Position, $"PROBE #{marked.Id.Value}", marked.Radius, true, seam: marked);
+            return;
+        }
         if (sortie == SortieTask.Survey)
         {
             var candidate = sector.Rocks.MinBy(rock => Numerics.DistanceSquared(ship.Position, rock.Position));

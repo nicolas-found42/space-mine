@@ -11,6 +11,7 @@ public sealed partial class Campaign
         StepHubsAndFeeders();
         StepGovernance();
         StepStrategicDiplomacyAndMarkets();
+        StepLifts();
         StepEndgameCrisisAndMegastructures();
     }
 
@@ -62,6 +63,9 @@ public sealed partial class Campaign
         PlaceLimitOrder limit => RegisterLimitOrder(limit),
         PostCollateralCourier courier => CreateCollateralCourier(courier),
         ResolveCollateralCourier settle => SettleCollateralCourier(settle),
+        StartLift lift => ScheduleLift(lift),
+        OpenLift cmd => FractureLift(cmd.Sector),
+        MarkSeam cmd => MoveProbe(cmd),
         InstallMoonDrill drill => BuildMoonDrill(drill),
         TriggerCrisis crisis => StartCrisis(crisis),
         SetCrisisApproach approach => ChangeCrisisApproach(approach),

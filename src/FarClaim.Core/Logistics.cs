@@ -17,7 +17,7 @@ public sealed partial class Campaign
         foreach (var sector in State.Sectors)
         {
             OperatePort(sector, clock);
-            if (clock % 9 == sector.Id.Value % 9 && sector.Rocks.Count < MaximumRocks) AddRock(sector, generated: true);
+            if (clock % 9 == sector.Id.Value % 9 && sector.Rocks.Count < MaximumRocks - (sector.Lift?.Pieces ?? 0)) AddRock(sector, generated: true);
             if (sector.Id != Flagship.Sector)
             {
                 foreach (var flotsam in sector.Flotsam) flotsam.TicksLeft -= TicksPerSecond;
@@ -293,7 +293,7 @@ public sealed partial class Campaign
             return;
         }
         var source = ship.ProspectingSector ?? ship.Order.Source;
-        var rock = MiningTarget(source, ship.Order.Material);
+        var rock = MiningTarget(source, ship);
         var accessible = MiningGroundAccessible(ship, source);
         var sampling = false;
         if ((rock is null || !accessible) && ship.Order.ProspectNearby && ship.Fit.Scanner == Module.SurveyArray &&
@@ -320,7 +320,7 @@ public sealed partial class Campaign
                 ship.ProspectingSector = belt;
                 source = belt;
                 accessible = true;
-                rock = MiningTarget(belt, ship.Order.Material);
+                rock = MiningTarget(belt, ship);
             }
         }
         if (!accessible)
@@ -349,12 +349,15 @@ public sealed partial class Campaign
         ship.Status = $"{(sampling ? "Sampling" : "Cutting")} {MaterialName(material)} · {ship.Cargo.Total}/{ship.Capacity} t";
     }
 
-    private Rock? MiningTarget(SectorId at, Material material)
+    private Rock? MiningTarget(SectorId at, Ship ship)
     {
         Rock? richest = null;
         foreach (var rock in At(at).Rocks)
-            if (rock.Material == material && (richest is null || rock.Grade > richest.Grade))
-                richest = rock;
+        {
+            if (rock.Material != ship.Order.Material) continue;
+            if (rock.Priority && ship.Banner == Banner.Freehold) return rock;
+            if (richest is null || rock.Grade > richest.Grade) richest = rock;
+        }
         return richest;
     }
 

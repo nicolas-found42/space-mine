@@ -17,8 +17,9 @@ internal sealed partial class FarClaimGame
             (["G", "T"], "Launch tender / strip fast, lose up to 3 t"),
             (["X", "SPACE"], "Pulse core · hold both to steady")]),
         ("NAVIGATION & COMMAND", [
-            (["C", "J"], "Lock nearest gate / jump inside its range"), (["WHEEL", "TAB"], "Zoom / open sector atlas"),
-            (["P"], "Pause in Atlas / resume on any command deck"),
+            (["C", "J"], "Lock gate / jump in range"), (["WHEEL", "TAB"], "Zoom / open sector atlas"),
+            (["P"], "Pause in Atlas / resume"),
+            (["V", "F6"], "Mining / command"),
             (["F1", "F2", "F3", "F4"], "Pilot / fleet / charters / station"),
             (["F5", "F8", "F10"], "Save / restore / handbook"), (["ESC", "ENTER"], "Back / activate focused control")])
     ];
@@ -38,7 +39,7 @@ internal sealed partial class FarClaimGame
         else
         {
             Surface(new(38, 218, 775, 583), Cyan);
-            var row = 244;
+            var row = 232;
             for (var i = 0; i < Handbook.Length; i++)
                 row = DrawHandbookGroup(i, 65, row, 716, wide: false);
             DrawFlightSettings(new(830, 218, 574, 583), compact: false);
@@ -72,7 +73,7 @@ internal sealed partial class FarClaimGame
                 draw.Text(description.AsSpan(0, fit), labelX, row, size, Ink.Text);
                 DrawTrimmed(description.AsSpan(fit).TrimStart(), labelX, row + 15, available, size, Ink.Text);
             }
-            row += wide ? 30 : 26;
+            row += wide ? 30 : 25;
         }
         return row + 8;
     }

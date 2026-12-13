@@ -295,7 +295,8 @@ public sealed partial class Campaign
         foreach (var sid in strat.MoonDrillSectors)
         {
             var s = new SectorId(sid);
-            if (!Valid(s) || At(s).Port is not { Owner: Banner.Freehold } p) continue;
+            if (!ControlsDrill(s) || At(s).Lift != null) continue;
+            var p = At(s).Port!;
             var units = Math.Min(3, AvailableCapacity(s, false));
             if (units == 0) continue;
             var ore = Catalog.Sector(s).Ore;
