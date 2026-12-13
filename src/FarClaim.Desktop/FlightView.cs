@@ -184,7 +184,8 @@ internal sealed partial class FarClaimGame
         if (campaign.State.Tender is { } trip && trip.Sector == current.Id)
         {
             var destination = trip.Bay == LaunchBay.Pod ? Numerics.Zero : campaign.Find(trip.Carrier)?.Position ?? trip.Start;
-            var location = Numerics.Lerp(trip.Start, destination, (float)(campaign.State.Tick - trip.Departed) / trip.Duration);
+            var progress = (float)(campaign.State.Tick - trip.Departed) / trip.Duration;
+            var location = Numerics.Lerp(trip.Start, destination, trip.Target == null ? progress : 1 - progress);
             var point = X(location);
             draw.Circle(point, 9, Ink.Amber, 2, 6);
             draw.Line(point, point + new Vector2(4, 0), Procedural.Materials[(int)trip.Material], 4);

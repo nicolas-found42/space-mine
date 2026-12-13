@@ -254,4 +254,36 @@ internal static class MiningScenarios
         Check.Tick(game, 60, scoop);
         Check.That(ship.Cargo.Ice == 1, "Scoop reached outside the cloud.");
     }
+
+    public static void Drone()
+    {
+        var game = Face();
+        var ship = game.Flagship;
+        var rock = game.Local.Rocks.Single();
+        var launch = new LaunchCutter();
+        Check.That(!game.Execute(launch).Ok, "An empty bay launched a cutter.");
+        ship.Fit = ship.Fit with { CargoGear = new() { Bay = LaunchBay.Collector } };
+        Check.Give(game, new MarkSeam(Catalog.Home, rock.Id));
+        ship.Heading = MathF.PI;
+        var fuel = ship.Fuel;
+        Check.Give(game, launch);
+        var duration = game.State.Tender!.Duration;
+        Check.That(ship.Fuel == fuel - 2 && rock.Units == 20 && !game.Execute(new LaunchTender()).Ok,
+            "Outbound cutter charged incorrectly or double-booked its bay.");
+        var depleted = Campaign.Deserialize(game.Serialize());
+        depleted.Local.Rocks.Clear();
+        Check.Tick(depleted, duration);
+        Check.That(depleted.State.Tender == null && depleted.State.Progress.DroneMined == 0, "Cutter mined a vanished rock.");
+        rock.Units = 3;
+        Check.Tick(game, duration);
+        Check.That(game.State.Tender is { Units: 3, Target: null } && ship.Cargo.Total == 0 &&
+            game.Local.Rocks.Count == 0, "Cutter missed partial depletion.");
+        var full = Campaign.Deserialize(game.Serialize());
+        full.Flagship.Cargo = new(Silica: ship.Capacity);
+        Check.Tick(full, duration);
+        Check.That(full.Local.Flotsam.Sum(f => f.Units) == 3, "Full hold erased the returning load.");
+        Check.Tick(game, duration + 1);
+        Check.That(ship.Cargo.Ore == 3 && game.State.Progress.DroneMined == 3 && game.State.Tender == null,
+            "Cutter settlement duplicated or lost cargo.");
+    }
 }

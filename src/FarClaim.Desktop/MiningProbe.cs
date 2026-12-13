@@ -130,6 +130,20 @@ internal sealed partial class FarClaimGame
                 break;
             case 76:
                 Console.WriteLine("H skimmed one ton from a rotating ice cloud.");
+                var marked = campaign.Local.Rocks.Single(r => r.Priority);
+                campaign.Flagship.Fit = campaign.Flagship.Fit with { CargoGear = new() { Bay = LaunchBay.Collector } };
+                campaign.Flagship.Position = marked.Position + new System.Numerics.Vector2(260, 0);
+                camera = X(campaign.Flagship.Position);
+                Hold(1, Keys.Y);
+                if (campaign.State.Tender?.Target != marked.Id) throw new InvalidOperationException($"Drone missed probe. {toast}");
+                Hold(90);
+                captureNext = "119-collector";
+                break;
+            case 79:
+                Hold(300);
+                if (campaign.State.Progress.DroneMined != 4 || campaign.State.Tender != null)
+                    throw new InvalidOperationException("Cutter failed to return.");
+                Console.WriteLine("Y dispatched the collector and cut four tons from the marked seam.");
                 Exit();
                 break;
         }

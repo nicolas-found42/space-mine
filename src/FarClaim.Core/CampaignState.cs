@@ -74,6 +74,7 @@ public sealed class Ledger
     public int VisitedMask { get; set; } = 1;
     public int Collected { get; set; }
     public int Surveyed { get; set; }
+    public int DroneMined { get; set; }
     public int Condensed { get; set; }
     public int CoresSplit { get; set; }
     public int Residue { get; set; }

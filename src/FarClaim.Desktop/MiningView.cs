@@ -132,6 +132,7 @@ internal sealed partial class FarClaimGame
         draw.SectionRule(984, 480, 392, "PILOT LOG", Ink.Mint);
         Label($"Hand cut    {ledger.HandMined} t", 984, 506);
         draw.Right($"VAPOR {ledger.Condensed} T", 1376, 506, 15, Cyan);
+        draw.Right($"DRONE {ledger.DroneMined} T", 1376, 532, 15, Cyan);
         Label($"Cores split {ledger.CoresSplit}", 984, 532);
         Label($"Residue     {ledger.Residue} t", 984, 558, Ink.Amber);
         draw.SectionRule(984, 598, 392, "CUTTING GUIDE", Cyan);
@@ -140,7 +141,7 @@ internal sealed partial class FarClaimGame
         Label("T    Strip 7 t · lose up to 3 t", 984, 692);
         Label("X    Pulse twice in the marked band", 984, 722);
         Label("     Hold SPACE to steady the cut", 984, 752, Cyan);
-        Label("H    Skim a surveyed ice cloud", 984, 782);
+        Label("H    Skim vapor   Y   Drone cut", 984, 782);
     }
 
     private void DrawBeltPlot(Sector sector, Rock? marked)

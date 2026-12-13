@@ -30,6 +30,7 @@ public sealed partial class Campaign
         BuildDesign cmd => OrderDesign(cmd),
         RoutePower cmd => SwitchBus(cmd),
         SupplyYard cmd => PurchaseSupply(cmd),
+        LaunchCutter => DispatchTender(cut: true),
         LaunchTender => DispatchTender(),
         SetCrest cmd => ChangeCrest(cmd),
         SetReplacement cmd => SetSquadronDesign(cmd),

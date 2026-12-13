@@ -14,7 +14,7 @@ internal sealed partial class FarClaimGame
         ("MINING & COMBAT", [
             (["Q", "H"], "Survey / skim an ice cloud"), (["R", "LMB"], "Cut a seam · fly near debris to collect"),
             (["F", "RMB"], "Fire on hostile craft"), (["Z", "K"], "Precision-cut / operate the fitted plant"),
-            (["G", "T"], "Launch tender / strip fast, lose up to 3 t"),
+            (["G", "Y", "T"], "Tender / drone cut / strip with loss"),
             (["X", "SPACE"], "Pulse core · hold both to steady")]),
         ("NAVIGATION & COMMAND", [
             (["C", "J"], "Lock gate / jump in range"), (["WHEEL", "TAB"], "Zoom / open sector atlas"),

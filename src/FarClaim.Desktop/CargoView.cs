@@ -37,7 +37,7 @@ internal sealed partial class FarClaimGame
         Select("PROSPECTING", gear.Search.ToString(), gear with { Search = NextEnum(gear.Search) },
             $"Nearby search · {gear.SearchHops(deliveries)} hops · veteran needs 3 trips ({deliveries} logged)");
         Label($"LAUNCH BAY   /   {gear.Price()} CR   ·   {gear.Mass()} T   ·   {gear.Draw()} POWER", 62, 635, Ink.Amber);
-        Label("G launches in flight. Stay in sector to meet your collector.", 62, 680);
+        Label("G fetches · Y cuts a marked or aimed seam · stay in sector.", 62, 680);
         Button(new(737, 664, 228, 39), "BACK TO PARTS", () => cargoPage = false);
     }
 }

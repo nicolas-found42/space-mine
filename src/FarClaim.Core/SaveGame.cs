@@ -265,7 +265,7 @@ public sealed partial class Campaign
     {
         if (state.PulseTarget is { Value: <= 0 } || !float.IsFinite(state.PulseEnergy) ||
             state.PulseEnergy is < 0 or >= 100 || (state.PulseTarget is null) != (state.PulseEnergy == 0) ||
-            state.Progress.Condensed < 0 || state.Progress.Residue < 0 || state.Progress.CoresSplit < 0)
+            state.Progress.DroneMined < 0 || state.Progress.Condensed < 0 || state.Progress.Residue < 0 || state.Progress.CoresSplit < 0)
             throw new InvalidDataException("Invalid mining progress.");
         if (state.Tick < 0 || state.Random == 0 || state.NextYardProject < 1 || state.LatestFreightId < 0 || state.NextFitDoctrineId < 0 ||
             state.Sectors is not { Count: Catalog.SectorCount } || state.Factions is not { Count: 4 } ||
@@ -432,6 +432,8 @@ public sealed partial class Campaign
                 throw new InvalidDataException("Save has an invalid refit history.");
         if (state.Tender is { } trip && (!Valid(trip.Sector) || !Finite(trip.Start) ||
             trip.Bay is not (LaunchBay.Pod or LaunchBay.Collector) || !Enum.IsDefined(trip.Material) ||
+            trip.Target is { } target && (target.Value <= 0 || target.Value >= state.NextRock ||
+                trip.Units > 4 || trip.Bay != LaunchBay.Collector) ||
             trip.Units < 1 || trip.Units > (trip.Bay == LaunchBay.Pod ? 12 : 8) || trip.Departed < 0 ||
             trip.Departed > state.Tick || trip.Duration is <= 0 or > 60 * TicksPerSecond ||
             state.Tick - trip.Departed >= trip.Duration || trip.Carrier.Value < 1 || trip.Carrier.Value >= state.NextShip))
