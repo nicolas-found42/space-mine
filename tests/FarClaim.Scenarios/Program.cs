@@ -43,6 +43,7 @@ var scenarios = new (string Name, Action Run)[]
     ("shared native load moves freight while tactical and remote combat run", CombinedLoad),
     ("squadron templates reinforce from nearest yard and player withdrawals auto-resume", FeatureGapScenarios.SquadronsAndOutliner),
     ("loaded undo and invalid ship designs", ShipDesignScenarios.RefitSafety),
+    ("repeat design orders and atomic group refits", ShipDesignScenarios.FleetDesigns),
     ("ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FeatureGapScenarios.FitDoctrinesAndUndo),
     ("per-module overheating, burnout, repair paste, and damage-type counters", FeatureGapScenarios.OverheatAndDamageMatrix),
     ("combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", FeatureGapScenarios.CombinedArmsAndTactics),

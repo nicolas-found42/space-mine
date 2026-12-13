@@ -130,34 +130,7 @@ public sealed partial class Campaign
             return ActionResult.Reject("Select a Freehold ship for doctrine refit.");
         if (ship.Hull != doctrine.Hull)
             return ActionResult.Reject($"Doctrine '{doctrine.Name}' is for {Catalog.Ship(doctrine.Hull).Name} hulls.");
-        if (!CanServiceAtYard(ship))
-            return ActionResult.Reject("Bring the Freehold ship to an available service yard.");
-
-        if (DesignBlocker(ship.Hull, doctrine.Fit) is { } reason) return ActionResult.Reject(reason);
-        var preview = SimulateFit(ship.Id, doctrine.Fit);
-        if (preview.ChangedSlots == 0)
-            return ActionResult.Reject($"{ship.Name} already matches doctrine '{doctrine.Name}'.");
-        if (preview.Blocker is { } blocker)
-            return ActionResult.Reject(blocker);
-
-        var port = At(ship.Sector).Port!;
-        var cost = preview.NetCost;
-        if (cost < 0 && FreeFunds(ship.Sector) < -cost)
-            return ActionResult.Reject($"Shipyard lacks {-cost:N0} cr free funds for 100% swap refund.");
-        if ((long)port.Funds + cost > int.MaxValue)
-            return ActionResult.Reject("Shipyard treasury limit reached.");
-
-        var previous = ship.Fit;
-        Of(Banner.Freehold).Credits -= cost;
-        port.Funds += cost;
-        ship.Fit = doctrine.Fit;
-        ship.Shield = Math.Min(ship.Shield, ship.MaximumShield);
-        State.Progress.Refit += preview.ChangedSlots;
-        RecordRefitUndo(ship.Id, ship.Sector, previous, cost);
-
-        return cost >= 0
-            ? ActionResult.Accept($"Applied doctrine '{doctrine.Name}' ({preview.ChangedSlots} slot(s), {cost:N0} cr, 100% swap trade-in).")
-            : ActionResult.Accept($"Applied doctrine '{doctrine.Name}' ({preview.ChangedSlots} slot(s), refunded {-cost:N0} cr).");
+        return Install(new(ship.Sector, ship.Hull, doctrine.Fit, [ship.Id]));
     }
 
     private ActionResult UndoShipRefit(UndoRefit cmd)

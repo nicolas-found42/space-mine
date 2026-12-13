@@ -297,6 +297,9 @@ public sealed partial class Campaign
                 build.Buyer != sector.Port.Owner && build.Buyer != Banner.Freehold ||
                 build.Id.Value < 1 || build.Id.Value >= state.NextYardProject || !yardIds.Add(build.Id) ||
                 !Enum.IsDefined(build.Hull) || !Enum.IsDefined(build.Phase) || build.Price <= 0 || !Nonnegative(build.Materials) ||
+                build.ExtraCopies is < 0 or > 9 || build.ExtraCopies > 0 && build.Design is null ||
+                build.Design is { } plan && (DesignBlocker(build.Hull, plan) is not null ||
+                    build.Price != DesignPrice(build.Hull, plan) || build.Materials != Catalog.Ship(build.Hull).Materials) ||
                 build.WorkTarget is < 1 or > 1000 || build.Work < 0 || build.Work > build.WorkTarget ||
                 (build.Phase == YardPhase.AwaitingFunding && build.Work != 0) ||
                 (build.Phase == YardPhase.ReadyToLaunch && build.Work != build.WorkTarget)))

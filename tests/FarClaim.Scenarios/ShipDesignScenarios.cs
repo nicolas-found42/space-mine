@@ -29,4 +29,41 @@ internal static class ShipDesignScenarios
         catch (InvalidDataException) { return; }
         throw new InvalidOperationException("Loaded a corrupted design.");
     }
+
+    public static void FleetDesigns()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        var yard = game.Local.Port!;
+        game.Of(Banner.Freehold).Credits = 6000;
+        yard.Stock = new(Alloy: 12);
+        var spec = Catalog.Standard with { Hold = Module.ExpandedRack };
+        Check.Give(game, new SaveFitDoctrine("Freighter", Hull.Rig, spec));
+        var price = Campaign.DesignPrice(Hull.Rig, spec);
+        Check.Give(game, new BuildDesign(Catalog.Home, Hull.Rig, spec, 2));
+        Check.That(game.Credits == 6000 - price && yard.Build?.ExtraCopies == 1, "Paid for an unstarted copy.");
+        Check.Give(game, new DeleteDesign(game.State.FitDoctrines![0].Id));
+        game = Campaign.Deserialize(game.Serialize());
+        Check.Tick(game, 15 * Campaign.TicksPerSecond);
+        var group = game.YardGroup(Catalog.Home, Hull.Rig);
+        Check.That(group.Length == 3 && group.Count(id => game.Find(id)!.Fit == spec) == 2 &&
+            game.Local.Port!.Build is null, "The design snapshot did not survive deletion or launch.");
+        var last = game.Find(group[^1])!;
+        Check.Give(game, new RenameShip(last.Id, "  Drift  "));
+        Check.That(last.Name == "Drift" && !game.Execute(new RenameShip(last.Id, "  ")).Ok, "Invalid registry.");
+        last.Cargo = new(Ore: 21);
+        var fit = Catalog.Standard with { Drive = Module.Torch };
+        var order = new InstallDesign(Catalog.Home, Hull.Rig, fit, group);
+        var before = game.Credits;
+        Check.That(!game.Execute(order).Ok && game.Credits == before && game.Flagship.Fit != fit, "Partial refit on overload.");
+        last.Cargo = default;
+        Check.That(!game.Execute(order with { Ships = [last.Id, last.Id] }).Ok, "Accepted duplicate hulls.");
+        var quote = game.QuoteDesign(order);
+        var money = Check.Money(game);
+        Check.Give(game, order);
+        Check.That(group.All(id => game.Find(id)!.Fit == fit) && game.Credits == before - quote.NetCost &&
+            Check.Money(game) == money, "Batch did not settle at the quoted amount.");
+        foreach (var id in group) Check.Give(game, new UndoRefit(id));
+        Check.That(game.Credits == before && last.Fit == spec && game.Flagship.Fit == Catalog.Standard, "Group undo failed.");
+    }
 }
