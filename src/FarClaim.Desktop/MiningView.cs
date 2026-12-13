@@ -147,7 +147,17 @@ internal sealed partial class FarClaimGame
     private void DrawBeltPlot(Sector sector, Rock? marked)
     {
         var center = new Vector2(258, 447);
-        draw.Box(new(62, 363, 392, 166), Ink.Inset);
+        var scope = new Rectangle(62, 363, 392, 166);
+        draw.Box(scope, Ink.Inset);
+        Illustration(art.Wake, scope, 112);
+        DrawGrid(scope, Cyan, 21);
+        draw.Glow(center, 196, Ink.Alpha(Cyan, 48));
+        for (var step = 0; step < 48; step++)
+        {
+            var direction = new Vector2(MathF.Cos(step * MathHelper.Pi / 24), MathF.Sin(step * MathHelper.Pi / 24));
+            draw.Line(center + direction * (step % 4 == 0 ? 69 : 73), center + direction * 76,
+                step % 4 == 0 ? Cyan : Ink.BorderBright, 1.5f);
+        }
         foreach (var radius in new[] { 38, 76 }) draw.Circle(center, radius, Ink.Line, 1);
         if (sector.Deposit is { } tap)
             draw.Circle(center + X(tap.Position) * (76f / Campaign.Radius), 12, Ink.Mint, 2, 6);
@@ -165,7 +175,13 @@ internal sealed partial class FarClaimGame
             DrawMark(Mark.Pilot, center + X(campaign.Flagship.Position) * (76f / Campaign.Radius), 6, Ink.Text);
         Label("BELT", 76, 379, Ink.Dim);
         draw.Text("SQ · ICE?", 76, 498, 13, Ink.Dim);
-        if (marked != null) draw.Right($"#{marked.Id.Value}", 440, 379, 15, Ink.Amber);
+        if (marked is null) return;
+        draw.Right($"#{marked.Id.Value}", 440, 379, 15, Ink.Amber);
+        var target = center + X(marked.Position) * (76f / Campaign.Radius);
+        draw.Line(target + new Vector2(9, 0), new(349, target.Y), Ink.Alpha(Ink.Amber, 123));
+        draw.Line(new(349, target.Y), new(381, 401), Ink.Alpha(Ink.Amber, 123));
+        draw.Sprite(art.Rock(Catalog.Sector(sector.Id).Biome, marked.Id.Value), new(400, 439), 62, 62, 0, Color.White);
+        draw.CornerBrackets(new(367, 406, 66, 66), Ink.Amber);
     }
 
     private enum MillPage { Tap, Log, Press }
