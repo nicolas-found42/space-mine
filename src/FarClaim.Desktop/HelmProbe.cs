@@ -161,6 +161,18 @@ internal sealed partial class FarClaimGame
                 campaign.Local.Flotsam.Clear();
                 Hold(1);
                 if (showHelm || maneuver != Maneuver.Manual) throw new InvalidOperationException("Lost contact kept steering.");
+                campaign.Local.Rocks.Clear();
+                campaign.Flagship.Position = new(600, 0);
+                campaign.Flagship.Velocity = new(0, 57);
+                flightAssist = FlightAssist.Free;
+                campaign.Local.Flotsam.Add(new() { Position = new(890, 0), Units = 1, TicksLeft = 800 });
+                var prior = campaign.State.Progress.Collected;
+                Hold(1, Keys.D6, Keys.D8);
+                Hold(430);
+                if (campaign.State.Progress.Collected <= prior || showHelm ||
+                    System.Numerics.Vector2.Distance(campaign.Flagship.Velocity, new(0, 57)) > 3)
+                    throw new InvalidOperationException($"Recovery missed inbound velocity {campaign.Flagship.Velocity}.");
+                Console.WriteLine("Captured selected cargo and resumed drift within 3 u/s.");
                 Hold(1, Keys.Tab);
                 selectedSector = new(1);
                 Hold(1, Keys.R);

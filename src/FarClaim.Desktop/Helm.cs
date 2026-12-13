@@ -13,6 +13,8 @@ internal sealed partial class FarClaimGame
     private Rock? helmRock;
     private Ship? leader;
     private Flotsam? pickup;
+    private Numerics inboundDrift;
+    private int recoverTicks;
     private readonly int[] holdRanges = [150, 150, 220, 180, 180, 240];
     private bool showHelm;
     private int HoldRange => holdRanges[(int)campaign.Flagship.Hull];
@@ -25,6 +27,7 @@ internal sealed partial class FarClaimGame
         helmRock = null;
         leader = null;
         pickup = null;
+        recoverTicks = 0;
         showHelm = false;
     }
 
@@ -65,6 +68,7 @@ internal sealed partial class FarClaimGame
         for (var i = 1; i <= 6; i++)
         {
             if (!Press(Keys.D0 + i)) continue;
+            recoverTicks = 0;
             var next = (Reference)i;
             var cycle = reference == next;
             maneuver = Maneuver.Manual;
@@ -102,7 +106,11 @@ internal sealed partial class FarClaimGame
         var step = (Press(Keys.OemPlus) ? 1 : 0) - (Press(Keys.OemMinus) ? 1 : 0);
         if (step != 0) holdRanges[(int)ship.Hull] = Math.Clamp(HoldRange + step * 25, 100, 450);
         if (Press(Keys.D7)) maneuver = Maneuver.Match;
-        if (Press(Keys.D8)) maneuver = Maneuver.Approach;
+        if (Press(Keys.D8))
+        {
+            maneuver = Maneuver.Approach;
+            inboundDrift = ship.Velocity;
+        }
         if (Press(Keys.D9)) maneuver = Maneuver.Hold;
         if (Press(Keys.D0)) maneuver = maneuver == Maneuver.Clockwise ? Maneuver.Counterclockwise : Maneuver.Clockwise;
         if (input.ManualOverride) maneuver = Maneuver.Manual;
@@ -123,6 +131,24 @@ internal sealed partial class FarClaimGame
 
     private FlightInput HelmInput(FlightInput input)
     {
+        var ship = campaign.Flagship;
+        if (reference == Reference.Cargo && maneuver == Maneuver.Approach && pickup is { Units: 0 })
+        {
+            ReleaseHelm();
+            showHelm = true;
+            recoverTicks = 4 * Campaign.TicksPerSecond;
+        }
+        if (recoverTicks > 0)
+        {
+            var restored = Numerics.DistanceSquared(ship.Velocity, inboundDrift) < 1;
+            if (input.ManualOverride || restored || --recoverTicks == 0 || campaign.PredictDrift().Contact != null)
+            {
+                ReleaseHelm();
+                if (!input.ManualOverride) Toast(restored ? "Cargo aboard · drift restored" : "Cargo aboard · manual helm", restored);
+                return input;
+            }
+            return campaign.Guide(input, new(ship.Position, inboundDrift), Maneuver.Match, 0);
+        }
         if (reference == Reference.None) return input;
         if (ResolveFix() is { } fix) return campaign.Guide(input, fix, maneuver, HoldRange);
         ReleaseHelm();
@@ -217,6 +243,13 @@ internal sealed partial class FarClaimGame
             var detail = $"[ {wing.Shape}   ] {wing.Spacing} u   {status.Ready}/{status.Total} ready   SHIFT J all   CTRL J ready";
             draw.Text(detail.ToUpperInvariant(), strip.Left + 12, strip.Top + 7, 13, Ink.Amber);
         }
+        if (recoverTicks > 0)
+        {
+            draw.Head("Recovering drift", left, y, 30, Cyan);
+            draw.Text($"Cargo aboard · returning to {inboundDrift.Length():0} u/s", left, y + 40, 15, Ink.Text);
+            draw.Text("Steer to cancel    O release", left, y + 68, 15, Ink.Amber);
+            return;
+        }
         if (ResolveFix() is not { } fix)
         {
             draw.Text("FLIGHT COMPUTER     1 BERTH   2 GATE   3 SEAM   4 ICE   5 SHIP   6 CARGO", left, y, 14, Cyan);
@@ -243,7 +276,10 @@ internal sealed partial class FarClaimGame
         draw.Text(Trim(name.ToUpperInvariant(), 178, 15), left, y, 15, Cyan);
         draw.Text($"{mode.ToUpperInvariant()}    {motion.Distance:0} U    CLOSE {motion.Closing:+0;-0;0}    SLIP {motion.Slip:+0;-0;0}", left + 190, y, 15, Ink.Text);
         draw.Text($"7 Match   8 Approach   9 Hold   0 Orbit / reverse   +/- {HoldRange} u", left, y + 24, 14, Ink.Text);
-        draw.Text($"Turn limit {motion.TurnSpeed:0} u/s at {HoldRange} u    Steer to cancel    O release", left, y + 48, 14, Ink.Amber);
+        var range = Math.Max(HoldRange, fix.Clearance);
+        var hint = reference == Reference.Cargo && maneuver == Maneuver.Approach
+            ? "Recover drift after pickup" : $"Turn limit {motion.TurnSpeed:0} u/s at {range:0} u";
+        draw.Text($"{hint}    Steer to cancel    O release", left, y + 48, 14, Ink.Amber);
         var at = Project(fix.Position);
         var pin = Vector2.Clamp(at, new(FlightSafe.Left + 12, FlightSafe.Top + 12), new(FlightSafe.Right - 12, FlightSafe.Bottom - 12));
         if (!box.Contains(pin.ToPoint()) && !pilotHit.Contains(pin.ToPoint()))
