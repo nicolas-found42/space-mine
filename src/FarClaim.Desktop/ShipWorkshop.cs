@@ -6,7 +6,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private enum Bench { Parts, Tuning, Livery, Library, Orders }
+    private enum Bench { Parts, Tuning, Livery, Library, Orders, Trial }
     private enum Naming { Ship, Design }
     private Bench bench;
     private Ship? workshopShip;
@@ -77,14 +77,14 @@ internal sealed partial class FarClaimGame
         var x = 60;
         foreach (var page in Enum.GetValues<Bench>())
         {
-            Button(new(x, 242, 142, 40), page.ToString().ToUpperInvariant(), () =>
+            Button(new(x, 242, 123, 40), page.ToString().ToUpperInvariant(), () =>
             {
                 bench = page;
                 deleting = null;
             }, true, page == bench);
-            x += 151;
+            x += 130;
         }
-        Button(new(815, 242, 150, 40), "CLOSE DRAFT", EndDesign);
+        Button(new(840, 242, 125, 40), "CLOSE DRAFT", EndDesign);
         draw.Head(Catalog.Ship(hull).Name, 61, 298, 33, Ink.Text);
         Button(new(337, 297, 145, 38), "NEXT HULL", () =>
         {
@@ -109,6 +109,7 @@ internal sealed partial class FarClaimGame
 
         switch (bench)
         {
+            case Bench.Trial: DrawTrial(current); break;
             case Bench.Parts: DrawDraftParts(current); break;
             case Bench.Tuning: DrawTuning(); break;
             case Bench.Livery: DrawPaint(); break;

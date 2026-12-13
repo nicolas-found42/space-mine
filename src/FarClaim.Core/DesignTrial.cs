@@ -1,0 +1,66 @@
+namespace FarClaim.Core;
+
+public readonly record struct TrialConditions(int Distance, bool Trace, bool Burst, bool Loaded);
+public readonly record struct TrialResult(int Mined, int Collected, int Trace, float PeakHeat, float Wear,
+    float Speed, float StopDistance, float Shield);
+
+public sealed partial class Campaign
+{
+    // Only the flight loop runs. No economy, AI, collisions with traffic or elapsed campaign time.
+    public static TrialResult Trial(Hull hull, Fitting fit, TrialConditions conditions)
+    {
+        if (DesignBlocker(hull, fit) is { } issue) throw new ArgumentException(issue, nameof(fit));
+        if (conditions.Distance is < 50 or > 500) throw new ArgumentOutOfRangeException(nameof(conditions));
+        var sim = New();
+        var ship = sim.Flagship;
+        var belt = sim.Local;
+        ship.Hull = hull;
+        ship.Fit = fit;
+        ship.HitPoints = ship.MaximumHull;
+        ship.Shield = ship.MaximumShield;
+        ship.Heading = 0;
+        ship.Position = ship.Velocity = default;
+        ship.Docked = false;
+        ship.Heat = 0;
+        belt.Rocks.Clear();
+        belt.Flotsam.Clear();
+        belt.Rocks.Add(new Rock { Id = new(1), Position = new(conditions.Distance, 0), Radius = 18,
+            Units = 500, Grade = 2, Material = Material.Ore, Scanned = true, TraceRemaining = 100 });
+        if (conditions.Burst) sim.ToggleModuleOverheat(new(ship.Id, Slot.Beam));
+        void Advance(FlightInput input)
+        {
+            sim.State.Tick++;
+            sim.Fly(ship, input);
+            sim.StepShipOverheat(ship, StepTime);
+            sim.UpdateDebris(belt, ship);
+            sim.ClearSignals();
+        }
+        var heat = 0f;
+        for (var tick = 0; tick < 6 * TicksPerSecond; tick++)
+        {
+            Advance(new(0, 0, false, false, !conditions.Trace, false, Assay: conditions.Trace));
+            heat = Math.Max(heat, ship.Heat);
+        }
+        var mined = sim.State.Progress.HandMined;
+        var collected = ship.Cargo.Total;
+        var trace = sim.State.Progress.Assayed;
+        var wear = GetModuleWear(ship, Slot.Beam);
+
+        belt.Rocks.Clear();
+        belt.Flotsam.Clear();
+        ship.OverheatMask = 0;
+        ship.Heat = 0;
+        ship.Cargo = conditions.Loaded ? new(Ore: ship.Capacity) : default;
+        for (var tick = 0; tick < 2 * TicksPerSecond; tick++)
+            Advance(new(0, 1, false, false, false, false));
+        var speed = ship.Velocity.Length();
+        var start = ship.Position.X;
+        for (var tick = 0; tick < 2 * TicksPerSecond && ship.Velocity.Length() > speed * .1f; tick++)
+            Advance(new(0, 0, true, false, false, false));
+        var stopping = ship.Position.X - start;
+        ship.Shield = ship.Heat = 0;
+        ship.Velocity = default;
+        for (var tick = 0; tick < 2 * TicksPerSecond; tick++) Advance(default);
+        return new(mined, collected, trace, heat, wear, speed, stopping, ship.Shield);
+    }
+}

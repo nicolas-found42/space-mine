@@ -143,4 +143,27 @@ internal static class ShipDesignScenarios
         Check.That(restored.Flagship.Fit.Paintwork == default && restored.Flagship.Name == "Cold Harbour",
             "Paint undo modified the registry.");
     }
+
+    public static void Trials()
+    {
+        var baseline = Campaign.New();
+        var before = baseline.Digest();
+        foreach (var hull in Catalog.Hulls)
+        {
+            var stock = Catalog.DefaultFit(hull);
+            var normal = Campaign.Trial(hull, stock, new(100, false, false, false));
+            var full = Campaign.Trial(hull, stock, new(100, true, true, true));
+            Check.That(normal.Collected > 0 && normal.Mined >= normal.Collected && normal.Wear == 0 &&
+                full.Wear is > 83 and < 85 && full.Trace > 0 && full.Speed < normal.Speed &&
+                full.StopDistance > 0 && full.Shield > 0, $"Invalid trial for {hull}.");
+            foreach (var part in Catalog.Modules)
+            {
+                var fit = (stock with { Core = Module.FluxCore }).With(Catalog.Part(part).Slot, part);
+                if (Campaign.DesignBlocker(hull, fit) != null) continue;
+                var run = Campaign.Trial(hull, fit, new(180, false, false, false));
+                Check.That(run.PeakHeat is >= 0 and <= 100 && run.Mined >= run.Collected && run.Speed > 0, $"Invalid {part} on {hull}.");
+            }
+        }
+        Check.That(before == baseline.Digest(), "Trial mutated the campaign.");
+    }
 }

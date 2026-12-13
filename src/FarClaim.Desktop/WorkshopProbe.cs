@@ -38,7 +38,7 @@ internal sealed partial class FarClaimGame
             case 28: ProbeClick(272, 460); break;
             case 30: ProbeClick(272, 549); break;
             case 32: captureNext = "77-tuning"; break;
-            case 34: ProbeClick(431, 262); break;
+            case 34: ProbeClick(385, 262); break;
             case 36:
             case 38: ProbeClick(317, 385); break;
             case 40: ProbeClick(726, 385); break;
@@ -53,6 +53,7 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Dry run changed live equipment or skipped a control.");
                 captureNext = "78-livery";
                 break;
+            case 53: ProbeClick(765, 258); break;
             case 54: ProbeClick(135, 790); break;
             case 56:
                 foreach (var c in "Ice Runner") TypeLetter(c);
@@ -78,7 +79,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 72:
                 if (ship.Name != "Deep Vein") throw new InvalidOperationException("Rename failed.");
-                ProbeClick(710, 259);
+                ProbeClick(645, 259);
                 break;
             case 74: ProbeClick(263, 635); break;
             case 76: captureNext = "81-orders"; break;
@@ -106,6 +107,18 @@ internal sealed partial class FarClaimGame
                 captureNext = "84-custom-flight";
                 break;
             case 167:
+                Key(Keys.F4);
+                break;
+            case 185: ProbeClick(1302, 166); break;
+            case 188: ProbeClick(765, 258); break;
+            case 191: ProbeClick(610, 382); break;
+            case 194: ProbeClick(825, 382); break;
+            case 197:
+                if (bench != Bench.Trial || draftRun.Wear < 80 || !conditions.Loaded || ship.ModuleWear != null)
+                    throw new InvalidOperationException("Trial missed the boost or wore live parts.");
+                captureNext = "85-design-trial";
+                break;
+            case 200:
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
                 Exit();
                 break;
