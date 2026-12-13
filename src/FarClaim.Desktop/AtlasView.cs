@@ -58,7 +58,7 @@ internal sealed partial class FarClaimGame
         Surface(new(38, 218, 960, 625), Cyan);
         if (!directDossier) DrawDossierSurface(selected);
         var grid = new Rectangle(62, 232, 914, 550);
-        Illustration(art.Wake, grid, 194);
+        Illustration(art.Wake, grid, 154);
         foreach (var star in stars)
         {
             if (!grid.Contains(star.Point.ToPoint())) continue;
@@ -97,10 +97,13 @@ internal sealed partial class FarClaimGame
             var start = MapPoint(lane.A);
             var stop = MapPoint(lane.B);
             var common = a.Controller.HasValue && a.Controller == b.Controller ? a.Controller : null;
-            var tint = common is { } owner ? Ink.Alpha(AtlasBoard.BannerColor(owner), 184) : Ink.Alpha(Ink.Dim, 149);
+            var tint = common is { } owner ? Ink.Alpha(AtlasBoard.BannerColor(owner), 184) : Ink.Alpha(Ink.Dim, 180);
 
             if (layer == ChartLayer.Claims && common is { } corridorOwner)
             {
+                var link = AtlasBoard.BannerColor(corridorOwner);
+                draw.Line(start, stop, Ink.Alpha(link, 30), 59);
+                draw.Line(start, stop, Ink.Alpha(link, 39), 37);
                 var bothSupplied = campaign.HasUncontestedSupply(lane.A) && campaign.HasUncontestedSupply(lane.B);
                 if (bothSupplied)
                 {
@@ -125,7 +128,7 @@ internal sealed partial class FarClaimGame
             if (a.HostileSeconds > 0 || b.HostileSeconds > 0)
                 draw.Dash(start, stop, Ink.Alpha(Ink.Red, 185), 12f, 2f, contestPhase);
             else
-                draw.Line(start, stop, tint, common is null ? 1.3f : 2f);
+                draw.Line(start, stop, tint, common is null ? 1.75f : 2.4f);
 
             var isLockedLane = laneLocked && ((lane.A == flagshipSector && lane.B == selectedJump)
                 || (lane.B == flagshipSector && lane.A == selectedJump));

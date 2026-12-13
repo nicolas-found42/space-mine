@@ -70,7 +70,13 @@ internal sealed partial class FarClaimGame
             new(790, 274, 131, 27), installed && home ? Ink.Mint : Ink.Dim);
         draw.Head(Campaign.MaterialName(spec.Ore), 516, 320, 36, Ink.Text);
         Label($"Trace · {Campaign.MaterialName(spec.Trace)}", 516, 364, Cyan);
-        Label(home ? $"Depot · {port!.Stock.Cells} cells · {port.Stock.Silica} silica" : "Requires a Freehold relay here.", 516, 396);
+        if (home)
+        {
+            Section("DEPOT", 516, 396, Ink.Text, Mark.Depot);
+            Section($"{port!.Stock.Cells} CELLS", 614, 396, Ink.Mint, Mark.Cells);
+            Section($"{port.Stock.Silica} SILICA", 759, 396, Ink.Text, Mark.Silica);
+        }
+        else Label("Requires a Freehold relay here.", 516, 396);
         Label("Passive feed · up to 3 t every 5 s", 516, 427);
         Button(new(516, 463, 405, 38), installed ? "DRILL INSTALLED" : $"INSTALL DRILL   {Campaign.MoonDrillCost} CR",
             () => Apply(new InstallMoonDrill(sector.Id)), home && !installed && campaign.Credits >= Campaign.MoonDrillCost);
@@ -111,6 +117,13 @@ internal sealed partial class FarClaimGame
         }
 
         Surface(new(963, 254, 438, 578), Ink.Mint);
+        if (marked is not null)
+        {
+            var header = new Rectangle(974, 264, 415, 154);
+            Illustration(art.Wake, header, 190);
+            draw.HorizGradRect(header, Ink.Background, Ink.Alpha(Ink.Background, 55));
+            draw.Sprite(art.Rock(spec.Biome, marked.Id.Value), new(1321, 318), 104, 104, 0, Color.White);
+        }
         Section("FOREMAN", 984, 280, Ink.Mint, Mark.Fleet);
         draw.Head(marked == null ? "No probe placed" : $"Seam #{marked.Id.Value}", 984, 320, 32, Ink.Text);
         Label(marked == null ? "Select a surveyed row to mark it." : $"G{marked.Grade} · {marked.Units} t {ShortMaterial(marked.Material)} · select to clear", 984, 367);
