@@ -25,7 +25,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private static readonly Rectangle FlightSafe = new(42, 105, 1356, 598);
+    private Rectangle FlightSafe => new(42, CommandAlertBottom, 1356, 703 - CommandAlertBottom + FlightHudOffset);
     private static readonly Rectangle ContactSummary = new(47, 111, 319, 82);
     private static readonly Rectangle CharterAction = new(1150, 110, 258, 38);
     private const int ContactColumns = 3;
@@ -41,6 +41,10 @@ internal sealed partial class FarClaimGame
     private readonly int[] groupSizes = new int[ContactColumns * ContactRows];
     private readonly TacticalView tacticalView = new();
     private Rectangle pilotHit;
+    private Rectangle priorityReadout;
+    private ShipId? priorityTarget;
+    private (ShipId Id, float RangeSquared, Vector2 Bearing)? nearestHostile;
+    private Vector2? nearestHostileTip;
     private bool compressedContacts;
     private int sectorContactCount;
     private int coveredContacts;
@@ -49,6 +53,7 @@ internal sealed partial class FarClaimGame
     private int mostDetailContacts;
     private int mostGroups;
     private int flightLayoutChecks;
+    private bool highlightedHostile;
 
     // Threat model and off-view bearings for the contact layout. Transient: rebuilt from campaign state every frame,
     // except Held, which only biases which contacts keep their detail slot.
@@ -131,8 +136,9 @@ internal sealed partial class FarClaimGame
         public void DrawBearings(FarClaimGame game)
         {
             var draw = game.draw;
-            float left = FlightSafe.Left + BearingInset, right = FlightSafe.Right - BearingInset;
-            float top = FlightSafe.Top + BearingInset, bottom = FlightSafe.Bottom - BearingInset;
+            var safe = game.FlightSafe;
+            float left = safe.Left + BearingInset, right = safe.Right - BearingInset;
+            float top = safe.Top + BearingInset, bottom = safe.Bottom - BearingInset;
             Span<char> digits = stackalloc char[12];
             for (var bin = 0; bin < Bearings; bin++)
             {
@@ -184,7 +190,7 @@ internal sealed partial class FarClaimGame
         (int)MathF.Floor(point.X - radius), (int)MathF.Floor(point.Y - radius),
         (int)MathF.Ceiling(radius * 2) + 2, (int)MathF.Ceiling(radius * 2) + 2);
 
-    private Rectangle WorldBox(Numerics point, float worldRadius) => Around(Project(point), worldRadius * zoom);
+    private Rectangle WorldBox(Numerics point, float worldRadius) => Around(Project(point), worldRadius * FlightZoom);
 
     private bool ShowCharterAward => !campaign.State.Progress.Won &&
         (campaign.State.Progress.Earned & ~campaign.State.Progress.Settled) != 0;
@@ -201,7 +207,7 @@ internal sealed partial class FarClaimGame
     {
         if (ship.Docked) return true;
         var distance = ship.Position.LengthSquared();
-        if (sector.Port is null || distance >= 315 * 315) return false;
+        if (sector.Port is null || distance >= 520 * 520) return false;
         return distance <= Campaign.BerthRadius * Campaign.BerthRadius ||
             campaign.State.Progress.Sold + ship.Cargo.Total >= Campaign.FirstSaleTons ||
             ship.Cargo.Total >= ship.Capacity;
@@ -218,6 +224,10 @@ internal sealed partial class FarClaimGame
         Array.Clear(groupCounts);
         Array.Clear(groupCenters);
         Array.Clear(groupSizes);
+        priorityReadout = default;
+        priorityTarget = null;
+        nearestHostile = null;
+        nearestHostileTip = null;
         sectorContactCount = 0;
         coveredContacts = 0;
         groupedContacts = 0;
@@ -231,7 +241,7 @@ internal sealed partial class FarClaimGame
         }
         var ownCenter = Project(flagship.Position);
         view.Origin = ownCenter;
-        pilotHit = Around(ownCenter, Campaign.ShipRadius(flagship) * 2.45f * zoom + 16);
+        pilotHit = Around(ownCenter, Campaign.ShipRadius(flagship) * 2.45f * FlightZoom + 16);
         Protect(pilotHit, 18);
         if (ShowCharterAward) Protect(CharterAction, 6);
         Protect(ContactSummary, 10);
@@ -245,7 +255,7 @@ internal sealed partial class FarClaimGame
             var obstacle = WorldBox(rock.Position, rock.Radius * 1.44f);
             if (FlightSafe.Contains(obstacle)) Protect(obstacle, 3);
         }
-        var pointerLive = cursor.X is > 0 and < Width && cursor.Y is > 0 and < Height;
+        var pointerLive = cursor.X is > 0 and < Width && cursor.Y > 0 && cursor.Y < FlightHeight;
         var pointer = cursor.ToPoint();
         foreach (var ship in campaign.State.Ships)
         {
@@ -253,16 +263,23 @@ internal sealed partial class FarClaimGame
             sectorContactCount++;
             sectorCounts[(int)ship.Banner]++;
             var hostile = view.Hostile(ship.Banner);
-            if (hostile) view.Hostiles++;
+            if (hostile)
+            {
+                view.Hostiles++;
+                var relative = ship.Position - flagship.Position;
+                var range = relative.LengthSquared();
+                if (nearestHostile is null || range < nearestHostile.Value.RangeSquared)
+                    nearestHostile = (ship.Id, range, range > .01f ? X(relative) / MathF.Sqrt(range) : Vector2.Zero);
+            }
             var point = Project(ship.Position);
-            var hull = Around(point, Campaign.ShipRadius(ship) * 1.91f * zoom + 4);
+            var hull = Around(point, Campaign.ShipRadius(ship) * 1.91f * FlightZoom + 4);
             var priority = view.Priority(ship, flagship, hostile);
             if (pointerLive && hull.Contains(pointer)) priority -= 100_000_000;
             contacts.Add((ship, point, hull, priority));
         }
         // Hysteresis: the mode is entered at the authored thresholds and left only once clearly below them.
         var crowded = contacts.Count >= (compressedContacts ? TacticalView.CrowdExit : TacticalView.CrowdEnter);
-        var wide = zoom < (compressedContacts ? TacticalView.WideExit : TacticalView.WideEnter) &&
+        var wide = FlightZoom < (compressedContacts ? TacticalView.WideExit : TacticalView.WideEnter) &&
             contacts.Count >= (compressedContacts ? TacticalView.WideCountExit : TacticalView.WideCountEnter);
         compressedContacts = crowded || wide;
         contacts.Sort(static (a, b) =>
@@ -270,7 +287,7 @@ internal sealed partial class FarClaimGame
             var score = a.Score.CompareTo(b.Score);
             return score != 0 ? score : a.Ship.Id.Value.CompareTo(b.Ship.Id.Value);
         });
-        var detailedBudget = compressedContacts ? zoom < .69f ? 4 : 7 : 14;
+        var detailedBudget = compressedContacts ? FlightZoom < .69f ? 4 : 7 : 14;
         if (compressedContacts)
         {
             Span<bool> represented = stackalloc bool[4];
@@ -307,6 +324,31 @@ internal sealed partial class FarClaimGame
             groupSizes[bucket]++;
             if (hostile) view.GroupHostile[bucket]++;
         }
+        foreach (var (ship, hit) in detailContacts)
+        {
+            if (!view.Hostile(ship.Banner)) continue;
+            priorityTarget ??= ship.Id;
+            var namedWidth = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(ship.Name, 14)) + 36, 160, 256);
+            if (PlacePriorityReadout(hit, namedWidth, 42) || namedWidth > 160 && PlacePriorityReadout(hit, 160, 42) ||
+                PlacePriorityReadout(hit, 123, 26))
+            {
+                priorityTarget = ship.Id;
+                break;
+            }
+        }
+        if (nearestHostile is { } nearest && nearest.Id != priorityTarget && nearest.Bearing != Vector2.Zero)
+        {
+            var reach = Math.Max(pilotHit.Width, pilotHit.Height) * .5f + 41;
+            for (var offset = 0; offset <= 54; offset += 18)
+            {
+                var tip = ownCenter + nearest.Bearing * (reach + offset);
+                if (!Reserve(Around(tip, 13), 4)) continue;
+                nearestHostileTip = tip;
+                break;
+            }
+            // The inner rim is already reserved for own-ship instruments.
+            nearestHostileTip ??= ownCenter + nearest.Bearing * (Math.Min(pilotHit.Width, pilotHit.Height) * .45f);
+        }
         for (var bucket = 0; bucket < groupSizes.Length; bucket++)
         {
             if (groupSizes[bucket] == 0) continue;
@@ -314,7 +356,7 @@ internal sealed partial class FarClaimGame
             var entries = 0;
             foreach (var banner in Catalog.Banners)
                 if (groupCounts[bucket, (int)banner] > 0) entries++;
-            var width = 24 + entries * 55;
+            var width = 12 + entries * 44;
             if (PlaceGroup(center, width, out var box))
             {
                 contactGroups.Add((box, bucket));
@@ -331,7 +373,7 @@ internal sealed partial class FarClaimGame
     {
         ReadOnlySpan<Vector2> offsets =
         [
-            Vector2.Zero, new(0, -53), new(0, 53), new(-121, 0), new(121, 0),
+            new(0, -27), new(0, -53), new(0, 53), new(-121, 0), new(121, 0),
             new(-117, -53), new(117, -53), new(-117, 53), new(117, 53),
             new(0, -108), new(0, 108), new(-225, 0), new(225, 0)
         ];
@@ -340,10 +382,32 @@ internal sealed partial class FarClaimGame
             var anchor = point + offset;
             box = new(
                 Math.Clamp((int)anchor.X - width / 2, FlightSafe.Left + 10, FlightSafe.Right - width - 10),
-                Math.Clamp((int)anchor.Y - 18, FlightSafe.Top + 10, FlightSafe.Bottom - 46), width, 36);
-            if (Reserve(box, 13)) return true;
+                Math.Clamp((int)anchor.Y - 13, FlightSafe.Top + 10, FlightSafe.Bottom - 36), width, 26);
+            if (Reserve(box, 10)) return true;
         }
         box = default;
+        return false;
+    }
+
+    private bool PlacePriorityReadout(Rectangle hit, int width, int height)
+    {
+        ReadOnlySpan<Point> directions =
+        [
+            new(1, 0), new(-1, 0), new(0, -1), new(0, 1),
+            new(1, -1), new(-1, 1), new(-1, -1), new(1, 1)
+        ];
+        for (var reach = 22; reach <= 102; reach += 40)
+        {
+            foreach (var direction in directions)
+            {
+                var x = hit.Center.X + direction.X * ((hit.Width + width) / 2 + reach) - width / 2;
+                var y = hit.Center.Y + direction.Y * ((hit.Height + height) / 2 + reach) - height / 2;
+                var box = new Rectangle(x, y, width, height);
+                if (!Reserve(box, 6)) continue;
+                priorityReadout = box;
+                return true;
+            }
+        }
         return false;
     }
 
@@ -368,12 +432,24 @@ internal sealed partial class FarClaimGame
     {
         var view = tacticalView;
         var summaryShown = sectorContactCount > detailContacts.Count;
+        if (compressedContacts)
+        {
+            var center = view.Origin;
+            foreach (var range in new[] { 100, 220, 400 })
+            {
+                var radius = range * FlightZoom;
+                if (!FlightSafe.Contains(Around(center, radius + 12))) continue;
+                draw.Circle(center, radius, Ink.Alpha(Cyan, 65), 1.1f, 40);
+                draw.Text($"{range} u", center.X + radius + 4, center.Y - 17, 12, Ink.Faint);
+            }
+        }
         Span<char> line = stackalloc char[64];
         if (summaryShown)
         {
-            RectPanel(ContactSummary);
+            Surface(ContactSummary, Cyan);
+            DrawMark(Mark.Scanner, new(68, 132), 7, Cyan);
             if (line.TryWrite($"{sectorContactCount} CONTACTS  /  {groupedContacts} GROUPED", out var used))
-                draw.Text(line[..used], 60, 125, 15, Ink.Text);
+                draw.Text(line[..used], 84, 125, 15, Ink.Text);
             var x = 68;
             foreach (var banner in Catalog.Banners)
             {
@@ -381,42 +457,71 @@ internal sealed partial class FarClaimGame
                 if (count == 0) continue;
                 var tint = Procedural.Banners[(int)banner];
                 Glyph(banner, new(x, 158), 7, tint);
-                if (count.TryFormat(line, out used)) draw.Text(line[..used], x + 16, 149, 17, tint);
+                if (line.TryWrite($"{Catalog.Faction(banner).ShortName[..2].ToUpperInvariant()} {count}", out used))
+                    draw.Text(line[..used], x + 13, 150, 13, tint);
                 x += 70;
             }
-            var column = 60f;
-            if (coveredContacts != 0 && line.TryWrite($"{coveredContacts} outside detail view", out used))
+            if (view.Hostiles == 0)
+                DrawTrimmed($"NO HOSTILES · {coveredContacts} OUTSIDE DETAIL", 60, 174, 289, 13, Ink.Dim);
+            if (nearestHostile is { } nearest)
             {
-                draw.Text(line[..used], column, 174, 13, Ink.Dim);
-                column += draw.Mono.Measure(line[..used], 13) + 14;
+                var bearing = CompassDegrees((int)MathF.Round(MathHelper.ToDegrees(MathF.Atan2(nearest.Bearing.Y, nearest.Bearing.X))));
+                if (line.TryWrite($"{view.Hostiles} HOSTILE  /  NEAREST {MathF.Sqrt(nearest.RangeSquared):0} U · BRG {bearing:000}", out used))
+                {
+                    draw.Rect(60, 170, 289, 19, Instrument);
+                    draw.Text(line[..used], 60, 173, 12, Ink.Red);
+                }
             }
-            if (view.Hostiles != 0 && line.TryWrite($"{view.Hostiles} HOSTILE", out used))
-                draw.Text(line[..used], column, 174, 13, Ink.Red);
+        }
+        if (nearestHostileTip is { } tip && nearestHostile is { } local)
+        {
+            var side = new Vector2(-local.Bearing.Y, local.Bearing.X);
+            var back = tip - local.Bearing * 10;
+            draw.Polyline([back + side * 7, tip, back - side * 7], Ink.Background, 5);
+            draw.Polyline([back + side * 7, tip, back - side * 7], Ink.Red, 2.4f);
+            draw.Circle(back - local.Bearing * 5, 2.5f, Ink.Red, 1.3f);
         }
         foreach (var (box, bucket) in contactGroups)
         {
-            draw.Box(box, Ink.Alpha(Ink.Background, 244));
-            draw.Outline(box, view.GroupHostile[bucket] > 0 ? Ink.Red : Ink.Border);
-            var x = box.Left + 17;
+            var centroid = groupCenters[bucket] / groupSizes[bucket];
+            var groupInk = view.GroupHostile[bucket] > 0 ? Ink.Alpha(Ink.Red, 155) : Ink.Alpha(Cyan, 123);
+            DrawContactLeader(centroid, box, groupInk);
+            if (!box.Contains(centroid.ToPoint()))
+                draw.Circle(centroid, 3, groupInk, 1.2f, 10);
+            CutFill(box, 5, Ink.Alpha(Ink.Background, 210));
+            draw.Rect(box.Left + 6, box.Bottom - 1, box.Width - 12, 1, groupInk);
+            var x = box.Left + 10;
             foreach (var banner in Catalog.Banners)
             {
                 var count = groupCounts[bucket, (int)banner];
                 if (count == 0) continue;
                 var tint = Procedural.Banners[(int)banner];
-                Glyph(banner, new(x, box.Center.Y), 7, tint);
-                if (count.TryFormat(line, out var used)) draw.Text(line[..used], x + 13, box.Top + 9, 16, tint);
-                x += 55;
+                Glyph(banner, new(x, box.Center.Y), 5, tint);
+                if (count.TryFormat(line, out var used)) draw.Text(line[..used], x + 9, box.Top + 6, 14, tint);
+                x += 44;
             }
         }
         const float titleSize = 15;
         const float rangeSize = 12;
         var own = campaign.Flagship;
         var pointer = cursor.ToPoint();
+        highlightedHostile = false;
         foreach (var (ship, hit) in detailContacts)
         {
             var tint = Procedural.Banners[(int)ship.Banner];
             var hover = hit.Contains(pointer);
-            if (compressedContacts && !hover) continue;
+            var threat = ship.Id == priorityTarget;
+            if (threat)
+            {
+                DrawLockBrackets(hit.Center.ToVector2(), Math.Max(hit.Width, hit.Height) * .5f, Ink.Red);
+                highlightedHostile = true;
+                if (!priorityReadout.IsEmpty)
+                {
+                    DrawPriorityReadout(ship, own, hit);
+                    continue;
+                }
+            }
+            if (compressedContacts && !hover && !threat) continue;
             TacticalView.Motion(ship, own, out var range, out var closing);
             var written = 0;
             var built = closing >= TacticalView.ClosingFloor ? line.TryWrite($"{range:0} u  CLOSING {closing:0} u/s", out written) :
@@ -440,6 +545,36 @@ internal sealed partial class FarClaimGame
                 draw.Center(detail, new(label.Center.X, label.Top + 22), rangeSize, view.Hostile(ship.Banner) ? Ink.Red : Ink.Dim);
         }
         view.DrawBearings(this);
+    }
+
+    private void DrawContactLeader(Vector2 anchor, Rectangle box, Color tint)
+    {
+        var edge = Vector2.Clamp(anchor, new(box.Left, box.Top), new(box.Right, box.Bottom));
+        if (Vector2.DistanceSquared(edge, anchor) >= 16)
+            draw.Line(anchor, edge, tint, 1.25f);
+    }
+
+    private void DrawPriorityReadout(Ship ship, Ship own, Rectangle hit)
+    {
+        var box = priorityReadout;
+        TacticalView.Motion(ship, own, out var range, out var closing);
+        var anchor = Vector2.Clamp(box.Center.ToVector2(), new(hit.Left, hit.Top), new(hit.Right, hit.Bottom));
+        DrawContactLeader(anchor, box, Ink.Red);
+        CutFill(box, 6, Ink.Mix(Instrument, Ink.Red, .13f));
+        CutOutline(box, 6, Ink.Red, 1.45f);
+        if (box.Height < 42)
+        {
+            DrawMark(Mark.Assault, new(box.Left + 14, box.Center.Y), 6, Ink.Red);
+            DrawTrimmed($"#{ship.Id.Value} · {range:0} U", box.Left + 25, box.Top + 5, box.Width - 33, 13, Ink.Text);
+            return;
+        }
+        DrawMark(Mark.Assault, new(box.Left + 13, box.Top + 11), 6, Ink.Red);
+        var name = draw.Mono.Measure(ship.Name, 14) <= box.Width - 33 ? ship.Name : $"CONTACT #{ship.Id.Value}";
+        draw.Text(name, box.Left + 25, box.Top + 4, 14, Ink.Text);
+        draw.Text($"{range:0} U", box.Left + 10, box.Top + 23, 15, Ink.Text);
+        var motion = Math.Abs(closing) < TacticalView.ClosingFloor ? "HOLDING" :
+            closing > 0 ? $"CLOSING {closing:0}" : $"OPENING {-closing:0}";
+        draw.Right(motion, box.Right - 8, box.Top + 25, 11, Ink.Red);
     }
 
     private void VerifyTacticalLayout()

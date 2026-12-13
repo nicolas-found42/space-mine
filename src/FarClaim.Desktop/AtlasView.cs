@@ -7,11 +7,14 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private readonly AtlasBoard atlasBoard = new();
+    private static readonly Rectangle AtlasPauseControl = new(764, 186, 237, 27);
+    private static readonly Rectangle AtlasNarrowPauseControl = new(515, 142, 235, 31);
 
     private static readonly Rectangle AtlasPlot = new(38, 218, 960, 590);
     private readonly List<Rectangle> atlasForeground = new(48);
     private readonly HashSet<SectorId> atlasCorridorLinks = [];
     private int atlasLayoutChecks;
+    private bool MapMarkerHasFocus => focus >= 0 && focus < hotspots.Count && hotspots[focus].ChartSector is not null;
 
     private static Vector2 MapPoint(SectorId id)
     {
@@ -21,40 +24,40 @@ internal sealed partial class FarClaimGame
 
     private void DrawAtlas()
     {
-        atlasBoard.Refresh(campaign, selectedSector, commodity);
+        atlasBoard.Refresh(campaign, selectedSector, commodity, layer == ChartLayer.Claims);
         atlasForeground.Clear();
         atlasCorridorLinks.Clear();
 
         var caption = campaign.State.Progress.Won
-            ? $"THE FAR CLAIM RATIFIED  /  {atlasBoard.ConnectedClaimsCount} CURRENTLY LINKED"
+            ? $"THE FAR CLAIM RATIFIED  /  {ribbonClaims} IN SUPPLIED GROUP"
             : layer switch
             {
                 ChartLayer.Routes => "Track active cargo corridors, transit flow, and stalled ships.",
                 ChartLayer.Markets => "Compare exchange spreads, stock depth, and lane arbitrage.",
                 _ => "Inspect claims, relay supply health, and Home corridor links."
             };
-        Heading("Sector atlas", caption);
-        TabButton(new(1022, 142, 112, 39), "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims);
-        TabButton(new(1142, 142, 112, 39), "ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), true, layer == ChartLayer.Routes);
-        TabButton(new(1263, 142, 142, 39), "MARKETS", () => ChooseAtlasLayer(ChartLayer.Markets), true, layer == ChartLayer.Markets);
-        RectPanel(new(38, 218, 960, 625));
-        RectPanel(new(1014, 218, 391, 625));
-
-        draw.Box(new(50, 226, 936, 548), Ink.Alpha(Ink.Inset, 175));
-        draw.Glow(new(518, 500), 620, Ink.Alpha(Ink.Cyan, 16));
+        if (!landscapeConsole) Heading("Sector atlas", planningPaused ? "Campaign paused while you plan." : caption);
+        Control(stackedAtlas ? AtlasNarrowPauseControl : AtlasPauseControl, "ATLAS PLANNING PAUSE", TogglePlanningPause,
+            selected: planningPaused, style: ControlStyle.Tab, glyph: Mark.Standby, shortcut: "P",
+            visible: planningPaused ? "RESUME CAMPAIGN" : "PAUSE CAMPAIGN");
+        var layerShortcuts = routeDraft is null && postureDraft is null;
+        Control(new(1022, 142, 112, 39), "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims,
+            ControlStyle.Tab, Mark.Relay, shortcut: layerShortcuts ? "1" : null);
+        Control(new(1142, 142, 112, 39), "ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), true, layer == ChartLayer.Routes,
+            ControlStyle.Tab, Mark.Transit, shortcut: layerShortcuts ? "2" : null);
+        Control(new(1263, 142, 142, 39), "MARKETS", () => ChooseAtlasLayer(ChartLayer.Markets), true, layer == ChartLayer.Markets,
+            ControlStyle.Tab, Mark.Exchange, shortcut: layerShortcuts ? "3" : null);
+        if (!stackedAtlas && !WideAtlas && layerShortcuts) DrawMapFocusHint(992, 148);
+        if (stackedAtlas)
+            Control(new(764, 142, 237, 39), atlasDossier ? "ENLARGE CHART" : "INSPECT SECTOR",
+                () => SetAtlasDossier(!atlasDossier), style: ControlStyle.Primary, glyph: atlasDossier ? Mark.Atlas : Mark.Scanner);
+        var selected = campaign.At(selectedSector);
+        Surface(new(38, 218, 960, 625), Cyan);
+        if (!directDossier) DrawDossierSurface(selected);
+        var grid = new Rectangle(62, 232, 914, 550);
+        DrawGrid(grid, Cyan, 47);
         for (var n = 0; n < 10; n++)
-        {
-            var gx = 62 + n * 94;
-            draw.Rect(gx, 232, 1, 540, Ink.Alpha(Ink.Line, 95));
-            draw.Text($"{n + 1:00}", gx + 4, 227, 10, Ink.Alpha(Ink.Faint, 140));
-        }
-        for (var n = 0; n < 7; n++)
-        {
-            var gy = 257 + n * 79;
-            draw.Rect(63, gy, 914, 1, Ink.Alpha(Ink.Line, 95));
-            draw.Text(((char)('A' + n)).ToString(), 52, gy - 11, 10, Ink.Alpha(Ink.Faint, 140));
-        }
-        draw.CornerBrackets(new(50, 226, 936, 548), Ink.BorderBright, 8, 1);
+            draw.Text($"{(char)('A' + n)}", 66 + n * 94, 236, 10, Ink.Faint);
 
         if (layer == ChartLayer.Claims)
         {
@@ -94,7 +97,11 @@ internal sealed partial class FarClaimGame
                     draw.Line(start, stop, Ink.Alpha(AtlasBoard.BannerColor(corridorOwner), 38), 16f);
                     if (corridorOwner == Banner.Freehold && atlasBoard.IsCorridorLane(lane.A, lane.B))
                     {
-                        draw.Line(start, stop, Ink.Alpha(Ink.Mint, 135), 3.2f);
+                        var axis = Vector2.Normalize(stop - start);
+                        var offset = new Vector2(-axis.Y, axis.X) * 3;
+                        draw.Line(start + offset, stop + offset, Ink.Alpha(Ink.Amber, 145), 1.7f);
+                        draw.Line(start - offset, stop - offset, Ink.Alpha(Ink.Amber, 145), 1.7f);
+                        draw.Dash(start, stop, Ink.Alpha(Ink.Amber, 186), 21, 1.5f, navPhase);
                         if (probeDirectory is not null)
                         {
                             atlasCorridorLinks.Add(lane.A);
@@ -109,8 +116,8 @@ internal sealed partial class FarClaimGame
             else
                 draw.Line(start, stop, tint, common is null ? 1.3f : 2f);
 
-            var isLockedLane = (lane.A == flagshipSector && lane.B == selectedJump)
-                || (lane.B == flagshipSector && lane.A == selectedJump);
+            var isLockedLane = laneLocked && ((lane.A == flagshipSector && lane.B == selectedJump)
+                || (lane.B == flagshipSector && lane.A == selectedJump));
             if (isLockedLane)
             {
                 var from = lane.A == flagshipSector ? start : stop;
@@ -143,7 +150,32 @@ internal sealed partial class FarClaimGame
         }
         if (probeDirectory is not null) atlasLayoutChecks++;
         DrawAtlasFooter();
-        DrawSectorInspector(campaign.At(selectedSector));
+        if (directDossier) dossierHotspotStart = nextHotspots.Count;
+        else DrawSectorInspector(selected);
+    }
+
+    private void DrawWideAtlasHeading()
+    {
+        var caption = planningPaused ? "Campaign paused" : campaign.State.Progress.Won
+            ? $"Ratified · {ribbonClaims} in group"
+            : layer switch
+            {
+                ChartLayer.Routes => "Freight and delays",
+                ChartLayer.Markets => "Prices and stock",
+                _ => "Relay supply and links"
+            };
+        var x = consoleToolbar.Left + 2;
+        var y = consoleToolbar.Top;
+        draw.Begin();
+        draw.Head("Sector atlas", x, y, 29, Ink.Text);
+        draw.Rect(x, y + 31, 31, 1, Ink.Amber);
+        DrawTrimmed(caption, x, y + 38, consoleToolbar.Width - 4, 14, planningPaused ? Ink.Amber : Ink.Dim);
+        if (routeDraft is null && postureDraft is null)
+        {
+            var pause = sideControls[3].Destination;
+            DrawMapFocusHint(pause.Right, pause.Bottom + 14);
+        }
+        draw.End();
     }
 
     private void DrawMapSector(Sector sector)
@@ -164,15 +196,19 @@ internal sealed partial class FarClaimGame
         var spot = new Rectangle((int)position.X - 19, (int)position.Y - 19, 38, 38);
 
         CheckAtlasMark(spot);
-        var fillTop = selected ? Ink.AmberFillTop : hovered ? Ink.CyanFillTop : Ink.CardBottom;
-        var fillBottom = selected ? Ink.AmberFillBottom : hovered ? Ink.CyanFillBottom : Ink.Inset;
-        draw.GradRect(spot, fillTop, fillBottom);
-        if (selected || keyed)
+        var fill = selected ? Ink.Raised : hovered ? Ink.Mix(Ink.Background, Ink.Raised, 0.65f) : Ink.Background;
+        CutFill(spot, 8, fill);
+        if (selected) CutOutline(spot, 8, Ink.Text, 2);
+        if (keyed)
         {
-            draw.Outline(spot, Ink.Text, 2);
-            draw.CornerBrackets(new(spot.X - 3, spot.Y - 3, spot.Width + 6, spot.Height + 6), Ink.Amber, 5, 1);
+            var focusRing = spot;
+            focusRing.Inflate(4, 4);
+            CutOutline(focusRing, 10, Cyan, 2);
         }
-        else draw.Outline(spot, hovered ? Ink.Mix(tint, Ink.Text, 0.5f) : Ink.Alpha(tint, 185));
+        else CutOutline(spot, 8, hovered ? Ink.Mix(tint, Ink.Text, 0.5f) : Ink.Alpha(tint, 165));
+        if (sector.Port is { } port)
+            for (var tier = 0; tier < Math.Clamp(port.Level, 1, 3); tier++)
+                draw.Rect(spot.Left + 6 + tier * 7, spot.Bottom - 4, 5, 2, tint);
 
         if (selected) DrawNodeCollar(position, 29f, Ink.Alpha(Ink.Text, 155), 1.6f);
         else if (hovered) DrawNodeCollar(position, 28f, Ink.Alpha(Ink.Text, 110), 1.1f);
@@ -206,10 +242,38 @@ internal sealed partial class FarClaimGame
             DrawAtlasLabel(tag, new(position.X, position.Y - 49f), 13f, Ink.Amber);
         }
 
-        DrawAtlasLabel(spec.Name, position + new Vector2(0, 25f), 15f, selected || hovered ? Ink.Text : Ink.Dim);
+        var nameTint = selected || hovered ? Ink.Text : keyed ? Cyan : Ink.Dim;
+        DrawAtlasLabel(spec.Name, position + new Vector2(0, 25f), 15f, nameTint);
         DrawMapSectorSubLabel(sector, idx, validIdx, position);
 
-        nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true));
+        if (routeDraft is not { RelaySupply: true })
+            nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true, ChartSector: id));
+    }
+
+    private bool MoveChartFocus(int xDirection, int yDirection)
+    {
+        if (deck != Deck.Atlas || !MapMarkerHasFocus) return false;
+        var origin = FocusPosition(hotspots[focus]);
+        var best = float.PositiveInfinity;
+        var next = -1;
+        var nextIsMarker = false;
+        for (var i = 0; i < hotspots.Count; i++)
+        {
+            var candidate = hotspots[i];
+            var marker = candidate.ChartSector is not null;
+            if (!candidate.Enabled || nextIsMarker && !marker) continue;
+            var delta = FocusPosition(candidate) - origin;
+            var ahead = xDirection * delta.X + yDirection * delta.Y;
+            if (ahead <= 3) continue;
+            var across = yDirection * delta.X - xDirection * delta.Y;
+            var score = ahead * ahead + 2f * across * across;
+            if (marker == nextIsMarker && score >= best) continue;
+            best = score;
+            next = i;
+            nextIsMarker = marker;
+        }
+        if (next >= 0) focus = next;
+        return true;
     }
 
     private void DrawNodeCollar(Vector2 position, float space, Color tint, float weight)
@@ -340,6 +404,12 @@ internal sealed partial class FarClaimGame
             return;
         }
         postureDraft = null;
+        if (occupiedClaimReview == sector.Id && sector.Port is { Owner: not Banner.Freehold } held)
+        {
+            DrawOccupiedClaimReview(sector, held);
+            return;
+        }
+        occupiedClaimReview = null;
         if (routeDraft is { } draft)
         {
             DrawRouteDraft(draft);
@@ -351,31 +421,36 @@ internal sealed partial class FarClaimGame
         var spec = Catalog.Sector(id);
         var port = sector.Port;
         var hops = validIdx ? atlasBoard.Hops[idx] : -1;
+        var here = id == campaign.Flagship.Sector;
+        var claimFrontierFull = layer == ChartLayer.Claims && port is { Owner: not Banner.Freehold } &&
+            !campaign.State.Sectors.Any(IsUnchartedAnchor);
         var pledge = layer == ChartLayer.Claims && campaign.State.Progress is { Won: false, CorridorProof: { } proof } &&
             (proof.Offer.First == id || proof.Offer.Second == id) ? proof : null;
         var pledgeNeedsRecovery = pledge is not null && !campaign.ProofEndpointsInCorridor(pledge.Offer);
 
-        draw.Head(spec.Name, 1035, 240, 38, Ink.Text);
+        draw.Head(spec.Name, 1035, 245, Math.Min(38, 304 * 38 / Math.Max(1, draw.Display.Measure(spec.Name, 38))), Ink.Text);
+        if ((port?.Owner ?? sector.Controller) is { } crest)
+            Glyph(crest, new(1370, 270), 13, AtlasBoard.BannerColor(crest));
 
         Span<char> lineBuf = stackalloc char[64];
         var biomeWriter = new AtlasBoard.SpanWriter(lineBuf);
         biomeWriter.AppendUpperEnum(spec.Biome);
         biomeWriter.Append("  /  ");
         biomeWriter.Append(spec.Mark);
-        draw.Text(biomeWriter.Span, 1036, 293, 15, Ink.Amber);
+        draw.Text(biomeWriter.Span, 1036, 297, 15, Ink.Amber);
 
         DrawDistanceTag(id, idx, validIdx, hops);
 
         if (port is not null && sector.Controller != port.Owner)
         {
             var control = sector.Controller is { } banner ? $"CONTROL {Catalog.Faction(banner).ShortName}" : "CLAIM PENDING";
-            DrawTrimmed($"PORT {Catalog.Faction(port.Owner).ShortName} · {control}", 1036, 323, 250, 13, Ink.Text);
+            DrawTrimmed($"PORT {Catalog.Faction(port.Owner).ShortName} · {control}", 1036, 325, 274, 13, Ink.Text);
             var accessible = campaign.Accessible(Banner.Freehold, id);
-            draw.BadgeRight(1383, 320, accessible ? "OPEN" : "CLOSED", accessible ? Ink.Mint : Ink.Red, true);
+            draw.Right(accessible ? "OPEN" : "CLOSED", 1383, 326, 13, accessible ? Ink.Mint : Ink.Red);
         }
         else
         {
-            Label(port is null ? "UNCHARTERED ANCHOR" : Catalog.Faction(port.Owner).Name, 1036, 323, Ink.Dim);
+            Label(port is null ? "UNCHARTERED ANCHOR" : Catalog.Faction(port.Owner).Name, 1036, 325);
             DrawPortAccessTag(id, port);
         }
 
@@ -383,10 +458,10 @@ internal sealed partial class FarClaimGame
         {
             var status = port is { Owner: Banner.Freehold } && port.Has(Facility.Relay) ?
                 "PLEDGED RELAYS DISCONNECTED" : "PLEDGED RELAY LOST";
-            Label(status, 1036, 351, Ink.Amber);
+            Label(status, 1036, 353, Ink.Amber);
         }
         else DrawClaimStatusLine(sector, idx, validIdx, port);
-        draw.SectionRule(1035, 377, 349, layer == ChartLayer.Markets ? "EXCHANGE" : layer == ChartLayer.Routes ? "LOGISTICS" : "SECTOR INTEL", Ink.Amber);
+        draw.Rect(1035, 384, 349, 1, Ink.Line);
 
         if (layer == ChartLayer.Markets && port is not null && port.Has(Facility.Exchange))
             DrawInspectorMarkets(sector, idx, validIdx);
@@ -415,36 +490,90 @@ internal sealed partial class FarClaimGame
             var postureEffect = status switch
             {
                 Relation.War => "PORTS CLOSED · HOSTILE",
-                Relation.Trade => "OPEN EXCHANGE · SAFE",
+                Relation.Trade => foreign.Has(Facility.Exchange) ? "EXCHANGE ACCESS" : "NO LOCAL EXCHANGE",
                 _ => "STANDARD ACCESS"
             };
             Label(postureLabel, 1036, 629, status == Relation.War ? Ink.Red : Ink.Mint);
             draw.Right(postureEffect, 1383, 630, 13, status == Relation.War ? Ink.Red : Ink.Dim);
-            Button(new(1035, 658, 164, 36), "REVIEW TRADE",
+            if (claimFrontierFull)
+                DrawTrimmed("TRADE RETAINS PORT OWNERSHIP", 1036, 646, 347, 12, Ink.Dim);
+            Control(new(1035, 658, 203, 36), "REVIEW TRADE",
                 () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade);
-            Button(new(1210, 658, 174, 36), status == Relation.War ? "REVIEW TRUCE" : "REVIEW WAR",
+            Button(new(1249, 658, 135, 36), status == Relation.War ? "REVIEW TRUCE" : "REVIEW WAR",
                 () => OpenPostureReview(id, foreign.Owner, status == Relation.War ? Relation.Neutral : Relation.War));
         }
         else
         {
             if (layer == ChartLayer.Claims && port is { Owner: Banner.Freehold } && port.Has(Facility.Relay))
-                Button(new(1035, 658, 349, 36), "VIEW SUPPLY ROUTES", () => layer = ChartLayer.Routes);
+            {
+                if (sector.Id != Catalog.Home && sector.Controller == Banner.Freehold && campaign.Supplied(id) &&
+                    campaign.At(Catalog.Home).Port is { Owner: Banner.Freehold } && !campaign.Supplied(Catalog.Home))
+                    Control(new(1035, 622, 349, 29), "REVIEW HOME RELAY", () =>
+                    {
+                        SelectChartSector(Catalog.Home);
+                        ChooseAtlasLayer(ChartLayer.Routes);
+                    }, glyph: Mark.Relay);
+                Control(new(1035, 658, 349, 36), "VIEW SUPPLY ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes),
+                    glyph: Mark.Haul, primaryFocus: true);
+            }
             else DrawInspectorCorridorBlock(sector, idx, validIdx, port);
         }
 
         if (layer == ChartLayer.Routes)
             Button(new(1035, 709, 349, 42), "PLOT FLEET ORDER", OpenRouteDraft);
+        else if (claimFrontierFull && !here)
+        {
+            Control(new(1035, 709, 220, 42), "REVIEW CLAIM OPTIONS", () => OpenOccupiedClaimReview(id),
+                style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true, visible: "CLAIM OPTIONS");
+            Control(new(1264, 709, 120, 42), "OPEN STATION RECORD",
+                () => { service = ServicePage.Exchange; Navigate(Deck.Station); }, visible: "PORT RECORD");
+        }
         else
             Button(new(1035, 709, 349, 42), port is null ? "ANCHOR / CONSTRUCTION" : "OPEN STATION RECORD",
                 () => { service = port is null ? ServicePage.Facilities : ServicePage.Exchange; Navigate(Deck.Station); });
 
-        var connected = Campaign.Connected(campaign.Flagship.Sector, id);
-        var jumpLabel = atlasBoard.GetJumpButtonLabel(connected, id == campaign.Flagship.Sector, id == selectedJump, hops);
-        Button(new(1035, 771, 349, 42), jumpLabel, () =>
+        var routeAction = new Rectangle(1035, 771, 349, 42);
+        if (layer == ChartLayer.Claims && here && port is { Owner: not Banner.Freehold })
         {
-            LockLane(id);
-            Navigate(Deck.Cockpit);
-        }, connected, connected);
+            if (AlternateClaimAnchor() is { } alternate)
+            {
+                var name = Catalog.Sector(alternate.Destination).Name.ToUpperInvariant();
+                DrawTrimmed($"ANCHOR OCCUPIED · ALTERNATE {alternate.Hops} {(alternate.Hops == 1 ? "HOP" : "HOPS")}",
+                    1037, 752, 344, 13, Ink.Amber);
+                Control(routeAction, $"REVIEW {name}", () => SelectChartSector(alternate.Destination),
+                    style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true);
+            }
+            else if (claimFrontierFull)
+            {
+                Label("NO UNCHARTERED ANCHORS", 1037, 752, Ink.Amber);
+                Control(routeAction, "REVIEW CLAIM OPTIONS", () => OpenOccupiedClaimReview(id),
+                    style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true);
+            }
+            else
+                Control(routeAction, "NO SAFE COURSE TO AN ANCHOR", () => { }, enabled: false);
+        }
+        else if (layer == ChartLayer.Claims && !here && IsOpenClaimAnchor(sector))
+        {
+            Control(routeAction, hops > 0 ? "PLOT CLAIM COURSE" : "NO SAFE COURSE", () =>
+            {
+                if (UpdateClaimCourse(id)) Navigate(Deck.Cockpit);
+            }, hops > 0, style: ControlStyle.Primary, glyph: Mark.Passage, primaryFocus: hops > 0);
+        }
+        else
+        {
+            if (layer == ChartLayer.Claims && port is { Owner: not Banner.Freehold })
+            {
+                var occupation = claimFrontierFull ? "ANCHOR OCCUPIED · NO UNCHARTERED SITES" : "ANCHOR OCCUPIED";
+                DrawTrimmed(occupation, 1037, 752, 344, 13, Ink.Amber);
+            }
+            var connected = Campaign.Connected(campaign.Flagship.Sector, id);
+            var jumpLabel = atlasBoard.GetJumpButtonLabel(connected, here, laneLocked && id == selectedJump, hops);
+            Button(routeAction, jumpLabel, () =>
+            {
+                LockLane(id);
+                Navigate(Deck.Cockpit);
+            }, connected, connected);
+        }
         if (pledgeNeedsRecovery)
             Button(new(1035, 817, 349, 24), "REVIEW PLEDGE", () => { branch = Branch.Security; Navigate(Deck.Charter); }, selected: true);
         else if (pledge is not null)
@@ -667,8 +796,14 @@ internal sealed partial class FarClaimGame
     {
         if (layer == ChartLayer.Markets)
         {
-            Label("MARKET FILTER", 64, 797, Ink.Amber);
-            CycleMaterial(214, 779, commodity, item => commodity = item);
+            draw.Text("COMMODITY", 64, 802, 12, Ink.Dim);
+            for (var i = 0; i < Catalog.Materials.Length; i++)
+            {
+                var material = Catalog.Materials[i];
+                Control(new(142 + i * 96, 789, 91, 35), ShortMaterial(material),
+                    atlasBoard.GetMaterialAction(this, material), true, material == commodity,
+                    ControlStyle.Tab, CommodityMarks[i], tint: Procedural.Materials[i]);
+            }
 
             Span<char> buf = stackalloc char[72];
             var w = new AtlasBoard.SpanWriter(buf);
@@ -676,22 +811,17 @@ internal sealed partial class FarClaimGame
                 && Campaign.Valid(atlasBoard.BestBuySector)
                 && Campaign.Valid(atlasBoard.BestSellSector))
             {
-                w.Append("BEST SPREAD  ");
                 w.Append(Catalog.Sector(atlasBoard.BestBuySector).Mark);
-                w.Append(' ');
-                w.Append(atlasBoard.BestBuyAsk);
-                w.Append("c -> ");
+                w.Append(" → ");
                 w.Append(Catalog.Sector(atlasBoard.BestSellSector).Mark);
-                w.Append(' ');
-                w.Append(atlasBoard.BestSellBid);
-                w.Append("c (+");
+                w.Append("  +");
                 w.Append(atlasBoard.GlobalBestMargin);
-                w.Append("c/t)");
-                draw.Text(w.Span, 496, 783, 14, Ink.Mint);
+                w.Append(" CR/T");
+                draw.Text(w.Span, 732, 791, 14, Ink.Mint);
             }
             else
             {
-                draw.Text("NO POSITIVE SPREAD ACROSS OPEN EXCHANGES", 496, 783, 14, Ink.Dim);
+                draw.Text("NO PROFITABLE BID / ASK", 732, 791, 14, Ink.Dim);
             }
 
             w = new AtlasBoard.SpanWriter(buf);
@@ -699,8 +829,8 @@ internal sealed partial class FarClaimGame
             w.Append(atlasBoard.TotalMarketOnHand);
             w.Append("t (+");
             w.Append(atlasBoard.TotalMarketInbound);
-            w.Append("t IN) · BID/ASK · ARCS SHOW STOCK");
-            draw.Text(w.Span, 496, 806, 13, Ink.Dim);
+            w.Append("t IN)");
+            DrawTrimmed(w.Span, 732, 812, 235, 12, Ink.Dim);
             return;
         }
 
@@ -744,22 +874,42 @@ internal sealed partial class FarClaimGame
                 draw.Right(rw.Span, 978, 799, 14, Ink.Mint);
             }
         }
-        else
+        else if (!stackedAtlas || !atlasDossier) DrawHomeLinkTally(978, 799, 14);
+    }
+
+    private void DrawHomeLinkTally(int right, int y, int size)
+    {
+        Span<char> buffer = stackalloc char[48];
+        var label = new AtlasBoard.SpanWriter(buffer);
+        label.Append(atlasBoard.HomeLinkedClaims);
+        label.Append(" HOME-LINKED");
+        if (atlasBoard.ContestedCount > 0)
         {
-            rw.Append("CORRIDOR ");
-            rw.Append(atlasBoard.ConnectedClaimsCount);
-            rw.Append('/');
-            rw.Append(Catalog.SectorCount);
-            if (atlasBoard.ContestedCount > 0)
-            {
-                rw.Append(" · ");
-                rw.Append(atlasBoard.ContestedCount);
-                rw.Append(" CONTEST");
-            }
-            var tone = atlasBoard.ContestedCount > 0 ? Ink.Red
-                : atlasBoard.ConnectedClaimsCount >= Catalog.SectorCount ? Ink.Mint : Ink.Amber;
-            draw.Right(rw.Span, 978, 799, 14, tone);
+            label.Append(" · ");
+            label.Append(atlasBoard.ContestedCount);
+            label.Append(" CONTEST");
         }
+        var tone = atlasBoard.ContestedCount > 0 ? Ink.Red
+            : atlasBoard.HomeLinkedClaims >= Catalog.SectorCount ? Ink.Mint : Ink.Amber;
+        draw.Right(label.Span, right, y, size, tone);
+    }
+
+    private void DrawMapFocusHint(int right, int y)
+    {
+        if (MapMarkerHasFocus)
+        {
+            var enter = right - (int)MathF.Ceiling(draw.Mono.Measure("SELECT", 13)) - 6 - KeyWidth("ENTER");
+            var move = enter - 13;
+            var arrows = move - (int)MathF.Ceiling(draw.Mono.Measure("MOVE", 13)) - 6 - KeyWidth("ARROWS");
+            Keycap("ARROWS", arrows, y, Cyan);
+            draw.Right("MOVE", move, y + 4, 13, Ink.Dim);
+            Keycap("ENTER", enter, y, Cyan);
+            draw.Right("SELECT", right, y + 4, 13, Ink.Dim);
+            return;
+        }
+        var key = right - KeyWidth("PGUP");
+        draw.Right("FOCUS MAP", key - 7, y + 4, 13, Ink.Dim);
+        Keycap("PGUP", key, y, Cyan);
     }
 
     private void DrawDistanceTag(SectorId id, int idx, bool validIdx, int hops)
@@ -774,8 +924,9 @@ internal sealed partial class FarClaimGame
         }
         else if (hops == 1)
         {
-            w.Append(id == selectedJump ? "1 HOP · LOCKED" : "1 HOP · DIRECT");
-            color = id == selectedJump ? Ink.Amber : Ink.Mint;
+            var locked = laneLocked && id == selectedJump;
+            w.Append(locked ? "1 HOP · LOCKED" : "1 HOP · DIRECT");
+            color = locked ? Ink.Amber : Ink.Mint;
         }
         else if (hops > 1 && validIdx && Campaign.Valid(atlasBoard.FirstHop[idx]))
         {
@@ -796,7 +947,7 @@ internal sealed partial class FarClaimGame
     {
         if (port is null)
         {
-            draw.BadgeRight(1383, 320, "NO ORBITAL", Ink.Faint);
+            draw.Right("NO ORBITAL", 1383, 326, 13, Ink.Faint);
             return;
         }
         Span<char> buf = stackalloc char[28];
@@ -806,17 +957,17 @@ internal sealed partial class FarClaimGame
         if (port.Owner == Banner.Freehold)
         {
             w.Append(" · FREEHOLD");
-            draw.BadgeRight(1383, 320, w.Span.ToString(), Ink.Mint, true);
+            draw.Right(w.Span, 1383, 326, 13, Ink.Mint);
         }
         else if (campaign.Accessible(Banner.Freehold, id))
         {
             w.Append(" · OPEN PORT");
-            draw.BadgeRight(1383, 320, w.Span.ToString(), Ink.Mint);
+            draw.Right(w.Span, 1383, 326, 13, Ink.Mint);
         }
         else
         {
             w.Append(" · EMBARGO");
-            draw.BadgeRight(1383, 320, w.Span.ToString(), Ink.Red, true);
+            draw.Right(w.Span, 1383, 326, 13, Ink.Red);
         }
     }
 
@@ -893,19 +1044,20 @@ internal sealed partial class FarClaimGame
             var hovered = rowBox.Contains(cursor.ToPoint());
             var matColor = AtlasBoard.MaterialColor(material);
             if (isSelected)
-                draw.Card(rowBox, Ink.AmberFillBottom, Ink.Inset, Ink.Amber, matColor, 3);
-            else if (hovered)
-                draw.Card(rowBox, Ink.CyanFillBottom, Ink.Inset, Ink.BorderBright, matColor, 2);
-            else
             {
-                if (i % 2 == 0) draw.Box(rowBox, Ink.Alpha(Ink.CardTop, 95));
-                draw.Rect(rowBox.X, rowBox.Y + 2, 2, rowBox.Height - 4, Ink.Alpha(matColor, 180));
+                draw.Box(rowBox, Ink.Raised);
+                draw.Rect(rowBox.X, rowBox.Y, 3, rowBox.Height, matColor);
+            }
+            else if (hovered)
+            {
+                draw.Box(rowBox, Ink.Alpha(Ink.Raised, 145));
             }
             if (HasKeyboardFocus(rowBox, materialLabel)) draw.Outline(rowBox, Ink.Text);
 
             var quote = campaign.Market(sector.Id, material);
             var inv = campaign.Inventory(sector.Id, material);
-            draw.Text(materialLabel, 1042, y + 1, 15, matColor);
+            DrawMark(CommodityMarks[i], new(1051, y + 9), 6, matColor);
+            draw.Text(materialLabel, 1065, y + 1, 15, matColor);
 
             var w = new AtlasBoard.SpanWriter(buf);
             w.Append(AtlasBoard.ToWhole(quote.Bid));
@@ -928,10 +1080,10 @@ internal sealed partial class FarClaimGame
 
         var buyer = campaign.QuoteBuyer(sector.Id, commodity, marketQuantity);
         var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);
-        var buyerLine = DescribeBuyer(buyer);
+        var buyerLine = buyer.Status == BuyerStatus.Open ? $"PORT BUYS {buyer.ExecutableUnits} T / {buyer.ExecutableValue} CR" : DescribeBuyer(buyer);
         if (buyer.LeadingRival is { } rival)
             buyerLine = buyer.Status == BuyerStatus.Open
-                ? $"TAKES {buyer.ExecutableUnits} T · {buyer.RivalInbound} T RIVAL IN / {Catalog.Faction(rival).ShortName} LEADS"
+                ? $"PORT BUYS {buyer.ExecutableUnits} T · {buyer.RivalInbound} T RIVAL IN / {Catalog.Faction(rival).ShortName} LEADS"
                 : $"{buyerLine} · {buyer.RivalInbound} T RIVAL IN";
         DrawTrimmed(buyerLine, 1036, 586, 347, 12, buyer.Status == BuyerStatus.Open ? Ink.Text : Ink.Amber);
         DrawTrimmed(DescribeSupply(forecast), 1036, 603, 347, 12,
@@ -973,7 +1125,12 @@ internal sealed partial class FarClaimGame
 
             var tw = new AtlasBoard.SpanWriter(tagBuf);
             Color tagColor;
-            if (ship.Voyage == Voyage.Waiting)
+            if (AtStockTarget(ship))
+            {
+                tw.Append("TARGET MET");
+                tagColor = Ink.Mint;
+            }
+            else if (IsStalled(ship))
             {
                 tw.Append("WAITING");
                 tagColor = Ink.Red;
@@ -1009,8 +1166,9 @@ internal sealed partial class FarClaimGame
             draw.Right(tw.Span, 1383, y, 13, tagColor);
 
             var peaceBlocker = campaign.AssaultAwaitingWar(ship);
-            var statusColor = peaceBlocker is not null ? Ink.Amber : ship.Voyage == Voyage.Waiting ? Ink.Red : Ink.Faint;
-            DrawTrimmed(peaceBlocker is not null ? "Assault staged · at peace" : ship.Status, 1036, y + 15f, 347f, 12f, statusColor);
+            var statusColor = peaceBlocker is not null ? Ink.Amber : IsStalled(ship) ? Ink.Red : Ink.Faint;
+            DrawTrimmed(peaceBlocker is not null ? "Assault staged · at peace" : StandingOrderStatus(ship),
+                1036, y + 15f, 347f, 12f, statusColor);
             y += 30;
         }
 
@@ -1088,7 +1246,7 @@ internal sealed partial class FarClaimGame
             w.Append('/');
             w.Append(AtlasBoard.ToWhole(port.MaximumIntegrity));
             draw.Right(w.Span, 1383, gY, 13, Ink.Text);
-            draw.SegmentedBar(1036, gY + 17, 347, 7, intRatio, Ink.Heat(1f - intRatio), Ink.Inset, 10);
+            Segments(1036, gY + 17, 347, 6, intRatio, Ink.Heat(1f - intRatio), 18);
 
             gY += 32;
             var supRatio = validIdx ? atlasBoard.SupplyRatio[idx] : 0f;
@@ -1101,8 +1259,8 @@ internal sealed partial class FarClaimGame
             w.Append('/');
             w.Append(AtlasBoard.ClaimHoldTargetSeconds);
             draw.Right(w.Span, 1383, gY, 13, campaign.Supplied(sector.Id) ? Ink.Text : Ink.Red);
-            draw.SegmentedBar(1036, gY + 17, 215, 7, supRatio, Ink.Heat(1f - supRatio), Ink.Inset, 8);
-            draw.SegmentedBar(1261, gY + 17, 122, 7, holdRatio, holdRatio >= 1f ? Ink.Mint : Ink.Amber, Ink.Inset, 6);
+            Segments(1036, gY + 17, 215, 6, supRatio, Ink.Heat(1f - supRatio), 12);
+            Segments(1261, gY + 17, 122, 6, holdRatio, holdRatio >= 1f ? Ink.Mint : Ink.Amber, 7);
 
             gY += 32;
             var occRatio = validIdx ? atlasBoard.OccupancyRatio[idx] : 0f;
@@ -1113,37 +1271,33 @@ internal sealed partial class FarClaimGame
             w.Append(AtlasBoard.ToWhole(port.Capacity));
             w.Append(" T");
             draw.Right(w.Span, 1383, gY, 13, Ink.Text);
-            draw.SegmentedBar(1036, gY + 17, 347, 7, occRatio, Ink.Heat(occRatio * 0.9f), Ink.Inset, 10);
+            Segments(1036, gY + 17, 347, 6, occRatio, Ink.Heat(occRatio * .9f), 18);
 
             gY += 31;
-            Span<char> facBuf = stackalloc char[96];
-            var facWriter = new AtlasBoard.SpanWriter(facBuf);
-            facWriter.Append("ONLINE: ");
-            var facCount = 0;
             foreach (var facility in Catalog.Facilities)
             {
-                if (!port.Has(facility)) continue;
-                if (facCount > 0) facWriter.Append(" · ");
-                facWriter.Append(Catalog.Station(facility).Name);
-                facCount++;
+                var i = (int)facility;
+                var online = port.Has(facility) && port.Integrity > 0;
+                var chip = new Rectangle(1036 + i * 59, gY, 52, 29);
+                CutFill(chip, 4, online ? Ink.Raised : Instrument);
+                CutOutline(chip, 4, online ? Ink.Alpha(Ink.Mint, 115) : Ink.Border);
+                DrawMark(FacilityMarks[i], new(chip.X + 13, chip.Center.Y), 6, online ? Ink.Mint : Ink.Faint);
+                draw.Text(Catalog.Station(facility).Name[..2].ToUpperInvariant(),
+                    chip.X + 25, chip.Y + 7, 12, online ? Ink.Text : Ink.Dim);
             }
-            if (facCount == 0) facWriter.Append("NONE");
-            DrawTrimmed(facWriter.Span, 1036, gY, 347f, 12f, facCount > 0 ? Ink.Mint : Ink.Faint);
-
-            if (gY + 19 <= 604)
+            if (gY + 49 <= 620)
             {
-                draw.Text("TREASURY", 1036, gY + 19, 13, Ink.Dim);
-                w = new AtlasBoard.SpanWriter(buf);
-                w.AppendGrouped((long)port.Funds);
-                w.Append(" CR");
-                draw.Right(w.Span, 1383, gY + 19, 13, Ink.Amber);
+                draw.Text("TREASURY", 1036, gY + 34, 13, Ink.Dim);
+                draw.Right($"{port.Funds:N0} CR", 1383, gY + 34, 13, Ink.Amber);
             }
             return;
         }
 
         var emptyY = y + 58;
-        draw.Text("UNCHARTERED ANCHOR", 1036, emptyY, 15, Ink.Amber);
-        draw.Text("Deploy a relay from Facilities to claim.", 1036, emptyY + 25, 14, Ink.Dim);
+        var relay = Catalog.Station(Facility.Relay);
+        draw.Text("CLAIM RELAY CONSTRUCTION", 1036, emptyY, 15, Ink.Amber);
+        draw.Text($"{relay.Cost.Alloy} T ALLOY · {relay.Cost.Cells} T CELLS · {relay.Price:N0} CR",
+            1036, emptyY + 25, 14, Ink.Text);
 
         if (validIdx)
         {
@@ -1174,35 +1328,54 @@ internal sealed partial class FarClaimGame
             w.Append(Catalog.Sector(atlasBoard.FirstHop[idx]).Name);
             DrawTrimmed(w.Span, 1036, emptyY + 82, 347f, 13f, Ink.Dim);
         }
+        var cargo = AvailableConstructionCargo(campaign.Flagship);
+        DrawTrimmed($"IN HOLD · {cargo.Alloy} T ALLOY · {cargo.Cells} T CELLS", 1036, emptyY + 106, 347, 13, Cyan);
+        if (campaign.Credits < relay.Price)
+            Label($"BUILD FUNDING SHORT · {relay.Price - campaign.Credits:N0} CR", 1036, emptyY + 127, Ink.Amber);
+        if (layer == ChartLayer.Claims)
+        {
+            var spareCells = Math.Max(0, cargo.Cells - relay.Cost.Cells);
+            var supply = spareCells == 0 ? "POWER · BRING EXTRA CELLS TO STORE" :
+                $"POWER · {spareCells} T SPARE AFTER BUILD";
+            DrawTrimmed(supply, 1036, emptyY + 148, 347, 13, spareCells == 0 ? Ink.Amber : Ink.Mint);
+        }
     }
 
     private void DrawInspectorCorridorBlock(Sector sector, int idx, bool validIdx, Port? port)
     {
-        var connected = atlasBoard.ConnectedClaimsCount;
-        var total = Math.Max(1, Catalog.SectorCount);
+        var connected = ribbonClaims;
         var holds = campaign.State.Progress.CampaignHolds;
+        var reachedGoal = connected >= CorridorClaimGoal;
 
-        draw.Text("FREEHOLD CORRIDOR", 1036, 629, 14, Ink.Amber);
+        draw.Text("LARGEST SUPPLIED GROUP", 1036, 629, 13, Ink.Amber);
         Span<char> buf = stackalloc char[40];
         var w = new AtlasBoard.SpanWriter(buf);
         w.Append(connected);
         w.Append('/');
-        w.Append(total);
-        w.Append(" · ");
+        w.Append(CorridorClaimGoal);
+        draw.Right(w.Span, 1383, 629, 14, reachedGoal ? Ink.Mint : Ink.Text);
+
+        var frac = Math.Clamp(connected / (float)CorridorClaimGoal, 0f, 1f);
+        draw.Bar(1036, 653, 135, 5, frac, reachedGoal ? Ink.Mint : Ink.Amber, Ink.Line);
+        w = new AtlasBoard.SpanWriter(buf);
+        w.Append("HOLD ");
         w.Append(holds);
-        w.Append("/30 HOLD");
-        draw.Right(w.Span, 1383, 629, 14, connected >= total ? Ink.Mint : Ink.Text);
+        w.Append("/30 ECONOMY TICKS");
+        draw.Right(w.Span, 1383, 648, 12, Ink.Dim);
 
-        var frac = Math.Clamp(connected / (float)total, 0f, 1f);
-        draw.Bar(1036, 651, 347, 6, frac, connected >= total ? Ink.Mint : Ink.Amber, Ink.Line);
-
-        if (port is not null && !campaign.Supplied(sector.Id))
+        if (layer == ChartLayer.Routes && port is not null && NeedsRelaySupply(port))
+        {
+            DrawRelayRecovery(sector, port);
+        }
+        else if (port is not null && !campaign.Supplied(sector.Id))
         {
             draw.Text("SUPPLY CELLS TO RESTORE RELAY CLAIM", 1036, 667, 13, Ink.Red);
         }
         else if (port is not null && sector.Controller == Banner.Freehold && validIdx && !atlasBoard.CorridorReachable[idx])
         {
-            draw.Text("CLAIM AN ADJACENT SECTOR TO LINK HOME", 1036, 667, 13, Ink.Amber);
+            var note = campaign.Supplied(Catalog.Home) ? "CLAIM AN ADJACENT SECTOR TO LINK HOME" :
+                "RESTORE THE HOME RELAY TO REOPEN LINKS";
+            draw.Text(note, 1036, 667, 13, Ink.Amber);
         }
         else if (validIdx && atlasBoard.WaitingFreehold[idx] > 0)
         {
@@ -1213,7 +1386,11 @@ internal sealed partial class FarClaimGame
         }
         else if (port is null)
         {
-            draw.Text("ANCHOR A RELAY HERE TO EXTEND CORRIDOR", 1036, 667, 13, Ink.Dim);
+            var link = NeighboringHomeLink(sector.Id);
+            var note = sector.HostileSeconds > 0 ? "CONTESTED · CLAIM ON HOLD" : link is { } neighbor
+                ? $"LINK ON CLAIM · VIA {Catalog.Sector(neighbor).Name.ToUpperInvariant()}"
+                : "ISOLATED CLAIM · LINK AN ADJACENT SECTOR";
+            DrawTrimmed(note, 1036, 667, 347, 13, link is not null && sector.HostileSeconds == 0 ? Ink.Mint : Ink.Amber);
         }
         else if (sector.Controller is null)
         {
@@ -1372,7 +1549,7 @@ internal sealed partial class FarClaimGame
         public int[] TraceUnits = Array.Empty<int>();
         public int[] FlotsamCount = Array.Empty<int>();
         public readonly int[] BannerSectorCounts = new int[BannerSlotCount];
-        public int ConnectedClaimsCount;
+        public int HomeLinkedClaims;
         public int ContestedCount;
 
         public int[] ParkedShips = Array.Empty<int>();
@@ -1469,11 +1646,11 @@ internal sealed partial class FarClaimGame
             return "NO DIRECT LANE FROM FLAGSHIP";
         }
 
-        public void Refresh(Campaign campaign, SectorId selectedSector, Material commodity)
+        public void Refresh(Campaign campaign, SectorId selectedSector, Material commodity, bool claims)
         {
             EnsureCapacity();
             CaptureLanes();
-            ComputeNavigation(campaign, campaign.Flagship.Sector, selectedSector);
+            ComputeNavigation(campaign, campaign.Flagship.Sector, selectedSector, claims && IsOpenClaimAnchor(campaign.At(selectedSector)));
             ComputeClaims(campaign);
             ComputeRoutes(campaign, selectedSector);
             ComputeMarkets(campaign, selectedSector, commodity);
@@ -1540,7 +1717,7 @@ internal sealed partial class FarClaimGame
             LaneCount = i;
         }
 
-        private void ComputeNavigation(Campaign campaign, SectorId start, SectorId selected)
+        private void ComputeNavigation(Campaign campaign, SectorId start, SectorId selected, bool claimRoute)
         {
             Array.Fill(Hops, -1);
             Array.Fill(FirstHop, new SectorId(-1));
@@ -1585,30 +1762,45 @@ internal sealed partial class FarClaimGame
                 }
             }
 
-            if (selected == start || !IsValidSector(selected.Value) || Hops[selected.Value] <= 0) return;
+            if (selected == start || !IsValidSector(selected.Value)) return;
+            if (claimRoute)
+            {
+                var banner = campaign.Flagship.Banner;
+                if (!campaign.FindLane(start, selected, banner, false, out var first, out var hops))
+                {
+                    Hops[selected.Value] = -1;
+                    return;
+                }
+                Hops[selected.Value] = hops;
+                FirstHop[selected.Value] = first;
+                MarkPathLane(start, first);
+                for (var at = first; at != selected &&
+                    campaign.FindLane(at, selected, banner, false, out var next, out _); at = next)
+                    MarkPathLane(at, next);
+                return;
+            }
             var cur = selected.Value;
             var guard = SectorCount;
             while (cur != start.Value && guard-- > 0)
             {
                 var prev = Parent[cur];
                 if (!IsValidSector(prev)) break;
-                for (var i = 0; i < LaneCount; i++)
-                {
-                    var lane = Lanes[i];
-                    if (lane.A.Value == prev && lane.B.Value == cur)
-                    {
-                        LaneOnSelectedPath[i] = true;
-                        LaneSelectedForward[i] = true;
-                        break;
-                    }
-                    if (lane.B.Value == prev && lane.A.Value == cur)
-                    {
-                        LaneOnSelectedPath[i] = true;
-                        LaneSelectedForward[i] = false;
-                        break;
-                    }
-                }
+                MarkPathLane(new(prev), new(cur));
                 cur = prev;
+            }
+        }
+
+        private void MarkPathLane(SectorId from, SectorId to)
+        {
+            for (var i = 0; i < LaneCount; i++)
+            {
+                var lane = Lanes[i];
+                if (lane.A == from && lane.B == to || lane.A == to && lane.B == from)
+                {
+                    LaneOnSelectedPath[i] = true;
+                    LaneSelectedForward[i] = lane.A == from;
+                    return;
+                }
             }
         }
 
@@ -1625,7 +1817,7 @@ internal sealed partial class FarClaimGame
             Array.Clear(TraceUnits);
             Array.Clear(FlotsamCount);
             Array.Clear(BannerSectorCounts);
-            ConnectedClaimsCount = campaign.ConnectedClaims();
+            HomeLinkedClaims = 0;
             ContestedCount = 0;
 
             foreach (var sector in campaign.State.Sectors)
@@ -1685,6 +1877,7 @@ internal sealed partial class FarClaimGame
                     if (tail < BfsQueue.Length) BfsQueue[tail++] = v;
                 }
             }
+            HomeLinkedClaims = tail;
         }
 
         private void ComputeRoutes(Campaign campaign, SectorId selectedSector)
@@ -1719,7 +1912,7 @@ internal sealed partial class FarClaimGame
                         OutboundShips[secIdx]++;
                         SectorActivity[secIdx]++;
                     }
-                    if (ship.Banner == Banner.Freehold && ship.Voyage == Voyage.Waiting)
+                    if (ship.Banner == Banner.Freehold && IsStalled(ship))
                     {
                         WaitingFreehold[secIdx]++;
                         TotalWaitingFreehold++;
@@ -1783,7 +1976,7 @@ internal sealed partial class FarClaimGame
                 Array.Resize(ref InspectorShipPriority, nextSize);
             }
             var priority = 40;
-            if (ship.Banner == Banner.Freehold && ship.Voyage == Voyage.Waiting) priority = 0;
+            if (ship.Banner == Banner.Freehold && IsStalled(ship)) priority = 0;
             else if (inTransit && ship.Next == selectedSector) priority = 10;
             else if (ship.Shipment?.Destination == selectedSector) priority = 15;
             else if (inTransit && ship.Sector == selectedSector) priority = 20;
@@ -1979,12 +2172,13 @@ internal sealed partial class FarClaimGame
     {
         var ownedRelay = sector.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay);
         var id = sector.Id;
-        var y = 442;
+        const int firstCarrierRow = 442;
+        var y = firstCarrierRow;
         if (ownedRelay)
         {
             Label("FLUX CELLS TO DEPOT", 1036, 411, Ink.Amber);
             var stock = campaign.Inventory(id, Material.Cells);
-            draw.Right($"+{stock.PrivateInbound} t booked", 1381, 411, 14, Ink.Mint);
+            draw.Right($"{stock.Private} T · +{stock.PrivateInbound} BOOKED", 1381, 412, 13, Ink.Mint);
             foreach (var ship in campaign.State.Ships)
             {
                 if (!ship.Alive || ship.Id == campaign.Flagship.Id || !IsRelayFreighter(ship, id)) continue;
@@ -1994,15 +2188,14 @@ internal sealed partial class FarClaimGame
                     SelectShip(freighter);
                     Navigate(Deck.Fleet);
                 });
-                Label(Trim(ship.Status, 345, 15), 1036, y + 30, ship.Voyage == Voyage.Waiting ? Ink.Amber : Ink.Dim);
+                Label(Trim(StandingOrderStatus(ship), 345, 15), 1036, y + 30, IsStalled(ship) ? Ink.Amber : Ink.Dim);
                 y += 52;
                 if (y >= 546) break;
             }
-            if (y == 442)
-            {
-                Label("No cell hauler assigned.", 1036, y);
-                y += 30;
-            }
+            var charge = sector.Port!.SupplySeconds;
+            Label(charge > 0 ? $"RELAY CHARGE · {charge} S" : "RELAY CHARGE · EMPTY", 1036,
+                y == firstCarrierRow ? 435 : y, charge > 0 ? Ink.Mint : Ink.Amber);
+            y = y == firstCarrierRow ? DrawRelaySupplyOffer(sector, 462) : y + 23;
             Label("OTHER MOVEMENTS", 1036, y + 3, Ink.Amber);
             y += 27;
         }
@@ -2011,12 +2204,12 @@ internal sealed partial class FarClaimGame
         var first = y;
         foreach (var ship in campaign.State.Ships)
         {
+            if (y + 18 > 620) break;
             if (!ship.Alive || (ownedRelay && IsRelayFreighter(ship, id)) ||
                 ship.Sector != id && (ship.TransitSeconds == 0 || ship.Next != id) && ship.Shipment?.Destination != id)
                 continue;
-            Label(Trim($"{ship.Name} / {ship.Status}", 345, 15), 1036, y, Procedural.Banners[(int)ship.Banner]);
+            Label(Trim($"{ship.Name} / {StandingOrderStatus(ship)}", 345, 15), 1036, y, Procedural.Banners[(int)ship.Banner]);
             y += 27;
-            if (y > 628) break;
         }
         if (y == first) Label("No other movements.", 1036, y);
     }

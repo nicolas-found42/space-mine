@@ -247,6 +247,8 @@ internal sealed class Drawing : IDisposable
     public AtlasFont Display { get; }
     public Texture2D Pixel { get; }
     public Texture2D GlowTexture { get; }
+    public Texture2D SurfaceLight { get; }
+    private readonly RasterizerState clipped;
     public Texture2D VerticalGradTexture { get; }
     public Texture2D HorizontalGradTexture { get; }
     public Texture2D HazardStripeTexture { get; }
@@ -272,6 +274,8 @@ internal sealed class Drawing : IDisposable
         BlendState? blend = null;
         Texture2D? pixel = null;
         Texture2D? glow = null;
+        Texture2D? surfaceLight = null;
+        RasterizerState? clipState = null;
         Texture2D? vGrad = null;
         Texture2D? hGrad = null;
         Texture2D? hazard = null;
@@ -281,6 +285,7 @@ internal sealed class Drawing : IDisposable
         try
         {
             batch = new SpriteBatch(device);
+            clipState = new RasterizerState { CullMode = CullMode.None, ScissorTestEnable = true };
             blend = new BlendState
             {
                 ColorSourceBlend = Blend.SourceAlpha,
@@ -296,6 +301,13 @@ internal sealed class Drawing : IDisposable
             {
                 var radial = new Vector2(x / 47.5f - 1, y / 47.5f - 1).Length();
                 return new Color(255, 255, 255, (int)(MathF.Pow(Math.Max(0, 1 - radial), 2.1f) * 255));
+            });
+            surfaceLight = Procedural.Texture(device, 64, 96, (x, y) =>
+            {
+                var t = y / 95f;
+                var inset = Math.Min(1, Math.Min(x, 63 - x) / 4f) * Math.Min(1, Math.Min(y, 95 - y) / 4f);
+                var sheen = 34 * MathF.Exp(-3.6f * t) + 7 * t * t;
+                return new Color(150, 178, 203, (int)(inset * sheen));
             });
             vGrad = Procedural.Texture(device, 1, 64, (_, y) =>
                 new Color(255, 255, 255, (int)((1f - y / 63f) * 255f)));
@@ -323,6 +335,8 @@ internal sealed class Drawing : IDisposable
             // A missing font must not strand the GPU resources created before it.
             display?.Dispose();
             mono?.Dispose();
+            surfaceLight?.Dispose();
+            clipState?.Dispose();
             vignette?.Dispose();
             hazard?.Dispose();
             hGrad?.Dispose();
@@ -337,6 +351,8 @@ internal sealed class Drawing : IDisposable
         uiBlend = blend;
         Pixel = pixel;
         GlowTexture = glow;
+        SurfaceLight = surfaceLight;
+        clipped = clipState;
         VerticalGradTexture = vGrad;
         HorizontalGradTexture = hGrad;
         HazardStripeTexture = hazard;
@@ -345,9 +361,16 @@ internal sealed class Drawing : IDisposable
         Display = display;
     }
 
-    public void Begin(Matrix? transform = null, BlendState? blend = null) =>
+    public int RasterScale { get; set; } = 1;
+
+    public void Begin(Matrix? transform = null, BlendState? blend = null, bool scissor = false)
+    {
+        // Camera and HUD translations stay in logical units. Scale only the final raster.
+        if (RasterScale != 1)
+            transform = (transform ?? Matrix.Identity) * Matrix.CreateScale(RasterScale, RasterScale, 1f);
         Batch.Begin(SpriteSortMode.Deferred, blend ?? uiBlend, SamplerState.LinearClamp,
-            DepthStencilState.None, RasterizerState.CullNone, null, transform);
+            DepthStencilState.None, scissor ? clipped : RasterizerState.CullNone, null, transform);
+    }
     public void End() => Batch.End();
 
     public void Rect(float x, float y, float width, float height, Color color)
@@ -716,6 +739,8 @@ internal sealed class Drawing : IDisposable
         uiBlend.Dispose();
         Pixel.Dispose();
         GlowTexture.Dispose();
+        SurfaceLight.Dispose();
+        clipped.Dispose();
         VerticalGradTexture.Dispose();
         HorizontalGradTexture.Dispose();
         HazardStripeTexture.Dispose();

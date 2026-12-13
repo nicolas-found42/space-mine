@@ -76,7 +76,7 @@ internal sealed partial class FarClaimGame
         var settings = GraphicsDevice.PresentationParameters;
         Console.WriteLine($"Visible DesktopGL benchmark {settings.BackBufferWidth}×{settings.BackBufferHeight}; VSync requested. " +
             $"Elapsed {seconds:0.00}s; {campaign.State.Tick}/{goal} ticks, {economyTicks.Count} strategic phases, " +
-            $"discarded {flightClock.DiscardedSeconds * 1000:0.0} ms.");
+            $"discarded {flightClock.DiscardedSeconds * 1000:0.0} ms. Scene raster {sceneScale}×.");
         Console.WriteLine($"Initial 250 local + 70 remote; {campaign.State.Ships.Count} remain, " +
             $"{campaign.State.Progress.Delivered} t delivered, {campaign.State.Factions.Sum(faction => faction.Losses)} vessels lost, " +
             $"{campaign.State.Sectors.Count(sector => sector.Id != Catalog.Home && sector.LastBattle > 0)} remote battle sectors, " +

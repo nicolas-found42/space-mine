@@ -5,6 +5,11 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly Mark[] ServiceMarks = [Mark.Exchange, Mark.Refinery, Mark.Yard, Mark.Core];
+    private static readonly int[] MarketLots = [1, 5, 10, 20];
+    private bool maxMarketLot;
+    private Module? fittingPreview;
+
     private void DrawServices()
     {
         var sector = campaign.At(selectedSector);
@@ -12,18 +17,39 @@ internal sealed partial class FarClaimGame
         var port = sector.Port;
         var docked = ship.Docked && ship.Sector == sector.Id && campaign.Accessible(ship.Banner, sector.Id);
         var local = ship.Sector == sector.Id;
-        var subtitle = port is null ? "Unchartered anchor. A local ship can deploy a construction kit." :
-            $"{Catalog.Faction(port.Owner).Name}  ·  LEVEL {port.Level}  ·  {(docked ? "BERTH SECURE" : "REMOTE RECORD")}";
+        var accent = port is null ? Ink.Amber : Procedural.Banners[(int)port.Owner];
+        var subtitle = port is null ? "Orbital construction site" :
+            $"{Catalog.Faction(port.Owner).Name} · LEVEL {port.Level}";
         Heading(PortName(sector.Id), subtitle);
+        if (port is not null)
+        {
+            Glyph(port.Owner, new(586, 145), 17, accent);
+            StatusTag(docked ? "BERTH SECURE" : "REMOTE RECORD",
+                new(468, 179, 199, 24), docked ? Ink.Mint : accent, Mark.Station);
+        }
         var x = 705;
         foreach (var page in Enum.GetValues<ServicePage>())
         {
             var current = page;
-            TabButton(new(x, 143, 163, 40), page.ToString().ToUpperInvariant(), () => service = current, true, current == service);
+            Control(new(x, 143, 163, 40), page.ToString().ToUpperInvariant(), () =>
+            {
+                service = current;
+                if (portraitConsole) FitViewport();
+            }, true, current == service,
+                ControlStyle.Tab, ServiceMarks[(int)page], tint: accent);
             x += 172;
         }
-        RectPanel(new(38, 218, 957, 625));
-        RectPanel(new(1011, 218, 394, 625));
+        if (ExpandedFittingView)
+        {
+            var selected = campaign.Find(selectedShip) ?? ship;
+            Surface(ExpandedFittingSource, accent);
+            DrawExpandedFittingControls(selected);
+            DrawFittingBlueprint(selected);
+            DrawStationExit(docked, accent);
+            return;
+        }
+        Surface(new(38, 218, 957, 625), accent);
+        Surface(new(1011, 218, 394, 625), accent);
         switch (service)
         {
             case ServicePage.Exchange: DrawExchange(sector, docked); break;
@@ -36,55 +62,28 @@ internal sealed partial class FarClaimGame
             DrawYardSummary(sector.Id, port);
         else if (service == ServicePage.Fittings)
         {
-            var outfitted = campaign.Find(selectedShip) ?? ship;
-            draw.Head("Hull and fittings", 1034, 240, 34, Ink.Text);
-            draw.SectionRule(1034, 282, 348, Catalog.Ship(outfitted.Hull).Name.ToUpperInvariant(), Ink.Amber);
-            var bay = new Rectangle(1035, 306, 346, 326);
-            draw.Card(bay, Ink.Inset, Ink.PanelBottom, Ink.Border);
-            draw.CornerBrackets(bay, Ink.Cyan, 9, 1);
-            var bayCenter = new Vector2(bay.Center.X, bay.Center.Y);
-            draw.Line(new(bay.Left + 16, bayCenter.Y), new(bay.Right - 16, bayCenter.Y), Ink.Alpha(Ink.Line, 120));
-            draw.Line(new(bayCenter.X, bay.Top + 16), new(bayCenter.X, bay.Bottom - 16), Ink.Alpha(Ink.Line, 120));
-            draw.Circle(bayCenter, 112, Ink.Alpha(Ink.Line, 150), 1.2f, 48);
-            draw.Circle(bayCenter, 64, Ink.Alpha(Ink.Cyan, 58), 1f, 36);
-            draw.Glow(bayCenter, 240, Ink.Alpha(Ink.Cyan, 36));
-            draw.Glow(bayCenter, 145, Ink.Alpha(Ink.Amber, 28));
-            DrawShipAssembly(outfitted, bayCenter, 232, -.21f, true);
-            var fitDesc = Campaign.DescribeFlight(outfitted.Hull, outfitted.Fit, outfitted.Cargo.Total);
-            draw.KpiTile(new(1035, 644, 168, 56), "LOADED MASS", $"{fitDesc.LoadedMass:0.#} T", Ink.Text);
-            draw.KpiTile(new(1213, 644, 168, 56), "CARGO HOLD", $"{outfitted.Cargo.Total}/{outfitted.Capacity} T",
-                Ink.Amber, (float)outfitted.Cargo.Total / Math.Max(1, outfitted.Capacity), Ink.Amber);
+            DrawFittingBlueprint(campaign.Find(selectedShip) ?? ship);
         }
         else if (port is not null)
         {
-            draw.Head("Port summary", 1034, 240, 34, Ink.Text);
-            draw.SectionRule(1034, 281, 348, "PORT TELEMETRY", Ink.Amber);
-            draw.Card(new(1035, 302, 346, 58), Ink.CardTop, Ink.Inset, Ink.Border);
-            Label($"DEPOT {port.Stock.Total}/{port.WarehouseCapacity} T", 1046, 310, Ink.Text);
-            draw.Right($"EXCHANGE {port.MarketStock.Total}/{port.MarketCapacity} T", 1370, 311, 13, Ink.Dim);
-            draw.SegmentedBar(1046, 336, 324, 7, (float)port.Stock.Total / Math.Max(1, port.WarehouseCapacity), Ink.Mint, Ink.Line, 12);
-
+            draw.Head("Port telemetry", 1034, 245, 34, Ink.Text);
+            Metric(new(1035, 302, 162, 61), "DEPOT", $"{port.Stock.Total}/{port.WarehouseCapacity} T", Ink.Mint,
+                (float)port.Stock.Total / port.WarehouseCapacity);
+            Metric(new(1218, 302, 163, 61), "EXCHANGE", $"{port.MarketStock.Total}/{port.MarketCapacity} T", Cyan,
+                (float)port.MarketStock.Total / port.MarketCapacity);
             var commitments = campaign.Inventory(sector.Id, Material.Ore);
-            var holds = commitments.ReservedFunds + (long)commitments.PaidEscrow;
-            draw.KpiTile(new(1035, 368, 169, 52), "TREASURY", $"{port.Funds:N0} CR", Ink.Amber);
-            draw.KpiTile(new(1212, 368, 169, 52), "PAYMENT HOLDS", $"{holds:N0} CR", Ink.Cyan);
-            Label($"INDUSTRIAL OUTPUT", 1036, 430, Ink.Dim);
-            draw.Right($"{port.IndustrialCycles:N0} T", 1380, 430, 14, Ink.Text);
-            Label($"EXCHANGE VOLUME", 1036, 454, Ink.Dim);
-            draw.Right($"{port.MarketVolume:N0} T", 1380, 454, 14, Ink.Text);
-
-            draw.SectionRule(1034, 482, 348, "DEPOT INVENTORY", Ink.Mint);
-            var barMax = Math.Max(24, port.WarehouseCapacity / 4);
+            Metric(new(1035, 383, 161, 62), "TREASURY", $"{port.Funds:N0} CR", Ink.Amber);
+            Metric(new(1218, 383, 163, 62), "PAYMENT HOLDS", $"{commitments.ReservedFunds + (long)commitments.PaidEscrow:N0} CR", Ink.Text);
+            DrawTrimmed($"THROUGHPUT  {port.IndustrialCycles:N0} T MADE  /  {port.MarketVolume:N0} T TRADED", 1035, 454, 346, 12, Ink.Dim);
             for (var i = 0; i < Catalog.Materials.Length; i++)
             {
                 var material = Catalog.Materials[i];
-                var rowY = 504 + i * 25;
-                var matColor = Procedural.Materials[i];
-                var stock = port.Stock[material];
-                draw.Rect(1035, rowY + 3, 4, 13, matColor);
-                Label(Campaign.MaterialName(material).ToUpperInvariant(), 1045, rowY, matColor);
-                draw.SegmentedBar(1196, rowY + 6, 114, 5, (float)stock / barMax, matColor, Ink.Line, 6);
-                draw.Right($"{stock,3} T", 1380, rowY, 15, stock > 0 ? Ink.Text : Ink.Faint);
+                var y = 488 + i * 28;
+                var tint = Procedural.Materials[i];
+                DrawMark(CommodityMarks[i], new(1045, y + 8), 7, tint);
+                Label(Campaign.MaterialName(material), 1062, y, tint);
+                Segments(1208, y + 7, 91, 5, port.Stock[material] / (float)port.WarehouseCapacity, tint, 10);
+                draw.Right($"{port.Stock[material],3} T", 1379, y, 15, Ink.Text);
             }
             if (port.Has(Facility.Battery))
             {
@@ -92,36 +91,71 @@ internal sealed partial class FarClaimGame
                 var outlook = defense.NextStrikeSeconds is { } strike ? $" · STRIKE IN {strike}s" :
                     defense.Interrupted > 0 ? " · STRIKE INTERRUPTED" :
                     defense.Supply.ArrivalSeconds is { } eta ? $" · CELLS ETA {eta}s" : "";
-                draw.Card(new(1035, 666, 346, 28), Ink.CardTop, Ink.Inset,
-                    defense.Cells == 0 ? Ink.Alpha(Ink.Red, 145) : Ink.Border, defense.Cells == 0 ? Ink.Red : Ink.Amber, 3);
-                DrawTrimmed($"{defense.Cells} CELLS · {defense.Threats} ASSAULTERS{outlook}", 1045, 672, 326, 13,
+                DrawTrimmed($"{defense.Cells} CELLS · {defense.Threats} ASSAULTERS{outlook}", 1035, 674, 345, 13,
                     defense.Cells == 0 ? Ink.Red : Ink.Amber);
                 var fire = defense.Policy == BatteryPolicy.FireWhenReady;
-                Button(new(1035, 701, 346, 36), fire ? "BATTERY · FIRE WHEN READY" : "BATTERY · HOLD FOR ASSAULTS",
+                Control(new(1035, 701, 346, 36), fire ? "BATTERY · FIRE WHEN READY" : "BATTERY · HOLD FOR ASSAULTS",
                     () => Apply(new SetBatteryPolicy(sector.Id, fire ? BatteryPolicy.HoldForAssaults : BatteryPolicy.FireWhenReady)),
-                    port.Owner == Banner.Freehold);
+                    port.Owner == Banner.Freehold, glyph: Mark.Battery);
             }
         }
         else
         {
             draw.Head("Port summary", 1034, 245, 34, Ink.Text);
-            Label("NO ORBITAL BUILT", 1035, 307, Ink.Amber);
+            StatusTag("UNBUILT ANCHOR", new(1035, 300, 199, 24), Ink.Amber, Mark.Found);
             if (campaign.AssessAnchor(sector.Id) is { } approach)
             {
-                Label($"ANCHOR {approach.Distance} U · WITHIN {Campaign.AnchorRange} U TO BUILD", 1035, 345, approach.InRange ? Ink.Mint : Ink.Amber);
-                Label($"DRIFT {approach.Speed} U/S · LIMIT {Campaign.AnchorSpeed} U/S", 1035, 373, approach.BelowSpeedLimit ? Ink.Dim : Ink.Amber);
-                Button(new(1035, 400, 346, 38), "LOCATE ANCHOR", () =>
+                Metric(new(1035, 335, 162, 60), "ANCHOR RANGE", $"{approach.Distance}/{Campaign.AnchorRange} U",
+                    approach.InRange ? Ink.Mint : Ink.Amber, approach.Distance / (float)Campaign.AnchorRange);
+                Metric(new(1218, 335, 163, 60), "DRIFT", $"{approach.Speed}/{Campaign.AnchorSpeed} U/S",
+                    approach.BelowSpeedLimit ? Ink.Mint : Ink.Amber, approach.Speed / (float)Campaign.AnchorSpeed);
+                Control(new(1035, 400, 346, 38), "LOCATE ANCHOR", () =>
                 {
                     constructionAnchor = sector.Id;
+                    laneLocked = false;
+                    claimCourse = null;
                     Navigate(Deck.Cockpit);
-                });
+                }, style: ControlStyle.Primary, glyph: Mark.Found, primaryFocus: !approach.Ready);
             }
             else Label("Carry alloy and cells into this sector.", 1035, 345);
         }
+        DrawStationExit(docked, accent);
+    }
+
+    private void DrawStationExit(bool docked, Color accent)
+    {
+        var action = ExpandedFittingView ? new Rectangle(1112, 768, 270, 43) : new Rectangle(1035, 768, 346, 43);
         if (docked)
-            Button(new(1035, 768, 346, 43), "DEPART BERTH [E]", () => { if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit); }, true, true);
+            Control(action, "DEPART BERTH [E]", () => { if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit); },
+                style: ControlStyle.Secondary, glyph: Mark.Transit, tint: accent);
         else
-            Button(new(1035, 768, 346, 43), "RETURN TO FLIGHT", () => Navigate(Deck.Cockpit), true, true);
+            Control(action, "RETURN TO FLIGHT", () => Navigate(Deck.Cockpit), glyph: Mark.Pilot);
+    }
+
+    private void DrawExpandedFittingControls(Ship ship)
+    {
+        foreach (var hardpoint in Catalog.Slots)
+        {
+            var mount = hardpoint;
+            var button = new Rectangle(605 + (int)mount * 98, 272, 93, 36);
+            Control(button, mount.ToString().ToUpperInvariant(), () =>
+            {
+                slot = mount;
+                fittingPreview = null;
+            }, true, slot == mount, ControlStyle.Tab, SlotMarks[(int)mount]);
+            if (ship.Fit.At(mount) is not null) draw.Rect(button.Right - 10, button.Y + 5, 4, 4, Ink.Mint);
+        }
+        var installed = ship.Fit.At(slot);
+        var usable = Catalog.Ship(ship.Hull).SupportsSlot(slot) &&
+            Catalog.Modules.Any(module => Catalog.Part(module).Slot == slot && module != installed);
+        Control(new(1112, 470, 270, 42), "COMPARE NEXT MODULE", () =>
+        {
+            var options = Catalog.Modules.Where(module => Catalog.Part(module).Slot == slot && module != installed).ToArray();
+            var index = fittingPreview is { } selected ? Array.IndexOf(options, selected) : -1;
+            fittingPreview = options[(index + 1) % options.Length];
+        }, usable, glyph: Mark.Core);
+        if (fittingPreview is not null)
+            Control(new(1112, 518, 270, 31), "CLEAR COMPARISON", () => fittingPreview = null);
     }
 
     private void DrawExchange(Sector sector, bool docked)
@@ -131,64 +165,173 @@ internal sealed partial class FarClaimGame
             DrawFreightBoard(sector.Id, docked);
             return;
         }
-        draw.Head("Commodity exchange", 59, 240, 35, Ink.Text);
+        draw.Head("Commodity exchange", 59, 245, 35, Ink.Text);
         Button(new(753, 247, 205, 39), "FREIGHT CONTRACTS", () => { freightBoard = true; freightOfferIndex = 0; });
         if (sector.Port is not { } port)
         {
             Label("This anchor does not have an exchange.", 61, 310);
             return;
         }
-        draw.Card(new(60, 302, 906, 30), Ink.Inset, Ink.PanelBottom, Ink.Border);
-        var labels = new (string Name, int X)[] { ("COMMODITY", 72), ("EXCHANGE", 290), ("INBOUND", 414),
+        var labels = new (string Name, int X)[] { ("COMMODITY", 64), ("STOCK", 290), ("INBOUND", 414),
             ("BID / ASK", 534), ("DEPOT / SHIP", 665) };
-        foreach (var pair in labels) Label(pair.Name, pair.X, 310, Ink.Amber);
+        foreach (var pair in labels) Label(pair.Name, pair.X, 311, Ink.Amber);
         var ship = campaign.Flagship;
-        var y = 345;
-        for (var i = 0; i < Catalog.Materials.Length; i++)
+        var y = 348;
+        foreach (var material in Catalog.Materials)
         {
-            var material = Catalog.Materials[i];
             var current = material;
             var inv = campaign.Inventory(sector.Id, material);
             var quote = campaign.Market(sector.Id, material);
-            var box = new Rectangle(60, y - 2, 906, 46);
-            var matColor = Procedural.Materials[i];
-            var isSelected = commodity == material;
-            draw.Card(box, isSelected ? Ink.AmberFillBottom : i % 2 == 0 ? Ink.CardTop : Ink.CardBottom,
-                Ink.Inset, isSelected ? Ink.Amber : Ink.Border, matColor, 4);
-            Label(Campaign.MaterialName(material), 74, y + 11, matColor);
-            Label($"{inv.OnHand} T", 290, y + 11, inv.OnHand > 0 ? Ink.Text : Ink.Faint);
-            Label($"+{inv.Inbound} T", 414, y + 11, inv.Inbound > 0 ? Ink.Mint : Ink.Dim);
-            Label(port.Has(Facility.Exchange) ? $"{quote.Bid} / {quote.Ask}" : "—", 534, y + 11, Ink.Text);
-            Label($"{inv.Private} / {ship.Cargo[material]} T", 665, y + 11, Ink.Dim);
-            Button(new(807, y + 2, 150, 36), isSelected ? "SELECTED" : "SELECT", () => commodity = current, true, isSelected);
+            if (commodity == material && port.Has(Facility.Exchange))
+                DrawAskTrace(new(484, 247, 237, 39), sector.Id, material, quote.Ask);
+            var box = new Rectangle(60, y - 2, 906, 47);
+            var tint = Procedural.Materials[(int)material];
+            var selected = commodity == material;
+            if (selected || box.Contains(cursor.ToPoint()))
+                CutFill(box, 5, selected ? Ink.Mix(Instrument, tint, .17f) : Ink.Raised);
+            draw.Rect(61, y + 44, 904, 1, Ink.Line);
+            DrawMark(CommodityMarks[(int)material], new(77, y + 20), 10, tint);
+            Label(Campaign.MaterialName(material), 97, y + 10, tint);
+            Label($"{inv.OnHand} T", 290, y + 4, Ink.Text);
+            Segments(290, y + 28, 95, 5, inv.OnHand / (float)port.MarketCapacity, tint, 10);
+            if (inv.Inbound > 0) StatusTag($"+{inv.Inbound} T", new(410, y + 7, 96, 27), Ink.Mint);
+            else Label("—", 431, y + 10);
+            StatusTag(port.Has(Facility.Exchange) ? $"{quote.Bid} / {quote.Ask}" : "—",
+                new(526, y + 5, 104, 30), selected ? tint : Ink.Dim);
+            Label($"{inv.Private} / {ship.Cargo[material]} T", 665, y + 4);
+            Segments(665, y + 28, 66, 5, inv.Private / (float)port.WarehouseCapacity, tint, 8);
+            Segments(740, y + 28, 55, 5, ship.Cargo[material] / (float)ship.Capacity, Cyan, 7);
+            Control(new(807, y + 2, 150, 36), $"SELECT {Campaign.MaterialName(material)}", () => commodity = current,
+                selected: selected, visible: selected ? "SELECTED" : "SELECT");
             y += 52;
         }
-        draw.Card(new(60, 668, 906, 162), Ink.CardTop, Ink.Inset, Ink.Border);
-        var sale = campaign.TradeQuote(sector.Id, commodity, -marketQuantity);
-        var buy = campaign.TradeQuote(sector.Id, commodity, marketQuantity);
+        CutFill(new(59, 675, 909, 102), 8, Ink.Mix(Instrument, Ink.Amber, .09f));
+        var tintSelected = Procedural.Materials[(int)commodity];
+        Section(Campaign.MaterialName(commodity).ToUpperInvariant(), 70, 694, tintSelected, CommodityMarks[(int)commodity]);
         var market = port.Has(Facility.Exchange);
-        draw.Rect(61, 669, 4, 160, Procedural.Materials[(int)commodity]);
-        Label($"{marketQuantity} T   /   {Campaign.MaterialName(commodity).ToUpperInvariant()}", 74, 690, Ink.Text);
-        Button(new(446, 682, 116, 34), "1 TON", () => marketQuantity = 1, true, marketQuantity == 1);
-        Button(new(572, 682, 116, 34), "5 TONS", () => marketQuantity = 5, true, marketQuantity == 5);
-        Button(new(698, 682, 116, 34), "10 TONS", () => marketQuantity = 10, true, marketQuantity == 10);
-        Button(new(824, 682, 137, 34), "20 TONS", () => marketQuantity = 20, true, marketQuantity == 20);
-        Button(new(64, 736, 174, 37), $"BUY {buy} CR", () => Apply(new Exchange(commodity, marketQuantity)), docked && market);
-        Button(new(247, 736, 174, 37), $"SELL {sale} CR", () => Apply(new Exchange(commodity, -marketQuantity)), docked && market);
-        Button(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()), docked && market && ship.Cargo.Total > 0, true);
-        Button(new(617, 736, 166, 37), "STORE", () => Apply(new Store(commodity, -marketQuantity)), docked && port.Owner == Banner.Freehold);
-        Button(new(792, 736, 168, 37), "WITHDRAW", () => Apply(new Store(commodity, marketQuantity)), docked && port.Owner == Banner.Freehold);
-        var buyer = campaign.QuoteBuyer(sector.Id, commodity, marketQuantity);
+        var holdFree = Math.Max(0, ship.Capacity - ship.Cargo.Total);
+        var reserved = ship.Freight is { Phase: FreightPhase.Loaded } freight && freight.Terms.Material == commodity ? freight.Terms.Units : 0;
+        var movable = Math.Max(0, ship.Cargo[commodity] - reserved);
+        var buyQuantity = maxMarketLot ? MaximumMarketPurchase(sector.Id, port, holdFree) : marketQuantity;
+        var buyer = campaign.QuoteBuyer(sector.Id, commodity, maxMarketLot ? movable : marketQuantity);
+        var sellQuantity = maxMarketLot ? buyer.ExecutableUnits : marketQuantity;
+        var ownDepot = docked && port.Owner == Banner.Freehold;
+        var depotRoom = ownDepot ? campaign.AvailableCapacity(sector.Id, market: false) : 0;
+        var storeQuantity = maxMarketLot ? Math.Min(movable, depotRoom) : marketQuantity;
+        var withdrawQuantity = maxMarketLot ? Math.Min(holdFree, port.Stock[commodity]) : marketQuantity;
+        var sale = campaign.TradeQuote(sector.Id, commodity, -sellQuantity);
+        var buy = campaign.TradeQuote(sector.Id, commodity, buyQuantity);
+        var buyBlocker = !docked ? "DOCK HERE TO TRADE" : !market ? "EXCHANGE OFFLINE" :
+            holdFree < buyQuantity || holdFree == 0 ? $"HOLD SPACE {holdFree} T" :
+            port.MarketStock[commodity] < buyQuantity || port.MarketStock[commodity] == 0 ? $"STOCK {port.MarketStock[commodity]} T" :
+            buy > campaign.Credits || buyQuantity == 0 ? $"BUYING FUNDS {campaign.Credits:N0} CR" :
+            (long)port.Funds + buy > int.MaxValue ? "PORT TREASURY FULL" : null;
+        var canSell = docked && market && sellQuantity > 0 && movable >= sellQuantity && buyer.ExecutableUnits >= sellQuantity
+            && (long)campaign.Credits + sale <= int.MaxValue;
+        var canStore = ownDepot && storeQuantity > 0 && movable >= storeQuantity && depotRoom >= storeQuantity;
+        var canWithdraw = ownDepot && withdrawQuantity > 0 && holdFree >= withdrawQuantity && port.Stock[commodity] >= withdrawQuantity;
+        var relaySupply = docked && commodity == Material.Cells && NeedsRelaySupply(port);
+        var canSellHold = docked && market && HasSellableCargo(sector.Id, ship);
+        var primary = relaySupply && canStore ? "STORE" :
+            relaySupply && buyBlocker is null ? "BUY" :
+            canSellHold ? "SELL HOLD" :
+            buyBlocker is null ? "BUY" :
+            canStore ? "STORE" :
+            canWithdraw ? "WITHDRAW" : null;
+        for (var i = 0; i < MarketLots.Length; i++)
+        {
+            var lot = MarketLots[i];
+            Control(new(446 + 103 * i, 682, 99, 34), $"{lot}T", () => { marketQuantity = lot; maxMarketLot = false; },
+                true, !maxMarketLot && marketQuantity == lot, ControlStyle.Tab);
+        }
+        Control(new(858, 682, 103, 34), "MAX", () => maxMarketLot = true, true, maxMarketLot, ControlStyle.Tab);
+        Control(new(64, 736, 174, 37), "BUY", () => Apply(new Exchange(commodity, buyQuantity)),
+            buyBlocker is null && buyQuantity > 0, style: primary == "BUY" ? ControlStyle.Primary : ControlStyle.Secondary,
+            visible: buyBlocker is not null ? "BUY LOCKED" : maxMarketLot ? $"BUY {buyQuantity}T {buy}CR" : $"BUY {buy} CR",
+            primaryFocus: primary == "BUY");
+        Control(new(247, 736, 174, 37), "SELL", () => Apply(new Exchange(commodity, -sellQuantity)), canSell,
+            visible: !canSell ? "SELL LOCKED" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : $"SELL {sale} CR");
+        Control(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()),
+            canSellHold, style: primary == "SELL HOLD" ? ControlStyle.Primary : ControlStyle.Secondary, glyph: Mark.Depot,
+            primaryFocus: primary == "SELL HOLD");
+        Control(new(617, 736, 166, 37), "STORE", () => Apply(new Store(commodity, -storeQuantity)),
+            canStore, style: primary == "STORE" ? ControlStyle.Primary : ControlStyle.Secondary,
+            visible: maxMarketLot ? $"STORE {storeQuantity} T" : null, primaryFocus: primary == "STORE");
+        Control(new(792, 736, 168, 37), "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
+            canWithdraw, style: primary == "WITHDRAW" ? ControlStyle.Primary : ControlStyle.Secondary,
+            visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW");
+        var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T HOLD" : $"BUY · {buyBlocker}";
+        var salePreview = canSell
+            ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT" : $"SELL LOT · {sellQuantity} T / {sale} CR"
+            : movable < sellQuantity || movable == 0 ? $"SELL LOT · {movable} T AVAILABLE"
+            : (long)campaign.Credits + sale > int.MaxValue ? "SELL LOT · TREASURY FULL" : $"SELL LOT · {DescribeBuyer(buyer)}";
+        DrawTrimmed($"{purchasePreview}   /   {salePreview}", 72, 717, 882, 12,
+            buyBlocker is null && canSell ? Ink.Dim : Ink.Amber);
         var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);
-        Label(docked ? DescribeBuyer(buyer) : "Dock here to trade or transfer cargo.", 74, 785,
-            docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : Ink.Dim);
+        var exchangeNote = relaySupply && primary == "SELL HOLD" && buy > campaign.Credits
+            ? $"SELL HOLD · ALL SELLABLE CARGO · {buy - campaign.Credits:N0} CR SHORT FOR CELLS"
+            : relaySupply ? RelaySupplyTicketNote(movable, market) :
+            primary == "WITHDRAW" ? $"WITHDRAW {withdrawQuantity} T FROM DEPOT · NO CHARGE" :
+            primary == "STORE" ? $"STORE {storeQuantity} T IN DEPOT · NO PAYOUT" :
+            canSellHold ? "SELL HOLD · ALL SELLABLE CARGO AT LIVE PRICES" :
+            docked ? $"EXCHANGE SALE · {DescribeBuyer(buyer)}" : "Dock here to trade or transfer cargo.";
+        var noteTone = relaySupply ? Ink.Amber : canSellHold || primary is "WITHDRAW" or "STORE" ? Cyan :
+            docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : Ink.Dim;
+        Label(exchangeNote, 64, 790, noteTone);
+        if (ownDepot)
+            draw.Right($"DEPOT ROOM {depotRoom} T  ·  HOLD ROOM {holdFree} T", 959, 790, 12, Cyan);
         Label($"{DescribeSupply(forecast)} · LAST MINUTE {forecast.Delivered} T IN / {forecast.Consumed} T USED",
-            74, 807, forecast.Condition is SupplyCondition.Shortfall or SupplyCondition.Delayed ? Ink.Amber : Ink.Dim);
+            64, 813, forecast.Condition is SupplyCondition.Shortfall or SupplyCondition.Delayed ? Ink.Amber : Ink.Dim);
+    }
+
+    private static bool NeedsRelaySupply(Port port) =>
+        port is { Owner: Banner.Freehold, Integrity: > 0, Stock.Cells: 0 } && port.Has(Facility.Relay);
+
+    private static string RelaySupplyTicketNote(int cellsAboard, bool market) => cellsAboard > 0
+        ? "RELAY SUPPLY · STORE CELLS IN DEPOT TO RECHARGE"
+        : market ? "RELAY SUPPLY · BUY CELLS, THEN STORE IN DEPOT"
+        : "RELAY SUPPLY · BRING FLUX CELLS TO THIS DEPOT";
+
+    private void SelectFluxCellTicket()
+    {
+        commodity = Material.Cells;
+        marketQuantity = 1;
+        maxMarketLot = false;
+        service = ServicePage.Exchange;
+    }
+
+    private bool HasSellableCargo(SectorId at, Ship ship)
+    {
+        foreach (var material in Catalog.Materials)
+        {
+            var reserved = ship.Freight is { Phase: FreightPhase.Loaded } freight && freight.Terms.Material == material
+                ? freight.Terms.Units : 0;
+            if (ship.Cargo[material] <= reserved) continue;
+            var access = campaign.QuoteBuyer(at, material, 1);
+            if (access.ExecutableUnits > 0 && (long)campaign.Credits + access.ExecutableValue <= int.MaxValue) return true;
+        }
+        return false;
+    }
+
+    private int MaximumMarketPurchase(SectorId sector, Port port, int freeHold)
+    {
+        if (!port.Has(Facility.Exchange)) return 0;
+        var limit = Math.Min(freeHold, port.MarketStock[commodity]);
+        var budget = Math.Min(campaign.Credits, int.MaxValue - port.Funds);
+        var lower = 0;
+        while (lower < limit)
+        {
+            var middle = lower + (limit - lower + 1) / 2;
+            var quote = campaign.TradeQuote(sector, commodity, middle);
+            if (quote > 0 && quote <= budget) lower = middle;
+            else limit = middle - 1;
+        }
+        return lower;
     }
 
     private static string DescribeBuyer(BuyerQuote buyer) => buyer.Status switch
     {
-        BuyerStatus.Open => $"BUYER TAKES {buyer.ExecutableUnits} T / {buyer.ExecutableValue} CR",
+        BuyerStatus.Open => $"BUYER LIMIT {buyer.ExecutableUnits} T / {buyer.ExecutableValue} CR",
         BuyerStatus.Closed => "EXCHANGE CLOSED BY WAR",
         BuyerStatus.CapacityCommitted => "BUYER STORAGE COMMITTED",
         BuyerStatus.Unfunded => "BUYER HAS NO FREE FUNDS",
@@ -214,47 +357,85 @@ internal sealed partial class FarClaimGame
 
     private void DrawFacilities(Sector sector, bool local)
     {
-        draw.Head("Orbital facilities", 59, 240, 35, Ink.Text);
-        draw.SectionRule(59, 282, 906, "STATION MODULES", Ink.Amber);
+        draw.Head("Orbital facilities", 59, 245, 35, Ink.Text);
         var port = sector.Port;
-        var buildable = port is { Owner: Banner.Freehold } || port is null && local && campaign.AssessAnchor(sector.Id) is { Ready: true };
+        var accessBlocker = port is { Owner: not Banner.Freehold } ? "FOREIGN PORT" : port is { Integrity: <= 0 } ? "REPAIR STATION" : null;
+        if (port is null)
+        {
+            Label("Build with carried hull alloy, flux cells, and credits.", 61, 282);
+            var anchor = campaign.AssessAnchor(sector.Id);
+            accessBlocker = !local ? "REACH THIS SECTOR" : anchor is not { InRange: true } ? "APPROACH ANCHOR" :
+                !anchor.Value.BelowSpeedLimit ? "BRAKE AT ANCHOR" : null;
+        }
+        var carrier = campaign.Flagship;
+        var unreserved = AvailableConstructionCargo(carrier);
+        var materialStock = (port?.Stock ?? default) + (local && (port is null || carrier.Docked) ? unreserved : default);
         var y = 314;
         foreach (var facility in Catalog.Facilities)
         {
             var item = facility;
             var spec = Catalog.Station(item);
             var installed = port?.Has(item) ?? false;
-            var accent = installed ? Ink.Mint : buildable ? Ink.Amber : Ink.Line;
-            draw.Card(new(59, y - 6, 907, 62), installed ? Ink.CardTop : Ink.CardBottom, Ink.Inset,
-                installed ? Ink.Alpha(Ink.Mint, 130) : Ink.Border, accent, 3);
-            draw.Head(spec.Name, 73, y - 1, 26, Ink.Text);
-            Label(spec.Effect, 73, y + 32, Ink.Dim);
-            Label($"{spec.Cost.Alloy} ALLOY + {spec.Cost.Cells} CELLS", 490, y + 8, Ink.Text);
-            draw.Right($"{spec.Price:N0} CR", 754, y + 8, 16, Ink.Amber);
-            Button(new(783, y + 3, 183, 39), installed ? "ONLINE" : "BUILD", () => Apply(new Construct(sector.Id, item)),
-                !installed && buildable, installed);
+            var online = installed && port?.Integrity > 0 && (item != Facility.Relay || campaign.Supplied(sector.Id));
+            var tint = online ? Ink.Mint : installed ? Ink.Amber : Cyan;
+            CutFill(new(60, y - 9, 907, 62), 5, Ink.Mix(Instrument, tint, .07f));
+            draw.Rect(60, y - 9, 901, 1, Ink.Line);
+            DrawMark(FacilityMarks[(int)item], new(89, y + 21), 17, tint);
+            draw.Head(spec.Name, 119, y - 1, 27, Ink.Text);
+            DrawTrimmed(spec.Effect, 119, y + 33, item is Facility.Refinery or Facility.Relay ? 405 : 538, 13, Ink.Dim);
+            if (!installed)
+            {
+                StatusTag($"{spec.Cost.Alloy} ALLOY", new(409, y + 3, 111, 28), materialStock.Alloy >= spec.Cost.Alloy ? Ink.Mint : Ink.Red, Mark.Alloy);
+                StatusTag($"{spec.Cost.Cells} CELLS", new(531, y + 3, 111, 28), materialStock.Cells >= spec.Cost.Cells ? Ink.Mint : Ink.Red, Mark.Cells);
+                var price = spec.Price;
+                StatusTag($"{price} CR", new(653, y + 3, 111, 28), campaign.Credits >= price ? Ink.Mint : Ink.Red, Mark.Credits);
+            }
+            if (item == Facility.Refinery)
+                draw.Text("2 ORE → 1 ALLOY  /  2 ICE → 1 CELL", 534, y + 34, 12, tint);
+            if (item == Facility.Relay && !installed)
+                draw.Text("STORE EXTRA CELLS TO POWER THE RELAY", 526, y + 34, 12, Ink.Amber);
+            if (item == Facility.Relay && installed && port is { } relay)
+            {
+                DrawTrimmed($"{relay.SupplySeconds} S CHARGE · {relay.Stock.Cells} T DEPOT CELLS", 534, y + 34, 241, 13, tint);
+                if (local && carrier.Docked && NeedsRelaySupply(relay))
+                {
+                    Control(new(534, y + 1, 236, 27), "OPEN FLUX CELLS", SelectFluxCellTicket,
+                        style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
+                }
+                else if (local && NeedsRelaySupply(relay))
+                    Control(new(534, y + 1, 236, 27), "DOCK TO SUPPLY [F1]", () => Navigate(Deck.Cockpit),
+                        style: ControlStyle.Primary, glyph: Mark.Station);
+            }
+            var shortOnMaterials = !materialStock.Covers(spec.Cost);
+            var materialBlocker = !shortOnMaterials ? null : local && !carrier.Docked && port is { } existingPort &&
+                (existingPort.Stock + unreserved).Covers(spec.Cost) ? "DOCK TO USE HOLD" : "NEED MATERIALS";
+            var blocker = accessBlocker ?? materialBlocker ?? (campaign.Credits < spec.Price ? "NEED CREDITS" : null);
+            var canBuild = !installed && blocker is null;
+            var deployRelay = canBuild && port is null && item == Facility.Relay;
+            var status = online ? "ONLINE" : installed ? "OFFLINE" : blocker ?? "BUILD";
+            Control(new(783, y + 3, 183, 39), status, () => Apply(new Construct(sector.Id, item)),
+                canBuild, installed, style: deployRelay ? ControlStyle.Primary : ControlStyle.Secondary,
+                glyph: FacilityMarks[(int)item], tint: tint, primaryFocus: deployRelay);
             y += 71;
         }
         if (port is { } existing)
         {
             var cost = Campaign.UpgradeCost(existing.Level);
-            draw.Card(new(59, 760, 712, 56), Ink.CardTop, Ink.Inset, Ink.Border, existing.Level >= 3 ? Ink.Mint : Ink.Amber, 3);
-            Label(existing.Level >= 3 ? "STATION AT MAXIMUM LEVEL" :
-                $"EXPANSION / {cost.Alloy} ALLOY + {cost.Cells} CELLS / {Campaign.UpgradePrice(existing.Level):N0} CR", 74, 780, Ink.Text);
-            Button(new(783, 766, 183, 46), "EXPAND PORT", () => Apply(new Upgrade(sector.Id)),
-                existing.Owner == Banner.Freehold && existing.Level < 3, true);
+            Surface(new(59, 757, 908, 62), Ink.Amber);
+            Section(existing.Level >= 3 ? "STATION AT MAXIMUM LEVEL" : $"PORT EXPANSION · LV {existing.Level} → LV {existing.Level + 1}",
+                72, 767, Ink.Amber, Mark.Found);
+            if (existing.Level < 3)
+                Label($"{cost.Alloy} ALLOY + {cost.Cells} CELLS · {Campaign.UpgradePrice(existing.Level)} CR · +110 T STORAGE",
+                    96, 793, Ink.Dim);
+            Control(new(783, 766, 183, 46), "EXPAND PORT", () => Apply(new Upgrade(sector.Id)),
+                existing.Owner == Banner.Freehold && existing.Level < 3, style: ControlStyle.Primary);
         }
-        else
-        {
-            draw.Card(new(59, 764, 907, 46), Ink.CardTop, Ink.Inset, Ink.Border, Ink.Amber, 3);
-            Label("Start with a relay to establish control. Add cells to keep the claim powered.", 74, 779, Ink.Amber);
-        }
+        else Label("The build uses its cells. Store extra cells in the new depot to power the relay.", 63, 780, Ink.Amber);
     }
 
     private void DrawYard(Sector sector)
     {
-        draw.Head("Commission a hull", 59, 240, 35, Ink.Text);
-        draw.SectionRule(59, 282, 906, "SHIPYARD KEELS", Ink.Amber);
+        draw.Head("Commission a hull", 59, 245, 35, Ink.Text);
         var y = 315;
         var port = sector.Port;
         var hosted = campaign.IsHostedYard(sector.Id);
@@ -262,59 +443,74 @@ internal sealed partial class FarClaimGame
         {
             var current = hull;
             var spec = Catalog.Ship(hull);
+            CutFill(new(61, y - 8, 910, 63), 6, Ink.Mix(Instrument, Cyan, .09f));
+            DrawGrid(new(66, y - 7, 83, 61), Cyan, 16);
+            draw.Sprite(art.Ship(Banner.Freehold, hull), new(108, y + 23), 74, 74, 0, Color.White);
+            draw.Head(spec.Name, 158, y - 1, 27, Ink.Text);
+            draw.Text(hull.ToString().ToUpperInvariant(), 159, y + 33, 12, Cyan);
+            DrawYardStat(365, y, "HULL", spec.HullPoints, 340, Ink.Mint);
+            DrawYardStat(448, y, "HOLD", spec.Cargo, 150, Cyan);
+            DrawYardStat(531, y, "CREW", spec.Crew, 8, Ink.Dim);
+            DrawMark(Mark.Alloy, new(622, y + 8), 6, Ink.Dim);
+            DrawMark(Mark.Cells, new(673, y + 8), 6, Ink.Mint);
+            Label(spec.Materials.Alloy.ToString(), 634, y, Ink.Text);
+            Label(spec.Materials.Cells.ToString(), 686, y, Ink.Text);
+            draw.Right($"{spec.Price:N0} CR", 756, y + 29, 15, Ink.Amber);
             var starter = port?.Owner == Banner.Freehold && current == Hull.Miner && campaign.State.Progress.Commissioned == 0;
             var canLayKeel = port is { Build: null } && port.Has(Facility.Shipyard) &&
                 (port.Owner == Banner.Freehold || hosted && campaign.Flagship.Docked && campaign.Flagship.Sector == sector.Id) &&
                 (current != Hull.Frigate || port.Level >= 2) && (current != Hull.Capital || port.Level >= 3);
-            draw.Card(new(59, y - 6, 907, 62), Ink.CardTop, Ink.Inset,
-                canLayKeel ? Ink.BorderBright : Ink.Border, canLayKeel ? Ink.Amber : Ink.Line, 3);
-            draw.Card(new(71, y - 1, 66, 52), Ink.Inset, Ink.Background, Ink.Border);
-            draw.Glow(new(104, y + 25), 54, Ink.Alpha(Ink.Amber, 34));
-            draw.Sprite(art.Ship(Banner.Freehold, hull), new(104, y + 25), 54, 54, 0, Color.White);
-            draw.Head(spec.Name, 152, y - 1, 28, Ink.Text);
-            Label($"CREW {spec.Crew}   HOLD {spec.Cargo} T   HULL {spec.HullPoints}", 153, y + 34, Ink.Dim);
-            Label($"{spec.Materials.Alloy} ALLOY / {spec.Materials.Cells} CELLS", 488, y + 5, Ink.Text);
-            draw.Right($"{spec.Price:N0} CR", 756, y + 30, 16, Ink.Amber);
-            Button(new(783, y + 7, 181, 42), starter ? "COMMISSION" : "ORDER BUILD", () =>
+            var requiredTier = current == Hull.Capital ? 3 : current == Hull.Frigate ? 2 : 1;
+            var lockMessage = port is not null && port.Level < requiredTier ? $"NEEDS LV {requiredTier} YARD" : "ORDER BUILD";
+            Control(new(783, y + 7, 181, 42), starter ? "COMMISSION" : lockMessage, () =>
             {
                 if (!starter) Apply(new QueueHull(current, sector.Id));
                 else if (Apply(new Commission(current, sector.Id)).Ok) SelectShip(campaign.State.Ships[^1]);
-            }, canLayKeel);
+            }, canLayKeel, glyph: Mark.Yard);
             y += 69;
         }
-        draw.Card(new(59, 760, 710, 52), Ink.CardTop, Ink.Inset, Ink.Border, Ink.Cyan, 3);
-        DrawTrimmed(hosted ? "Dock at this yard to order a hull. Recruit the new crew from Fleet." :
-            "Frigates need level II. Capitals need level III. Recruit new crew from Fleet.", 74, 777, 680, 14, Ink.Dim);
+        Label(hosted ? "Dock at this yard to order a hull. Recruit the new crew from Fleet." :
+            "Frigates need level II. Capitals need level III. Recruit new crew from Fleet.", 64, 771);
         Button(new(783, 765, 181, 42), "OPEN FLEET", () => Navigate(Deck.Fleet), true, true);
+    }
+
+    private void DrawYardStat(int x, int y, string label, int value, int scale, Color tint)
+    {
+        draw.Text(label, x, y, 11, Ink.Dim);
+        draw.Text(value.ToString(), x, y + 15, 15, Ink.Text);
+        Segments(x, y + 36, 70, 5, (float)value / scale, tint, 6);
     }
 
     private void DrawYardSummary(SectorId at, Port port)
     {
-        draw.Head(port.Owner == Banner.Freehold ? "Build berth" : "Host shipyard", 1034, 240, 34, Ink.Text);
-        draw.SectionRule(1034, 281, 348, "CONSTRUCTION STATUS", Ink.Amber);
+        draw.Head(port.Owner == Banner.Freehold ? "Build berth" : "Host shipyard", 1034, 245, 34, Ink.Text);
         var yard = campaign.AssessYard(at);
         if (yard.Project is not { } project)
         {
-            draw.Card(new(1035, 304, 346, 56), Ink.CardTop, Ink.Inset, Ink.Alpha(Ink.Mint, 140), Ink.Mint, 3);
-            draw.Badge(1050, 319, "IDLE", Ink.Mint, true);
-            Label("BERTH AVAILABLE", 1110, 322, Ink.Mint);
+            var berth = new Rectangle(1035, 306, 346, 333);
+            Surface(berth, Cyan, grid: true);
+            DrawSlipway(new(1084, 333, 248, 167));
+            draw.Center("SLIPWAY STANDBY", new(1208, 537), 20, Ink.Mint);
+            draw.Center("BERTH AVAILABLE", new(1208, 572), 13, Ink.Dim);
         }
         else
         {
+            Surface(new(1035, 306, 346, 156), Cyan, grid: true);
+            draw.Head(Catalog.Ship(project.Hull).Name, 1048, 316, 27, Ink.Text);
+            DrawSlipway(new(1166, 333, 194, 93));
+            draw.Sprite(art.EngineeringHull(project.Buyer, project.Hull), new(1263, 380), 118, 118, 0, Ink.Mix(Color.White, Cyan, .32f));
             var waiting = project.Phase == YardPhase.AwaitingFunding;
-            draw.Card(new(1035, 304, 346, 206), Ink.CardTop, Ink.Inset,
-                waiting ? Ink.Alpha(Ink.Amber, 160) : Ink.Alpha(Ink.Mint, 140), waiting ? Ink.Amber : Ink.Mint, 3);
-            draw.Head(Catalog.Ship(project.Hull).Name, 1050, 314, 27, Ink.Text);
-            draw.BadgeRight(1368, 318, waiting ? "AWAITING" : "BUILDING", waiting ? Ink.Amber : Ink.Mint, true);
             if (!waiting)
             {
-                Label($"{project.Work}/{project.WorkTarget} WORK COMPLETE", 1050, 360, Ink.Text);
-                draw.SegmentedBar(1050, 386, 316, 8, (float)project.Work / Math.Max(1, project.WorkTarget), Ink.Mint, Ink.Line, 12);
+                Label($"{project.Work}/{project.WorkTarget} WORK", 1048, 400);
+                Segments(1048, 437, 320, 7, (float)project.Work / project.WorkTarget, Ink.Mint, 18);
             }
-            if (yard.Missing.Total > 0)
-                Label($"MISSING {yard.Missing.Alloy} T ALLOY / {yard.Missing.Cells} T CELLS", 1050, 408, Ink.Amber);
+            StatusTag($"{project.Materials.Alloy - yard.Missing.Alloy}/{project.Materials.Alloy} ALLOY",
+                new(1035, 579, 162, 29), yard.Missing.Alloy > 0 ? Ink.Red : Ink.Mint, Mark.Alloy);
+            StatusTag($"{project.Materials.Cells - yard.Missing.Cells}/{project.Materials.Cells} CELLS",
+                new(1217, 579, 164, 29), yard.Missing.Cells > 0 ? Ink.Red : Ink.Mint, Mark.Cells);
             if (yard.MissingCredits > 0)
-                Label($"MISSING {yard.MissingCredits} CR", 1050, 434, Ink.Amber);
+                Label($"FUNDING SHORT {yard.MissingCredits} CR", 1035, 621, Ink.Red);
             var status = yard.Condition switch
             {
                 YardCondition.AccessClosed => "HOST ACCESS CLOSED · BUILD PAUSED",
@@ -327,40 +523,65 @@ internal sealed partial class FarClaimGame
                 YardCondition.Working => "FUNDING AVAILABLE",
                 _ => "AWAITING FUNDING"
             };
-            DrawTrimmed(status, 1050, 472, 316, 14, waiting ? Ink.Amber : Ink.Dim);
+            Label(status, 1035, 478, waiting ? Ink.Amber : Ink.Dim);
             if (waiting && project.Buyer == Banner.Freehold)
-                Button(new(1035, 524, 346, 41), "CANCEL UNFUNDED ORDER", () => Apply(new CancelHull(at, project.Id)));
+                Control(new(1035, 518, 346, 41), "CANCEL UNFUNDED ORDER", () => Apply(new CancelHull(at, project.Id)),
+                    style: ControlStyle.Hazard, glyph: Mark.Warning);
             else if (!waiting)
-            {
-                draw.Card(new(1035, 524, 346, 38), Ink.CardTop, Ink.Inset, Ink.Border, Ink.Mint, 3);
-                Label("MATERIALS COMMITTED TO THE HULL", 1050, 535, Ink.Dim);
-            }
+                Label("MATERIALS COMMITTED TO THE HULL", 1035, 526, Ink.Dim);
         }
         if (port.LastLaunchedHull is { } id && campaign.Find(id) is { Alive: true, Banner: Banner.Freehold } ship)
             Button(new(1035, 675, 346, 39), $"MANAGE {ship.Name}",
                 () => { SelectShip(ship); Navigate(Deck.Fleet); });
     }
 
+    private void DrawSlipway(Rectangle box)
+    {
+        Vector2 At(float x, float y) => new(box.Left + x * box.Width, box.Top + y * box.Height);
+        var steel = Ink.Mix(Ink.Border, Cyan, .48f);
+        draw.Polyline([At(.12f, .10f), At(.88f, .10f), At(.98f, .25f), At(.98f, .74f),
+            At(.88f, .90f), At(.12f, .90f), At(.02f, .74f), At(.02f, .25f)], steel, 1.3f, closed: true);
+        draw.Dash(At(.07f, .50f), At(.93f, .50f), Ink.Alpha(Cyan, 125), 13);
+        for (var rail = 0; rail < 2; rail++)
+        {
+            var y = rail == 0 ? .23f : .77f;
+            var inner = rail == 0 ? .30f : .70f;
+            draw.Line(At(.06f, y), At(.94f, y), Ink.Alpha(Cyan, 105), 3);
+            for (var bracket = 0; bracket < 5; bracket++)
+            {
+                var x = .14f + bracket * .18f;
+                draw.Line(At(x, y), At(x + .028f, inner), steel, 1.6f);
+            }
+            draw.Line(At(.08f, inner), At(.13f, inner), Ink.Amber, 1.5f);
+            draw.Line(At(.87f, inner), At(.92f, inner), Ink.Amber, 1.5f);
+        }
+    }
+
     private void DrawFittings()
     {
         var ship = campaign.Find(selectedShip) ?? campaign.Flagship;
-        draw.Head($"Outfitting / {ship.Name}", 59, 240, 35, Ink.Text);
+        fittingPreview = null;
+        draw.Head($"Outfitting / {ship.Name}", 59, 245, 35, Ink.Text);
         var atYard = ship.Sector == selectedSector && campaign.CanServiceAtYard(ship);
         var x = 59;
         foreach (var group in Catalog.Slots)
         {
             var current = group;
-            TabButton(new(x, 304, 107, 38), group.ToString().ToUpperInvariant(), () => slot = current, true, slot == group);
+            var frame = new Rectangle(x, 310, 107, 38);
+            Control(frame, group.ToString().ToUpperInvariant(), () => slot = current, true, slot == group,
+                ControlStyle.Tab, SlotMarks[(int)group]);
+            if (ship.Fit.At(group) is not null) draw.Rect(frame.Right - 12, frame.Y + 6, 4, 4, Ink.Mint);
             x += 113;
         }
         var drawRating = Catalog.Draw(ship.Fit);
         var power = Catalog.Part(ship.Fit.Core).Rating;
         var cargo = ship.Cargo.Total;
         var fitted = Campaign.DescribeFlight(ship.Hull, ship.Fit, cargo);
-        draw.Card(new(59, 354, 903, 62), Ink.CardTop, Ink.Inset, Ink.Border, Ink.Amber, 3);
-        Label($"CURRENT  ·  LOADED {fitted.LoadedMass:0.#} T  ·  POWER {drawRating}/{power}  ·  SLOTS {Catalog.Ship(ship.Hull).Slots}", 74, 362, Ink.Amber);
+        Label($"CURRENT  ·  LOADED {fitted.LoadedMass:0.#} T  ·  POWER {drawRating}/{power}  ·  SLOTS {Catalog.Ship(ship.Hull).Slots}", 62, 375, Ink.Amber);
         Label($"ACCEL {fitted.ColdAcceleration:0} U/S^2   TURN {fitted.TurnRate * 180 / MathF.PI:0} DEG/S   " +
-            $"BRAKE {fitted.BrakeSeconds:0.00} S   COOL NET HEAT {fitted.ThrustHeatPerSecond:+0;-0;0}%/S", 74, 388, Ink.Text);
+            $"BRAKE {fitted.BrakeSeconds:0.00} S   COOL NET HEAT {fitted.ThrustHeatPerSecond:+0;-0;0}%/S", 62, 399);
+        if (slot == Slot.Plant && !Catalog.Ship(ship.Hull).SupportsSlot(slot))
+            StatusTag("NO PROCESSING HARDPOINT", new(675, 369, 285, 26), Ink.Amber, Mark.Lock);
         var y = 434;
         foreach (var module in Catalog.Modules)
         {
@@ -373,23 +594,39 @@ internal sealed partial class FarClaimGame
             var newDraw = Catalog.Draw(plan);
             var newPower = Catalog.Part(plan.Core).Rating;
             var predicted = Campaign.DescribeFlight(ship.Hull, plan, cargo);
-            var cardAccent = installed ? Ink.Amber : offer.Blocker is not null ? Ink.Red : Ink.Cyan;
-            draw.Card(new(59, y - 6, 903, 96), installed ? Ink.AmberFillBottom : Ink.CardTop, Ink.Inset,
-                installed ? Ink.Amber : Ink.Border, cardAccent, 3);
-            draw.Head(spec.Name, 74, y, 28, Ink.Text);
-            Label(spec.Effect, 74, y + 38, Ink.Dim);
-            Label($"LOADED {predicted.LoadedMass:0.#} T  /  POWER {newDraw}/{newPower}  /  HEAT {spec.Heat:+0;-0;0}", 418, y + 6,
-                newDraw > newPower ? Ink.Red : Ink.Text);
+            var control = new Rectangle(801, y + 7, 159, 44);
+            var row = new Rectangle(60, y - 8, 906, 96);
+            var label = installed ? "INSTALLED" : "INSTALL";
+            var inspecting = row.Contains(cursor.ToPoint()) || HasKeyboardFocus(control, label);
+            if (inspecting) fittingPreview = module;
+            CutFill(row, 7, Ink.Mix(Instrument, installed ? Ink.Mint : Cyan, inspecting ? .16f : .08f));
+            draw.Rect(61, y - 8, 899, 1, Ink.Line);
+            DrawMark(SlotMarks[(int)slot], new(83, y + 22), 11, installed ? Ink.Mint : Cyan);
+            draw.Head(spec.Name, 108, y + 1, 29, Ink.Text);
+            DrawTrimmed(spec.Effect, 108, y + 41, 294, 14, Ink.Dim);
+            DrawTrimmed($"POWER {drawRating} → {newDraw}/{newPower}  ·  MASS {predicted.LoadedMass:0.#} T", 418, y + 9, 365, 13,
+                newDraw > newPower ? Ink.Red : Ink.Dim);
             var price = offer.NetCost;
-            Label(installed ? "IN SERVICE" : price < 0 ? $"REFUND {-price:N0} CR" : $"AFTER TRADE-IN {price:N0} CR",
-                418, y + 34, installed ? Ink.Mint : Ink.Amber);
+            Label(installed ? "IN SERVICE" : price < 0 ? $"REFUND {-price:N0} CR" : ship.Fit.At(slot) is null ?
+                $"INSTALL PRICE {price:N0} CR" : $"AFTER TRADE-IN {price:N0} CR",
+                418, y + 40, Ink.Amber);
             if (!installed && slot is Slot.Drive or Slot.Hold or Slot.Core)
-                Label($"ACCEL {predicted.ColdAcceleration:0} U/S^2   BRAKE {predicted.BrakeSeconds:0.00} S   COOL NET HEAT {predicted.ThrustHeatPerSecond:+0;-0;0}%/S",
-                    418, y + 54, Ink.Dim);
+                DrawTrimmed($"ACCEL {predicted.ColdAcceleration:0} ({predicted.ColdAcceleration - fitted.ColdAcceleration:+0;-0;0}) · BRAKE {predicted.BrakeSeconds:0.00}S",
+                    418, y + 58, 366, 12, predicted.ColdAcceleration > fitted.ColdAcceleration ? Ink.Mint : Ink.Dim);
+            if (!installed && slot is Slot.Drive or Slot.Core)
+                DrawTrimmed($"HEAT {fitted.ThrustHeatPerSecond:+0;-0;0} → {predicted.ThrustHeatPerSecond:+0;-0;0}%/S · TURN {MathHelper.ToDegrees(predicted.TurnRate):0} DEG/S",
+                    418, y + 75, 372, 11, predicted.ThrustHeatPerSecond > fitted.ThrustHeatPerSecond ? Ink.Amber : Ink.Dim);
             if (!installed && atYard && offer.Blocker is { } blocker)
-                DrawTrimmed(blocker, 74, y + 67, 712, 13, Ink.Red);
-            Button(new(801, y + 7, 159, 44), installed ? "INSTALLED" : "INSTALL", () => Apply(new Equip(ship.Id, current)),
-                atYard && !installed && offer.Blocker is null, installed);
+            {
+                const float blockerWidth = 341;
+                var fit = draw.Mono.Fit(blocker, 12, blockerWidth);
+                if (fit < blocker.Length && blocker.AsSpan(0, fit).LastIndexOf(' ') is var boundary && boundary > 0) fit = boundary;
+                draw.Text(blocker.AsSpan(0, fit), 64, y + 58, 12, Ink.Red);
+                if (fit < blocker.Length)
+                    DrawTrimmed(blocker.AsSpan(fit).TrimStart(), 64, y + 74, blockerWidth, 12, Ink.Red);
+            }
+            Control(control, label, () => Apply(new Equip(ship.Id, current)), atYard && !installed && offer.Blocker is null,
+                installed, installed ? ControlStyle.Secondary : ControlStyle.Primary, installed ? Mark.Check : SlotMarks[(int)slot]);
             y += 102;
         }
         var footerText = atYard ? "Cool thrust at current load. Brake time to 10% speed, thrust released." :
@@ -400,6 +637,104 @@ internal sealed partial class FarClaimGame
             Button(new(468, 765, 146, 42), "UNDO REFIT", () => Apply(new UndoRefit(ship.Id)), true, false);
         Button(new(622, 765, 153, 42), "SAVE DOCTRINE", () => Apply(new SaveFitDoctrine($"{Catalog.Ship(ship.Hull).Name} Spec", ship.Hull, ship.Fit)), true, false);
         Button(new(783, 765, 181, 42), "SELECT SHIP", () => Navigate(Deck.Fleet));
+    }
+    private void DrawFittingBlueprint(Ship ship)
+    {
+        var expanded = ExpandedFittingView;
+        var current = ship.Fit;
+        var preview = fittingPreview is { } module && Catalog.Part(module).Slot == slot && current.At(slot) != module
+            ? Catalog.Part(module) : null;
+        var offered = fittingPreview is { } candidate && preview is not null ? campaign.QuoteRefit(ship, candidate).Plan : current;
+        var cargo = ship.Cargo.Total;
+        var before = Campaign.DescribeFlight(ship.Hull, current, cargo);
+        var after = preview is null ? before : Campaign.DescribeFlight(ship.Hull, offered, cargo);
+        var tint = Procedural.Banners[(int)ship.Banner];
+
+        draw.Head("Hull and fittings", expanded ? 605 : 1034, expanded ? 228 : 245, 34, Ink.Text);
+        var plate = expanded ? new Rectangle(605, 322, 477, 455) : new Rectangle(1035, 296, 346, 265);
+        Surface(plate, Cyan, grid: true);
+        Label(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), plate.Left + 14, plate.Top + 14, tint);
+        var center = new Vector2(plate.Center.X, plate.Center.Y + 3);
+        var assembly = expanded ? 408 : 228;
+        var axis = new Vector2(assembly * .518f, 0);
+        draw.Circle(center, assembly * .417f, Ink.Alpha(Cyan, 64), 1.2f);
+        draw.Dash(center - axis, center + axis, Ink.Alpha(Cyan, 108), 13);
+        DrawShipAssembly(ship, center, assembly, 0, true, engineering: true, proposedFit: preview is null ? null : offered);
+        var sockets = Sockets[(int)ship.Banner];
+        var locus = slot switch
+        {
+            Slot.Drive => sockets.Engine,
+            Slot.Beam => sockets.Tool,
+            Slot.Hold => sockets.Cargo,
+            Slot.Scanner => sockets.Scanner,
+            Slot.Gun => sockets.Gun,
+            Slot.Shield => new Vector2(0, -.15f),
+            Slot.Plant => PlantSocket,
+            _ => Vector2.Zero
+        };
+        var hardpoint = center + locus * assembly;
+        var supported = Catalog.Ship(ship.Hull).SupportsSlot(slot);
+        var label = !supported ? "NO MOUNT ON THIS HULL" : current.At(slot) is { } installed
+            ? $"{Catalog.Part(installed).Name.ToUpperInvariant()} · INSTALLED" : "EMPTY PLANT BAY";
+        if (supported)
+        {
+            var elbow = new Vector2(plate.Right - 105, plate.Bottom - 37);
+            var guide = preview is null ? Cyan : Ink.Amber;
+            draw.Line(hardpoint, elbow, guide, 1.3f);
+            draw.Line(elbow, new(plate.Right - 21, elbow.Y), guide, 1.3f);
+            draw.Circle(hardpoint, preview is null ? 8 : 12, guide, 1.6f, 18);
+        }
+        var shownFit = preview is null ? label : $"PROPOSED · {preview.Name.ToUpperInvariant()}";
+        DrawTrimmed(shownFit, plate.Left + 14, plate.Bottom - 27, plate.Width - 30, 13,
+            supported && preview is null ? Cyan : Ink.Amber);
+
+        if (expanded)
+        {
+            Section(slot.ToString().ToUpperInvariant(), 1111, 328, Cyan, SlotMarks[(int)slot]);
+            DrawTrimmed(label, 1111, 359, 271, 14, Ink.Text);
+            if (preview is not null)
+            {
+                DrawTrimmed(preview.Name.ToUpperInvariant(), 1111, 409, 271, 14, Ink.Amber);
+                DrawTrimmed(preview.Effect, 1111, 433, 271, 13, Ink.Text);
+            }
+        }
+
+        var left = expanded ? 1111 : 1035;
+        var top = expanded ? 556 : 577;
+        var width = 1381 - left;
+        var half = (width - 18) / 2;
+        var rightMetric = left + half + 18;
+        var power = Catalog.Part(offered.Core).Rating;
+        var drawPower = Catalog.Draw(offered);
+        Metric(new(left, top, half, 56), "POWER BUDGET", $"{drawPower}/{power}", drawPower > power ? Ink.Red : Cyan,
+            (float)drawPower / Math.Max(1, power));
+        var capacity = Catalog.Ship(ship.Hull).EffectiveCargoCapacity(Catalog.Part(offered.Hold));
+        Metric(new(rightMetric, top, half, 56), "HOLD", $"{cargo}/{capacity} T", cargo > capacity ? Ink.Red : Ink.Mint,
+            cargo / (float)Math.Max(1, capacity));
+        var acceleration = after.ColdAcceleration - before.ColdAcceleration;
+        var heat = after.ThrustHeatPerSecond - before.ThrustHeatPerSecond;
+        var thermalInk = after.ThrustHeatPerSecond > 0 ? Ink.Amber : Cyan;
+        draw.Text("NET THRUST HEAT", left, top + 72, 13, Ink.Dim);
+        draw.Right($"{after.ThrustHeatPerSecond:+0;-0;0}%/S ({heat:+0;-0;0})", 1381, top + 72, 13, thermalInk);
+        var thermalSpan = width * .5f;
+        var thermalCenter = left + thermalSpan;
+        var thermalOffset = thermalSpan * Math.Clamp(after.ThrustHeatPerSecond / 20f, -1, 1);
+        draw.Rect(left, top + 91, width, 6, Ink.Line);
+        draw.Rect(thermalCenter + Math.Min(0, thermalOffset), top + 91, Math.Abs(thermalOffset), 6, thermalInk);
+        draw.Rect(thermalCenter - 1, top + 89, 2, 10, Ink.Dim);
+        DrawTrimmed($"ACCEL {after.ColdAcceleration:0} U/S^2 ({acceleration:+0;-0;0}) · MASS {after.LoadedMass:0.#} T",
+            left, top + 115, width, 13, acceleration < 0 ? Ink.Red : acceleration > 0 ? Ink.Mint : Ink.Text);
+        DrawTrimmed($"TURN {MathHelper.ToDegrees(after.TurnRate):0} DEG/S · BRAKE {after.BrakeSeconds:0.00} S", left, top + 140, width, 13, Ink.Dim);
+        if (preview is not null)
+        {
+            var powerNow = Catalog.Draw(current) / (float)Math.Max(1, Catalog.Part(current.Core).Rating);
+            draw.Rect(left + (half - 2) * Math.Clamp(powerNow, 0, 1), top + 48, 2, 10, Ink.Text);
+            var holdNow = cargo / (float)Math.Max(1, ship.Capacity);
+            draw.Rect(rightMetric + (half - 2) * Math.Clamp(holdNow, 0, 1), top + 48, 2, 10, Ink.Text);
+            var thermalNow = thermalSpan * Math.Clamp(before.ThrustHeatPerSecond / 20f, -1, 1);
+            draw.Rect(thermalCenter + thermalNow - 1, top + 88, 2, 12, Ink.Text);
+            Label("WHITE TICK · CURRENT FIT", left, top + 162, Ink.Dim);
+        }
     }
 
     private void DrawWrapped(string text, float x, float y, float maxWidth, float size, Color color)
