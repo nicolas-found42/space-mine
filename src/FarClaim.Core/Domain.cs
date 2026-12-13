@@ -308,6 +308,8 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
     public CrewPlan CrewPlan { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public RigPair Rigs { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public CargoSystems CargoGear { get; init; }
 
     public int ScanRadius() => Tune.Range(Scanner) + (Rigs.Has(RigKit.Aperture) ? 170 : 0);
     public int TractorRadius() => Tune.Radius() + (Rigs.Has(RigKit.Winch) ? 55 : 0);
@@ -401,6 +403,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
 
     // Number of slots that differ; refit cost and time scale with this, not with the whole loadout.
     public int CountDifferences(Fitting other) =>
+        (CargoGear.Bay != other.CargoGear.Bay ? 1 : 0) +
         (Drive != other.Drive ? 1 : 0) + (Beam != other.Beam ? 1 : 0) + (Hold != other.Hold ? 1 : 0) +
         (Core != other.Core ? 1 : 0) + (Scanner != other.Scanner ? 1 : 0) + (Shield != other.Shield ? 1 : 0) +
         (Gun != other.Gun ? 1 : 0) + (Plant != other.Plant ? 1 : 0) +
@@ -610,6 +613,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(InstallDesign), "InstallDesign")]
 [JsonDerivedType(typeof(BuildDesign), "BuildDesign")]
 [JsonDerivedType(typeof(RoutePower), "RoutePower")]
+[JsonDerivedType(typeof(LaunchTender), "LaunchTender")]
 [JsonDerivedType(typeof(SetCrest), "SetCrest")]
 [JsonDerivedType(typeof(SetReplacement), "SetReplacement")]
 [JsonDerivedType(typeof(PaintYard), "PaintYard")]

@@ -352,6 +352,7 @@ internal sealed partial class FarClaimGame : Game
             if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit);
         }
         if (deck == Deck.Cockpit && Press(Keys.J)) JumpFromHelm();
+        if (deck == Deck.Cockpit && Press(Keys.G)) Apply(new LaunchTender());
         if (deck == Deck.Cockpit && Press(Keys.K))
             Apply(new ServicePlant(campaign.Flagship.Fit.Plant == Module.Fractionator ? Material.Ice : Material.Ore));
         if (deck == Deck.Cockpit && Press(Keys.C)) ChooseNearestGate();

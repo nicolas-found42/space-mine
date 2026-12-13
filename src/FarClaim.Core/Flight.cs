@@ -336,7 +336,8 @@ public sealed partial class Campaign
             }
             var offset = ship.Position - item.Position;
             var range = offset.LengthSquared();
-            if (!ship.Docked && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && ship.Cargo.Total < ship.Capacity)
+            var intake = ship.Fit.CargoGear.Intake(ship, item.Material);
+            if (!ship.Docked && intake > 0 && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && ship.Cargo.Total < ship.Capacity)
             {
                 var pull = offset * (FlightDynamics.TractorRate * FlightDynamics.TractorRate) +
                     (ship.Velocity - item.Velocity) * (2 * FlightDynamics.TractorRate);
@@ -352,8 +353,9 @@ public sealed partial class Campaign
                 item.Position += item.Velocity * StepTime;
                 item.Velocity *= 0.985f;
             }
-            if (ship.Docked || range >= 26 * 26) continue;
-            var quantity = Math.Min(item.Units, ship.Capacity - ship.Cargo.Total);
+            var mouth = ship.Fit.CargoGear.CaptureRadius(item.Units, Vector2.DistanceSquared(ship.Velocity, item.Velocity));
+            if (ship.Docked || range >= mouth * mouth) continue;
+            var quantity = Math.Min(item.Units, intake);
             if (quantity <= 0) continue;
             ship.Cargo = ship.Cargo.Add(item.Material, quantity);
             State.Progress.Collected += quantity;

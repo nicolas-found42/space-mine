@@ -9,6 +9,7 @@ internal sealed partial class FarClaimGame
     private enum Bench { Parts, Tuning, Livery, Library, Orders, Trial, Crew, Rigs }
     private enum Naming { Ship, Design }
     private Bench bench;
+    private bool cargoPage;
     private Ship? workshopShip;
     private readonly Ship mockup = new() { Banner = Banner.Freehold };
     private Fitting Draft { get => mockup.Fit; set => mockup.Fit = value; }
@@ -22,7 +23,7 @@ internal sealed partial class FarClaimGame
         if (workshopShip == ship) return;
         paletteOrder = null;
         workshopShip = ship;
-        detailing = false;
+        detailing = cargoPage = false;
         if (portraitConsole) FitViewport();
         mockup.Hull = ship.Hull;
         Draft = ship.Fit;
@@ -77,6 +78,7 @@ internal sealed partial class FarClaimGame
     {
         paletteOrder = null;
         deleting = null;
+        cargoPage = false;
         bench = page;
     }
 
@@ -119,7 +121,7 @@ internal sealed partial class FarClaimGame
             case Bench.Rigs: DrawRigs(); break;
             case Bench.Crew: DrawCrewPlan(); break;
             case Bench.Trial: DrawTrial(current); break;
-            case Bench.Parts: DrawDraftParts(current); break;
+            case Bench.Parts: if (cargoPage) DrawCargoGear(ship); else DrawDraftParts(current); break;
             case Bench.Tuning: DrawTuning(); break;
             case Bench.Livery: DrawPaint(); break;
             case Bench.Library: DrawDesigns(); break;
@@ -157,7 +159,7 @@ internal sealed partial class FarClaimGame
         Label("SOCKET", 62, 354, Ink.Amber);
         Label("REFERENCE", 189, 354, Ink.Amber);
         Label("DRAFT   /   SELECT TO CYCLE", 415, 354, Ink.Amber);
-        Label("PART DELTA", 781, 354, Ink.Amber);
+        Button(new(780, 341, 185, 35), "CARGO SYSTEMS", () => cargoPage = true);
         var y = 380;
         foreach (var socket in Catalog.Slots)
         {

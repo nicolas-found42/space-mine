@@ -181,7 +181,29 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Hull detailing controls missed their draft.");
                 captureNext = "100-details";
                 break;
-            case 278:
+            case 278: ProbeClick(110, 262); break;
+            case 280: ProbeClick(866, 357); break;
+            case 282: ProbeClick(281, 374); break;
+            case 284: ProbeClick(281, 458); break;
+            case 286: ProbeClick(281, 502); break;
+            case 288:
+                if (Draft.CargoGear is not { Bay: LaunchBay.Pod, Gate: Baffle.Fines, Reserve: Partition.Quarter })
+                    throw new InvalidOperationException("Cargo settings missed their draft.");
+                captureNext = "101-cargo";
+                break;
+            case 290:
+                ProbeClick(710, 315);
+                break;
+            case 292: ProbeClick(280, 505); break;
+            case 294: ProbeClick(871, 787); break;
+            case 296: Key(Keys.E); break;
+            case 315: Key(Keys.G); break;
+            case 317:
+                if (campaign.State.Tender is not { Bay: LaunchBay.Pod, Units: 12 } || ship.Cargo.Ore != 22)
+                    throw new InvalidOperationException($"Pod launch did not clear the hold. {toast}");
+                captureNext = "102-pod";
+                break;
+            case 320:
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
                 Exit();
                 break;

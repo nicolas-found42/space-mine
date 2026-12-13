@@ -405,9 +405,15 @@ public sealed partial class Campaign
         foreach (var undo in state.RefitUndo ?? [])
             if (undo is null || !undoShips.Add(undo.Ship) || !Valid(undo.Yard) ||
                 undo.Ship.Value < 1 || undo.Ship.Value >= state.NextShip || !undo.PreviousFit.IsCoherent() ||
-                !undo.PreviousFit.Rigs.Valid() || !undo.PreviousFit.CrewPlan.Valid() || !undo.PreviousFit.Paintwork.Valid() || !undo.PreviousFit.Tune.Valid() ||
+                !undo.PreviousFit.CargoGear.Valid() || !undo.PreviousFit.Rigs.Valid() || !undo.PreviousFit.CrewPlan.Valid() || !undo.PreviousFit.Paintwork.Valid() || !undo.PreviousFit.Tune.Valid() ||
                 Math.Abs((long)undo.NetCost) > maxSwap || undo.AtTick < 0 || undo.AtTick > state.Tick)
                 throw new InvalidDataException("Save has an invalid refit history.");
+        if (state.Tender is { } trip && (!Valid(trip.Sector) || !Finite(trip.Start) ||
+            trip.Bay is not (LaunchBay.Pod or LaunchBay.Collector) || !Enum.IsDefined(trip.Material) ||
+            trip.Units < 1 || trip.Units > (trip.Bay == LaunchBay.Pod ? 12 : 8) || trip.Departed < 0 ||
+            trip.Departed > state.Tick || trip.Duration is <= 0 or > 60 * TicksPerSecond ||
+            state.Tick - trip.Departed >= trip.Duration || trip.Carrier.Value < 1 || trip.Carrier.Value >= state.NextShip))
+            throw new InvalidDataException("Invalid tender flight.");
         if (!flagship) throw new InvalidDataException("Save has no live Freehold flagship.");
         foreach (var shot in state.Shots)
             if (shot is null || !Enum.IsDefined(shot.Banner) || !Finite(shot.Position) || !Finite(shot.Velocity) ||

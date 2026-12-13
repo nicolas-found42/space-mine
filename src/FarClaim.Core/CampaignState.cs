@@ -22,6 +22,8 @@ public sealed class CampaignState
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int LatestFreightId { get; set; }
     public ShipId Flagship { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TenderTrip? Tender { get; set; }
     public List<Sector> Sectors { get => sectors; set => sectors = value ?? []; }
     public List<Ship> Ships { get => ships; set => ships = value ?? []; }
     public List<Relations> Diplomacy { get => diplomacy; set => diplomacy = value ?? []; }

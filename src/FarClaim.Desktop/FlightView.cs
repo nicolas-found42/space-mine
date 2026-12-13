@@ -179,6 +179,14 @@ internal sealed partial class FarClaimGame
             draw.Dash(point + new Vector2(radius + 5, -radius + 9), point + new Vector2(radius + 5, radius - 3),
                 Ink.Alpha(tint, 120), 9, 1.15f);
         }
+        if (campaign.State.Tender is { } trip && trip.Sector == current.Id)
+        {
+            var destination = trip.Bay == LaunchBay.Pod ? Numerics.Zero : campaign.Find(trip.Carrier)?.Position ?? trip.Start;
+            var location = Numerics.Lerp(trip.Start, destination, (float)(campaign.State.Tick - trip.Departed) / trip.Duration);
+            var point = X(location);
+            draw.Circle(point, 9, Ink.Amber, 2, 6);
+            draw.Line(point, point + new Vector2(4, 0), Procedural.Materials[(int)trip.Material], 4);
+        }
         foreach (var debris in current.Flotsam)
         {
             if (!ClearFlightBounds(debris.Position, 24)) continue;
@@ -665,7 +673,7 @@ internal sealed partial class FarClaimGame
     private static Flotsam? LooseSample(Ship ship, Sector sector)
     {
         if (ship.Cargo.Total >= ship.Capacity) return null;
-        var nearest = sector.Flotsam.MinBy(sample => Numerics.DistanceSquared(sample.Position, ship.Position));
+        var nearest = sector.Flotsam.Where(f => ship.Fit.CargoGear.Intake(ship, f.Material) > 0).MinBy(sample => Numerics.DistanceSquared(sample.Position, ship.Position));
         return nearest is not null && Numerics.DistanceSquared(nearest.Position, ship.Position) < 350 * 350 ? nearest : null;
     }
 

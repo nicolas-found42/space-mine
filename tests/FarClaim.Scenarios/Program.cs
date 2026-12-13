@@ -42,6 +42,8 @@ var scenarios = new (string Name, Action Run)[]
     ("250-ship tactical workload", Stress),
     ("shared native load moves freight while tactical and remote combat run", CombinedLoad),
     ("squadron templates reinforce from nearest yard and player withdrawals auto-resume", FeatureGapScenarios.SquadronsAndOutliner),
+    ("feed baffles, protected intake and experienced prospecting", CargoScenarios.Intake),
+    ("depot pods and remote collectors conserve cargo in transit", CargoScenarios.Tenders),
     ("loaded undo and invalid ship designs", ShipDesignScenarios.RefitSafety),
     ("repeat design orders and atomic group refits", ShipDesignScenarios.FleetDesigns),
     ("drive, power routing, mining optics, survey and tractor behavior", ShipDesignScenarios.Tuning),
