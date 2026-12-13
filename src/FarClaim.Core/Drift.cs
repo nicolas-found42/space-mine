@@ -24,35 +24,21 @@ public sealed partial class Campaign
         }
         stop += coast.Length() * StepTime * retention / (1 - retention);
         var reverse = speed * speed / (2 * Authority * ReverseJet);
-        var direction = ship.Velocity / speed;
         var distance = speed * 2.5f;
         RockId? contact = null;
         foreach (var rock in Local.Rocks)
         {
             var offset = rock.Position - ship.Position;
             var reach = rock.Bounds + 12;
-            if (rock.Body is { } piece)
+            var seconds = distance / speed;
+            var relative = ship.Velocity - (rock.Body?.Velocity ?? default);
+            var closest = Math.Clamp(Vector2.Dot(offset, relative) / Math.Max(.0001f, relative.LengthSquared()), 0, seconds);
+            if ((offset - relative * closest).LengthSquared() <= (reach + 5) * (reach + 5) &&
+                rock.Shape.SweptContact(-offset, relative, 12, ref seconds))
             {
-                var seconds = distance / speed;
-                var relative = ship.Velocity - piece.Velocity;
-                var closest = Math.Clamp(Vector2.Dot(offset, relative) / Math.Max(.0001f, relative.LengthSquared()), 0, seconds);
-                if ((offset - relative * closest).LengthSquared() <= (reach + 5) * (reach + 5) &&
-                    piece.SweptContact(-offset, relative, 12, ref seconds))
-                {
-                    contact = rock.Id;
-                    distance = seconds * speed;
-                }
-                continue;
+                contact = rock.Id;
+                distance = seconds * speed;
             }
-            var along = Vector2.Dot(offset, direction);
-            if (along <= 0 || along > distance + reach) continue;
-            var cross = offset.X * direction.Y - offset.Y * direction.X;
-            var chord = reach * reach - cross * cross;
-            if (chord <= 0) continue;
-            var gap = Math.Max(0, along - MathF.Sqrt(chord));
-            if (gap >= distance) continue;
-            distance = gap;
-            contact = rock.Id;
         }
         return new(stop, reverse, contact, distance, distance / speed);
     }

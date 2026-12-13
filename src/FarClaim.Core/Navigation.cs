@@ -22,8 +22,8 @@ public sealed partial class Campaign
     public FlightFix CloudFix(Rock rock)
     {
         var point = VaporCenter(rock);
-        var normal = point - rock.Position;
-        return new(point, (rock.Body?.Velocity ?? default) + new Vector2(-normal.Y, normal.X) * (MathF.Tau / 60));
+        var normal = point - rock.Position - rock.VaporOffset;
+        return new(point, (rock.Body?.Velocity ?? default) - rock.VaporOffset + new Vector2(-normal.Y, normal.X) * (MathF.Tau / 60));
     }
 
     public RelativeMotion MotionAt(FlightFix target, float range)

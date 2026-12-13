@@ -579,20 +579,14 @@ public sealed partial class Campaign
                 var along = Vector2.Dot(delta, offset);
                 if (along <= 0 || along >= squared) continue;
                 var depth = along / squared;
-                if (other.Body is { } body)
-                {
-                    if ((delta - offset * depth).LengthSquared() > other.Bounds * other.Bounds) continue;
-                    var range = MathF.Sqrt(squared);
-                    var axis = offset / range;
-                    var edge = RockBody.Perp(axis) * target.Radius;
-                    if (body.Cast(-delta, axis, range, out _, out _) &&
-                        body.Cast(-delta, Vector2.Normalize(offset + edge), range, out _, out _) &&
-                        body.Cast(-delta, Vector2.Normalize(offset - edge), range, out _, out _)) return true;
-                    continue;
-                }
-                var cover = other.Radius - target.Radius * depth;
-                if (cover <= 0) continue;
-                if (delta.LengthSquared() - along * depth < cover * cover) return true;
+                if ((delta - offset * depth).LengthSquared() > other.Bounds * other.Bounds) continue;
+                var body = other.Shape;
+                var range = MathF.Sqrt(squared);
+                var axis = offset / range;
+                var edge = RockBody.Perp(axis) * target.Radius;
+                if (body.Cast(-delta, axis, range, out _, out _) &&
+                    body.Cast(-delta, Vector2.Normalize(offset + edge), range, out _, out _) &&
+                    body.Cast(-delta, Vector2.Normalize(offset - edge), range, out _, out _)) return true;
             }
             return false;
         }

@@ -8,6 +8,8 @@ using System.Text.Json.Nodes;
 
 var scenarios = new (string Name, Action Run)[]
 {
+    ("irregular outlines and continuous ice plumes across reloads", FractureScenarios.Shapes),
+    ("resonant split, hull clearance and four independent cuts", FractureScenarios.FlyThrough),
     ("local stress, physical chips and persistent cut surfaces", FractureScenarios.Faces),
     ("opposite strikes change the crater and reverse the spin", FractureScenarios.MomentArm),
     ("bore channel, connected islands and conserved material", FractureScenarios.Split),

@@ -57,7 +57,7 @@ public sealed partial class Campaign
 
     private readonly record struct Piece(Vector2 Position, RockBody Body);
 
-    private Piece Excavate(Sector sector, RockHit hit, int amount, float width, Vector2 ejection)
+    private Piece Excavate(Sector sector, RockHit hit, int amount, float width, Vector2 ejection, bool resonate = false)
     {
         var rock = hit.Rock;
         var original = rock.Body ??= rock.Shape;
@@ -68,9 +68,10 @@ public sealed partial class Campaign
             hit = Surface(rock, hit.Point);
         }
         var center = rock.Position;
+        var plume = VaporCenter(rock);
         var count = amount == rock.Units ? original.Count :
             Math.Clamp((int)MathF.Round(original.Count * (amount / (float)rock.Units)), 1, original.Count - 1);
-        var (cut, islands) = original.Excise(hit.Cell, hit.Axis, width, count);
+        var (cut, islands) = original.Excise(hit.Cell, hit.Axis, width, count, resonate);
         var offset = original.Offset(cut.Center);
         var piece = new Piece(center + offset, cut);
         // Tool speed specifies separation of the two centres. Divide it between
@@ -104,7 +105,9 @@ public sealed partial class Campaign
             {
                 var away = body.Center - islands[0].Center;
                 if (away.LengthSquared() > .001f)
-                    body.Velocity += 9 * Vector2.Normalize(original.Offset(body.Center) - original.Offset(islands[0].Center));
+                    body.Velocity += resonate
+                        ? original.Offset(body.Center) * .31f
+                        : 9 * Vector2.Normalize(original.Offset(body.Center) - original.Offset(islands[0].Center));
             }
             correction -= body.Velocity * units;
             var fragment = rock;
@@ -129,6 +132,10 @@ public sealed partial class Campaign
             fragment.Fracture = body.Scars.Count == 0 ? 0 : body.Scars.Max(s => s.Work);
             if (i == 0)
             {
+                // Ice already in flight cannot jump to the new centroid when
+                // its surface recedes. Let freshly emitted vapor replace it.
+                if (rock.Material == Material.Ice)
+                    rock.VaporOffset += plume - VaporCenter(rock);
                 if (rock.AnchorCell is { } anchor && !body.Solid(anchor % RockBody.Size, anchor / RockBody.Size))
                 {
                     rock.AnchorCell = null;

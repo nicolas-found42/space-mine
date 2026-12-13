@@ -8,7 +8,6 @@ namespace FarClaim.Core;
 public sealed class RockBody
 {
     public const int Size = 25;
-    internal const float Rim = 13.06f; // Conservative grid radius including cell corners.
     public required uint[] Rows { get; init; }
     public required float Pitch { get; init; }
     public int Source { get; init; }
@@ -26,14 +25,57 @@ public sealed class RockBody
     [JsonIgnore] public float Extent => Shape.Extent;
     [JsonIgnore] public float Inertia => Shape.Inertia;
 
+    // A private seed keeps geology independent of trading and campaign RNG. The
+    // centre of mass is measured from the occupied cells, not the grid midpoint.
     public static RockBody Whole(Rock rock)
     {
+        var seed = unchecked((uint)rock.Id.Value * 2654435761u);
+        float Sample()
+        {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            return (seed >> 8) / 16777216f;
+        }
+
+        var orientation = Sample() * MathF.Tau;
+        var axis = new Vector2(MathF.Cos(orientation), MathF.Sin(orientation));
+        var lobes = Sample() < .28f;
+        var aspect = .61f + .35f * Sample();
+        var waist = .42f + .22f * Sample();
+        var skew = (Sample() - .5f) * .34f;
+        Span<float> rim = stackalloc float[16];
+        for (var i = 0; i < rim.Length; i++) rim[i] = .77f + .26f * Sample();
+
         var rows = new uint[Size];
         for (var y = 0; y < Size; y++)
         for (var x = 0; x < Size; x++)
-            if (Vector2.DistanceSquared(new(x, y), new Vector2(Size / 2)) <= Size * Size * .25f)
-                rows[y] |= 1u << x;
-        return new() { Rows = rows, Pitch = rock.Radius / Rim, Source = rock.Id.Value };
+        {
+            var p = new Vector2(x - Size / 2, y - Size / 2) / (Size * .5f);
+            float u = Vector2.Dot(p, axis), v = Vector2.Dot(p, Perp(axis));
+            // Interpolate an asymmetric weathered rim around the long axis.
+            var sector = (MathF.Atan2(v, u) / MathF.Tau + .5f) * rim.Length;
+            int index = (int)sector;
+            var radius = float.Lerp(rim[index % rim.Length], rim[(index + 1) % rim.Length], sector - index);
+            var breadth = aspect * (1 + skew * u);
+            if (lobes) breadth *= 1 - waist * Math.Max(0, 1 - Math.Abs(u - skew) * 2.4f);
+            if (u * u + v * v / (breadth * breadth) <= radius * radius) rows[y] |= 1u << x;
+        }
+        // Discard diagonal specks before assigning ore. Fit the furthest corner
+        // inside the placement radius even when one lobe outweighs the other.
+        var solid = Components(rows).MaxBy(part => part.Sum(bits => BitOperations.PopCount(bits)))!;
+        var unit = new RockBody { Rows = solid, Pitch = 1 };
+        return new() { Rows = solid, Pitch = rock.Radius / Math.Max(12.5f, unit.Extent), Source = rock.Id.Value };
+    }
+
+    internal bool Fits(Rock rock)
+    {
+        var equivalent = Pitch * MathF.Sqrt(Count / MathF.PI);
+        if (Math.Abs(equivalent - rock.Radius) <= Math.Max(1, rock.Radius * .07f)) return true;
+        // Before the first excavation the radius is the placement envelope.
+        if (Source != rock.Id.Value) return false;
+        var intact = Whole(rock);
+        return Pitch == intact.Pitch && Rows.SequenceEqual(intact.Rows);
     }
 
     public Vector2 AimPoint(Vector2 position, Vector2 observer)
@@ -185,13 +227,26 @@ public sealed class RockBody
 
     // Advance a connected cutting front. A narrow tool favours depth, a rake favours
     // neighbouring surface material. The mineral grain breaks ties independently of game RNG.
-    internal (RockBody Removed, List<RockBody> Islands) Excise(int start, Vector2 axis, float width, int cells)
+    internal (RockBody Removed, List<RockBody> Islands) Excise(int start, Vector2 axis, float width, int cells, bool resonate)
     {
         var left = (uint[])Rows.Clone();
         var cut = new uint[Size];
+        foreach (var id in CutOrder(start, axis, width, cells, resonate))
+        {
+            int x = id % Size, y = id / Size;
+            left[y] &= ~(1u << x);
+            cut[y] |= 1u << x;
+        }
+        var islands = Components(left).Select(Piece).OrderByDescending(b => b.Count).ToList();
+        return (Piece(cut), islands);
+    }
+
+    internal IEnumerable<int> CutOrder(int start, Vector2 axis, float width, int cells, bool resonate)
+    {
         var queue = new PriorityQueue<int, (float, int)>();
         var visited = new bool[Size * Size];
         var along = Rotate(axis, -Angle);
+        var fault = resonate ? WeakSection(Cell(start), along) : default;
         void Visit(int x, int y)
         {
             if (!Solid(x, y)) return;
@@ -202,18 +257,89 @@ public sealed class RockBody
             var depth = Vector2.Dot(along, offset);
             var cross = Vector2.Dot(Perp(along), offset) / width;
             var grain = (unchecked((uint)(id * 73856093 ^ Source * 19349663)) >> 24) / 255f;
-            queue.Enqueue(id, ((depth * depth + cross * cross) * (.89f + .22f * grain), id));
+            var cost = depth * depth + cross * cross;
+            if (resonate)
+            {
+                var across = Vector2.Dot(offset, Perp(along));
+                var normal = (depth - fault.Depth - fault.Slope * across) / width;
+                cost = Math.Min(cost, fault.Depth * fault.Depth + across * across + normal * normal);
+            }
+            queue.Enqueue(id, (cost * (.89f + .22f * grain), id));
         }
         Visit(start % Size, start / Size);
         while (cells-- > 0 && queue.TryDequeue(out var id, out _))
         {
             int x = id % Size, y = id / Size;
-            left[y] &= ~(1u << x);
-            cut[y] |= 1u << x;
+            yield return id;
             Visit(x - 1, y); Visit(x + 1, y); Visit(x, y - 1); Visit(x, y + 1);
         }
-        var islands = Components(left).Select(Piece).OrderByDescending(b => b.Count).ToList();
-        return (Piece(cut), islands);
+    }
+
+    // Search the interior for a thin load-bearing section across the bore.
+    // Count only solid material. A notch can steer the next split. The priority
+    // flood still has to reach this section from the contact with its cell budget.
+    private (float Depth, float Slope) WeakSection(Vector2 start, Vector2 along)
+    {
+        var middle = Vector2.Dot(Center - start, along);
+        var best = float.PositiveInfinity;
+        (float, float) fault = (middle, 0);
+        foreach (var slope in new[] { -.45f, -.22f, 0, .22f, .45f })
+        {
+            var normal = along - Perp(along) * slope;
+            for (var shift = -3; shift <= 3; shift++)
+            {
+                float depth = middle + shift;
+                if (depth < 2) continue;
+                float load = .65f * Math.Abs(shift);
+                int before = 0, after = 0;
+                foreach (var id in Cells(Rows))
+                {
+                    var d = Vector2.Dot(Cell(id) - start, normal) - depth;
+                    load += Math.Max(0, 1 - Math.Abs(d));
+                    if (d < 0) before++; else after++;
+                }
+                if (load >= best || Math.Min(before, after) < Count / 5) continue;
+                best = load;
+                fault = (depth, slope);
+            }
+        }
+        return fault;
+    }
+
+    // A resonating core sheds several recoverable chips. Start at the most
+    // widely separated remaining sites and grow connected regions simultaneously.
+    internal RockBody[] Crumble(int pieces)
+    {
+        var cells = Cells(Rows).ToArray();
+        var groups = new uint[Math.Min(pieces, cells.Length)][];
+        var open = (uint[])Rows.Clone();
+        var queue = new Queue<(int Cell, int Group)>();
+        void Claim(int x, int y, int group)
+        {
+            if ((uint)x >= Size || (uint)y >= Size || (open[y] & (1u << x)) == 0) return;
+            groups[group][y] |= 1u << x;
+            open[y] &= ~(1u << x);
+            queue.Enqueue((y * Size + x, group));
+        }
+        var distances = cells.Select(id => Vector2.DistanceSquared(Cell(id), Center)).ToArray();
+        for (var i = 0; i < groups.Length; i++)
+        {
+            groups[i] = new uint[Size];
+            var seed = cells[Array.IndexOf(distances, distances.Max())];
+            Claim(seed % Size, seed / Size, i);
+            for (var j = 0; j < cells.Length; j++)
+            {
+                var gap = Vector2.DistanceSquared(Cell(seed), Cell(cells[j]));
+                distances[j] = i == 0 ? gap : Math.Min(gap, distances[j]);
+            }
+        }
+        while (queue.TryDequeue(out var current))
+        {
+            int x = current.Cell % Size, y = current.Cell / Size;
+            Claim(x - 1, y, current.Group); Claim(x + 1, y, current.Group);
+            Claim(x, y - 1, current.Group); Claim(x, y + 1, current.Group);
+        }
+        return groups.Select(Piece).OrderBy(b => b.Count).ToArray();
     }
 
     private RockBody Piece(uint[] rows)

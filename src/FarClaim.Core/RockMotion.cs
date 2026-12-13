@@ -12,6 +12,8 @@ public sealed partial class Campaign
         {
             var rock = rocks[i];
             if (rock.Body is not { } body) continue;
+            if (rock.VaporOffset != default)
+                rock.VaporOffset = rock.VaporOffset.LengthSquared() < 1e-6f ? default : rock.VaporOffset * (1 - StepTime);
             body.Angle = Wrap(body.Angle + body.Spin * StepTime);
             rock.Position += body.Velocity * StepTime;
             if (rock.Position.LengthSquared() > (Radius - rock.Bounds) * (Radius - rock.Bounds))

@@ -39,7 +39,11 @@ internal static class FractureScenarios
         Check.Tick(game, 11, input);
         game.Step(input);
         var first = game.Signals.Last(s => s.Kind == NoticeKind.Beam);
-        Check.That(first.To.X is > 568 and < 574 && rock.Body!.Scars.Count == 1, "Missed the surface.");
+        var body = rock.Body!;
+        var row = (int)body.Grid(first.To - rock.Position).Y;
+        var edge = BitOperations.TrailingZeroCount(body.Rows[row]);
+        var expected = rock.Position.X + (edge - body.Center.X) * body.Pitch;
+        Check.That(Math.Abs(first.To.X - expected) < .2f && body.Scars.Count == 1, "Missed the surface.");
         game.Flagship.Position = new(600, -160);
         game.Flagship.Heading = MathF.PI / 2;
         Check.Tick(game, 6, input);
@@ -121,9 +125,10 @@ internal static class FractureScenarios
         var game = Belt();
         var rock = game.Local.Rocks[0];
         game.Flagship.Position = new(555, 0);
+        game.Flagship.Cargo = new(Ore: 15);
         game.Flagship.Velocity = new(330, 0);
-        Check.Tick(game, 3);
-        Check.That(rock.Body is { Velocity.X: > 0 } && rock.Units < 20 && Total(game) == 20 &&
+        for (var t = 0; t < 8 && rock.Body == null; t++) game.Step();
+        Check.That(rock.Body is { Velocity.X: > 0 } && rock.Units < 20 && Total(game) == 35 &&
             game.Flagship.Shield < game.Flagship.MaximumShield, "Ship and ore did not exchange an impact.");
 
         // Fly inside a U-shaped remnant. The nearest wall is left of the pilot,
@@ -266,6 +271,115 @@ internal static class FractureScenarios
         game.Step(new() { Mine = true });
         Check.That(chunk.Velocity.X > 0, "Unfocused cutter failed to move loose cargo.");
         Check.That(ship.Cargo.Total == 0, "Out-of-range collection.");
+    }
+
+    public static void Shapes()
+    {
+        var game = Campaign.New();
+        var shapes = new HashSet<string>();
+        foreach (var rock in game.Local.Rocks)
+        {
+            var body = rock.Shape;
+            Check.That(body.Extent <= rock.Radius + .001f && body.Count > 0 && body.Count < 489 &&
+                body.Rows.SequenceEqual(RockBody.Whole(rock).Rows), "Unstable shape or invalid placement radius.");
+            shapes.Add(string.Join(",", body.Rows));
+            rock.Body = body;
+        }
+        Check.That(shapes.Count == game.Local.Rocks.Count, "Repeated silhouette in the opening belt.");
+        Check.That(game.Digest() == Campaign.Deserialize(game.Serialize()).Digest(), "Intact body reload failed.");
+
+        // A change in centroid or measured radius cannot move the existing cloud
+        // instantaneously. Track the same six one-ton withdrawals on different ice.
+        foreach (var id in new[] { 1, 3, 6, 11, 16, 22, 27, 31 })
+        {
+            var run = Belt(18);
+            var ice = run.Local.Rocks.Single();
+            ice.Id = new(id);
+            ice.Material = Material.Ice;
+            run.Flagship.Position = run.CloudFix(ice).Position;
+            for (int tick = 0; tick < 360; tick++)
+            {
+                var fix = run.CloudFix(ice);
+                run.Step(run.Guide(new() { Skim = true }, fix, Maneuver.Approach, 0));
+                var error = Vector2.Distance(fix.Position + fix.Velocity * Campaign.StepTime, run.VaporCenter(ice));
+                Check.That(error < .05f, $"Skim target jumped by {error} at tick {tick} on {id}.");
+                if (tick == 182)
+                {
+                    run = Campaign.Deserialize(run.Serialize());
+                    ice = run.Local.Rocks.Single(r => r.Id.Value == id);
+                }
+            }
+            Check.That(run.State.Progress.Condensed == 6 && run.MotionAt(run.CloudFix(ice), 0).Distance < 5 &&
+                Total(run) == 18, $"Failed to track or account for ice {id}.");
+        }
+    }
+
+    public static void FlyThrough()
+    {
+        var pilot = new OutcropFlight();
+        var game = pilot.Game;
+        var total = pilot.Parent.Units;
+        var clearance = float.PositiveInfinity;
+        var between = false;
+        Campaign? resumed = null;
+        int[] preview = [];
+        var balances = new Dictionary<RockId, int>();
+        for (var tick = 0; tick < 1140; tick++)
+        {
+            var input = pilot.Input(tick);
+            var previous = game.State.Progress.HandMined;
+            if (pilot.Parent.NotchTicks == Campaign.SplitTicks - 1)
+                preview = game.ResonanceTrace(pilot.Parent).ToArray();
+            var target = input.Mine ? game.AimedRock() : null;
+            var before = target?.Units;
+            game.Step(input);
+            resumed?.Step(input);
+            game.ClearSignals();
+            resumed?.ClearSignals();
+            if (pilot.Split != 0 && game.State.Progress.HandMined > previous)
+            {
+                Check.That(target != null && target == pilot.Parts[pilot.Mined] && target.Units < before &&
+                    pilot.Parts.All(r => r == target || r.Units == balances[r.Id]),
+                    "An independent cut depleted the wrong remnant.");
+                balances[target!.Id] = target.Units;
+            }
+            pilot.Observe(tick, previous);
+            if (pilot.Split == 0) continue;
+            if (tick == pilot.Split)
+            {
+                Check.That(pilot.Parts.Length == 4 && pilot.Parts.Select(r => r.Id).Distinct().Count() == 4 &&
+                    pilot.Parts.All(r => r.Units > 0) && game.Local.Flotsam.Count(f => f.Body != null) > 1,
+                    "Resonance failed to free independent bodies and chips.");
+                balances = pilot.Parts.ToDictionary(r => r.Id, r => r.Units);
+                Check.That(preview.Length > 0 && preview.All(id => game.Local.Flotsam.Count(f =>
+                    f.Body?.Solid(id % RockBody.Size, id / RockBody.Size) == true) == 1),
+                    "Visible fracture diverged from the cells that came free.");
+                resumed = Campaign.Deserialize(game.Serialize());
+            }
+            var remaining = game.Local.Rocks.Where(r => r.Body?.Source == pilot.Parent.Id.Value).Sum(r => r.Units);
+            Check.That(remaining + game.State.Progress.HandMined == total, "Resonator duplicated or lost ore.");
+            if (tick - pilot.Split > 360) continue;
+            var ship = game.Flagship;
+            var pos = ship.Position - pilot.Origin;
+            if (Math.Abs(pos.X) < 5 && Math.Abs(pos.Y) < 5)
+                between = pilot.Parts.Any(r => r.Position.Y < ship.Position.Y) && pilot.Parts.Any(r => r.Position.Y > ship.Position.Y);
+            foreach (var part in pilot.Parts)
+            {
+                var body = part.Shape;
+                var grid = body.Grid(ship.Position - part.Position);
+                for (int y = 0; y < RockBody.Size; y++)
+                for (int x = 0; x < RockBody.Size; x++)
+                {
+                    if (!body.Solid(x, y)) continue;
+                    var corner = new Vector2(x, y);
+                    var d = Vector2.Distance(grid, Vector2.Clamp(grid, corner, corner + Vector2.One));
+                    clearance = Math.Min(clearance, body.Pitch * d);
+                }
+            }
+        }
+        Check.That(between && clearance > 12 && game.Flagship.Position.X > pilot.Origin.X + 92 &&
+            pilot.Mined == 4 && game.Digest() == resumed?.Digest(), "Passage, remnant mining or reload diverged.");
+        Console.WriteLine($"  {total} t outcrop, {pilot.Mined} independent cuts, minimum hull clearance {clearance - 12:F1} u.");
     }
 
     public static void Stress()

@@ -362,6 +362,7 @@ public sealed partial class Campaign
             rock.Grade = 2;
             rock.TraceRemaining = 0;
         }
+        foreach (var sector in game.State.Sectors) GrowOutcrop(sector);
         game.SeedFleet(Banner.Meridian, new(8), new(4), new(6));
         game.SeedFleet(Banner.Cinder, new(5), new(7), new(3));
         game.SeedFleet(Banner.Vesper, new(9), new(11), new(7));
@@ -430,6 +431,25 @@ public sealed partial class Campaign
             indexedLastShip = ship.Id;
         }
         return ship;
+    }
+
+    // Select an existing vein with room on all sides, after placing the
+    // introductory seams. This leaves the map's random stream unchanged.
+    private static void GrowOutcrop(Sector sector)
+    {
+        const int radius = 92;
+        foreach (var candidate in sector.Rocks.AsEnumerable().Reverse())
+        {
+            if (candidate.Units < 30 || candidate.Position.Length() < 850 ||
+                candidate.Position.Length() > Radius - radius - 90) continue;
+            if (SectorTopology.NeighborGates[sector.Id.Value].Any(g =>
+                Vector2.Distance(g, candidate.Position) < JumpRadius + radius + 90)) continue;
+            if (sector.Rocks.Any(other => other != candidate &&
+                Vector2.Distance(other.Position, candidate.Position) < radius + other.Radius + 95)) continue;
+            candidate.Radius = radius;
+            candidate.Units = (int)MathF.Round(candidate.Units * 1.5f);
+            return;
+        }
     }
 
     private void AddRock(Sector sector, bool generated)

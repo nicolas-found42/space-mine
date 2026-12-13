@@ -214,13 +214,19 @@ public sealed class Rock
     public int Radius { get; set; }
     [JsonIgnore] public float Bounds => Body?.Extent ?? Radius;
     private RockBody? shell;
+    private int shellRadius;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Vector2 VaporOffset { get; set; }
     [JsonIgnore] public RockBody Shape
     {
         get
         {
             if (Body != null) return Body;
-            if (shell == null || shell.Source != Id.Value || shell.Pitch != Radius / RockBody.Rim)
+            if (shell == null || shell.Source != Id.Value || shellRadius != Radius)
+            {
                 shell = RockBody.Whole(this);
+                shellRadius = Radius;
+            }
             return shell;
         }
     }

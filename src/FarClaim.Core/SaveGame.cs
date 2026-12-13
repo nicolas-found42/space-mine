@@ -326,7 +326,8 @@ public sealed partial class Campaign
                     rock.CondenseTicks is < 0 or >= TicksPerSecond ||
                     rock.CondenseTicks != 0 && (!rock.Scanned || rock.Material != Material.Ice) ||
                     rock.NotchTicks is < 0 or >= SplitTicks || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
-                    rock.Body is { } body && (!body.Valid() || body.Extent > 210 || Math.Abs(body.Pitch * MathF.Sqrt(body.Count / MathF.PI) - rock.Radius) > Math.Max(1, rock.Radius * .07f)) ||
+                    rock.Body is { } body && (!body.Valid() || body.Extent > 210 || !body.Fits(rock)) ||
+                    !Finite(rock.VaporOffset) || rock.VaporOffset.LengthSquared() > 1e6f ||
                     rock.AnchorCell is { } anchor && (rock.NotchTicks == 0 || rock.Body == null || anchor < 0 ||
                         !rock.Body.Solid(anchor % RockBody.Size, anchor / RockBody.Size)) ||
                     rock.Radius is < 1 or > 100 || !Enum.IsDefined(rock.Material))

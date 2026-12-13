@@ -12,7 +12,7 @@ public sealed partial class Campaign
     public Vector2 VaporCenter(Rock rock)
     {
         var orbit = (State.Tick % (TicksPerSecond * 60)) * MathF.Tau / (TicksPerSecond * 60);
-        return rock.Position + Unit(rock.Id.Value * .67f + orbit) * (rock.Radius + 65);
+        return rock.Position + rock.VaporOffset + Unit(rock.Id.Value * .67f + orbit) * (rock.Shape.Extent + 65);
     }
 
     public Rock? NearbyCloud()

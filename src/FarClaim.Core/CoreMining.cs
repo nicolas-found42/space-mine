@@ -5,6 +5,8 @@ namespace FarClaim.Core;
 public sealed partial class Campaign
 {
     public const int SplitTicks = 90;
+    public static bool CanResonate(Ship ship, Rock rock) =>
+        ship.Fit.Beam == Module.DeepBeam && rock.Shape is { Pitch: >= 4, Count: >= 120 };
     public static int BandStart(Rock rock) => 30 + rock.Grade * 6;
     public static int BandEnd(Rock rock) => BandStart(rock) + 32 - 4 * rock.Grade;
     public static int CoreYield(Rock rock) => Math.Min(rock.Units, 8 + 2 * rock.Grade);
@@ -66,13 +68,15 @@ public sealed partial class Campaign
             var trace = Math.Min(rock.TraceRemaining, tons);
             // Two different entry sites define a fault between them. Staying
             // on the first site prises a broad cap away instead.
-            var chord = rock.Body.Offset(RockBody.Cell(rock.AnchorCell.Value)) - rock.Body.Offset(RockBody.Cell(hit.Cell));
-            var across = chord.LengthSquared() > 16 * rock.Body.Pitch * rock.Body.Pitch;
-            if (across) hit = hit with { Axis = Vector2.Normalize(chord) };
+            var axis = CoreAxis(hit, out var across);
+            hit = hit with { Axis = axis };
             rock.NotchTicks = 0;
             rock.AnchorCell = null;
             rock.Fracture = 0;
-            ReleaseCut(ship, sector, hit, tons, trace, 0, across ? .32f : 4.5f);
+            // A resonator can drive a secondary crack into a large aggregate.
+            // Ordinary cutters still lift a cap or shear along the two anchors.
+            var resonate = CanResonate(ship, rock);
+            ReleaseCut(ship, sector, hit, tons, trace, 0, resonate ? ResonatorWidth : across ? .32f : 4.5f, resonate);
             State.Progress.CoresSplit++;
             ClearPulse();
             if (rock.Units > 0)
@@ -83,13 +87,43 @@ public sealed partial class Campaign
         }
     }
 
+    private const float ResonatorWidth = .055f;
+    private static Vector2 CoreAxis(RockHit hit, out bool across)
+    {
+        var body = hit.Rock.Shape;
+        var anchor = hit.Rock.AnchorCell ?? hit.Cell;
+        var chord = body.Offset(RockBody.Cell(anchor)) - body.Offset(RockBody.Cell(hit.Cell));
+        across = chord.LengthSquared() > 16 * body.Pitch * body.Pitch;
+        return across ? Vector2.Normalize(chord) : hit.Axis;
+    }
+
+    // The pilot sees the same advancing front that will remove material. Cache
+    // the ordering only while the contact and the local direction are unchanged.
+    private (RockBody Body, int Cell, Vector2 Axis, float Angle)? preview;
+    private int[] crack = [];
+    public ReadOnlySpan<int> ResonanceTrace(Rock rock)
+    {
+        if (rock.NotchTicks == 0 || !CanResonate(Flagship, rock) ||
+            CutterContact() is not { } hit || hit.Rock != rock) return [];
+        var body = rock.Shape;
+        var axis = CoreAxis(hit, out _);
+        var key = (body, hit.Cell, axis, body.Angle);
+        if (preview != key)
+        {
+            preview = key;
+            crack = body.CutOrder(hit.Cell, axis, ResonatorWidth, body.Count, true).ToArray();
+        }
+        var count = (int)MathF.Round(body.Count * (CoreYield(rock) / (float)rock.Units));
+        return crack.AsSpan(0, Math.Min(crack.Length, count * rock.NotchTicks / SplitTicks));
+    }
+
     private void ClearPulse()
     {
         State.PulseEnergy = 0;
         State.PulseTarget = null;
     }
 
-    private void ReleaseCut(Ship ship, Sector sector, RockHit hit, int tons, int trace, int residue, float width)
+    private void ReleaseCut(Ship ship, Sector sector, RockHit hit, int tons, int trace, int residue, float width, bool resonate = false)
     {
         var rock = hit.Rock;
         rock.TraceRemaining -= trace;
@@ -97,11 +131,26 @@ public sealed partial class Campaign
         State.Progress.Residue += residue;
         State.Progress.Assayed += trace;
         var velocity = -hit.Axis * (ship.Fit.Beam == Module.DeepBeam ? 53 : 24) + Unit(Range(6284) / 1000f) * 5;
-        var chunk = Excavate(sector, hit, tons + residue, width, velocity);
+        var chunk = Excavate(sector, hit, tons + residue, width, velocity, resonate);
         var harvested = trace > 0 ? Catalog.Sector(sector.Id).Trace : rock.Material;
         if (trace > 0) AddDebris(sector, chunk.Position, chunk.Body.Velocity, harvested, trace,
             tons == trace ? chunk.Body : null);
-        if (tons > trace) AddDebris(sector, chunk.Position, chunk.Body.Velocity, rock.Material, tons - trace, chunk.Body);
+        var ore = tons - trace;
+        if (resonate && ore > 1)
+        {
+            var cells = chunk.Body.Count;
+            var chips = chunk.Body.Crumble((ore + 1) / 2);
+            for (int i = 0; i < chips.Length; i++)
+            {
+                var chip = chips[i];
+                var share = Math.Clamp((int)MathF.Round((float)chip.Count * ore / cells), 1, ore - chips.Length + i + 1);
+                var point = chunk.Position + chunk.Body.Offset(chip.Center);
+                AddDebris(sector, point, chip.Velocity, rock.Material, share, chip);
+                cells -= chip.Count;
+                ore -= share;
+            }
+        }
+        else if (ore > 0) AddDebris(sector, chunk.Position, chunk.Body.Velocity, rock.Material, ore, chunk.Body);
         Emit(NoticeKind.Break, hit.Point, ship.Position, ship.Banner, harvested);
     }
 }
