@@ -77,6 +77,19 @@ internal sealed partial class FarClaimGame
             Button(new(241, 788, 177, 35), "MORE", () => fleetOffset = Math.Min(maxOffset, fleetOffset + 7), fleetOffset < maxOffset);
         }
 
+        if (listing.Length <= 5)
+        {
+            Section("FLEET READINESS", 60, 602, Cyan, Mark.Fleet);
+            var idle = fleet.Count(h => h != campaign.Flagship && h.Order.Duty == Duty.Standby);
+            var wing = campaign.WingReadiness();
+            var local = fleet.Count(h => h.Sector == campaign.Flagship.Sector && h.TransitSeconds == 0);
+            Metric(new(60, 640, 162, 65), "LOCAL HULLS", $"{local} / {fleet.Length}", Ink.Text,
+                local / (float)fleet.Length);
+            Metric(new(246, 640, 162, 65), "ON STANDBY", $"{idle}", idle > 0 ? Ink.Amber : Ink.Text);
+            Metric(new(60, 728, 162, 65), "ESCORTS READY", $"{wing.Ready} / {wing.Total}", Ink.Mint,
+                wing.Ready / (float)Math.Max(1, wing.Total));
+            Metric(new(246, 728, 162, 65), "FORMATION", campaign.State.Wing.Shape.ToString().ToUpperInvariant(), Ink.Amber);
+        }
         var owner = ship.Id == campaign.State.Flagship;
         var repair = campaign.QuoteRepair(ship);
         if (showCrewPostings && !owner)
@@ -209,14 +222,22 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Station);
             }, glyph: Mark.Depot);
         draw.Rect(488, 467, 881, 1, Ink.Line);
-        Section("STANDING ORDERS", 489, 491, Ink.Amber, Mark.Charter);
+        if (owner)
+        {
+            var bay = new Rectangle(488, 475, 881, 258);
+            Illustration(art.Hangar, bay, 255);
+            draw.HorizGradRect(bay, Ink.Background, Color.Transparent);
+            draw.HorizGradRect(new(bay.X, bay.Y, 495, bay.Height), Ink.Background, Color.Transparent);
+        }
+        Section(owner ? "FLAGSHIP  /  SHIPYARD" : "STANDING ORDERS", 489, 491, Ink.Amber, Mark.Charter);
         var draftDestination = campaign.At(orderEnd).Port;
         var exchangeRequired = draftDestination is not null && draftDestination.Owner != ship.Banner;
         var willSell = exchangeRequired || sellFleetCargo;
         if (owner)
         {
-            Label("You hold this ship's controls. Commission another hull to automate it.", 489, 530);
-            Button(new(489, 586, 297, 45), "OPEN SHIPYARD", () => { service = ServicePage.Shipyard; selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); });
+            Label("This ship is under manual control.", 489, 530, Ink.Text);
+            Label("Commission a hull for crewed orders.", 489, 551, Ink.Text);
+            Control(new(489, 586, 297, 45), "OPEN SHIPYARD", () => { service = ServicePage.Shipyard; selectedSector = campaign.Flagship.Sector; Navigate(Deck.Station); }, style: ControlStyle.Primary, glyph: Mark.Yard);
         }
         else
         {

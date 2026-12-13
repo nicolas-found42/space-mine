@@ -97,6 +97,7 @@ public sealed partial class Campaign
                 start = sample.Position;
                 units = Math.Min(Math.Min(sample.Units, gear.Intake(ship, material)), cost * 4);
                 sample.Units -= units;
+                if (sample.Units > 0) sample.Body = null;
                 if (sample.Units == 0) Local.Flotsam.Remove(sample);
             }
         }
@@ -123,8 +124,7 @@ public sealed partial class Campaign
                 return;
             }
             var amount = Math.Min(trip.Units, rock.Units);
-            rock.Units -= amount;
-            if (rock.Units == 0) sector.Rocks.Remove(rock);
+            Extract(sector, rock, amount, ship.Position);
             State.Tender = trip with { Target = null, Units = amount, Departed = State.Tick };
             State.Progress.DroneMined += amount;
             Report($"Collector inbound · {amount} t {MaterialName(trip.Material)}.", NoticeKind.Collect);

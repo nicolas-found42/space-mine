@@ -58,6 +58,16 @@ public sealed partial class Campaign
         for (var tick = 0; tick < 6 * TicksPerSecond; tick++)
         {
             if (conditions.Launch && tick == 2 * TicksPerSecond) sim.DispatchTender();
+            // A through-cut leaves empty space. Follow the nearest remaining face
+            // on the test stand rather than measuring several seconds of empty beam.
+            var aimed = conditions.Cut == TrialCut.Bulk && fit.Beam == Module.ForkCutter
+                ? sim.AimedRock() : sim.CutterContact()?.Rock;
+            if (aimed == null && belt.Rocks.FirstOrDefault() is { Body: { } body } remnant)
+            {
+                var id = RockBody.Cells(body.Rows).MinBy(i =>
+                    (remnant.Position + body.Offset(RockBody.Cell(i))).LengthSquared());
+                ship.Heading = Angle(remnant.Position + body.Offset(RockBody.Cell(id)));
+            }
             Advance(cutting);
             heat = Math.Max(heat, ship.Heat);
         }

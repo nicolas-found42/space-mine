@@ -15,6 +15,31 @@ internal sealed partial class FarClaimGame
         }
         switch (frameNumber)
         {
+            case 2: ProbeClick(210, 328); break;
+            case 4: ProbeClick(615, 262); break;
+            case 6:
+                if (slot != Slot.Beam || fittingPage != 1) throw new InvalidOperationException("Missing specialist beams.");
+                captureNext = "specialist-beams";
+                break;
+            case 7: ProbeClick(615, 262); break;
+            case 8:
+                if (fittingPage != 0) throw new InvalidOperationException("Could not return to starter beams.");
+                ProbeClick(790, 328);
+                break;
+            case 10: ProbeClick(615, 262); break;
+            case 12:
+                if (slot != Slot.Gun || fittingPage != 1) throw new InvalidOperationException("Missing specialist guns.");
+                captureNext = "specialist-guns";
+                break;
+            case 13: ProbeClick(880, 462); break;
+            case 15:
+                if (ship.Fit.Gun != Module.PrismDriver) throw new InvalidOperationException("Could not install the Prism driver.");
+                ProbeClick(533, 783);
+                break;
+            case 17:
+                if (ship.Fit.Gun == Module.PrismDriver) throw new InvalidOperationException("Could not undo the Prism refit.");
+                ProbeClick(100, 328);
+                break;
             case 18:
                 focus = -1;
                 Key(Keys.PageDown);

@@ -11,7 +11,16 @@ internal sealed partial class FarClaimGame
         Surface(new(38, 218, 311, 625), Ink.Amber);
         Surface(new(366, 218, 1039, 625), Ink.Amber);
         var log = campaign.State.Progress;
+        var wakePending = branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0;
+        var compact = log.Won || branch == Branch.Security || wakePending;
+        var charterScene = new Rectangle(378, 228, 1015, compact ? 79 : 191);
+        Illustration(art.Wake, charterScene, 206);
+        var mining = new Rectangle(charterScene.Right - 2 * charterScene.Height, charterScene.Y,
+            2 * charterScene.Height, charterScene.Height);
+        Illustration(art.Mining, mining, 255);
+        draw.HorizGradRect(charterScene, Ink.Background, Color.Transparent);
         var branches = Enum.GetValues<Branch>();
+        int remaining = 0, rewards = 0;
         var y = 257;
         foreach (var item in branches)
         {
@@ -24,13 +33,18 @@ internal sealed partial class FarClaimGame
                 if (Campaign.Charters[i].Branch != item) continue;
                 total++;
                 var flag = 1UL << i;
+                if (item == branch && (log.Settled & flag) == 0)
+                {
+                    remaining++;
+                    rewards += Campaign.Charters[i].Reward;
+                }
                 if ((log.Settled & flag) != 0) filed++;
                 else if ((log.Earned & flag) != 0) ready++;
             }
             var row = new Rectangle(60, y, 267, 46);
             Control(row, item.ToString().ToUpperInvariant(), () => branch = current, true, branch == item,
                 ControlStyle.Tab, BranchMarks[(int)item]);
-            draw.Right($"{filed}/{total}", 313, y + 8, 12, Ink.Dim);
+            draw.Right($"{filed}/{total}", 313, y + 8, 12, branch == item ? Ink.Background : Ink.Dim);
             Segments(223, y + 30, 91, 4, filed / (float)Math.Max(1, total), Ink.Mint, Math.Max(1, total));
             if (ready > 0) draw.Circle(new(row.Right - 7, row.Y + 2), 3.7f, Ink.Amber, 3, 12);
             y += 55;
@@ -71,7 +85,12 @@ internal sealed partial class FarClaimGame
         if (branch == Branch.Security)
             Label(log.Won ? "Recorded proof qualified. Current claims are shown at left." :
                 Trim(corridor.Status, 971, 15), 398, 288, Ink.Mint);
-        y = 320;
+        if (!compact)
+        {
+            Metric(new(399, 326, 175, 62), "UNFILED", $"{remaining}", Cyan);
+            Metric(new(601, 326, 232, 62), "BASE REWARDS LEFT", $"{rewards:N0} CR", Ink.Amber);
+        }
+        y = charterScene.Bottom + 13;
         for (var i = 0; i < Campaign.Charters.Count; i++)
         {
             var charter = Campaign.Charters[i];
@@ -81,10 +100,10 @@ internal sealed partial class FarClaimGame
             var claimed = (log.Settled & mask) != 0;
             var earned = (log.Earned & mask) != 0 || i == 22 && canFile;
             var opened = earned || charter.IsPrerequisiteSatisfied(log.Earned);
-            var tint = claimed ? Ink.Mint : earned ? Ink.Amber : opened ? Ink.Dim : Ink.Faint;
+            var tint = claimed ? Ink.Mint : earned ? Ink.Amber : opened ? Cyan : Ink.Dim;
             var dossier = new Rectangle(394, y - 8, 978, 71);
-            CutFill(dossier, 6, Ink.Mix(Instrument, tint, earned && !claimed ? .14f : .065f));
-            CutOutline(dossier, 6, Ink.Alpha(tint, earned && !claimed ? 170 : 63));
+            CutFill(dossier, 6, Ink.Mix(Instrument, tint, opened && !claimed ? .19f : .035f));
+            CutOutline(dossier, 6, Ink.Alpha(tint, opened && !claimed ? 194 : 55));
             DrawMark(claimed ? Mark.Check : opened ? BranchMarks[(int)branch] : Mark.Lock, new(421, y + 23), 12, tint);
             draw.Head(charter.Name, 450, y - 1, 27, opened ? Ink.Text : Ink.Dim);
             DrawCharterRequirement(charter.Requirement, y + 28);
@@ -92,12 +111,14 @@ internal sealed partial class FarClaimGame
                 new(1195, y, 160, 26), tint, claimed ? Mark.Check : opened ? Mark.None : Mark.Lock);
             var reward = i == Campaign.WakeAward ? $"{charter.Reward:N0} CR BASE" :
                 charter.Reward > 0 ? $"{charter.Reward:N0} CR" : "CAMPAIGN";
-            draw.Right(reward, 1355, y + 37, 15, tint);
+            var rewardSize = opened ? 21 : 18;
+            draw.Head(reward, 1355 - draw.Display.Measure(reward, rewardSize), y + 31, rewardSize,
+                claimed ? Ink.Mint : opened ? Ink.Amber : Ink.Text);
             if (!opened && charter.Prerequisite >= 0 && charter.Prerequisite < Campaign.Charters.Count)
             {
                 var prerequisite = Campaign.Charters[charter.Prerequisite];
                 DrawTrimmed($"REQUIRES {prerequisite.Branch.ToString().ToUpperInvariant()} · {prerequisite.Name}",
-                    812, y + 5, 359, 14, Ink.Amber);
+                    812, y + 5, 359, 14, Ink.Dim);
             }
             else if (opened && !earned && CharterReadout(i, log) is { } progress)
             {
@@ -117,7 +138,7 @@ internal sealed partial class FarClaimGame
             Label(canFile ? "PHYSICAL PROOF COMPLETE · FILE THE CHARTER" :
                 "RATIFICATION FILED · FLIGHT OPERATIONS REMAIN OPEN", 398, 797, canFile ? Ink.Amber : Ink.Mint);
         }
-        else if (branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0)
+        else if (wakePending)
             DrawWakeAward();
         else if (branch == Branch.Security) DrawCorridorProof();
     }

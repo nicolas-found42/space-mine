@@ -29,7 +29,11 @@ public readonly record struct ShipTuning(DriveTrim Drive, Gyros Steering, Optics
         Optics.Longwave => .8f, Optics.Fracture => 1.3f, Optics.Assay => trace ? 1.65f : .7f, _ => 1f
     }) * (Power switch { PowerBus.Industry => 1.3f, PowerBus.Balanced => 1f, _ => .8f });
     public float CutHeat() => Cutter switch { Optics.Fracture => 1.4f, Optics.Longwave => .9f, _ => 1f };
-    public int Reach(Module beam) => (beam switch { Module.DeepBeam => 362, Module.SplitBeam => 314, _ => 278 }) +
+    public int Reach(Module beam) => (beam switch
+    {
+        Module.DeepBeam => 362, Module.SplitBeam => 314, Module.ForkCutter => 244,
+        Module.VeinSieve => 292, Module.HaulBeam => 395, _ => 278
+    }) +
         (Cutter switch { Optics.Longwave => 120, Optics.Fracture => -70, _ => 0 });
     public int Range(Module scanner) => Catalog.Part(scanner).Rating * (Scan switch
         { SurveyBand.Deep => 135, SurveyBand.Rapid => 70, _ => 100 }) / 100;

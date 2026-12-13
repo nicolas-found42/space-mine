@@ -8,6 +8,23 @@ using System.Text.Json.Nodes;
 
 var scenarios = new (string Name, Action Run)[]
 {
+    ("specialist equipment, yard pricing, trials, saves and refunds", FractureScenarios.Specialists),
+    ("independent fork contacts and centered precision", FractureScenarios.Fork),
+    ("trace recovery, cargo retrieval, cover and conservation", FractureScenarios.Recovery),
+    ("prism separation, interception and mid-flight replay", FractureScenarios.Prism),
+    ("stasis on spinning rock, loose cargo and traffic", FractureScenarios.Stasis),
+    ("shield recovery depends on actual loss and available capacity", FractureScenarios.Leech),
+    ("irregular outlines and continuous ice plumes across reloads", FractureScenarios.Shapes),
+    ("resonant split, hull clearance and four independent cuts", FractureScenarios.FlyThrough),
+    ("local stress, physical chips and persistent cut surfaces", FractureScenarios.Faces),
+    ("opposite strikes change the crater and reverse the spin", FractureScenarios.MomentArm),
+    ("bore channel, connected islands and conserved material", FractureScenarios.Split),
+    ("rock impacts with ships and neighbouring bodies", FractureScenarios.Contacts),
+    ("swept impacts, moving cargo and equipment profiles", FractureScenarios.Cover),
+    ("cutter footprints and tractor clearance through mined channels", FractureScenarios.Tools),
+    ("persistent core anchor and second-face shear", FractureScenarios.Anchor),
+    ("mining pressure, cargo and traffic occlusion", FractureScenarios.Interception),
+    ("full belt impact conservation across repeated reloads", FractureScenarios.Stress),
     ("first ore through automated delivery", Opening),
     ("opening award funds distinct legal sorties and settles once", WakeAwardRoutes),
     ("earned charters use uncommitted Home funds after civilian exhaustion", CharterFundingRecovery),
@@ -21,6 +38,14 @@ var scenarios = new (string Name, Action Run)[]
     ("draft trials expose cutting losses without spending campaign reserves", MiningScenarios.Bench),
     ("new campaign from surveyed face to financed lunar cluster through serialized inputs", MiningScenarios.MiningRoute),
     ("precision assay and mass balance", Assay),
+    ("shield burst, travel spool, thermal locks and retro burn", FlightScenarios.Drive),
+    ("relative guidance, orbit reversal, skimming and manual takeover", FlightScenarios.Guidance),
+    ("closing paths, braking markers and clear passes", FlightScenarios.Instruments),
+    ("curved slipstreams, quiet edges and recurring thermal fronts", FlightScenarios.Current),
+    ("wing formations, fuel refusal and reserved convoy arrivals", FlightScenarios.Convoy),
+    ("berth approach around an intervening asteroid", FlightScenarios.Divert),
+    ("optional waypoints and dynamic lane closures", FlightScenarios.Itinerary),
+    ("body jets, shared thrust and selectable drift", FlightScenarios.Jets),
     ("handling trade-offs and denial preserve state", Handling),
     ("braking and thermal thrust match the helm profile", FlightProfile),
     ("market spread and warehouse separation", ExchangeRules),
@@ -262,6 +287,9 @@ static void Opening()
         "Opening skipped a required milestone.");
     Check.That(game.Flagship.Fit.Drive == Module.Torch && game.Flagship.Docked, "Fitting or docking did not persist.");
     var crew = game.State.Ships.Single(ship => ship.Banner == Banner.Freehold && ship.Id != game.Flagship.Id);
+    // A mining run now depends on the shape of the remaining rock. Observe the
+    // next constrained delivery instead of sampling a single wall-clock tick.
+    for (var i = 0; i < 10 && !crew.Status.Contains("depot limit"); i++) Check.Tick(game, Campaign.TicksPerSecond);
     Check.That(crew.Status.Contains("depot limit") && crew.Status.Contains("add a depot or reroute"),
         $"The first constrained delivery should identify its material limit and a recovery action. Got: {crew.Status}");
     Console.WriteLine($"  first crew waits at {crew.Status}");

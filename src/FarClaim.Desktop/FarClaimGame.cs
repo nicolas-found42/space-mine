@@ -91,6 +91,7 @@ internal sealed partial class FarClaimGame : Game
     private float autosave;
     private float hudBump;
     private bool reducedMotion;
+    private FlightAssist flightAssist;
     private bool mouseSteering = true;
     private bool muted;
     private SaveProtection saveProtection;
@@ -334,6 +335,7 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F7) && HomeDefenceAlert() is not null) OpenHomeDefence();
         if (Press(Keys.F8)) Restore();
         if (Press(Keys.F10)) Navigate(Deck.Help);
+        if (deck == Deck.Help && Press(Keys.O)) advancedHelm = !advancedHelm;
         if (Press(Keys.P))
         {
             if (deck == Deck.Cockpit && ClaimCourseInterrupted && claimCourse is { } interrupted)
@@ -358,7 +360,9 @@ internal sealed partial class FarClaimGame : Game
         {
             if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit);
         }
-        if (deck == Deck.Cockpit && Press(Keys.J)) JumpFromHelm();
+        if (deck == Deck.Cockpit && Press(Keys.J))
+            JumpFromHelm(keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl) ? Departure.Ready :
+                keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift) ? Departure.Together : Departure.Standard);
         if (deck == Deck.Cockpit && Press(Keys.Y)) Apply(new LaunchCutter());
         if (deck == Deck.Cockpit && Press(Keys.G)) Apply(new LaunchTender());
         if (deck == Deck.Cockpit && Press(Keys.K))
@@ -366,7 +370,9 @@ internal sealed partial class FarClaimGame : Game
         if (deck == Deck.Cockpit && Press(Keys.C)) ChooseNearestGate();
         if (deck == Deck.Atlas && routeDraft is null && postureDraft is null)
         {
-            if (Press(Keys.D1)) ChooseAtlasLayer(ChartLayer.Claims);
+            if (occupiedClaimReview is null && Press(Keys.R)) MarkWaypoint();
+            else if (occupiedClaimReview is null && Press(Keys.G)) PlotFlight();
+            else if (Press(Keys.D1)) ChooseAtlasLayer(ChartLayer.Claims);
             else if (Press(Keys.D2)) ChooseAtlasLayer(ChartLayer.Routes);
             else if (Press(Keys.D3)) ChooseAtlasLayer(ChartLayer.Markets);
         }
@@ -413,7 +419,16 @@ internal sealed partial class FarClaimGame : Game
             ActivateAt(cursor);
         var turn = (keyboard.IsKeyDown(Keys.D) || keyboard.IsKeyDown(Keys.Right) ? 1 : 0) -
             (keyboard.IsKeyDown(Keys.A) || keyboard.IsKeyDown(Keys.Left) ? 1 : 0);
-        var thrust = keyboard.IsKeyDown(Keys.W) || keyboard.IsKeyDown(Keys.Up);
+        if (deck == Deck.Cockpit && Press(Keys.L))
+            flightAssist = flightAssist switch
+            {
+                FlightAssist.Coast => FlightAssist.Free,
+                FlightAssist.Free => FlightAssist.Course,
+                _ => FlightAssist.Coast
+            };
+        var thrust = (keyboard.IsKeyDown(Keys.W) || keyboard.IsKeyDown(Keys.Up) ? 1 : 0) -
+            (keyboard.IsKeyDown(Keys.U) ? 1 : 0);
+        var strafe = (keyboard.IsKeyDown(Keys.OemPeriod) ? 1 : 0) - (keyboard.IsKeyDown(Keys.OemComma) ? 1 : 0);
         var brake = keyboard.IsKeyDown(Keys.Space) || keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down);
         var overFlight = onCanvas && cursor.Y > 90 && cursor.Y < 747 + FlightHudOffset;
         var mouseMine = overFlight && !usedClick && mouse.LeftButton == ButtonState.Pressed;
@@ -423,9 +438,11 @@ internal sealed partial class FarClaimGame : Game
         var aim = mouseSteering && onCanvas && (mouseMine || mouseFire || keyboard.IsKeyDown(Keys.LeftShift))
             ? N(Unproject(cursor)) : (Numerics?)null;
         var controls = deck == Deck.Cockpit && navCooldown == 0
-            ? new FlightInput(turn, thrust ? 1 : 0, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z),
-                keyboard.IsKeyDown(Keys.X), keyboard.IsKeyDown(Keys.T), keyboard.IsKeyDown(Keys.H))
+            ? new FlightInput(turn, thrust, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z),
+                keyboard.IsKeyDown(Keys.X), keyboard.IsKeyDown(Keys.T), keyboard.IsKeyDown(Keys.H), strafe, flightAssist,
+                keyboard.IsKeyDown(Keys.N), keyboard.IsKeyDown(Keys.I), keyboard.IsKeyDown(Keys.Back))
             : new FlightInput(0, 0, true, false, false, false);
+        if (deck == Deck.Cockpit && navCooldown == 0) ReadHelm(keyboard, controls);
         if (deck != Deck.Help && !planningPaused) RunTicks(elapsed, controls);
         lastKeyboard = keyboard;
         lastMouse = mouse;
@@ -461,13 +478,13 @@ internal sealed partial class FarClaimGame : Game
         Navigate(Deck.Station);
     }
 
-    private void JumpFromHelm()
+    private void JumpFromHelm(Departure departure = Departure.Standard)
     {
         var origin = campaign.Flagship.Sector;
         if (claimCourse is { } course)
         {
             var shownGate = selectedJump;
-            if (!UpdateClaimCourse(course.Destination) || claimCourse is null) return;
+            if (!RefreshCourse(course) || claimCourse is null) return;
             if (selectedJump != shownGate)
             {
                 Toast($"Course updated via {Catalog.Sector(selectedJump).Name}.", true);
@@ -475,11 +492,12 @@ internal sealed partial class FarClaimGame : Game
             }
         }
         laneLocked = Campaign.Connected(origin, selectedJump);
-        if (!Apply(new Jump(selectedJump)).Ok) return;
+        if (!Apply(new Jump(selectedJump, departure)).Ok) return;
+        ReleaseHelm();
         laneLocked = false;
         selectedSector = campaign.Flagship.Sector;
         selectedJump = origin;
-        if (claimCourse is { } arrival) UpdateClaimCourse(arrival.Destination);
+        if (claimCourse is { } arrival) RefreshCourse(arrival);
     }
 
     private bool ActivateAt(Vector2 location)
@@ -594,7 +612,7 @@ internal sealed partial class FarClaimGame : Game
         {
             if (!benchmarkProbe)
             {
-                campaign.Step(input);
+                campaign.Step(HelmInput(input));
                 if (campaign.State.Progress.LastRecovery is { Acknowledged: false }) break;
             }
             else
@@ -654,8 +672,10 @@ internal sealed partial class FarClaimGame : Game
     private void Navigate(Deck next)
     {
         if (deck == next) return;
+        ReleaseHelm();
         if (deck == Deck.Atlas)
         {
+            waypoint = null;
             CancelRouteDraft();
             postureDraft = null;
             occupiedClaimReview = null;
@@ -872,6 +892,7 @@ internal sealed partial class FarClaimGame : Game
 
     private void LockLane(SectorId destination)
     {
+        if (reference == Reference.Gate) maneuver = Maneuver.Manual;
         selectedJump = destination;
         laneLocked = true;
         claimCourse = null;
@@ -933,6 +954,8 @@ internal sealed partial class FarClaimGame : Game
         {
             var loaded = Campaign.Open(saveFile);
             EndDesign();
+            ReleaseHelm();
+            waypoint = null;
             campaign = loaded.Campaign;
             CancelRouteDraft();
             postureDraft = null;
@@ -976,6 +999,7 @@ internal sealed partial class FarClaimGame : Game
         audio.Dispose();
         effects.Clear();
         draw.Dispose();
+        foreach (var tile in fragments.Values) tile.Dispose();
         art.Dispose();
         frame.Dispose();
         denseFrame?.Dispose();
@@ -1024,6 +1048,7 @@ internal sealed partial class FarClaimGame : Game
         var began = Stopwatch.GetTimestamp();
         if (benchmarkProbe) OnBenchmarkDraw(began);
         var capture = captureNext is not null;
+        RetireFragments();
         nextHotspots.Clear();
         PrepareDossierFrame();
         BeginScene();

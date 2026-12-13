@@ -14,6 +14,37 @@ internal sealed partial class FarClaimGame
                 ReadInput(1d / Campaign.TicksPerSecond, new KeyboardState(keys), default, true);
         }
 
+        void Demonstrate(Module beam, Module gun, string name)
+        {
+            campaign = Campaign.New();
+            effects.Clear();
+            var pilot = campaign.Flagship;
+            SelectShip(pilot);
+            Navigate(Deck.Cockpit);
+            flightClock.Reset();
+            laneLocked = false;
+            pilot.Fit = pilot.Fit with { Beam = beam, Gun = gun, Core = Module.FluxCore };
+            pilot.Position = new(560, 0);
+            // Turn onto the seam after firing so the bolt and beam stay distinct.
+            pilot.Heading = -.32f;
+            camera = X(pilot.Position);
+            zoom = desiredZoom = 1.35f;
+            campaign.Local.Rocks.Clear();
+            campaign.Local.Rocks.Add(new Rock
+            {
+                Id = new(1), Position = new(808, 0), Units = 44, Radius = 38, Grade = 3, TraceRemaining = 4
+            });
+            Hold(1, Keys.Q);
+            Hold(1, Keys.F);
+            Hold(8, Keys.D);
+            Hold(10, Keys.R);
+            var count = gun == Module.PrismDriver ? 3 : 1;
+            if (campaign.State.Shots.Count != count || campaign.Local.Rocks[0].Body?.Scars.Count is not > 0)
+                throw new InvalidOperationException($"Cockpit failed to activate {gun} and {beam}.");
+            toastSeconds = 0;
+            captureNext = name;
+        }
+
         switch (frame)
         {
             case 1:
@@ -176,8 +207,10 @@ internal sealed partial class FarClaimGame
             case 93:
                 if (campaign.State.Progress.Sold != 12) throw new InvalidOperationException("Sale missed unpacked ore.");
                 Console.WriteLine("Exchange unpacked a sealed pallet before a 12 t sale.");
-                Exit();
                 break;
+            case 95: Demonstrate(Module.ForkCutter, Module.PrismDriver, "specialist-fork-prism"); break;
+            case 98: Demonstrate(Module.VeinSieve, Module.StasisOrb, "specialist-sieve-stasis"); break;
+            case 101: Demonstrate(Module.HaulBeam, Module.ShieldLeech, "specialist-haul-leech"); break;
         }
     }
 }

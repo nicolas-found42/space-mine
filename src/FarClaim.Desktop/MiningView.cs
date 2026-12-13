@@ -15,14 +15,24 @@ internal sealed partial class FarClaimGame
         var tint = energy > high ? Ink.Red : inBand ? Ink.Mint : Ink.Amber;
         Section($"G{rock.Grade} · {rock.Units} T {ShortMaterial(rock.Material)}", 1015, 749, Cyan, Mark.Prospect);
         draw.Right($"CORE {Campaign.CoreYield(rock)} T · {Math.Min(rock.Units, rock.TraceRemaining)} TRACE", 1382, 749, 14, Ink.Text);
-        var action = energy > high ? "Release X to cool" : inBand ? "Steady cut" : "X + SPACE   Steady pulse";
+        var anchored = rock.AnchorCell != null && rock.NotchTicks >= Campaign.SplitTicks / 2;
+        var resonator = Campaign.CanResonate(campaign.Flagship, rock);
+        var action = energy > high ? "Release X to cool" : anchored ? "Anchor set" :
+            inBand ? "Steady cut" : resonator ? "X + SPACE   Resonate" : "X + SPACE   Steady pulse";
         draw.Head(action, 1015, 770, 25, tint);
         draw.Right($"{rock.NotchTicks * 100 / Campaign.SplitTicks}% SPLIT", 1382, 776, 14, Ink.Text);
         draw.Rect(1015, 802, 366, 10, Ink.Line);
         draw.Rect(1015 + low * 3.66f, 802, (high - low) * 3.66f, 10, Ink.Mint);
         draw.Rect(1015 + high * 3.66f, 802, (100 - high) * 3.66f, 10, Ink.Alpha(Ink.Red, 125));
         draw.Rect(1015 + energy * 3.66f, 799, 3, 16, Ink.Text);
-        draw.Text(active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : "R CUT   Z TRACE   T STRIP / LOSS", 1015, 823, 15, Ink.Text);
+        var hint = campaign.Flagship.Fit.Beam switch
+        {
+            Module.ForkCutter => "R TWIN CUT   Z/T CENTER CUT",
+            Module.VeinSieve => "R/Z TRACE UP TO 2 T   T STRIP",
+            Module.HaulBeam => "R REEL IN CARGO OR CUT",
+            _ => "R CUT   Z TRACE   T STRIP / LOSS"
+        };
+        draw.Text(anchored && resonator ? "HOLD TO SPLIT THE WEAK SECTION" : anchored ? "SHIFT AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : hint, 1015, 823, 15, Ink.Text);
     }
 
     private int seamPage;
@@ -70,7 +80,13 @@ internal sealed partial class FarClaimGame
             new(790, 274, 131, 27), installed && home ? Ink.Mint : Ink.Dim);
         draw.Head(Campaign.MaterialName(spec.Ore), 516, 320, 36, Ink.Text);
         Label($"Trace · {Campaign.MaterialName(spec.Trace)}", 516, 364, Cyan);
-        Label(home ? $"Depot · {port!.Stock.Cells} cells · {port.Stock.Silica} silica" : "Requires a Freehold relay here.", 516, 396);
+        if (home)
+        {
+            Section("DEPOT", 516, 396, Ink.Text, Mark.Depot);
+            Section($"{port!.Stock.Cells} CELLS", 614, 396, Ink.Mint, Mark.Cells);
+            Section($"{port.Stock.Silica} SILICA", 759, 396, Ink.Text, Mark.Silica);
+        }
+        else Label("Requires a Freehold relay here.", 516, 396);
         Label("Passive feed · up to 3 t every 5 s", 516, 427);
         Button(new(516, 463, 405, 38), installed ? "DRILL INSTALLED" : $"INSTALL DRILL   {Campaign.MoonDrillCost} CR",
             () => Apply(new InstallMoonDrill(sector.Id)), home && !installed && campaign.Credits >= Campaign.MoonDrillCost);
@@ -111,6 +127,13 @@ internal sealed partial class FarClaimGame
         }
 
         Surface(new(963, 254, 438, 578), Ink.Mint);
+        if (marked is not null)
+        {
+            var header = new Rectangle(974, 264, 415, 154);
+            Illustration(art.Wake, header, 190);
+            draw.HorizGradRect(header, Ink.Background, Ink.Alpha(Ink.Background, 55));
+            DrawStone(spec.Biome, marked, new(1321, 318), 104);
+        }
         Section("FOREMAN", 984, 280, Ink.Mint, Mark.Fleet);
         draw.Head(marked == null ? "No probe placed" : $"Seam #{marked.Id.Value}", 984, 320, 32, Ink.Text);
         Label(marked == null ? "Select a surveyed row to mark it." : $"G{marked.Grade} · {marked.Units} t {ShortMaterial(marked.Material)} · select to clear", 984, 367);
@@ -147,7 +170,17 @@ internal sealed partial class FarClaimGame
     private void DrawBeltPlot(Sector sector, Rock? marked)
     {
         var center = new Vector2(258, 447);
-        draw.Box(new(62, 363, 392, 166), Ink.Inset);
+        var scope = new Rectangle(62, 363, 392, 166);
+        draw.Box(scope, Ink.Inset);
+        Illustration(art.Wake, scope, 112);
+        DrawGrid(scope, Cyan, 21);
+        draw.Glow(center, 196, Ink.Alpha(Cyan, 48));
+        for (var step = 0; step < 48; step++)
+        {
+            var direction = new Vector2(MathF.Cos(step * MathHelper.Pi / 24), MathF.Sin(step * MathHelper.Pi / 24));
+            draw.Line(center + direction * (step % 4 == 0 ? 69 : 73), center + direction * 76,
+                step % 4 == 0 ? Cyan : Ink.BorderBright, 1.5f);
+        }
         foreach (var radius in new[] { 38, 76 }) draw.Circle(center, radius, Ink.Line, 1);
         if (sector.Deposit is { } tap)
             draw.Circle(center + X(tap.Position) * (76f / Campaign.Radius), 12, Ink.Mint, 2, 6);
@@ -165,7 +198,13 @@ internal sealed partial class FarClaimGame
             DrawMark(Mark.Pilot, center + X(campaign.Flagship.Position) * (76f / Campaign.Radius), 6, Ink.Text);
         Label("BELT", 76, 379, Ink.Dim);
         draw.Text("SQ · ICE?", 76, 498, 13, Ink.Dim);
-        if (marked != null) draw.Right($"#{marked.Id.Value}", 440, 379, 15, Ink.Amber);
+        if (marked is null) return;
+        draw.Right($"#{marked.Id.Value}", 440, 379, 15, Ink.Amber);
+        var target = center + X(marked.Position) * (76f / Campaign.Radius);
+        draw.Line(target + new Vector2(9, 0), new(349, target.Y), Ink.Alpha(Ink.Amber, 123));
+        draw.Line(new(349, target.Y), new(381, 401), Ink.Alpha(Ink.Amber, 123));
+        DrawStone(Catalog.Sector(sector.Id).Biome, marked, new(400, 439), 62);
+        draw.CornerBrackets(new(367, 406, 66, 66), Ink.Amber);
     }
 
     private enum MillPage { Tap, Log, Press }

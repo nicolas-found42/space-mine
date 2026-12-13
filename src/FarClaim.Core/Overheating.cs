@@ -11,8 +11,8 @@ public sealed partial class Campaign
 
     public static DamageType WeaponDamageType(Module gun) => gun switch
     {
-        Module.ArcLance => DamageType.Em,
-        Module.Scattergun => DamageType.Thermal,
+        Module.ArcLance or Module.ShieldLeech or Module.StasisOrb => DamageType.Em,
+        Module.Scattergun or Module.PrismDriver => DamageType.Thermal,
         _ => DamageType.Kinetic
     };
 

@@ -56,7 +56,7 @@ public sealed partial class Campaign
         {
             var radial = Unit(angle + attempt * 2.4f);
             var center = radial * (600 + 200 * (attempt % 6));
-            if (sector.Rocks.Any(r => Vector2.Distance(r.Position, center) < r.Radius + 144) ||
+            if (sector.Rocks.Any(r => Vector2.Distance(r.Position, center) < r.Bounds + 144) ||
                 State.Ships.Any(s => s.Sector == at && Vector2.Distance(s.Position, center) < 180)) continue;
             var tangent = new Vector2(-radial.Y, radial.X);
             for (var i = 0; i < lift.Pieces; i++)

@@ -41,6 +41,15 @@ internal sealed class FlightEffects
     private readonly List<HitMark> hits = new(HitLimit);
     private float frameSeconds;
 
+    public static Color ToolColor(Module? emitter, Color fallback) => emitter switch
+    {
+        Module.ForkCutter or Module.PrismDriver => Ink.Amber,
+        Module.VeinSieve => Ink.Mint,
+        Module.HaulBeam or Module.StasisOrb => new Color(90, 190, 255),
+        Module.ShieldLeech => new Color(255, 112, 195),
+        _ => fallback
+    };
+
     public void Clear() { count = 0; replace = 0; beams.Clear(); hits.Clear(); }
 
     public void Receive(Signal signal, bool reduced, bool playerHit = false)
@@ -52,7 +61,7 @@ internal sealed class FlightEffects
         switch (signal.Kind)
         {
             case NoticeKind.Beam:
-                if (beams.Count < BeamLimit) beams.Add((from, to, material, BeamSeconds));
+                if (beams.Count < BeamLimit) beams.Add((from, to, ToolColor(signal.Emitter, material), BeamSeconds));
                 // Ablated material leaves the face the beam strikes, back toward the emitter.
                 Burst(to, material, reduced ? 1 : 3, 58, 0.35f, 4, NoticeKind.Beam, from - to, Hemisphere);
                 break;
@@ -60,8 +69,8 @@ internal sealed class FlightEffects
                 ReceiveHit(signal.Impact, from, to, tint, reduced, playerHit);
                 break;
             case NoticeKind.Break:
-                Burst(from, material, reduced ? 8 : 30, 150, 0.8f, 5, NoticeKind.Break, Vector2.Zero, MathF.Tau);
-                Add(from, Vector2.Zero, material, 0.36f, 100, NoticeKind.Break);
+                Burst(from, material, reduced ? 3 : 10, 93, 0.42f, 2.4f, NoticeKind.Break, Vector2.Zero, MathF.Tau);
+                Add(from, Vector2.Zero, material, 0.15f, 32, NoticeKind.Break);
                 break;
             case NoticeKind.Collect:
                 Burst(to, material, 7, 37, 0.27f, 4, NoticeKind.Collect, Vector2.Zero, MathF.Tau);

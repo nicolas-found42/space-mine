@@ -26,7 +26,9 @@ public enum Module
 {
     Vernier, Torch, VectorDrive, StarterBeam, SplitBeam, DeepBeam, Rack, ExpandedRack,
     ShieldedRack, Dynamo, HotCore, FluxCore, Echo, SurveyArray, Bubble, Bulwark,
-    Coilgun, ArcLance, Scattergun, Smelter, Fractionator
+    Coilgun, ArcLance, Scattergun, Smelter, Fractionator,
+    // Keep existing save and blueprint IDs stable.
+    ForkCutter, VeinSieve, HaulBeam, PrismDriver, StasisOrb, ShieldLeech
 }
 public enum Facility { Exchange, Refinery, Depot, Shipyard, Battery, Relay }
 [Flags]
@@ -339,8 +341,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
         _ => throw new ArgumentOutOfRangeException(nameof(slot))
     };
 
-    // Each module belongs to exactly one slot; the grouping follows the Module declaration order
-    // (drives, beams, holds, cores, scanners, shields, guns, plants).
+    // Fittings and saved projectiles share this slot check.
     public static bool TrySlotOf(Module part, out Slot slot)
     {
         switch (part)
@@ -348,6 +349,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
             case Module.Vernier: case Module.Torch: case Module.VectorDrive:
                 slot = Slot.Drive; return true;
             case Module.StarterBeam: case Module.SplitBeam: case Module.DeepBeam:
+            case Module.ForkCutter: case Module.VeinSieve: case Module.HaulBeam:
                 slot = Slot.Beam; return true;
             case Module.Rack: case Module.ExpandedRack: case Module.ShieldedRack:
                 slot = Slot.Hold; return true;
@@ -358,6 +360,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
             case Module.Bubble: case Module.Bulwark:
                 slot = Slot.Shield; return true;
             case Module.Coilgun: case Module.ArcLance: case Module.Scattergun:
+            case Module.PrismDriver: case Module.StasisOrb: case Module.ShieldLeech:
                 slot = Slot.Gun; return true;
             case Module.Smelter: case Module.Fractionator:
                 slot = Slot.Plant; return true;
@@ -439,10 +442,11 @@ public readonly record struct Radio(string Text, NoticeKind Kind, long Tick)
 }
 
 public enum ImpactOutcome { None, Scrape, Shield, ShieldBreak, Hull }
-public readonly record struct DriveSample(float Thrust, float Brake);
+public readonly record struct DriveSample(float Thrust, float Brake, float Reverse = 0, float Strafe = 0, bool Boosting = false);
 
 public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner, Material Material = Material.Ore)
 {
+    public Module? Emitter { get; init; }
     public ShipId? Source { get; init; }
     public ShipId? Subject { get; init; }
     public ImpactOutcome Impact { get; init; }
@@ -469,19 +473,26 @@ public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, 
     }
 }
 
+public enum FlightAssist { Coast, Free, Course }
+
 public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, bool Scan, bool Mine, bool Fire,
-    Vector2? Aim = null, bool Assay = false, bool Pulse = false, bool Strip = false, bool Skim = false)
+    Vector2? Aim = null, bool Assay = false, bool Pulse = false, bool Strip = false, bool Skim = false,
+    float Strafe = 0, FlightAssist Assist = FlightAssist.Coast, bool Boost = false, bool Travel = false, bool Retro = false)
 {
+    [JsonIgnore]
+    public bool ManualOverride => Turn != 0 || Thrust != 0 || Strafe != 0 || Brake || Retro || Boost || Travel || Aim != null;
+
     public static FlightInput Neutral => default;
 
     public bool IsFinite() =>
-        float.IsFinite(Turn) && float.IsFinite(Thrust) && (Aim is not { } aim || DomainGuard.IsFinite(aim));
+        float.IsFinite(Strafe) && float.IsFinite(Turn) && float.IsFinite(Thrust) && (Aim is not { } aim || DomainGuard.IsFinite(aim));
 
     // Input boundary hardening: NaN axes become 0, axes clamp to [-1, 1] (so +/-Infinity is full
     // deflection), and a non-finite aim point is dropped. Idempotent.
     public FlightInput Sanitized() => this with
     {
         Turn = Axis(Turn),
+        Strafe = Axis(Strafe),
         Thrust = Axis(Thrust),
         Aim = Aim is { } aim && DomainGuard.IsFinite(aim) ? Aim : null
     };
@@ -491,11 +502,11 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
     public FlightInput WithDeadzone(float deadzone)
     {
         float zone = float.IsNaN(deadzone) ? 0f : Math.Clamp(deadzone, 0f, 0.95f);
-        return this with { Turn = Rescale(Axis(Turn), zone), Thrust = Rescale(Axis(Thrust), zone) };
+        return this with { Turn = Rescale(Axis(Turn), zone), Strafe = Rescale(Axis(Strafe), zone), Thrust = Rescale(Axis(Thrust), zone) };
     }
 
     public bool IsIdle() =>
-        Axis(Turn) == 0f && Axis(Thrust) == 0f && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
+        Axis(Strafe) == 0f && Axis(Turn) == 0f && Axis(Thrust) == 0f && !Boost && !Travel && !Retro && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
 
     public bool TryGetAim(out Vector2 aim)
     {
@@ -579,6 +590,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonPolymorphic]
 [JsonDerivedType(typeof(Dock), "Dock")]
 [JsonDerivedType(typeof(Jump), "Jump")]
+[JsonDerivedType(typeof(FormWing), "FormWing")]
 [JsonDerivedType(typeof(Exchange), "Exchange")]
 [JsonDerivedType(typeof(Store), "Store")]
 [JsonDerivedType(typeof(TradeHold), "TradeHold")]
@@ -680,7 +692,7 @@ public abstract record Command
     public virtual ActionResult ValidateShape() => WellFormed;
 }
 public sealed record Dock : Command;
-public sealed record Jump(SectorId Destination) : Command;
+public sealed record Jump(SectorId Destination, Departure Departure = Departure.Standard) : Command;
 public sealed record Exchange(Material Material, int Amount) : Command
 {
     public override ActionResult ValidateShape() =>
@@ -911,7 +923,7 @@ public static class DomainGuard
     public static bool IsDefined(Biome value) => unchecked((uint)value) <= (uint)Biome.Dark;
     public static bool IsDefined(Hull value) => unchecked((uint)value) <= (uint)Hull.Capital;
     public static bool IsDefined(Slot value) => unchecked((uint)value) <= (uint)Slot.Plant;
-    public static bool IsDefined(Module value) => unchecked((uint)value) <= (uint)Module.Fractionator;
+    public static bool IsDefined(Module value) => unchecked((uint)value) <= (uint)Module.ShieldLeech;
     public static bool IsDefined(Facility value) => unchecked((uint)value) <= (uint)Facility.Relay;
     public static bool IsDefined(Duty value) => unchecked((uint)value) <= (uint)Duty.Found;
     public static bool IsDefined(Voyage value) => unchecked((uint)value) <= (uint)Voyage.Waiting;

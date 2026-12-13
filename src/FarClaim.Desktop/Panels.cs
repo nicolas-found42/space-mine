@@ -19,16 +19,20 @@ internal sealed partial class FarClaimGame
 
     private void DrawTop()
     {
-        draw.Rect(0, 0, Width, 84, Ink.Alpha(Ink.Background, 251));
-        draw.Rect(0, 83, Width, 1, Ink.Border);
+        draw.GradRect(0, 0, Width, 84, Ink.PanelTop, Ink.Background);
+        draw.Rect(0, 83, Width, 1, Ink.BorderBright);
         var sector = Catalog.Sector(campaign.Flagship.Sector);
-        CutOutline(new(29, 18, 54, 48), 8, Ink.Amber, 2);
-        Glyph(Banner.Freehold, new(57, 42), 12, Ink.Amber);
-        draw.Head("FAR CLAIM", 96, 13, 29, Ink.Text);
+        var seal = new Vector2(48, 41);
+        draw.Glow(seal, 102, Ink.Alpha(Ink.Amber, 56));
+        draw.Circle(seal, 23, Ink.Alpha(Ink.Amber, 115));
+        draw.Arc(seal, 27, 2.2f, 3.3f, Ink.Amber, 2);
+        draw.Line(seal + new Vector2(-22, 16), seal + new Vector2(23, -17), Ink.Amber, 1);
+        Glyph(Banner.Freehold, seal, 12, Ink.Amber);
+        draw.Head("FAR CLAIM", 87, 14, 28, Ink.Text);
         Control(new(210, 12, 112, 37), "COMMAND F6", () => Navigate(Deck.Command), selected: deck == Deck.Command,
             style: ControlStyle.Tab, shortcut: "F6", visible: "COMMAND");
-        draw.Rect(100, 60, 5, 5, Ink.Mint);
-        draw.Text(Trim($"{sector.Mark} · {sector.Name.ToUpperInvariant()}", 214, 13), 113, 55, 13, Ink.Dim);
+        draw.Rect(89, 60, 5, 5, Ink.Mint);
+        draw.Text(Trim($"{sector.Mark} · {sector.Name.ToUpperInvariant()}", 214, 13), 101, 55, 13, Ink.Dim);
         var log = campaign.State.Progress;
         var x = 330;
         foreach (var item in CommandTabs)
@@ -213,10 +217,29 @@ internal sealed partial class FarClaimGame
         orderStart = orderEnd = Catalog.Home;
     }
 
+    private void Illustration(Microsoft.Xna.Framework.Graphics.Texture2D image, Rectangle area, int opacity)
+    {
+        var scale = Math.Max(area.Width / (float)image.Width, area.Height / (float)image.Height);
+        var w = Math.Min(image.Width, (int)MathF.Round(area.Width / scale));
+        var h = Math.Min(image.Height, (int)MathF.Round(area.Height / scale));
+        var source = new Rectangle((image.Width - w) / 2, (image.Height - h) / 2, w, h);
+        draw.Batch.Draw(image, area, source, Ink.Alpha(Color.White, opacity));
+    }
+
     private void DrawDeck()
     {
-        var opacity = reducedMotion ? 224 : (int)MathHelper.SmoothStep(185, 224, deckBlend);
-        draw.Box(new(0, 84, Width, Height - 84), Ink.Alpha(Ink.Background, opacity));
+        var scene = deck switch
+        {
+            Deck.Fleet or Deck.Station => art.Hangar,
+            Deck.Charter => art.Mining,
+            Deck.Command when commandTab == CommandTab.Mining => art.Mining,
+            _ => art.Wake
+        };
+        var area = new Rectangle(0, 84, Width, canvasHeight - 84);
+        if (deck == Deck.Charter || deck == Deck.Command && commandTab == CommandTab.Mining) Illustration(art.Wake, area, 148);
+        Illustration(scene, area, reducedMotion ? 164 : (int)MathHelper.SmoothStep(110, 164, deckBlend));
+        draw.HorizGradRect(area, Ink.Alpha(Ink.Background, 237), Ink.Alpha(Ink.Background, 52));
+        draw.GradRect(0, 84, Width, 137, Ink.Alpha(Ink.Background, 130), Ink.Alpha(Ink.Background, 44));
         switch (deck)
         {
             case Deck.Atlas: DrawAtlas(); break;
@@ -262,6 +285,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawToast()
     {
+        if (toastGood && toastTrade && deck == Deck.Cockpit && (nearestHostile != null || showHelm)) return;
         if (toastSeconds <= 0 || deck == Deck.Cockpit && ClaimCourseInterrupted &&
             toast.StartsWith("Lane clear.", StringComparison.Ordinal)) return;
         var box = ToastBounds();

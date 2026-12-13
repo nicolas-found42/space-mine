@@ -20,11 +20,28 @@ If the SDK lives in `~/.dotnet` and your shell cannot find it, use `~/.dotnet/do
 | **W**, **A/D**, **Space** | Thrust, rotate, and brake. Release thrust to coast. |
 | **R** or left mouse | Cut a rock. Close to collecting distance and make room in the hold. |
 | **Z** | Precision-cut a scanned vein marked TRACE. It runs hotter and recovers trace material. |
-| **F** or right mouse | Fire the fitted weapon against hostile ships. |
+| **T** | Strip a surveyed surface quickly. Some material becomes waste. |
+| **X** with **Space** | Steady a core pulse. Once the anchor sets, shift to a second face to cut towards it. |
+| **F** or right mouse | Fire the fitted weapon. Asteroids and loose cargo can intercept a shot. |
 | **E** | Dock inside the berth ring at low speed. Sell the hold in Exchange. |
 | **Tab**, then pick a neighboring sector | Inspect the atlas and lock a jump lane. Reach the marker and press **J**. |
 | **F2**, **F3**, **F4** | Fleet, charter office, station services. |
 | **F5**, **F8**, **F10** | Save, restore, handbook and settings. |
+
+Cuts stay on the face you hit. The Split cutter peels a broad chip and the Bore resonator can open a passage. If a piece breaks free, follow it and aim at solid material again. Keep a clear path between loose ore and the tractor. See [physical asteroid fracture](docs/research/27-rock-fracture.md) for the controls and simulation limits.
+
+To split a large outcrop, fit a **Bore resonator**, scan with **Q**, and hold **X + Space** when the cockpit shows **Resonate**. Watch the crack branch along a thin section. Give the pieces time to separate, then fly through a clear gap and mine the remaining faces with **R**. [Asteroid shapes and the four-piece flight test](docs/research/28-asteroid-papers.md) describes the filmed run.
+
+Dock at a service yard and open **F4 → Fittings**. Choose **Beam** or **Gun**, then **Next Modules** to reach the second page. Each ship can carry one of each. The price shown includes credit for the current part. Use **Undo Refit** to reverse a purchase at the yard.
+
+| Module | What changes in flight |
+| --- | --- |
+| Fork cutter | **R** cuts two narrow paths. Line up adjacent fragments to work both faces at once. **Z**, **T** and **X** still use the center line. |
+| Vein sieve | **R** or **Z** recovers up to 2 t of trace in a 3 t cut from a surveyed vein. Once the trace runs out, **R** resumes bulk cuts. |
+| Haul beam | Hold **R** on loose cargo to pull it into tractor range. A clear path, space in the hold and a compatible intake are still required for collection. Aim at bare rock to cut. |
+| Prism driver | **F** launches a prism that divides into three after 0.2 seconds of clear flight. The three branches share the original damage and expire together. |
+| Stasis orb | **F** slows a ship, spinning rock or loose cargo on contact. Use it to settle a drifting fragment without removing ore. Ships can accelerate again immediately. |
+| Shield leech | **F** restores half the shield points actually taken from another ship, up to your shield capacity. Hull damage gives no charge. |
 
 Cargo mass affects acceleration and turning, and rising heat gradually reduces thrust. Outfitting shows braking time and compares cool-thrust performance at the current load.
 

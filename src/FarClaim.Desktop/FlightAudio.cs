@@ -223,7 +223,7 @@ internal sealed class FlightAudio : IDisposable
                 PlayVoice(release, .19f * DriveLevel * applied.Brake, .04f, 0, false);
             braking = wantsBrake;
             duckLeft = Math.Max(0, duckLeft - seconds);
-            var targetDrive = inHelm ? applied.Thrust : 0;
+            var targetDrive = inHelm ? Math.Max(applied.Thrust, Math.Max(applied.Reverse, Math.Abs(applied.Strafe))) : 0;
             driveEnvelope += (targetDrive - driveEnvelope) * (1 - MathF.Exp(-seconds * (targetDrive > driveEnvelope ? 19 : 11)));
             var targetBed = inHelm ? duckLeft > 0 ? .24f : 1f : 0;
             bedEnvelope += (targetBed - bedEnvelope) * (1 - MathF.Exp(-seconds * (duckLeft > 0 ? 23 : 7)));

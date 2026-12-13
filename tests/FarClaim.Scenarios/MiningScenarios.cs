@@ -60,7 +60,9 @@ internal static class MiningScenarios
             Check.That(game.Digest() == resume.Digest() && rock.Units == 20 - tons && rock.Radius < 30 &&
                 game.State.Progress.CoresSplit == 1 && game.State.Progress.Assayed == 2 &&
                 game.Local.Flotsam.Sum(x => x.Units) + game.Flagship.Cargo.Total == tons, "Core split diverged or leaked mass.");
-            Check.Tick(game, 180, new() { Mine = true });
+            // Track each moving remnant rather than holding the cutter on the original centre.
+            for (var tick = 0; tick < 300 && game.Local.Rocks.Count > 0; tick++)
+                game.Step(new() { Mine = true, Aim = game.Local.Rocks[0].Position });
             Check.That(game.Local.Rocks.Count == 0 && game.State.Progress.HandMined == 20, "Core remnant could not be recovered.");
         }
         var hot = Face(4);

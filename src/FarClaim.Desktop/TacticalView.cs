@@ -173,6 +173,7 @@ internal sealed partial class FarClaimGame
                     (int)MathF.Ceiling(max.X - min.X) + 5, (int)MathF.Ceiling(max.Y - min.Y) + 5);
                 if (!game.Reserve(box, 3)) continue;
 
+                draw.Box(box, Ink.Alpha(Ink.Background, 198));
                 if (hostile)
                 {
                     var back = tip - away * 6;
@@ -243,6 +244,11 @@ internal sealed partial class FarClaimGame
         view.Origin = ownCenter;
         pilotHit = Around(ownCenter, Campaign.ShipRadius(flagship) * 2.45f * FlightZoom + 16);
         Protect(pilotHit, 18);
+        if (showHelm)
+        {
+            Protect(HelmBounds, 6);
+            if (campaign.WingReadiness().Total > 0) Protect(WingStrip, 4);
+        }
         if (ShowCharterAward) Protect(CharterAction, 6);
         Protect(ContactSummary, 10);
         if (sector.Port is { } port)
@@ -446,7 +452,7 @@ internal sealed partial class FarClaimGame
         Span<char> line = stackalloc char[64];
         if (summaryShown)
         {
-            Surface(ContactSummary, Cyan);
+            Surface(ContactSummary, view.Hostiles > 0 ? Ink.Red : Cyan);
             DrawMark(Mark.Scanner, new(68, 132), 7, Cyan);
             if (line.TryWrite($"{sectorContactCount} CONTACTS  /  {groupedContacts} GROUPED", out var used))
                 draw.Text(line[..used], 84, 125, 15, Ink.Text);
@@ -468,7 +474,7 @@ internal sealed partial class FarClaimGame
                 var bearing = CompassDegrees((int)MathF.Round(MathHelper.ToDegrees(MathF.Atan2(nearest.Bearing.Y, nearest.Bearing.X))));
                 if (line.TryWrite($"{view.Hostiles} HOSTILE  /  NEAREST {MathF.Sqrt(nearest.RangeSquared):0} U · BRG {bearing:000}", out used))
                 {
-                    draw.Rect(60, 170, 289, 19, Instrument);
+                    draw.Rect(60, 170, 289, 19, Ink.Mix(Ink.Background, Ink.Red, .17f));
                     draw.Text(line[..used], 60, 173, 12, Ink.Red);
                 }
             }
@@ -488,15 +494,16 @@ internal sealed partial class FarClaimGame
             DrawContactLeader(centroid, box, groupInk);
             if (!box.Contains(centroid.ToPoint()))
                 draw.Circle(centroid, 3, groupInk, 1.2f, 10);
-            CutFill(box, 5, Ink.Alpha(Ink.Background, 210));
-            draw.Rect(box.Left + 6, box.Bottom - 1, box.Width - 12, 1, groupInk);
+            draw.Circle(centroid, 10, groupInk, 1.6f, 6);
+            CutFill(box, 5, Ink.Alpha(Ink.Background, 239));
+            CutOutline(box, 5, groupInk, 1.4f);
             var x = box.Left + 10;
             foreach (var banner in Catalog.Banners)
             {
                 var count = groupCounts[bucket, (int)banner];
                 if (count == 0) continue;
                 var tint = Procedural.Banners[(int)banner];
-                Glyph(banner, new(x, box.Center.Y), 5, tint);
+                Glyph(banner, new(x, box.Center.Y), 6, tint);
                 if (count.TryFormat(line, out var used)) draw.Text(line[..used], x + 9, box.Top + 6, 14, tint);
                 x += 44;
             }

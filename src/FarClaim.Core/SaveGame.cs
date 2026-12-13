@@ -61,7 +61,7 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 8;
+    private const int SaveVersion = 9;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -263,6 +263,8 @@ public sealed partial class Campaign
 
     private static void Validate(CampaignState state)
     {
+        if (!Enum.IsDefined(state.Wing.Shape) || !Finite(state.Wing.Anchor))
+            throw new InvalidDataException("Invalid escort formation.");
         if (state.PulseTarget is { Value: <= 0 } || !float.IsFinite(state.PulseEnergy) ||
             state.PulseEnergy is < 0 or >= 100 || (state.PulseTarget is null) != (state.PulseEnergy == 0) ||
             state.Progress.DroneMined < 0 || state.Progress.Condensed < 0 || state.Progress.Residue < 0 || state.Progress.CoresSplit < 0)
@@ -270,7 +272,7 @@ public sealed partial class Campaign
         if (state.Tick < 0 || state.Random == 0 || state.NextYardProject < 1 || state.LatestFreightId < 0 || state.NextFitDoctrineId < 0 ||
             state.Sectors is not { Count: Catalog.SectorCount } || state.Factions is not { Count: 4 } ||
             state.Diplomacy is not { Count: 6 } || state.Ships is not { Count: > 0 and <= MaximumShips } ||
-            state.Log is not { Count: <= 10 } || state.Shots is not { Count: <= 1024 } ||
+            state.Log is not { Count: <= 10 } || state.Shots is not { Count: <= ShotLimit } ||
             state.Progress?.Ratification is null || !ValidTelemetry(state.Telemetry))
             throw new InvalidDataException("Save has invalid campaign counts.");
 
@@ -324,11 +326,15 @@ public sealed partial class Campaign
                     rock.CondenseTicks is < 0 or >= TicksPerSecond ||
                     rock.CondenseTicks != 0 && (!rock.Scanned || rock.Material != Material.Ice) ||
                     rock.NotchTicks is < 0 or >= SplitTicks || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
+                    rock.Body is { } body && (!body.Valid() || body.Extent > 210 || !body.Fits(rock)) ||
+                    !Finite(rock.VaporOffset) || rock.VaporOffset.LengthSquared() > 1e6f ||
+                    rock.AnchorCell is { } anchor && (rock.NotchTicks == 0 || rock.Body == null || anchor < 0 ||
+                        !rock.Body.Solid(anchor % RockBody.Size, anchor / RockBody.Size)) ||
                     rock.Radius is < 1 or > 100 || !Enum.IsDefined(rock.Material))
                     throw new InvalidDataException("Save has invalid asteroid state.");
             foreach (var debris in sector.Flotsam)
                 if (debris is null || !Finite(debris.Position) || !Finite(debris.Velocity) ||
-                    debris.Units < 1 || debris.TicksLeft is < 1 or > 3600 || !Enum.IsDefined(debris.Material))
+                    debris.Body is { } shape && !shape.Valid() || debris.Units < 1 || debris.TicksLeft is < 1 or > 3600 || !Enum.IsDefined(debris.Material))
                     throw new InvalidDataException("Save has invalid salvage state.");
         }
         for (var i = 0; i < state.Factions.Count; i++)
@@ -371,7 +377,7 @@ public sealed partial class Campaign
                 !Valid(ship.Next) || ship.ProspectingSector is { } prospect && !Valid(prospect) || !Valid(ship.Order.Source) || !Valid(ship.Order.Destination) ||
                 !Finite(ship.Position) || !Finite(ship.Velocity) || !float.IsFinite(ship.Heading) ||
                 !float.IsFinite(ship.TurnSpeed) || !float.IsFinite(ship.Heat) || !float.IsFinite(ship.HitPoints) ||
-                !float.IsFinite(ship.Shield) || ship.TransitSeconds is < 0 or > 20 ||
+                ship.TravelTicks is < 0 or > TravelSpool || !float.IsFinite(ship.Shield) || ship.TransitSeconds is < 0 or > 20 ||
                 ship.Fuel is < 0 or > 24 || !Nonnegative(ship.Cargo) || ship.Name is not { Length: > 0 and <= 45 } ||
                 ship.Crew < 0 || ship.Crew > Catalog.Ship(ship.Hull).Crew)
                 throw new InvalidDataException("Save has invalid ship state.");
@@ -441,7 +447,7 @@ public sealed partial class Campaign
         if (!flagship) throw new InvalidDataException("Save has no live Freehold flagship.");
         foreach (var shot in state.Shots)
             if (shot is null || !Enum.IsDefined(shot.Banner) || !Finite(shot.Position) || !Finite(shot.Velocity) ||
-                shot.Damage <= 0 || shot.TicksLeft is < 1 or > 90)
+                !Fitting.Fits(Slot.Gun, shot.Emitter) || shot.Damage <= 0 || shot.TicksLeft is < 1 or > 90)
                 throw new InvalidDataException("Save has invalid projectile state.");
     }
 }
