@@ -166,4 +166,40 @@ internal static class ShipDesignScenarios
         }
         Check.That(before == baseline.Digest(), "Trial mutated the campaign.");
     }
+
+    public static void CrewPatterns()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        var home = game.Local.Port!;
+        home.Stock = new(Alloy: 40, Cells: 40);
+        game.Of(Banner.Freehold).Credits = 9000;
+        var ship = game.Flagship;
+        ship.Fit = ship.Fit with { CrewPlan = new(FuelPolicy.TopOff, ReturnLoad.Standard) };
+        var order = new Order(Duty.Standby, Catalog.Home, Catalog.Home);
+        Check.Give(game, new CreateSquadron("Ice team", Catalog.Home, order, Hull.Miner, 1));
+        var squad = game.State.Squadrons!.Single();
+        var pattern = Catalog.DefaultFit(Hull.Miner) with
+        {
+            CrewPlan = new(FuelPolicy.FollowHelm, ReturnLoad.Full),
+            Paintwork = new() { Mark = Marking.Racing }, Hold = Module.ExpandedRack
+        };
+        Check.Give(game, new SetReplacement(squad.Id, Hull.Miner, pattern));
+        game = Campaign.Deserialize(game.Serialize());
+        Check.Give(game, new ReinforceSquadron(squad.Id));
+        Check.Give(game, new SetReplacement(squad.Id, Hull.Miner, null));
+        Check.Tick(game, 12 * Campaign.TicksPerSecond);
+        var miner = game.Find(game.FindSquadron(squad.Id)!.Members.Single())!;
+        Check.That(miner.Fit == pattern && Campaign.DispatchAt(miner) == miner.Capacity && game.RefuelAt(miner) == 12,
+            "Queued pattern, dispatch or inherited fuel rule missing.");
+        miner.Fuel = 12;
+        Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(miner.Fuel == 24, "Inherited top-off did not reach the physical supply loop.");
+        var paint = new Livery { Hull = Paint.Mint, Trail = Paint.Amber };
+        Check.Give(game, new PaintYard(Catalog.Home, paint, [game.Flagship.Id, miner.Id]));
+        Check.That(miner.Fit.Paintwork.Mark == Marking.Racing && miner.Fit.Paintwork.Hull == Paint.Mint &&
+            miner.Fit.Hold == Module.ExpandedRack && game.Flagship.Fit.Paintwork.Trail == Paint.Amber, "Palette overwrote hardware or markings.");
+        Check.Give(game, new UndoRefit(miner.Id));
+        Check.That(miner.Fit == pattern, "Palette undo failed.");
+    }
 }

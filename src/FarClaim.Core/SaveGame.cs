@@ -383,7 +383,7 @@ public sealed partial class Campaign
                     (!Enum.IsDefined(item) || Catalog.Part(item).Slot != slot))
                     throw new InvalidDataException("Save has an invalid fitting.");
             }
-            if (!ship.Fit.Paintwork.Valid() || !ship.Fit.Tune.Valid() || ship.Fit.Plant is null && ship.Fit.Tune.Plant != Processing.Manual ||
+            if (!ship.Fit.CrewPlan.Valid() || !ship.Fit.Paintwork.Valid() || !ship.Fit.Tune.Valid() || ship.Fit.Plant is null && ship.Fit.Tune.Plant != Processing.Manual ||
                 ship.ModuleWear is { } wear && (wear.Length != 8 || wear.Any(value => !float.IsFinite(value) || value is < 0 or > 100)))
                 throw new InvalidDataException("Save has invalid tuning or module wear.");
             if (ship.Cargo.Total > ship.Capacity || ship.HitPoints > ship.MaximumHull || ship.Shield < 0 ||
@@ -397,6 +397,10 @@ public sealed partial class Campaign
         }
         if (state.Exploration?.VaneSource is { } source && !Valid(source))
             throw new InvalidDataException("Unknown salvage origin.");
+        foreach (var squad in state.Squadrons ?? [])
+            if (squad is null || squad.Replacements?.Any(pair => !squad.TargetHulls.ContainsKey(pair.Key) ||
+                DesignBlocker(pair.Key, pair.Value) is not null) == true)
+                throw new InvalidDataException("Save has invalid squadron replacements.");
         var designs = new HashSet<FitDoctrineId>();
         foreach (var design in state.FitDoctrines ?? [])
             if (design is null || design.Id.Value < 1 || design.Id.Value > state.NextFitDoctrineId ||

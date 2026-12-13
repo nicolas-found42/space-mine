@@ -14,6 +14,8 @@ public sealed class SquadronTemplate
     private List<ShipId> members = [];
 
     public SquadronId Id { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<Hull, Fitting>? Replacements { get; set; }
     public string Name { get => name; set => name = value ?? ""; }
     public SectorId HomeYard { get; set; }
     public Order StandingOrder { get; set; }
@@ -159,7 +161,8 @@ public sealed partial class Campaign
             {
                 var yard = FindIdleOwnedYardForHull(squad.HomeYard, hull);
                 if (yard is null) break;
-                var result = QueueYardHull(Banner.Freehold, hull, yard.Value, squad.Id);
+                Fitting? pattern = squad.Replacements?.TryGetValue(hull, out var plan) == true ? plan : null;
+                var result = QueueYardHull(Banner.Freehold, hull, yard.Value, squad.Id, pattern);
                 if (!result.Ok) break;
                 queued++;
             }

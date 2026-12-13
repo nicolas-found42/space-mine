@@ -102,6 +102,7 @@ public sealed partial class Campaign
     public static string? DesignBlocker(Hull hull, Fitting fit)
     {
         if (!Enum.IsDefined(hull)) return "Choose a valid hull.";
+        if (!fit.CrewPlan.Valid()) return "Unknown crew settings.";
         if (!fit.Paintwork.Valid()) return "Unknown hull finish.";
         if (!fit.Tune.Valid()) return "Unknown tuning setting.";
         if (fit.Plant is null && fit.Tune.Plant != Processing.Manual) return "Fit a processing plant first.";

@@ -201,7 +201,7 @@ public sealed partial class Campaign
             ship.ActiveTicks = 0;
             ship.Velocity = default;
         }
-        if (ship.Fuel <= 10 && At(ship.Sector).Port is { } fuelPort && Accessible(ship.Banner, ship.Sector) && fuelPort.Stock.Cells > 0)
+        if (ship.Fuel <= RefuelAt(ship) && At(ship.Sector).Port is { } fuelPort && Accessible(ship.Banner, ship.Sector) && fuelPort.Stock.Cells > 0)
         {
             if (fuelPort.Owner == ship.Banner)
             {
@@ -286,7 +286,7 @@ public sealed partial class Campaign
 
     private void MineOrder(Ship ship, long clock)
     {
-        if (ship.Cargo.Total >= Math.Max(7, ship.Capacity * 3 / 4) ||
+        if (ship.Cargo.Total >= DispatchAt(ship) ||
             ship.Sector == ship.Order.Destination && ship.Cargo.Total > 0 && ship.Voyage == Voyage.Delivering)
         {
             DepositMine(ship, clock);

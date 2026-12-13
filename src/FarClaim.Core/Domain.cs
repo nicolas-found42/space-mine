@@ -304,6 +304,8 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
     public ShipTuning Tune { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Livery Paintwork { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public CrewPlan CrewPlan { get; init; }
 
     public Module? At(Slot slot) => slot switch
     {
@@ -601,6 +603,8 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(InstallDesign), "InstallDesign")]
 [JsonDerivedType(typeof(BuildDesign), "BuildDesign")]
 [JsonDerivedType(typeof(RoutePower), "RoutePower")]
+[JsonDerivedType(typeof(SetReplacement), "SetReplacement")]
+[JsonDerivedType(typeof(PaintYard), "PaintYard")]
 [JsonDerivedType(typeof(UndoRefit), "UndoRefit")]
 [JsonDerivedType(typeof(ToggleOverheat), "ToggleOverheat")]
 [JsonDerivedType(typeof(BuyRepairPaste), "BuyRepairPaste")]
