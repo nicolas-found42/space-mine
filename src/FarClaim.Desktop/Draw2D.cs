@@ -247,6 +247,10 @@ internal sealed class Drawing : IDisposable
     public AtlasFont Display { get; }
     public Texture2D Pixel { get; }
     public Texture2D GlowTexture { get; }
+    public Texture2D VerticalGradTexture { get; }
+    public Texture2D HorizontalGradTexture { get; }
+    public Texture2D HazardStripeTexture { get; }
+    public Texture2D VignetteTexture { get; }
 
     // Left-centre pivot of the 1x1 pixel: scaling X gives length, scaling Y gives centred thickness.
     private static readonly Vector2 LineOrigin = new(0f, 0.5f);
@@ -259,24 +263,57 @@ internal sealed class Drawing : IDisposable
     private const int MaxArcSegments = 512;
     // Largest gap, in draw units, allowed between an arc and the chord that stands in for it.
     private const float ArcTolerance = 0.25f;
+    private readonly BlendState uiBlend;
     private bool disposed;
 
     public Drawing(GraphicsDevice device)
     {
         SpriteBatch? batch = null;
+        BlendState? blend = null;
         Texture2D? pixel = null;
         Texture2D? glow = null;
+        Texture2D? vGrad = null;
+        Texture2D? hGrad = null;
+        Texture2D? hazard = null;
+        Texture2D? vignette = null;
         AtlasFont? mono = null;
         AtlasFont? display = null;
         try
         {
             batch = new SpriteBatch(device);
+            blend = new BlendState
+            {
+                ColorSourceBlend = Blend.SourceAlpha,
+                ColorDestinationBlend = Blend.InverseSourceAlpha,
+                ColorBlendFunction = BlendFunction.Add,
+                AlphaSourceBlend = Blend.Zero,
+                AlphaDestinationBlend = Blend.One,
+                AlphaBlendFunction = BlendFunction.Add
+            };
             pixel = new Texture2D(device, 1, 1);
             pixel.SetData(new[] { Color.White });
             glow = Procedural.Texture(device, 96, 96, (x, y) =>
             {
                 var radial = new Vector2(x / 47.5f - 1, y / 47.5f - 1).Length();
                 return new Color(255, 255, 255, (int)(MathF.Pow(Math.Max(0, 1 - radial), 2.1f) * 255));
+            });
+            vGrad = Procedural.Texture(device, 1, 64, (_, y) =>
+                new Color(255, 255, 255, (int)((1f - y / 63f) * 255f)));
+            hGrad = Procedural.Texture(device, 64, 1, (x, _) =>
+                new Color(255, 255, 255, (int)((1f - x / 63f) * 255f)));
+            hazard = Procedural.Texture(device, 512, 32, (x, y) =>
+            {
+                var band = ((x + y) % 16 + 16) % 16;
+                return band < 7 ? new Color(255, 255, 255, 92) : Color.Transparent;
+            });
+            vignette = Procedural.Texture(device, 192, 192, (x, y) =>
+            {
+                var nx = x / 95.5f - 1f;
+                var ny = y / 95.5f - 1f;
+                var edge = MathF.Max(MathF.Abs(nx), MathF.Abs(ny));
+                var radial = MathF.Sqrt(nx * nx + ny * ny) * 0.78f;
+                var t = Math.Clamp((MathF.Max(edge, radial) - 0.56f) / 0.44f, 0f, 1f);
+                return new Color(3, 6, 12, (int)(t * t * 170f));
             });
             mono = new AtlasFont(device, "Mono");
             display = new AtlasFont(device, "Display");
@@ -286,20 +323,30 @@ internal sealed class Drawing : IDisposable
             // A missing font must not strand the GPU resources created before it.
             display?.Dispose();
             mono?.Dispose();
+            vignette?.Dispose();
+            hazard?.Dispose();
+            hGrad?.Dispose();
+            vGrad?.Dispose();
             glow?.Dispose();
             pixel?.Dispose();
+            blend?.Dispose();
             batch?.Dispose();
             throw;
         }
         Batch = batch;
+        uiBlend = blend;
         Pixel = pixel;
         GlowTexture = glow;
+        VerticalGradTexture = vGrad;
+        HorizontalGradTexture = hGrad;
+        HazardStripeTexture = hazard;
+        VignetteTexture = vignette;
         Mono = mono;
         Display = display;
     }
 
     public void Begin(Matrix? transform = null, BlendState? blend = null) =>
-        Batch.Begin(SpriteSortMode.Deferred, blend ?? BlendState.NonPremultiplied, SamplerState.LinearClamp,
+        Batch.Begin(SpriteSortMode.Deferred, blend ?? uiBlend, SamplerState.LinearClamp,
             DepthStencilState.None, RasterizerState.CullNone, null, transform);
     public void End() => Batch.End();
 
@@ -460,6 +507,195 @@ internal sealed class Drawing : IDisposable
     }
 
     public void Glow(Vector2 point, float size, Color tint) => Sprite(GlowTexture, point, size, size, 0, tint);
+
+    /// <summary>Vertical linear gradient from <paramref name="top"/> to <paramref name="bottom"/>.</summary>
+    public void GradRect(float x, float y, float width, float height, Color top, Color bottom)
+    {
+        if (!(width > 0f) || !(height > 0f)) return;
+        if (!float.IsFinite(x) || !float.IsFinite(y) || float.IsInfinity(width) || float.IsInfinity(height)) return;
+        Batch.Draw(Pixel, new Vector2(x, y), null, bottom, 0f, Vector2.Zero, new Vector2(width, height), SpriteEffects.None, 0f);
+        Batch.Draw(VerticalGradTexture, new Vector2(x, y), null, top, 0f, Vector2.Zero,
+            new Vector2(width, height / VerticalGradTexture.Height), SpriteEffects.None, 0f);
+    }
+
+    public void GradRect(Rectangle rect, Color top, Color bottom) =>
+        GradRect(rect.X, rect.Y, rect.Width, rect.Height, top, bottom);
+
+    /// <summary>Horizontal linear gradient from <paramref name="left"/> to <paramref name="right"/>.</summary>
+    public void HorizGradRect(Rectangle rect, Color left, Color right)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0) return;
+        Batch.Draw(Pixel, rect, right);
+        Batch.Draw(HorizontalGradTexture, new Vector2(rect.X, rect.Y), null, left, 0f, Vector2.Zero,
+            new Vector2((float)rect.Width / HorizontalGradTexture.Width, rect.Height), SpriteEffects.None, 0f);
+    }
+
+    /// <summary>Corner registration L-brackets around <paramref name="rect"/>.</summary>
+    public void CornerBrackets(Rectangle rect, Color color, int arm = 9, int thickness = 2)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0 || arm <= 0 || thickness <= 0) return;
+        var a = Math.Min(arm, Math.Min(rect.Width / 2, rect.Height / 2));
+        // Top-left
+        Rect(rect.Left, rect.Top, a, thickness, color);
+        Rect(rect.Left, rect.Top, thickness, a, color);
+        // Top-right
+        Rect(rect.Right - a, rect.Top, a, thickness, color);
+        Rect(rect.Right - thickness, rect.Top, thickness, a, color);
+        // Bottom-left
+        Rect(rect.Left, rect.Bottom - thickness, a, thickness, color);
+        Rect(rect.Left, rect.Bottom - a, thickness, a, color);
+        // Bottom-right
+        Rect(rect.Right - a, rect.Bottom - thickness, a, thickness, color);
+        Rect(rect.Right - thickness, rect.Bottom - a, thickness, a, color);
+    }
+
+    /// <summary>Architectural sci-fi panel with drop shadow, vertical gradient, optional grid, specular bevel, and corner brackets.</summary>
+    public void BevelPanel(Rectangle rect, Color top, Color bottom, Color border, Color accent,
+        bool corners = true, bool grid = true, bool shadow = true)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0) return;
+        if (shadow)
+        {
+            Box(new(rect.X + 2, rect.Y + 4, rect.Width, rect.Height), Ink.Shadow);
+            Box(new(rect.X - 1, rect.Y + 1, rect.Width + 2, rect.Height + 2), Ink.Alpha(Ink.Shadow, 75));
+        }
+        GradRect(rect, top, bottom);
+        if (grid && rect.Height > 40)
+        {
+            var gridColor = Ink.Alpha(Ink.Border, 24);
+            for (var gy = rect.Top + 44; gy < rect.Bottom - 8; gy += 44)
+                Rect(rect.Left + 1, gy, rect.Width - 2, 1, gridColor);
+            for (var gx = rect.Left + 64; gx < rect.Right - 8; gx += 64)
+                Rect(gx, rect.Top + 1, 1, rect.Height - 2, Ink.Alpha(Ink.Border, 14));
+        }
+        Outline(rect, border);
+        Rect(rect.Left + 1, rect.Top + 1, Math.Max(0, rect.Width - 2), 1, Ink.Bevel);
+        if (corners) CornerBrackets(rect, accent, 10, 2);
+    }
+
+    /// <summary>Compact framed card with optional left semantic stripe.</summary>
+    public void Card(Rectangle rect, Color top, Color bottom, Color border, Color? leftAccent = null, int accentWidth = 3)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0) return;
+        GradRect(rect, top, bottom);
+        Outline(rect, border);
+        Rect(rect.Left + 1, rect.Top + 1, Math.Max(0, rect.Width - 2), 1, Ink.Alpha(Ink.Bevel, 36));
+        if (leftAccent is { } accent && accentWidth > 0 && rect.Width > accentWidth)
+            Rect(rect.Left + 1, rect.Top + 1, accentWidth, Math.Max(0, rect.Height - 2), accent);
+    }
+
+    /// <summary>Diagonal caution stripes clipped within <paramref name="rect"/>.</summary>
+    public void HazardStrip(Rectangle rect, Color tint, float phase = 0f)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0) return;
+        var shift = ((int)MathF.Floor(phase) % 16 + 16) % 16;
+        var x = rect.X;
+        var remaining = rect.Width;
+        var h = Math.Min(rect.Height, HazardStripeTexture.Height);
+        while (remaining > 0)
+        {
+            var chunk = Math.Min(remaining, HazardStripeTexture.Width - shift);
+            Batch.Draw(HazardStripeTexture, new Rectangle(x, rect.Y, chunk, rect.Height),
+                new Rectangle(shift, 0, chunk, h), tint);
+            x += chunk;
+            remaining -= chunk;
+            shift = 0;
+        }
+    }
+
+    /// <summary>Segmented aerospace gauge with recessed track, specular tip, cell dividers, and optional critical hazard overlay.</summary>
+    public void SegmentedBar(float x, float y, float width, float height, float fraction, Color fill, Color track,
+        int segments = 10, bool hazard = false, float phase = 0f)
+    {
+        if (!(width > 0f) || !(height > 0f)) return;
+        Rect(x, y, width, height, track);
+        Rect(x, y, width, 1f, Ink.Alpha(Ink.Shadow, 165));
+        var filled = fraction > 0f ? Math.Min(fraction, 1f) : 0f;
+        var fillW = width * filled;
+        if (fillW > 0.5f)
+        {
+            var bright = Ink.Mix(fill, Ink.Text, 0.28f);
+            GradRect(x, y, fillW, height, bright, fill);
+            if (hazard && height >= 4f)
+            {
+                var hazardRect = new Rectangle((int)x, (int)y, Math.Max(1, (int)fillW), Math.Max(1, (int)height));
+                HazardStrip(hazardRect, Ink.Alpha(Ink.Text, 85), phase);
+            }
+            if (fillW >= 2f)
+                Rect(x + fillW - 1.5f, y, 1.5f, height, Ink.Mix(fill, Color.White, 0.65f));
+        }
+        if (segments > 1 && width >= segments * 5f)
+        {
+            var step = width / segments;
+            var cut = Ink.Alpha(Ink.Background, 210);
+            for (var i = 1; i < segments; i++)
+                Rect(x + step * i - 0.5f, y, 1.5f, height, cut);
+        }
+        Rect(x, y + height - 1f, width, 1f, Ink.Alpha(Ink.Border, 90));
+    }
+
+    /// <summary>Crisp uppercase status pill badge; returns its measured pixel width.</summary>
+    public int Badge(float x, float y, string text, Color accent, bool solid = false, float fontSize = 12f)
+    {
+        var padX = 8;
+        var w = (int)MathF.Ceiling(Mono.Measure(text, fontSize)) + padX * 2;
+        var h = (int)MathF.Ceiling(fontSize + 8f);
+        var box = new Rectangle((int)x, (int)y, w, h);
+        Box(box, solid ? Ink.Alpha(accent, 78) : Ink.Alpha(Ink.Inset, 240));
+        Outline(box, Ink.Alpha(accent, solid ? 225 : 175));
+        Rect(box.X + 1, box.Y + 1, 2, Math.Max(0, box.Height - 2), accent);
+        Text(text, box.X + padX + 1, box.Y + 3f, fontSize, solid ? Ink.Text : accent);
+        return w;
+    }
+
+    public int BadgeRight(float rightX, float y, string text, Color accent, bool solid = false, float fontSize = 12f)
+    {
+        var w = (int)MathF.Ceiling(Mono.Measure(text, fontSize)) + 16;
+        return Badge(rightX - w, y, text, accent, solid, fontSize);
+    }
+
+    /// <summary>Structured KPI telemetry tile with top accent rule, label, value, and optional gauge bar.</summary>
+    public void KpiTile(Rectangle rect, string label, string value, Color valueColor, float? barFraction = null, Color? barColor = null)
+    {
+        Card(rect, Ink.CardTop, Ink.CardBottom, Ink.Border);
+        Rect(rect.X + 1, rect.Y + 1, Math.Max(0, rect.Width - 2), 2, Ink.Alpha(barColor ?? valueColor, 140));
+        Text(label, rect.X + 10, rect.Y + 7, 11f, Ink.Dim);
+        var valueSize = rect.Height >= 54 ? 17f : 14f;
+        Text(value, rect.X + 10, rect.Y + (rect.Height >= 54 ? 23 : 21), valueSize, valueColor);
+        if (barFraction is { } frac)
+            SegmentedBar(rect.X + 10, rect.Bottom - 9, Math.Max(8, rect.Width - 20), 4, frac, barColor ?? valueColor, Ink.Line, 6);
+    }
+
+    /// <summary>Section header with accent pip, uppercase title, hairline rule, and optional right tag.</summary>
+    public void SectionRule(float x, float y, float width, string title, Color accent, string? rightTag = null)
+    {
+        Rect(x, y + 2, 4, 13, accent);
+        Text(title, x + 10, y, 13f, accent);
+        var titleW = Mono.Measure(title, 13f) + 18f;
+        var rightW = rightTag is null ? 0f : Mono.Measure(rightTag, 12f) + 10f;
+        var ruleW = width - titleW - rightW;
+        if (ruleW > 8f)
+            Rect(x + titleW, y + 7, ruleW, 1, Ink.Line);
+        if (rightTag is not null)
+            Right(rightTag, x + width, y + 1, 12f, Ink.Dim);
+    }
+
+    /// <summary>Beveled keyboard keycap badge for control prompts.</summary>
+    public void Keycap(float x, float y, string key, Color accent, float minWidth = 28f)
+    {
+        var textW = Mono.Measure(key, 12f);
+        var w = Math.Max(minWidth, textW + 16f);
+        var box = new Rectangle((int)x, (int)y, (int)MathF.Ceiling(w), 22);
+        GradRect(box, Ink.CyanFillTop, Ink.Inset);
+        Outline(box, Ink.Alpha(accent, 210));
+        Rect(box.X + 1, box.Y + 1, Math.Max(0, box.Width - 2), 1, Ink.Alpha(accent, 140));
+        Rect(box.X + 1, box.Y + 1, 2, Math.Max(0, box.Height - 2), accent);
+        Rect(box.X + 1, box.Bottom - 2, Math.Max(0, box.Width - 2), 1, Ink.Shadow);
+        Center(key, new(box.Center.X + 1, box.Y + 4), 12f, Ink.Text);
+    }
+
+    public void Vignette(int width, int height, Color tint) =>
+        Batch.Draw(VignetteTexture, new Rectangle(0, 0, width, height), tint);
     public void Text(string value, float x, float y, float size, Color tint) => Mono.Draw(Batch, value, new(x, y), size, tint);
     public void Head(string value, float x, float y, float size, Color tint) => Display.Draw(Batch, value, new(x, y), size, tint);
     public void Right(string value, float x, float y, float size, Color tint) => Text(value, x - Mono.Measure(value, size), y, size, tint);
@@ -477,8 +713,13 @@ internal sealed class Drawing : IDisposable
         if (disposed) return;
         disposed = true;
         Batch.Dispose();
+        uiBlend.Dispose();
         Pixel.Dispose();
         GlowTexture.Dispose();
+        VerticalGradTexture.Dispose();
+        HorizontalGradTexture.Dispose();
+        HazardStripeTexture.Dispose();
+        VignetteTexture.Dispose();
         Mono.Dispose();
         Display.Dispose();
     }
@@ -488,8 +729,16 @@ internal static class Ink
 {
     public static readonly Color Background = new(7, 12, 22);
     public static readonly Color Panel = new(13, 23, 36, 244);
+    public static readonly Color PanelTop = new(17, 30, 46, 246);
+    public static readonly Color PanelBottom = new(9, 16, 27, 248);
+    public static readonly Color CardTop = new(21, 36, 53, 242);
+    public static readonly Color CardBottom = new(13, 23, 35, 246);
+    public static readonly Color Inset = new(8, 14, 23, 245);
     public static readonly Color Raised = new(20, 34, 49);
     public static readonly Color Border = new(55, 72, 88);
+    public static readonly Color BorderBright = new(82, 108, 132);
+    public static readonly Color Bevel = new(142, 178, 210, 48);
+    public static readonly Color Shadow = new(2, 5, 10, 155);
     public static readonly Color Line = new(40, 58, 74);
     public static readonly Color Text = new(236, 235, 217);
     public static readonly Color Dim = new(164, 183, 193);
@@ -497,6 +746,13 @@ internal static class Ink
     public static readonly Color Amber = new(251, 198, 104);
     public static readonly Color Mint = new(114, 219, 185);
     public static readonly Color Red = new(255, 131, 104);
+    public static readonly Color Cyan = new(104, 208, 240);
+    public static readonly Color AmberFillTop = new(72, 54, 30);
+    public static readonly Color AmberFillBottom = new(42, 31, 18);
+    public static readonly Color CyanFillTop = new(32, 56, 78);
+    public static readonly Color CyanFillBottom = new(19, 35, 51);
+    public static readonly Color BtnFillTop = new(23, 39, 57);
+    public static readonly Color BtnFillBottom = new(14, 25, 38);
 
     public static Color Alpha(Color color, int a) => new(color.R, color.G, color.B, (byte)Math.Clamp(a, 0, 255));
 

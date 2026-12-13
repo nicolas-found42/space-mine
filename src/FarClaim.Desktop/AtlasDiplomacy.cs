@@ -27,12 +27,13 @@ internal sealed partial class FarClaimGame
         var terms = review.Terms;
         var closing = draft.Target == Relation.War;
         draw.Head(draft.Target switch { Relation.War => "Declare war", Relation.Trade => "Open trade", _ => "Call a truce" },
-            1035, 245, 34, Ink.Text);
-        Label(Catalog.Faction(draft.Banner).Name, 1036, 297);
-        Label($"ENVOY FEE {terms.Fee:N0} CR", 1036, 329, closing ? Ink.Red : Ink.Amber);
-        if (terms.Rebate > 0) draw.Right($"REBATE {terms.Rebate:N0} CR", 1383, 330, 13, Ink.Mint);
-        if (terms.Blocker is { } blocker) DrawTrimmed(blocker, 1036, 355, 346, 13, Ink.Amber);
-        draw.Rect(1035, 384, 349, 1, Ink.Line);
+            1035, 240, 34, Ink.Text);
+        draw.BadgeRight(1383, 248, Catalog.Faction(draft.Banner).ShortName, AtlasBoard.BannerColor(draft.Banner), true);
+        Label(Catalog.Faction(draft.Banner).Name, 1036, 293, Ink.Text);
+        Label($"ENVOY FEE {terms.Fee:N0} CR", 1036, 326, closing ? Ink.Red : Ink.Amber);
+        if (terms.Rebate > 0) draw.Right($"REBATE {terms.Rebate:N0} CR", 1383, 327, 13, Ink.Mint);
+        if (terms.Blocker is { } blocker) DrawTrimmed(blocker, 1036, 353, 346, 13, Ink.Amber);
+        draw.SectionRule(1035, 378, 349, "DIPLOMATIC IMPACT", closing ? Ink.Red : Ink.Mint);
 
         if (closing)
             Label("PORTS CLOSED TO FREEHOLD", 1036, 399, Ink.Red);
@@ -44,7 +45,7 @@ internal sealed partial class FarClaimGame
             var previous = campaign.Between(Banner.Freehold, draft.Banner) == Relation.War ? "CLOSED" : $"{before.Bid}/{before.Ask}";
             draw.Right($"{previous} → {after.Bid}/{after.Ask}", 1383, 400, 13, Ink.Text);
         }
-        if (draft.Target == Relation.Trade) Label($"{review.ContinuingRoutes} ROUTES RETAIN ACCESS", 1036, 425);
+        if (draft.Target == Relation.Trade) Label($"{review.ContinuingRoutes} ROUTES RETAIN ACCESS", 1036, 425, Ink.Mint);
         Label($"{review.Routes.Count} STANDING ORDERS CHANGE", 1036, 452, Ink.Amber);
 
         var lastPage = Math.Max(0, (review.Routes.Count - 1) / RoutesPerReviewPage);
@@ -55,7 +56,7 @@ internal sealed partial class FarClaimGame
         for (var i = 0; i < RoutesPerReviewPage && offset + i < review.Routes.Count; i++)
         {
             var impact = review.Routes[offset + i];
-            var y = 480 + i * 45;
+            var y = 480 + i * 47;
             var reason = impact.ReleasesBooking ? "BOOKING RELEASES · CARGO STAYS ABOARD" :
                 impact.LosesPort ? "PORT ACCESS LOST" :
                 impact.After.Condition == RouteCondition.WaitingForLane ? "SAFE ROUTE BLOCKED" :
@@ -63,10 +64,12 @@ internal sealed partial class FarClaimGame
                 $"CORRIDOR {impact.Before.Transfer.Length} → {impact.After.Transfer.Length} HOPS";
             var ship = campaign.Find(impact.Ship);
             if (ship is null) continue;
-            DrawTrimmed(ship.Name, 1036, y, impact.After.CommittedHop is null ? 344 : 246, 14, Ink.Text);
+            var stripe = closing ? Ink.Red : Ink.Amber;
+            draw.Card(new(1035, y - 3, 349, 41), Ink.CardTop, Ink.Inset, Ink.Border, stripe, 3);
+            DrawTrimmed(ship.Name, 1045, y, impact.After.CommittedHop is null ? 330 : 234, 14, Ink.Text);
             if (impact.After.CommittedHop is { } hop)
-                draw.Right($"LOCKED {Catalog.Sector(hop).Mark}", 1383, y + 1, 11, Ink.Dim);
-            DrawTrimmed(reason, 1036, y + 19, 344, 12, closing ? Ink.Amber : Ink.Dim);
+                draw.Right($"LOCKED {Catalog.Sector(hop).Mark}", 1375, y + 1, 11, Ink.Dim);
+            DrawTrimmed(reason, 1045, y + 18, 330, 12, closing ? Ink.Amber : Ink.Dim);
         }
 
         Button(new(1035, 709, 164, 42), "CANCEL", () => postureDraft = null);
