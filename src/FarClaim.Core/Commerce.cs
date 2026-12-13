@@ -727,17 +727,19 @@ public sealed partial class Campaign
         if (required != material)
             return ActionResult.Reject("Fit the appropriate processing unit.");
 
-        var amount = material == Material.Ore ? 3 : 2;
+        var batches = ship.Fit.Tune.Plant == Processing.Batch ? 2 : 1;
+        var amount = (material == Material.Ore ? 3 : 2) * batches;
         if (ship.Cargo[material] < amount)
             return ActionResult.Reject($"Needs {amount} t {MaterialName(material)} feedstock (have {ship.Cargo[material]} t).");
-        if (ship.Heat > 82)
-            return ActionResult.Reject($"Processing plant too hot ({ship.Heat:0}/82 max).");
+        var heat = ship.Fit.Tune.Plant switch { Processing.Cold => 7, Processing.Batch => 30, _ => 13 };
+        if (ship.Heat > Math.Min(82, 100 - heat))
+            return ActionResult.Reject($"Processing plant too hot ({ship.Heat:0}/{Math.Min(82, 100 - heat)} max).");
 
         var product = material == Material.Ore ? Material.Alloy : Material.Cells;
-        ship.Cargo = ship.Cargo.Add(material, -amount).Add(product, 1);
-        ship.Heat += 13;
-        State.Progress.Smelted++;
-        return ActionResult.Accept($"Onboard plant produced 1 t {MaterialName(product)}.");
+        ship.Cargo = ship.Cargo.Add(material, -amount).Add(product, batches);
+        ship.Heat += heat;
+        State.Progress.Smelted += batches;
+        return ActionResult.Accept($"Onboard plant produced {batches} t {MaterialName(product)}.");
     }
 
     public bool CanServiceAtYard(Ship ship) => ship.TransitSeconds == 0 && IsRepairYard(ship.Sector, ship.Banner) &&

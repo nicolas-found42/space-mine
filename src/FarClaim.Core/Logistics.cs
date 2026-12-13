@@ -182,7 +182,7 @@ public sealed partial class Campaign
     }
 
     private static int LaneTravelSeconds(Ship ship) =>
-        Math.Clamp(9 - Catalog.Part(ship.Fit.Drive).Rating / 65 + ship.Cargo.Total / 29, 4, 10);
+        Math.Clamp(9 - (int)(Catalog.Part(ship.Fit.Drive).Rating * ship.Fit.Tune.Thrust()) / 65 + ship.Cargo.Total / 29, 4, 10);
 
     private static void Wait(Ship ship, string status)
     {
@@ -339,7 +339,7 @@ public sealed partial class Campaign
             return;
         }
         var amount = sampling ? 1 : Math.Min(Math.Min(rock.Units, ship.Capacity - ship.Cargo.Total),
-            Math.Max(1, Catalog.Part(ship.Fit.Beam).Rating / 6) + (ship.Hull == Hull.Miner ? 3 : 0));
+            CrewCut(ship));
         var material = sampling ? ship.Order.Material : rock.Material;
         ship.Cargo = ship.Cargo.Add(material, amount);
         rock.Units -= amount;

@@ -26,6 +26,7 @@ public sealed partial class Campaign
         RenameShip cmd => RegisterName(cmd),
         InstallDesign cmd => Install(cmd),
         BuildDesign cmd => OrderDesign(cmd),
+        RoutePower cmd => SwitchBus(cmd),
         UndoRefit undoRefit => UndoShipRefit(undoRefit),
         ToggleOverheat ovh => ToggleModuleOverheat(ovh),
         BuyRepairPaste paste => PurchaseRepairPaste(paste),

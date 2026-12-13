@@ -300,6 +300,9 @@ public readonly record struct Load(int Ore = 0, int Silica = 0, int Ice = 0, int
 public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Module Core, Module Scanner,
     Module Shield, Module Gun, Module? Plant = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ShipTuning Tune { get; init; }
+
     public Module? At(Slot slot) => slot switch
     {
         Slot.Drive => Drive, Slot.Beam => Beam, Slot.Hold => Hold, Slot.Core => Core, Slot.Scanner => Scanner,
@@ -365,7 +368,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
 
     public bool HasPlant() => Plant.HasValue;
 
-    public Fitting WithoutPlant() => this with { Plant = null };
+    public Fitting WithoutPlant() => this with { Plant = null, Tune = Tune with { Plant = Processing.Manual } };
 
     // True when every slot holds a module of its own class. default(Fitting) is NOT coherent (it reads as
     // a Vernier in all seven mandatory slots), which makes this a cheap check for an uninitialised fitting.
@@ -595,6 +598,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(RenameShip), "RenameShip")]
 [JsonDerivedType(typeof(InstallDesign), "InstallDesign")]
 [JsonDerivedType(typeof(BuildDesign), "BuildDesign")]
+[JsonDerivedType(typeof(RoutePower), "RoutePower")]
 [JsonDerivedType(typeof(UndoRefit), "UndoRefit")]
 [JsonDerivedType(typeof(ToggleOverheat), "ToggleOverheat")]
 [JsonDerivedType(typeof(BuyRepairPaste), "BuyRepairPaste")]

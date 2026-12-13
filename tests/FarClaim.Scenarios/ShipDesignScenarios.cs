@@ -66,4 +66,56 @@ internal static class ShipDesignScenarios
         foreach (var id in group) Check.Give(game, new UndoRefit(id));
         Check.That(game.Credits == before && last.Fit == spec && game.Flagship.Fit == Catalog.Standard, "Group undo failed.");
     }
+
+    public static void Tuning()
+    {
+        static Campaign Fly(ShipTuning tune, float distance = 100, bool trace = false, float heat = 0, bool burst = false)
+        {
+            var game = Campaign.New();
+            var ship = game.Flagship;
+            ship.Fit = Catalog.Standard with { Tune = tune };
+            ship.Position = default;
+            ship.Velocity = default;
+            ship.Heading = 0;
+            ship.Heat = heat;
+            ship.Shield = 10;
+            ship.Docked = false;
+            game.Local.Rocks.Clear();
+            game.Local.Rocks.Add(new Rock { Position = new(distance, 0), Radius = 14, Grade = 2, Units = 40,
+                Scanned = trace, TraceRemaining = 2, Id = new(1) });
+            game.Local.Flotsam.Add(new Flotsam { Position = new(156, 0), Units = 2, TicksLeft = 100 });
+            if (burst) Check.Give(game, new ToggleOverheat(ship.Id, Slot.Beam));
+            game.Step(new(1, 1, false, true, !trace, false, Assay: trace));
+            return game;
+        }
+
+        var stock = Fly(default);
+        var fast = Fly(new ShipTuning { Drive = DriveTrim.Sprint, Collector = Tractor.Wide, Steering = Gyros.Precision });
+        Check.That(fast.Flagship.Velocity.X > stock.Flagship.Velocity.X && fast.Flagship.Heat > stock.Flagship.Heat &&
+            fast.Flagship.TurnSpeed > stock.Flagship.TurnSpeed, "Sprint and precision steering did not affect flight.");
+        Check.That(stock.Local.Flotsam[0].Velocity.X == 0 && fast.Local.Flotsam[0].Velocity.X < 0, "Tractor radius ignored.");
+        Check.That(!Fly(default, 600).Local.Rocks[0].Scanned &&
+            Fly(new ShipTuning { Scan = SurveyBand.Deep }, 600).Local.Rocks[0].Scanned, "Deep scan missed.");
+        Check.That(Fly(default, 350).Local.Rocks[0].Fracture == 0 &&
+            Fly(new ShipTuning { Cutter = Optics.Longwave }, 350).Local.Rocks[0].Fracture > 0, "Longwave missed.");
+        Check.That(Fly(new ShipTuning { Cutter = Optics.Assay }, trace: true).Local.Rocks[0].Fracture >
+            Fly(default, trace: true).Local.Rocks[0].Fracture, "Assay optics ignored trace seams.");
+        Check.That(Fly(default, burst: true).Local.Rocks[0].Fracture > stock.Local.Rocks[0].Fracture &&
+            Fly(new ShipTuning { Shed = HeatGuard.Cutters }, heat: 91).Local.Rocks[0].Fracture == 0, "Thermal control failed.");
+        var shields = Fly(new ShipTuning { Power = PowerBus.Shields });
+        Check.That(shields.Flagship.Shield > stock.Flagship.Shield && shields.Flagship.Velocity.X < stock.Flagship.Velocity.X,
+            "Shield bus did not trade thrust for recovery.");
+        Check.Give(fast, new RoutePower(fast.Flagship.Id, PowerBus.Industry));
+        Check.That(Campaign.Deserialize(fast.Serialize()).Flagship.Fit == fast.Flagship.Fit, "Tuning failed to persist.");
+        var ship = fast.Flagship;
+        ship.Hull = Hull.Miner;
+        ship.Fit = Catalog.DefaultFit(ship.Hull) with { Plant = Module.Smelter, Tune = new() { Plant = Processing.Batch } };
+        ship.Cargo = new(Ore: 6);
+        ship.Heat = 71;
+        Check.That(!fast.Execute(new ServicePlant(Material.Ore)).Ok && ship.Cargo.Ore == 6, "Unsafe batch.");
+        ship.Heat = 0;
+        Check.Give(fast, new ServicePlant(Material.Ore));
+        Check.That(ship.Cargo == new Load(Alloy: 2) && ship.Heat == 30 && ship.Fit.WithoutPlant().Tune.Plant == Processing.Manual,
+            "Batch smelting or plant removal failed.");
+    }
 }
