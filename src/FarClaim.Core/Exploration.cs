@@ -26,6 +26,8 @@ public sealed class BlueprintRecord
 
 public sealed class ExplorationState
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SectorId? VaneSource { get; set; }
     public int NextAnomalyId { get; set; }
     public List<SectorAnomaly> Anomalies { get; set; } = [];
     public List<BlueprintRecord> Blueprints { get; set; } = [];
@@ -123,13 +125,14 @@ public sealed partial class Campaign
         switch (cmd.Choice)
         {
             case AnomalyChoice.SalvageMaterials:
+                exp.VaneSource ??= anomaly.Sector;
                 var hull = (Hull)((anomaly.Id % 4) + 1);
                 GrantBlueprint(hull, isOriginal: false, runs: 3);
                 if (At(anomaly.Sector).Port is { Owner: Banner.Freehold } p)
                     p.Stock = p.Stock + new Load(Alloy: 8, Relics: 2);
                 else
                     Of(Banner.Freehold).Credits += 240;
-                return ActionResult.Accept($"Salvaged {anomaly.Kind}: recovered {Catalog.Ship(hull).Name} BPC (3 runs) + materials.");
+                return ActionResult.Accept($"Salvaged {anomaly.Kind}: recovered {Catalog.Ship(hull).Name} BPC (3 runs) + salvaged vanes.");
 
             case AnomalyChoice.ExtractData:
                 AwardOperationalData(120);

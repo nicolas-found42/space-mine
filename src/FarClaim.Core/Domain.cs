@@ -302,6 +302,8 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ShipTuning Tune { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Livery Paintwork { get; init; }
 
     public Module? At(Slot slot) => slot switch
     {

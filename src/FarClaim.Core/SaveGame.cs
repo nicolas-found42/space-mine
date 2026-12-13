@@ -383,7 +383,7 @@ public sealed partial class Campaign
                     (!Enum.IsDefined(item) || Catalog.Part(item).Slot != slot))
                     throw new InvalidDataException("Save has an invalid fitting.");
             }
-            if (!ship.Fit.Tune.Valid() || ship.Fit.Plant is null && ship.Fit.Tune.Plant != Processing.Manual ||
+            if (!ship.Fit.Paintwork.Valid() || !ship.Fit.Tune.Valid() || ship.Fit.Plant is null && ship.Fit.Tune.Plant != Processing.Manual ||
                 ship.ModuleWear is { } wear && (wear.Length != 8 || wear.Any(value => !float.IsFinite(value) || value is < 0 or > 100)))
                 throw new InvalidDataException("Save has invalid tuning or module wear.");
             if (ship.Cargo.Total > ship.Capacity || ship.HitPoints > ship.MaximumHull || ship.Shield < 0 ||
@@ -395,6 +395,8 @@ public sealed partial class Campaign
                 throw new InvalidDataException("Save has an invalid shipment.");
             if (ship.Id == state.Flagship && ship.Alive && ship.Banner == Banner.Freehold) flagship = true;
         }
+        if (state.Exploration?.VaneSource is { } source && !Valid(source))
+            throw new InvalidDataException("Unknown salvage origin.");
         var designs = new HashSet<FitDoctrineId>();
         foreach (var design in state.FitDoctrines ?? [])
             if (design is null || design.Id.Value < 1 || design.Id.Value > state.NextFitDoctrineId ||

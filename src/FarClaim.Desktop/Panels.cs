@@ -397,9 +397,9 @@ internal sealed partial class FarClaimGame
             DrawCrewPostings(ship);
             return;
         }
-        draw.Head(ship.Name, 485, 242, 42, Ink.Text);
-        draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(1292, 310), 145, 145, 0, Color.White);
-        Label($"{Catalog.Ship(ship.Hull).Name.ToUpperInvariant()}  /  {Catalog.Sector(ship.Sector).Name}", 489, 301, Ink.Amber);
+        draw.Head(ship.Name, 485, 242, Math.Min(42, 420 / Math.Max(1, draw.Display.Measure(ship.Name, 1))), Ink.Text);
+        DrawShipAssembly(ship, new(1292, 310), 145, 0, true);
+        Label($"FC-{ship.Id.Value:000} / {Catalog.Ship(ship.Hull).Name.ToUpperInvariant()} / {Catalog.Sector(ship.Sector).Name}", 489, 301, Ink.Amber);
         if (!owner)
         {
             Button(new(922, 244, 284, 34), "REGIONAL POSTINGS", () => showCrewPostings = true,

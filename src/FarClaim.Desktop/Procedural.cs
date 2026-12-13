@@ -440,11 +440,31 @@ internal sealed class Procedural : IDisposable
         }
     }
 
-    private static Texture2D ShipTile(GraphicsDevice device, Banner banner, Hull hull)
+    private readonly Dictionary<(Hull, Paint, Finish), Texture2D> painted = [];
+
+    public static Color Pigment(Paint paint, Color fallback) => paint switch
+    {
+        Paint.Amber => Ink.Amber, Paint.Glacier => Materials[(int)Material.Ice], Paint.Mint => Ink.Mint,
+        Paint.Ember => Banners[(int)Banner.Cinder], Paint.Violet => Banners[(int)Banner.Vesper],
+        Paint.Ivory => Ink.Text, Paint.Graphite => Ink.Faint, _ => fallback
+    };
+
+    public Texture2D PaintedHull(Banner banner, Hull hull, Livery scheme)
+    {
+        var stock = Ship(banner, hull);
+        if (banner != Banner.Freehold || scheme.Hull == Paint.Factory && scheme.Finish == Finish.Satin) return stock;
+        var key = (hull, scheme.Hull, scheme.Finish);
+        if (!painted.TryGetValue(key, out var tile))
+            painted[key] = tile = ShipTile(stock.GraphicsDevice, banner, hull, scheme);
+        return tile;
+    }
+
+    private static Texture2D ShipTile(GraphicsDevice device, Banner banner, Hull hull, Livery scheme = default)
     {
         var tile = new Tile(104, (int)banner * 31 + (int)hull * 7 + 5);
-        var paint = Banners[Wrap((int)banner, Banners.Length)];
-        var shell = Color.Lerp(new Color(27, 43, 59), paint, 0.27f);
+        var paint = Pigment(scheme.Hull, Banners[Wrap((int)banner, Banners.Length)]);
+        var shell = Color.Lerp(new Color(27, 43, 59), paint, scheme.Hull == Paint.Factory ? .27f : .62f);
+        if (scheme.Finish == Finish.Matte) paint = Ink.Mix(paint, Ink.Panel, .35f);
         var dark = new Color(16, 26, 40);
         var light = Color.Lerp(paint, Ink.Text, 0.25f);
         var trim = Color.Lerp(shell, light, 0.46f);
@@ -498,6 +518,11 @@ internal sealed class Procedural : IDisposable
                 break;
         }
         AddHullStructure(tile, banner, hull, shell, trim, dark, paint);
+        if (scheme.Finish == Finish.Metallic)
+        {
+            tile.Plate(-.68f, -.38f, 1.2f, .064f, Ink.Text);
+            tile.Plate(-.68f, .325f, 1.2f, .064f, Ink.Dim);
+        }
         tile.Polygon(dark,(-.43f,-.25f),(.27f,-.19f),(.43f,0),(.27f,.19f),(-.43f,.24f));
         tile.Polygon(light,(-.07f,-.14f),(.20f,-.11f),(.32f,0),(.20f,.11f),(-.07f,.14f),(-.14f,0));
         tile.Spill(.10f,-.04f,.22f,Ink.Text,.20f);   // canopy glint, biased toward the key light
@@ -1284,6 +1309,8 @@ internal sealed class Procedural : IDisposable
     {
         if (disposed) return; // idempotent, and safe on a partially built instance
         disposed = true;
+        foreach (var texture in painted.Values) texture.Dispose();
+        painted.Clear();
         foreach (var texture in ships) texture?.Dispose();
         foreach (var texture in stations) texture?.Dispose();
         foreach (var texture in facilities) texture?.Dispose();

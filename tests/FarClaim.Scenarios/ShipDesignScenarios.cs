@@ -118,4 +118,29 @@ internal static class ShipDesignScenarios
         Check.That(ship.Cargo == new Load(Alloy: 2) && ship.Heat == 30 && ship.Fit.WithoutPlant().Tune.Plant == Processing.Manual,
             "Batch smelting or plant removal failed.");
     }
+
+    public static void Liveries()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        var ship = game.Flagship;
+        var paint = new Livery(Paint.Glacier, Paint.Amber, Paint.Violet, Finish.Metallic, Marking.Hazard,
+            Insignia.Diamond, Prow.Survey, Vanes.Salvaged, Nozzles.Cluster);
+        var proposal = ship.Fit with { Paintwork = paint };
+        var order = new InstallDesign(Catalog.Home, ship.Hull, proposal, [ship.Id]);
+        Check.That(!game.Execute(order).Ok, "Fitted recovered vanes without salvage.");
+        game.Exploration.Anomalies.Add(new SectorAnomaly { Id = ++game.Exploration.NextAnomalyId, Sector = Catalog.Home });
+        Check.Give(game, new ResolveAnomaly(1, AnomalyChoice.SalvageMaterials));
+        var before = game.Credits;
+        var progress = game.State.Progress.Refit;
+        Check.Give(game, order);
+        Check.Give(game, new RenameShip(ship.Id, "Cold Harbour"));
+        var restored = Campaign.Deserialize(game.Serialize());
+        Check.That(restored.Flagship.Name == "Cold Harbour" && restored.Flagship.Fit.Paintwork == paint &&
+            restored.Exploration.VaneSource == Catalog.Home && restored.Credits == before && restored.State.Progress.Refit == progress,
+            "Restoring cosmetic work lost identity or counted as an upgrade.");
+        Check.Give(restored, new UndoRefit(ship.Id));
+        Check.That(restored.Flagship.Fit.Paintwork == default && restored.Flagship.Name == "Cold Harbour",
+            "Paint undo modified the registry.");
+    }
 }

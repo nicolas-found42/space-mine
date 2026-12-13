@@ -385,7 +385,7 @@ internal sealed partial class FarClaimGame
         var tint = Procedural.Banners[(int)ship.Banner];
         var size = Campaign.ShipRadius(ship) * (player ? 3.1f : 2.7f);
         if (!ship.Docked && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.56f))
-            DrawDrive(ship, position, aim, size, tint, player);
+            DrawDrive(ship, position, aim, size, Procedural.Pigment(ship.Fit.Paintwork.Trail, tint), player);
         DrawShipAssembly(ship, position, size, ship.Heading, player || !compressedContacts);
         if (ship.ShieldDelay > 164 && ship.Shield > 0 && (!compressedContacts || player))
             draw.Circle(position, size * .57f, Ink.Alpha(tint, (ship.ShieldDelay - 164) * 3), 2, 24);
@@ -456,10 +456,11 @@ internal sealed partial class FarClaimGame
 
     private void DrawShipAssembly(Ship ship, Vector2 center, float size, float heading, bool detail)
     {
-        draw.Sprite(art.Ship(ship.Banner, ship.Hull), center, size, size, heading, Color.White);
+        draw.Sprite(art.PaintedHull(ship.Banner, ship.Hull, ship.Fit.Paintwork), center, size, size, heading, Color.White);
         if (!detail) return;
         var forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading)) * size;
         var across = new Vector2(-forward.Y, forward.X);
+        if (ship.Fit.Paintwork != default) DrawLivery(ship.Fit.Paintwork, center, forward, across, size);
         var sockets = Sockets[(int)ship.Banner];
         var tint = Procedural.Banners[(int)ship.Banner];
         Vector2 At(Vector2 point) => center + forward * point.X + across * point.Y;

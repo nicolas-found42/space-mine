@@ -32,7 +32,7 @@ public sealed partial class Campaign
 
     public DesignQuote QuoteDesign(InstallDesign order)
     {
-        if (DesignBlocker(order.Hull, order.Fit) is { } reason) return new(0, 0, reason);
+        if (WorkshopBlocker(order.Hull, order.Fit) is { } reason) return new(0, 0, reason);
         if (!Valid(order.Yard) || At(order.Yard).Port is not { } port ||
             order.Ships is not { Length: > 0 } || order.Ships.Length > MaximumShips)
             return new(0, 0, "Select ships at a service yard.");
@@ -81,7 +81,7 @@ public sealed partial class Campaign
 
     private ActionResult OrderDesign(BuildDesign order)
     {
-        if (DesignBlocker(order.Hull, order.Fit) is { } reason) return ActionResult.Reject(reason);
+        if (WorkshopBlocker(order.Hull, order.Fit) is { } reason) return ActionResult.Reject(reason);
         if (order.Quantity is < 1 or > 10) return ActionResult.Reject("Choose 1 to 10 ships.");
         return QueueYardHull(Banner.Freehold, order.Hull, order.Yard, design: order.Fit, copies: order.Quantity);
     }

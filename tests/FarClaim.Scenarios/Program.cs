@@ -45,6 +45,7 @@ var scenarios = new (string Name, Action Run)[]
     ("loaded undo and invalid ship designs", ShipDesignScenarios.RefitSafety),
     ("repeat design orders and atomic group refits", ShipDesignScenarios.FleetDesigns),
     ("drive, power routing, mining optics, survey and tractor behavior", ShipDesignScenarios.Tuning),
+    ("salvaged ship parts, finishes and registry persistence", ShipDesignScenarios.Liveries),
     ("ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FeatureGapScenarios.FitDoctrinesAndUndo),
     ("per-module overheating, burnout, repair paste, and damage-type counters", FeatureGapScenarios.OverheatAndDamageMatrix),
     ("combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", FeatureGapScenarios.CombinedArmsAndTactics),
