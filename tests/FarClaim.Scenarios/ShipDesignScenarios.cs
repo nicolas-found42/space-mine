@@ -300,6 +300,14 @@ internal static class ShipDesignScenarios
         Check.Give(game, new UndoRefit(ship.Id));
         Check.That(ship.Fit == stock && game.Credits == before, "Rig undo failed.");
         TrialResult Test(Fitting fit) => Campaign.Trial(Hull.Rig, fit, new(100, false, false, false));
+        var cold = pair with { Rigs = pair.Rigs with { PortOffline = true } };
+        Check.That(Test(cold).PeakHeat > Test(pair).PeakHeat &&
+            cold.Rigs.Cooling() == 0 && Catalog.Draw(cold) == Catalog.Draw(pair) - 2 &&
+            Catalog.Mass(ship.Hull, cold) == Catalog.Mass(ship.Hull, pair) && cold.Rigs.Calibration() == 3 &&
+            Campaign.DesignDelta(pair, cold).NetCost == 0 && cold.Rigs.Mount(false, RigKit.Radiator) == new RigPair(RigKit.Empty, RigKit.Radiator) &&
+            !new RigPair { PortOffline = true }.Valid(), "Standby must release only electrical load and lose its benefit.");
+        Check.Give(game, order with { Fit = cold });
+        Check.That(Campaign.Deserialize(game.Serialize()).Flagship.Fit == cold, "Lost offline mount.");
         var normal = Test(stock);
         Check.That(Test(Kit(RigKit.Radiator)).PeakHeat < normal.PeakHeat &&
             Test(Kit(RigKit.Brake)).StopDistance < normal.StopDistance &&

@@ -578,8 +578,8 @@ internal sealed partial class FarClaimGame
         if (ship.Fit.Paintwork != default) DrawLivery(ship.Fit.Paintwork, center, forward, across, size);
         if (ship.Fit.Rigs != default)
         {
-            DrawUtilityMount(ship.Fit.Rigs.Port, center, forward, -across, size);
-            DrawUtilityMount(ship.Fit.Rigs.Starboard, center, forward, across, size);
+            DrawUtilityMount(ship.Fit.Rigs.Port, center, forward, -across, size, ship.Fit.Rigs.PortOffline, ship.Heat >= 60);
+            DrawUtilityMount(ship.Fit.Rigs.Starboard, center, forward, across, size, ship.Fit.Rigs.StarboardOffline, ship.Heat >= 60);
         }
         var sockets = Sockets[(int)ship.Banner];
         var tint = Procedural.Banners[(int)ship.Banner];

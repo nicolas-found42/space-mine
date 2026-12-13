@@ -145,7 +145,9 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Failed to load both utility rails.");
                 captureNext = "87-utility";
                 break;
+            case 222: ProbeClick(141, 688); break;
             case 223:
+                if (!Draft.Rigs.PortOffline || Draft.Rigs.Draw() != 3) throw new InvalidOperationException("Rig breaker failed.");
                 PrepareHandlingView();
                 campaign.Of(Banner.Freehold).Credits = 3000;
                 if (!campaign.Execute(new Commission(Hull.Miner, Catalog.Home)).Ok)

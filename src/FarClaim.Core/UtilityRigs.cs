@@ -5,6 +5,9 @@ public readonly record struct RigSpec(string Name, string Effect, int Calibratio
 
 public readonly record struct RigPair(RigKit Port, RigKit Starboard)
 {
+    public bool PortOffline { get; init; }
+    public bool StarboardOffline { get; init; }
+
     public static readonly RigKit[] Kits = Enum.GetValues<RigKit>();
     public static int Limit(Hull hull) => hull switch { Hull.Rig => 3, Hull.Frigate or Hull.Capital => 5, _ => 4 };
 
@@ -19,9 +22,16 @@ public readonly record struct RigPair(RigKit Port, RigKit Starboard)
         _ => new("Empty", "Free mount", 0, 0, 0, 0)
     };
 
-    public bool Valid() => Enum.IsDefined(Port) && Enum.IsDefined(Starboard) && (Port == RigKit.Empty || Port != Starboard);
-    public bool Has(RigKit kit) => Port == kit || Starboard == kit;
-    public int Draw() => Spec(Port).Draw + Spec(Starboard).Draw;
+    public bool Valid() => Enum.IsDefined(Port) && Enum.IsDefined(Starboard) &&
+        (Port != RigKit.Empty ? Port != Starboard : !PortOffline) && (Starboard != RigKit.Empty || !StarboardOffline);
+    public bool Has(RigKit kit) => Port == kit && !PortOffline || Starboard == kit && !StarboardOffline;
+    public RigPair Mount(bool port, RigKit kit)
+    {
+        var left = port ? kit : Port == kit ? RigKit.Empty : Port;
+        var right = !port ? kit : Starboard == kit ? RigKit.Empty : Starboard;
+        return new(left, right) { PortOffline = left == Port && PortOffline, StarboardOffline = right == Starboard && StarboardOffline };
+    }
+    public int Draw() => (PortOffline ? 0 : Spec(Port).Draw) + (StarboardOffline ? 0 : Spec(Starboard).Draw);
     public int Mass() => Spec(Port).Mass + Spec(Starboard).Mass;
     public int Price() => Spec(Port).Price + Spec(Starboard).Price;
     public int Calibration() => Spec(Port).Calibration + Spec(Starboard).Calibration;
