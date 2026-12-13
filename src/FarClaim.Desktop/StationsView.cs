@@ -281,7 +281,11 @@ internal sealed partial class FarClaimGame
             if (waiting && project.Buyer == Banner.Freehold)
                 Button(new(1035, 518, 346, 41), "CANCEL UNFUNDED ORDER", () => Apply(new CancelHull(at, project.Id)));
             else if (!waiting)
+            {
                 Label("MATERIALS COMMITTED TO THE HULL", 1035, 526, Ink.Dim);
+                if (project.Buyer == Banner.Freehold && project.ExtraCopies > 0)
+                    Button(new(1035, 566, 346, 41), $"CANCEL {project.ExtraCopies} UNSTARTED", () => Apply(new CancelHull(at, project.Id)));
+            }
         }
         if (port.LastLaunchedHull is { } id && campaign.Find(id) is { Alive: true, Banner: Banner.Freehold } ship)
             Button(new(1035, 675, 346, 39), $"MANAGE {ship.Name}",

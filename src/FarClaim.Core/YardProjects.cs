@@ -77,7 +77,12 @@ public sealed partial class Campaign
         if (!Valid(at) || At(at).Port is not { Build: { } project } port || project.Id != id || project.Buyer != buyer)
             return ActionResult.Reject("Select your current yard project.");
         if (project.Phase != YardPhase.AwaitingFunding)
-            return ActionResult.Reject("Construction has begun. The materials are already in the hull.");
+        {
+            if (project.ExtraCopies == 0)
+                return ActionResult.Reject("Construction has begun. The materials are already in the hull.");
+            port.Build = project with { ExtraCopies = 0 };
+            return ActionResult.Accept("Cancelled unstarted copies. The current hull will finish.");
+        }
         port.Build = null;
         return ActionResult.Accept("Unfunded yard order cancelled.");
     }

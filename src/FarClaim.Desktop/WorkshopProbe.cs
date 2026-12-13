@@ -89,7 +89,12 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Build order failed to snapshot the draft.");
                 captureNext = "82-custom-yard";
                 break;
-            case 82: Key(Keys.F2); break;
+            case 82: ProbeClick(1170, 585); break;
+            case 84:
+                if (campaign.Local.Port?.Build is not { ExtraCopies: 0, Phase: YardPhase.Building })
+                    throw new InvalidOperationException("Cancelling repeats lost the current hull.");
+                Key(Keys.F2);
+                break;
             case 101: captureNext = "83-custom-fleet"; break;
             case 103: Key(Keys.Escape); break;
             case 122:

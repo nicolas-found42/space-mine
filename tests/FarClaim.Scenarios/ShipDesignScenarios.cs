@@ -42,6 +42,14 @@ internal static class ShipDesignScenarios
         var price = Campaign.DesignPrice(Hull.Rig, spec);
         Check.Give(game, new BuildDesign(Catalog.Home, Hull.Rig, spec, 2));
         Check.That(game.Credits == 6000 - price && yard.Build?.ExtraCopies == 1, "Paid for an unstarted copy.");
+        var stopped = Campaign.Deserialize(game.Serialize());
+        var funded = stopped.Local.Port!.Build!;
+        Check.Give(stopped, new CancelHull(Catalog.Home, funded.Id));
+        Check.That(stopped.Local.Port.Build == (funded with { ExtraCopies = 0 }) && stopped.Credits == game.Credits &&
+            !stopped.Execute(new CancelHull(Catalog.Home, funded.Id)).Ok, "Stopping repeats changed the funded hull.");
+        Check.Tick(stopped, 15 * Campaign.TicksPerSecond);
+        Check.That(stopped.YardGroup(Catalog.Home, Hull.Rig).Length == 2 && stopped.Local.Port.Build is null,
+            "An unstarted copy launched after cancellation.");
         Check.Give(game, new DeleteDesign(game.State.FitDoctrines![0].Id));
         game = Campaign.Deserialize(game.Serialize());
         Check.Tick(game, 15 * Campaign.TicksPerSecond);
