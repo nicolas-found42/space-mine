@@ -26,6 +26,22 @@ internal sealed class Procedural : IDisposable
     private readonly GraphicsDevice device;
     private readonly Texture2D[] stations = new Texture2D[BannerSlots];
     private readonly Texture2D colonyBerth;
+    private Texture2D? hangar;
+    private Texture2D? mining;
+    private Texture2D? exchange;
+    private Texture2D? wake;
+
+    public Texture2D Hangar => hangar ??= Illustration("Hangar");
+    public Texture2D Mining => mining ??= Illustration("Mining");
+    public Texture2D Wake => wake ??= Illustration("Wake");
+    public Texture2D Exchange => exchange ??= Illustration("Exchange");
+
+    private Texture2D Illustration(string name)
+    {
+        using var stream = typeof(Procedural).Assembly.GetManifestResourceStream($"FarClaim.Desktop.Assets.{name}.png")
+            ?? throw new InvalidDataException($"Missing illustration {name}.");
+        return Texture2D.FromStream(device, stream);
+    }
     private readonly Texture2D[,] facilities = new Texture2D[BannerSlots, FacilitySlots];
     private readonly Texture2D[,] rocks = new Texture2D[BiomeSlots, RockVariants];
     private readonly Texture2D[] worlds = new Texture2D[BiomeSlots];
@@ -1602,6 +1618,10 @@ internal sealed class Procedural : IDisposable
         foreach (var texture in engineeringHulls) texture?.Dispose();
         foreach (var texture in stations) texture?.Dispose();
         colonyBerth?.Dispose();
+        hangar?.Dispose();
+        mining?.Dispose();
+        wake?.Dispose();
+        exchange?.Dispose();
         foreach (var texture in facilities) texture?.Dispose();
         foreach (var texture in rocks) texture?.Dispose();
         foreach (var texture in worlds) texture?.Dispose();

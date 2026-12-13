@@ -66,6 +66,17 @@ internal sealed partial class FarClaimGame
         var skyDrift = Vector2.Clamp(motionCamera * .024f, new(-94, -66), new(94, 66));
         draw.Sprite(art.Sky(sector.Biome), new Vector2(Width / 2f, canvasHeight / 2f) - skyDrift,
             Width + 204, canvasHeight + 144, 0, Color.White);
+        var nebula = sector.Biome switch
+        {
+            Biome.Veil => new Color(101, 183, 255, 143),
+            Biome.Gas => new Color(110, 234, 207, 149),
+            Biome.Shards => new Color(168, 191, 255, 116),
+            Biome.Dark => new Color(176, 137, 224, 93),
+            _ => new Color(255, 218, 185, 184)
+        };
+        var field = Math.Max(Width + 120, (canvasHeight + 90) * 2);
+        var center = new Vector2(Width / 2f, canvasHeight / 2f) - skyDrift * .54f;
+        draw.Sprite(art.Wake, center, field, field / 2f, id.Value % 2 * MathF.PI, nebula);
         foreach (var star in stars)
         {
             var depth = star.Layer * .046f + .018f;
@@ -80,6 +91,7 @@ internal sealed partial class FarClaimGame
         if (id.Value == 1)
             DrawDistantBody(Biome.Cinders, new(new(337, 287), 99, .025f, .09f), motionCamera);
         DrawDistantBody(sector.Biome, vista, motionCamera);
+        draw.Vignette(Width, canvasHeight, Color.White);
         draw.End();
     }
 
@@ -384,14 +396,27 @@ internal sealed partial class FarClaimGame
         if (ClearFlightBounds(Numerics.Zero, 224)) draw.Glow(Vector2.Zero, 445, Ink.Alpha(paint, 42));
         var original = port.FrameOrigin ?? port.Owner;
         var rotation = StationAngle;
-        draw.Sprite(art.Station(original, current.Id == Catalog.Home), Vector2.Zero, size, size, rotation, Color.White);
+        var home = current.Id == Catalog.Home && original == Banner.Freehold;
+        if (home)
+        {
+            draw.Sprite(art.Exchange, Vector2.Zero, size, size, 0, Color.White);
+            for (var i = 0; i < 12; i++)
+                draw.Arc(Vector2.Zero, Campaign.BerthRadius - 5, i * MathF.PI / 6, .34f, Ink.Alpha(paint, 165), 2);
+        }
+        else draw.Sprite(art.Station(original, current.Id == Catalog.Home), Vector2.Zero, size, size, rotation, Color.White);
         foreach (var facility in Catalog.Facilities)
         {
             if (!port.Has(facility)) continue;
             var angle = (int)facility * MathF.PI / 3 + rotation;
             var axis = X(Campaign.Unit(angle));
             var mount = axis * (size * .47f);
-            draw.Sprite(art.PortModule(original, facility), mount, size * .32f, size * .32f, angle, Color.White);
+            if (home)
+            {
+                var light = axis * (size * .48f);
+                draw.Glow(light, 21, Ink.Alpha(Cyan, 155));
+                draw.Circle(light, 2, Ink.Text, 2, 8);
+            }
+            else draw.Sprite(art.PortModule(original, facility), mount, size * .32f, size * .32f, angle, Color.White);
             if (facility == Facility.Refinery && port.Processing.LastRefinedAt >= 0 &&
                 campaign.State.Tick - port.Processing.LastRefinedAt < Campaign.TicksPerSecond)
                 draw.Glow(mount + axis * 12, 37, Ink.Alpha(Ink.Mint, 112));

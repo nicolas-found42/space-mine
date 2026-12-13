@@ -10,6 +10,9 @@ internal sealed partial class FarClaimGame
         Heading("Charter office", "Earned commissions fund the next sortie, ship, or station.");
         Surface(new(38, 218, 311, 625), Ink.Amber);
         Surface(new(366, 218, 1039, 625), Ink.Amber);
+        var charterScene = new Rectangle(378, 228, 1015, 163);
+        Illustration(art.Mining, charterScene, 230);
+        draw.HorizGradRect(charterScene, Ink.Background, Color.Transparent);
         var log = campaign.State.Progress;
         var branches = Enum.GetValues<Branch>();
         var y = 257;

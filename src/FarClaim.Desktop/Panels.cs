@@ -213,10 +213,28 @@ internal sealed partial class FarClaimGame
         orderStart = orderEnd = Catalog.Home;
     }
 
+    private void Illustration(Microsoft.Xna.Framework.Graphics.Texture2D image, Rectangle area, int opacity)
+    {
+        var scale = Math.Max(area.Width / (float)image.Width, area.Height / (float)image.Height);
+        var w = Math.Min(image.Width, (int)MathF.Round(area.Width / scale));
+        var h = Math.Min(image.Height, (int)MathF.Round(area.Height / scale));
+        var source = new Rectangle((image.Width - w) / 2, (image.Height - h) / 2, w, h);
+        draw.Batch.Draw(image, area, source, Ink.Alpha(Color.White, opacity));
+    }
+
     private void DrawDeck()
     {
-        var opacity = reducedMotion ? 224 : (int)MathHelper.SmoothStep(185, 224, deckBlend);
-        draw.Box(new(0, 84, Width, Height - 84), Ink.Alpha(Ink.Background, opacity));
+        var scene = deck switch
+        {
+            Deck.Fleet or Deck.Station => art.Hangar,
+            Deck.Charter => art.Mining,
+            Deck.Command when commandTab == CommandTab.Mining => art.Mining,
+            _ => art.Wake
+        };
+        var area = new Rectangle(0, 84, Width, canvasHeight - 84);
+        Illustration(scene, area, reducedMotion ? 164 : (int)MathHelper.SmoothStep(110, 164, deckBlend));
+        draw.HorizGradRect(area, Ink.Alpha(Ink.Background, 237), Ink.Alpha(Ink.Background, 52));
+        draw.GradRect(0, 84, Width, 137, Ink.Alpha(Ink.Background, 130), Ink.Alpha(Ink.Background, 44));
         switch (deck)
         {
             case Deck.Atlas: DrawAtlas(); break;
