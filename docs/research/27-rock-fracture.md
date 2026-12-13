@@ -2,7 +2,7 @@
 
 ## What ships in Far Claim
 
-Each asteroid starts with a round 25 × 25 material grid. The game keeps it in the rock's own frame of reference. A hit deposits work at a particular exposed cell, and a nearby hit can deepen the same scar. Up to 16 separate scars persist per rock. The cutter's focus, temperature, distance and the material's hardness determine how quickly a cut finishes. At that point the tool removes a connected patch. Cut direction, tool width and a repeatable grain pattern determine which cells come away.
+Each asteroid starts with an [irregular outline](28-asteroid-papers.md) on a 25 × 25 material grid. The game keeps it in the rock's own frame of reference. A hit deposits work at a particular exposed cell, and a nearby hit can deepen the same scar. Up to 16 separate scars persist per rock. The cutter's focus, temperature, distance and the material's hardness determine how quickly a cut finishes. At that point the tool removes a connected patch. Cut direction, tool width and a repeatable grain pattern determine which cells come away.
 
 A flood fill follows shared edges through the surviving material. A diagonal touch alone cannot hold two pieces together. The largest remnant keeps its identity, orders and trace allocation. Other pieces with a whole-ton payload can be scanned, pursued and mined independently. They inherit the velocity of their starting point on the spinning parent. Ejection and recoil change their motion. The cut chip enters the cargo simulation, where a tractor can pull it back through a clear opening. A mixed cut records its trace portion separately. The simulation accounts for losses from stripping and overheating as residue.
 
@@ -12,14 +12,14 @@ The desktop renderer samples the original stone texture in the same coordinates 
 
 - Scan with **Q**. Aim at a face and hold **R**. Pause, move around the rock and return to the scar to continue it. If your sight line passes through a hole, turn towards a surviving edge.
 - Use the Needle cutter for a local bite, the Split cutter for a wider peel or the Bore resonator for a narrow passage. **Z** recovers trace from a surveyed vein. **T** strips a wider patch from a surveyed rock at the cost of waste and heat.
-- Hold **X** and **Space** on a surveyed rock to steady the pulse. After the anchor sets, release and move to a different face of the same rock. A second site over four cells away directs the cut towards the first anchor. Staying at the same spot pries off a cap.
+- Hold **X** and **Space** on a surveyed rock to steady the pulse. After the anchor sets, release and move to a different face of the same rock. A second site over four cells away directs the cut towards the first anchor. Staying at the same spot usually pries off a cap. On a large outcrop a Bore resonator can open a second crack along a thin section. Watch the illuminated path and wait for the pieces to move clear before flying through.
 - Ships can intercept a cutter and absorb heat and momentum. An unfocused beam can push loose cargo outside an active intake. Shots can strike cover or shove cargo. A fast hull impact can dislodge ore and damage the ship.
 
 ### Boundaries
 
 The engine advances local bodies at 60 Hz. It approximates rock contacts with exposed cells, limits spin and uses a conservative forecast that ignores future rotation. Cut resolution is one cell. Payloads have whole-ton precision. Tiny islands can disappear as dust while the recoverable tons remain with larger pieces. A sector supports 38 rocks, including space reserved for pending lifts. Overflow becomes salvage. At 190 cargo pieces the game combines matching cargo and retains its quantity and average momentum. Combined and partially collected loads use a simpler cargo shape. The artificial high-density feed on the fitting test stand can renew its surface.
 
-Save version 9 records occupied cells, motion, scars, anchor location and the equipment that fired an in-flight shot. Older saves provide intact shapes for the remaining rocks. Older saves cannot reconstruct the location of previous cuts. Record new replay proofs for this build.
+Save version 9 records occupied cells, motion, scars, anchor location and the equipment that fired an in-flight shot. An older save retains explicit rock bodies. Rocks without recorded geometry receive the new seeded outlines. Older saves cannot reconstruct the location of previous cuts. Record new replay proofs for this build.
 
 ### Verification
 

@@ -30,6 +30,8 @@ If the SDK lives in `~/.dotnet` and your shell cannot find it, use `~/.dotnet/do
 
 Cuts stay on the face you hit. The Split cutter peels a broad chip and the Bore resonator can open a passage. If a piece breaks free, follow it and aim at solid material again. Keep a clear path between loose ore and the tractor. See [physical asteroid fracture](docs/research/27-rock-fracture.md) for the controls and simulation limits.
 
+To split a large outcrop, fit a **Bore resonator**, scan with **Q**, and hold **X + Space** when the cockpit shows **Resonate**. Watch the crack branch along a thin section. Give the pieces time to separate, then fly through a clear gap and mine the remaining faces with **R**. [Asteroid shapes and the four-piece flight test](docs/research/28-asteroid-papers.md) describes the filmed run.
+
 Cargo mass affects acceleration and turning, and rising heat gradually reduces thrust. Outfitting shows braking time and compares cool-thrust performance at the current load.
 
 Earned charter awards can be filed from the charter office. Cash at the Wake can fund an outfitting appointment or a first freight load. Configure a crewed second ship with Mine and select its work sector, commodity, and receiving port. Enable nearby prospecting if crews should seek another reachable belt when the assigned source dries up. Freehold depots supply construction and production, and public exchanges settle commodity sales for credits. The Atlas shows booked and anticipated arrivals, forecasts shortages, and lets you plot standing orders and review diplomatic costs before committing.
