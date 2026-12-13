@@ -48,7 +48,7 @@ public sealed partial class Campaign
         var drive = Catalog.Part(fitting.Drive);
         var rating = drive.Rating * fitting.Tune.Thrust();
         return new(mass, rating * 128 / mass, TurnRate(mass) * fitting.Tune.Turn(), FlightDynamics.TopSpeed(rating, mass),
-            fitting.Rigs.Brake(BrakeRetention), drive.Heat * fitting.Tune.DriveHeat() + Catalog.Part(fitting.Core).Heat - (FlightCooling + fitting.Rigs.Cooling()) * FlightDynamics.RadiatorFlux(0));
+            fitting.Rigs.Brake(BrakeRetention), drive.Heat * fitting.Tune.DriveHeat() + Catalog.Part(fitting.Core).Heat - (FlightCooling + fitting.AddedCooling()) * FlightDynamics.RadiatorFlux(0));
     }
 
     internal static float FlightThrustOutput(float heat) => FlightDynamics.Efficiency(heat);
@@ -109,7 +109,7 @@ public sealed partial class Campaign
     private static void Cool(Ship ship, int cooling)
     {
         var heat = FlightDynamics.BoundHeat((float)ship.Heat);
-        var rejected = (cooling + ship.Fit.Rigs.Cooling()) * FlightDynamics.RadiatorFlux(heat);
+        var rejected = (cooling + ship.Fit.AddedCooling()) * FlightDynamics.RadiatorFlux(heat);
         heat = FlightDynamics.BoundHeat(heat + ((float)Catalog.Part(ship.Fit.Core).Heat - rejected) * StepTime);
         if (ship.ShieldDelay > 0) ship.ShieldDelay--;
         else

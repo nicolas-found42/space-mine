@@ -78,7 +78,7 @@ public sealed partial class Campaign
 
     public static (int NetCost, int ChangedSlots) DesignDelta(Fitting current, Fitting proposed)
     {
-        var net = proposed.Rigs.Price() - current.Rigs.Price() + proposed.CargoGear.Price() - current.CargoGear.Price();
+        var net = proposed.AddedPrice() - current.AddedPrice();
         foreach (var slot in Catalog.Slots)
         {
             var cur = current.At(slot);
@@ -101,6 +101,7 @@ public sealed partial class Campaign
     public static string? DesignBlocker(Hull hull, Fitting fit)
     {
         if (!Enum.IsDefined(hull)) return "Choose a valid hull.";
+        if (!fit.Frame.Valid()) return "Unknown frame material.";
         if (!fit.CargoGear.Valid()) return "Unknown cargo settings.";
         if (!fit.Rigs.Valid()) return "Choose different kits for the two utility mounts.";
         if (fit.Rigs.Calibration() > RigPair.Limit(hull)) return "Reduce rig calibration for this hull.";

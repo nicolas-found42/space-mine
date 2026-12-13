@@ -8,6 +8,7 @@ internal sealed partial class FarClaimGame
     private OrderView orderView;
     private readonly HashSet<ShipId> excluded = [];
     private int rosterPage;
+    private Slot serviceSlot;
 
     private void BackToOrders() =>
         Button(new(737, 355, 227, 39), "BACK TO ORDERS", () => orderView = OrderView.Summary);
@@ -82,9 +83,13 @@ internal sealed partial class FarClaimGame
         draw.Rect(62, 508, 900, 1, Ink.Line);
         var wear = ship.ModuleWear?.Max() ?? 0;
         Label($"Peak module wear   {wear:0.0}%   ·   {ship.RepairPaste} repair packs", 62, 539, Ink.Text);
-        Label("One pack clears up to 50 points of thermal wear per module.", 62, 577);
+        Label("One pack clears 50 points from each module or fully restores one.", 62, 577);
+        var slotWear = Campaign.GetModuleWear(ship, serviceSlot);
+        Button(new(629, 525, 335, 40), $"{serviceSlot} · {slotWear:0.0}% WEAR", () => serviceSlot = NextEnum(serviceSlot));
         Button(new(62, 635, 280, 41), $"BUY PACK · {Campaign.RepairPastePrice} CR", () => Apply(new BuyRepairPaste(id, 1)),
             here && campaign.Credits >= Campaign.RepairPastePrice);
-        Button(new(355, 635, 260, 41), "USE REPAIR PACK", () => Apply(new ApplyRepairPaste(id)), ship.RepairPaste > 0 && wear > 0);
+        Button(new(355, 635, 260, 41), "PATCH ALL", () => Apply(new ApplyRepairPaste(id)), ship.RepairPaste > 0 && wear > 0);
+        Button(new(629, 635, 335, 41), $"RESTORE {serviceSlot.ToString().ToUpperInvariant()}", () =>
+            Apply(new ApplyRepairPaste(id, serviceSlot)), ship.RepairPaste > 0 && slotWear > 0);
     }
 }

@@ -583,6 +583,7 @@ internal sealed partial class FarClaimGame
         var fit = proposedFit ?? ship.Fit;
         var forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading)) * size;
         var across = new Vector2(-forward.Y, forward.X);
+        if (ship.Fit.Frame != default) DrawFramePlates(ship.Fit.Frame, center, forward, across, size);
         if (ship.Fit.Paintwork != default) DrawLivery(ship.Fit.Paintwork, center, forward, across, size);
         if (ship.Fit.Paintwork.Details != default)
             DrawHullDetails(ship, center, forward, across, size);

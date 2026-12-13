@@ -311,7 +311,19 @@ internal sealed partial class FarClaimGame
                 if (campaign.Local.Port!.Stock.Alloy != 4 || campaign.Local.Port.Build != null || excluded.Count != 0)
                     throw new InvalidOperationException($"Yard supply controls diverged. {toast}");
                 break;
-            case 452:
+            case 452: ProbeClick(108, 260); break;
+            case 454: ProbeClick(650, 356); break;
+            case 456: ProbeClick(319, 439); break;
+            case 458: ProbeClick(313, 498); break;
+            case 460: ProbeClick(313, 498); break;
+            case 462:
+                if (Draft.Frame != new ShipFrame(Framing.Carbon, Framing.Ceramic, Framing.Alloy) || !handlingStats)
+                    throw new InvalidOperationException("Frame did not reach handling preview.");
+                captureNext = "109-frame";
+                break;
+            case 464: ProbeClick(1200, 747); break;
+            case 466:
+                if (handlingStats) throw new InvalidOperationException("Stats toggle failed.");
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
                 Exit();
                 break;

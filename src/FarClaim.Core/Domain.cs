@@ -310,6 +310,13 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
     public RigPair Rigs { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public CargoSystems CargoGear { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ShipFrame Frame { get; init; }
+
+    public int AddedMass() => Frame.Total().Mass + Rigs.Mass() + CargoGear.Mass();
+    public int AddedDraw() => Frame.Total().Draw + Tune.ExtraDraw() + Rigs.Draw() + CargoGear.Draw();
+    public int AddedPrice() => Frame.Total().Price + Rigs.Price() + CargoGear.Price();
+    public int AddedCooling() => Frame.Total().Cooling + Rigs.Cooling();
 
     public int ScanRadius() => Tune.Range(Scanner) + (Rigs.Has(RigKit.Aperture) ? 170 : 0);
     public int TractorRadius() => Tune.Radius() + (Rigs.Has(RigKit.Winch) ? 55 : 0);
@@ -403,7 +410,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
 
     // Number of slots that differ; refit cost and time scale with this, not with the whole loadout.
     public int CountDifferences(Fitting other) =>
-        (CargoGear.Bay != other.CargoGear.Bay ? 1 : 0) +
+        Frame.Changes(other.Frame) + (CargoGear.Bay != other.CargoGear.Bay ? 1 : 0) +
         (Drive != other.Drive ? 1 : 0) + (Beam != other.Beam ? 1 : 0) + (Hold != other.Hold ? 1 : 0) +
         (Core != other.Core ? 1 : 0) + (Scanner != other.Scanner ? 1 : 0) + (Shield != other.Shield ? 1 : 0) +
         (Gun != other.Gun ? 1 : 0) + (Plant != other.Plant ? 1 : 0) +
@@ -742,7 +749,7 @@ public sealed record ToggleOverheat(ShipId Ship, Slot Slot) : Command
         !DomainGuard.IsDefined(Slot) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Slot), (int)Slot)) : WellFormed;
 }
 public sealed record BuyRepairPaste(ShipId Ship, int Packs) : Command;
-public sealed record ApplyRepairPaste(ShipId Ship) : Command;
+public sealed record ApplyRepairPaste(ShipId Ship, Slot? Target = null) : Command;
 public sealed record SetShipDoctrine(ShipId Ship, TargetingDoctrine Doctrine, FleetRole Role, DroneMode Drones) : Command
 {
     public override ActionResult ValidateShape() =>

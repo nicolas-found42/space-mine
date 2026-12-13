@@ -4,6 +4,50 @@ namespace FarClaim.Scenarios;
 
 internal static class BlueprintScenarios
 {
+    public static void FrameTrades()
+    {
+        var options = Enum.GetValues<Framing>();
+        foreach (var hull in Catalog.Hulls)
+        {
+            var stock = Catalog.DefaultFit(hull);
+            foreach (var bow in options)
+            foreach (var spine in options)
+            foreach (var stern in options)
+            {
+                var fit = stock with { Frame = new(bow, spine, stern) };
+                var delta = fit.Frame.Total();
+                var design = new Blueprint(1, "Trial frame", hull, fit, default, default);
+                Check.That(Catalog.Mass(hull, fit) == Catalog.Mass(hull, stock) + delta.Mass &&
+                    Catalog.Draw(fit) == Catalog.Draw(stock) + delta.Draw &&
+                    Campaign.DesignPrice(hull, fit) == Catalog.Ship(hull).Price + delta.Price &&
+                    Campaign.DesignDelta(fit, stock).NetCost == -delta.Price, "Frame budget diverged on " + hull);
+                if (Campaign.DesignBlocker(hull, fit) == null)
+                    Check.That(Blueprint.Import(design.Export()) == design, "Lost frame on " + hull);
+            }
+        }
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        var ship = game.Flagship;
+        var credits = game.Credits;
+        var stockRun = Campaign.Trial(ship.Hull, ship.Fit, new(100, false, false, false));
+        var carbon = ship.Fit with { Frame = new() { Bow = Framing.Carbon } };
+        var ceramic = ship.Fit with { Frame = new() { Bow = Framing.Ceramic } };
+        var light = Campaign.Trial(ship.Hull, carbon, new(100, false, false, false));
+        var cool = Campaign.Trial(ship.Hull, ceramic, new(100, false, false, false));
+        Check.That(light.Speed > stockRun.Speed && stockRun.Speed > cool.Speed &&
+            light.PeakHeat > stockRun.PeakHeat && stockRun.PeakHeat > cool.PeakHeat, "Thermal and speed tradeoffs missed the trial.");
+        Check.Give(game, new InstallDesign(Catalog.Home, ship.Hull, carbon, [ship.Id]));
+        Check.That(game.Credits == credits - 145 && Campaign.Deserialize(game.Serialize()).Flagship.Fit == carbon, "Unpaid or lost frame.");
+        Check.Give(game, new UndoRefit(ship.Id));
+        Check.That(ship.Fit.Frame == default && credits == game.Credits, "Frame reversal failed.");
+        ship.ModuleWear = [99, 73, 0, 0, 0, 0, 0, 0];
+        Check.Give(game, new BuyRepairPaste(ship.Id, 1));
+        Check.That(!game.Execute(new ApplyRepairPaste(ship.Id, (Slot)99)).Ok && !game.Execute(new ApplyRepairPaste(ship.Id, Slot.Hold)).Ok,
+            "Used paste on a sound or missing module.");
+        Check.Give(game, new ApplyRepairPaste(ship.Id, Slot.Drive));
+        Check.That(ship.RepairPaste == 0 && ship.ModuleWear[0] == 0 && ship.ModuleWear[1] == 73, "Focused repair affected other modules.");
+    }
+
     public static void Supplies()
     {
         var game = Campaign.New();

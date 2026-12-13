@@ -85,6 +85,15 @@ public sealed partial class Campaign
         if (ship.ModuleWear is null)
             return ActionResult.Reject($"{ship.Name} has no module thermal wear to repair.");
 
+        if (cmd.Target is { } slot)
+        {
+            if (!Enum.IsDefined(slot) || GetModuleWear(ship, slot) <= 0)
+                return ActionResult.Reject("Select a worn module.");
+            ship.ModuleWear[(int)slot] = 0;
+            ship.RepairPaste--;
+            return ActionResult.Accept($"Restored {slot} on {ship.Name} · {ship.RepairPaste} packs left.");
+        }
+
         var repaired = false;
         for (var i = 0; i < ship.ModuleWear.Length; i++)
         {

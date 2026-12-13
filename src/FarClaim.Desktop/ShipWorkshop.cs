@@ -9,7 +9,7 @@ internal sealed partial class FarClaimGame
     private enum Bench { Parts, Tuning, Livery, Library, Orders, Trial, Crew, Rigs }
     private enum Naming { Ship, Design, Rename, Package, Search }
     private Bench bench;
-    private bool cargoPage;
+    private bool cargoPage, framePage, handlingStats;
     private Ship? workshopShip;
     private readonly Ship mockup = new() { Banner = Banner.Freehold };
     private Fitting Draft { get => mockup.Fit; set => ChangeDraft(mockup.Hull, value); }
@@ -45,7 +45,7 @@ internal sealed partial class FarClaimGame
         if (workshopShip == ship) return;
         paletteOrder = null;
         workshopShip = ship;
-        detailing = cargoPage = false;
+        detailing = cargoPage = framePage = handlingStats = false;
         if (portraitConsole) FitViewport();
         ResetLibrary();
         excluded.Clear();
@@ -123,7 +123,7 @@ internal sealed partial class FarClaimGame
     {
         paletteOrder = null;
         deleting = null;
-        cargoPage = false;
+        cargoPage = framePage = false;
         editing = null;
         sharing = false;
         orderView = OrderView.Summary;
@@ -177,7 +177,11 @@ internal sealed partial class FarClaimGame
             case Bench.Rigs: DrawRigs(); break;
             case Bench.Crew: DrawCrewPlan(); break;
             case Bench.Trial: DrawTrial(current); break;
-            case Bench.Parts: if (cargoPage) DrawCargoGear(ship); else DrawDraftParts(current); break;
+            case Bench.Parts:
+                if (cargoPage) DrawCargoGear(ship);
+                else if (framePage) DrawFrame();
+                else DrawDraftParts(current);
+                break;
             case Bench.Tuning: DrawTuning(); break;
             case Bench.Livery: DrawPaint(); break;
             case Bench.Library: DrawDesigns(); break;
@@ -214,7 +218,8 @@ internal sealed partial class FarClaimGame
     {
         Label("SOCKET", 62, 354, Ink.Amber);
         Label("REFERENCE", 189, 354, Ink.Amber);
-        Label("DRAFT   /   SELECT TO CYCLE", 415, 354, Ink.Amber);
+        Label("DRAFT · CYCLE", 415, 354, Ink.Amber);
+        Button(new(566, 341, 204, 35), "FRAME MATERIALS", () => { framePage = handlingStats = true; });
         Button(new(780, 341, 185, 35), "CARGO SYSTEMS", () => cargoPage = true);
         var y = 380;
         foreach (var socket in Catalog.Slots)
@@ -279,7 +284,7 @@ internal sealed partial class FarClaimGame
         }
         DrawShipAssembly(mockup, new(1204, 405), 193, -.21f, true);
         DrawShipAssembly(mockup, new(1350, 453), 43, -.21f, true);
-        var y = 514;
+        var y = 507;
         void Row(string label, string left, string right, bool alert = false)
         {
             Label(label, 1035, y);
@@ -291,6 +296,19 @@ internal sealed partial class FarClaimGame
         Row("POWER", $"{Catalog.Draw(current)}/{Catalog.CoreCapacity(current)}", $"{Catalog.Draw(Draft)}/{Catalog.CoreCapacity(Draft)}",
             Catalog.Draw(Draft) > Catalog.CoreCapacity(Draft));
         Row("HOLD T", $"{Catalog.CargoCapacity(hull, current)}", $"{mockup.Capacity}", tons > mockup.Capacity);
+        if (naming == null)
+            Button(new(1035, 730, 342, 35), handlingStats ? "SHOW MINING STATS" : "SHOW HANDLING STATS",
+                () => handlingStats = !handlingStats);
+        if (handlingStats)
+        {
+            Row("LOADED T", $"{before.LoadedMass:0.#}", $"{after.LoadedMass:0.#}");
+            Row("ACCEL U/S^2", $"{before.ColdAcceleration:0}", $"{after.ColdAcceleration:0}");
+            Row("TOP U/S", $"{before.MaximumSpeed:0}", $"{after.MaximumSpeed:0}");
+            Row("TURN DEG/S", $"{before.TurnRate * 180 / MathF.PI:0}", $"{after.TurnRate * 180 / MathF.PI:0}");
+            Row("BRAKE S", $"{before.BrakeSeconds:0.00}", $"{after.BrakeSeconds:0.00}");
+            Row("DRIVE HEAT/S", $"{before.ThrustHeatPerSecond:+0.0;-0.0;0}", $"{after.ThrustHeatPerSecond:+0.0;-0.0;0}");
+            return;
+        }
         Row("ACCEL U/S^2", $"{before.ColdAcceleration:0}", $"{after.ColdAcceleration:0}");
         Row("DRIVE HEAT/S", $"{before.ThrustHeatPerSecond:+0.0;-0.0;0}", $"{after.ThrustHeatPerSecond:+0.0;-0.0;0}");
         Row("SCAN U", $"{current.ScanRadius()}", $"{Draft.ScanRadius()}");
@@ -298,6 +316,5 @@ internal sealed partial class FarClaimGame
         Row("CUT RATE", $"{Catalog.Part(current.Beam).Rating * current.Cutting(false):0.0}",
             $"{Catalog.Part(Draft.Beam).Rating * Draft.Cutting(false):0.0}");
         Row("SHIELD", $"{Catalog.Part(current.Shield).Rating}", $"{mockup.MaximumShield}");
-        Label("Cold drive · base cut before focus", 1035, 741);
     }
 }
