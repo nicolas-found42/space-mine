@@ -2200,7 +2200,7 @@ internal sealed partial class FarClaimGame
                 campaign.Of(Banner.Freehold).Credits = 6000;
                 campaign.Local.Port!.Stock = new(Alloy: 24, Cells: 8);
                 break;
-            case > 2258: MiningProbe(probeFrame - 2258); break;
+            case > 2265: MiningProbe(probeFrame - 2265); break;
             case > 1780: WorkshopProbe(probeFrame - 1780); break;
         }
         if (probeFrame is > 63 and < 175)

@@ -286,4 +286,22 @@ internal static class MiningScenarios
         Check.That(ship.Cargo.Ore == 3 && game.State.Progress.DroneMined == 3 && game.State.Tender == null,
             "Cutter settlement duplicated or lost cargo.");
     }
+
+    public static void Bench()
+    {
+        var game = Campaign.New();
+        var ship = game.Flagship;
+        var start = game.Digest();
+        foreach (var grade in Enumerable.Range(1, 4))
+        {
+            var setup = new TrialConditions(100, TrialCut.Bulk, false, false, Grade: grade);
+            TrialResult Run(TrialCut cut) => Campaign.Trial(ship.Hull, ship.Fit, setup with { Cut = cut });
+            var bulk = Run(TrialCut.Bulk);
+            var strip = Run(TrialCut.Strip);
+            var pulse = Run(TrialCut.Pulse);
+            Check.That(strip.Mined > bulk.Mined && strip.Residue > 0 && pulse.Residue == 0 && pulse.Trace == 4 &&
+                bulk.Trace == 0 && pulse.Mined == pulse.Collected + pulse.Loose && strip.Mined == strip.Collected + strip.Loose &&
+                pulse == Run(TrialCut.Pulse) && game.Digest() == start, $"Trial accounting failed at grade {grade}.");
+        }
+    }
 }
