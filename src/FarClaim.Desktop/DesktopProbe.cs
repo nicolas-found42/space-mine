@@ -817,6 +817,7 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Atlas lock kept the selected Kiln gate visible at 618 u and 79 u to go. J used the same range and the lane jumped on arrival.");
                 Navigate(Deck.Help);
                 break;
+            case 1318: captureNext = "66a-flight-handbook"; break;
             case 1319:
                 focus = hotspots.FindIndex(item => item.Label == "DRIVE");
                 if (focus < 0) throw new InvalidOperationException("The handbook could not focus its Drive control.");
