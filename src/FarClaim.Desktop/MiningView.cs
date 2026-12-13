@@ -131,6 +131,7 @@ internal sealed partial class FarClaimGame
         var ledger = campaign.State.Progress;
         draw.SectionRule(984, 480, 392, "PILOT LOG", Ink.Mint);
         Label($"Hand cut    {ledger.HandMined} t", 984, 506);
+        draw.Right($"VAPOR {ledger.Condensed} T", 1376, 506, 15, Cyan);
         Label($"Cores split {ledger.CoresSplit}", 984, 532);
         Label($"Residue     {ledger.Residue} t", 984, 558, Ink.Amber);
         draw.SectionRule(984, 598, 392, "CUTTING GUIDE", Cyan);
@@ -139,6 +140,7 @@ internal sealed partial class FarClaimGame
         Label("T    Strip 7 t · lose up to 3 t", 984, 692);
         Label("X    Pulse twice in the marked band", 984, 722);
         Label("     Hold SPACE to steady the cut", 984, 752, Cyan);
+        Label("H    Skim a surveyed ice cloud", 984, 782);
     }
 
     private void DrawBeltPlot(Sector sector, Rock? marked)
@@ -244,5 +246,29 @@ internal sealed partial class FarClaimGame
         var fuel = ship.Fit.Plant == Module.Fractionator ? 4 : 2;
         Button(new(984, 752, 392, 40), $"2 ICE TO {fuel} FUEL", () => Apply(new ReclaimIce()),
             ship.Cargo.Ice >= 2 && ship.Fuel <= 24 - fuel && ship.Heat <= 82);
+    }
+
+    private void DrawVapor(Rock rock)
+    {
+        var center = X(campaign.VaporCenter(rock));
+        var tint = Procedural.Materials[(int)Material.Ice];
+        draw.Glow(center, Campaign.CloudRadius * 2, Ink.Alpha(tint, 80));
+        for (var i = 0; i < 14; i++)
+        {
+            var angle = i * 2.4f + rock.Id.Value;
+            var point = center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (12 + i * 5);
+            draw.Glow(point, 58, Ink.Alpha(Cyan, 65));
+            draw.Arc(center, Campaign.CloudRadius, angle, .15f, Ink.Alpha(Cyan, 148), 1.5f, 6);
+        }
+    }
+
+    private void DrawScoop(Ship ship, Rock cloud)
+    {
+        var issue = Campaign.ScoopBlocker(ship);
+        Section($"ICE VAPOR · {cloud.Units} T SHARED", 1015, 749, Cyan, Mark.Ice);
+        draw.Head(issue ?? "Hold H to condense", 1015, 773, 28, issue == null ? Ink.Mint : Ink.Amber);
+        draw.Rect(1015, 810, 366, 9, Ink.Line);
+        draw.Rect(1015, 810, 366f * cloud.CondenseTicks / Campaign.TicksPerSecond, 9, Cyan);
+        draw.Text("1 T/S   ·   V / PRESS FOR FUEL", 1015, 832, 15, Ink.Text);
     }
 }

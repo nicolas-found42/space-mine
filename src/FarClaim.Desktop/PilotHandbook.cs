@@ -12,7 +12,7 @@ internal sealed partial class FarClaimGame
             (["SPACE", "S", "DOWN"], "Brake and settle for docking"), (["SHIFT"], "Turn toward cursor while held"),
             (["E", "B"], "Dock or release / cycle power")]),
         ("MINING & COMBAT", [
-            (["Q"], "Survey nearby rock and reveal better yields"), (["R", "LMB"], "Cut a seam · fly near debris to collect"),
+            (["Q", "H"], "Survey / skim an ice cloud"), (["R", "LMB"], "Cut a seam · fly near debris to collect"),
             (["F", "RMB"], "Fire on hostile craft"), (["Z", "K"], "Precision-cut / operate the fitted plant"),
             (["G", "T"], "Launch tender / strip fast, lose up to 3 t"),
             (["X", "SPACE"], "Pulse core · hold both to steady")]),

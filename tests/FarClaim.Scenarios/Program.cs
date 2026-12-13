@@ -16,6 +16,7 @@ var scenarios = new (string Name, Action Run)[]
     ("lunar deadlines, fallback recovery, physical clusters and crew targeting", MiningScenarios.Lifts),
     ("finite deep deposits, refuge, energy, bin pressure and loss of control", MiningScenarios.Taps),
     ("sealed pallet custody, full hold, crew assistance and fuel reclaim", MiningScenarios.Press),
+    ("moving vapor scoop shares ice with the surface and respects intake", MiningScenarios.Vapor),
     ("precision assay and mass balance", Assay),
     ("handling trade-offs and denial preserve state", Handling),
     ("braking and thermal thrust match the helm profile", FlightProfile),

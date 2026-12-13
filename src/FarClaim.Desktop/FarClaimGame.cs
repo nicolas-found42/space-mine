@@ -423,7 +423,7 @@ internal sealed partial class FarClaimGame : Game
             ? N(Unproject(cursor)) : (Numerics?)null;
         var controls = deck == Deck.Cockpit && navCooldown == 0
             ? new FlightInput(turn, thrust ? 1 : 0, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z),
-                keyboard.IsKeyDown(Keys.X), keyboard.IsKeyDown(Keys.T))
+                keyboard.IsKeyDown(Keys.X), keyboard.IsKeyDown(Keys.T), keyboard.IsKeyDown(Keys.H))
             : new FlightInput(0, 0, true, false, false, false);
         if (deck != Deck.Help && !planningPaused) RunTicks(elapsed, controls);
         lastKeyboard = keyboard;

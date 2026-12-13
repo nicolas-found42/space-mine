@@ -74,6 +74,7 @@ public sealed class Ledger
     public int VisitedMask { get; set; } = 1;
     public int Collected { get; set; }
     public int Surveyed { get; set; }
+    public int Condensed { get; set; }
     public int CoresSplit { get; set; }
     public int Residue { get; set; }
     public int HandMined { get; set; }
@@ -208,6 +209,8 @@ public sealed class Rock
     public int Radius { get; set; }
     public Material Material { get; set; }
     public int Grade { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int CondenseTicks { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int NotchTicks { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

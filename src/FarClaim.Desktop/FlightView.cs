@@ -171,6 +171,8 @@ internal sealed partial class FarClaimGame
             var point = X(rock.Position);
             var radius = rock.Radius;
             var tint = rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint;
+            if (rock is { Scanned: true, Material: Material.Ice } && !compressedContacts)
+                DrawVapor(rock);
             draw.Sprite(art.Rock(spec.Biome, rock.Id.Value), point, radius * 2.45f, radius * 2.45f,
                 rock.Id.Value * .67f, Color.White);
             if (!rock.Scanned) continue;
@@ -898,7 +900,10 @@ internal sealed partial class FarClaimGame
         if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
             draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
 
-        if (campaign.AimedRock() is { Scanned: true } target &&
+        if (campaign.State.PulseTarget == null && campaign.NearbyCloud() is { } cloud &&
+            !ShowDockAction(ship, sector) && LockedGate(ship) == null && constructionAnchor != sector.Id)
+            DrawScoop(ship, cloud);
+        else if (campaign.AimedRock() is { Scanned: true } target &&
             (campaign.State.PulseTarget != null || LockedGate(ship) is null && !ShowDockAction(ship, sector) &&
                 constructionAnchor != sector.Id && SortieTaskFor(ship, sector) is SortieTask.Cut or SortieTask.Complete))
             DrawCoreReadout(target);

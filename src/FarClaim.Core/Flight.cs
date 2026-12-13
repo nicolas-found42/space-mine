@@ -100,7 +100,12 @@ public sealed partial class Campaign
         CollideRock(ship, sector);
         if (input.Scan && ship.ScanCooldown == 0) Scan(ship, sector);
         var available = ship.Heat < 94 && Suspended(ship) != HeatGuard.Cutters && !IsModuleBurnedOut(ship, Slot.Beam);
-        if (input.Pulse || (State.PulseTarget != null && !input.Mine && !input.Assay && !input.Strip))
+        if (input.Skim)
+        {
+            ClearPulse();
+            SkimVapor(ship);
+        }
+        else if (input.Pulse || (State.PulseTarget != null && !input.Mine && !input.Assay && !input.Strip))
             WorkCore(ship, sector, input, available);
         else if (input.Mine || input.Assay || input.Strip)
         {

@@ -113,6 +113,23 @@ internal sealed partial class FarClaimGame
             case 67: captureNext = "117-mine-log"; break;
             case 70:
                 Console.WriteLine("Field press sealed, restored and converted the selected ice to fuel.");
+                Navigate(Deck.Cockpit);
+                toastSeconds = 0;
+                var ice = campaign.Local.Rocks[0];
+                ice.Scanned = true;
+                ice.Material = Material.Ice;
+                ice.Position = new(600, 200);
+                ice.Units = 12;
+                campaign.Flagship.Position = campaign.VaporCenter(ice);
+                camera = X(campaign.Flagship.Position);
+                Hold(90, Keys.H);
+                break;
+            case 73:
+                if (campaign.Flagship.Cargo.Ice != 1) throw new InvalidOperationException("Scoop missed the ice cloud.");
+                captureNext = "118-vapor";
+                break;
+            case 76:
+                Console.WriteLine("H skimmed one ton from a rotating ice cloud.");
                 Exit();
                 break;
         }

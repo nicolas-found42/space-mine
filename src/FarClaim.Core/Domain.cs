@@ -470,7 +470,7 @@ public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, 
 }
 
 public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, bool Scan, bool Mine, bool Fire,
-    Vector2? Aim = null, bool Assay = false, bool Pulse = false, bool Strip = false)
+    Vector2? Aim = null, bool Assay = false, bool Pulse = false, bool Strip = false, bool Skim = false)
 {
     public static FlightInput Neutral => default;
 
@@ -495,7 +495,7 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
     }
 
     public bool IsIdle() =>
-        Axis(Turn) == 0f && Axis(Thrust) == 0f && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip;
+        Axis(Turn) == 0f && Axis(Thrust) == 0f && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
 
     public bool TryGetAim(out Vector2 aim)
     {

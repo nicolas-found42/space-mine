@@ -223,4 +223,35 @@ internal static class MiningScenarios
         catch (InvalidDataException) { return; }
         throw new InvalidOperationException("Accepted a malformed pallet.");
     }
+
+    public static void Vapor()
+    {
+        var game = Face();
+        var rock = game.Local.Rocks.Single();
+        var ship = game.Flagship;
+        rock.Material = Material.Ice;
+        var scoop = new FlightInput { Skim = true };
+        Check.That(!scoop.IsIdle(), "Scoop key ignored.");
+        ship.Position = game.VaporCenter(rock);
+        ship.Heat = 95;
+        Check.Tick(game, 30, scoop);
+        Check.That(rock.CondenseTicks == 0, "Hot condenser admitted vapor.");
+        ship.Heat = 0;
+        ship.Cargo = new(Ore: ship.Capacity);
+        Check.Tick(game, 30, scoop);
+        Check.That(rock.CondenseTicks == 0, "Full hold admitted vapor.");
+        ship.Cargo = default;
+        ship.Velocity = new(100, 0);
+        game.Step(scoop);
+        Check.That(rock.CondenseTicks == 0, "Skimmed above speed limit.");
+        ship.Velocity = default;
+        Check.Tick(game, 59, scoop);
+        var resume = Campaign.Deserialize(game.Serialize());
+        Check.Tick(game, 1, scoop);
+        Check.Tick(resume, 1, scoop);
+        Check.That(ship.Cargo.Ice == 1 && rock.Units == 19 && game.Digest() == resume.Digest(), "Condensation lost mass on resume.");
+        ship.Position = new(400, 0);
+        Check.Tick(game, 60, scoop);
+        Check.That(ship.Cargo.Ice == 1, "Scoop reached outside the cloud.");
+    }
 }
