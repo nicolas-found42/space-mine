@@ -33,7 +33,7 @@ internal sealed partial class FarClaimGame
             var row = new Rectangle(60, y, 267, 46);
             Control(row, item.ToString().ToUpperInvariant(), () => branch = current, true, branch == item,
                 ControlStyle.Tab, BranchMarks[(int)item]);
-            draw.Right($"{filed}/{total}", 313, y + 8, 12, Ink.Dim);
+            draw.Right($"{filed}/{total}", 313, y + 8, 12, branch == item ? Ink.Background : Ink.Dim);
             Segments(223, y + 30, 91, 4, filed / (float)Math.Max(1, total), Ink.Mint, Math.Max(1, total));
             if (ready > 0) draw.Circle(new(row.Right - 7, row.Y + 2), 3.7f, Ink.Amber, 3, 12);
             y += 55;
@@ -84,10 +84,10 @@ internal sealed partial class FarClaimGame
             var claimed = (log.Settled & mask) != 0;
             var earned = (log.Earned & mask) != 0 || i == 22 && canFile;
             var opened = earned || charter.IsPrerequisiteSatisfied(log.Earned);
-            var tint = claimed ? Ink.Mint : earned ? Ink.Amber : opened ? Ink.Dim : Ink.Faint;
+            var tint = claimed ? Ink.Mint : earned ? Ink.Amber : opened ? Cyan : Ink.Dim;
             var dossier = new Rectangle(394, y - 8, 978, 71);
-            CutFill(dossier, 6, Ink.Mix(Instrument, tint, earned && !claimed ? .14f : .065f));
-            CutOutline(dossier, 6, Ink.Alpha(tint, earned && !claimed ? 170 : 63));
+            CutFill(dossier, 6, Ink.Mix(Instrument, tint, opened && !claimed ? .19f : .035f));
+            CutOutline(dossier, 6, Ink.Alpha(tint, opened && !claimed ? 194 : 55));
             DrawMark(claimed ? Mark.Check : opened ? BranchMarks[(int)branch] : Mark.Lock, new(421, y + 23), 12, tint);
             draw.Head(charter.Name, 450, y - 1, 27, opened ? Ink.Text : Ink.Dim);
             DrawCharterRequirement(charter.Requirement, y + 28);
@@ -95,12 +95,14 @@ internal sealed partial class FarClaimGame
                 new(1195, y, 160, 26), tint, claimed ? Mark.Check : opened ? Mark.None : Mark.Lock);
             var reward = i == Campaign.WakeAward ? $"{charter.Reward:N0} CR BASE" :
                 charter.Reward > 0 ? $"{charter.Reward:N0} CR" : "CAMPAIGN";
-            draw.Right(reward, 1355, y + 37, 15, tint);
+            var rewardSize = opened ? 21 : 18;
+            draw.Head(reward, 1355 - draw.Display.Measure(reward, rewardSize), y + 31, rewardSize,
+                claimed ? Ink.Mint : opened ? Ink.Amber : Ink.Text);
             if (!opened && charter.Prerequisite >= 0 && charter.Prerequisite < Campaign.Charters.Count)
             {
                 var prerequisite = Campaign.Charters[charter.Prerequisite];
                 DrawTrimmed($"REQUIRES {prerequisite.Branch.ToString().ToUpperInvariant()} · {prerequisite.Name}",
-                    812, y + 5, 359, 14, Ink.Amber);
+                    812, y + 5, 359, 14, Ink.Dim);
             }
             else if (opened && !earned && CharterReadout(i, log) is { } progress)
             {
