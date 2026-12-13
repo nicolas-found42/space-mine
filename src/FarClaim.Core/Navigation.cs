@@ -36,6 +36,27 @@ public sealed partial class Campaign
             MathF.Sqrt(Math.Max(range, target.Clearance) * Authority * SideJet));
     }
 
+    // Lead around the nearest obstruction, then reacquire the original line on the next clear tick.
+    private Vector2 ApproachVector(Vector2 axis, Vector2 right, float distance, float closing)
+    {
+        var nearest = distance;
+        var detour = axis * closing;
+        foreach (var rock in Local.Rocks)
+        {
+            var relative = rock.Position - Flagship.Position;
+            var ahead = Vector2.Dot(relative, axis);
+            var across = Vector2.Dot(relative, right);
+            var margin = rock.Radius + 60;
+            if (ahead <= 0 || ahead >= nearest || Math.Abs(across) >= margin) continue;
+            nearest = ahead;
+            var offset = MathF.CopySign(margin + 30, across) - across;
+            var bend = Vector2.Normalize(axis * ahead - right * offset);
+            var pace = MathF.Sqrt(Authority * SideJet * ahead);
+            detour = bend * Math.Min(closing, Math.Max(32, pace));
+        }
+        return detour;
+    }
+
     // Return ordinary axis inputs so a recording needs no reference to a live target.
     public FlightInput Guide(FlightInput pilot, FlightFix target, Maneuver mode, float range)
     {
@@ -52,7 +73,9 @@ public sealed partial class Campaign
             var radius = mode == Maneuver.Approach ? target.Clearance : Math.Max(target.Clearance, range);
             var error = motion.Distance - radius;
             var closing = Math.Min(Math.Abs(error) * 1.2f, MathF.Sqrt(acceleration * Math.Abs(error)));
-            desired += axis * MathF.CopySign(closing, error);
+            desired += mode == Maneuver.Approach && error > 0
+                ? ApproachVector(axis, right, error, closing)
+                : axis * MathF.CopySign(closing, error);
             if (mode is Maneuver.Clockwise or Maneuver.Counterclockwise)
             {
                 var speed = .72f * motion.TurnSpeed;

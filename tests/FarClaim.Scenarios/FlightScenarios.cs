@@ -212,6 +212,30 @@ internal static class FlightScenarios
         Check.World(Campaign.Deserialize(game.Serialize()));
     }
 
+    public static void Divert()
+    {
+        foreach (var side in new[] { -35, 0, 35 })
+        {
+            var game = ClearSky();
+            var ship = game.Flagship;
+            ship.Position = new(1200, 0);
+            ship.Heading = MathF.PI;
+            var rock = Campaign.New().Local.Rocks[0];
+            rock.Position = new(560, side);
+            rock.Radius = 86;
+            game.Local.Rocks.Add(rock);
+            var berth = new FlightFix(default, default, 95);
+            var closest = float.MaxValue;
+            for (var i = 0; i < 1200; i++)
+            {
+                game.Step(game.Guide(default, berth, Maneuver.Approach, 150));
+                closest = Math.Min(closest, Vector2.Distance(rock.Position, ship.Position));
+            }
+            Check.That(closest > rock.Radius + 23 && ship.Position.Length() < Campaign.BerthRadius &&
+                ship.Velocity.Length() < 3, $"Missed detour at offset {side}, closest {closest}, ended {ship.Position}.");
+        }
+    }
+
     public static void Itinerary()
     {
         var game = ClearSky();
