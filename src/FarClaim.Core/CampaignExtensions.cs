@@ -20,6 +20,7 @@ public sealed partial class Campaign
         AssignToSquadron assignSquad => AssignShipToSquadron(assignSquad),
         ReinforceSquadron reinforce => ReinforceSquadronTemplate(reinforce),
         SetAutoResumeWithdrawals autoResume => ToggleAutoResumeWithdrawals(autoResume.Enabled),
+        CatalogDesign cmd => UpdateCatalog(cmd),
         SaveFitDoctrine saveDoc => SaveDoctrineTemplate(saveDoc),
         ApplyFitDoctrine applyDoc => ApplyDoctrineTemplate(applyDoc),
         DeleteDesign cmd => RemoveDesign(cmd.Id),

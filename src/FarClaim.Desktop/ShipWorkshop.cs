@@ -7,7 +7,7 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private enum Bench { Parts, Tuning, Livery, Library, Orders, Trial, Crew, Rigs }
-    private enum Naming { Ship, Design }
+    private enum Naming { Ship, Design, Rename, Package, Search }
     private Bench bench;
     private bool cargoPage;
     private Ship? workshopShip;
@@ -47,6 +47,7 @@ internal sealed partial class FarClaimGame
         workshopShip = ship;
         detailing = cargoPage = false;
         if (portraitConsole) FitViewport();
+        ResetLibrary();
         history.Clear();
         history.Add(new(ship.Hull, ship.Fit));
         ReviewSketch(0);
@@ -69,7 +70,7 @@ internal sealed partial class FarClaimGame
     private void BeginName(Naming field)
     {
         naming = field;
-        lettering = "";
+        lettering = field == Naming.Search ? search : "";
     }
 
     private void TypeLetter(char c)
@@ -83,17 +84,35 @@ internal sealed partial class FarClaimGame
         bool Press(Keys key) => keyboard.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
         if (Press(Keys.Escape)) naming = null;
         else if (Press(Keys.Back) && lettering.Length > 0) lettering = lettering[..^1];
+        else if (Press(Keys.Enter) && naming == Naming.Search)
+        {
+            search = lettering.Trim();
+            libraryPage = 0;
+            naming = null;
+        }
         else if (Press(Keys.Enter) && !string.IsNullOrWhiteSpace(lettering) && workshopShip is { } ship)
         {
             if (naming == Naming.Ship)
             {
                 if (Apply(new RenameShip(ship.Id, lettering)).Ok) naming = null;
             }
-            else if (Apply(new SaveFitDoctrine(lettering, mockup.Hull, Draft)).Ok)
+            else if (naming == Naming.Rename && editing is { } id && campaign.FindDoctrine(id) is { } entry)
+            {
+                if (Apply(new CatalogDesign(id, lettering, entry.Tag)).Ok) naming = null;
+            }
+            else if (naming == Naming.Package && editing is { } source && campaign.FindDoctrine(source) is { } origin)
+            {
+                if (Apply(new SaveFitDoctrine(lettering, origin.Hull, origin.Fit, origin.Tag, selection)).Ok)
+                {
+                    naming = null;
+                    ResetLibrary();
+                }
+            }
+            else if (naming == Naming.Design && Apply(new SaveFitDoctrine(lettering, mockup.Hull, Draft)).Ok)
             {
                 naming = null;
-                libraryPage = 0;
-                bench = Bench.Library;
+                ResetLibrary();
+                ShowBench(Bench.Library);
             }
         }
     }
@@ -103,6 +122,8 @@ internal sealed partial class FarClaimGame
         paletteOrder = null;
         deleting = null;
         cargoPage = false;
+        editing = null;
+        sharing = false;
         bench = page;
     }
 
@@ -131,12 +152,19 @@ internal sealed partial class FarClaimGame
         var problem = campaign.WorkshopBlocker(hull, Draft);
         if (naming is { } field)
         {
-            draw.Head(field == Naming.Ship ? $"Name vessel FC-{ship.Id.Value:000}" : "Save new design", 62, 400, 36, Ink.Text);
+            draw.Head(field switch
+            {
+                Naming.Ship => $"Name vessel FC-{ship.Id.Value:000}",
+                Naming.Rename => "Rename saved design",
+                Naming.Package => "Save selected parts",
+                Naming.Search => "Search design names",
+                _ => "Save new design"
+            }, 62, 400, 36, Ink.Text);
             Label(field == Naming.Ship ? "SHIP NAME   /   22 CHARACTERS" : "DESIGN NAME   /   32 CHARACTERS", 64, 465);
             draw.Box(new(62, 498, 895, 56), Ink.Raised);
             draw.Outline(new(62, 498, 895, 56), Ink.Amber);
             Label(lettering + "_", 79, 518, Ink.Text);
-            Label("Type a name   /   Enter to save   /   Backspace to erase   /   Esc to cancel", 64, 589, Ink.Amber);
+            Label("Enter to confirm   /   Backspace to erase   /   Esc to cancel", 64, 589, Ink.Amber);
             return;
         }
 

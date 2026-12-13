@@ -397,7 +397,7 @@ public sealed partial class Campaign
         var designs = new HashSet<FitDoctrineId>();
         foreach (var design in state.FitDoctrines ?? [])
             if (design is null || design.Id.Value < 1 || design.Id.Value > state.NextFitDoctrineId ||
-                !designs.Add(design.Id) || string.IsNullOrWhiteSpace(design.Name) || design.Name.Length > 32 ||
+                !designs.Add(design.Id) || !Enum.IsDefined(design.Tag) || string.IsNullOrWhiteSpace(design.Name) || design.Name.Length > 32 ||
                 DesignBlocker(design.Hull, design.Fit) is not null)
                 throw new InvalidDataException("Save has an invalid ship design.");
         var undoShips = new HashSet<ShipId>();

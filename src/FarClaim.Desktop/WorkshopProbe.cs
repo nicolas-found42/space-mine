@@ -230,7 +230,52 @@ internal sealed partial class FarClaimGame
                 if (referenceRun.Speed == draftRun.Speed) throw new InvalidOperationException("Trial ignored drive edit.");
                 captureNext = "104-pin";
                 break;
-            case 359:
+            case 359: ProbeClick(138, 786); break;
+            case 361:
+                foreach (var c in "Relay Tender") TypeLetter(c);
+                Key(Keys.Enter);
+                break;
+            case 363: ProbeClick(872, 466); break;
+            case 365: ProbeClick(465, 379); break;
+            case 367: ProbeClick(708, 380); break;
+            case 369:
+                foreach (var c in "Pod tender") TypeLetter(c);
+                Key(Keys.Enter);
+                break;
+            case 371: ProbeClick(152, 461); break;
+            case 373:
+                if (!selection.Includes(Slot.Drive) || campaign.State.FitDoctrines?.Single() is not { Name: "Pod tender", Tag: DesignTag.Mining })
+                    throw new InvalidOperationException("Design rename, tag or part selection failed.");
+                captureNext = "105-package";
+                break;
+            case 375: ProbeClick(458, 678); break;
+            case 377: ProbeClick(290, 678); break;
+            case 379:
+                foreach (var c in "Engines") TypeLetter(c);
+                Key(Keys.Enter);
+                break;
+            case 381: ProbeClick(702, 423); break;
+            case 383:
+                foreach (var c in "eng") TypeLetter(c);
+                Key(Keys.Enter);
+                break;
+            case 385:
+                if (campaign.State.FitDoctrines!.Count(MatchesDesign) != 1) throw new InvalidOperationException("Search failed.");
+                ProbeClick(701, 315);
+                break;
+            case 387: ProbeClick(605, 464); break;
+            case 389:
+                if (Draft.Drive != Module.VectorDrive || Draft.Hold != ship.Fit.Hold) throw new InvalidOperationException("Overlay failed.");
+                ProbeClick(415, 259);
+                break;
+            case 391: ProbeClick(440, 686); break;
+            case 393: ProbeClick(436, 457); break;
+            case 395:
+                if (campaign.State.FitDoctrines?.Count != 3 || Draft != campaign.State.FitDoctrines[0].Fit || Draft == ship.Fit)
+                    throw new InvalidOperationException($"Blueprint file did not round trip. {toast}");
+                captureNext = "106-library";
+                break;
+            case 397:
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
                 Exit();
                 break;

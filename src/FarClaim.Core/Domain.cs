@@ -606,6 +606,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(AssignToSquadron), "AssignToSquadron")]
 [JsonDerivedType(typeof(ReinforceSquadron), "ReinforceSquadron")]
 [JsonDerivedType(typeof(SetAutoResumeWithdrawals), "SetAutoResumeWithdrawals")]
+[JsonDerivedType(typeof(CatalogDesign), "CatalogDesign")]
 [JsonDerivedType(typeof(SaveFitDoctrine), "SaveFitDoctrine")]
 [JsonDerivedType(typeof(ApplyFitDoctrine), "ApplyFitDoctrine")]
 [JsonDerivedType(typeof(DeleteDesign), "DeleteDesign")]
@@ -727,7 +728,7 @@ public sealed record CreateSquadron(string Name, SectorId HomeYard, Order Standi
 public sealed record AssignToSquadron(SquadronId Squadron, ShipId Ship) : Command;
 public sealed record ReinforceSquadron(SquadronId Squadron) : Command;
 public sealed record SetAutoResumeWithdrawals(bool Enabled) : Command;
-public sealed record SaveFitDoctrine(string Name, Hull Hull, Fitting Fit) : Command
+public sealed record SaveFitDoctrine(string Name, Hull Hull, Fitting Fit, DesignTag Tag = default, PartSet Parts = default) : Command
 {
     public override ActionResult ValidateShape() =>
         !DomainGuard.IsDefined(Hull) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)Hull)) : WellFormed;

@@ -80,9 +80,11 @@ internal sealed partial class FarClaimGame
 
     private void DrawDesigns()
     {
+        if (sharing) { DrawExchangeFiles(); return; }
+        if (editing is { } id && campaign.FindDoctrine(id) is { } selected) { DrawPackage(selected); return; }
         var stock = Catalog.DefaultFit(mockup.Hull);
         void Recipe(int x, string name, Fitting fit) =>
-            Button(new(x, 360, 214, 38), name, () => { Draft = fit; bench = Bench.Parts; });
+            Button(new(x, 360, 214, 38), name, () => { Draft = fit; ShowBench(Bench.Parts); });
         Recipe(62, "PROSPECTOR", stock with { Core = Module.FluxCore, Scanner = Module.SurveyArray,
             Tune = new() { Scan = SurveyBand.Deep, Cutter = Optics.Assay } });
         Recipe(291, "ROCK BREAKER", stock with { Beam = Module.DeepBeam, Core = Module.FluxCore,
@@ -94,34 +96,41 @@ internal sealed partial class FarClaimGame
         else
             Recipe(749, "ICE SCOUT", stock with { Scanner = Module.SurveyArray, Hold = Module.ExpandedRack,
                 Tune = new() { Drive = DriveTrim.Economy, Collector = Tractor.Wide, Scan = SurveyBand.Rapid } });
-        var list = campaign.State.FitDoctrines;
-        var count = list?.Count ?? 0;
+        var list = (campaign.State.FitDoctrines ?? []).Where(MatchesDesign).ToList();
+        var count = list.Count;
         libraryPage = Math.Clamp(libraryPage, 0, Math.Max(0, (count - 1) / 5));
-        Label($"SAVED DESIGNS   /   {count}   ·   LOADING ONLY CHANGES THE DRAFT", 62, 420, Ink.Amber);
-        if (count == 0) Label("Use Save As to record a design for any hull.", 62, 480);
+        Label($"SAVED   /   {count}", 62, 418, Ink.Amber);
+        Button(new(225, 406, 166, 35), hullOnly ? "THIS HULL" : "ALL HULLS", () => { hullOnly = !hullOnly; libraryPage = 0; }, true, hullOnly);
+        Button(new(401, 406, 176, 35), filter?.ToString().ToUpperInvariant() ?? "ALL TAGS", CycleFilter);
+        Button(new(587, 406, 220, 35), search.Length == 0 ? "SEARCH" : Trim(search, 185, 15), () => BeginName(Naming.Search));
+        Button(new(817, 406, 147, 35), "CLEAR", ResetLibrary);
+        if (count == 0) Label("No matches. Clear filters or save a design with Save As.", 62, 480);
         for (var i = 0; i < 5 && i + libraryPage * 5 < count; i++)
         {
-            var design = list![count - 1 - libraryPage * 5 - i];
+            var design = list[count - 1 - libraryPage * 5 - i];
             var y = 450 + i * 42;
-            Label(Trim(design.Name, 310, 15), 62, y + 10, Ink.Text);
-            Label(Catalog.Ship(design.Hull).Name, 382, y + 10);
-            Button(new(563, y, 114, 35), "LOAD", () =>
+            Label(Trim(design.Name, 248, 15), 62, y + 10, Ink.Text);
+            Label(design.Parts == default ? Catalog.Ship(design.Hull).Name : "Part set", 322, y + 10);
+            Label(design.Tag.ToString(), 461, y + 10, Ink.Amber);
+            Button(new(563, y, 114, 35), design.Parts == default ? "LOAD" : "OVERLAY", () =>
             {
-                ChangeDraft(design.Hull, design.Fit);
-                deleting = null;
-                bench = Bench.Parts;
+                if (design.Parts == default) ChangeDraft(design.Hull, design.Fit);
+                else if (!Overlay(design.Fit, design.Parts)) return;
+                ShowBench(Bench.Parts);
             });
             Button(new(687, y, 119, 35), "USE PAINT", () => Draft = Draft with { Paintwork = design.Fit.Paintwork });
-            Button(new(816, y, 148, 35), deleting == design.Id ? "CONFIRM DELETE" : "DELETE", () =>
+            Button(new(816, y, 148, 35), "MANAGE", () =>
             {
-                if (deleting != design.Id) { deleting = design.Id; return; }
-                Apply(new DeleteDesign(design.Id));
+                editing = design.Id;
+                selection = design.Parts;
                 deleting = null;
-            }, true, deleting == design.Id);
+            });
         }
         Button(new(62, 668, 135, 35), "NEWER", () => libraryPage--, libraryPage > 0);
         Button(new(208, 668, 135, 35), "OLDER", () => libraryPage++, (libraryPage + 1) * 5 < count);
-        if (deleting != null) Button(new(816, 668, 148, 35), "CANCEL DELETE", () => deleting = null);
+        Button(new(355, 668, 164, 35), "IMPORT", OpenExchangeFiles);
+        Button(new(531, 668, 210, 35), "POD CARRIER", () => LoadIndustrial(LaunchBay.Pod));
+        Button(new(753, 668, 211, 35), "ICE COLLECTOR", () => LoadIndustrial(LaunchBay.Collector));
     }
 
     private void DrawOrders(string? problem)

@@ -1,0 +1,56 @@
+using FarClaim.Core;
+
+namespace FarClaim.Scenarios;
+
+internal static class BlueprintScenarios
+{
+    public static void Exchange()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        var ship = game.Flagship;
+        var donor = Catalog.DefaultFit(Hull.Miner) with
+        {
+            Scanner = Module.SurveyArray, Beam = Module.SplitBeam, Core = Module.FluxCore, Plant = Module.Smelter,
+            CargoGear = new() { Bay = LaunchBay.Collector, Priority = Material.Ice },
+            Tune = new() { Cutter = Optics.Assay, Plant = Processing.Cold },
+            Rigs = new(RigKit.Aperture, RigKit.Winch) { PortOffline = true },
+            Paintwork = new() { Wings = Vanes.Salvaged, Details = new() { Port = Fairing.Skid, Decal = Stencil.Bars } }
+        };
+        var parts = new PartSet().Toggle(Slot.Scanner).Toggle(Slot.Beam);
+        Check.Give(game, new SaveFitDoctrine("Seam", Hull.Miner, donor, DesignTag.Survey, parts));
+        var entry = game.State.FitDoctrines!.Single();
+        var plan = Blueprint.From(entry);
+        var text = plan.Export();
+        Check.That(Blueprint.Import(text) == plan && !text.Contains("Credits") && !text.Contains("Registry"),
+            "Design export lost gear or leaked campaign state.");
+        foreach (var invalid in new[] { "", "{}", text[..^3], text.Replace("Salvaged", "Unknown"),
+                     text.Replace("SplitBeam", "Vernier"), text.Replace("\"Version\":1", "\"Version\":9"),
+                     new string('x', Blueprint.Limit + 1) })
+        {
+            try { Blueprint.Import(invalid); }
+            catch (InvalidDataException) { continue; }
+            throw new InvalidOperationException("Invalid blueprint was accepted.");
+        }
+        Check.Give(game, new CatalogDesign(entry.Id, "Trace sampler", DesignTag.Mining));
+        var recovered = Campaign.Deserialize(game.Serialize()).FindDoctrine(entry.Id)!;
+        Check.That(recovered.Name == "Trace sampler" && recovered.Tag == DesignTag.Mining && recovered.Parts == parts &&
+            plan.Name == "Seam" && ship.Fit == Catalog.Standard, "A rename changed the ship or the original snapshot.");
+        var overlay = parts.Overlay(ship.Fit, donor);
+        Check.That(overlay == (Catalog.Standard with { Beam = donor.Beam, Scanner = donor.Scanner, Tune = new() { Cutter = Optics.Assay } }),
+            "Unselected parts leaked into the overlay.");
+        Check.That(game.WorkshopBlocker(plan.Hull, plan.Fit) != null &&
+            Campaign.DesignBlocker(ship.Hull, parts.Toggle(Slot.Plant).Overlay(ship.Fit, donor)) != null,
+            "An imported pattern bypassed salvage or socket restrictions.");
+        game.Of(Banner.Freehold).Credits = 3000;
+        Check.Give(game, new ApplyFitDoctrine(ship.Id, entry.Id));
+        Check.That(ship.Fit == overlay, "Part set applied the whole donor hull.");
+        Check.Give(game, new UndoRefit(ship.Id));
+        Check.That(ship.Fit == Catalog.Standard, "Part set could not be reversed.");
+        foreach (var hull in Catalog.Hulls)
+        {
+            var plain = new Blueprint(1, "Factory", hull, Catalog.DefaultFit(hull), default, default);
+            Check.That(Blueprint.Import(plain.Export()) == plain, "Factory blueprint failed on " + hull);
+        }
+    }
+}
