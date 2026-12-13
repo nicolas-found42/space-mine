@@ -124,6 +124,45 @@ internal sealed partial class FarClaimGame
         return input;
     }
 
+    private void DrawStream(Slipstream stream)
+    {
+        var scanned = campaign.Flagship.ScanCooldown > 0;
+        for (var x = -Slipstream.End; x < Slipstream.End; x += 50)
+        {
+            var a = new Vector2(x, stream.Center(x));
+            var b = new Vector2(x + 50, stream.Center(x + 50));
+            var tint = stream.Turbulence(x) > 0 ? Ink.Red : Cyan;
+            var spread = Vector2.UnitY * Slipstream.HalfWidth;
+            draw.Line(a, b, Ink.Alpha(tint, 24), 36);
+            draw.Line(a - spread, b - spread, Ink.Alpha(tint, scanned ? 157 : 65), 1.7f);
+            draw.Line(a + spread, b + spread, Ink.Alpha(tint, scanned ? 157 : 65), 1.7f);
+            if (x % 150 != 0) continue;
+            var axis = X(stream.Flow(x));
+            var side = new Vector2(-axis.Y, axis.X);
+            var tip = a + axis * 10;
+            draw.Line(a - axis * 10 + side * 10, tip, tint, 2);
+            draw.Line(a - axis * 10 - side * 10, tip, tint, 2);
+            if (stream.Turbulence(x) <= 0) continue;
+            draw.Dash(a - spread, a + spread, Ink.Alpha(tint, 123), 19, 2);
+        }
+    }
+
+    private void DrawStreamReport(Ship ship)
+    {
+        if (campaign.Current is not { } stream || ship.Docked) return;
+        var fresh = ship.ScanCooldown > 0;
+        var strength = stream.Strength(ship.Position);
+        if (!fresh && strength == 0 && !showHelm) return;
+        var tint = stream.Surge ? Ink.Red : Cyan;
+        var direction = stream.North ? "EAST" : "WEST";
+        var phase = stream.Surge ? "HOT" : "OPEN";
+        var detail = fresh ? $"CENTER {phase} · {stream.Seconds:0.0} S" : "Q CHECK CENTER";
+        var box = new Rectangle(48, FlightSafe.Bottom - 42, 384, 31);
+        if (!Reserve(box, 4)) return;
+        CutFill(box, 6, Instrument);
+        draw.Text($"STREAM {direction} {strength,4:0%}   {detail}", box.Left + 12, box.Top + 7, 14, tint);
+    }
+
     private void DrawDriftWarning(Ship ship)
     {
         if (ship.Docked || ship.Velocity.LengthSquared() < 8 * 8) return;

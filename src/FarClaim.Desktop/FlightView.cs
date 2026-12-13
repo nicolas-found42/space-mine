@@ -136,6 +136,7 @@ internal sealed partial class FarClaimGame
             draw.Line(new(n, -2200), new(n, 2200), Ink.Alpha(Ink.Faint, gridAlpha), 0.62f);
             draw.Line(new(-2200, n), new(2200, n), Ink.Alpha(Ink.Faint, gridAlpha), 0.62f);
         }
+        if (campaign.Current is { } stream) DrawStream(stream);
         draw.Circle(Vector2.Zero, Campaign.Radius, Ink.Alpha(Ink.Dim, 72), 2.3f, 96);
         if (current.Port is { } port)
         {
@@ -229,6 +230,7 @@ internal sealed partial class FarClaimGame
         DrawContactMarkers();
         DrawHelm();
         DrawDriftWarning(ship);
+        DrawStreamReport(ship);
         var sortie = SortieTaskFor(ship, current);
         var needsCourseCue = claimCourse is not null || constructionAnchor == current.Id;
         if (needsCourseCue) DrawWaypoint(ship, current, sortie);
@@ -1223,6 +1225,13 @@ internal sealed partial class FarClaimGame
             var point = center + offset;
             draw.Rect(point.X, point.Y, 1.6f, 1.6f, rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint);
         }
+        if (campaign.Current is { } stream)
+            for (var x = -Slipstream.End; x <= Slipstream.End; x += 150)
+            {
+                var point = Offset(new(x, stream.Center(x)));
+                if (point.LengthSquared() < reachRadius * reachRadius)
+                    draw.Rect(center.X + point.X, center.Y + point.Y, 2, 2, stream.Turbulence(x) > 0 ? Ink.Red : Cyan);
+            }
         var berth = Offset(Numerics.Zero);
         Span<Vector2> pips = stackalloc Vector2[20];
         var occupied = 0;

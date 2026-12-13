@@ -135,6 +135,7 @@ public sealed partial class Campaign
         else if (input.Assist != FlightAssist.Free) ship.Velocity *= CoastRetention;
         // Bleed overspeed back toward the maximum speed set by ship stats and constants
         ship.Velocity = FlightDynamics.Govern(ship.Velocity, maximumSpeed);
+        if (!input.Brake) RideCurrent(ship);
         ship.Position += ship.Velocity * StepTime;
         Constrain(ship);
         var sector = At(ship.Sector);

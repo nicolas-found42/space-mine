@@ -125,6 +125,38 @@ internal static class FlightScenarios
         Check.That(game.PredictDrift().ReverseDistance > track.ReverseDistance, "Reverse prediction ignored mass.");
     }
 
+    public static void Current()
+    {
+        var game = ClearSky();
+        Check.That(game.Current == null, "Home gained a current.");
+        var ship = game.Flagship;
+        ship.Next = ship.Sector = new(2);
+        game.Local.Rocks.Clear();
+        var stream = game.Current!.Value;
+        ship.Position = new(0, stream.Center(0));
+        var drift = new FlightInput { Assist = FlightAssist.Free };
+        Check.Tick(game, 40, drift);
+        var downstream = ship.Velocity.X;
+        Check.That(downstream > 80 && !stream.Surge && ship.Heat < 5, "Quiet core lacked a tailwind.");
+        ship.Position = new(0, stream.Center(0) + Slipstream.HalfWidth);
+        ship.Velocity = default;
+        Check.Tick(game, 40, drift);
+        Check.That(ship.Velocity == default, "Flow leaked outside channel.");
+        ship.Position = new(0, stream.Center(0));
+        game.State.Tick = 10 * Campaign.TicksPerSecond - 1;
+        Check.That(!game.Current!.Value.Surge, "Front arrived early.");
+        var resumed = Campaign.Deserialize(game.Serialize());
+        Check.Tick(game, 30, drift);
+        Check.Tick(resumed, 30, drift);
+        Check.That(game.Current!.Value.Surge && ship.Velocity.X < -50 && ship.Velocity.Y > 40 &&
+            ship.Heat > 5 && game.Digest() == resumed.Digest(), "Surge or phase restore failed.");
+        game.State.Tick = 16 * Campaign.TicksPerSecond;
+        Check.That(!game.Current!.Value.Surge, "Throat did not reopen.");
+        ship.Next = ship.Sector = new(4);
+        var south = game.Current!.Value;
+        Check.That(!south.North && south.Flow(0).X < 0 && south.Center(0) > 0, "Gas flow did not reverse.");
+    }
+
     public static void Jets()
     {
         var game = ClearSky();

@@ -91,6 +91,19 @@ internal sealed partial class FarClaimGame
                 Hold(120, Keys.Space);
                 if (campaign.Flagship.Position.X >= 710 || campaign.Flagship.Velocity.Length() > 1)
                     throw new InvalidOperationException("Braking prediction failed.");
+                campaign.Flagship.Next = campaign.Flagship.Sector = new(2);
+                campaign.State.Tick = 10 * Campaign.TicksPerSecond;
+                campaign.Local.Rocks.Clear();
+                campaign.Flagship.Position = new(0, campaign.Current!.Value.Center(0));
+                camera = X(campaign.Flagship.Position);
+                flightAssist = FlightAssist.Coast;
+                Hold(30, Keys.Q);
+                if (campaign.Flagship.Velocity.Y < 40 || campaign.Flagship.ScanCooldown == 0)
+                    throw new InvalidOperationException("Survey missed thermal front.");
+                captureNext = "135-current";
+                break;
+            case 19:
+                Console.WriteLine("Crossed an active thermal front under survey.");
                 Exit();
                 break;
         }
