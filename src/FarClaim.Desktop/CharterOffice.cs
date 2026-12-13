@@ -10,11 +10,17 @@ internal sealed partial class FarClaimGame
         Heading("Charter office", "Earned commissions fund the next sortie, ship, or station.");
         Surface(new(38, 218, 311, 625), Ink.Amber);
         Surface(new(366, 218, 1039, 625), Ink.Amber);
-        var charterScene = new Rectangle(378, 228, 1015, 163);
-        Illustration(art.Mining, charterScene, 230);
-        draw.HorizGradRect(charterScene, Ink.Background, Color.Transparent);
         var log = campaign.State.Progress;
+        var wakePending = branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0;
+        var compact = log.Won || branch == Branch.Security || wakePending;
+        var charterScene = new Rectangle(378, 228, 1015, compact ? 79 : 191);
+        Illustration(art.Wake, charterScene, 206);
+        var mining = new Rectangle(charterScene.Right - 2 * charterScene.Height, charterScene.Y,
+            2 * charterScene.Height, charterScene.Height);
+        Illustration(art.Mining, mining, 255);
+        draw.HorizGradRect(charterScene, Ink.Background, Color.Transparent);
         var branches = Enum.GetValues<Branch>();
+        int remaining = 0, rewards = 0;
         var y = 257;
         foreach (var item in branches)
         {
@@ -27,6 +33,11 @@ internal sealed partial class FarClaimGame
                 if (Campaign.Charters[i].Branch != item) continue;
                 total++;
                 var flag = 1UL << i;
+                if (item == branch && (log.Settled & flag) == 0)
+                {
+                    remaining++;
+                    rewards += Campaign.Charters[i].Reward;
+                }
                 if ((log.Settled & flag) != 0) filed++;
                 else if ((log.Earned & flag) != 0) ready++;
             }
@@ -74,7 +85,12 @@ internal sealed partial class FarClaimGame
         if (branch == Branch.Security)
             Label(log.Won ? "Recorded proof qualified. Current claims are shown at left." :
                 Trim(corridor.Status, 971, 15), 398, 288, Ink.Mint);
-        y = 320;
+        if (!compact)
+        {
+            Metric(new(399, 326, 175, 62), "UNFILED", $"{remaining}", Cyan);
+            Metric(new(601, 326, 232, 62), "BASE REWARDS LEFT", $"{rewards:N0} CR", Ink.Amber);
+        }
+        y = charterScene.Bottom + 13;
         for (var i = 0; i < Campaign.Charters.Count; i++)
         {
             var charter = Campaign.Charters[i];
@@ -122,7 +138,7 @@ internal sealed partial class FarClaimGame
             Label(canFile ? "PHYSICAL PROOF COMPLETE · FILE THE CHARTER" :
                 "RATIFICATION FILED · FLIGHT OPERATIONS REMAIN OPEN", 398, 797, canFile ? Ink.Amber : Ink.Mint);
         }
-        else if (branch == Branch.Passage && (log.Earned & ~log.Settled & (1UL << Campaign.WakeAward)) != 0)
+        else if (wakePending)
             DrawWakeAward();
         else if (branch == Branch.Security) DrawCorridorProof();
     }

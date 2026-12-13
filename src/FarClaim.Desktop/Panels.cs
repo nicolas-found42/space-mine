@@ -236,6 +236,7 @@ internal sealed partial class FarClaimGame
             _ => art.Wake
         };
         var area = new Rectangle(0, 84, Width, canvasHeight - 84);
+        if (deck == Deck.Charter || deck == Deck.Command && commandTab == CommandTab.Mining) Illustration(art.Wake, area, 148);
         Illustration(scene, area, reducedMotion ? 164 : (int)MathHelper.SmoothStep(110, 164, deckBlend));
         draw.HorizGradRect(area, Ink.Alpha(Ink.Background, 237), Ink.Alpha(Ink.Background, 52));
         draw.GradRect(0, 84, Width, 137, Ink.Alpha(Ink.Background, 130), Ink.Alpha(Ink.Background, 44));
@@ -284,6 +285,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawToast()
     {
+        if (toastGood && toastTrade && deck == Deck.Cockpit && (nearestHostile != null || showHelm)) return;
         if (toastSeconds <= 0 || deck == Deck.Cockpit && ClaimCourseInterrupted &&
             toast.StartsWith("Lane clear.", StringComparison.Ordinal)) return;
         var box = ToastBounds();
