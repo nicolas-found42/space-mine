@@ -664,6 +664,9 @@ public sealed partial class Campaign
         ship.TransitSeconds = 0;
         ship.Hull = Hull.Rig;
         ship.Fit = Catalog.Standard;
+        State.RefitUndo?.RemoveAll(entry => entry.Ship == ship.Id);
+        ship.ModuleWear = null;
+        ship.OverheatMask = 0;
         ship.HitPoints = ship.MaximumHull;
         ship.Shield = ship.MaximumShield;
         ship.ShieldDelay = 0;

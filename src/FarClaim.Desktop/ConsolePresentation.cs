@@ -18,7 +18,7 @@ internal sealed partial class FarClaimGame
     private bool landscapeConsole;
     private bool AdaptiveConsole => portraitConsole || landscapeConsole;
     private bool WideAtlas => landscapeConsole && deck == Deck.Atlas;
-    private bool ExpandedFittingView => portraitConsole && deck == Deck.Station && service == ServicePage.Fittings &&
+    private bool ExpandedFittingView => workshopShip == null && portraitConsole && deck == Deck.Station && service == ServicePage.Fittings &&
         consolePane == ConsolePane.Sidebar;
     private ConsolePane consolePane;
     private readonly (Rectangle Source, Rectangle Destination)[] sideControls = new (Rectangle, Rectangle)[4];
@@ -41,7 +41,7 @@ internal sealed partial class FarClaimGame
         consoleSource = (deck, consolePane) switch
         {
             (Deck.Station, ConsolePane.Main) => new(38, 218, 957, 625),
-            (Deck.Station, ConsolePane.Sidebar) when service == ServicePage.Fittings => ExpandedFittingSource,
+            (Deck.Station, ConsolePane.Sidebar) when ExpandedFittingView => ExpandedFittingSource,
             (Deck.Station, ConsolePane.Sidebar) => new(1011, 218, 394, 625),
             (Deck.Fleet, ConsolePane.Main) => new(455, 218, 950, 625),
             (Deck.Fleet, ConsolePane.Sidebar) => new(38, 218, 400, 625),

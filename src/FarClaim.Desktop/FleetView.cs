@@ -87,8 +87,8 @@ internal sealed partial class FarClaimGame
         draw.Head(Trim(ship.Name, 418, 42), 485, 242, 42, Ink.Text);
         var hullPlate = new Rectangle(1220, 240, 159, 133);
         Surface(hullPlate, Cyan, grid: true);
-        draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(1300, 302), 137, 137, 0, Color.White);
-        Label($"{Catalog.Ship(ship.Hull).Name.ToUpperInvariant()}  /  {Catalog.Sector(ship.Sector).Name}", 489, 301, Ink.Amber);
+        DrawShipAssembly(ship, new(1300, 302), 137, 0, true);
+        DrawTrimmed($"FC-{ship.Id.Value:000} / {Catalog.Ship(ship.Hull).Name.ToUpperInvariant()} / {Catalog.Sector(ship.Sector).Name}", 489, 301, 420, 15, Ink.Amber);
         if (!owner)
         {
             Button(new(922, 244, 284, 34), "REGIONAL POSTINGS", () => showCrewPostings = true,

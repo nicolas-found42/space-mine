@@ -1,0 +1,176 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework.Input;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    private void WorkshopProbe(int frameNumber)
+    {
+        var ship = campaign.Flagship;
+        void Key(Keys key)
+        {
+            ReadInput(0, default, default, true);
+            ReadInput(0, new KeyboardState(key), default, true);
+        }
+        switch (frameNumber)
+        {
+            case 18:
+                focus = -1;
+                for (var i = 0; i < hotspots.Count; i++)
+                {
+                    Key(Keys.Down);
+                    if (focus >= 0 && hotspots[focus].Label == "SHIP DESIGNER") break;
+                }
+                Key(Keys.Enter);
+                break;
+            case 20:
+                if (workshopShip != ship) throw new InvalidOperationException("Keyboard could not enter designer.");
+                ProbeClick(530, 439);
+                break;
+            case 22:
+                if (focus < 0 || hotspots[focus].Label != "SPLIT CUTTER")
+                    throw new InvalidOperationException("Cycling a socket lost keyboard focus.");
+                captureNext = "76-parts";
+                break;
+            case 24: ProbeClick(221, 260); break;
+            case 26: ProbeClick(272, 376); break;
+            case 28: ProbeClick(272, 460); break;
+            case 30: ProbeClick(272, 549); break;
+            case 32: captureNext = "77-tuning"; break;
+            case 34: ProbeClick(308, 262); break;
+            case 36:
+            case 38: ProbeClick(317, 385); break;
+            case 40: ProbeClick(726, 385); break;
+            case 42: ProbeClick(318, 496); break;
+            case 44: ProbeClick(722, 495); break;
+            case 46: ProbeClick(318, 558); break;
+            case 48: ProbeClick(724, 559); break;
+            case 50: ProbeClick(280, 616); break;
+            case 52:
+                if (Draft.Paintwork.Hull != Paint.Glacier || Draft.Tune.Cutter != Optics.Longwave ||
+                    Draft.Beam != Module.SplitBeam || ship.Fit == Draft || campaign.Credits != 6000)
+                    throw new InvalidOperationException("Dry run changed live equipment or skipped a control.");
+                captureNext = "78-livery";
+                break;
+            case 53: ProbeClick(610, 258); break;
+            case 54: ProbeClick(135, 790); break;
+            case 56:
+                foreach (var c in "Ice Runner") TypeLetter(c);
+                captureNext = "79-naming";
+                break;
+            case 58: Key(Keys.Enter); break;
+            case 60:
+                if (campaign.State.FitDoctrines?.Single().Name != "Ice Runner" || !ship.Docked)
+                    throw new InvalidOperationException("Name entry did not isolate pilot controls.");
+                captureNext = "80-library";
+                break;
+            case 62: ProbeClick(570, 313); break;
+            case 64: ProbeClick(603, 465); break;
+            case 66: ProbeClick(845, 784); break;
+            case 68:
+                if (ship.Fit != Draft || ship.Fit.Paintwork.Wings != Vanes.Swept || campaign.Credits != 5825)
+                    throw new InvalidOperationException($"Draft installation diverged. {toast}");
+                ProbeClick(877, 316);
+                break;
+            case 70:
+                foreach (var c in "Deep Vein") TypeLetter(c);
+                Key(Keys.Enter);
+                break;
+            case 72:
+                if (ship.Name != "Deep Vein") throw new InvalidOperationException("Rename failed.");
+                ProbeClick(513, 259);
+                break;
+            case 74: ProbeClick(263, 635); break;
+            case 76: captureNext = "81-orders"; break;
+            case 78: ProbeClick(803, 638); break;
+            case 80:
+                if (campaign.Local.Port?.Build is not { ExtraCopies: 1 } build || build.Design != Draft)
+                    throw new InvalidOperationException("Build order failed to snapshot the draft.");
+                captureNext = "82-custom-yard";
+                break;
+            case 82: ProbeClick(1170, 641); break;
+            case 84:
+                if (campaign.Local.Port?.Build is not { ExtraCopies: 0, Phase: YardPhase.Building })
+                    throw new InvalidOperationException("Cancelling repeats lost the current hull.");
+                Key(Keys.F2);
+                break;
+            case 101: captureNext = "83-custom-fleet"; break;
+            case 103: Key(Keys.Escape); break;
+            case 122:
+                Key(Keys.E);
+                break;
+            case 142:
+                if (ship.Docked) Key(Keys.E);
+                Key(Keys.B);
+                break;
+            case 164:
+                if (ship.Fit.Tune.Power != PowerBus.Engines || ship.Docked)
+                    throw new InvalidOperationException("In-flight power cycling failed.");
+                zoom = desiredZoom = 2.1f;
+                RunTicks(Campaign.StepTime, new(0, 1, false, false, false, false));
+                captureNext = "84-custom-flight";
+                break;
+            case 167:
+                Key(Keys.F4);
+                break;
+            case 185: ProbeClick(1302, 166); break;
+            case 188: ProbeClick(610, 258); break;
+            case 191: ProbeClick(610, 382); break;
+            case 194: ProbeClick(825, 382); break;
+            case 197:
+                if (bench != Bench.Trial || draftRun.Wear < 80 || !conditions.Loaded || ship.ModuleWear != null)
+                    throw new InvalidOperationException("Trial missed the boost or wore live parts.");
+                captureNext = "85-design-trial";
+                break;
+            case 200: ProbeClick(705, 260); break;
+            case 202: ProbeClick(165, 409); break;
+            case 204: ProbeClick(165, 461); break;
+            case 206:
+                if (Draft.CrewPlan != new CrewPlan(FuelPolicy.FollowHelm, ReturnLoad.Half))
+                    throw new InvalidOperationException("Crew settings did not reach the draft.");
+                captureNext = "86-crew";
+                break;
+            case 209: ProbeClick(175, 565); break;
+            case 212: ProbeClick(510, 566); break;
+            case 215:
+                if (campaign.State.Squadrons?.Single().Replacements?[ship.Hull] != Draft)
+                    throw new InvalidOperationException("Crew panel did not bind the current pattern.");
+                ProbeClick(820, 260);
+                break;
+            case 217: ProbeClick(794, 436); break;
+            case 219: ProbeClick(905, 478); break;
+            case 221:
+                if (Draft.Rigs != new RigPair(RigKit.Radiator, RigKit.Brake))
+                    throw new InvalidOperationException("Failed to load both utility rails.");
+                captureNext = "87-utility";
+                break;
+            case 223:
+                PrepareHandlingView();
+                campaign.Of(Banner.Freehold).Credits = 3000;
+                if (!campaign.Execute(new Commission(Hull.Miner, Catalog.Home)).Ok)
+                    throw new InvalidOperationException("Failed to commission swap partner.");
+                slot = Slot.Beam;
+                break;
+            case 242: ProbeClick(1140, 716); break;
+            case 245: captureNext = "88-exchange"; break;
+            case 248: ProbeClick(1140, 716); break;
+            case 251:
+                if (ship.Fit.Beam != Module.SplitBeam || campaign.State.Ships[^1].Fit.Beam != Module.StarterBeam)
+                    throw new InvalidOperationException("Parts did not change ships.");
+                ProbeClick(851, 260);
+                break;
+            case 254: ProbeClick(413, 313); break;
+            case 257: ProbeClick(840, 790); break;
+            case 260:
+                if (bench != Bench.Orders || mockup.Hull == ship.Hull || campaign.Local.Port?.Build != null)
+                    throw new InvalidOperationException("Reviewing a different hull must open Orders without a purchase.");
+                captureNext = "89-hull-review";
+                break;
+            case 262:
+                Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
+                Exit();
+                break;
+        }
+    }
+}

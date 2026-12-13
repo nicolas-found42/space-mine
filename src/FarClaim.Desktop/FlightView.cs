@@ -497,7 +497,7 @@ internal sealed partial class FarClaimGame
         var tint = Procedural.Banners[(int)ship.Banner];
         var size = Campaign.ShipRadius(ship) * (player ? 3.1f : 2.7f);
         if (!ship.Docked && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.56f))
-            DrawDrive(ship, position, aim, size, tint, player);
+            DrawDrive(ship, position, aim, size, Procedural.Pigment(ship.Fit.Paintwork.Trail, tint), player);
         DrawShipAssembly(ship, position, size, ship.Heading, player || !compressedContacts);
         if (ship.ShieldDelay > 164 && ship.Shield > 0 && (!compressedContacts || player))
             draw.Circle(position, size * .57f, Ink.Alpha(tint, (ship.ShieldDelay - 164) * 3), 2, 24);
@@ -569,12 +569,18 @@ internal sealed partial class FarClaimGame
     private void DrawShipAssembly(Ship ship, Vector2 center, float size, float heading, bool detail,
         bool engineering = false, Fitting? proposedFit = null)
     {
-        var texture = engineering ? art.EngineeringHull(ship.Banner, ship.Hull) : art.Ship(ship.Banner, ship.Hull);
+        var texture = art.PaintedHull(ship.Banner, ship.Hull, ship.Fit.Paintwork, engineering);
         draw.Sprite(texture, center, size, size, heading, Color.White);
         if (!detail) return;
         var fit = proposedFit ?? ship.Fit;
         var forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading)) * size;
         var across = new Vector2(-forward.Y, forward.X);
+        if (ship.Fit.Paintwork != default) DrawLivery(ship.Fit.Paintwork, center, forward, across, size);
+        if (ship.Fit.Rigs != default)
+        {
+            DrawUtilityMount(ship.Fit.Rigs.Port, center, forward, -across, size);
+            DrawUtilityMount(ship.Fit.Rigs.Starboard, center, forward, across, size);
+        }
         var sockets = Sockets[(int)ship.Banner];
         var tint = Procedural.Banners[(int)ship.Banner];
         Vector2 At(Vector2 point) => center + forward * point.X + across * point.Y;
@@ -838,6 +844,10 @@ internal sealed partial class FarClaimGame
         draw.Head($"{ship.Velocity.Length():000}", 253, 814, 34, Ink.Text);
         draw.Text("U/S", 328, 829, 12, Ink.Dim);
         DrawHeadingTape(ship);
+        var shed = Campaign.Suspended(ship);
+        draw.Text($"[B] {ship.Fit.Tune.Power.ToString().ToUpperInvariant()}" +
+            (shed == HeatGuard.Manual ? "" : $" · LIMIT {shed.ToString().ToUpperInvariant()}"), 253, 851, 11,
+            shed == HeatGuard.Manual ? Ink.Mint : Ink.Red);
         draw.Rect(482, 754, 1, 94, Ink.Line);
 
         var hull = ship.HitPoints / ship.MaximumHull;

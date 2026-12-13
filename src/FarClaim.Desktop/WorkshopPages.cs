@@ -1,0 +1,158 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    private void DrawTuning()
+    {
+        var t = Draft.Tune;
+        var y = 359;
+        void Setting(string label, Enum value, ShipTuning next, string effect, bool enabled = true)
+        {
+            Label(label, 62, y + 10);
+            Button(new(218, y, 195, 36), value.ToString().ToUpperInvariant(),
+                () => Draft = Draft with { Tune = next }, enabled);
+            DrawTrimmed(effect, 434, y + 10, 532, 15, Ink.Text);
+            y += 43;
+        }
+        Setting("MASS FLOW", t.Drive, t with { Drive = NextEnum(t.Drive) },
+            $"Thrust {t.Thrust():P0} with bus · drive heat {t.DriveHeat():P0}");
+        Setting("STEERING", t.Steering, t with { Steering = NextEnum(t.Steering) },
+            $"Turn limit {t.Turn():P0} · response {t.Slew():P0}");
+        Setting("CUTTER OPTICS", t.Cutter, t with { Cutter = NextEnum(t.Cutter) },
+            $"Rock {Draft.Cutting(false):P0} · trace {Draft.Cutting(true):P0} · heat {t.CutHeat():P0}");
+        Setting("SURVEY", t.Scan, t with { Scan = NextEnum(t.Scan) },
+            $"{Draft.ScanRadius()} u · recharge {t.ScanTicks() * Campaign.StepTime:0.00} s · deep needs 4 power");
+        Setting("TRACTOR", t.Collector, t with { Collector = NextEnum(t.Collector) },
+            $"{Draft.TractorRadius()} u · pull {t.Pull():P0} · wide needs 5 power");
+        Setting("PLANT [K]", t.Plant, t with { Plant = NextEnum(t.Plant) }, Draft.Plant is null ?
+            "Fit a processing plant to tune production." : t.Plant switch
+            {
+                Processing.Cold => "1 t per cycle · 7 heat · 3 extra power",
+                Processing.Batch => "2 t per cycle · 30 heat · 5 extra power",
+                _ => "1 t per cycle · 13 heat"
+            }, Draft.Plant is not null);
+        Setting("POWER [B]", t.Power, t with { Power = NextEnum(t.Power) },
+            $"Thrust {t.Thrust():P0} · cut {Draft.Cutting(false):P0} · shield charge {t.Recharge() * Draft.Rigs.Recharge():P0}");
+        Setting("HEAT GUARD", t.Shed, t with { Shed = NextEnum(t.Shed) }, t.Shed switch
+        {
+            HeatGuard.Manual => "No automatic cutoff. F6 controls thermal boosts.",
+            HeatGuard.Drive => "At 88% heat throttle falls to quarter power.",
+            HeatGuard.Shields => "At 88% heat shield charging pauses.",
+            _ => "At 88% heat extraction pauses."
+        });
+    }
+
+    private void DrawPaint()
+    {
+        var look = Draft.Paintwork;
+        var count = 0;
+        void Picker(string title, Enum value, Livery next)
+        {
+            var x = 62 + count % 2 * 462;
+            var y = 365 + count / 2 * 57;
+            Label(title, x, y + 11);
+            Button(new(x + 141, y, 236, 40), value.ToString().ToUpperInvariant(), () => Draft = Draft with { Paintwork = next });
+            if (value is Paint pigment)
+                draw.Rect(x + 390, y + 6, 27, 27, Procedural.Pigment(pigment, Procedural.Banners[(int)Banner.Freehold]));
+            count++;
+        }
+        Picker("HULL PAINT", look.Hull, look with { Hull = NextEnum(look.Hull) });
+        Picker("TRIM", look.Trim, look with { Trim = NextEnum(look.Trim) });
+        Picker("EXHAUST", look.Trail, look with { Trail = NextEnum(look.Trail) });
+        Picker("FINISH", look.Finish, look with { Finish = NextEnum(look.Finish) });
+        Picker("STRIPES", look.Mark, look with { Mark = NextEnum(look.Mark) });
+        Picker("EMBLEM", look.Badge, look with { Badge = NextEnum(look.Badge) });
+        Picker("PROW", look.Nose, look with { Nose = NextEnum(look.Nose) });
+        Picker("VANES", look.Wings, look with { Wings = NextEnum(look.Wings) });
+        Picker("NOZZLES", look.Engines, look with { Engines = NextEnum(look.Engines) });
+        Button(new(665, 593, 236, 40), "RESET LIVERY", () => Draft = Draft with { Paintwork = default });
+        Label(campaign.State.Exploration?.VaneSource is { } found ? $"SALVAGED VANES   /   RECOVERED AT {Catalog.Sector(found).Name}" :
+            "SALVAGED VANES   /   RECOVER FROM A PROBE SITE IN COMMAND [F6]", 62, 657, Ink.Amber);
+        Label("Bodywork is cosmetic. Save a design to reuse the colors and silhouette.", 62, 684);
+    }
+
+    private void DrawDesigns()
+    {
+        var stock = Catalog.DefaultFit(mockup.Hull);
+        void Recipe(int x, string name, Fitting fit) =>
+            Button(new(x, 360, 214, 38), name, () => { Draft = fit; bench = Bench.Parts; });
+        Recipe(62, "PROSPECTOR", stock with { Core = Module.FluxCore, Scanner = Module.SurveyArray,
+            Tune = new() { Scan = SurveyBand.Deep, Cutter = Optics.Assay } });
+        Recipe(291, "ROCK BREAKER", stock with { Beam = Module.DeepBeam, Core = Module.FluxCore,
+            Tune = new() { Collector = Tractor.Wide, Cutter = Optics.Fracture } });
+        Recipe(520, "PACKET RUNNER", stock with { Drive = Module.VectorDrive, Core = Module.FluxCore,
+            Hold = Module.ShieldedRack, Tune = new() { Power = PowerBus.Engines } });
+        if (Catalog.Ship(mockup.Hull).SupportsSlot(Slot.Plant))
+            Recipe(749, "REFINER", stock with { Core = Module.FluxCore, Hold = Module.ExpandedRack, Plant = Module.Smelter });
+        else
+            Recipe(749, "ICE SCOUT", stock with { Scanner = Module.SurveyArray, Hold = Module.ExpandedRack,
+                Tune = new() { Drive = DriveTrim.Economy, Collector = Tractor.Wide, Scan = SurveyBand.Rapid } });
+        var list = campaign.State.FitDoctrines;
+        var count = list?.Count ?? 0;
+        libraryPage = Math.Clamp(libraryPage, 0, Math.Max(0, (count - 1) / 5));
+        Label($"SAVED DESIGNS   /   {count}   ·   LOADING ONLY CHANGES THE DRAFT", 62, 420, Ink.Amber);
+        if (count == 0) Label("Use Save As to record a design for any hull.", 62, 480);
+        for (var i = 0; i < 5 && i + libraryPage * 5 < count; i++)
+        {
+            var design = list![count - 1 - libraryPage * 5 - i];
+            var y = 450 + i * 42;
+            Label(Trim(design.Name, 310, 15), 62, y + 10, Ink.Text);
+            Label(Catalog.Ship(design.Hull).Name, 382, y + 10);
+            Button(new(563, y, 114, 35), "LOAD", () =>
+            {
+                mockup.Hull = design.Hull;
+                Draft = design.Fit;
+                deleting = null;
+                bench = Bench.Parts;
+            });
+            Button(new(687, y, 119, 35), "USE PAINT", () => Draft = Draft with { Paintwork = design.Fit.Paintwork });
+            Button(new(816, y, 148, 35), deleting == design.Id ? "CONFIRM DELETE" : "DELETE", () =>
+            {
+                if (deleting != design.Id) { deleting = design.Id; return; }
+                Apply(new DeleteDesign(design.Id));
+                deleting = null;
+            }, true, deleting == design.Id);
+        }
+        Button(new(62, 668, 135, 35), "NEWER", () => libraryPage--, libraryPage > 0);
+        Button(new(208, 668, 135, 35), "OLDER", () => libraryPage++, (libraryPage + 1) * 5 < count);
+        if (deleting != null) Button(new(816, 668, 148, 35), "CANCEL DELETE", () => deleting = null);
+    }
+
+    private void DrawOrders(string? problem)
+    {
+        var hull = mockup.Hull;
+        var port = campaign.At(selectedSector).Port;
+        var group = campaign.YardGroup(selectedSector, hull);
+        var order = new InstallDesign(selectedSector, hull, Draft, group);
+        var quote = campaign.QuoteDesign(order);
+        draw.Head("Group refit", 62, 357, 29, Ink.Text);
+        Label($"{group.Length} matching hulls here · {quote.ChangedShips} to change · net {PriceLabel(quote.NetCost)}", 62, 403, Ink.Amber);
+        DrawTrimmed(string.Join("  /  ", group.Select(id => $"FC-{id.Value:000} {campaign.Find(id)!.Name}")), 62, 434, 900, 15, Ink.Dim);
+        DrawTrimmed(quote.Blocker ?? "Applies all parts, paint and tuning. Undo per ship.", 62, 476, 617, 15,
+            quote.Blocker == null ? Ink.Dim : Ink.Amber);
+        Button(new(706, 464, 258, 41), $"REFIT GROUP · {quote.ChangedShips}", () => Apply(order), quote.Blocker is null);
+        draw.Rect(62, 521, 901, 1, Ink.Line);
+        draw.Head("New construction", 62, 537, 29, Ink.Text);
+        var price = Campaign.DesignPrice(hull, Draft);
+        var materials = Catalog.Ship(hull).Materials;
+        Label($"Each   {price:N0} cr   /   {materials.Alloy} t alloy   /   {materials.Cells} t cells   ·   funded one hull at a time", 62, 584);
+        var yard = port is not null && port.Has(Facility.Shipyard) && (port.Owner == Banner.Freehold ||
+            campaign.IsHostedYard(selectedSector) && campaign.Flagship.Docked && campaign.Flagship.Sector == selectedSector);
+        var issue = problem ?? (!yard ? "Select your yard or dock at a host yard." : port!.Build != null ? "Berth occupied." :
+            hull == Hull.Frigate && port.Level < 2 || hull == Hull.Capital && port.Level < 3 ? "Upgrade the yard first." : null);
+        Button(new(62, 616, 62, 41), "-", () => copies--, copies > 1);
+        Label(copies == 1 ? "1 SHIP" : $"{copies} SHIPS", 145, 629, Ink.Text);
+        Button(new(237, 616, 62, 41), "+", () => copies++, copies < 10);
+        Label($"TOTAL   {price * copies:N0} CR", 337, 629, Ink.Amber);
+        Button(new(706, 616, 258, 41), $"QUEUE {copies} AT YARD", () =>
+        {
+            if (Apply(new BuildDesign(selectedSector, hull, Draft, copies)).Ok) service = ServicePage.Shipyard;
+        }, issue is null);
+        DrawTrimmed(issue ?? $"First hull shortfall   {Math.Max(0, price - campaign.Credits)} cr   /   " +
+            $"{Math.Max(0, materials.Alloy - port!.Stock.Alloy)} t alloy   /   {Math.Max(0, materials.Cells - port.Stock.Cells)} t cells",
+            62, 678, 896, 15, issue == null ? Ink.Dim : Ink.Amber);
+    }
+}

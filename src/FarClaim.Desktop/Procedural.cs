@@ -455,6 +455,25 @@ internal sealed class Procedural : IDisposable
         }
     }
 
+    private readonly Dictionary<(Hull, Paint, Finish, bool), Texture2D> painted = [];
+
+    public static Color Pigment(Paint paint, Color fallback) => paint switch
+    {
+        Paint.Amber => Ink.Amber, Paint.Glacier => Materials[(int)Material.Ice], Paint.Mint => Ink.Mint,
+        Paint.Ember => Banners[(int)Banner.Cinder], Paint.Violet => Banners[(int)Banner.Vesper],
+        Paint.Ivory => Ink.Text, Paint.Graphite => Ink.Faint, _ => fallback
+    };
+
+    public Texture2D PaintedHull(Banner banner, Hull hull, Livery scheme, bool engineering = false)
+    {
+        var stock = engineering ? EngineeringHull(banner, hull) : Ship(banner, hull);
+        if (banner != Banner.Freehold || scheme.Hull == Paint.Factory && scheme.Finish == Finish.Satin) return stock;
+        var key = (hull, scheme.Hull, scheme.Finish, engineering);
+        if (!painted.TryGetValue(key, out var tile))
+            painted[key] = tile = ShipTile(stock.GraphicsDevice, banner, hull, scheme, engineering);
+        return tile;
+    }
+
     private static readonly (float X, float Y)[][] FreeholdFrames =
     [
         // Wren rig: exposed parallel tool rails.
@@ -477,12 +496,13 @@ internal sealed class Procedural : IDisposable
             (.96f,-.20f),(.91f,.30f),(.55f,.45f),(.55f,.57f),(.10f,.57f),(.10f,.69f),(-.72f,.69f),(-.90f,.48f)]
     ];
 
-    private static Texture2D ShipTile(GraphicsDevice device, Banner banner, Hull hull, bool engineering = false)
+    private static Texture2D ShipTile(GraphicsDevice device, Banner banner, Hull hull, Livery scheme = default, bool engineering = false)
     {
         var tile = new Tile(engineering ? EngineeringTextureSize : 104, (int)banner * 31 + (int)hull * 7 + 5,
             surfaceSheen: engineering ? .28f : .07f, weathering: engineering ? .53f : .09f);
-        var paint = Banners[Wrap((int)banner, Banners.Length)];
-        var shell = Color.Lerp(new Color(27, 43, 59), paint, banner == Banner.Freehold && hull != Hull.Rig ? .17f : .27f);
+        var paint = Pigment(scheme.Hull, Banners[Wrap((int)banner, Banners.Length)]);
+        var shell = Color.Lerp(new Color(27, 43, 59), paint, scheme.Hull != Paint.Factory ? .62f : banner == Banner.Freehold && hull != Hull.Rig ? .17f : .27f);
+        if (scheme.Finish == Finish.Matte) paint = Ink.Mix(paint, Ink.Panel, .35f);
         var dark = new Color(16, 26, 40);
         var light = Color.Lerp(paint, Ink.Text, 0.25f);
         var trim = Color.Lerp(shell, light, 0.46f);
@@ -539,6 +559,11 @@ internal sealed class Procedural : IDisposable
                 break;
         }
         AddHullStructure(tile, banner, hull, shell, trim, dark, paint);
+        if (scheme.Finish == Finish.Metallic)
+        {
+            tile.Plate(-.68f, -.38f, 1.2f, .064f, Ink.Text);
+            tile.Plate(-.68f, .325f, 1.2f, .064f, Ink.Dim);
+        }
         if (banner == Banner.Freehold && hull != Hull.Rig)
         {
             DrawFreeholdDeck(tile, hull, shell, dark, paint);
@@ -1571,6 +1596,8 @@ internal sealed class Procedural : IDisposable
     {
         if (disposed) return; // idempotent, and safe on a partially built instance
         disposed = true;
+        foreach (var texture in painted.Values) texture.Dispose();
+        painted.Clear();
         foreach (var texture in ships) texture?.Dispose();
         foreach (var texture in engineeringHulls) texture?.Dispose();
         foreach (var texture in stations) texture?.Dispose();

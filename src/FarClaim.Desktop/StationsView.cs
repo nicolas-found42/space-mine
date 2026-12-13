@@ -62,7 +62,9 @@ internal sealed partial class FarClaimGame
             DrawYardSummary(sector.Id, port);
         else if (service == ServicePage.Fittings)
         {
-            DrawFittingBlueprint(campaign.Find(selectedShip) ?? ship);
+            var outfitted = campaign.Find(selectedShip) ?? ship;
+            if (workshopShip == outfitted) DrawDraftPreview(outfitted);
+            else DrawExchangePartner(outfitted);
         }
         else if (port is not null)
         {
@@ -481,6 +483,8 @@ internal sealed partial class FarClaimGame
         Segments(x, y + 36, 70, 5, (float)value / scale, tint, 6);
     }
 
+    private readonly Ship yardModel = new();
+
     private void DrawYardSummary(SectorId at, Port port)
     {
         draw.Head(port.Owner == Banner.Freehold ? "Build berth" : "Host shipyard", 1034, 245, 34, Ink.Text);
@@ -498,7 +502,17 @@ internal sealed partial class FarClaimGame
             Surface(new(1035, 306, 346, 156), Cyan, grid: true);
             draw.Head(Catalog.Ship(project.Hull).Name, 1048, 316, 27, Ink.Text);
             DrawSlipway(new(1166, 333, 194, 93));
-            draw.Sprite(art.EngineeringHull(project.Buyer, project.Hull), new(1263, 380), 118, 118, 0, Ink.Mix(Color.White, Cyan, .32f));
+            if (project.Design is { } design)
+            {
+                yardModel.Banner = project.Buyer;
+                yardModel.Hull = project.Hull;
+                yardModel.Fit = design;
+                DrawShipAssembly(yardModel, new(1263, 380), 112, 0, true, engineering: true);
+                Label($"CUSTOM × {project.ExtraCopies + 1}", 1048, 352, Ink.Amber);
+                Label($"{project.Price:N0} CR", 1048, 375, Ink.Amber);
+            }
+            else
+                draw.Sprite(art.EngineeringHull(project.Buyer, project.Hull), new(1263, 380), 118, 118, 0, Ink.Mix(Color.White, Cyan, .32f));
             var waiting = project.Phase == YardPhase.AwaitingFunding;
             if (!waiting)
             {
@@ -528,7 +542,11 @@ internal sealed partial class FarClaimGame
                 Control(new(1035, 518, 346, 41), "CANCEL UNFUNDED ORDER", () => Apply(new CancelHull(at, project.Id)),
                     style: ControlStyle.Hazard, glyph: Mark.Warning);
             else if (!waiting)
+            {
                 Label("MATERIALS COMMITTED TO THE HULL", 1035, 526, Ink.Dim);
+                if (project.Buyer == Banner.Freehold && project.ExtraCopies > 0)
+                    Button(new(1035, 622, 346, 41), $"CANCEL {project.ExtraCopies} UNSTARTED", () => Apply(new CancelHull(at, project.Id)));
+            }
         }
         if (port.LastLaunchedHull is { } id && campaign.Find(id) is { Alive: true, Banner: Banner.Freehold } ship)
             Button(new(1035, 675, 346, 39), $"MANAGE {ship.Name}",
@@ -561,7 +579,13 @@ internal sealed partial class FarClaimGame
     {
         var ship = campaign.Find(selectedShip) ?? campaign.Flagship;
         fittingPreview = null;
-        draw.Head($"Outfitting / {ship.Name}", 59, 245, 35, Ink.Text);
+        if (workshopShip == ship)
+        {
+            DrawWorkshop(ship);
+            return;
+        }
+        draw.Head(Trim($"Outfitting / {ship.Name}", 663, 35), 59, 245, 35, Ink.Text);
+        Button(new(736, 242, 228, 43), "SHIP DESIGNER", () => StartDesign(ship), true, true);
         var atYard = ship.Sector == selectedSector && campaign.CanServiceAtYard(ship);
         var x = 59;
         foreach (var group in Catalog.Slots)
@@ -635,7 +659,7 @@ internal sealed partial class FarClaimGame
         DrawWrapped(footerText, 72, 764, 374, 13, atYard ? Ink.Dim : Ink.Red);
         if (campaign.CanUndoRefit(ship.Id))
             Button(new(468, 765, 146, 42), "UNDO REFIT", () => Apply(new UndoRefit(ship.Id)), true, false);
-        Button(new(622, 765, 153, 42), "SAVE DOCTRINE", () => Apply(new SaveFitDoctrine($"{Catalog.Ship(ship.Hull).Name} Spec", ship.Hull, ship.Fit)), true, false);
+        Button(new(622, 765, 153, 42), "DESIGNS", () => { StartDesign(ship); bench = Bench.Library; });
         Button(new(783, 765, 181, 42), "SELECT SHIP", () => Navigate(Deck.Fleet));
     }
     private void DrawFittingBlueprint(Ship ship)

@@ -10,7 +10,7 @@ internal sealed partial class FarClaimGame
         ("FLIGHT", [
             (["W", "UP"], "Thrust · release to coast"), (["A", "D", "LEFT", "RIGHT"], "Rotate the hull"),
             (["SPACE", "S", "DOWN"], "Brake and settle for docking"), (["SHIFT"], "Turn toward cursor while held"),
-            (["E"], "Dock or release clamps")]),
+            (["E", "B"], "Dock or release / cycle power")]),
         ("MINING & COMBAT", [
             (["Q"], "Survey nearby rock and reveal better yields"), (["R", "LMB"], "Cut a seam · fly near debris to collect"),
             (["F", "RMB"], "Fire on hostile craft"), (["Z", "K"], "Precision-cut / operate the fitted plant")]),

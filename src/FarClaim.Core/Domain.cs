@@ -300,6 +300,19 @@ public readonly record struct Load(int Ore = 0, int Silica = 0, int Ice = 0, int
 public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Module Core, Module Scanner,
     Module Shield, Module Gun, Module? Plant = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ShipTuning Tune { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Livery Paintwork { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public CrewPlan CrewPlan { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public RigPair Rigs { get; init; }
+
+    public int ScanRadius() => Tune.Range(Scanner) + (Rigs.Has(RigKit.Aperture) ? 170 : 0);
+    public int TractorRadius() => Tune.Radius() + (Rigs.Has(RigKit.Winch) ? 55 : 0);
+    public float Cutting(bool trace) => Tune.CutRate(trace) * (Rigs.Has(RigKit.Resonator) ? 1.25f : 1f);
+
     public Module? At(Slot slot) => slot switch
     {
         Slot.Drive => Drive, Slot.Beam => Beam, Slot.Hold => Hold, Slot.Core => Core, Slot.Scanner => Scanner,
@@ -365,7 +378,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
 
     public bool HasPlant() => Plant.HasValue;
 
-    public Fitting WithoutPlant() => this with { Plant = null };
+    public Fitting WithoutPlant() => this with { Plant = null, Tune = Tune with { Plant = Processing.Manual } };
 
     // True when every slot holds a module of its own class. default(Fitting) is NOT coherent (it reads as
     // a Vernier in all seven mandatory slots), which makes this a cheap check for an uninitialised fitting.
@@ -390,7 +403,8 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
     public int CountDifferences(Fitting other) =>
         (Drive != other.Drive ? 1 : 0) + (Beam != other.Beam ? 1 : 0) + (Hold != other.Hold ? 1 : 0) +
         (Core != other.Core ? 1 : 0) + (Scanner != other.Scanner ? 1 : 0) + (Shield != other.Shield ? 1 : 0) +
-        (Gun != other.Gun ? 1 : 0) + (Plant != other.Plant ? 1 : 0);
+        (Gun != other.Gun ? 1 : 0) + (Plant != other.Plant ? 1 : 0) +
+        (Rigs.Port != other.Rigs.Port ? 1 : 0) + (Rigs.Starboard != other.Rigs.Starboard ? 1 : 0);
 }
 
 public readonly record struct Radio(string Text, NoticeKind Kind, long Tick)
@@ -591,6 +605,14 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(SetAutoResumeWithdrawals), "SetAutoResumeWithdrawals")]
 [JsonDerivedType(typeof(SaveFitDoctrine), "SaveFitDoctrine")]
 [JsonDerivedType(typeof(ApplyFitDoctrine), "ApplyFitDoctrine")]
+[JsonDerivedType(typeof(DeleteDesign), "DeleteDesign")]
+[JsonDerivedType(typeof(RenameShip), "RenameShip")]
+[JsonDerivedType(typeof(InstallDesign), "InstallDesign")]
+[JsonDerivedType(typeof(BuildDesign), "BuildDesign")]
+[JsonDerivedType(typeof(RoutePower), "RoutePower")]
+[JsonDerivedType(typeof(SetReplacement), "SetReplacement")]
+[JsonDerivedType(typeof(PaintYard), "PaintYard")]
+[JsonDerivedType(typeof(SwapParts), "SwapParts")]
 [JsonDerivedType(typeof(UndoRefit), "UndoRefit")]
 [JsonDerivedType(typeof(ToggleOverheat), "ToggleOverheat")]
 [JsonDerivedType(typeof(BuyRepairPaste), "BuyRepairPaste")]

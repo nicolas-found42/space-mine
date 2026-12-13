@@ -622,6 +622,7 @@ internal sealed partial class FarClaimGame
             case 1004:
                 RunTicks(Campaign.StepTime, default);
                 if (campaign.State.Progress.LastRecovery is not { LostShip: "Tin Finch", LostAt.Value: 1, CargoAboard: 14, Acknowledged: false } recovery ||
+                    campaign.CanUndoRefit(campaign.Flagship.Id) || campaign.Flagship.ModuleWear != null ||
                     recovery.Refuge != Catalog.Home || deck != Deck.Recovery || selectedSector != Catalog.Home || constructionAnchor is not null)
                     throw new InvalidOperationException("Flagship loss in Atlas did not preserve and show the correct rescue.");
                 Save(announce: false);
@@ -2193,8 +2194,12 @@ internal sealed partial class FarClaimGame
                 if ((campaign.State.Bookmarks?.Count ?? 0) == 0)
                     throw new InvalidOperationException("Command Endgame & Galaxy button did not drop a tactical bookmark.");
                 Console.WriteLine("All 5 Command & Operations tabs rendered and executed live clicks across Features 1-10.");
-                Exit();
+                PrepareHandlingView();
+                toastSeconds = 0;
+                campaign.Of(Banner.Freehold).Credits = 6000;
+                campaign.Local.Port!.Stock = new(Alloy: 24, Cells: 8);
                 break;
+            case > 1780: WorkshopProbe(probeFrame - 1780); break;
         }
         if (probeFrame is > 63 and < 175)
         {
@@ -2262,6 +2267,9 @@ internal sealed partial class FarClaimGame
             throw new InvalidOperationException("The rescue fixture could not establish hostile fire.");
         var ship = campaign.Flagship;
         var enemy = campaign.State.Ships.First(item => item.Banner == Banner.Cinder);
+        campaign.State.RefitUndo = [new(ship.Id, Catalog.Home, ship.Fit, 100, campaign.State.Tick)];
+        ship.ModuleWear = new float[8];
+        ship.ModuleWear[(int)Slot.Drive] = 100;
         ship.Sector = ship.Next = new(1);
         ship.Position = new(350, 0);
         ship.Cargo = new(Alloy: 9, Cells: 5);

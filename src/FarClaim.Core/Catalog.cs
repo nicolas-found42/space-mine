@@ -966,7 +966,7 @@ public static class Catalog
 
     public static int Mass(Hull hull, Fitting fit)
     {
-        long mass = Ship(hull).Mass;
+        long mass = Ship(hull).Mass + fit.Rigs.Mass();
         var slots = CanonicalSlots;
         for (var i = 0; i < slots.Length; i++)
         {
@@ -979,7 +979,7 @@ public static class Catalog
 
     public static int Draw(Fitting fit)
     {
-        long draw = 0;
+        long draw = fit.Tune.ExtraDraw() + fit.Rigs.Draw();
         var slots = CanonicalSlots;
         for (var i = 0; i < slots.Length; i++)
         {
@@ -1017,7 +1017,7 @@ public static class Catalog
 
     public static int TotalBuildPrice(Hull hull, Fitting fit)
     {
-        long total = Ship(hull).Price;
+        long total = Ship(hull).Price + fit.Rigs.Price();
         var slots = CanonicalSlots;
         for (var i = 0; i < slots.Length; i++)
         {
@@ -1110,7 +1110,7 @@ public static class Catalog
             : new BiomeProfile(Biome.Shards, 0f, 1f, 1f, 1f, 0f, 1f, 1f);
 
         var flags = FitAuditFlags.None;
-        long dryMassLong = hullSpec.Mass;
+        long dryMassLong = hullSpec.Mass + fit.Rigs.Mass();
         long drawLong = 0;
         var installedCount = 0;
 
@@ -1190,6 +1190,9 @@ public static class Catalog
             }
         }
 
+        drawLong += fit.Tune.ExtraDraw() + fit.Rigs.Draw();
+        activeCoolingUnits += fit.Rigs.Cooling();
+        if (!fit.Rigs.Valid() || fit.Rigs.Calibration() > RigPair.Limit(hull)) flags |= FitAuditFlags.SlotLimitExceeded;
         if (installedCount > hullSpec.Slots)
             flags |= FitAuditFlags.SlotLimitExceeded;
         if (driveRating <= 0)
@@ -1283,7 +1286,7 @@ public static class Catalog
             : 0.45f + 0.55f * CatalogMath.SmoothStep(0f, 0.65f, integrity);
 
         // Propulsion & rotational inertia coupling (I scales with mass * characteristic radius^2).
-        var thrustToWeight = driveRating / wetMass;
+        var thrustToWeight = driveRating * fit.Tune.Thrust() / wetMass;
         if (thrustToWeight < 0.65f)
             flags |= FitAuditFlags.LowThrustToWeight;
 
@@ -1298,8 +1301,8 @@ public static class Catalog
 
         // Shield, survey, extraction, and weapon duty-cycle performance.
         var effectiveShields = shieldRating * powerEfficiency / env.ShieldLoadFactor;
-        var effectiveScanRange = scanRating * env.SensorMultiplier * powerEfficiency;
-        var extractionRate = beamRating * powerEfficiency * thermalThrottle / env.MiningDifficulty;
+        var effectiveScanRange = (scanRating > 0 ? fit.ScanRadius() : 0) * env.SensorMultiplier * powerEfficiency;
+        var extractionRate = beamRating * fit.Cutting(false) * powerEfficiency * thermalThrottle / env.MiningDifficulty;
 
         var gunScaleFactor = hullSpec.GunScaleMultiplier();
         var burstDps = gunRating * gunVolleyCount * gunScaleFactor * powerEfficiency * thermalThrottle;

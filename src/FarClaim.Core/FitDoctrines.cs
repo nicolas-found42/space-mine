@@ -38,14 +38,15 @@ public sealed partial class Campaign
 
     public GhostFitPreview SimulateHullFit(Hull hull, Fitting proposed, SectorId? at = null)
     {
+        if (!Enum.IsDefined(hull)) throw new ArgumentOutOfRangeException(nameof(hull));
         var current = Catalog.DefaultFit(hull);
         var biome = at is { } sid && Valid(sid) ? Catalog.Sector(sid).Biome : Biome.Veil;
         var curProfile = Catalog.EvaluateShip(hull, current, 0, biome);
+        if (!proposed.IsCoherent())
+            return new(hull, current, proposed, curProfile, curProfile, 0, 0, DesignBlocker(hull, proposed));
         var propProfile = Catalog.EvaluateShip(hull, proposed, 0, biome);
-        var (netCost, changed) = ComputeFitDeltaCost(current, proposed, 100);
-        string? blocker = !propProfile.Audit.IsFlightCapable
-            ? "Proposed fit exceeds power capacity or misses core/drive."
-            : null;
+        var (netCost, changed) = DesignDelta(current, proposed);
+        var blocker = WorkshopBlocker(hull, proposed);
         return new(hull, current, proposed, curProfile, propProfile, netCost, changed, blocker);
     }
 
@@ -56,18 +57,16 @@ public sealed partial class Campaign
 
         var biome = Valid(ship.Sector) ? Catalog.Sector(ship.Sector).Biome : Biome.Veil;
         var curProfile = Catalog.EvaluateShip(ship.Hull, ship.Fit, ship.Cargo.Total, biome);
+        if (!proposed.IsCoherent())
+            return new(ship.Hull, ship.Fit, proposed, curProfile, curProfile, 0, 0, DesignBlocker(ship.Hull, proposed));
         var propProfile = Catalog.EvaluateShip(ship.Hull, proposed, ship.Cargo.Total, biome);
-        var (netCost, changed) = ComputeFitDeltaCost(ship.Fit, proposed, 100);
+        var (netCost, changed) = DesignDelta(ship.Fit, proposed);
 
-        string? blocker = null;
-        if (proposed.Plant is not null && Catalog.Ship(ship.Hull).Slots < 8)
-            blocker = "This hull has no processing slot.";
-        else if (Catalog.Draw(proposed) > Catalog.Part(proposed.Core).Rating)
-            blocker = "Fit a higher-output core first.";
-        else if (ship.Cargo.Total > Catalog.Ship(ship.Hull).Cargo + Catalog.Part(proposed.Hold).Rating)
+        var blocker = WorkshopBlocker(ship.Hull, proposed);
+        if (blocker is null && ship.Cargo.Total > Catalog.CargoCapacity(ship.Hull, proposed))
             blocker = "Unload cargo before reducing hold capacity.";
-        else if (netCost > 0 && Credits < netCost)
-            blocker = $"Doctrine refit needs {netCost:N0} cr (have {Credits:N0} cr).";
+        if (blocker is null && netCost > Credits)
+            blocker = $"Design needs {netCost:N0} cr (have {Credits:N0} cr).";
 
         return new(ship.Hull, ship.Fit, proposed, curProfile, propProfile, netCost, changed, blocker);
     }
@@ -75,21 +74,19 @@ public sealed partial class Campaign
     public bool CanUndoRefit(ShipId shipId) =>
         State.RefitUndo is { } list && list.Exists(e => e.Ship == shipId && Find(shipId) is { Alive: true, Banner: Banner.Freehold } s && s.Sector == e.Yard && CanServiceAtYard(s));
 
-    private static (int NetCost, int ChangedSlots) ComputeFitDeltaCost(Fitting current, Fitting proposed, int tradeInPercent)
+    public static (int NetCost, int ChangedSlots) DesignDelta(Fitting current, Fitting proposed)
     {
-        var net = 0;
-        var changed = 0;
-        foreach (var slot in Enum.GetValues<Slot>())
+        var net = proposed.Rigs.Price() - current.Rigs.Price();
+        foreach (var slot in Catalog.Slots)
         {
             var cur = current.At(slot);
             var next = proposed.At(slot);
             if (cur == next) continue;
-            changed++;
             var addPrice = next is { } n ? Catalog.Part(n).Price : 0;
-            var refund = cur is { } c ? Catalog.Part(c).Price * tradeInPercent / 100 : 0;
+            var refund = cur is { } c ? Catalog.Part(c).Price : 0;
             net += addPrice - refund;
         }
-        return (net, changed);
+        return (net, current.CountDifferences(proposed));
     }
 
     private void RecordRefitUndo(ShipId ship, SectorId yard, Fitting previousFit, int netCost)
@@ -99,15 +96,28 @@ public sealed partial class Campaign
         State.RefitUndo.Add(new(ship, yard, previousFit, netCost, State.Tick));
     }
 
+    public static string? DesignBlocker(Hull hull, Fitting fit)
+    {
+        if (!Enum.IsDefined(hull)) return "Choose a valid hull.";
+        if (!fit.Rigs.Valid()) return "Choose different kits for the two utility mounts.";
+        if (fit.Rigs.Calibration() > RigPair.Limit(hull)) return "Reduce rig calibration for this hull.";
+        if (!fit.CrewPlan.Valid()) return "Unknown crew settings.";
+        if (!fit.Paintwork.Valid()) return "Unknown hull finish.";
+        if (!fit.Tune.Valid()) return "Unknown tuning setting.";
+        if (fit.Plant is null && fit.Tune.Plant != Processing.Manual) return "Fit a processing plant first.";
+        if (fit.TryFindMisfit(out var slot)) return $"Invalid component in {slot}.";
+        if (fit.Plant is not null && !Catalog.Ship(hull).SupportsSlot(Slot.Plant))
+            return "This hull has no processing slot.";
+        return Catalog.Draw(fit) > Catalog.CoreCapacity(fit) ? "Fit a higher-output core." : null;
+    }
+
     private ActionResult SaveDoctrineTemplate(SaveFitDoctrine cmd)
     {
         var trimmed = (cmd.Name ?? "").Trim();
         if (trimmed.Length == 0 || trimmed.Length > 32)
             return ActionResult.Reject("Doctrine name must be 1 to 32 characters.");
-        if (Catalog.Draw(cmd.Fit) > Catalog.Part(cmd.Fit.Core).Rating)
-            return ActionResult.Reject("Doctrine exceeds core power capacity.");
-        if (cmd.Fit.Plant is not null && Catalog.Ship(cmd.Hull).Slots < 8)
-            return ActionResult.Reject("Selected hull does not support an onboard plant.");
+        if (DesignBlocker(cmd.Hull, cmd.Fit) is { } reason) return ActionResult.Reject(reason);
+        if (State.NextFitDoctrineId == int.MaxValue) return ActionResult.Reject("Design register full.");
 
         State.FitDoctrines ??= [];
         var id = new FitDoctrineId(++State.NextFitDoctrineId);
@@ -123,33 +133,7 @@ public sealed partial class Campaign
             return ActionResult.Reject("Select a Freehold ship for doctrine refit.");
         if (ship.Hull != doctrine.Hull)
             return ActionResult.Reject($"Doctrine '{doctrine.Name}' is for {Catalog.Ship(doctrine.Hull).Name} hulls.");
-        if (!CanServiceAtYard(ship))
-            return ActionResult.Reject("Bring the Freehold ship to an available service yard.");
-
-        var preview = SimulateFit(ship.Id, doctrine.Fit);
-        if (preview.ChangedSlots == 0)
-            return ActionResult.Reject($"{ship.Name} already matches doctrine '{doctrine.Name}'.");
-        if (preview.Blocker is { } blocker)
-            return ActionResult.Reject(blocker);
-
-        var port = At(ship.Sector).Port!;
-        var cost = preview.NetCost;
-        if (cost < 0 && FreeFunds(ship.Sector) < -cost)
-            return ActionResult.Reject($"Shipyard lacks {-cost:N0} cr free funds for 100% swap refund.");
-        if ((long)port.Funds + cost > int.MaxValue)
-            return ActionResult.Reject("Shipyard treasury limit reached.");
-
-        var previous = ship.Fit;
-        Of(Banner.Freehold).Credits -= cost;
-        port.Funds += cost;
-        ship.Fit = doctrine.Fit;
-        ship.Shield = Math.Min(ship.Shield, ship.MaximumShield);
-        State.Progress.Refit += preview.ChangedSlots;
-        RecordRefitUndo(ship.Id, ship.Sector, previous, cost);
-
-        return cost >= 0
-            ? ActionResult.Accept($"Applied doctrine '{doctrine.Name}' ({preview.ChangedSlots} slot(s), {cost:N0} cr, 100% swap trade-in).")
-            : ActionResult.Accept($"Applied doctrine '{doctrine.Name}' ({preview.ChangedSlots} slot(s), refunded {-cost:N0} cr).");
+        return Install(new(ship.Sector, ship.Hull, doctrine.Fit, [ship.Id]));
     }
 
     private ActionResult UndoShipRefit(UndoRefit cmd)
@@ -164,7 +148,12 @@ public sealed partial class Campaign
             return ActionResult.Reject("Keep the ship docked at the same shipyard to undo its last refit.");
 
         var port = At(ship.Sector).Port!;
-        if (entry.NetCost > 0 && port.Funds < entry.NetCost)
+        if (DesignBlocker(ship.Hull, entry.PreviousFit) is { } reason) return ActionResult.Reject(reason);
+        if (ship.Cargo.Total > Catalog.CargoCapacity(ship.Hull, entry.PreviousFit))
+            return ActionResult.Reject("Unload cargo before restoring the previous hold.");
+        if ((long)Credits + entry.NetCost > int.MaxValue || (long)port.Funds - entry.NetCost > int.MaxValue)
+            return ActionResult.Reject("Refund exceeds treasury capacity.");
+        if (entry.NetCost > 0 && FreeFunds(ship.Sector) < entry.NetCost)
             return ActionResult.Reject("Shipyard lacks funds to refund the previous refit.");
         if (entry.NetCost < 0 && Credits < -entry.NetCost)
             return ActionResult.Reject("Insufficient credits to reverse the previous trade-in refund.");

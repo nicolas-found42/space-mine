@@ -46,8 +46,9 @@ public sealed partial class Campaign
     {
         var mass = FlightDynamics.Mass(hull, fitting, cargoTons);
         var drive = Catalog.Part(fitting.Drive);
-        return new(mass, drive.Rating * 128 / mass, TurnRate(mass), FlightDynamics.TopSpeed(drive.Rating, mass),
-            BrakeRetention, drive.Heat + Catalog.Part(fitting.Core).Heat - FlightCooling * FlightDynamics.RadiatorFlux(0));
+        var rating = drive.Rating * fitting.Tune.Thrust();
+        return new(mass, rating * 128 / mass, TurnRate(mass) * fitting.Tune.Turn(), FlightDynamics.TopSpeed(rating, mass),
+            fitting.Rigs.Brake(BrakeRetention), drive.Heat * fitting.Tune.DriveHeat() + Catalog.Part(fitting.Core).Heat - (FlightCooling + fitting.Rigs.Cooling()) * FlightDynamics.RadiatorFlux(0));
     }
 
     internal static float FlightThrustOutput(float heat) => FlightDynamics.Efficiency(heat);
@@ -65,28 +66,32 @@ public sealed partial class Campaign
         var headingError = input.Aim is { } aim && Vector2.DistanceSquared(aim, ship.Position) > 64 ?
             Wrap(Angle(aim - ship.Position) - ship.Heading) : 0;
         var mass = FlightDynamics.Mass(ship);
-        var turnRate = TurnRate(mass);
-        var turnSlew = FlightDynamics.TurnSlew(mass);
+        var tune = ship.Fit.Tune;
+        var turnRate = TurnRate(mass) * tune.Turn();
+        var turnSlew = FlightDynamics.TurnSlew(mass) * tune.Slew();
         var turnTarget = input.Turn != 0 ? input.Turn * turnRate :
             FlightDynamics.AimRate(headingError, turnRate, turnSlew);
         ship.TurnSpeed = Approach(ship.TurnSpeed, turnTarget, StepTime * turnSlew);
         ship.Heading = Wrap(ship.Heading + ship.TurnSpeed * StepTime);
         var thrust = Catalog.Part(ship.Fit.Drive);
-        var maximumSpeed = FlightDynamics.TopSpeed(thrust.Rating, mass);
+        // A damaged drive retains emergency steerage so the ship can return for service.
+        var rating = thrust.Rating * tune.Thrust() * Math.Max(.25f, OverheatOutputMultiplier(ship, Slot.Drive));
+        if (Suspended(ship) == HeatGuard.Drive) rating *= .25f;
+        var maximumSpeed = FlightDynamics.TopSpeed(rating, mass);
         var appliedThrust = 0f;
         if (input.Thrust > 0)
         {
             var output = Math.Min(input.Thrust, 1) * FlightDynamics.Efficiency((float)ship.Heat);
-            var coldAcceleration = thrust.Rating * 128 / mass;
+            var coldAcceleration = rating * 128 / mass;
             var acceleration = Unit(ship.Heading) * (coldAcceleration * output);
             var delivered = FlightDynamics.Saturate(acceleration, ship.Velocity, maximumSpeed);
             ship.Velocity += delivered * StepTime;
             appliedThrust = Math.Clamp(delivered.Length() / coldAcceleration, 0, 1);
-            FlightDynamics.AddHeat(ship, (float)thrust.Heat * output * StepTime);
+            FlightDynamics.AddHeat(ship, thrust.Heat * tune.DriveHeat() * output * StepTime);
         }
         var brake = input.Brake ? Math.Clamp(ship.Velocity.Length() / MaximumDockSpeed, 0f, 1f) : 0;
         ship.DriveOutput = new(appliedThrust, brake);
-        ship.Velocity *= input.Brake ? BrakeRetention : 0.9985f;
+        ship.Velocity *= input.Brake ? ship.Fit.Rigs.Brake(BrakeRetention) : 0.9985f;
         // Bleed overspeed back toward the maximum speed set by ship stats and constants
         ship.Velocity = FlightDynamics.Govern(ship.Velocity, maximumSpeed);
         ship.Position += ship.Velocity * StepTime;
@@ -94,7 +99,8 @@ public sealed partial class Campaign
         var sector = At(ship.Sector);
         CollideRock(ship, sector);
         if (input.Scan && ship.ScanCooldown == 0) Scan(ship, sector);
-        if ((input.Mine || input.Assay) && ship.Heat < 94) Mine(ship, sector, input.Assay);
+        if ((input.Mine || input.Assay) && ship.Heat < 94 && Suspended(ship) != HeatGuard.Cutters &&
+            !IsModuleBurnedOut(ship, Slot.Beam)) Mine(ship, sector, input.Assay);
         if (input.Fire && ship.FireCooldown == 0 && ship.Heat < 92) Fire(ship);
     }
 
@@ -103,19 +109,19 @@ public sealed partial class Campaign
     private static void Cool(Ship ship, int cooling)
     {
         var heat = FlightDynamics.BoundHeat((float)ship.Heat);
-        var rejected = cooling * FlightDynamics.RadiatorFlux(heat);
+        var rejected = (cooling + ship.Fit.Rigs.Cooling()) * FlightDynamics.RadiatorFlux(heat);
         heat = FlightDynamics.BoundHeat(heat + ((float)Catalog.Part(ship.Fit.Core).Heat - rejected) * StepTime);
         if (ship.ShieldDelay > 0) ship.ShieldDelay--;
         else
         {
             var maximum = (float)ship.MaximumShield;
             var shield = (float)ship.Shield;
-            if (maximum > 0 && shield < maximum)
+            if (maximum > 0 && shield < maximum && Suspended(ship) != HeatGuard.Shields)
             {
                 var charge = FlightDynamics.ShieldTrickle +
                     FlightDynamics.ShieldSurge * (1 - Math.Max(0, shield / maximum));
                 var rate = (ship.Docked ? 16 : 5.6f) * charge * FlightDynamics.Efficiency(heat);
-                var gain = Math.Min(maximum - shield, rate * StepTime);
+                var gain = Math.Min(maximum - shield, rate * ship.Fit.Tune.Recharge() * ship.Fit.Rigs.Recharge() * OverheatOutputMultiplier(ship, Slot.Shield) * StepTime);
                 ship.Shield = Math.Min(ship.MaximumShield, shield + gain);
                 heat = FlightDynamics.BoundHeat(heat + gain * FlightDynamics.ShieldHeatPerPoint);
             }
@@ -160,8 +166,8 @@ public sealed partial class Campaign
 
     private void Scan(Ship ship, Sector sector)
     {
-        ship.ScanCooldown = 80;
-        var max = Catalog.Part(ship.Fit.Scanner).Rating;
+        ship.ScanCooldown = ship.Fit.Tune.ScanTicks();
+        var max = ship.Fit.ScanRadius();
         var range = max * FlightDynamics.Efficiency((float)ship.Heat);
         var count = 0;
         var masked = 0;
@@ -193,7 +199,7 @@ public sealed partial class Campaign
     private void Mine(Ship ship, Sector sector, bool assay)
     {
         var beam = Catalog.Part(ship.Fit.Beam);
-        var reach = CutterReach(ship.Fit.Beam);
+        var reach = ship.Fit.Tune.Reach(ship.Fit.Beam);
         var forward = Unit(ship.Heading);
         var origin = ship.Position + forward * 13;
         var output = FlightDynamics.Efficiency((float)ship.Heat);
@@ -201,14 +207,14 @@ public sealed partial class Campaign
         if (rock is null)
         {
             if (State.Tick % 4 == 0) Emit(NoticeKind.Beam, origin, origin + forward * reach, ship.Banner);
-            FlightDynamics.AddHeat(ship, (float)beam.Heat * StepTime * 0.55f * output);
+            FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * 0.55f * output);
             return;
         }
         if (State.Tick % 3 == 0) Emit(NoticeKind.Beam, origin, rock.Position, ship.Banner, rock.Material);
         var precision = assay && rock.Scanned && rock.TraceRemaining > 0;
-        FlightDynamics.AddHeat(ship, (float)beam.Heat * StepTime * (precision ? 1.31f : 1) * output);
+        FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * (precision ? 1.31f : 1) * output);
         var standoff = Math.Max(0, Vector2.Dot(rock.Position - origin, forward) - rock.Radius);
-        var flux = beam.Rating * output * FlightDynamics.BeamFocus(standoff, reach);
+        var flux = beam.Rating * ship.Fit.Cutting(precision) * OverheatOutputMultiplier(ship, Slot.Beam) * output * FlightDynamics.BeamFocus(standoff, reach);
         rock.Fracture += flux * StepTime * (precision ? 0.79f : rock.Scanned ? 1.22f : 0.83f);
         var hardness = 4 + rock.Grade * 2;
         if (rock.Fracture < hardness) return;
@@ -242,13 +248,8 @@ public sealed partial class Campaign
         var ship = Flagship;
         if (ship.Docked) return null;
         var forward = Unit(ship.Heading);
-        return TargetRock(Local, ship.Position + forward * 13, forward, CutterReach(ship.Fit.Beam));
+        return TargetRock(Local, ship.Position + forward * 13, forward, ship.Fit.Tune.Reach(ship.Fit.Beam));
     }
-
-    private static int CutterReach(Module cutter) => cutter switch
-    {
-        Module.DeepBeam => 362, Module.SplitBeam => 314, _ => 278
-    };
 
     private static Rock? TargetRock(Sector sector, Vector2 origin, Vector2 forward, int reach)
     {
@@ -335,11 +336,11 @@ public sealed partial class Campaign
             }
             var offset = ship.Position - item.Position;
             var range = offset.LengthSquared();
-            if (!ship.Docked && range < 128 * 128 && ship.Cargo.Total < ship.Capacity)
+            if (!ship.Docked && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && ship.Cargo.Total < ship.Capacity)
             {
                 var pull = offset * (FlightDynamics.TractorRate * FlightDynamics.TractorRate) +
                     (ship.Velocity - item.Velocity) * (2 * FlightDynamics.TractorRate);
-                var limit = FlightDynamics.TractorAuthority *
+                var limit = FlightDynamics.TractorAuthority * ship.Fit.Tune.Pull() *
                     Math.Min(1f, FlightDynamics.TractorRatedLoad / item.Units);
                 var demand = pull.LengthSquared();
                 if (demand > limit * limit) pull *= limit / MathF.Sqrt(demand);
@@ -403,7 +404,7 @@ public sealed partial class Campaign
             return ActionResult.Reject(
                 $"Reach the selected jump marker first. {MathF.Ceiling(MathF.Sqrt(gap) - JumpRadius):0} u to go.");
         var from = ship.Sector;
-        var top = FlightDynamics.TopSpeed(Catalog.Part(ship.Fit.Drive).Rating, FlightDynamics.Mass(ship));
+        var top = FlightDynamics.TopSpeed(Catalog.Part(ship.Fit.Drive).Rating * ship.Fit.Tune.Thrust(), FlightDynamics.Mass(ship));
         var exit = FlightDynamics.LaneExitSpeed(ship.Velocity.Length(), top);
         ship.Sector = destination;
         ship.Next = destination;
