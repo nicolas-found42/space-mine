@@ -667,8 +667,8 @@ internal sealed partial class FarClaimGame
         if (sold >= Campaign.FirstSaleTons || compressedContacts) return SortieTask.Complete;
         var canSellHere = sector.Port is { } port && port.Has(Facility.Exchange) && campaign.Accessible(ship.Banner, sector.Id);
         if (ship.Docked)
-            return ship.Cargo.Total == 0 ? SortieTask.Depart : canSellHere ? SortieTask.Sell : SortieTask.FindExchange;
-        if (ship.Cargo.Total > 0 && (sold + ship.Cargo.Total >= Campaign.FirstSaleTons || ship.Cargo.Total == ship.Capacity))
+            return ship.Payload == 0 ? SortieTask.Depart : canSellHere ? SortieTask.Sell : SortieTask.FindExchange;
+        if (ship.Payload > 0 && (sold + ship.Payload >= Campaign.FirstSaleTons || ship.Cargo.Total == ship.Capacity))
             return canSellHere ? SortieTask.Berth : SortieTask.FindExchange;
         if (LooseSample(ship, sector) is not null) return SortieTask.Collect;
         return sector.Rocks.Any(rock => rock.Scanned) ? SortieTask.Cut : SortieTask.Survey;
@@ -916,7 +916,7 @@ internal sealed partial class FarClaimGame
             var instruction = FlightInstruction(ship, sector);
             var task = SortieTaskFor(ship, sector);
             var topic = task is SortieTask.Survey or SortieTask.Cut or SortieTask.Collect
-                ? $"FIRST SORTIE · {Math.Max(0, Campaign.FirstSaleTons - campaign.State.Progress.Sold - ship.Cargo.Total)} T TO LOAD"
+                ? $"FIRST SORTIE · {Math.Max(0, Campaign.FirstSaleTons - campaign.State.Progress.Sold - ship.Payload)} T TO LOAD"
                 : instruction.Topic;
             Section(topic, 1015, 750, Ink.Amber, Mark.Charter);
             draw.Head(instruction.Action, 1015, 777, 30, Ink.Text);
@@ -1164,6 +1164,7 @@ internal sealed partial class FarClaimGame
                 mouseSteering ? "Hold R or click and hold on the seam" : "Aim the bow, then hold R"),
             SortieTask.Collect => ("FIRST SORTIE", "Collect loose ore", "Thrust toward the sample · W"),
             SortieTask.Berth => ("FIRST SALE", "Return to the exchange", "SPACE brakes · E requests dock"),
+            SortieTask.Sell when ship.Packed.Total > 0 => ("FIRST SALE", "Unpack and sell", "F4 · Exchange · Unpack"),
             SortieTask.Sell => ("FIRST SALE", "Sell your cargo", "Open Exchange · Sell Hold"),
             SortieTask.Depart => ("FIRST SORTIE", "Leave the berth", "E · release clamps"),
             SortieTask.FindExchange => ("FIRST SALE", "Find an open exchange",

@@ -144,6 +144,27 @@ internal sealed partial class FarClaimGame
                 if (campaign.State.Progress.DroneMined != 4 || campaign.State.Tender != null)
                     throw new InvalidOperationException("Cutter failed to return.");
                 Console.WriteLine("Y dispatched the collector and cut four tons from the marked seam.");
+                campaign = Campaign.New();
+                campaign.Flagship.Cargo = new(Ore: 12);
+                campaign.Flagship.Position = new(0, 105);
+                if (!Apply(new PressOre(Material.Ore)).Ok) throw new InvalidOperationException("Unable to seal ore.");
+                SelectShip(campaign.Flagship);
+                Hold(1, Keys.E);
+                break;
+            case 84:
+                if (deck != Deck.Station || service != ServicePage.Exchange || campaign.Flagship.Packed.Ore != 4)
+                    throw new InvalidOperationException("A sealed load missed the Exchange.");
+                captureNext = "122-unpack";
+                break;
+            case 87: ProbeClick(388, 265); break;
+            case 90:
+                if (campaign.Flagship.Cargo.Ore != 12 || campaign.Flagship.Packed.Total != 0 || commodity != Material.Ore)
+                    throw new InvalidOperationException("Exchange could not unpack the sealed pallet.");
+                ProbeClick(509, 751);
+                break;
+            case 93:
+                if (campaign.State.Progress.Sold != 12) throw new InvalidOperationException("Sale missed unpacked ore.");
+                Console.WriteLine("Exchange unpacked a sealed pallet before a 12 t sale.");
                 Exit();
                 break;
         }

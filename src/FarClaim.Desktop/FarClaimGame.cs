@@ -445,7 +445,7 @@ internal sealed partial class FarClaimGame : Game
         if (!Apply(new Dock()).Ok || !campaign.Flagship.Docked) return;
         laneLocked = claimCourse is not null;
         selectedSector = campaign.Flagship.Sector;
-        if (campaign.Flagship.Cargo.Total > 0 && campaign.State.Progress.Sold < Campaign.FirstSaleTons)
+        if (campaign.Flagship.Payload > 0 && campaign.State.Progress.Sold < Campaign.FirstSaleTons)
             service = ServicePage.Exchange;
         Navigate(Deck.Station);
     }
