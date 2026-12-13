@@ -153,6 +153,8 @@ internal sealed partial class FarClaimGame
         }
     }
 
+    private Rectangle WingStrip => new(452, FlightSafe.Bottom - 42, 593, 31);
+
     private void DrawStreamReport(Ship ship)
     {
         if (campaign.Current is not { } stream || ship.Docked) return;
@@ -210,10 +212,10 @@ internal sealed partial class FarClaimGame
         if (status.Total > 0)
         {
             var wing = campaign.State.Wing;
-            var strip = new Rectangle(box.Left, FlightSafe.Bottom - 42, box.Width, 31);
+            var strip = WingStrip;
             CutFill(strip, 6, Instrument);
             var detail = $"[ {wing.Shape}   ] {wing.Spacing} u   {status.Ready}/{status.Total} ready   SHIFT J all   CTRL J ready";
-            draw.Text(detail.ToUpperInvariant(), strip.Left + 12, strip.Top + 7, 14, Ink.Amber);
+            draw.Text(detail.ToUpperInvariant(), strip.Left + 12, strip.Top + 7, 13, Ink.Amber);
         }
         if (ResolveFix() is not { } fix)
         {
@@ -244,6 +246,14 @@ internal sealed partial class FarClaimGame
         draw.Text($"Turn limit {motion.TurnSpeed:0} u/s at {HoldRange} u    Steer to cancel    O release", left, y + 48, 14, Ink.Amber);
         var at = Project(fix.Position);
         var pin = Vector2.Clamp(at, new(FlightSafe.Left + 12, FlightSafe.Top + 12), new(FlightSafe.Right - 12, FlightSafe.Bottom - 12));
-        if (!box.Contains(pin.ToPoint())) draw.Circle(pin, 10, Cyan, 2, 16);
+        if (!box.Contains(pin.ToPoint()) && !pilotHit.Contains(pin.ToPoint()))
+            draw.Circle(pin, 10, Cyan, 2, 16);
+        if (maneuver is Maneuver.Hold or Maneuver.Clockwise or Maneuver.Counterclockwise)
+        {
+            var radius = Math.Max(HoldRange, fix.Clearance) * FlightZoom;
+            if (FlightSafe.Contains(Around(at, radius)) && at.Y - radius > box.Bottom)
+                for (var i = 0; i < 24; i++)
+                    draw.Arc(at, radius, i * MathF.Tau / 24, .13f, Ink.Alpha(Cyan, 158), 1.5f, 4);
+        }
     }
 }

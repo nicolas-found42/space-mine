@@ -173,6 +173,7 @@ internal sealed partial class FarClaimGame
                     (int)MathF.Ceiling(max.X - min.X) + 5, (int)MathF.Ceiling(max.Y - min.Y) + 5);
                 if (!game.Reserve(box, 3)) continue;
 
+                draw.Box(box, Ink.Alpha(Ink.Background, 198));
                 if (hostile)
                 {
                     var back = tip - away * 6;
@@ -243,7 +244,11 @@ internal sealed partial class FarClaimGame
         view.Origin = ownCenter;
         pilotHit = Around(ownCenter, Campaign.ShipRadius(flagship) * 2.45f * FlightZoom + 16);
         Protect(pilotHit, 18);
-        if (showHelm) Protect(HelmBounds, 6);
+        if (showHelm)
+        {
+            Protect(HelmBounds, 6);
+            if (campaign.WingReadiness().Total > 0) Protect(WingStrip, 4);
+        }
         if (ShowCharterAward) Protect(CharterAction, 6);
         Protect(ContactSummary, 10);
         if (sector.Port is { } port)

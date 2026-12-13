@@ -391,7 +391,8 @@ internal sealed partial class FarClaimGame
     {
         var paint = Procedural.Banners[(int)port.Owner];
         var size = 218 + port.Level * 25;
-        draw.Circle(Vector2.Zero, Campaign.BerthRadius, Ink.Alpha(paint, 145), 1.4f, 48);
+        var beacon = campaign.Accessible(Banner.Freehold, current.Id) ? Cyan : Ink.Red;
+        draw.Circle(Vector2.Zero, Campaign.BerthRadius, Ink.Alpha(beacon, 125), 1.4f, 64);
         draw.Circle(Vector2.Zero, Campaign.BerthRadius + 18, Ink.Alpha(paint, 49), 1.2f, 48);
         if (ClearFlightBounds(Numerics.Zero, 224)) draw.Glow(Vector2.Zero, 445, Ink.Alpha(paint, 42));
         var original = port.FrameOrigin ?? port.Owner;
@@ -401,7 +402,7 @@ internal sealed partial class FarClaimGame
         {
             draw.Sprite(art.Exchange, Vector2.Zero, size, size, 0, Color.White);
             for (var i = 0; i < 12; i++)
-                draw.Arc(Vector2.Zero, Campaign.BerthRadius - 5, i * MathF.PI / 6, .34f, Ink.Alpha(paint, 165), 2);
+                draw.Arc(Vector2.Zero, Campaign.BerthRadius - 5, i * MathF.PI / 6, .34f, Ink.Alpha(beacon, 218), 2);
         }
         else draw.Sprite(art.Station(original, current.Id == Catalog.Home), Vector2.Zero, size, size, rotation, Color.White);
         foreach (var facility in Catalog.Facilities)
@@ -904,7 +905,10 @@ internal sealed partial class FarClaimGame
             draw.Text("NAV", 190, 832, 13, Cyan);
         }
 
-        draw.Head(Trim(ship.Name, 132, 31), 253, 743, 31, Ink.Text);
+        var nameSize = Math.Clamp(31 * 126 / Math.Max(1, draw.Display.Measure(ship.Name, 31)), 19, 31);
+        var fit = draw.Display.Fit(ship.Name, nameSize, 127);
+        var callsign = fit == ship.Name.Length ? ship.Name : ship.Name[..Math.Max(0, fit - 2)] + "…";
+        draw.Head(callsign, 253, 743, nameSize, Ink.Text);
         draw.Text(Trim(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), 122, 13), 254, 781, 13, tint);
         var mode = ship.Docked ? "BERTHED" : ship.DriveOutput.Brake > 0 ? "BRAKE" :
             ship.DriveOutput.Boosting ? "BOOST" : ship.TravelTicks == Campaign.TravelSpool ? "TRAVEL" :
