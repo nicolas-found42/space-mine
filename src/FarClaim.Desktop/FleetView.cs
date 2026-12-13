@@ -229,7 +229,7 @@ internal sealed partial class FarClaimGame
             draw.HorizGradRect(bay, Ink.Background, Color.Transparent);
             draw.HorizGradRect(new(bay.X, bay.Y, 495, bay.Height), Ink.Background, Color.Transparent);
         }
-        Section(owner ? "FLAGSHIP" : "STANDING ORDERS", 489, 491, Ink.Amber, Mark.Charter);
+        Section(owner ? "FLAGSHIP  /  SHIPYARD" : "STANDING ORDERS", 489, 491, Ink.Amber, Mark.Charter);
         var draftDestination = campaign.At(orderEnd).Port;
         var exchangeRequired = draftDestination is not null && draftDestination.Owner != ship.Banner;
         var willSell = exchangeRequired || sellFleetCargo;

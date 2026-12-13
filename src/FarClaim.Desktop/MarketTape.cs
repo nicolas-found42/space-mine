@@ -39,7 +39,7 @@ internal sealed partial class FarClaimGame
         }
         trace.Record(campaign.State.Tick, ask);
         var tint = Procedural.Materials[(int)material];
-        draw.Text("ASK · SESSION", box.X, box.Y, 11, Ink.Dim);
+        draw.Text("BUY · SESSION", box.X, box.Y, 11, Ink.Dim);
         draw.Right($"{ask} CR/T", box.Right, box.Y, 12, tint);
         var plot = new Rectangle(box.X, box.Y + 19, box.Width, box.Height - 19);
         draw.Rect(plot.X, plot.Bottom - 1, plot.Width, 1, Ink.Line);

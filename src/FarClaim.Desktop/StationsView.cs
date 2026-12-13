@@ -665,6 +665,12 @@ internal sealed partial class FarClaimGame
                     418, y + 75, 372, 11, predicted.ThrustHeatPerSecond > fitted.ThrustHeatPerSecond ? Ink.Amber : Ink.Dim);
             if (!installed && atYard && offer.Blocker is { } blocker)
             {
+                var shortfall = (long)price - campaign.Credits;
+                var reason = newDraw > newPower ? $"POWER +{newDraw - newPower} OVER" :
+                    shortfall > 0 ? $"{shortfall:N0} CR SHORT" : "CHECK FIT";
+                var alert = new Rectangle(control.Left, y + 56, control.Width, 25);
+                CutFill(alert, 5, Ink.Mix(Ink.Background, Ink.Red, .18f));
+                draw.Center(reason, new(alert.Center.X, alert.Y + 4), 14, Ink.Red);
                 const float blockerWidth = 341;
                 var fit = draw.Mono.Fit(blocker, 12, blockerWidth);
                 if (fit < blocker.Length && blocker.AsSpan(0, fit).LastIndexOf(' ') is var boundary && boundary > 0) fit = boundary;
