@@ -324,6 +324,18 @@ internal sealed partial class FarClaimGame
             case 464: ProbeClick(1200, 747); break;
             case 466:
                 if (handlingStats) throw new InvalidOperationException("Stats toggle failed.");
+                ProbeClick(410, 260);
+                break;
+            case 468: ProbeClick(601, 686); break;
+            case 470: ProbeClick(605, 260); break;
+            case 472: ProbeClick(810, 418); break;
+            case 474: ProbeClick(611, 418); break;
+            case 476:
+                if (draftRun.Delivered < 1 || draftRun.FuelUsed != 2 || ship.Fuel < 20)
+                    throw new InvalidOperationException("Pod trial missed delivery or spent live fuel.");
+                captureNext = "110-pod-trial";
+                break;
+            case 478:
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
                 Exit();
                 break;

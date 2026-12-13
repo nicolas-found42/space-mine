@@ -14,16 +14,23 @@ internal sealed partial class FarClaimGame
     {
         Button(new(62, 360, 213, 38), $"SEAM  {conditions.Distance} U", () =>
             conditions = conditions with { Distance = conditions.Distance switch { 100 => 180, 180 => 350, _ => 100 } });
-        Button(new(291, 360, 213, 38), conditions.Trace ? "TRACE CUT" : "ORE CUT", () =>
+        Button(new(291, 360, 213, 38), conditions.Trace ? "TRACE CUT" : "BULK CUT", () =>
             conditions = conditions with { Trace = !conditions.Trace });
         Button(new(520, 360, 213, 38), conditions.Burst ? "BEAM OVERHEAT" : "NORMAL BEAM", () =>
             conditions = conditions with { Burst = !conditions.Burst }, true, conditions.Burst);
         Button(new(749, 360, 216, 38), conditions.Loaded ? "FULL FLIGHT" : "EMPTY FLIGHT", () =>
             conditions = conditions with { Loaded = !conditions.Loaded });
 
+        Button(new(62, 405, 213, 36), conditions.Feed.ToString().ToUpperInvariant(), () =>
+            conditions = conditions with { Feed = conditions.Feed == Material.Ice ? Material.Ore : NextEnum(conditions.Feed) });
+        Button(new(291, 405, 213, 36), $"GRADE {conditions.Grade}", () =>
+            conditions = conditions with { Grade = conditions.Grade % 4 + 1 });
+        Button(new(520, 405, 213, 36), conditions.Launch ? "TRY LAUNCH AT 2 S" : "NO LAUNCH", () =>
+            conditions = conditions with { Launch = !conditions.Launch }, true, conditions.Launch);
+        Button(new(749, 405, 216, 36), "RESET TEST", () => conditions = new(100, false, false, false));
         if (Campaign.DesignBlocker(mockup.Hull, Draft) is { } reason)
         {
-            Label(reason, 62, 440, Ink.Red);
+            Label(reason, 62, 466, Ink.Red);
             return;
         }
         var comparing = pinned is { } saved && saved.Hull == mockup.Hull;
@@ -35,19 +42,20 @@ internal sealed partial class FarClaimGame
             draftRun = Campaign.Trial(key.Hull, Draft, conditions);
             lastTrial = key;
         }
-        var y = 420;
+        var y = 451;
         void Reading(string subject, string left, string right)
         {
             Label(subject, 62, y);
             draw.Right(left, 728, y, 15, Ink.Text);
             draw.Right(right, 962, y, 15, left == right ? Ink.Text : Ink.Amber);
-            y += 30;
+            y += 24;
         }
         var a = referenceRun;
         var b = draftRun;
-        Reading("ISOLATED TRIAL   /   SCANNED GRADE 2 ORE", comparing ? "PINNED" : "REFERENCE", "DRAFT");
+        Reading("ISOLATED TRIAL   /   SCANNED SEAM", comparing ? "PINNED" : "REFERENCE", "DRAFT");
         Reading("6 s cutting · tonnes released / aboard", $"{a.Mined} / {a.Collected}", $"{b.Mined} / {b.Collected}");
-        Reading("Trace recovered from seam", $"{a.Trace} t", $"{b.Trace} t");
+        Reading("Trace cut / tonnes left in space", $"{a.Trace} / {a.Loose}", $"{b.Trace} / {b.Loose}");
+        Reading("Depot delivery / fuel spent", $"{a.Delivered} t / {a.FuelUsed}", $"{b.Delivered} t / {b.FuelUsed}");
         Reading("Peak heat / cutter wear", $"{a.PeakHeat:0}% / {a.Wear:0}%", $"{b.PeakHeat:0}% / {b.Wear:0}%");
         Reading("2 s cold thrust · exit speed", $"{a.Speed:0.0} u/s", $"{b.Speed:0.0} u/s");
         Reading("Braking distance to 10% speed", $"{a.StopDistance:0.0} u", $"{b.StopDistance:0.0} u");

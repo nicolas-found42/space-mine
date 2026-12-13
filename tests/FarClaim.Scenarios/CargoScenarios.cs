@@ -26,6 +26,28 @@ internal static class CargoScenarios
         game.Local.Flotsam.Add(new Flotsam { Position = game.Flagship.Position + Vector2.UnitX * distance,
             Units = units, Material = material, TicksLeft = 3600 });
 
+    public static void Trials()
+    {
+        var stock = Catalog.Standard with { Core = Module.FluxCore, Beam = Module.DeepBeam };
+        var pod = stock with { CargoGear = new() { Bay = LaunchBay.Pod, Priority = Material.Ice } };
+        var cut = new TrialConditions(100, false, false, false, Material.Ice, 1, true);
+        var run = Campaign.Trial(Hull.Rig, pod, cut);
+        Check.That(run.Delivered == 12 && run.FuelUsed == 2 && run.Mined == run.Delivered + run.Loose + run.Collected &&
+            run == Campaign.Trial(Hull.Rig, pod, cut), "Pod trial leaked material or diverged.");
+        var ore = Campaign.Trial(Hull.Rig, pod, cut with { Feed = Material.Ore });
+        Check.That(ore.Delivered == 0 && ore.FuelUsed == 0 && ore.Loose > run.Loose, "Pod bypassed priority.");
+        var far = cut with { Distance = 350 };
+        var collector = stock with { CargoGear = new() { Bay = LaunchBay.Collector } };
+        var near = cut with { Distance = 180 };
+        var crowded = Campaign.Trial(Hull.Rig, collector, near);
+        Check.That(crowded.Collected == 20 && crowded.FuelUsed == 2 && crowded.Mined == crowded.Loose + crowded.Collected,
+            "Late collector return exceeded a full hold or lost debris.");
+        var haul = Campaign.Trial(Hull.Rig, collector, far);
+        Check.That(haul.FuelUsed == 2 && haul.Collected > Campaign.Trial(Hull.Rig, stock, far).Collected &&
+            haul.Loose + haul.Collected == haul.Mined, "Collector trial did not return its load.");
+        Check.That(Campaign.Trial(Hull.Rig, pod, cut with { Grade = 4 }).Mined < run.Mined, "Seam grade had no effect.");
+    }
+
     public static void Intake()
     {
         foreach (var gate in new[] { Baffle.Fines, Baffle.Bulk })
