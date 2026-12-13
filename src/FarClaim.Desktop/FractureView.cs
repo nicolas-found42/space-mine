@@ -77,6 +77,35 @@ internal sealed partial class FarClaimGame
         var body = rock.Shape;
         var scale = diameter / (2.45f * Math.Max(rock.Bounds, 1));
         DrawPiece(biome, rock.Material, point, body, scale);
+        if (rock.NotchTicks > 0)
+        {
+            var path = campaign.ResonanceTrace(rock);
+            var pitch = body.Pitch * scale;
+            Vector2 CrackPoint(int id)
+            {
+                var cell = new Numerics(id % RockBody.Size + .5f, id / RockBody.Size + .5f);
+                var jitter = new Numerics(MathF.Cos(43 * id), MathF.Sin(71 * id)) * .26f;
+                return point + X(body.Offset(cell + jitter)) * scale;
+            }
+            // Connect each new cell to the first loaded neighbour. Edges form
+            // a branching crack that stays attached when the rock rotates.
+            for (int i = 1; i < path.Length; i++)
+            {
+                var id = path[i];
+                var p = CrackPoint(id);
+                for (int j = 0; j < i; j++)
+                {
+                    int neighbor = path[j];
+                    if (Math.Abs(id % RockBody.Size - neighbor % RockBody.Size) +
+                        Math.Abs(id / RockBody.Size - neighbor / RockBody.Size) != 1) continue;
+                    var q = CrackPoint(neighbor);
+                    draw.Glow(p, pitch * 2, Ink.Alpha(Ink.Amber, 75));
+                    draw.Line(q, p, Ink.Background, pitch * .32f);
+                    draw.Line(q, p, Ink.Amber, pitch * .095f);
+                    break;
+                }
+            }
+        }
         if (rock.AnchorCell is { } anchor)
         {
             var cell = new Numerics(anchor % RockBody.Size + .5f, anchor / RockBody.Size + .5f);

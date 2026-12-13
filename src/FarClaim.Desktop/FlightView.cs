@@ -180,7 +180,9 @@ internal sealed partial class FarClaimGame
         }
         foreach (var rock in current.Rocks)
         {
-            if (!ClearFlightBounds(rock.Position, rock.Bounds * 1.85f)) continue;
+            // Scissor partial silhouettes just like stations. A large outcrop
+            // remains solid even when one edge extends behind the cockpit.
+            if (!sceneryBounds.Intersects(WorldBox(rock.Position, rock.Bounds + Campaign.CloudRadius + 65))) continue;
             var point = X(rock.Position);
             var radius = rock.Bounds;
             var tint = rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint;
@@ -188,8 +190,9 @@ internal sealed partial class FarClaimGame
                 DrawVapor(rock);
             DrawStone(spec.Biome, rock, point, radius * 2.45f);
             if (!rock.Scanned) continue;
-            if (rock.Body == null) DrawAssayedSeam(rock, point, tint);
+            if (rock.Body == null && rock.Radius < 50) DrawAssayedSeam(rock, point, tint);
             if (compressedContacts || Numerics.DistanceSquared(ship.Position, rock.Position) >= 640 * 640) continue;
+            if (!ClearFlightBounds(rock.Position, radius + 6)) continue;
             draw.Dash(point + new Vector2(radius + 5, -radius + 9), point + new Vector2(radius + 5, radius - 3),
                 Ink.Alpha(tint, 120), 9, 1.15f);
         }
@@ -204,7 +207,7 @@ internal sealed partial class FarClaimGame
         }
         foreach (var debris in current.Flotsam)
         {
-            if (!ClearFlightBounds(debris.Position, 24)) continue;
+            if (!sceneryBounds.Intersects(WorldBox(debris.Position, debris.Body?.Extent ?? 24))) continue;
             var point = X(debris.Position);
             var color = Procedural.Materials[(int)debris.Material];
             if (debris.Body is { } piece)
@@ -819,6 +822,13 @@ internal sealed partial class FarClaimGame
         float arrivalRadius = 0, Rock? seam = null, bool showRangeAtTarget = false, bool rangeBeforeLabel = false)
     {
         var pt = Project(target);
+        // At close range the whole survey bracket may not fit. Keep the
+        // centre unobscured so the pilot can see the fracture propagation.
+        if (seam != null && targetRadius * FlightZoom > FlightSafe.Height * .30f && FlightSafe.Contains(pt))
+        {
+            sortieTargetPresented = true;
+            return true;
+        }
         var visible = (markVisible || showRangeAtTarget) && ClearFlightBounds(target, targetRadius * 1.24f + 8);
         var radius = (targetRadius * 1.24f + 6) * FlightZoom;
         if (visible && markVisible)

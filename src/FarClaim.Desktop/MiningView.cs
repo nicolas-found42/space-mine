@@ -16,15 +16,16 @@ internal sealed partial class FarClaimGame
         Section($"G{rock.Grade} · {rock.Units} T {ShortMaterial(rock.Material)}", 1015, 749, Cyan, Mark.Prospect);
         draw.Right($"CORE {Campaign.CoreYield(rock)} T · {Math.Min(rock.Units, rock.TraceRemaining)} TRACE", 1382, 749, 14, Ink.Text);
         var anchored = rock.AnchorCell != null && rock.NotchTicks >= Campaign.SplitTicks / 2;
+        var resonator = Campaign.CanResonate(campaign.Flagship, rock);
         var action = energy > high ? "Release X to cool" : anchored ? "Anchor set" :
-            inBand ? "Steady cut" : "X + SPACE   Steady pulse";
+            inBand ? "Steady cut" : resonator ? "X + SPACE   Resonate" : "X + SPACE   Steady pulse";
         draw.Head(action, 1015, 770, 25, tint);
         draw.Right($"{rock.NotchTicks * 100 / Campaign.SplitTicks}% SPLIT", 1382, 776, 14, Ink.Text);
         draw.Rect(1015, 802, 366, 10, Ink.Line);
         draw.Rect(1015 + low * 3.66f, 802, (high - low) * 3.66f, 10, Ink.Mint);
         draw.Rect(1015 + high * 3.66f, 802, (100 - high) * 3.66f, 10, Ink.Alpha(Ink.Red, 125));
         draw.Rect(1015 + energy * 3.66f, 799, 3, 16, Ink.Text);
-        draw.Text(anchored ? "SHIFT AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : "R CUT   Z TRACE   T STRIP / LOSS", 1015, 823, 15, Ink.Text);
+        draw.Text(anchored && resonator ? "HOLD TO SPLIT THE WEAK SECTION" : anchored ? "SHIFT AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : "R CUT   Z TRACE   T STRIP / LOSS", 1015, 823, 15, Ink.Text);
     }
 
     private int seamPage;
