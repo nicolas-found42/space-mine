@@ -379,7 +379,9 @@ internal sealed partial class FarClaimGame : Game
             var direction = Press(Keys.Down) ? 1 : -1;
             if (!MoveChartFocus(0, direction))
             {
-                if (deck is Deck.Fleet or Deck.Station) MoveFocusVertically(direction);
+                // The wide service rail and the designer's staggered rows can trap spatial focus.
+                if (deck == Deck.Station && service == ServicePage.Fittings) MoveFocus(direction);
+                else if (deck is Deck.Fleet or Deck.Station) MoveFocusVertically(direction);
                 else MoveFocus(direction);
             }
         }

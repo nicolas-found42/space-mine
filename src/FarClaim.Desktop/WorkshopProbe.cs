@@ -17,6 +17,10 @@ internal sealed partial class FarClaimGame
         {
             case 18:
                 focus = -1;
+                Key(Keys.PageDown);
+                if (focus < 0 || hotspots[focus].Label != "SHIP DESIGNER")
+                    throw new InvalidOperationException("Page Down missed Ship Designer.");
+                focus = -1;
                 for (var i = 0; i < hotspots.Count; i++)
                 {
                     Key(Keys.Down);
@@ -26,6 +30,15 @@ internal sealed partial class FarClaimGame
                 break;
             case 20:
                 if (workshopShip != ship) throw new InvalidOperationException("Keyboard could not enter designer.");
+                focus = -1;
+                var visited = new HashSet<int>();
+                for (var i = 0; i < hotspots.Count; i++)
+                {
+                    Key(Keys.Down);
+                    visited.Add(focus);
+                }
+                if (visited.Count != hotspots.Count(h => h.Enabled))
+                    throw new InvalidOperationException("Fittings keyboard traversal skipped a control.");
                 ProbeClick(530, 439);
                 break;
             case 22:
