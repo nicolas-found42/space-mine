@@ -1032,7 +1032,7 @@ internal sealed partial class FarClaimGame
             Control(new(DockControl.Right - 144, DockControl.Y, 144, DockControl.Height), "LOCAL DOCK", ToggleHelmBerth,
                 shortcut: "E", yHitOffset: FlightHudOffset);
         }
-        Control(gateAction, label, JumpFromHelm, ready, style: ControlStyle.Primary, glyph: Mark.Transit, tint: Cyan,
+        Control(gateAction, label, () => JumpFromHelm(), ready, style: ControlStyle.Primary, glyph: Mark.Transit, tint: Cyan,
             visible: canDock && remaining > 0 ? $"{remaining:0} U TO JUMP" : null,
             yHitOffset: FlightHudOffset);
     }

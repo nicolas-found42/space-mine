@@ -104,6 +104,31 @@ internal sealed partial class FarClaimGame
                 break;
             case 19:
                 Console.WriteLine("Crossed an active thermal front under survey.");
+                campaign = Campaign.New();
+                campaign.Flagship.Docked = true;
+                campaign.Of(Banner.Freehold).Credits = 9000;
+                campaign.Local.Port!.Stock = new(Alloy: 54, Cells: 50);
+                if (!Apply(new Commission(Hull.Escort, Catalog.Home)).Ok) throw new InvalidOperationException("Wing yard failed.");
+                var member = campaign.State.Ships[^1];
+                if (!Apply(new Recruit(member.Id, member.RequiredCrew)).Ok ||
+                    !Apply(new Assign(member.Id, new(Duty.Escort, Catalog.Home, Catalog.Home, Ward: campaign.Flagship.Id))).Ok)
+                    throw new InvalidOperationException("Wing assignment failed.");
+                Apply(new Dock());
+                campaign.Flagship.Position = Campaign.Gate(Catalog.Home, new(1));
+                member.Position = campaign.Flagship.Position + new System.Numerics.Vector2(0, 110);
+                camera = X(campaign.Flagship.Position);
+                Hold(1, Keys.C, Keys.OemOpenBrackets);
+                Hold(1, Keys.OemCloseBrackets, Keys.D2);
+                if (!campaign.State.Wing.Wide || campaign.State.Wing.Shape != WingShape.Column ||
+                    campaign.WingReadiness().Ready != 1) throw new InvalidOperationException("Wing preview failed.");
+                toastSeconds = 0;
+                captureNext = "136-convoy";
+                break;
+            case 22:
+                Hold(1, Keys.LeftShift, Keys.J);
+                if (campaign.Flagship.Sector.Value != 1 || campaign.State.Ships[^1].Sector != campaign.Flagship.Sector)
+                    throw new InvalidOperationException("Wing missed the jump.");
+                Console.WriteLine("Formation controls and group jump matched the preview.");
                 Exit();
                 break;
         }

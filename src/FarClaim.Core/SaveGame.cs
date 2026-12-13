@@ -263,6 +263,8 @@ public sealed partial class Campaign
 
     private static void Validate(CampaignState state)
     {
+        if (!Enum.IsDefined(state.Wing.Shape) || !Finite(state.Wing.Anchor))
+            throw new InvalidDataException("Invalid escort formation.");
         if (state.PulseTarget is { Value: <= 0 } || !float.IsFinite(state.PulseEnergy) ||
             state.PulseEnergy is < 0 or >= 100 || (state.PulseTarget is null) != (state.PulseEnergy == 0) ||
             state.Progress.DroneMined < 0 || state.Progress.Condensed < 0 || state.Progress.Residue < 0 || state.Progress.CoresSplit < 0)

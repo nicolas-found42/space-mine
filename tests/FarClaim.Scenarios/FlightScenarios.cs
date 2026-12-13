@@ -157,6 +157,60 @@ internal static class FlightScenarios
         Check.That(!south.North && south.Flow(0).X < 0 && south.Center(0) > 0, "Gas flow did not reverse.");
     }
 
+    public static void Convoy()
+    {
+        var game = ClearSky();
+        Check.Park(game, Catalog.Home);
+        game.Of(Banner.Freehold).Credits = 6500;
+        game.Local.Port!.Stock = new(Alloy: 54, Cells: 50);
+        var pilot = game.Flagship;
+        var wing = new Ship[2];
+        for (var i = 0; i < wing.Length; i++)
+        {
+            Check.Give(game, new Commission(Hull.Escort, Catalog.Home));
+            var member = wing[i] = game.State.Ships[^1];
+            Check.Give(game, new Recruit(member.Id, member.RequiredCrew));
+            Check.Give(game, new Assign(member.Id, new(Duty.Escort, Catalog.Home, Catalog.Home, Ward: pilot.Id)));
+            member.Position = new(700, i == 0 ? 80 : -80);
+        }
+        Check.Give(game, new Dock());
+        pilot.Position = new(750, 0);
+        pilot.Heading = 0;
+        Check.Give(game, new FormWing(WingShape.Line, true));
+        Check.Tick(game, 240);
+        Check.That(wing[0].Position.Y > 110 && wing[1].Position.Y < -110, $"Line lost slots {wing[0].Position} / {wing[1].Position}");
+        Check.Give(game, new FormWing(WingShape.Hold, false));
+        pilot.Position = new(1320, 0);
+        Check.Tick(game, 300);
+        Check.That(wing.All(s => Math.Abs(s.Position.X - 750) < 65) && game.WingReadiness().Closing == 2,
+            "Hold moved with the lead.");
+        Check.Give(game, new FormWing(WingShape.Column, false));
+        Check.Tick(game, 600);
+        Check.That(wing[0].Position.X > wing[1].Position.X && game.WingReadiness().Ready == 2, "Wing did not regroup.");
+        SectorId next = new(1);
+        pilot.Position = Campaign.Gate(Catalog.Home, next);
+        foreach (var member in wing) member.Position = pilot.Position - new Vector2(100, 0);
+        wing[1].Fuel = 0;
+        var fuel = wing[0].Fuel;
+        var together = new Jump(next, Departure.Together);
+        Check.That(!game.Execute(together).Ok && pilot.Sector == Catalog.Home && wing[0].Fuel == fuel &&
+            game.WingReadiness().Blocked == 1, "Partial commitment despite fuel blocker.");
+        var copy = Campaign.Deserialize(game.Serialize());
+        Check.That(copy.State.Wing == game.State.Wing, "Lost formation on resume.");
+        Check.Give(copy, new Jump(next, Departure.Ready));
+        Check.That(copy.Find(wing[0].Id)!.Sector == next && copy.Find(wing[1].Id)!.Sector == Catalog.Home &&
+            copy.Find(wing[0].Id)!.Fuel == fuel - 1, "Wrong partial jump manifest.");
+        wing[1].Fuel = 1;
+        var arrival = Campaign.Gate(next, Catalog.Home) * .93f;
+        var obstacle = game.At(next).Rocks[0];
+        obstacle.Position = arrival + Vector2.Normalize(arrival) * 100;
+        Check.Give(game, together);
+        Check.That(wing.All(s => s.Sector == next && Vector2.Distance(s.Position, obstacle.Position) > obstacle.Radius + 20) &&
+            Vector2.Distance(wing[0].Position, wing[1].Position) > 40 && wing[0].Fuel == fuel - 1 && wing[1].Fuel == 0,
+            "Convoy arrived on an obstacle or paid the wrong fuel.");
+        Check.World(Campaign.Deserialize(game.Serialize()));
+    }
+
     public static void Jets()
     {
         var game = ClearSky();

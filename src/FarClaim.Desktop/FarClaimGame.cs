@@ -360,7 +360,9 @@ internal sealed partial class FarClaimGame : Game
         {
             if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit);
         }
-        if (deck == Deck.Cockpit && Press(Keys.J)) JumpFromHelm();
+        if (deck == Deck.Cockpit && Press(Keys.J))
+            JumpFromHelm(keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl) ? Departure.Ready :
+                keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift) ? Departure.Together : Departure.Standard);
         if (deck == Deck.Cockpit && Press(Keys.Y)) Apply(new LaunchCutter());
         if (deck == Deck.Cockpit && Press(Keys.G)) Apply(new LaunchTender());
         if (deck == Deck.Cockpit && Press(Keys.K))
@@ -474,7 +476,7 @@ internal sealed partial class FarClaimGame : Game
         Navigate(Deck.Station);
     }
 
-    private void JumpFromHelm()
+    private void JumpFromHelm(Departure departure = Departure.Standard)
     {
         var origin = campaign.Flagship.Sector;
         if (claimCourse is { } course)
@@ -488,7 +490,7 @@ internal sealed partial class FarClaimGame : Game
             }
         }
         laneLocked = Campaign.Connected(origin, selectedJump);
-        if (!Apply(new Jump(selectedJump)).Ok) return;
+        if (!Apply(new Jump(selectedJump, departure)).Ok) return;
         ReleaseHelm();
         laneLocked = false;
         selectedSector = campaign.Flagship.Sector;

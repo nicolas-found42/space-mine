@@ -586,6 +586,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonPolymorphic]
 [JsonDerivedType(typeof(Dock), "Dock")]
 [JsonDerivedType(typeof(Jump), "Jump")]
+[JsonDerivedType(typeof(FormWing), "FormWing")]
 [JsonDerivedType(typeof(Exchange), "Exchange")]
 [JsonDerivedType(typeof(Store), "Store")]
 [JsonDerivedType(typeof(TradeHold), "TradeHold")]
@@ -687,7 +688,7 @@ public abstract record Command
     public virtual ActionResult ValidateShape() => WellFormed;
 }
 public sealed record Dock : Command;
-public sealed record Jump(SectorId Destination) : Command;
+public sealed record Jump(SectorId Destination, Departure Departure = Departure.Standard) : Command;
 public sealed record Exchange(Material Material, int Amount) : Command
 {
     public override ActionResult ValidateShape() =>

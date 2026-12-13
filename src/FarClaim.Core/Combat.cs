@@ -670,6 +670,7 @@ public sealed partial class Campaign
         ship.OverheatMask = 0;
         ship.HitPoints = ship.MaximumHull;
         ship.Shield = ship.MaximumShield;
+        State.Wing = default;
         ship.TravelTicks = 0;
         ship.ShieldDelay = 0;
         ship.FireCooldown = 0;
@@ -1059,6 +1060,8 @@ public sealed partial class Campaign
         {
             if (ship.Order.Duty == Duty.Escort && escortWard is not null)
             {
+                if (campaign.State.Wing.Shape != WingShape.Loose && campaign.WingMember(ship))
+                    return campaign.WingGoal(ship, escortWard);
                 var flankAngle = (ship.Id.Value * 1.618f) + (ship.ActiveTicks % 60000) * 0.0025f;
                 var offset = Campaign.Unit(flankAngle) * (ShipRadius(escortWard) + ShipRadius(ship) + 75f);
                 return escortWard.Position + escortWard.Velocity * 0.45f + offset;

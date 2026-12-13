@@ -433,7 +433,7 @@ public sealed partial class Campaign
         return ActionResult.Accept("Clamps secure. Station services online.");
     }
 
-    private ActionResult TryJump(SectorId destination)
+    private ActionResult TryJump(SectorId destination, Departure departure)
     {
         var ship = Flagship;
         if (!Valid(destination) || !Connected(ship.Sector, destination))
@@ -446,6 +446,7 @@ public sealed partial class Campaign
         if (gap > JumpRadius * JumpRadius)
             return ActionResult.Reject(
                 $"Reach the selected jump marker first. {MathF.Ceiling(MathF.Sqrt(gap) - JumpRadius):0} u to go.");
+        if (PlanDeparture(departure, destination, out var arrivals) is { } rejection) return rejection;
         var from = ship.Sector;
         var top = FlightDynamics.TopSpeed(Catalog.Part(ship.Fit.Drive).Rating * ship.Fit.Tune.Thrust(), FlightDynamics.Mass(ship));
         var exit = FlightDynamics.LaneExitSpeed(ship.Velocity.Length(), top);
@@ -457,6 +458,20 @@ public sealed partial class Campaign
         ship.Velocity = Unit(ship.Heading) * exit;
         ship.TravelTicks = 0;
         ship.JumpCooldown = 160;
+        if (State.Wing.Shape == WingShape.Hold) State.Wing = State.Wing with { Shape = WingShape.Loose, Anchor = default };
+        if (arrivals != null)
+            foreach (var (escort, point) in arrivals)
+            {
+                escort.Fuel--;
+                escort.Next = escort.Sector = destination;
+                escort.Position = point;
+                escort.Velocity = ship.Velocity;
+                escort.Heading = ship.Heading;
+                escort.TurnSpeed = 0;
+                escort.ActiveTicks = 0;
+                escort.Voyage = Voyage.Working;
+                escort.Status = $"Following {ship.Name}";
+            }
         State.Shots.Clear();
         State.Progress.VisitedMask |= 1 << destination.Value;
         Emit(NoticeKind.Jump, ship.Position, default, ship.Banner);

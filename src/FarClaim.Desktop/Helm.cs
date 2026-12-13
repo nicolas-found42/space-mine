@@ -51,6 +51,12 @@ internal sealed partial class FarClaimGame
         bool Press(Keys key) => keys.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
         var ship = campaign.Flagship;
         if (ship.Docked) { ReleaseHelm(); return; }
+        if (Press(Keys.OemOpenBrackets) || Press(Keys.OemCloseBrackets))
+        {
+            var wing = campaign.State.Wing;
+            var formation = Press(Keys.OemOpenBrackets) ? NextEnum(wing.Shape) : wing.Shape;
+            if (Apply(new FormWing(formation, wing.Wide ^ Press(Keys.OemCloseBrackets))).Ok) showHelm = true;
+        }
         if (Press(Keys.O))
         {
             if (showHelm) ReleaseHelm();
@@ -200,6 +206,15 @@ internal sealed partial class FarClaimGame
         CutOutline(box, 8, Ink.Alpha(Cyan, 123));
         var left = box.Left + 18;
         var y = box.Top + 12;
+        var status = campaign.WingReadiness();
+        if (status.Total > 0)
+        {
+            var wing = campaign.State.Wing;
+            var strip = new Rectangle(box.Left, FlightSafe.Bottom - 42, box.Width, 31);
+            CutFill(strip, 6, Instrument);
+            var detail = $"[ {wing.Shape}   ] {wing.Spacing} u   {status.Ready}/{status.Total} ready   SHIFT J all   CTRL J ready";
+            draw.Text(detail.ToUpperInvariant(), strip.Left + 12, strip.Top + 7, 14, Ink.Amber);
+        }
         if (ResolveFix() is not { } fix)
         {
             draw.Text("FLIGHT COMPUTER     1 BERTH   2 GATE   3 SEAM   4 ICE   5 SHIP   6 CARGO", left, y, 14, Cyan);

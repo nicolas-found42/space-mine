@@ -793,7 +793,8 @@ public sealed partial class Campaign
         var result = command switch
         {
             Dock => ToggleDock(),
-            Jump jump => TryJump(jump.Destination),
+            Jump jump => TryJump(jump.Destination, jump.Departure),
+            FormWing form => SetWing(form),
             Exchange trade => ManualTrade(trade.Material, trade.Amount),
             Store store => Transfer(store.Material, store.Amount),
             TradeHold => SellCargo(),
