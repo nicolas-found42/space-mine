@@ -23,7 +23,7 @@ public sealed partial class Campaign
     {
         var point = VaporCenter(rock);
         var normal = point - rock.Position;
-        return new(point, new Vector2(-normal.Y, normal.X) * (MathF.Tau / 60));
+        return new(point, (rock.Body?.Velocity ?? default) + new Vector2(-normal.Y, normal.X) * (MathF.Tau / 60));
     }
 
     public RelativeMotion MotionAt(FlightFix target, float range)
@@ -46,7 +46,7 @@ public sealed partial class Campaign
             var relative = rock.Position - Flagship.Position;
             var ahead = Vector2.Dot(relative, axis);
             var across = Vector2.Dot(relative, right);
-            var margin = rock.Radius + 60;
+            var margin = rock.Bounds + 60;
             if (ahead <= 0 || ahead >= nearest || Math.Abs(across) >= margin) continue;
             nearest = ahead;
             var offset = MathF.CopySign(margin + 30, across) - across;

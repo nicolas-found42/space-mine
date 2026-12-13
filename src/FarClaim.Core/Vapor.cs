@@ -43,8 +43,7 @@ public sealed partial class Campaign
         FlightDynamics.AddHeat(ship, StepTime * 14);
         if (++rock.CondenseTicks < TicksPerSecond) return;
         rock.CondenseTicks = 0;
-        rock.Units--;
-        if (rock.Units == 0) Local.Rocks.Remove(rock);
+        Extract(Local, rock, 1, ship.Position);
         ship.Cargo = ship.Cargo.Add(Material.Ice, 1);
         State.Progress.Condensed++;
         State.Progress.Collected++;

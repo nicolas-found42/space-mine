@@ -343,9 +343,8 @@ public sealed partial class Campaign
             CrewCut(ship));
         var material = sampling ? ship.Order.Material : rock.Material;
         ship.Cargo = ship.Cargo.Add(material, amount);
-        rock.Units -= amount;
         if (sampling) rock.TraceRemaining--;
-        if (rock.Units == 0) sector.Rocks.Remove(rock);
+        Extract(sector, rock, amount, ship.Position);
         ship.Voyage = Voyage.Working;
         ship.Status = $"{(sampling ? "Sampling" : "Cutting")} {MaterialName(material)} · {ship.Cargo.Total}/{ship.Capacity} t";
     }
@@ -622,6 +621,7 @@ public sealed partial class Campaign
         var amount = Math.Min(item.Units, ship.Capacity - ship.Cargo.Total);
         ship.Cargo = ship.Cargo.Add(item.Material, amount);
         item.Units -= amount;
+        if (item.Units > 0) item.Body = null;
         if (item.Units == 0) debris.RemoveAt(0);
         ship.Voyage = Voyage.Working;
         ship.Status = "Recovering drift cargo";

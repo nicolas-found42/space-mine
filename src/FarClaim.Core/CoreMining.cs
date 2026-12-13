@@ -11,12 +11,14 @@ public sealed partial class Campaign
 
     private void WorkCore(Ship ship, Sector sector, FlightInput input, bool available)
     {
-        var rock = AimedRock();
+        var contact = CutterContact();
+        var rock = contact?.Rock;
         if (rock is not { Scanned: true } || !available || (!input.Pulse && State.PulseTarget != rock.Id))
         {
             ClearPulse();
             return;
         }
+        var hit = contact!.Value;
         if (State.PulseTarget != rock.Id) ClearPulse();
         State.PulseTarget = rock.Id;
         var low = BandStart(rock);
@@ -31,25 +33,27 @@ public sealed partial class Campaign
             State.PulseEnergy += gain;
             FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * .72f);
             if (State.Tick % 3 == 0)
-                Emit(NoticeKind.Beam, ship.Position, rock.Position, ship.Banner, rock.Material);
+                Emit(NoticeKind.Beam, ship.Position, hit.Point, ship.Banner, rock.Material);
         }
         else State.PulseEnergy = Math.Max(0, State.PulseEnergy - 34 * StepTime);
 
         if (State.PulseEnergy >= 100)
         {
             var lost = Math.Min(rock.Units, 4);
-            rock.Units -= lost;
+            Excavate(sector, hit, lost, 2.6f, -hit.Axis * 14);
             State.Progress.Residue += lost;
             rock.NotchTicks = 0;
+            rock.AnchorCell = null;
             FlightDynamics.AddHeat(ship, 24);
             Report($"Core vented · {lost} t lost. Brake while pulsing to steady the cutter.", NoticeKind.Alert);
-            Emit(NoticeKind.Break, rock.Position, ship.Position, ship.Banner, rock.Material);
-            if (rock.Units == 0) sector.Rocks.Remove(rock);
+            Emit(NoticeKind.Break, hit.Point, ship.Position, ship.Banner, rock.Material);
             ClearPulse();
             return;
         }
         if (State.PulseEnergy <= 0) { ClearPulse(); return; }
         if (State.PulseEnergy < low || State.PulseEnergy > high) return;
+        rock.Body ??= rock.Shape;
+        rock.AnchorCell ??= hit.Cell;
         if (++rock.NotchTicks == SplitTicks / 2)
         {
             // The first anchor sinks into the shell. The second face starts cold.
@@ -60,14 +64,19 @@ public sealed partial class Campaign
         {
             var tons = CoreYield(rock);
             var trace = Math.Min(rock.TraceRemaining, tons);
+            // Two different entry sites define a fault between them. Staying
+            // on the first site prises a broad cap away instead.
+            var chord = rock.Body.Offset(RockBody.Cell(rock.AnchorCell.Value)) - rock.Body.Offset(RockBody.Cell(hit.Cell));
+            var across = chord.LengthSquared() > 16 * rock.Body.Pitch * rock.Body.Pitch;
+            if (across) hit = hit with { Axis = Vector2.Normalize(chord) };
             rock.NotchTicks = 0;
+            rock.AnchorCell = null;
             rock.Fracture = 0;
-            ReleaseCut(ship, sector, rock, tons, trace, 0);
+            ReleaseCut(ship, sector, hit, tons, trace, 0, across ? .32f : 4.5f);
             State.Progress.CoresSplit++;
             ClearPulse();
             if (rock.Units > 0)
             {
-                rock.Radius = Math.Max(12, rock.Radius * 3 / 4);
                 rock.Grade = Math.Max(1, rock.Grade - 1);
             }
             Report($"Core split · {tons} t loose · {trace} t trace · {rock.Units} t left to cut.", NoticeKind.Break);
@@ -80,21 +89,19 @@ public sealed partial class Campaign
         State.PulseTarget = null;
     }
 
-    private void ReleaseCut(Ship ship, Sector sector, Rock rock, int tons, int trace, int residue)
+    private void ReleaseCut(Ship ship, Sector sector, RockHit hit, int tons, int trace, int residue, float width)
     {
-        rock.Units -= tons + residue;
+        var rock = hit.Rock;
         rock.TraceRemaining -= trace;
         State.Progress.HandMined += tons;
         State.Progress.Residue += residue;
         State.Progress.Assayed += trace;
-        var toShip = ship.Position - rock.Position;
-        var direction = toShip.LengthSquared() > 0.1f ? Vector2.Normalize(toShip) : -Unit(ship.Heading);
-        var origin = rock.Position + direction * rock.Radius * 0.8f;
-        var velocity = direction * 40 + Unit(Range(6284) / 1000f) * 12;
+        var velocity = -hit.Axis * (ship.Fit.Beam == Module.DeepBeam ? 53 : 24) + Unit(Range(6284) / 1000f) * 5;
+        var chunk = Excavate(sector, hit, tons + residue, width, velocity);
         var harvested = trace > 0 ? Catalog.Sector(sector.Id).Trace : rock.Material;
-        if (trace > 0) AddDebris(sector, origin, velocity, harvested, trace);
-        if (tons > trace) AddDebris(sector, origin, trace > 0 ? velocity * .85f : velocity, rock.Material, tons - trace);
-        Emit(NoticeKind.Break, rock.Position, ship.Position, ship.Banner, harvested);
-        if (rock.Units == 0) sector.Rocks.Remove(rock);
+        if (trace > 0) AddDebris(sector, chunk.Position, chunk.Body.Velocity, harvested, trace,
+            tons == trace ? chunk.Body : null);
+        if (tons > trace) AddDebris(sector, chunk.Position, chunk.Body.Velocity, rock.Material, tons - trace, chunk.Body);
+        Emit(NoticeKind.Break, hit.Point, ship.Position, ship.Banner, harvested);
     }
 }

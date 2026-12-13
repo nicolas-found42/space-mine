@@ -751,6 +751,7 @@ public sealed partial class Campaign
         State.Tick++;
         var ship = Flagship;
         SanitizeShipPosition(ship);
+        MoveRocks(At(ship.Sector));
         Fly(ship, input);
         StepShipOverheat(ship, StepTime);
         SanitizeShipPosition(ship);

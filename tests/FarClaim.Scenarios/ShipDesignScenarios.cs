@@ -91,7 +91,7 @@ internal static class ShipDesignScenarios
             game.Local.Rocks.Clear();
             game.Local.Rocks.Add(new Rock { Position = new(distance, 0), Radius = 14, Grade = 2, Units = 40,
                 Scanned = trace, TraceRemaining = 2, Id = new(1) });
-            game.Local.Flotsam.Add(new Flotsam { Position = new(156, 0), Units = 2, TicksLeft = 100 });
+            game.Local.Flotsam.Add(new Flotsam { Position = new(156, 60), Units = 2, TicksLeft = 100 });
             if (burst) Check.Give(game, new ToggleOverheat(ship.Id, Slot.Beam));
             game.Step(new(1, 1, false, true, !trace, false, Assay: trace));
             return game;

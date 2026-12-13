@@ -1,0 +1,257 @@
+using System.Numerics;
+using System.Text.Json.Serialization;
+
+namespace FarClaim.Core;
+
+// A piece retains its parent's material coordinates. Removing cells changes its centre of
+// mass, never the world position of surviving material. Rows are immutable after construction.
+public sealed class RockBody
+{
+    public const int Size = 25;
+    internal const float Rim = 13.06f; // Conservative grid radius including cell corners.
+    public required uint[] Rows { get; init; }
+    public required float Pitch { get; init; }
+    public int Source { get; init; }
+    public float Angle { get; set; }
+    public float Spin { get; set; }
+    public Vector2 Velocity { get; set; }
+    public List<Scar> Scars { get; init; } = [];
+
+    public readonly record struct Scar(int Cell, float Work);
+    private readonly record struct Metrics(int Count, Vector2 Center, float Extent, float Inertia);
+    private Metrics? metrics;
+    private Metrics Shape => metrics ??= Measure();
+    [JsonIgnore] public int Count => Shape.Count;
+    [JsonIgnore] public Vector2 Center => Shape.Center;
+    [JsonIgnore] public float Extent => Shape.Extent;
+    [JsonIgnore] public float Inertia => Shape.Inertia;
+
+    public static RockBody Whole(Rock rock)
+    {
+        var rows = new uint[Size];
+        for (var y = 0; y < Size; y++)
+        for (var x = 0; x < Size; x++)
+            if (Vector2.DistanceSquared(new(x, y), new Vector2(Size / 2)) <= Size * Size * .25f)
+                rows[y] |= 1u << x;
+        return new() { Rows = rows, Pitch = rock.Radius / Rim, Source = rock.Id.Value };
+    }
+
+    public Vector2 AimPoint(Vector2 position, Vector2 observer)
+    {
+        if (Solid((int)Center.X, (int)Center.Y)) return position;
+        // The centre of mass can lie in a hole. Seek a near-central surface cell.
+        var near = Grid(observer - position);
+        var cell = Cells(Rows).MinBy(i => Vector2.DistanceSquared(Cell(i), Center) +
+            .02f * Vector2.DistanceSquared(Cell(i), near));
+        return position + Offset(Cell(cell));
+    }
+
+    public bool Solid(int x, int y) => (uint)x < Size && (uint)y < Size && (Rows[y] & (1u << x)) != 0;
+    internal static Vector2 Cell(int id) => new(id % Size + .5f, id / Size + .5f);
+    internal static Vector2 Perp(Vector2 v) => new(-v.Y, v.X);
+    private static Vector2 Rotate(Vector2 v, float angle)
+    {
+        if (angle == 0) return v;
+        var (sin, cos) = MathF.SinCos(angle);
+        return v * cos + Perp(v) * sin;
+    }
+    public Vector2 Offset(Vector2 gridPoint) => Rotate((gridPoint - Center) * Pitch, Angle);
+    public Vector2 Grid(Vector2 delta) => Center + Rotate(delta, -Angle) / Pitch;
+    public Vector2 SurfaceVelocity(Vector2 offset) => Velocity + Perp(offset) * Spin;
+    internal void Push(Vector2 impulse, Vector2 offset, float mass)
+    {
+        Velocity += impulse / mass;
+        Spin = Math.Clamp(Spin + Vector2.Dot(Perp(offset), impulse) / (mass * Inertia), -4, 4);
+    }
+
+    private Metrics Measure()
+    {
+        var total = Vector2.Zero;
+        int n = 0;
+        foreach (var i in Cells(Rows)) { total += Cell(i); n++; }
+        var center = total / n;
+        float moment = 0, radius = 0;
+        foreach (var i in Cells(Rows))
+        {
+            var d = Cell(i) - center;
+            moment += d.LengthSquared() + 1f / 6;
+            radius = Math.Max(radius, (Vector2.Abs(d) + new Vector2(.5f)).LengthSquared());
+        }
+        return new(n, center, MathF.Sqrt(radius) * Pitch, Math.Max(.01f, moment * Pitch * Pitch / n));
+    }
+
+    internal static IEnumerable<int> Cells(uint[] rows)
+    {
+        for (var y = 0; y < Size; y++)
+            for (var bits = rows[y]; bits != 0; bits &= bits - 1)
+                yield return y * Size + BitOperations.TrailingZeroCount(bits);
+    }
+
+    // Exact entry into the occupied grid, including an origin inside the bounding circle.
+    public bool Cast(Vector2 origin, Vector2 direction, float reach, out float distance, out int cell)
+    {
+        var p = Grid(origin);
+        var d = Rotate(direction, -Angle) / Pitch;
+        distance = 0;
+        cell = -1;
+        var end = reach;
+        if (!Clip(p.X, d.X, ref distance, ref end) || !Clip(p.Y, d.Y, ref distance, ref end)) return false;
+        var start = p + d * (distance + .0001f);
+        int x = Math.Clamp((int)start.X, 0, Size - 1), y = Math.Clamp((int)start.Y, 0, Size - 1);
+        int sx = Math.Sign(d.X), sy = Math.Sign(d.Y);
+        var tx = sx == 0 ? float.PositiveInfinity : ((sx > 0 ? x + 1 : x) - p.X) / d.X;
+        var ty = sy == 0 ? float.PositiveInfinity : ((sy > 0 ? y + 1 : y) - p.Y) / d.Y;
+        while (distance <= end && (uint)x < Size && (uint)y < Size)
+        {
+            if (Solid(x, y)) { cell = x + y * Size; return true; }
+            if (tx < ty) { distance = tx; tx += Math.Abs(1 / d.X); x += sx; }
+            else { distance = ty; ty += Math.Abs(1 / d.Y); y += sy; }
+        }
+        return false;
+    }
+
+    private static bool Clip(float origin, float speed, ref float entry, ref float exit)
+    {
+        if (speed == 0) return origin >= 0 && origin < Size;
+        float a = -origin / speed, b = (Size - origin) / speed;
+        entry = Math.Max(entry, Math.Min(a, b));
+        exit = Math.Min(exit, Math.Max(a, b));
+        return entry <= exit;
+    }
+
+    // Closest point on solid material to a circle, in the body's frame.
+    internal bool Contact(Vector2 delta, float radius, out Vector2 normal, out float penetration, out int cell)
+    {
+        cell = -1;
+        var p = Grid(delta);
+        var r = radius / Pitch;
+        var closest = r * r;
+        var outward = Vector2.Zero;
+        for (int y = Math.Max(0, (int)(p.Y - r)); y <= Math.Min(Size - 1, p.Y + r); y++)
+        for (int x = Math.Max(0, (int)(p.X - r)); x <= Math.Min(Size - 1, p.X + r); x++)
+        {
+            if (!Solid(x, y)) continue;
+            var q = p - Vector2.Clamp(p, new(x, y), new(x + 1, y + 1));
+            if (q.LengthSquared() >= closest) continue;
+            closest = q.LengthSquared();
+            outward = q;
+            cell = y * Size + x;
+        }
+        normal = closest > 1e-8f ? Rotate(outward / MathF.Sqrt(closest), Angle) :
+            delta.LengthSquared() > .0001f ? Vector2.Normalize(delta) : Vector2.UnitX;
+        penetration = radius - MathF.Sqrt(closest) * Pitch;
+        return closest < r * r;
+    }
+
+    internal bool SweptContact(Vector2 delta, Vector2 velocity, float radius, ref float seconds)
+    {
+        // Sweep relative motion against the union of expanded cell bounds. The
+        // square corners err on the early side. Future rotation is not predicted.
+        var p = Grid(delta);
+        var d = Rotate(velocity, -Angle) / Pitch;
+        var r = radius / Pitch;
+        var found = false;
+        foreach (var cell in Cells(Rows))
+        {
+            float enter = 0, leave = seconds;
+            var top = Cell(cell) - new Vector2(.5f + r);
+            var scale = Size / (1 + r * 2);
+            if (!Clip((p.X - top.X) * scale, d.X * scale, ref enter, ref leave) ||
+                !Clip((p.Y - top.Y) * scale, d.Y * scale, ref enter, ref leave)) continue;
+            seconds = enter;
+            found = true;
+        }
+        return found;
+    }
+
+    internal float Stress(int cell, float work, float limit)
+    {
+        // Separate faces keep separate work. Nearby impacts feed the same crack.
+        int index = -1;
+        var best = 10f;
+        for (var i = 0; i < Scars.Count; i++)
+        {
+            var gap = Vector2.DistanceSquared(Cell(cell), Cell(Scars[i].Cell));
+            if (gap < best) { index = i; best = gap; }
+        }
+        if (index >= 0) { work += Scars[index].Work; Scars.RemoveAt(index); }
+        if (work < limit)
+        {
+            if (Scars.Count == 16) Scars.RemoveAt(0);
+            Scars.Add(new(cell, work));
+        }
+        return work;
+    }
+
+    // Advance a connected cutting front. A narrow tool favours depth, a rake favours
+    // neighbouring surface material. The mineral grain breaks ties independently of game RNG.
+    internal (RockBody Removed, List<RockBody> Islands) Excise(int start, Vector2 axis, float width, int cells)
+    {
+        var left = (uint[])Rows.Clone();
+        var cut = new uint[Size];
+        var queue = new PriorityQueue<int, (float, int)>();
+        var visited = new bool[Size * Size];
+        var along = Rotate(axis, -Angle);
+        void Visit(int x, int y)
+        {
+            if (!Solid(x, y)) return;
+            int id = y * Size + x;
+            if (visited[id]) return;
+            visited[id] = true;
+            var offset = Cell(id) - Cell(start);
+            var depth = Vector2.Dot(along, offset);
+            var cross = Vector2.Dot(Perp(along), offset) / width;
+            var grain = (unchecked((uint)(id * 73856093 ^ Source * 19349663)) >> 24) / 255f;
+            queue.Enqueue(id, ((depth * depth + cross * cross) * (.89f + .22f * grain), id));
+        }
+        Visit(start % Size, start / Size);
+        while (cells-- > 0 && queue.TryDequeue(out var id, out _))
+        {
+            int x = id % Size, y = id / Size;
+            left[y] &= ~(1u << x);
+            cut[y] |= 1u << x;
+            Visit(x - 1, y); Visit(x + 1, y); Visit(x, y - 1); Visit(x, y + 1);
+        }
+        var islands = Components(left).Select(Piece).OrderByDescending(b => b.Count).ToList();
+        return (Piece(cut), islands);
+    }
+
+    private RockBody Piece(uint[] rows)
+    {
+        var part = new RockBody { Rows = rows, Pitch = Pitch, Source = Source, Angle = Angle, Spin = Spin };
+        part.Velocity = SurfaceVelocity(Offset(part.Center));
+        foreach (var s in Scars)
+            if (part.Solid(s.Cell % Size, s.Cell / Size)) part.Scars.Add(s);
+        return part;
+    }
+
+    private static IEnumerable<uint[]> Components(uint[] remaining)
+    {
+        var queue = new Queue<int>();
+        for (int row = 0; row < Size; row++)
+        while (remaining[row] != 0)
+        {
+            var region = new uint[Size];
+            void Take(int x, int y)
+            {
+                if ((uint)x >= Size || (uint)y >= Size || (remaining[y] & (1u << x)) == 0) return;
+                remaining[y] &= ~(1u << x);
+                region[y] |= 1u << x;
+                queue.Enqueue(y * Size + x);
+            }
+            Take(BitOperations.TrailingZeroCount(remaining[row]), row);
+            while (queue.TryDequeue(out var i))
+            {
+                int x = i % Size, y = i / Size;
+                Take(x - 1, y); Take(x + 1, y); Take(x, y - 1); Take(x, y + 1);
+            }
+            yield return region;
+        }
+    }
+
+    internal bool Valid() => Rows is { Length: Size } && Rows.All(r => r < 1u << Size) &&
+        Components((uint[])Rows.Clone()).Count() == 1 && Pitch is > 0 and <= 8 && Source > 0 &&
+        float.IsFinite(Angle) && Math.Abs(Spin) <= 4 && Velocity.LengthSquared() <= 1e8f &&
+        Scars is { Count: <= 16 } && Scars.All(s => s.Cell >= 0 && Solid(s.Cell % Size, s.Cell / Size)
+            && s.Work is > 0 and < 100);
+}

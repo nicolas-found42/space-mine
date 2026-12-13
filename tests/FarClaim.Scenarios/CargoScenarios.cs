@@ -35,7 +35,8 @@ internal static class CargoScenarios
         Check.That(run.Delivered == 12 && run.FuelUsed == 2 && run.Mined == run.Delivered + run.Loose + run.Collected &&
             run == Campaign.Trial(Hull.Rig, pod, cut), "Pod trial leaked material or diverged.");
         var ore = Campaign.Trial(Hull.Rig, pod, cut with { Feed = Material.Ore });
-        Check.That(ore.Delivered == 0 && ore.FuelUsed == 0 && ore.Loose > run.Loose, "Pod bypassed priority.");
+        Check.That(ore.Delivered == 0 && ore.FuelUsed == 0 &&
+            ore.Loose == Campaign.Trial(Hull.Rig, stock, cut with { Feed = Material.Ore }).Loose, "Pod bypassed priority.");
         var far = cut with { Distance = 350 };
         var collector = stock with { CargoGear = new() { Bay = LaunchBay.Collector } };
         var near = cut with { Distance = 180 };

@@ -191,33 +191,6 @@ public sealed partial class Campaign
         ship.Velocity -= normal * (1.25f * Math.Max(0, Vector2.Dot(normal, ship.Velocity)));
     }
 
-    private void CollideRock(Ship ship, Sector sector)
-    {
-        foreach (var rock in sector.Rocks)
-        {
-            var offset = ship.Position - rock.Position;
-            var minimum = rock.Radius + 12;
-            var squared = offset.LengthSquared();
-            if (squared >= minimum * minimum) continue;
-            var normal = squared > 0.1f ? Vector2.Normalize(offset) : Unit(ship.Heading + MathF.PI);
-            var speed = -Vector2.Dot(normal, ship.Velocity);
-            ship.Position = rock.Position + normal * minimum;
-            if (speed <= 0) continue;
-            ship.TravelTicks = 0;
-            var impulse = speed * (1 + FlightDynamics.RockRestitution);
-            var velocity = ship.Velocity + normal * impulse;
-            var slide = velocity - normal * Vector2.Dot(normal, velocity);
-            var slip = slide.Length();
-            if (slip > 0.001f) velocity -= slide * (Math.Min(slip, FlightDynamics.RockFriction * impulse) / slip);
-            ship.Velocity = velocity;
-            if (speed <= FlightDynamics.ImpactThreshold) continue;
-            var damage = FlightDynamics.ImpactDamage(FlightDynamics.Mass(ship), speed);
-            var contact = rock.Position + normal * rock.Radius;
-            if (damage > 0) Damage(ship, damage, contact, ship.Banner, contact: ImpactOutcome.Scrape);
-            else Emit(NoticeKind.Hit, contact, ship.Position, ship.Banner, impact: ImpactOutcome.Scrape, subject: ship.Id);
-        }
-    }
-
     private void Scan(Ship ship, Sector sector)
     {
         ship.ScanCooldown = ship.Fit.Tune.ScanTicks();
@@ -257,59 +230,68 @@ public sealed partial class Campaign
         var forward = Unit(ship.Heading);
         var origin = ship.Position + forward * 13;
         var output = FlightDynamics.Efficiency((float)ship.Heat);
-        var rock = TargetRock(sector, origin, forward, reach);
-        if (rock is null)
+        var contact = CastRocks(sector, origin, forward, reach);
+        var distance = contact?.Distance ?? reach;
+        var hull = CutterBlocker(ship, origin, forward, ref distance);
+        if (hull != null || contact is not { } hit)
         {
-            if (State.Tick % 4 == 0) Emit(NoticeKind.Beam, origin, origin + forward * reach, ship.Banner);
+            // With no focused seam the beam can push loose material. During an
+            // active cut, the tractor can still carry small chips back along it.
+            var loose = CastCargo(sector, origin, forward, ref distance);
+            var point = origin + forward * distance;
+            var workRate = beam.Rating * ship.Fit.Cutting(false) * output * StepTime *
+                OverheatOutputMultiplier(ship, Slot.Beam) * FlightDynamics.BeamFocus(distance, reach);
+            if (loose != null)
+            {
+                // Do not fight the intake when it already has a clear hold on a sample.
+                if (ship.Fit.CargoGear.Intake(ship, loose.Material) == 0 ||
+                    Vector2.Distance(ship.Position, loose.Position) >= ship.Fit.TractorRadius())
+                    PushCargo(loose, point, forward * (workRate * 38));
+            }
+            else if (hull != null)
+            {
+                hull.Velocity += forward * (workRate * 80 / FlightDynamics.Mass(hull));
+                FlightDynamics.AddHeat(hull, workRate * 1.6f);
+            }
+            if (State.Tick % 4 == 0) Emit(NoticeKind.Beam, origin, point, ship.Banner);
             FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * 0.55f * output);
             return;
         }
-        if (State.Tick % 3 == 0) Emit(NoticeKind.Beam, origin, rock.Position, ship.Banner, rock.Material);
+        if (State.Tick % 3 == 0) Emit(NoticeKind.Beam, origin, hit.Point, ship.Banner, hit.Rock.Material);
+        var rock = hit.Rock;
         strip &= rock.Scanned && !assay;
         var precision = assay && rock.Scanned && rock.TraceRemaining > 0;
         FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * (precision ? 1.31f : strip ? 1.45f : 1) * output);
-        var standoff = Math.Max(0, Vector2.Dot(rock.Position - origin, forward) - rock.Radius);
+        var standoff = hit.Distance;
         var flux = beam.Rating * ship.Fit.Cutting(precision) * OverheatOutputMultiplier(ship, Slot.Beam) * output * FlightDynamics.BeamFocus(standoff, reach);
-        rock.Fracture += flux * StepTime * (precision ? 0.79f : rock.Scanned ? 1.22f : 0.83f);
-        var hardness = 4 + rock.Grade * 2;
+        var hardness = Hardness(rock);
+        var body = rock.Body ??= rock.Shape;
+        var work = flux * StepTime * (precision ? .79f : rock.Scanned ? 1.22f : .83f);
+        rock.Fracture = body.Stress(hit.Cell, work, hardness);
+        body.Push(forward * work * 3, hit.Point - rock.Position, RockMass(rock));
         if (rock.Fracture < hardness) return;
         var tons = Math.Min(rock.Units, precision ? 3 : strip ? 7 : rock.Scanned ? 4 : 2);
-        if (tons <= 0)
+        var width = strip ? 3.4f : precision ? .47f : ship.Fit.Beam switch
         {
-            sector.Rocks.Remove(rock);
-            return;
-        }
-        rock.Fracture -= hardness;
-        ReleaseCut(ship, sector, rock, tons, precision ? 1 : 0, strip ? Math.Min(3, rock.Units - tons) : 0);
+            Module.DeepBeam => .09f, Module.SplitBeam => 2.8f, _ => 1.85f
+        };
+        ReleaseCut(ship, sector, hit, tons, precision ? 1 : 0, strip ? Math.Min(3, rock.Units - tons) : 0, width);
     }
 
-    public Rock? AimedRock()
+    private RockHit? CutterContact()
     {
         var ship = Flagship;
-        if (ship.Docked) return null;
         var forward = Unit(ship.Heading);
-        return TargetRock(Local, ship.Position + forward * 13, forward, ship.Fit.Tune.Reach(ship.Fit.Beam));
+        var origin = ship.Position + forward * 13;
+        var hit = CastRocks(Local, origin, forward, ship.Fit.Tune.Reach(ship.Fit.Beam));
+        if (hit == null) return null;
+        var distance = hit.Value.Distance;
+        return CutterBlocker(ship, origin, forward, ref distance) == null ? hit : null;
     }
 
-    private static Rock? TargetRock(Sector sector, Vector2 origin, Vector2 forward, int reach)
-    {
-        Rock? closest = null;
-        var distance = (float)reach;
-        foreach (var candidate in sector.Rocks)
-        {
-            var delta = candidate.Position - origin;
-            var along = Vector2.Dot(delta, forward);
-            if (along < 0 || along - candidate.Radius >= distance) continue;
-            var sideways = delta - forward * along;
-            var tolerance = candidate.Radius + 18 + along * 0.04f;
-            if (sideways.LengthSquared() >= tolerance * tolerance) continue;
-            distance = Math.Max(0, along - candidate.Radius);
-            closest = candidate;
-        }
-        return closest;
-    }
+    public Rock? AimedRock() => CutterContact()?.Rock;
 
-    private static void AddDebris(Sector sector, Vector2 position, Vector2 velocity, Material material, int units)
+    private static void AddDebris(Sector sector, Vector2 position, Vector2 velocity, Material material, int units, RockBody? body = null)
     {
         if (units <= 0) return;
         var flotsam = sector.Flotsam;
@@ -335,6 +317,7 @@ public sealed partial class Campaign
                 if (host >= 0)
                 {
                     var merged = flotsam[host];
+                    merged.Body = null;
                     merged.Velocity = (merged.Velocity * merged.Units + old.Velocity * old.Units) /
                         (merged.Units + old.Units);
                     merged.Units += old.Units;
@@ -349,6 +332,7 @@ public sealed partial class Campaign
                 {
                     var lone = flotsam[i];
                     if (lone.Units <= 0 || !same.Equals(lone.Material, material)) continue;
+                    lone.Body = null;
                     lone.Velocity = (lone.Velocity * lone.Units + velocity * units) / (lone.Units + units);
                     lone.Units += units;
                     lone.TicksLeft = FlightDynamics.DebrisLifetime;
@@ -359,7 +343,7 @@ public sealed partial class Campaign
         }
         flotsam.Add(new()
         {
-            Position = position, Velocity = velocity, Material = material, Units = units,
+            Position = position, Velocity = velocity, Material = material, Units = units, Body = body,
             TicksLeft = FlightDynamics.DebrisLifetime
         });
     }
@@ -377,7 +361,9 @@ public sealed partial class Campaign
             var offset = ship.Position - item.Position;
             var range = offset.LengthSquared();
             var intake = ship.Fit.CargoGear.Intake(ship, item.Material);
-            if (!ship.Docked && intake > 0 && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && ship.Cargo.Total < ship.Capacity)
+            var blocked = range > 1 && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() &&
+                CastRocks(sector, ship.Position, -Vector2.Normalize(offset), MathF.Sqrt(range)) != null;
+            if (!ship.Docked && !blocked && intake > 0 && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && ship.Cargo.Total < ship.Capacity)
             {
                 var pull = offset * (FlightDynamics.TractorRate * FlightDynamics.TractorRate) +
                     (ship.Velocity - item.Velocity) * (2 * FlightDynamics.TractorRate);
@@ -391,15 +377,17 @@ public sealed partial class Campaign
             else
             {
                 item.Position += item.Velocity * StepTime;
-                item.Velocity *= 0.985f;
+                item.Velocity *= item.Body == null ? .985f : .996f;
             }
+            DriftDebris(sector, item);
             var mouth = ship.Fit.CargoGear.CaptureRadius(item.Units, Vector2.DistanceSquared(ship.Velocity, item.Velocity));
-            if (ship.Docked || range >= mouth * mouth) continue;
+            if (blocked || ship.Docked || range >= mouth * mouth) continue;
             var quantity = Math.Min(item.Units, intake);
             if (quantity <= 0) continue;
             ship.Cargo = ship.Cargo.Add(item.Material, quantity);
             State.Progress.Collected += quantity;
             item.Units -= quantity;
+            if (item.Units > 0) item.Body = null;
             Emit(NoticeKind.Collect, item.Position, ship.Position, ship.Banner, item.Material);
             if (item.Units == 0) sector.Flotsam.RemoveAt(i);
         }
@@ -591,6 +579,17 @@ public sealed partial class Campaign
                 var along = Vector2.Dot(delta, offset);
                 if (along <= 0 || along >= squared) continue;
                 var depth = along / squared;
+                if (other.Body is { } body)
+                {
+                    if ((delta - offset * depth).LengthSquared() > other.Bounds * other.Bounds) continue;
+                    var range = MathF.Sqrt(squared);
+                    var axis = offset / range;
+                    var edge = RockBody.Perp(axis) * target.Radius;
+                    if (body.Cast(-delta, axis, range, out _, out _) &&
+                        body.Cast(-delta, Vector2.Normalize(offset + edge), range, out _, out _) &&
+                        body.Cast(-delta, Vector2.Normalize(offset - edge), range, out _, out _)) return true;
+                    continue;
+                }
                 var cover = other.Radius - target.Radius * depth;
                 if (cover <= 0) continue;
                 if (delta.LengthSquared() - along * depth < cover * cover) return true;

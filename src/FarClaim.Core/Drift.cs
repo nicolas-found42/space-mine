@@ -30,7 +30,20 @@ public sealed partial class Campaign
         foreach (var rock in Local.Rocks)
         {
             var offset = rock.Position - ship.Position;
-            var reach = rock.Radius + 12;
+            var reach = rock.Bounds + 12;
+            if (rock.Body is { } piece)
+            {
+                var seconds = distance / speed;
+                var relative = ship.Velocity - piece.Velocity;
+                var closest = Math.Clamp(Vector2.Dot(offset, relative) / Math.Max(.0001f, relative.LengthSquared()), 0, seconds);
+                if ((offset - relative * closest).LengthSquared() <= (reach + 5) * (reach + 5) &&
+                    piece.SweptContact(-offset, relative, 12, ref seconds))
+                {
+                    contact = rock.Id;
+                    distance = seconds * speed;
+                }
+                continue;
+            }
             var along = Vector2.Dot(offset, direction);
             if (along <= 0 || along > distance + reach) continue;
             var cross = offset.X * direction.Y - offset.Y * direction.X;

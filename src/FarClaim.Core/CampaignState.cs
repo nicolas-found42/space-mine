@@ -207,15 +207,31 @@ public sealed class Rock
     private Vector2 position;
     private float fracture;
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RockBody? Body { get; set; }
     public RockId Id { get; set; }
     public Vector2 Position { get => position; set => position = CampaignStateGuard.Finite(value, position); }
     public int Radius { get; set; }
+    [JsonIgnore] public float Bounds => Body?.Extent ?? Radius;
+    private RockBody? shell;
+    [JsonIgnore] public RockBody Shape
+    {
+        get
+        {
+            if (Body != null) return Body;
+            if (shell == null || shell.Source != Id.Value || shell.Pitch != Radius / RockBody.Rim)
+                shell = RockBody.Whole(this);
+            return shell;
+        }
+    }
     public Material Material { get; set; }
     public int Grade { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int CondenseTicks { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int NotchTicks { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? AnchorCell { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Priority { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -230,6 +246,9 @@ public sealed class Rock
 
 public sealed class Flotsam
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RockBody? Body { get; set; }
+
     private Vector2 position;
     private Vector2 velocity;
 
@@ -332,6 +351,7 @@ public sealed class Ship
 
 public sealed class Projectile
 {
+    public Module Emitter { get; set; } = Module.Coilgun;
     private Vector2 position;
     private Vector2 velocity;
 

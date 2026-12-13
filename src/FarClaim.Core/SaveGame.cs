@@ -61,7 +61,7 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 8;
+    private const int SaveVersion = 9;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -326,11 +326,14 @@ public sealed partial class Campaign
                     rock.CondenseTicks is < 0 or >= TicksPerSecond ||
                     rock.CondenseTicks != 0 && (!rock.Scanned || rock.Material != Material.Ice) ||
                     rock.NotchTicks is < 0 or >= SplitTicks || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
+                    rock.Body is { } body && (!body.Valid() || body.Extent > 210 || Math.Abs(body.Pitch * MathF.Sqrt(body.Count / MathF.PI) - rock.Radius) > Math.Max(1, rock.Radius * .07f)) ||
+                    rock.AnchorCell is { } anchor && (rock.NotchTicks == 0 || rock.Body == null || anchor < 0 ||
+                        !rock.Body.Solid(anchor % RockBody.Size, anchor / RockBody.Size)) ||
                     rock.Radius is < 1 or > 100 || !Enum.IsDefined(rock.Material))
                     throw new InvalidDataException("Save has invalid asteroid state.");
             foreach (var debris in sector.Flotsam)
                 if (debris is null || !Finite(debris.Position) || !Finite(debris.Velocity) ||
-                    debris.Units < 1 || debris.TicksLeft is < 1 or > 3600 || !Enum.IsDefined(debris.Material))
+                    debris.Body is { } shape && !shape.Valid() || debris.Units < 1 || debris.TicksLeft is < 1 or > 3600 || !Enum.IsDefined(debris.Material))
                     throw new InvalidDataException("Save has invalid salvage state.");
         }
         for (var i = 0; i < state.Factions.Count; i++)
@@ -443,7 +446,7 @@ public sealed partial class Campaign
         if (!flagship) throw new InvalidDataException("Save has no live Freehold flagship.");
         foreach (var shot in state.Shots)
             if (shot is null || !Enum.IsDefined(shot.Banner) || !Finite(shot.Position) || !Finite(shot.Velocity) ||
-                shot.Damage <= 0 || shot.TicksLeft is < 1 or > 90)
+                shot.Emitter is not (Module.Coilgun or Module.ArcLance or Module.Scattergun) || shot.Damage <= 0 || shot.TicksLeft is < 1 or > 90)
                 throw new InvalidDataException("Save has invalid projectile state.");
     }
 }

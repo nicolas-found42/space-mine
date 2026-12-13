@@ -8,6 +8,15 @@ using System.Text.Json.Nodes;
 
 var scenarios = new (string Name, Action Run)[]
 {
+    ("local stress, physical chips and persistent cut surfaces", FractureScenarios.Faces),
+    ("opposite strikes change the crater and reverse the spin", FractureScenarios.MomentArm),
+    ("bore channel, connected islands and conserved material", FractureScenarios.Split),
+    ("rock impacts with ships and neighbouring bodies", FractureScenarios.Contacts),
+    ("swept impacts, moving cargo and equipment profiles", FractureScenarios.Cover),
+    ("cutter footprints and tractor clearance through mined channels", FractureScenarios.Tools),
+    ("persistent core anchor and second-face shear", FractureScenarios.Anchor),
+    ("mining pressure, cargo and traffic occlusion", FractureScenarios.Interception),
+    ("full belt impact conservation across repeated reloads", FractureScenarios.Stress),
     ("first ore through automated delivery", Opening),
     ("opening award funds distinct legal sorties and settles once", WakeAwardRoutes),
     ("earned charters use uncommitted Home funds after civilian exhaustion", CharterFundingRecovery),
@@ -270,6 +279,9 @@ static void Opening()
         "Opening skipped a required milestone.");
     Check.That(game.Flagship.Fit.Drive == Module.Torch && game.Flagship.Docked, "Fitting or docking did not persist.");
     var crew = game.State.Ships.Single(ship => ship.Banner == Banner.Freehold && ship.Id != game.Flagship.Id);
+    // A mining run now depends on the shape of the remaining rock. Observe the
+    // next constrained delivery instead of sampling a single wall-clock tick.
+    for (var i = 0; i < 10 && !crew.Status.Contains("depot limit"); i++) Check.Tick(game, Campaign.TicksPerSecond);
     Check.That(crew.Status.Contains("depot limit") && crew.Status.Contains("add a depot or reroute"),
         $"The first constrained delivery should identify its material limit and a recovery action. Got: {crew.Status}");
     Console.WriteLine($"  first crew waits at {crew.Status}");

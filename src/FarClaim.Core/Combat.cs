@@ -434,6 +434,7 @@ public sealed partial class Campaign
             ship.Position += ship.Velocity * StepTime;
             ship.ActiveTicks++;
             Constrain(ship);
+            CollideRock(ship, sector);
         }
 
         boltGrid.Clear();
@@ -470,6 +471,7 @@ public sealed partial class Campaign
             State.Shots.Add(new()
             {
                 Owner = ship.Id,
+                Emitter = ship.Fit.Gun,
                 Banner = ship.Banner,
                 Position = spawn,
                 Velocity = heading * (baseSpeed * pelletSpeedScale) + ship.Velocity * 0.4f,
@@ -499,7 +501,7 @@ public sealed partial class Campaign
         {
             var shot = State.Shots[i];
             var next = shot.Position + shot.Velocity * StepTime;
-            if (boltGrid.TrySweepHit(
+            var found = boltGrid.TrySweepHit(
                     this,
                     shot.Banner,
                     shot.Owner.Value,
@@ -508,7 +510,27 @@ public sealed partial class Campaign
                     TacticalRuntime.MaxShipRadius,
                     out var hit,
                     out var impactPoint,
-                    out var coreFactor) && hit is not null)
+                    out var coreFactor);
+            var path = next - shot.Position;
+            if (path.LengthSquared() > 1e-8f)
+            {
+                var axis = Vector2.Normalize(path);
+                var range = Vector2.Distance(shot.Position, impactPoint);
+                var rock = CastRocks(sector, shot.Position, axis, range);
+                if (StrikeCargo(sector, shot, axis, rock?.Distance ?? range))
+                {
+                    State.Shots.RemoveAt(i);
+                    continue;
+                }
+                if (rock is { } contact)
+                {
+                    var width = shot.Emitter switch { Module.ArcLance => .095f, Module.Scattergun => 2.4f, _ => .8f };
+                    ImpactRock(sector, contact, shot.Damage * .78f, width, shot.Banner);
+                    State.Shots.RemoveAt(i);
+                    continue;
+                }
+            }
+            if (found && hit is not null)
             {
                 State.Shots.RemoveAt(i);
                 var energyFactor = shot.TicksLeft >= TacticalRuntime.FalloffTicks

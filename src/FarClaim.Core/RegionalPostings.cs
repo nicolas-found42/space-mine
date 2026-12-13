@@ -135,9 +135,8 @@ public sealed partial class Campaign
             if (!Move(ship, offer.Source)) return;
             var rock = At(offer.Source).Rocks.Find(item => item.Id == offer.Survey && item.Scanned && item.TraceRemaining > 0 && item.Units > 0);
             if (rock is null) { ClosePosting(ship, PostingOutcome.SurveyExhausted); return; }
-            rock.Units--;
             rock.TraceRemaining--;
-            if (rock.Units == 0) At(offer.Source).Rocks.Remove(rock);
+            Extract(At(offer.Source), rock, 1, ship.Position);
             ship.Cargo = ship.Cargo.Add(offer.Material, 1);
             ship.Posting = posting with { SampleAboard = true };
             ship.Status = $"Assayed sample for {Catalog.Sector(offer.Depot).Name}";

@@ -1,0 +1,305 @@
+using FarClaim.Core;
+using System.Numerics;
+using System.Text.Json.Nodes;
+
+namespace FarClaim.Scenarios;
+
+internal static class FractureScenarios
+{
+    private static Campaign Belt(int units = 20, int radius = 30)
+    {
+        var game = Campaign.New();
+        var ship = game.Flagship;
+        ship.Position = new(440, 0);
+        ship.Heading = 0;
+        ship.Velocity = default;
+        game.Local.Rocks.Clear();
+        game.Local.Rocks.Add(new Rock
+        {
+            Position = new(600, 0), Grade = 2, Units = units, Id = new(1),
+            Radius = radius, Scanned = true, TraceRemaining = 2
+        });
+        return game;
+    }
+
+    private static int Total(Campaign c) => c.Local.Rocks.Sum(r => r.Units) + c.Local.Flotsam.Sum(f => f.Units)
+        + c.Flagship.Cargo.Total + c.State.Progress.Residue;
+
+    private static void Cut(Campaign game, FlightInput input)
+    {
+        for (int i = 0; i < 100 && game.Local.Flotsam.Count == 0; i++) game.Step(input);
+        Check.That(game.Local.Flotsam.Count > 0, "No solid separated.");
+    }
+
+    public static void Faces()
+    {
+        var game = Belt();
+        var rock = game.Local.Rocks[0];
+        var input = new FlightInput { Mine = true, Brake = true };
+        Check.Tick(game, 11, input);
+        game.Step(input);
+        var first = game.Signals.Last(s => s.Kind == NoticeKind.Beam);
+        Check.That(first.To.X is > 568 and < 574 && rock.Body!.Scars.Count == 1, "Missed the surface.");
+        game.Flagship.Position = new(600, -160);
+        game.Flagship.Heading = MathF.PI / 2;
+        Check.Tick(game, 6, input);
+        Check.That(rock.Body!.Scars.Count == 2 && rock.Units == 20, "Cut jumped to a separate face.");
+        var saved = Campaign.Deserialize(game.Serialize());
+        Cut(game, input);
+        Cut(saved, input);
+        var piece = game.Local.Flotsam.Single();
+        Check.That(rock.Body.Velocity.Y > 0 && piece.Velocity.Y < 0 && piece.Body != null &&
+            rock.Body.Count + piece.Body.Count == RockBody.Whole(rock).Count && Total(game) == 20,
+            "Separation lost material or failed to recoil.");
+        Check.That(game.Digest() == saved.Digest(), "Mid-cut reload changed which cells broke.");
+        var again = Campaign.Deserialize(game.Serialize());
+        Check.Tick(game, 90);
+        Check.Tick(again, 90);
+        Check.That(game.Digest() == again.Digest(), "Free piece did not resume.");
+        var old = Belt().Serialize();
+        var legacy = JsonNode.Parse(old)!;
+        legacy["Version"] = 8;
+        Check.That(Campaign.Deserialize(System.Text.Encoding.UTF8.GetBytes(legacy.ToJsonString())).AimedRock() != null,
+            "Pre-fracture save did not open.");
+        var invalid = JsonNode.Parse(game.Serialize())!;
+        invalid["State"]!["Sectors"]![game.Local.Id.Value]!["Rocks"]![0]!["Body"]!["Rows"] = new JsonArray(0);
+        try { Campaign.Deserialize(System.Text.Encoding.UTF8.GetBytes(invalid.ToJsonString())); }
+        catch (InvalidDataException) { return; }
+        throw new InvalidOperationException("Accepted an invalid cell field.");
+    }
+
+    public static void MomentArm()
+    {
+        var initial = Belt().Serialize();
+        var idle = Campaign.Deserialize(initial);
+        Check.Tick(idle, 120);
+        Check.That(idle.Local.Rocks.Single().Body == null && idle.Local.Flotsam.Count == 0,
+            "The untouched control broke apart.");
+
+        RockBody Strike(int height)
+        {
+            var game = Campaign.Deserialize(initial);
+            game.Flagship.Position += new Vector2(0, height);
+            game.Step(new() { Fire = true });
+            Check.Tick(game, 20);
+            Check.That(Total(game) == 20 && game.Local.Flotsam.Count > 0, "Impact did not liberate ore.");
+            return game.Local.Rocks[0].Body!;
+        }
+        var above = Strike(-12);
+        var below = Strike(12);
+        Check.That(above.Spin > 0 && below.Spin < 0 && above.Center.Y > below.Center.Y &&
+            !above.Rows.SequenceEqual(below.Rows), "Offset strikes failed to reverse the torque and shift the crater.");
+    }
+
+    public static void Split()
+    {
+        var game = Belt(16);
+        game.Flagship.Fit = game.Flagship.Fit with { Beam = Module.DeepBeam, Core = Module.FluxCore };
+        Cut(game, new() { Mine = true });
+        var rocks = game.Local.Rocks;
+        Check.That(rocks.Count == 2 && rocks[0].Id != rocks[1].Id && rocks.All(r => r.Body != null && r.Units > 1) &&
+            Total(game) == 16 && game.AimedRock() == null, $"Bore did not open a passage. {rocks.Count} bodies.");
+        var chip = game.Local.Flotsam.Single();
+        var original = RockBody.Whole(rocks[0]);
+        for (var y = 0; y < RockBody.Size; y++)
+        {
+            var a = rocks[0].Body!.Rows[y];
+            var b = rocks[1].Body!.Rows[y];
+            var c = chip.Body!.Rows[y];
+            Check.That((a & b | b & c | a & c) == 0 && (a | b | c) == original.Rows[y], "Duplicate or lost cell.");
+        }
+        var distance = Vector2.Distance(rocks[0].Position, rocks[1].Position);
+        Check.Tick(game, 15);
+        Check.That(Vector2.Distance(rocks[0].Position, rocks[1].Position) > distance, "Separated bodies remained fixed.");
+        game.Flagship.Heading = MathF.Atan2(rocks[1].Position.Y, rocks[1].Position.X - game.Flagship.Position.X);
+        Check.That(game.AimedRock() == rocks[1], "Could not retarget the broken piece.");
+        Check.That(game.Digest() == Campaign.Deserialize(game.Serialize()).Digest(), "Daughter ID did not persist.");
+    }
+
+    public static void Contacts()
+    {
+        var game = Belt();
+        var rock = game.Local.Rocks[0];
+        game.Flagship.Position = new(555, 0);
+        game.Flagship.Velocity = new(330, 0);
+        Check.Tick(game, 3);
+        Check.That(rock.Body is { Velocity.X: > 0 } && rock.Units < 20 && Total(game) == 20 &&
+            game.Flagship.Shield < game.Flagship.MaximumShield, "Ship and ore did not exchange an impact.");
+
+        // Fly inside a U-shaped remnant. The nearest wall is left of the pilot,
+        // while the rock's centre of mass lies below and to the right.
+        game = Belt();
+        rock = game.Local.Rocks[0];
+        var wall = rock.Body = new RockBody
+        {
+            Pitch = 2.4f, Source = rock.Id.Value,
+            Rows = Enumerable.Range(0, RockBody.Size).Select(y =>
+                y >= 22 ? (1u << RockBody.Size) - 1 : 7u | (7u << 22)).ToArray()
+        };
+        game.Flagship.Cargo = new(Ore: game.Flagship.Capacity);
+        var initial = Total(game);
+        game.Flagship.Position = rock.Position + wall.Offset(new(9, 6.5f));
+        game.Flagship.Velocity = new(-330, 0);
+        game.Step();
+        Check.That(game.Local.Flotsam.Any(f => f.Body?.Solid(2, 6) == true) && Total(game) == initial,
+            $"Inside collision missed the contact cell. {rock.Units} t remain, {game.Local.Flotsam.Count} chips, velocity {game.Flagship.Velocity}.");
+
+        game = Belt();
+        var a = game.Local.Rocks[0];
+        a.Body = RockBody.Whole(a);
+        a.Body.Velocity = new(86, 0);
+        var b = new Rock { Id = new(2), Grade = 2, Position = new(670, 12), Radius = 30, Units = 20 };
+        game.Local.Rocks.Add(b);
+        Check.Tick(game, 18);
+        Check.That(b.Body is { Velocity.X: > 0 } && Math.Abs(b.Body.Velocity.X + a.Body.Velocity.X - 86) < .01f,
+            "Body pair failed to transfer momentum.");
+    }
+
+    public static void Cover()
+    {
+        foreach (var gun in new[] { Module.Coilgun, Module.ArcLance, Module.Scattergun })
+        {
+            var game = Belt();
+            game.Flagship.Fit = game.Flagship.Fit with { Gun = gun, Core = Module.FluxCore };
+            game.Flagship.Position += new Vector2(0, 9);
+            game.Step(new() { Fire = true });
+            Check.That(game.State.Shots.Count == (gun == Module.Scattergun ? 3 : 1) &&
+                game.State.Shots.All(p => p.Emitter == gun), "In-flight impact profile not captured.");
+            var copy = Campaign.Deserialize(game.Serialize());
+            Check.Tick(game, 20);
+            Check.Tick(copy, 20);
+            var rock = game.Local.Rocks[0];
+            Check.That(game.Digest() == copy.Digest() && rock.Body is { Velocity.X: > 0 } && rock.Body.Spin != 0 &&
+                rock.Units < 20 && Total(game) == 20 && game.State.Progress.HandMined == 0,
+                $"No physical reaction for {gun}.");
+        }
+        var sweep = Belt();
+        sweep.State.Shots.Add(new Projectile
+        {
+            Owner = sweep.Flagship.Id, Banner = Banner.Freehold, Position = new(490, 0),
+            Velocity = new(13000, 0), Damage = 24, TicksLeft = 3
+        });
+        sweep.Step();
+        Check.That(sweep.State.Shots.Count == 0 && sweep.Local.Rocks[0].Units < 20, "Fast shot tunneled through ore.");
+        sweep = Belt();
+        var cargo = new Flotsam { Position = new(550, 0), Units = 2, TicksLeft = 600 };
+        sweep.Local.Flotsam.Add(cargo);
+        sweep.Flagship.Fit = sweep.Flagship.Fit with { Tune = new() { Collector = Tractor.Heavy } };
+        sweep.Step(new() { Fire = true });
+        Check.Tick(sweep, 10);
+        Check.That(cargo.Velocity.X > 0 && sweep.Local.Rocks[0].Body == null, "Nearest cargo was ignored.");
+    }
+
+    public static void Tools()
+    {
+        var shapes = new HashSet<string>();
+        foreach (var module in new[] { Module.StarterBeam, Module.SplitBeam, Module.DeepBeam })
+        {
+            var game = Belt();
+            game.Flagship.Fit = game.Flagship.Fit with { Beam = module, Core = Module.FluxCore };
+            Cut(game, new() { Mine = true });
+            Check.That(shapes.Add(string.Join(",", game.Local.Flotsam[0].Body!.Rows)) && Total(game) == 20,
+                "Tool changed only timing.");
+        }
+        var clear = Belt(16, 19);
+        clear.Flagship.Position = new(545, 0);
+        var sample = new Flotsam { Position = new(647, 0), Units = 1, TicksLeft = 600 };
+        clear.Local.Flotsam.Add(sample);
+        clear.Step();
+        Check.That(sample.Velocity == default, "Tractor crossed a solid seam.");
+        clear.Flagship.Fit = clear.Flagship.Fit with { Beam = Module.DeepBeam, Core = Module.FluxCore };
+        for (int i = 0; i < 75 && clear.Local.Rocks.Count == 1; i++) clear.Step(new() { Mine = true });
+        Check.Tick(clear, 3);
+        Check.That(sample.Velocity.X < 0 && Total(clear) == 17, "Opened channel still blocked the tractor.");
+    }
+
+    public static void Anchor()
+    {
+        static Campaign FromAnchor(Campaign game, bool move)
+        {
+            if (move)
+            {
+                game.Flagship.Position = new(600, -160);
+                game.Flagship.Heading = MathF.PI / 2;
+            }
+            for (var i = 0; i < 230 && game.State.Progress.CoresSplit == 0; i++)
+                game.Step(new() { Pulse = true, Brake = true });
+            Check.That(game.State.Progress.CoresSplit == 1 && Total(game) == 20 &&
+                game.Local.Rocks.All(r => r.AnchorCell == null), "Pulse left a stale notch or lost material.");
+            return game;
+        }
+        var game = Belt();
+        for (var i = 0; i < 220 && game.Local.Rocks[0].NotchTicks < Campaign.SplitTicks / 2; i++)
+            game.Step(new() { Pulse = true, Brake = true });
+        Check.That(game.Local.Rocks[0].AnchorCell != null, "No physical anchor retained.");
+        var same = FromAnchor(Campaign.Deserialize(game.Serialize()), false);
+        var shifted = FromAnchor(game, true);
+        var cap = same.Local.Flotsam.First(f => f.Body != null).Body!;
+        var fault = shifted.Local.Flotsam.First(f => f.Body != null).Body!;
+        Check.That(!cap.Rows.SequenceEqual(fault.Rows), "A second entry point repeated the original cut.");
+    }
+
+    public static void Interception()
+    {
+        var game = Belt();
+        var ship = game.Flagship;
+        var other = new Ship
+        {
+            Id = new(game.State.NextShip++), Name = "Surveyor", Banner = Banner.Freehold, Hull = Hull.Rig,
+            Sector = Catalog.Home, Next = Catalog.Home, Fit = Catalog.Standard, Position = new(520, 0),
+            HitPoints = 90, Shield = 20, Crew = 1, Order = new(Duty.Standby, Catalog.Home, Catalog.Home)
+        };
+        game.State.Ships.Add(other);
+        var baseline = Campaign.Deserialize(game.Serialize());
+        Check.That(game.AimedRock() == null, "Cutter sight passed through traffic.");
+        game.Step(new() { Mine = true });
+        baseline.Step();
+        var control = baseline.Find(other.Id)!;
+        Check.That(other.Velocity.X > control.Velocity.X && other.Heat > control.Heat && game.Local.Rocks[0].Body == null,
+            "Cutter missed the hull or heated the rock behind it.");
+        game.State.Ships.Remove(other);
+        var chunk = new Flotsam { Position = new(653, 0), Units = 4, TicksLeft = 600 };
+        game.Local.Flotsam.Add(chunk);
+        game.Step(new() { Mine = true });
+        Check.That(chunk.Velocity.X == 0, "A cutter moved cargo behind cover.");
+        game.Local.Rocks.Clear();
+        game.Step(new() { Mine = true });
+        Check.That(chunk.Velocity.X > 0, "Unfocused cutter failed to move loose cargo.");
+        Check.That(ship.Cargo.Total == 0, "Out-of-range collection.");
+    }
+
+    public static void Stress()
+    {
+        // Fire through a crowded belt, then run with a full hold so every fragment
+        // must stay in the world. Repeatedly reload a second copy through the cuts.
+        var game = Belt();
+        var sector = game.Local;
+        game.Flagship.Cargo = new(Ore: game.Flagship.Capacity);
+        for (var i = 1; i < 38; i++)
+            sector.Rocks.Add(new Rock
+            {
+                Id = new(game.State.NextRock++), Position = new(600 + i % 6 * 88, i / 6 * 92), Radius = 32, Grade = 2,
+                Units = 16, Scanned = true, Material = (Material)(i % 3)
+            });
+        var expected = Total(game);
+        for (var i = 0; i < 148; i++)
+            game.State.Shots.Add(new Projectile
+            {
+                Owner = game.Flagship.Id, Banner = Banner.Freehold, Position = new(480, i % 7 * 92 + i % 17 - 8),
+                Velocity = new(1000 + i, 0), Damage = 22, TicksLeft = 48, Emitter = (Module)((int)Module.Coilgun + i % 3)
+            });
+        var copy = Campaign.Deserialize(game.Serialize());
+        for (int tick = 0; tick < 105; tick++)
+        {
+            game.Step();
+            copy.Step();
+            game.ClearSignals();
+            copy.ClearSignals();
+            if (tick % 13 == 0) copy = Campaign.Deserialize(copy.Serialize());
+            Check.That(Total(game) == expected && sector.Rocks.Count <= 38 && sector.Flotsam.Count <= 190,
+                $"Crowded belt lost mass or exceeded capacity at {tick}.");
+        }
+        Check.That(game.Digest() == copy.Digest() && sector.Flotsam.Count > 10 &&
+            sector.Rocks.All(r => float.IsFinite(r.Position.X + r.Position.Y)), "Impact replay diverged.");
+    }
+}

@@ -94,7 +94,7 @@ public sealed partial class Campaign
             var point = center + offset;
             var gap = ShipRadius(escort) + MaximumShipRadius + 6;
             bool Clear(Vector2 p) => p.Length() <= Radius - ShipRadius(escort) && Vector2.Distance(p, center) >= gap &&
-                !sector.Rocks.Any(r => Vector2.Distance(r.Position, p) < r.Radius + ShipRadius(escort) + 6) &&
+                !sector.Rocks.Any(r => Vector2.Distance(r.Position, p) < r.Bounds + ShipRadius(escort) + 6) &&
                 !State.Ships.Any(s => s.Alive && s.Sector == destination && s.TransitSeconds == 0 && Vector2.Distance(s.Position, p) < gap) &&
                 !slots.Any(s => Vector2.Distance(s.Point, p) < gap);
             for (var i = 0; i < 96 && !Clear(point); i++)
