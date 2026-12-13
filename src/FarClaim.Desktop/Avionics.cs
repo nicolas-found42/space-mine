@@ -127,11 +127,11 @@ internal sealed partial class FarClaimGame
         var keyed = enabled && HasKeyboardFocus(hit, label);
         var pressed = hover && lastMouse.LeftButton == ButtonState.Pressed;
         var accent = style == ControlStyle.Hazard ? Ink.Red : tint ?? (style == ControlStyle.Primary || selected ? Ink.Amber : Cyan);
-        var lit = enabled && (style == ControlStyle.Primary || selected && style != ControlStyle.Toggle);
+        var lit = enabled && (style == ControlStyle.Primary || selected && style != ControlStyle.Toggle && visible != "");
         var baseTone = style == ControlStyle.Tab ? Ink.Inset : Ink.Raised;
         var fill = !enabled ? Ink.Inset : lit ? Ink.Mix(accent, pressed ? Ink.Background : Ink.Text,
             pressed ? .22f : hover ? .42f : .06f) : Ink.Mix(baseTone, accent,
-            pressed ? .36f : hover || keyed ? .23f : style == ControlStyle.Hazard ? .15f : .04f);
+            pressed ? .36f : selected ? .17f : hover || keyed ? .23f : style == ControlStyle.Hazard ? .15f : .04f);
         var edge = !enabled ? Ink.Line : keyed ? Color.White : hover || selected || lit ? accent : Ink.Border;
         var foreground = !enabled ? Ink.Dim : lit ? Ink.Background :
             style == ControlStyle.Hazard || selected ? accent : Ink.Text;

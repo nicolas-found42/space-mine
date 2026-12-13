@@ -77,6 +77,19 @@ internal sealed partial class FarClaimGame
             Button(new(241, 788, 177, 35), "MORE", () => fleetOffset = Math.Min(maxOffset, fleetOffset + 7), fleetOffset < maxOffset);
         }
 
+        if (listing.Length <= 5)
+        {
+            Section("FLEET READINESS", 60, 602, Cyan, Mark.Fleet);
+            var idle = fleet.Count(h => h != campaign.Flagship && h.Order.Duty == Duty.Standby);
+            var wing = campaign.WingReadiness();
+            var local = fleet.Count(h => h.Sector == campaign.Flagship.Sector && h.TransitSeconds == 0);
+            Metric(new(60, 640, 162, 65), "LOCAL HULLS", $"{local} / {fleet.Length}", Ink.Text,
+                local / (float)fleet.Length);
+            Metric(new(246, 640, 162, 65), "ON STANDBY", $"{idle}", idle > 0 ? Ink.Amber : Ink.Text);
+            Metric(new(60, 728, 162, 65), "ESCORTS READY", $"{wing.Ready} / {wing.Total}", Ink.Mint,
+                wing.Ready / (float)Math.Max(1, wing.Total));
+            Metric(new(246, 728, 162, 65), "FORMATION", campaign.State.Wing.Shape.ToString().ToUpperInvariant(), Ink.Amber);
+        }
         var owner = ship.Id == campaign.State.Flagship;
         var repair = campaign.QuoteRepair(ship);
         if (showCrewPostings && !owner)
