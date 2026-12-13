@@ -175,7 +175,7 @@ internal sealed partial class FarClaimGame
             return;
         }
         var labels = new (string Name, int X)[] { ("COMMODITY", 64), ("STOCK", 290), ("INBOUND", 414),
-            ("BID / ASK", 534), ("DEPOT / SHIP", 665) };
+            ("SELL / BUY", 530), ("DEPOT / SHIP", 665) };
         foreach (var pair in labels) Label(pair.Name, pair.X, 311, Ink.Amber);
         var ship = campaign.Flagship;
         var y = 348;
@@ -189,8 +189,11 @@ internal sealed partial class FarClaimGame
             var box = new Rectangle(60, y - 2, 906, 47);
             var tint = Procedural.Materials[(int)material];
             var selected = commodity == material;
-            if (selected || box.Contains(cursor.ToPoint()))
-                CutFill(box, 5, selected ? Ink.Mix(Instrument, tint, .17f) : Ink.Raised);
+            var focused = box.Contains(cursor.ToPoint());
+            var background = selected ? Ink.Mix(Instrument, tint, .19f) :
+                focused ? Ink.Raised : ((int)material & 1) == 0 ? Ink.PanelTop : Ink.Inset;
+            CutFill(box, 5, background);
+            if (selected) CutOutline(box, 5, Ink.Alpha(tint, 142));
             draw.Rect(61, y + 44, 904, 1, Ink.Line);
             DrawMark(CommodityMarks[(int)material], new(77, y + 20), 10, tint);
             Label(Campaign.MaterialName(material), 97, y + 10, tint);
@@ -198,8 +201,13 @@ internal sealed partial class FarClaimGame
             Segments(290, y + 28, 95, 5, inv.OnHand / (float)port.MarketCapacity, tint, 10);
             if (inv.Inbound > 0) StatusTag($"+{inv.Inbound} T", new(410, y + 7, 96, 27), Ink.Mint);
             else Label("—", 431, y + 10);
-            StatusTag(port.Has(Facility.Exchange) ? $"{quote.Bid} / {quote.Ask}" : "—",
-                new(526, y + 5, 104, 30), selected ? tint : Ink.Dim);
+            if (port.Has(Facility.Exchange))
+            {
+                draw.Right($"{quote.Bid}", 567, y + 10, 16, Ink.Mint);
+                draw.Center("/", new(578, y + 10), 15, Ink.Dim);
+                draw.Text($"{quote.Ask}", 591, y + 10, 16, Ink.Text);
+            }
+            else Label("—", 572, y + 10);
             Label($"{inv.Private} / {ship.Cargo[material]} T", 665, y + 4);
             Segments(665, y + 28, 66, 5, inv.Private / (float)port.WarehouseCapacity, tint, 8);
             Segments(740, y + 28, 55, 5, ship.Cargo[material] / (float)ship.Capacity, Cyan, 7);
@@ -207,7 +215,9 @@ internal sealed partial class FarClaimGame
                 selected: selected, visible: selected ? "SELECTED" : "SELECT");
             y += 52;
         }
-        CutFill(new(59, 675, 909, 102), 8, Ink.Mix(Instrument, Ink.Amber, .09f));
+        var tradePanel = new Rectangle(59, 675, 909, 102);
+        CutFill(tradePanel, 8, Ink.Mix(Instrument, Ink.Amber, .10f));
+        CutOutline(tradePanel, 8, Ink.Alpha(Ink.Amber, 147));
         var tintSelected = Procedural.Materials[(int)commodity];
         Section(Campaign.MaterialName(commodity).ToUpperInvariant(), 70, 694, tintSelected, CommodityMarks[(int)commodity]);
         var market = port.Has(Facility.Exchange);
@@ -272,7 +282,7 @@ internal sealed partial class FarClaimGame
         Control(new(792, 736, 168, 37), "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
             canWithdraw, style: primary == "WITHDRAW" ? ControlStyle.Primary : ControlStyle.Secondary,
             visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW");
-        var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T HOLD" : $"BUY · {buyBlocker}";
+        var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T / {buy} CR" : $"BUY · {buyBlocker}";
         var salePreview = canSell
             ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT" : $"SELL LOT · {sellQuantity} T / {sale} CR"
             : movable < sellQuantity || movable == 0 ? $"SELL LOT · {movable} T AVAILABLE"
@@ -692,7 +702,12 @@ internal sealed partial class FarClaimGame
         Surface(plate, Cyan, grid: true);
         Label(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), plate.Left + 14, plate.Top + 14, tint);
         var center = new Vector2(plate.Center.X, plate.Center.Y + 3);
-        var assembly = expanded ? 408 : 228;
+        var assembly = expanded ? 408 : 254;
+        draw.Glow(center, plate.Width, Ink.Alpha(Cyan, 66));
+        draw.CornerBrackets(new(plate.Left + 10, plate.Top + 10, plate.Width - 20, plate.Height - 20),
+            Ink.Alpha(Cyan, 148), 9, 1);
+        for (var i = 0; i < 4; i++)
+            draw.Arc(center, assembly * .417f, -.23f + i * MathHelper.PiOver2, .46f, Ink.Alpha(Cyan, 175), 2, 12);
         var axis = new Vector2(assembly * .518f, 0);
         draw.Circle(center, assembly * .417f, Ink.Alpha(Cyan, 64), 1.2f);
         draw.Dash(center - axis, center + axis, Ink.Alpha(Cyan, 108), 13);
