@@ -232,4 +232,43 @@ internal static class ShipDesignScenarios
         miner.TransitSeconds = 3;
         Check.That(!game.Execute(request).Ok, "Parts moved into a lane.");
     }
+
+    public static void DesignPersistence()
+    {
+        var initial = Campaign.New();
+        Check.Park(initial, Catalog.Home);
+        initial.Of(Banner.Freehold).Credits = 3500;
+        var json = System.Text.Json.Nodes.JsonNode.Parse(initial.Serialize())!;
+        Check.That((int)json["Version"]! >= 6, "Older clients could silently discard custom equipment.");
+        json["Version"] = 5;
+        var restored = Campaign.Deserialize(System.Text.Encoding.UTF8.GetBytes(json.ToJsonString()));
+        Check.That(restored.Digest() == initial.Digest(), "Legacy save did not retain the stock loadout.");
+        var id = initial.Flagship.Id;
+        var fit = Catalog.Standard with
+        {
+            Paintwork = new() { Hull = Paint.Glacier, Wings = Vanes.Swept, Trail = Paint.Ember },
+            Tune = new() { Cutter = Optics.Assay, Steering = Gyros.Agile },
+            CrewPlan = new(FuelPolicy.Conserve, ReturnLoad.Half)
+        };
+        Command[] commands =
+        [
+            new SaveFitDoctrine("Ice", Hull.Rig, fit), new InstallDesign(Catalog.Home, Hull.Rig, fit, [id]),
+            new RenameShip(id, "Swift"), new RoutePower(id, PowerBus.Shields),
+            new BuildDesign(Catalog.Home, Hull.Rig, fit, 2), new DeleteDesign(new(1))
+        ];
+        var wire = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(commands);
+        foreach (var cmd in commands) Check.Give(initial, cmd);
+        foreach (var cmd in System.Text.Json.JsonSerializer.Deserialize<Command[]>(wire)!) Check.Give(restored, cmd);
+        var reopened = Campaign.Deserialize(restored.Serialize());
+        Check.That(reopened.Digest() == initial.Digest() && reopened.Flagship.Fit.Tune.Power == PowerBus.Shields &&
+            reopened.Local.Port?.Build?.Design == fit, "Replay drift or lost queue.");
+        foreach (var invalid in new[] { fit with { Tune = new() { Drive = (DriveTrim)99 } },
+                     fit with { Paintwork = new() { Hull = (Paint)99 } }, fit with { CrewPlan = new((FuelPolicy)99, ReturnLoad.Full) } })
+        {
+            reopened.Flagship.Fit = invalid;
+            try { Campaign.Deserialize(reopened.Serialize()); }
+            catch (InvalidDataException) { continue; }
+            throw new InvalidOperationException("Loaded invalid workshop settings.");
+        }
+    }
 }

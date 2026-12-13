@@ -396,6 +396,7 @@ internal sealed partial class FarClaimGame : Game
     private void OpenPendingRecovery()
     {
         if (deck == Deck.Recovery || campaign.State.Progress.LastRecovery is not { Acknowledged: false }) return;
+        EndDesign();
         selectedSector = campaign.Flagship.Sector;
         selectedJump = FirstLane(selectedSector);
         laneLocked = false;

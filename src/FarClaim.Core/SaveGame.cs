@@ -61,7 +61,7 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 5;
+    private const int SaveVersion = 6;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -263,7 +263,7 @@ public sealed partial class Campaign
 
     private static void Validate(CampaignState state)
     {
-        if (state.Tick < 0 || state.Random == 0 || state.NextYardProject < 1 || state.LatestFreightId < 0 ||
+        if (state.Tick < 0 || state.Random == 0 || state.NextYardProject < 1 || state.LatestFreightId < 0 || state.NextFitDoctrineId < 0 ||
             state.Sectors is not { Count: Catalog.SectorCount } || state.Factions is not { Count: 4 } ||
             state.Diplomacy is not { Count: 6 } || state.Ships is not { Count: > 0 and <= MaximumShips } ||
             state.Log is not { Count: <= 10 } || state.Shots is not { Count: <= 1024 } ||
@@ -376,18 +376,11 @@ public sealed partial class Campaign
                 throw new InvalidDataException("Save has an invalid crew posting.");
             if (ship.LastPosting is { } service && (!Enum.IsDefined(service.Duty) || !Enum.IsDefined(service.Outcome) ||
                 service.At < 0 || service.At > state.Tick)) throw new InvalidDataException("Save has an invalid service result.");
-            foreach (var slot in Catalog.Slots)
-            {
-                var part = ship.Fit.At(slot);
-                if (part is null && slot != Slot.Plant || part is { } item &&
-                    (!Enum.IsDefined(item) || Catalog.Part(item).Slot != slot))
-                    throw new InvalidDataException("Save has an invalid fitting.");
-            }
-            if (!ship.Fit.CrewPlan.Valid() || !ship.Fit.Paintwork.Valid() || !ship.Fit.Tune.Valid() || ship.Fit.Plant is null && ship.Fit.Tune.Plant != Processing.Manual ||
+            if (DesignBlocker(ship.Hull, ship.Fit) is not null ||
                 ship.ModuleWear is { } wear && (wear.Length != 8 || wear.Any(value => !float.IsFinite(value) || value is < 0 or > 100)))
                 throw new InvalidDataException("Save has invalid tuning or module wear.");
             if (ship.Cargo.Total > ship.Capacity || ship.HitPoints > ship.MaximumHull || ship.Shield < 0 ||
-                ship.Shield > ship.MaximumShield || ship.Heat is < 0 or > 100 || Catalog.Draw(ship.Fit) > Catalog.Part(ship.Fit.Core).Rating)
+                ship.Shield > ship.MaximumShield || ship.Heat is < 0 or > 100)
                 throw new InvalidDataException("Save has an invalid ship capacity.");
             if (ship.Shipment is { } shipment && (!Valid(shipment.Origin) || !Valid(shipment.Destination) ||
                 !Enum.IsDefined(shipment.Receiver) || !Enum.IsDefined(shipment.Material) || shipment.Units <= 0 ||
@@ -407,9 +400,13 @@ public sealed partial class Campaign
                 !designs.Add(design.Id) || string.IsNullOrWhiteSpace(design.Name) || design.Name.Length > 32 ||
                 DesignBlocker(design.Hull, design.Fit) is not null)
                 throw new InvalidDataException("Save has an invalid ship design.");
+        var undoShips = new HashSet<ShipId>();
+        var maxSwap = Catalog.Modules.Sum(module => Catalog.Part(module).Price);
         foreach (var undo in state.RefitUndo ?? [])
-            if (undo is null || !Valid(undo.Yard) || !undo.PreviousFit.IsCoherent() ||
-                undo.NetCost == int.MinValue || undo.AtTick < 0 || undo.AtTick > state.Tick)
+            if (undo is null || !undoShips.Add(undo.Ship) || !Valid(undo.Yard) ||
+                undo.Ship.Value < 1 || undo.Ship.Value >= state.NextShip || !undo.PreviousFit.IsCoherent() ||
+                !undo.PreviousFit.CrewPlan.Valid() || !undo.PreviousFit.Paintwork.Valid() || !undo.PreviousFit.Tune.Valid() ||
+                Math.Abs((long)undo.NetCost) > maxSwap || undo.AtTick < 0 || undo.AtTick > state.Tick)
                 throw new InvalidDataException("Save has an invalid refit history.");
         if (!flagship) throw new InvalidDataException("Save has no live Freehold flagship.");
         foreach (var shot in state.Shots)
