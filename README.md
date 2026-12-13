@@ -20,11 +20,15 @@ If the SDK lives in `~/.dotnet` and your shell cannot find it, use `~/.dotnet/do
 | **W**, **A/D**, **Space** | Thrust, rotate, and brake. Release thrust to coast. |
 | **R** or left mouse | Cut a rock. Close to collecting distance and make room in the hold. |
 | **Z** | Precision-cut a scanned vein marked TRACE. It runs hotter and recovers trace material. |
-| **F** or right mouse | Fire the fitted weapon against hostile ships. |
+| **T** | Strip a surveyed surface quickly. Some material becomes waste. |
+| **X** with **Space** | Steady a core pulse. Once the anchor sets, shift to a second face to cut towards it. |
+| **F** or right mouse | Fire the fitted weapon. Asteroids and loose cargo can intercept a shot. |
 | **E** | Dock inside the berth ring at low speed. Sell the hold in Exchange. |
 | **Tab**, then pick a neighboring sector | Inspect the atlas and lock a jump lane. Reach the marker and press **J**. |
 | **F2**, **F3**, **F4** | Fleet, charter office, station services. |
 | **F5**, **F8**, **F10** | Save, restore, handbook and settings. |
+
+Cuts stay on the face you hit. The Split cutter peels a broad chip and the Bore resonator can open a passage. If a piece breaks free, follow it and aim at solid material again. Keep a clear path between loose ore and the tractor. See [physical asteroid fracture](docs/research/27-rock-fracture.md) for the controls and simulation limits.
 
 Cargo mass affects acceleration and turning, and rising heat gradually reduces thrust. Outfitting shows braking time and compares cool-thrust performance at the current load.
 
