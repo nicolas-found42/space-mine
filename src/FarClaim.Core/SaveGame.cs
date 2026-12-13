@@ -389,6 +389,16 @@ public sealed partial class Campaign
                 throw new InvalidDataException("Save has an invalid shipment.");
             if (ship.Id == state.Flagship && ship.Alive && ship.Banner == Banner.Freehold) flagship = true;
         }
+        var designs = new HashSet<FitDoctrineId>();
+        foreach (var design in state.FitDoctrines ?? [])
+            if (design is null || design.Id.Value < 1 || design.Id.Value > state.NextFitDoctrineId ||
+                !designs.Add(design.Id) || string.IsNullOrWhiteSpace(design.Name) || design.Name.Length > 32 ||
+                DesignBlocker(design.Hull, design.Fit) is not null)
+                throw new InvalidDataException("Save has an invalid ship design.");
+        foreach (var undo in state.RefitUndo ?? [])
+            if (undo is null || !Valid(undo.Yard) || !undo.PreviousFit.IsCoherent() ||
+                undo.NetCost == int.MinValue || undo.AtTick < 0 || undo.AtTick > state.Tick)
+                throw new InvalidDataException("Save has an invalid refit history.");
         if (!flagship) throw new InvalidDataException("Save has no live Freehold flagship.");
         foreach (var shot in state.Shots)
             if (shot is null || !Enum.IsDefined(shot.Banner) || !Finite(shot.Position) || !Finite(shot.Velocity) ||

@@ -99,15 +99,22 @@ public sealed partial class Campaign
         State.RefitUndo.Add(new(ship, yard, previousFit, netCost, State.Tick));
     }
 
+    public static string? DesignBlocker(Hull hull, Fitting fit)
+    {
+        if (!Enum.IsDefined(hull)) return "Choose a valid hull.";
+        if (fit.TryFindMisfit(out var slot)) return $"Invalid component in {slot}.";
+        if (fit.Plant is not null && !Catalog.Ship(hull).SupportsSlot(Slot.Plant))
+            return "This hull has no processing slot.";
+        return Catalog.Draw(fit) > Catalog.CoreCapacity(fit) ? "Fit a higher-output core." : null;
+    }
+
     private ActionResult SaveDoctrineTemplate(SaveFitDoctrine cmd)
     {
         var trimmed = (cmd.Name ?? "").Trim();
         if (trimmed.Length == 0 || trimmed.Length > 32)
             return ActionResult.Reject("Doctrine name must be 1 to 32 characters.");
-        if (Catalog.Draw(cmd.Fit) > Catalog.Part(cmd.Fit.Core).Rating)
-            return ActionResult.Reject("Doctrine exceeds core power capacity.");
-        if (cmd.Fit.Plant is not null && Catalog.Ship(cmd.Hull).Slots < 8)
-            return ActionResult.Reject("Selected hull does not support an onboard plant.");
+        if (DesignBlocker(cmd.Hull, cmd.Fit) is { } reason) return ActionResult.Reject(reason);
+        if (State.NextFitDoctrineId == int.MaxValue) return ActionResult.Reject("Design register full.");
 
         State.FitDoctrines ??= [];
         var id = new FitDoctrineId(++State.NextFitDoctrineId);
@@ -126,6 +133,7 @@ public sealed partial class Campaign
         if (!CanServiceAtYard(ship))
             return ActionResult.Reject("Bring the Freehold ship to an available service yard.");
 
+        if (DesignBlocker(ship.Hull, doctrine.Fit) is { } reason) return ActionResult.Reject(reason);
         var preview = SimulateFit(ship.Id, doctrine.Fit);
         if (preview.ChangedSlots == 0)
             return ActionResult.Reject($"{ship.Name} already matches doctrine '{doctrine.Name}'.");
@@ -164,7 +172,12 @@ public sealed partial class Campaign
             return ActionResult.Reject("Keep the ship docked at the same shipyard to undo its last refit.");
 
         var port = At(ship.Sector).Port!;
-        if (entry.NetCost > 0 && port.Funds < entry.NetCost)
+        if (DesignBlocker(ship.Hull, entry.PreviousFit) is { } reason) return ActionResult.Reject(reason);
+        if (ship.Cargo.Total > Catalog.CargoCapacity(ship.Hull, entry.PreviousFit))
+            return ActionResult.Reject("Unload cargo before restoring the previous hold.");
+        if ((long)Credits + entry.NetCost > int.MaxValue || (long)port.Funds - entry.NetCost > int.MaxValue)
+            return ActionResult.Reject("Refund exceeds treasury capacity.");
+        if (entry.NetCost > 0 && FreeFunds(ship.Sector) < entry.NetCost)
             return ActionResult.Reject("Shipyard lacks funds to refund the previous refit.");
         if (entry.NetCost < 0 && Credits < -entry.NetCost)
             return ActionResult.Reject("Insufficient credits to reverse the previous trade-in refund.");
