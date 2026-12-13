@@ -276,6 +276,42 @@ internal sealed partial class FarClaimGame
                 captureNext = "106-library";
                 break;
             case 397:
+                PrepareHandlingView();
+                campaign.Of(Banner.Freehold).Credits = 5000;
+                campaign.Flagship.HitPoints -= 12;
+                campaign.Flagship.ModuleWear = [25, 0, 0, 0, 0, 0, 0, 0];
+                campaign.Local.Port!.Stock = default;
+                campaign.Local.Port.MarketStock = new(Alloy: 12);
+                break;
+            case 416: ProbeClick(850, 259); break;
+            case 418: ProbeClick(551, 400); break;
+            case 420: ProbeClick(514, 259); break;
+            case 422: ProbeClick(837, 367); break;
+            case 424: captureNext = "107-service"; break;
+            case 426: ProbeClick(810, 430); break;
+            case 428: ProbeClick(176, 655); break;
+            case 430: ProbeClick(500, 655); break;
+            case 432:
+                if (ship.HitPoints != ship.MaximumHull || ship.ModuleWear![0] > 0 || Draft.Drive == ship.Fit.Drive)
+                    throw new InvalidOperationException($"Service changed a draft or left damage. {toast}");
+                ProbeClick(814, 374);
+                break;
+            case 434: ProbeClick(575, 373); break;
+            case 436: ProbeClick(629, 677); break;
+            case 438:
+                if (!excluded.Contains(ship.Id)) throw new InvalidOperationException("Could not exclude hull.");
+                ProbeClick(458, 679);
+                break;
+            case 440: ProbeClick(816, 376); break;
+            case 442: ProbeClick(262, 636); break;
+            case 444: ProbeClick(818, 548); break;
+            case 446: captureNext = "108-supplies"; break;
+            case 448: ProbeClick(753, 659); break;
+            case 450:
+                if (campaign.Local.Port!.Stock.Alloy != 4 || campaign.Local.Port.Build != null || excluded.Count != 0)
+                    throw new InvalidOperationException($"Yard supply controls diverged. {toast}");
+                break;
+            case 452:
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
                 Exit();
                 break;

@@ -4,6 +4,37 @@ namespace FarClaim.Scenarios;
 
 internal static class BlueprintScenarios
 {
+    public static void Supplies()
+    {
+        var game = Campaign.New();
+        var home = Catalog.Home;
+        Check.Park(game, home);
+        var port = game.Local.Port!;
+        port.Stock = new(Alloy: 9);
+        port.MarketStock = new(Alloy: 12, Cells: 10);
+        game.Of(Banner.Freehold).Credits = 12000;
+        var quote = game.QuoteSupply(home, Hull.Escort, 2);
+        Check.That(quote.Blocker == null && quote.Required == new Load(Alloy: 16, Cells: 4) &&
+            quote.Missing == new Load(Alloy: 7, Cells: 4), "Batch did not subtract current stock.");
+        var command = new SupplyYard(home, Hull.Escort, 2, quote.Missing, quote.Price);
+        var before = (game.Credits, port.Funds, port.Stock, port.MarketStock, port.MarketVolume);
+        Check.That(!game.Execute(command with { ExpectedPrice = quote.Price - 1 }).Ok &&
+            !game.Execute(command with { ExpectedShortage = default }).Ok &&
+            before == (game.Credits, port.Funds, port.Stock, port.MarketStock, port.MarketVolume), "Stale quote moved assets.");
+        var retail = Campaign.Deserialize(game.Serialize());
+        Check.Give(retail, new Exchange(Material.Alloy, 7));
+        Check.Give(retail, new Store(Material.Alloy, -7));
+        Check.Give(retail, new Exchange(Material.Cells, 4));
+        Check.Give(retail, new Store(Material.Cells, -4));
+        var money = Check.Money(game);
+        Check.Give(game, command);
+        Check.That(game.Credits == retail.Credits && port.Funds == retail.Local.Port!.Funds && Check.Money(game) == money &&
+            port.MarketStock == retail.Local.Port.MarketStock && port.Stock == quote.Required && port.Build == null &&
+            game.Flagship.Cargo.Total == 0 && !game.Execute(command).Ok, "Batch shopping differed from two exchange tickets.");
+        Check.Give(game, new BuildDesign(home, Hull.Escort, Catalog.DefaultFit(Hull.Escort), 2));
+        Check.That(port.Build?.ExtraCopies == 1 && port.Stock == Catalog.Ship(Hull.Escort).Materials, "First keel consumed both batches.");
+    }
+
     public static void Exchange()
     {
         var game = Campaign.New();

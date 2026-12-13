@@ -45,6 +45,7 @@ var scenarios = new (string Name, Action Run)[]
     ("feed baffles, protected intake and experienced prospecting", CargoScenarios.Intake),
     ("depot pods and remote collectors conserve cargo in transit", CargoScenarios.Tenders),
     ("portable blueprints, saved part sets and tag persistence", BlueprintScenarios.Exchange),
+    ("yard supply quotes match two tickets and reject stale orders", BlueprintScenarios.Supplies),
     ("loaded undo and invalid ship designs", ShipDesignScenarios.RefitSafety),
     ("repeat design orders and atomic group refits", ShipDesignScenarios.FleetDesigns),
     ("drive, power routing, mining optics, survey and tractor behavior", ShipDesignScenarios.Tuning),

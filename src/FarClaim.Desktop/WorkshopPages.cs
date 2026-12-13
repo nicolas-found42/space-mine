@@ -133,21 +133,28 @@ internal sealed partial class FarClaimGame
         Button(new(753, 668, 211, 35), "ICE COLLECTOR", () => LoadIndustrial(LaunchBay.Collector));
     }
 
-    private void DrawOrders(string? problem)
+    private void DrawOrders(Ship ship, string? problem)
     {
         var hull = mockup.Hull;
         var port = campaign.At(selectedSector).Port;
-        var group = campaign.YardGroup(selectedSector, hull);
+        if (orderView == OrderView.Plan) { DrawSupplyPlan(problem); return; }
+        if (orderView == OrderView.Service) { DrawService(ship); return; }
+        var eligible = campaign.YardGroup(selectedSector, hull);
+        if (orderView == OrderView.Roster) { DrawRoster(eligible); return; }
+        var group = eligible.Where(id => !excluded.Contains(id)).ToArray();
         var order = new InstallDesign(selectedSector, hull, Draft, group);
         var quote = campaign.QuoteDesign(order);
         draw.Head("Group refit", 62, 357, 29, Ink.Text);
-        Label($"{group.Length} matching hulls here · {quote.ChangedShips} to change · net {PriceLabel(quote.NetCost)}", 62, 403, Ink.Amber);
+        Button(new(493, 350, 222, 39), "SELECT HULLS", () => orderView = OrderView.Roster, eligible.Length > 0);
+        Button(new(726, 350, 238, 39), $"SERVICE FC-{ship.Id.Value:000}", () => orderView = OrderView.Service);
+        Label($"{group.Length}/{eligible.Length} hulls selected · {quote.ChangedShips} to change · net {PriceLabel(quote.NetCost)}", 62, 403, Ink.Amber);
         DrawTrimmed(string.Join("  /  ", group.Select(id => $"FC-{id.Value:000} {campaign.Find(id)!.Name}")), 62, 434, 900, 15, Ink.Dim);
         DrawTrimmed(quote.Blocker ?? "Applies all parts, paint and tuning. Undo per ship.", 62, 476, 617, 15,
             quote.Blocker == null ? Ink.Dim : Ink.Amber);
         Button(new(706, 464, 258, 41), $"REFIT GROUP · {quote.ChangedShips}", () => Apply(order), quote.Blocker is null);
         draw.Rect(62, 521, 901, 1, Ink.Line);
         draw.Head("New construction", 62, 537, 29, Ink.Text);
+        Button(new(706, 532, 258, 39), "BATCH SUPPLIES", () => orderView = OrderView.Plan, port != null);
         var price = Campaign.DesignPrice(hull, Draft);
         var materials = Catalog.Ship(hull).Materials;
         Label($"Each   {price:N0} cr   /   {materials.Alloy} t alloy   /   {materials.Cells} t cells   ·   funded one hull at a time", 62, 584);

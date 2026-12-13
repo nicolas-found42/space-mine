@@ -48,6 +48,8 @@ internal sealed partial class FarClaimGame
         detailing = cargoPage = false;
         if (portraitConsole) FitViewport();
         ResetLibrary();
+        excluded.Clear();
+        orderView = OrderView.Summary;
         history.Clear();
         history.Add(new(ship.Hull, ship.Fit));
         ReviewSketch(0);
@@ -124,6 +126,7 @@ internal sealed partial class FarClaimGame
         cargoPage = false;
         editing = null;
         sharing = false;
+        orderView = OrderView.Summary;
         bench = page;
     }
 
@@ -178,7 +181,7 @@ internal sealed partial class FarClaimGame
             case Bench.Tuning: DrawTuning(); break;
             case Bench.Livery: DrawPaint(); break;
             case Bench.Library: DrawDesigns(); break;
-            case Bench.Orders: DrawOrders(problem); break;
+            case Bench.Orders: DrawOrders(ship, problem); break;
         }
 
         var single = new InstallDesign(selectedSector, hull, Draft, [ship.Id]);
