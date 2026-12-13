@@ -133,6 +133,11 @@ internal static class FlightScenarios
         ship.Next = ship.Sector = new(2);
         game.Local.Rocks.Clear();
         var stream = game.Current!.Value;
+        for (var i = 0; i <= 100; i++)
+        {
+            var approach = Vector2.Lerp(Campaign.Gate(ship.Sector, Catalog.Home), new(0, 177), i / 100f);
+            Check.That(stream.Strength(approach) == 0, "Rime Cut stream captured the Home gate approach.");
+        }
         ship.Position = new(0, stream.Center(0));
         var drift = new FlightInput { Assist = FlightAssist.Free };
         Check.Tick(game, 40, drift);

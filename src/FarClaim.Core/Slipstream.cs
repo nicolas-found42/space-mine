@@ -5,7 +5,7 @@ namespace FarClaim.Core;
 public readonly record struct Slipstream(bool North, bool Surge, float Seconds)
 {
     public const int HalfWidth = 145;
-    public const int End = 1450;
+    public const int End = 850;
     public const int Throat = 270;
 
     public float Center(float x) => (North ? -1 : 1) * (970 + 150 * MathF.Cos(x / 410));
