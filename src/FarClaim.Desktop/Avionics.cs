@@ -47,7 +47,12 @@ internal sealed partial class FarClaimGame
 
     private void Surface(Rectangle box, Color? tint = null, bool grid = false)
     {
-        CutFill(box, 12, Instrument);
+        var shadow = box;
+        shadow.Offset(0, 5);
+        CutFill(shadow, 12, Ink.Shadow);
+        CutFill(box, 12, Ink.PanelBottom);
+        draw.GradRect(box.X + 1, box.Y + 1, box.Width - 14, Math.Min(96, box.Height - 14),
+            Ink.Alpha(Ink.BorderBright, 60), Color.Transparent);
         var light = new Rectangle(box.X + 8, box.Y + 5, box.Width - 16, box.Height - 10);
         if (light.Width > 0 && light.Height > 0)
             draw.Batch.Draw(draw.SurfaceLight, light, Ink.Mix(Color.White, tint ?? Cyan, .32f));
@@ -98,15 +103,7 @@ internal sealed partial class FarClaimGame
 
     private void Segments(float x, float y, float width, float height, float fraction, Color tint, int count = 12)
     {
-        var step = width / count;
-        var level = Math.Clamp(fraction, 0, 1) * count;
-        for (var i = 0; i < count; i++)
-        {
-            var left = x + i * step;
-            var cell = step - Math.Min(3, step * .24f);
-            draw.Rect(left, y, cell, height, Ink.Raised);
-            draw.Rect(left, y, cell * Math.Clamp(level - i, 0, 1), height, tint);
-        }
+        draw.SegmentedBar(x, y, width, height, fraction, tint, Ink.Line, count, tint == Ink.Red);
     }
 
     private void Metric(Rectangle box, string label, string value, Color tint, float? fraction = null)
@@ -130,26 +127,29 @@ internal sealed partial class FarClaimGame
         var keyed = enabled && HasKeyboardFocus(hit, label);
         var pressed = hover && lastMouse.LeftButton == ButtonState.Pressed;
         var accent = style == ControlStyle.Hazard ? Ink.Red : tint ?? (style == ControlStyle.Primary || selected ? Ink.Amber : Cyan);
-        var neutral = style == ControlStyle.Tab ? Instrument : Ink.Raised;
-        var fill = !enabled ? Ink.Alpha(Instrument, 164)
-            : Ink.Mix(neutral, accent, pressed ? .09f : style == ControlStyle.Primary ? (hover ? .43f : .31f)
-                : style == ControlStyle.Hazard ? (hover ? .27f : .16f) : selected ? .21f : hover || keyed ? .14f : .04f);
-        var edge = !enabled ? Ink.Line : keyed ? Ink.Text : selected || style == ControlStyle.Primary || hover ? accent : Ink.Border;
-        var foreground = !enabled ? Ink.Dim : selected || style == ControlStyle.Primary || style == ControlStyle.Hazard ? accent : Ink.Text;
+        var lit = enabled && (style == ControlStyle.Primary || selected && style != ControlStyle.Toggle);
+        var baseTone = style == ControlStyle.Tab ? Ink.Inset : Ink.Raised;
+        var fill = !enabled ? Ink.Inset : lit ? Ink.Mix(accent, pressed ? Ink.Background : Ink.Text,
+            pressed ? .22f : hover ? .42f : .06f) : Ink.Mix(baseTone, accent,
+            pressed ? .36f : hover || keyed ? .23f : style == ControlStyle.Hazard ? .15f : .04f);
+        var edge = !enabled ? Ink.Line : keyed ? Color.White : hover || selected || lit ? accent : Ink.Border;
+        var foreground = !enabled ? Ink.Dim : lit ? Ink.Background :
+            style == ControlStyle.Hazard || selected ? accent : Ink.Text;
+        var keyTone = lit ? Ink.Text : foreground;
         var corner = box.Height >= 38 ? 7 : 4;
         CutFill(box, corner, fill);
-        CutOutline(box, corner, edge, keyed ? 2 : 1);
-        if (enabled && (selected || style == ControlStyle.Primary))
-            draw.Rect(box.X + 7, box.Bottom - 4, box.Width - 14, 2, accent);
-        if (hover)
+        if (enabled)
         {
-            draw.Line(new(box.X, box.Y), new(box.X + 14, box.Y), accent, 2);
-            draw.Line(new(box.X, box.Y), new(box.X, box.Y + 10), accent, 2);
+            draw.GradRect(box.X + 1, box.Y + 1, box.Width - corner - 2, box.Height - corner - 2,
+                Ink.Alpha(lit ? Color.White : Cyan, pressed ? 0 : lit ? 68 : 23), Color.Transparent);
+            draw.Rect(box.X + corner, box.Bottom - 3, box.Width - corner, 3, Ink.Alpha(Ink.Background, 85));
         }
+        CutOutline(box, corner, edge, keyed ? 2 : 1);
         if (keyed)
         {
-            draw.Line(new Vector2(box.Left + 6, box.Top + 4), new(box.Left + 17, box.Top + 4), Ink.Text, 1.4f);
-            draw.Line(new Vector2(box.Right - 17, box.Bottom - 5), new(box.Right - 6, box.Bottom - 5), Ink.Text, 1.4f);
+            var focus = box;
+            focus.Inflate(-4, -4);
+            draw.CornerBrackets(focus, foreground, 6);
         }
         if (style == ControlStyle.Hazard && enabled)
             for (var n = 0; n < 3; n++)
@@ -171,11 +171,11 @@ internal sealed partial class FarClaimGame
             left += 19;
         }
         if (shortcut is not null && text.Length == 0)
-            Keycap(shortcut, box.Center.X - KeyWidth(shortcut) / 2, box.Center.Y - 11, foreground);
+            Keycap(shortcut, box.Center.X - KeyWidth(shortcut) / 2, box.Center.Y - 11, keyTone);
         else if (shortcut is not null && box.Width >= KeyWidth(shortcut) + 31)
         {
             right -= KeyWidth(shortcut);
-            Keycap(shortcut, right, box.Center.Y - 11, foreground);
+            Keycap(shortcut, right, box.Center.Y - 11, keyTone);
             right -= 5;
         }
         if (style == ControlStyle.Toggle)
@@ -188,12 +188,21 @@ internal sealed partial class FarClaimGame
         if (style == ControlStyle.Tab && text.Length > 0)
         {
             var size = Math.Min(22, 22 * (right - left) / Math.Max(1, draw.Display.Measure(text, 22)));
-            draw.Head(text, (left + right - draw.Display.Measure(text, size)) / 2, box.Center.Y - 13, size, foreground);
+            draw.Head(text, (left + right - draw.Display.Measure(text, size)) / 2, box.Center.Y - size * .57f, size, foreground);
         }
         else
         {
-            var size = style == ControlStyle.Primary ? 16 : 15;
-            draw.Center(Trim(text, right - left, size), new((left + right) / 2f, box.Center.Y - 8 + (pressed ? 1 : 0)), size, foreground);
+            var size = style == ControlStyle.Primary ? 17 : 15;
+            var area = right - left;
+            if (draw.Mono.Measure(text, size) > area)
+            {
+                var fitted = Math.Clamp(21 * area / Math.Max(1, draw.Display.Measure(text, 21)), 13, 21);
+                var end = draw.Display.Fit(text, fitted, area);
+                var caption = end == text.Length ? text : text[..Math.Max(0, end - 2)] + "..";
+                draw.Head(caption, (left + right - draw.Display.Measure(caption, fitted)) / 2,
+                    box.Center.Y - fitted * .57f, fitted, foreground);
+            }
+            else draw.Center(text, new((left + right) / 2f, box.Center.Y - size * .55f + (pressed ? 1 : 0)), size, foreground);
         }
         nextHotspots.Add(new(hit, label, action, enabled, primaryFocus));
     }

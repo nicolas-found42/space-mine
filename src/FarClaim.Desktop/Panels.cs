@@ -19,16 +19,20 @@ internal sealed partial class FarClaimGame
 
     private void DrawTop()
     {
-        draw.Rect(0, 0, Width, 84, Ink.Alpha(Ink.Background, 251));
-        draw.Rect(0, 83, Width, 1, Ink.Border);
+        draw.GradRect(0, 0, Width, 84, Ink.PanelTop, Ink.Background);
+        draw.Rect(0, 83, Width, 1, Ink.BorderBright);
         var sector = Catalog.Sector(campaign.Flagship.Sector);
-        CutOutline(new(29, 18, 54, 48), 8, Ink.Amber, 2);
-        Glyph(Banner.Freehold, new(57, 42), 12, Ink.Amber);
-        draw.Head("FAR CLAIM", 96, 13, 29, Ink.Text);
+        var seal = new Vector2(48, 41);
+        draw.Glow(seal, 102, Ink.Alpha(Ink.Amber, 56));
+        draw.Circle(seal, 23, Ink.Alpha(Ink.Amber, 115));
+        draw.Arc(seal, 27, 2.2f, 3.3f, Ink.Amber, 2);
+        draw.Line(seal + new Vector2(-22, 16), seal + new Vector2(23, -17), Ink.Amber, 1);
+        Glyph(Banner.Freehold, seal, 12, Ink.Amber);
+        draw.Head("FAR CLAIM", 87, 14, 28, Ink.Text);
         Control(new(210, 12, 112, 37), "COMMAND F6", () => Navigate(Deck.Command), selected: deck == Deck.Command,
             style: ControlStyle.Tab, shortcut: "F6", visible: "COMMAND");
-        draw.Rect(100, 60, 5, 5, Ink.Mint);
-        draw.Text(Trim($"{sector.Mark} · {sector.Name.ToUpperInvariant()}", 214, 13), 113, 55, 13, Ink.Dim);
+        draw.Rect(89, 60, 5, 5, Ink.Mint);
+        draw.Text(Trim($"{sector.Mark} · {sector.Name.ToUpperInvariant()}", 214, 13), 101, 55, 13, Ink.Dim);
         var log = campaign.State.Progress;
         var x = 330;
         foreach (var item in CommandTabs)
