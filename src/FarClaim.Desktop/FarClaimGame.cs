@@ -183,8 +183,7 @@ internal sealed partial class FarClaimGame : Game
             try
             {
                 var loaded = Campaign.Open(saveFile);
-                ReleaseHelm();
-            campaign = loaded.Campaign;
+                campaign = loaded.Campaign;
                 Toast(loaded.Recovered ? "Restored the previous campaign save." : "Campaign restored.", true);
             }
             catch (NewerCampaignSaveException error)
@@ -370,7 +369,9 @@ internal sealed partial class FarClaimGame : Game
         if (deck == Deck.Cockpit && Press(Keys.C)) ChooseNearestGate();
         if (deck == Deck.Atlas && routeDraft is null && postureDraft is null)
         {
-            if (Press(Keys.D1)) ChooseAtlasLayer(ChartLayer.Claims);
+            if (occupiedClaimReview is null && Press(Keys.R)) MarkWaypoint();
+            else if (occupiedClaimReview is null && Press(Keys.G)) PlotFlight();
+            else if (Press(Keys.D1)) ChooseAtlasLayer(ChartLayer.Claims);
             else if (Press(Keys.D2)) ChooseAtlasLayer(ChartLayer.Routes);
             else if (Press(Keys.D3)) ChooseAtlasLayer(ChartLayer.Markets);
         }
@@ -482,7 +483,7 @@ internal sealed partial class FarClaimGame : Game
         if (claimCourse is { } course)
         {
             var shownGate = selectedJump;
-            if (!UpdateClaimCourse(course.Destination) || claimCourse is null) return;
+            if (!RefreshCourse(course) || claimCourse is null) return;
             if (selectedJump != shownGate)
             {
                 Toast($"Course updated via {Catalog.Sector(selectedJump).Name}.", true);
@@ -495,7 +496,7 @@ internal sealed partial class FarClaimGame : Game
         laneLocked = false;
         selectedSector = campaign.Flagship.Sector;
         selectedJump = origin;
-        if (claimCourse is { } arrival) UpdateClaimCourse(arrival.Destination);
+        if (claimCourse is { } arrival) RefreshCourse(arrival);
     }
 
     private bool ActivateAt(Vector2 location)
@@ -673,6 +674,7 @@ internal sealed partial class FarClaimGame : Game
         ReleaseHelm();
         if (deck == Deck.Atlas)
         {
+            waypoint = null;
             CancelRouteDraft();
             postureDraft = null;
             occupiedClaimReview = null;
@@ -951,6 +953,8 @@ internal sealed partial class FarClaimGame : Game
         {
             var loaded = Campaign.Open(saveFile);
             EndDesign();
+            ReleaseHelm();
+            waypoint = null;
             campaign = loaded.Campaign;
             CancelRouteDraft();
             postureDraft = null;

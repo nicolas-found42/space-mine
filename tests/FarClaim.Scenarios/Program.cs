@@ -26,6 +26,7 @@ var scenarios = new (string Name, Action Run)[]
     ("closing paths, braking markers and clear passes", FlightScenarios.Instruments),
     ("curved slipstreams, quiet edges and recurring thermal fronts", FlightScenarios.Current),
     ("wing formations, fuel refusal and reserved convoy arrivals", FlightScenarios.Convoy),
+    ("optional waypoints and dynamic lane closures", FlightScenarios.Itinerary),
     ("body jets, shared thrust and selectable drift", FlightScenarios.Jets),
     ("handling trade-offs and denial preserve state", Handling),
     ("braking and thermal thrust match the helm profile", FlightProfile),

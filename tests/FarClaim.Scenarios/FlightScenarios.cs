@@ -192,6 +192,7 @@ internal static class FlightScenarios
         foreach (var member in wing) member.Position = pilot.Position - new Vector2(100, 0);
         wing[1].Fuel = 0;
         var fuel = wing[0].Fuel;
+        Check.That(game.PlotFlight(new(3), next) is { WingFuel: 0, ToStop: 1 }, "Preview omitted the dry escort.");
         var together = new Jump(next, Departure.Together);
         Check.That(!game.Execute(together).Ok && pilot.Sector == Catalog.Home && wing[0].Fuel == fuel &&
             game.WingReadiness().Blocked == 1, "Partial commitment despite fuel blocker.");
@@ -209,6 +210,22 @@ internal static class FlightScenarios
             Vector2.Distance(wing[0].Position, wing[1].Position) > 40 && wing[0].Fuel == fuel - 1 && wing[1].Fuel == 0,
             "Convoy arrived on an obstacle or paid the wrong fuel.");
         Check.World(Campaign.Deserialize(game.Serialize()));
+    }
+
+    public static void Itinerary()
+    {
+        var game = ClearSky();
+        var to = new SectorId(3);
+        var via = new SectorId(1);
+        var digest = game.Digest();
+        var route = game.PlotFlight(to, via);
+        Check.That(route is { Next.Value: 1, Hops: 2, ToStop: 1, WingFuel: null } && game.Digest() == digest,
+            "Flight preview changed state or skipped its waypoint.");
+        game.At(via).HostileSeconds = 30;
+        Check.That(game.PlotFlight(to, via) == null && game.PlotFlight(to) is { Next.Value: 2, Hops: 2 },
+            "Unsafe waypoint was ignored or the alternate safe lane was lost.");
+        game.At(new(2)).HostileSeconds = 30;
+        Check.That(game.PlotFlight(to) == null && game.PlotFlight(new(-1)) == null, "Unreachable course leaked a gate.");
     }
 
     public static void Jets()

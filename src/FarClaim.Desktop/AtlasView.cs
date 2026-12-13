@@ -36,7 +36,10 @@ internal sealed partial class FarClaimGame
                 ChartLayer.Markets => "Compare exchange spreads, stock depth, and lane arbitrage.",
                 _ => "Inspect claims, relay supply health, and Home corridor links."
             };
-        if (!landscapeConsole) Heading("Sector atlas", planningPaused ? "Campaign paused while you plan." : caption);
+        if (routeDraft is null && postureDraft is null && occupiedClaimReview is null &&
+            (selectedSector != campaign.Flagship.Sector || waypoint != null || claimCourse != null))
+            caption = FlightPlanCaption();
+        if (!landscapeConsole) Heading("Sector atlas", caption);
         Control(stackedAtlas ? AtlasNarrowPauseControl : AtlasPauseControl, "ATLAS PLANNING PAUSE", TogglePlanningPause,
             selected: planningPaused, style: ControlStyle.Tab, glyph: Mark.Standby, shortcut: "P",
             visible: planningPaused ? "RESUME CAMPAIGN" : "PAUSE CAMPAIGN");
@@ -249,6 +252,8 @@ internal sealed partial class FarClaimGame
             DrawNodeCollar(position, 34, Ink.Alpha(Ink.Red, 205), 2);
         }
 
+        if (id == waypoint)
+            DrawAtlasLabel("VIA", new(position.X, position.Y - 49), 13, Cyan);
         if (id == campaign.Flagship.Sector)
         {
             var tag = campaign.Flagship.Docked ? "YOU · DOCK" : "YOU";
@@ -587,7 +592,9 @@ internal sealed partial class FarClaimGame
             }
             var connected = Campaign.Connected(campaign.Flagship.Sector, id);
             var jumpLabel = atlasBoard.GetJumpButtonLabel(connected, here, laneLocked && id == selectedJump, hops);
-            Button(routeAction, jumpLabel, () =>
+            if (!connected && !here && campaign.PlotFlight(id, waypoint) is { } route)
+                Control(routeAction, $"FLY COURSE · {route.Hops} HOPS", PlotFlight, shortcut: "G", glyph: Mark.Transit);
+            else Button(routeAction, jumpLabel, () =>
             {
                 LockLane(id);
                 Navigate(Deck.Cockpit);

@@ -4,14 +4,14 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private readonly record struct ClaimCourse(SectorId Destination, int Hops);
+    private readonly record struct ClaimCourse(SectorId Destination, int Hops, bool Anchor = true, SectorId? Via = null);
     private ClaimCourse? claimCourse;
 
     private static bool IsUnchartedAnchor(Sector sector) => sector is { Port: null, Controller: null };
 
     private static bool IsOpenClaimAnchor(Sector sector) => IsUnchartedAnchor(sector) && sector.HostileSeconds <= 0;
 
-    private bool ClaimCourseInterrupted => claimCourse is { } course && !IsOpenClaimAnchor(campaign.At(course.Destination));
+    private bool ClaimCourseInterrupted => claimCourse is { Anchor: true } course && !IsOpenClaimAnchor(campaign.At(course.Destination));
 
     private (SectorId Destination, int Hops)? AlternateClaimAnchor()
     {
@@ -42,6 +42,80 @@ internal sealed partial class FarClaimGame
             if (lane.B == sector && atlasBoard.CorridorReachable[lane.A.Value]) return lane.A;
         }
         return null;
+    }
+
+    private SectorId? waypoint;
+
+    private string FlightPlanCaption()
+    {
+        var here = selectedSector == campaign.Flagship.Sector;
+        var tip = here ? "G clear course" : "G plot course";
+        var stop = waypoint is { } via ? $"R clear {Catalog.Sector(via).Mark}" : "R add stop";
+        if (campaign.PlotFlight(selectedSector, waypoint) is not { } route)
+            return $"No safe course   ·   {stop}";
+        var fuel = route.WingFuel is { } tank ? $"   ·   Wing {tank} fuel / {route.ToStop} needed" : "";
+        return $"{tip} · {route.Hops} hops   ·   {stop}{fuel}";
+    }
+
+    private void MarkWaypoint()
+    {
+        if (waypoint == selectedSector || selectedSector == campaign.Flagship.Sector)
+        {
+            waypoint = null;
+            Toast("Stop removed.", true);
+            return;
+        }
+        if (campaign.PlotFlight(selectedSector) is not { } route)
+        {
+            Toast("No safe course to this stop.", false);
+            return;
+        }
+        waypoint = selectedSector;
+        var sector = campaign.At(selectedSector);
+        var stock = sector.Port is { Owner: Banner.Freehold } port ? $"{port.Stock.Cells} depot cells" : "no Freehold depot";
+        Toast($"Via {Catalog.Sector(selectedSector).Name} · {route.Hops} hops · {stock}. Select destination and press G.", true);
+    }
+
+    private void PlotFlight()
+    {
+        if (selectedSector == campaign.Flagship.Sector)
+        {
+            waypoint = null;
+            claimCourse = null;
+            laneLocked = false;
+            constructionAnchor = null;
+            Toast("Course cleared.", true);
+            return;
+        }
+        var via = waypoint == selectedSector ? null : waypoint;
+        if (!RefreshCourse(new(selectedSector, 0, false, via))) return;
+        Navigate(Deck.Cockpit);
+        Toast($"Course to {Catalog.Sector(selectedSector).Name}. Use 2 then 8 to approach each gate. J jumps.", true);
+    }
+
+    private bool RefreshCourse(ClaimCourse course)
+    {
+        if (course.Anchor) return UpdateClaimCourse(course.Destination);
+        var via = course.Via == campaign.Flagship.Sector ? null : course.Via;
+        if (campaign.PlotFlight(course.Destination, via) is not { } route)
+        {
+            claimCourse = null;
+            laneLocked = false;
+            Navigate(Deck.Atlas);
+            SetPlanningPause(true);
+            SelectChartSector(course.Destination);
+            waypoint = via;
+            Toast("No safe lane. Check the course in Atlas.", false);
+            return false;
+        }
+        constructionAnchor = null;
+        laneLocked = route.Hops > 0;
+        claimCourse = laneLocked ? course with { Hops = route.Hops, Via = via } : null;
+        if (laneLocked) selectedJump = route.Next;
+        else Toast($"Arrived in {Catalog.Sector(course.Destination).Name}.", true);
+        if (course.Via != via)
+            Toast($"Reached waypoint. {route.Hops} hops left. Check escort fuel before jumping.", true);
+        return true;
     }
 
     private bool UpdateClaimCourse(SectorId destination)

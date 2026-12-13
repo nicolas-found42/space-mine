@@ -129,6 +129,61 @@ internal sealed partial class FarClaimGame
                 if (campaign.Flagship.Sector.Value != 1 || campaign.State.Ships[^1].Sector != campaign.Flagship.Sector)
                     throw new InvalidOperationException("Wing missed the jump.");
                 Console.WriteLine("Formation controls and group jump matched the preview.");
+                Hold(1, Keys.D5);
+                Hold(1, Keys.D7);
+                if (reference != Reference.Wing || maneuver != Maneuver.Match)
+                    throw new InvalidOperationException("Escort lock failed.");
+                campaign = Campaign.New();
+                ReleaseHelm();
+                var ice = campaign.Local.Rocks[0];
+                ice.Material = Material.Ice;
+                ice.Units = 18;
+                ice.Scanned = true;
+                campaign.Local.Rocks.RemoveRange(1, campaign.Local.Rocks.Count - 1);
+                campaign.Flagship.Position = campaign.CloudFix(ice).Position;
+                Hold(1, Keys.D3);
+                Hold(1, Keys.D9);
+                if (reference != Reference.Seam || maneuver != Maneuver.Hold)
+                    throw new InvalidOperationException("Seam hold failed.");
+                Hold(1, Keys.D4);
+                Hold(1, Keys.D8);
+                Hold(360, Keys.H);
+                if (campaign.State.Progress.Condensed != 6 || reference != Reference.Cloud)
+                    throw new InvalidOperationException("Ice tracking failed.");
+                camera = X(campaign.Flagship.Position);
+                captureNext = "137-skim";
+                break;
+            case 25:
+                campaign.Local.Flotsam.Add(new() { Position = new(-900, -800), Units = 1, TicksLeft = 300 });
+                Hold(1, Keys.D6, Keys.D8);
+                if (reference != Reference.Cargo) throw new InvalidOperationException("Debris lock failed.");
+                campaign.Local.Flotsam.Clear();
+                Hold(1);
+                if (showHelm || maneuver != Maneuver.Manual) throw new InvalidOperationException("Lost contact kept steering.");
+                Hold(1, Keys.Tab);
+                selectedSector = new(1);
+                Hold(1, Keys.R);
+                selectedSector = new(3);
+                Hold(1);
+                if (waypoint?.Value != 1) throw new InvalidOperationException("Waypoint not selected.");
+                captureNext = "138-itinerary";
+                break;
+            case 28:
+                Hold(1, Keys.G);
+                if (deck != Deck.Cockpit || selectedJump.Value != 1 || claimCourse?.Hops != 2)
+                    throw new InvalidOperationException("Itinerary did not lock first gate.");
+                foreach (var target in new[] { 1, 3 })
+                {
+                    campaign.Local.Rocks.Clear();
+                    Hold(1, Keys.D2);
+                    Hold(1, Keys.D8);
+                    Hold(1440);
+                    Hold(1, Keys.J);
+                    if (campaign.Flagship.Sector.Value != target)
+                        throw new InvalidOperationException($"Missed sector {target} at {campaign.Flagship.Position}.");
+                }
+                if (laneLocked || claimCourse != null) throw new InvalidOperationException("Route did not finish.");
+                Console.WriteLine("Matched a wing, tracked ice, released lost cargo and flew both gate approaches via a waypoint.");
                 Exit();
                 break;
         }
