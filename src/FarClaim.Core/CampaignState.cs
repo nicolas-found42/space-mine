@@ -148,6 +148,8 @@ public sealed class Sector
     public Dictionary<Material, MarketPressure> TradePressure { get => tradePressure; set => tradePressure = value ?? []; }
     public MarketPressure LaborPressure { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Deposit? Deposit { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MoonLift? Lift { get; set; }
     public long DriftedTons { get; set; }
     public SectorJurisdiction Jurisdiction { get; set; } = new();
@@ -210,6 +212,8 @@ public sealed class Rock
     public int NotchTicks { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Priority { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Bored { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Lunar { get; set; }
     public int TraceRemaining { get; set; }

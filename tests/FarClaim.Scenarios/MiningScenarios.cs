@@ -132,4 +132,51 @@ internal static class MiningScenarios
         Check.Tick(crew, 60);
         Check.That(second.Units < 20, "Recalled probe still controlled the crew.");
     }
+
+    public static void Taps()
+    {
+        foreach (var preserve in new[] { false, true })
+        {
+            var game = Face();
+            var sector = game.Local;
+            var rock = sector.Rocks.Single();
+            var port = sector.Port!;
+            game.State.Seed = 4;
+            var at = sector.Id;
+            WorkDeposit Order(TapAction action) => new(at, rock.Id, action);
+            Check.That(!game.Execute(Order(TapAction.Survey)).Ok, "Survey skipped marking.");
+            Check.Give(game, new MarkSeam(at, rock.Id));
+            Check.Give(game, Order(TapAction.Survey));
+            var site = sector.Deposit!;
+            Check.That(site.Nest && site.Remaining == 24 && !game.Execute(Order(TapAction.Rush)).Ok,
+                "Drilled through a live nest.");
+            var data = game.Governance.OperationalData;
+            Check.Give(game, Order(preserve ? TapAction.Preserve : TapAction.Clear));
+            Check.That(game.Governance.OperationalData - data == (preserve ? 25 : 0) &&
+                !game.Execute(Order(TapAction.Preserve)).Ok, "Data reward duplicated.");
+            Check.Give(game, Order(preserve ? TapAction.Careful : TapAction.Rush));
+            port.Stock = new(Cells: 0);
+            Check.Tick(game, 480);
+            Check.That(site.Stored == 0, "Unpowered tap ran.");
+            port.Stock = new(Cells: 32);
+            var resume = Campaign.Deserialize(game.Serialize());
+            Check.Tick(game, 1500);
+            Check.Tick(resume, 1500);
+            Check.That(site.Stored == 12 && resume.Digest() == game.Digest(), "Bin overflow or nondeterministic restart.");
+            port.Owner = Banner.Meridian;
+            Check.That(!game.Execute(Order(TapAction.Collect)).Ok, "Foreign depot received output.");
+            port.Owner = Banner.Freehold;
+            port.Stock = new(Ore: port.WarehouseCapacity - 2);
+            Check.Give(game, Order(TapAction.Collect));
+            Check.That(site.Stored == 10 && !game.Execute(Order(TapAction.Collect)).Ok, "Drain exceeded depot room.");
+            port.Stock = new(Cells: 32);
+            Check.Give(game, Order(TapAction.Collect));
+            Check.Tick(game, 1200);
+            var recovered = site.Stored + 12;
+            Check.Give(game, Order(TapAction.Collect));
+            Check.That(sector.Deposit == null && !game.Execute(Order(TapAction.Survey)).Ok &&
+                recovered + game.State.Progress.Residue + (preserve ? 6 : 0) == 24, "Finite deposit replenished or leaked.");
+            Check.World(game);
+        }
+    }
 }

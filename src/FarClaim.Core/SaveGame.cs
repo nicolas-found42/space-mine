@@ -312,13 +312,15 @@ public sealed partial class Campaign
                 (build.Phase == YardPhase.AwaitingFunding && build.Work != 0) ||
                 (build.Phase == YardPhase.ReadyToLaunch && build.Work != build.WorkTarget)))
                 throw new InvalidDataException("Save has an invalid yard project.");
+            if (sector.Deposit is { } tap && !ValidDeposit(state, tap))
+                throw new InvalidDataException("Invalid deep deposit.");
             if (sector.Lift is { } lift && (lift.Started < 0 || lift.Started > state.Tick ||
                 state.Strategic?.MoonDrillSectors.Contains(i) != true) ||
                 sector.Rocks.Count(r => r is { Priority: true }) > 1)
                 throw new InvalidDataException("Invalid lunar lift or mining probe.");
             foreach (var rock in sector.Rocks)
                 if (rock is null || !Finite(rock.Position) || rock.Id.Value <= 0 || rock.Id.Value >= state.NextRock ||
-                    !rockIds.Add(rock.Id) || (rock.Priority || rock.Lunar) && !rock.Scanned ||
+                    !rockIds.Add(rock.Id) || (rock.Priority || rock.Lunar || rock.Bored) && !rock.Scanned ||
                     rock.NotchTicks is < 0 or >= SplitTicks || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
                     rock.Radius is < 1 or > 100 || !Enum.IsDefined(rock.Material))
                     throw new InvalidDataException("Save has invalid asteroid state.");

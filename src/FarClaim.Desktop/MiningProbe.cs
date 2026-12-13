@@ -75,6 +75,24 @@ internal sealed partial class FarClaimGame
                 break;
             case 31:
                 Console.WriteLine("Mining controls installed a drill, lifted a cluster and placed a crew probe.");
+                ProbeClick(1150, 770);
+                break;
+            case 34:
+                if (campaign.Local.Deposit is not { } tap)
+                    throw new InvalidOperationException($"Survey control failed. {toast}");
+                if (tap.Nest) ProbeClick(1140, 714);
+                break;
+            case 37: ProbeClick(1040, 688); break;
+            case 40:
+                for (var i = 0; i < 9 * Campaign.TicksPerSecond; i++) { campaign.Step(); campaign.ClearSignals(); }
+                if (campaign.Local.Deposit?.Stored != 4) throw new InvalidOperationException($"Tap did not fill. {toast}");
+                toastSeconds = 0;
+                captureNext = "114-tap";
+                break;
+            case 43: ProbeClick(1140, 767); break;
+            case 46:
+                if (campaign.Local.Deposit?.Stored != 0) throw new InvalidOperationException("Failed to drain the tap.");
+                Console.WriteLine("Bore controls started a careful cycle and drained its four tons.");
                 Exit();
                 break;
         }

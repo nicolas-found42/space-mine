@@ -657,6 +657,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(ResolveCollateralCourier), "ResolveCollateralCourier")]
 [JsonDerivedType(typeof(StartLift), "StartLift")]
 [JsonDerivedType(typeof(OpenLift), "OpenLift")]
+[JsonDerivedType(typeof(WorkDeposit), "WorkDeposit")]
 [JsonDerivedType(typeof(MarkSeam), "MarkSeam")]
 [JsonDerivedType(typeof(InstallMoonDrill), "InstallMoonDrill")]
 [JsonDerivedType(typeof(TriggerCrisis), "TriggerCrisis")]

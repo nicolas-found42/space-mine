@@ -115,11 +115,18 @@ internal sealed partial class FarClaimGame
         draw.Head(marked == null ? "No probe placed" : $"Seam #{marked.Id.Value}", 984, 320, 32, Ink.Text);
         Label(marked == null ? "Select a surveyed row to mark it." : $"G{marked.Grade} · {marked.Units} t {ShortMaterial(marked.Material)} · select to clear", 984, 367);
         Label("Matching Mine orders cut here first.", 984, 396);
+        TabButton(new(984, 430, 119, 36), "DEEP TAP", () => millPage = MillPage.Tap, true, millPage == MillPage.Tap);
+        TabButton(new(1115, 430, 119, 36), "LOG", () => millPage = MillPage.Log, true, millPage == MillPage.Log);
+        if (millPage == MillPage.Tap)
+        {
+            DrawTap(sector, marked, home);
+            return;
+        }
         var ledger = campaign.State.Progress;
-        draw.SectionRule(984, 454, 392, "PILOT LOG", Ink.Mint);
-        Label($"Hand cut    {ledger.HandMined} t", 984, 488);
-        Label($"Cores split {ledger.CoresSplit}", 984, 518);
-        Label($"Residue     {ledger.Residue} t", 984, 548, Ink.Amber);
+        draw.SectionRule(984, 480, 392, "PILOT LOG", Ink.Mint);
+        Label($"Hand cut    {ledger.HandMined} t", 984, 506);
+        Label($"Cores split {ledger.CoresSplit}", 984, 532);
+        Label($"Residue     {ledger.Residue} t", 984, 558, Ink.Amber);
         draw.SectionRule(984, 598, 392, "CUTTING GUIDE", Cyan);
         Label("R    Cut a surveyed face for bulk", 984, 632);
         Label("Z    Sample a trace vein", 984, 662);
@@ -133,17 +140,69 @@ internal sealed partial class FarClaimGame
         var center = new Vector2(258, 447);
         draw.Box(new(62, 363, 392, 166), Ink.Inset);
         foreach (var radius in new[] { 38, 76 }) draw.Circle(center, radius, Ink.Line, 1);
+        if (sector.Deposit is { } tap)
+            draw.Circle(center + X(tap.Position) * (76f / Campaign.Radius), 12, Ink.Mint, 2, 6);
         if (sector.Port != null) DrawMark(Mark.Station, center, 5, Ink.Dim);
         foreach (var rock in sector.Rocks)
         {
             var point = center + X(rock.Position) * (76f / Campaign.Radius);
             var color = rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint;
-            draw.Circle(point, rock.Scanned ? 3 : 1, color, 2, 8);
+            if (!rock.Scanned && rock.Material == Material.Ice)
+                draw.Rect(point.X - 2, point.Y - 2, 4, 4, Ink.Faint);
+            else draw.Circle(point, rock.Scanned ? 3 : 1, color, 2, 8);
             if (rock == marked) draw.Circle(point, 8, Ink.Amber, 2);
         }
         if (sector.Id == campaign.Flagship.Sector)
             DrawMark(Mark.Pilot, center + X(campaign.Flagship.Position) * (76f / Campaign.Radius), 6, Ink.Text);
         Label("BELT", 76, 379, Ink.Dim);
+        draw.Text("SQ · ICE?", 76, 498, 13, Ink.Dim);
         if (marked != null) draw.Right($"#{marked.Id.Value}", 440, 379, 15, Ink.Amber);
+    }
+
+    private enum MillPage { Tap, Log }
+    private MillPage millPage;
+
+    private void DrawTap(Sector sector, Rock? marked, bool home)
+    {
+        var site = sector.Deposit;
+        void Run(TapAction action) => Apply(new WorkDeposit(sector.Id, site?.Anchor ?? marked!.Id, action));
+        if (site == null)
+        {
+            draw.Head("Below the seam", 984, 497, 30, Ink.Text);
+            Label("A bore finds a buried deposit.", 984, 548);
+            Label("The extractor runs while you fly.", 984, 578);
+            Label("Drain its 12 t bin to the depot.", 984, 608);
+            Label("Survey · 1 alloy + 1 cell", 984, 661, Cyan);
+            Label(!home ? "Requires a Freehold relay." : marked == null ? "Mark a seam to begin." :
+                marked.Bored ? "Spent · mark a fresh seam." : $"Depot · {sector.Port!.Stock.Alloy} alloy · {sector.Port.Stock.Cells} cells", 984, 694);
+            Button(new(984, 747, 392, 42), "BORE MARKED SEAM", () => Run(TapAction.Survey), home && marked is { Bored: false });
+            return;
+        }
+        Section($"BORE #{site.Anchor.Value} · {ShortMaterial(site.Feed)} · {site.Remaining} T LEFT", 984, 499, Cyan, Mark.Found);
+        if (site.Nest)
+        {
+            draw.Head("Lantern colony", 984, 536, 32, Ink.Mint);
+            Label("A nest clings to the inner wall.", 984, 585);
+            Label("Leave 6 t in place for 25 data,", 984, 615);
+            Label("or scatter the colony for ore.", 984, 645);
+            Button(new(984, 695, 392, 40), "PROTECT NEST", () => Run(TapAction.Preserve), home);
+            Button(new(984, 749, 392, 40), "CLEAR NEST", () => Run(TapAction.Clear), home);
+            return;
+        }
+        var wait = Math.Max(0, (int)Math.Ceiling((site.NextCycle - campaign.State.Tick) / (double)Campaign.TicksPerSecond));
+        var status = !home ? "Relay lost" : site.Remaining == 0 ? "Spent" : site.Stored == Deposit.BinSize ? "Bin full" :
+            site.Mode == TapMode.Idle ? "Paused" : sector.Port!.Stock.Cells < site.Power ? "Needs cells" : $"{site.Mode} · {wait} s";
+        draw.Head(status, 984, 535, 29, Ink.Text);
+        draw.Right($"BIN  {site.Stored}/{Deposit.BinSize} T", 1376, 545, 15, Ink.Mint);
+        draw.Rect(984, 577, 392, 9, Ink.Line);
+        draw.Rect(984, 577, 392f * site.Stored / Deposit.BinSize, 9, Ink.Mint);
+        Label("Careful · 4 t / 8 s · 1 cell", 984, 609);
+        Label("Rush · 6 t / 4 s · 2 cells · 1 lost", 984, 636, Ink.Amber);
+        var ready = home && site.Remaining > 0;
+        Button(new(984, 672, 132, 40), "CAREFUL", () => Run(TapAction.Careful), ready, site.Mode == TapMode.Careful);
+        Button(new(1126, 672, 121, 40), "RUSH", () => Run(TapAction.Rush), ready, site.Mode == TapMode.Rush);
+        Button(new(1257, 672, 119, 40), "STOP", () => Run(TapAction.Stop), ready, site.Mode == TapMode.Idle);
+        var room = campaign.AvailableCapacity(sector.Id, false);
+        Button(new(984, 749, 392, 40), $"DRAIN TO DEPOT   {room} T FREE", () => Run(TapAction.Collect), home && site.Stored > 0 && room > 0);
     }
 }

@@ -17,6 +17,7 @@ public sealed partial class Campaign
         foreach (var sector in State.Sectors)
         {
             OperatePort(sector, clock);
+            StepDeposit(sector);
             if (clock % 9 == sector.Id.Value % 9 && sector.Rocks.Count < MaximumRocks - (sector.Lift?.Pieces ?? 0)) AddRock(sector, generated: true);
             if (sector.Id != Flagship.Sector)
             {
