@@ -391,7 +391,7 @@ public sealed partial class Campaign
         if (state.Exploration?.VaneSource is { } source && !Valid(source))
             throw new InvalidDataException("Unknown salvage origin.");
         foreach (var squad in state.Squadrons ?? [])
-            if (squad is null || squad.Replacements?.Any(pair => !squad.TargetHulls.ContainsKey(pair.Key) ||
+            if (squad is null || !Enum.IsDefined(squad.Crest) || squad.Replacements?.Any(pair => !squad.TargetHulls.ContainsKey(pair.Key) ||
                 DesignBlocker(pair.Key, pair.Value) is not null) == true)
                 throw new InvalidDataException("Save has invalid squadron replacements.");
         var designs = new HashSet<FitDoctrineId>();

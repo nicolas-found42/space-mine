@@ -45,9 +45,12 @@ internal sealed partial class FarClaimGame
         });
     }
 
+    private bool detailing;
+
     private void DrawPaint()
     {
         var look = Draft.Paintwork;
+        if (detailing) { DrawDetails(look); return; }
         var count = 0;
         void Picker(string title, Enum value, Livery next)
         {
@@ -68,6 +71,7 @@ internal sealed partial class FarClaimGame
         Picker("PROW", look.Nose, look with { Nose = NextEnum(look.Nose) });
         Picker("VANES", look.Wings, look with { Wings = NextEnum(look.Wings) });
         Picker("NOZZLES", look.Engines, look with { Engines = NextEnum(look.Engines) });
+        Button(new(524, 593, 132, 40), "DETAILS", () => detailing = true);
         Button(new(665, 593, 236, 40), "RESET LIVERY", () => Draft = Draft with { Paintwork = default });
         Label(campaign.State.Exploration?.VaneSource is { } found ? $"SALVAGED VANES   /   RECOVERED AT {Catalog.Sector(found).Name}" :
             "SALVAGED VANES   /   RECOVER FROM A PROBE SITE IN COMMAND [F6]", 62, 657, Ink.Amber);

@@ -22,6 +22,7 @@ internal sealed partial class FarClaimGame
         if (workshopShip == ship) return;
         paletteOrder = null;
         workshopShip = ship;
+        detailing = false;
         if (portraitConsole) FitViewport();
         mockup.Hull = ship.Hull;
         Draft = ship.Fit;
@@ -188,6 +189,8 @@ internal sealed partial class FarClaimGame
         var hull = mockup.Hull;
         var same = hull == ship.Hull;
         var current = same ? ship.Fit : Catalog.DefaultFit(hull);
+        mockup.TonsDelivered = same ? ship.TonsDelivered : 0;
+        mockup.Id = same ? ship.Id : default;
         var tons = mockup.Cargo.Total;
         var before = Campaign.DescribeFlight(hull, current, tons);
         var after = Campaign.DescribeFlight(hull, Draft, tons);

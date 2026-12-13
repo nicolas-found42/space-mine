@@ -37,6 +37,8 @@ internal sealed partial class FarClaimGame
         else
         {
             var squad = squads[squadIndex % squads.Length];
+            Button(new(694, 502, 270, 36), $"WING CREST · {squad.Crest.ToString().ToUpperInvariant()}", () =>
+                Apply(new SetCrest(squad.Id, NextEnum(squad.Crest))));
             var hasDesign = squad.Replacements?.ContainsKey(mockup.Hull) == true;
             Button(new(62, 548, 348, 40), squad.Name, () => squadIndex = (squadIndex + 1) % squads.Length, squads.Length > 1);
             Button(new(425, 548, 255, 40), "USE DRAFT", () => Apply(new SetReplacement(squad.Id, mockup.Hull, Draft)),

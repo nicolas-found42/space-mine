@@ -14,6 +14,7 @@ public sealed class SquadronTemplate
     private List<ShipId> members = [];
 
     public SquadronId Id { get; set; }
+    public Insignia Crest { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<Hull, Fitting>? Replacements { get; set; }
     public string Name { get => name; set => name = value ?? ""; }

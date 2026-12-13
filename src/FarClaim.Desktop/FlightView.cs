@@ -576,6 +576,10 @@ internal sealed partial class FarClaimGame
         var forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading)) * size;
         var across = new Vector2(-forward.Y, forward.X);
         if (ship.Fit.Paintwork != default) DrawLivery(ship.Fit.Paintwork, center, forward, across, size);
+        if (ship.Fit.Paintwork.Details != default)
+            DrawHullDetails(ship, center, forward, across, size);
+        if (ship.Banner == Banner.Freehold && campaign.WingCrest(ship.Id) is var crest && crest != Insignia.None)
+            DrawBadge(crest, center + forward * .20f, forward, across, size, Ink.Amber);
         if (ship.Fit.Rigs != default)
         {
             DrawUtilityMount(ship.Fit.Rigs.Port, center, forward, -across, size, ship.Fit.Rigs.PortOffline, ship.Heat >= 60);

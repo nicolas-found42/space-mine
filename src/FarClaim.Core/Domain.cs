@@ -610,6 +610,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(InstallDesign), "InstallDesign")]
 [JsonDerivedType(typeof(BuildDesign), "BuildDesign")]
 [JsonDerivedType(typeof(RoutePower), "RoutePower")]
+[JsonDerivedType(typeof(SetCrest), "SetCrest")]
 [JsonDerivedType(typeof(SetReplacement), "SetReplacement")]
 [JsonDerivedType(typeof(PaintYard), "PaintYard")]
 [JsonDerivedType(typeof(SwapParts), "SwapParts")]

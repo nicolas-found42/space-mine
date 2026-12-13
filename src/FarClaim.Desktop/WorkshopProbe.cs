@@ -169,7 +169,19 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Reviewing a different hull must open Orders without a purchase.");
                 captureNext = "89-hull-review";
                 break;
-            case 262:
+            case 262: ProbeClick(315, 260); break;
+            case 264: ProbeClick(582, 612); break;
+            case 266: ProbeClick(301, 384); break;
+            case 268: ProbeClick(298, 441); break;
+            case 270: ProbeClick(300, 553); break;
+            case 272: ProbeClick(751, 553); break;
+            case 274: ProbeClick(283, 613); break;
+            case 276:
+                if (Draft.Paintwork.Details is not { Port: Fairing.Float, Starboard: Fairing.Float, Decal: Stencil.Arrow, Mirror: true, Tilt: Angle.Rising })
+                    throw new InvalidOperationException("Hull detailing controls missed their draft.");
+                captureNext = "100-details";
+                break;
+            case 278:
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
                 Exit();
                 break;

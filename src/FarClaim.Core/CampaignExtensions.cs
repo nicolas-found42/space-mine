@@ -27,6 +27,7 @@ public sealed partial class Campaign
         InstallDesign cmd => Install(cmd),
         BuildDesign cmd => OrderDesign(cmd),
         RoutePower cmd => SwitchBus(cmd),
+        SetCrest cmd => ChangeCrest(cmd),
         SetReplacement cmd => SetSquadronDesign(cmd),
         PaintYard cmd => PaintShips(cmd),
         SwapParts cmd => ExchangeParts(cmd),
