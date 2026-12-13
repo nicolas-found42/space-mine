@@ -37,11 +37,15 @@ internal sealed partial class FarClaimGame
         else if (service == ServicePage.Fittings)
         {
             var outfitted = campaign.Find(selectedShip) ?? ship;
-            draw.Head("Hull and fittings", 1034, 245, 34, Ink.Text);
-            Label(Catalog.Ship(outfitted.Hull).Name, 1035, 304, Ink.Amber);
-            DrawShipAssembly(outfitted, new(1204, 493), 254, -.21f, true);
-            Label($"MASS {Campaign.DescribeFlight(outfitted.Hull, outfitted.Fit, outfitted.Cargo.Total).LoadedMass:0.#} T", 1035, 654);
-            Label($"HOLD {outfitted.Cargo.Total}/{outfitted.Capacity} T", 1035, 682);
+            if (workshopShip == outfitted) DrawDraftPreview(outfitted);
+            else
+            {
+                draw.Head("Hull and fittings", 1034, 245, 34, Ink.Text);
+                Label(Catalog.Ship(outfitted.Hull).Name, 1035, 304, Ink.Amber);
+                DrawShipAssembly(outfitted, new(1204, 493), 254, -.21f, true);
+                Label($"MASS {Campaign.DescribeFlight(outfitted.Hull, outfitted.Fit, outfitted.Cargo.Total).LoadedMass:0.#} T", 1035, 654);
+                Label($"HOLD {outfitted.Cargo.Total}/{outfitted.Capacity} T", 1035, 682);
+            }
         }
         else if (port is not null)
         {
@@ -251,6 +255,8 @@ internal sealed partial class FarClaimGame
         else
         {
             draw.Head(Catalog.Ship(project.Hull).Name, 1035, 308, 27, Ink.Text);
+            if (project.Design is not null)
+                Label($"CUSTOM  /  {project.ExtraCopies + 1} LEFT  /  {project.Price:N0} CR EACH", 1035, 341, Ink.Amber);
             var waiting = project.Phase == YardPhase.AwaitingFunding;
             if (!waiting)
             {
@@ -287,7 +293,13 @@ internal sealed partial class FarClaimGame
     private void DrawFittings()
     {
         var ship = campaign.Find(selectedShip) ?? campaign.Flagship;
+        if (workshopShip == ship)
+        {
+            DrawWorkshop(ship);
+            return;
+        }
         draw.Head($"Outfitting / {ship.Name}", 59, 245, 35, Ink.Text);
+        Button(new(736, 242, 228, 43), "SHIP DESIGNER", () => StartDesign(ship), true, true);
         var atYard = ship.Sector == selectedSector && campaign.CanServiceAtYard(ship);
         var x = 59;
         foreach (var group in Catalog.Slots)
@@ -331,11 +343,11 @@ internal sealed partial class FarClaimGame
                 atYard && !installed && offer.Blocker is null, installed);
             y += 102;
         }
-        Label(atYard ? "Cool thrust at current load. Brake time to 10% speed, thrust released." :
-            "Bring this ship to an available service yard. The flagship must dock.", 63, 770, atYard ? Ink.Dim : Ink.Red);
+        Label(atYard ? "Cool thrust · brake to 10% speed" :
+            "Service yard required · dock the helm", 63, 778, atYard ? Ink.Dim : Ink.Red);
         if (campaign.CanUndoRefit(ship.Id))
             Button(new(468, 765, 146, 42), "UNDO REFIT", () => Apply(new UndoRefit(ship.Id)), true, false);
-        Button(new(622, 765, 153, 42), "SAVE DOCTRINE", () => Apply(new SaveFitDoctrine($"{Catalog.Ship(ship.Hull).Name} Spec", ship.Hull, ship.Fit)), true, false);
+        Button(new(622, 765, 153, 42), "DESIGNS", () => { StartDesign(ship); bench = Bench.Library; });
         Button(new(783, 765, 181, 42), "SELECT SHIP", () => Navigate(Deck.Fleet));
     }
 }

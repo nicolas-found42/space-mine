@@ -331,7 +331,7 @@ internal sealed partial class FarClaimGame
             ("R / LEFT MOUSE", "Cut aligned rock · fly near debris to collect"),
             ("F / RIGHT MOUSE", "Fire on hostile craft"),
             ("Z", "Cut slowly to recover scanned trace minerals"),
-            ("SHIFT", "Turn toward cursor while held"),
+            ("SHIFT / P", "Aim at cursor / cycle power distribution"),
             ("E", "Dock or release clamps"),
             ("C / J", "Lock nearest gate / jump within its ring"),
             ("WHEEL / TAB", "Zoom / sector atlas"),

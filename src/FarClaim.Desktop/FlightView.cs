@@ -615,9 +615,13 @@ internal sealed partial class FarClaimGame
         var sector = campaign.Local;
         var tint = Procedural.Banners[(int)ship.Banner];
         RectPanel(new(32, 733, 1376, 138));
-        draw.Head(ship.Name, 53, 749, 33, Ink.Text);
+        draw.Head(ship.Name, 53, 749, Math.Min(33, 290 / Math.Max(1, draw.Display.Measure(ship.Name, 1))), Ink.Text);
         draw.Text($"{Catalog.Ship(ship.Hull).Name.ToUpperInvariant()} / HELM", 54, 791, 15, Ink.Amber);
         draw.Text($"{ship.Velocity.Length():000} U/S  ·  HEADING {((int)(ship.Heading * 180 / MathF.PI) + 360) % 360:000}", 54, 821, 15, Ink.Dim);
+        var shed = Campaign.Suspended(ship);
+        draw.Text($"[P] {ship.Fit.Tune.Power.ToString().ToUpperInvariant()}" +
+            (shed == HeatGuard.Manual ? "" : $" · LIMIT {shed.ToString().ToUpperInvariant()}"), 54, 845, 13,
+            shed == HeatGuard.Manual ? Ink.Mint : Ink.Red);
         Gauge("HULL", $"{ship.HitPoints:0}/{ship.MaximumHull}", 355, 769, ship.HitPoints / ship.MaximumHull,
             hudBump > .15f ? Ink.Red : Ink.Mint);
         Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 355, 818, ship.Shield / ship.MaximumShield, new(114, 183, 243));

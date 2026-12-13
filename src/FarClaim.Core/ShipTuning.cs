@@ -16,7 +16,7 @@ public readonly record struct ShipTuning(DriveTrim Drive, Gyros Steering, Optics
         Enum.IsDefined(Scan) && Enum.IsDefined(Collector) && Enum.IsDefined(Plant) && Enum.IsDefined(Power) && Enum.IsDefined(Shed);
 
     public int ExtraDraw() => (Collector == Tractor.Wide ? 5 : 0) + (Scan == SurveyBand.Deep ? 4 : 0) +
-        (Plant == Processing.Batch ? 5 : 0);
+        (Plant switch { Processing.Batch => 5, Processing.Cold => 3, _ => 0 });
 
     public float Thrust() => (Drive switch { DriveTrim.Economy => .85f, DriveTrim.Sprint => 1.2f, _ => 1f }) *
         (Power switch { PowerBus.Engines => 1.25f, PowerBus.Balanced => 1f, _ => .85f });

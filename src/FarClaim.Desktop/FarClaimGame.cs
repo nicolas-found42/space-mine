@@ -126,6 +126,7 @@ internal sealed partial class FarClaimGame : Game
     protected override void LoadContent()
     {
         if (probeDirectory is not null && !benchmarkProbe) ProbeWindow.Hide(Window.Handle);
+        Window.TextInput += (_, e) => TypeLetter(e.Character);
         draw = new(GraphicsDevice);
         art = new(GraphicsDevice);
         frame = new(GraphicsDevice, Width, Height, false, SurfaceFormat.Color, DepthFormat.None);
@@ -237,6 +238,15 @@ internal sealed partial class FarClaimGame : Game
             lastMouse = mouse;
             return;
         }
+        if (naming != null)
+        {
+            EditName(keyboard);
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (deck == Deck.Cockpit && Press(Keys.P))
+            Apply(new RoutePower(campaign.Flagship.Id, NextEnum(campaign.Flagship.Fit.Tune.Power)));
         if (Press(Keys.F1)) Navigate(Deck.Cockpit);
         if (Press(Keys.Tab) || Press(Keys.M)) Navigate(deck == Deck.Atlas ? Deck.Cockpit : Deck.Atlas);
         if (Press(Keys.F2)) Navigate(Deck.Fleet);
@@ -561,6 +571,7 @@ internal sealed partial class FarClaimGame : Game
         try
         {
             var loaded = Campaign.Open(saveFile);
+            EndDesign();
             campaign = loaded.Campaign;
             CancelRouteDraft();
             camera = X(campaign.Flagship.Position);
@@ -668,6 +679,10 @@ internal sealed partial class FarClaimGame : Game
         var previous = focus >= 0 && focus < hotspots.Count ? hotspots[focus] : null;
         focus = previous is null ? -1 : nextHotspots.FindIndex(item =>
             item.Enabled && item.Rect == previous.Rect && item.Label == previous.Label);
+        // A cycled value changes its caption, but the editor stays on the same control.
+        if (focus < 0 && previous != null && deck == Deck.Station && service == ServicePage.Fittings &&
+            workshopShip != null && bench is Bench.Parts or Bench.Tuning or Bench.Livery && previous.Rect.Y >= 359)
+            focus = nextHotspots.FindIndex(item => item.Enabled && item.Rect == previous.Rect);
         hotspots.Clear();
         hotspots.AddRange(nextHotspots);
         GraphicsDevice.SetRenderTarget(null);

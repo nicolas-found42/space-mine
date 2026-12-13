@@ -830,8 +830,12 @@ internal sealed partial class FarClaimGame
                 if ((campaign.State.Bookmarks?.Count ?? 0) == 0)
                     throw new InvalidOperationException("Command Endgame & Galaxy button did not drop a tactical bookmark.");
                 Console.WriteLine("All 5 Command & Operations tabs rendered and executed live clicks across Features 1-10.");
-                Exit();
+                PrepareHandlingView();
+                toastSeconds = 0;
+                campaign.Of(Banner.Freehold).Credits = 6000;
+                campaign.Local.Port!.Stock = new(Alloy: 24, Cells: 8);
                 break;
+            case > 1436: WorkshopProbe(probeFrame - 1436); break;
         }
         if (probeFrame is > 63 and < 175)
         {
