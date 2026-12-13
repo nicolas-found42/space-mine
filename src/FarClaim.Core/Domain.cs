@@ -605,6 +605,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(RoutePower), "RoutePower")]
 [JsonDerivedType(typeof(SetReplacement), "SetReplacement")]
 [JsonDerivedType(typeof(PaintYard), "PaintYard")]
+[JsonDerivedType(typeof(SwapParts), "SwapParts")]
 [JsonDerivedType(typeof(UndoRefit), "UndoRefit")]
 [JsonDerivedType(typeof(ToggleOverheat), "ToggleOverheat")]
 [JsonDerivedType(typeof(BuyRepairPaste), "BuyRepairPaste")]

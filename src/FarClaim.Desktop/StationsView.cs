@@ -42,9 +42,7 @@ internal sealed partial class FarClaimGame
             {
                 draw.Head("Hull and fittings", 1034, 245, 34, Ink.Text);
                 Label(Catalog.Ship(outfitted.Hull).Name, 1035, 304, Ink.Amber);
-                DrawShipAssembly(outfitted, new(1204, 493), 254, -.21f, true);
-                Label($"MASS {Campaign.DescribeFlight(outfitted.Hull, outfitted.Fit, outfitted.Cargo.Total).LoadedMass:0.#} T", 1035, 654);
-                Label($"HOLD {outfitted.Cargo.Total}/{outfitted.Capacity} T", 1035, 682);
+                DrawExchangePartner(outfitted);
             }
         }
         else if (port is not null)

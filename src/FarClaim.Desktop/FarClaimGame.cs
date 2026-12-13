@@ -442,7 +442,12 @@ internal sealed partial class FarClaimGame : Game
             CancelRouteDraft();
             postureDraft = null;
         }
-        if (deck == Deck.Station) freightBoard = false;
+        if (deck == Deck.Station)
+        {
+            freightBoard = false;
+            pendingSwap = null;
+            paletteOrder = null;
+        }
         if (deck == Deck.Fleet) showCrewPostings = false;
         deck = next;
         deckBlend = reducedMotion ? 1 : 0;

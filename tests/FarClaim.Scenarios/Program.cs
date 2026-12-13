@@ -48,6 +48,7 @@ var scenarios = new (string Name, Action Run)[]
     ("salvaged ship parts, finishes and registry persistence", ShipDesignScenarios.Liveries),
     ("isolated ship trials for all hulls and every module", ShipDesignScenarios.Trials),
     ("squadron design snapshots, supply rules and yard palettes", ShipDesignScenarios.CrewPatterns),
+    ("two-sided component exchange preserves gear, money, wear and loaded holds", ShipDesignScenarios.Transfers),
     ("ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FeatureGapScenarios.FitDoctrinesAndUndo),
     ("per-module overheating, burnout, repair paste, and damage-type counters", FeatureGapScenarios.OverheatAndDamageMatrix),
     ("combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", FeatureGapScenarios.CombinedArmsAndTactics),

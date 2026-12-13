@@ -29,6 +29,7 @@ public sealed partial class Campaign
         RoutePower cmd => SwitchBus(cmd),
         SetReplacement cmd => SetSquadronDesign(cmd),
         PaintYard cmd => PaintShips(cmd),
+        SwapParts cmd => ExchangeParts(cmd),
         UndoRefit undoRefit => UndoShipRefit(undoRefit),
         ToggleOverheat ovh => ToggleModuleOverheat(ovh),
         BuyRepairPaste paste => PurchaseRepairPaste(paste),

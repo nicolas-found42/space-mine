@@ -202,4 +202,34 @@ internal static class ShipDesignScenarios
         Check.Give(game, new UndoRefit(miner.Id));
         Check.That(miner.Fit == pattern, "Palette undo failed.");
     }
+
+    public static void Transfers()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        var ship = game.Flagship;
+        game.Of(Banner.Freehold).Credits = 4000;
+        Check.Give(game, new Commission(Hull.Miner, Catalog.Home));
+        var miner = game.State.Ships[^1];
+        Check.Give(game, new Equip(miner.Id, Module.ExpandedRack));
+        miner.Cargo = new(Ore: 35);
+        var request = new SwapParts(ship.Id, miner.Id, Slot.Hold);
+        Check.That(!game.Execute(request).Ok && miner.Fit.Hold == Module.ExpandedRack &&
+            ship.Fit.Hold == Module.Rack && game.CanUndoRefit(miner.Id), "Swap stranded cargo or removed undo.");
+        miner.Cargo = default;
+        var before = game.Credits;
+        Check.Give(game, request);
+        Check.That(!game.CanUndoRefit(miner.Id) && ship.Fit.Hold == Module.ExpandedRack &&
+            miner.Fit.Hold == Module.Rack, "One-sided undo would duplicate equipment.");
+        miner.ModuleWear = new float[8];
+        miner.ModuleWear[(int)Slot.Beam] = 35;
+        Check.Give(game, new ToggleOverheat(miner.Id, Slot.Beam));
+        Check.Give(game, request with { Slot = Slot.Beam });
+        Check.That(Campaign.GetModuleWear(ship, Slot.Beam) == 35 && Campaign.GetModuleWear(miner, Slot.Beam) == 0 &&
+            !Campaign.IsOverheated(miner, Slot.Beam) && game.Credits == before, "Exchange lost wear or spent credits.");
+        Check.Give(game, new Equip(miner.Id, Module.Smelter));
+        Check.That(!game.Execute(request with { Slot = Slot.Plant }).Ok, "Wren acquired incompatible plant.");
+        miner.TransitSeconds = 3;
+        Check.That(!game.Execute(request).Ok, "Parts moved into a lane.");
+    }
 }

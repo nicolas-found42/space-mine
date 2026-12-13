@@ -131,6 +131,18 @@ internal sealed partial class FarClaimGame
             case 215:
                 if (campaign.State.Squadrons?.Single().Replacements?[ship.Hull] != Draft)
                     throw new InvalidOperationException("Crew panel did not bind the current pattern.");
+                PrepareHandlingView();
+                campaign.Of(Banner.Freehold).Credits = 3000;
+                if (!campaign.Execute(new Commission(Hull.Miner, Catalog.Home)).Ok)
+                    throw new InvalidOperationException("Failed to commission swap partner.");
+                slot = Slot.Beam;
+                break;
+            case 234: ProbeClick(1140, 716); break;
+            case 237: captureNext = "87-exchange"; break;
+            case 240: ProbeClick(1140, 716); break;
+            case 243:
+                if (ship.Fit.Beam != Module.SplitBeam || campaign.State.Ships[^1].Fit.Beam != Module.StarterBeam)
+                    throw new InvalidOperationException("Parts did not change ships.");
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
                 Exit();
                 break;
