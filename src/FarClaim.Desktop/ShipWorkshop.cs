@@ -70,6 +70,13 @@ internal sealed partial class FarClaimGame
         }
     }
 
+    private void ShowBench(Bench page)
+    {
+        paletteOrder = null;
+        deleting = null;
+        bench = page;
+    }
+
     private void DrawWorkshop(Ship ship)
     {
         var hull = mockup.Hull;
@@ -78,12 +85,7 @@ internal sealed partial class FarClaimGame
         var x = 60;
         foreach (var page in Enum.GetValues<Bench>())
         {
-            Button(new(x, 242, 94, 40), page.ToString().ToUpperInvariant(), () =>
-            {
-                paletteOrder = null;
-                bench = page;
-                deleting = null;
-            }, true, page == bench);
+            Button(new(x, 242, 94, 40), page.ToString().ToUpperInvariant(), () => ShowBench(page), true, page == bench);
             x += 101;
         }
         Button(new(868, 242, 97, 40), "CLOSE", EndDesign);
@@ -133,9 +135,16 @@ internal sealed partial class FarClaimGame
             if (Apply(new UndoRefit(ship.Id)).Ok) Draft = ship.Fit;
         }, ship.Hull == hull && campaign.CanUndoRefit(ship.Id) && selectedSector == ship.Sector);
         Button(new(498, 770, 207, 41), "SELECT SHIP", () => Navigate(Deck.Fleet));
-        var cost = Campaign.DesignDelta(current, Draft).NetCost;
-        var price = hull == ship.Hull ? $"FIT FC-{ship.Id.Value:000}  {PriceLabel(cost)}" : $"BUILD  {Campaign.DesignPrice(hull, Draft):N0} CR";
-        Button(new(716, 770, 249, 41), price, () => Apply(single), blocker is null, blocker is null);
+        if (hull == ship.Hull)
+        {
+            var cost = Campaign.DesignDelta(current, Draft).NetCost;
+            Button(new(716, 770, 249, 41), $"FIT FC-{ship.Id.Value:000}  {PriceLabel(cost)}", () => Apply(single),
+                blocker is null, blocker is null);
+        }
+        else
+        {
+            Button(new(716, 770, 249, 41), $"ORDERS · {Campaign.DesignPrice(hull, Draft):N0} CR", () => ShowBench(Bench.Orders), bench != Bench.Orders);
+        }
     }
 
     private static string PriceLabel(int amount) => amount < 0 ? $"+{-amount:N0} CR" : $"{amount:N0} CR";

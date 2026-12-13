@@ -158,6 +158,16 @@ internal sealed partial class FarClaimGame
             case 251:
                 if (ship.Fit.Beam != Module.SplitBeam || campaign.State.Ships[^1].Fit.Beam != Module.StarterBeam)
                     throw new InvalidOperationException("Parts did not change ships.");
+                ProbeClick(851, 260);
+                break;
+            case 254: ProbeClick(413, 313); break;
+            case 257: ProbeClick(840, 790); break;
+            case 260:
+                if (bench != Bench.Orders || mockup.Hull == ship.Hull || campaign.Local.Port?.Build != null)
+                    throw new InvalidOperationException("Reviewing a different hull must open Orders without a purchase.");
+                captureNext = "89-hull-review";
+                break;
+            case 262:
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
                 Exit();
                 break;
