@@ -439,7 +439,7 @@ public readonly record struct Radio(string Text, NoticeKind Kind, long Tick)
 }
 
 public enum ImpactOutcome { None, Scrape, Shield, ShieldBreak, Hull }
-public readonly record struct DriveSample(float Thrust, float Brake);
+public readonly record struct DriveSample(float Thrust, float Brake, float Reverse = 0, float Strafe = 0);
 
 public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner, Material Material = Material.Ore)
 {
@@ -469,19 +469,23 @@ public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, 
     }
 }
 
+public enum FlightAssist { Coast, Free, Course }
+
 public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, bool Scan, bool Mine, bool Fire,
-    Vector2? Aim = null, bool Assay = false, bool Pulse = false, bool Strip = false, bool Skim = false)
+    Vector2? Aim = null, bool Assay = false, bool Pulse = false, bool Strip = false, bool Skim = false,
+    float Strafe = 0, FlightAssist Assist = FlightAssist.Coast)
 {
     public static FlightInput Neutral => default;
 
     public bool IsFinite() =>
-        float.IsFinite(Turn) && float.IsFinite(Thrust) && (Aim is not { } aim || DomainGuard.IsFinite(aim));
+        float.IsFinite(Strafe) && float.IsFinite(Turn) && float.IsFinite(Thrust) && (Aim is not { } aim || DomainGuard.IsFinite(aim));
 
     // Input boundary hardening: NaN axes become 0, axes clamp to [-1, 1] (so +/-Infinity is full
     // deflection), and a non-finite aim point is dropped. Idempotent.
     public FlightInput Sanitized() => this with
     {
         Turn = Axis(Turn),
+        Strafe = Axis(Strafe),
         Thrust = Axis(Thrust),
         Aim = Aim is { } aim && DomainGuard.IsFinite(aim) ? Aim : null
     };
@@ -491,11 +495,11 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
     public FlightInput WithDeadzone(float deadzone)
     {
         float zone = float.IsNaN(deadzone) ? 0f : Math.Clamp(deadzone, 0f, 0.95f);
-        return this with { Turn = Rescale(Axis(Turn), zone), Thrust = Rescale(Axis(Thrust), zone) };
+        return this with { Turn = Rescale(Axis(Turn), zone), Strafe = Rescale(Axis(Strafe), zone), Thrust = Rescale(Axis(Thrust), zone) };
     }
 
     public bool IsIdle() =>
-        Axis(Turn) == 0f && Axis(Thrust) == 0f && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
+        Axis(Strafe) == 0f && Axis(Turn) == 0f && Axis(Thrust) == 0f && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
 
     public bool TryGetAim(out Vector2 aim)
     {

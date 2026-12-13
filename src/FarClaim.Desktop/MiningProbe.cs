@@ -176,7 +176,6 @@ internal sealed partial class FarClaimGame
             case 93:
                 if (campaign.State.Progress.Sold != 12) throw new InvalidOperationException("Sale missed unpacked ore.");
                 Console.WriteLine("Exchange unpacked a sealed pallet before a 12 t sale.");
-                Exit();
                 break;
         }
     }

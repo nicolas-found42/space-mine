@@ -91,6 +91,7 @@ internal sealed partial class FarClaimGame : Game
     private float autosave;
     private float hudBump;
     private bool reducedMotion;
+    private FlightAssist flightAssist;
     private bool mouseSteering = true;
     private bool muted;
     private SaveProtection saveProtection;
@@ -413,7 +414,16 @@ internal sealed partial class FarClaimGame : Game
             ActivateAt(cursor);
         var turn = (keyboard.IsKeyDown(Keys.D) || keyboard.IsKeyDown(Keys.Right) ? 1 : 0) -
             (keyboard.IsKeyDown(Keys.A) || keyboard.IsKeyDown(Keys.Left) ? 1 : 0);
-        var thrust = keyboard.IsKeyDown(Keys.W) || keyboard.IsKeyDown(Keys.Up);
+        if (deck == Deck.Cockpit && Press(Keys.L))
+            flightAssist = flightAssist switch
+            {
+                FlightAssist.Coast => FlightAssist.Free,
+                FlightAssist.Free => FlightAssist.Course,
+                _ => FlightAssist.Coast
+            };
+        var thrust = (keyboard.IsKeyDown(Keys.W) || keyboard.IsKeyDown(Keys.Up) ? 1 : 0) -
+            (keyboard.IsKeyDown(Keys.U) ? 1 : 0);
+        var strafe = (keyboard.IsKeyDown(Keys.OemPeriod) ? 1 : 0) - (keyboard.IsKeyDown(Keys.OemComma) ? 1 : 0);
         var brake = keyboard.IsKeyDown(Keys.Space) || keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down);
         var overFlight = onCanvas && cursor.Y > 90 && cursor.Y < 747 + FlightHudOffset;
         var mouseMine = overFlight && !usedClick && mouse.LeftButton == ButtonState.Pressed;
@@ -423,8 +433,8 @@ internal sealed partial class FarClaimGame : Game
         var aim = mouseSteering && onCanvas && (mouseMine || mouseFire || keyboard.IsKeyDown(Keys.LeftShift))
             ? N(Unproject(cursor)) : (Numerics?)null;
         var controls = deck == Deck.Cockpit && navCooldown == 0
-            ? new FlightInput(turn, thrust ? 1 : 0, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z),
-                keyboard.IsKeyDown(Keys.X), keyboard.IsKeyDown(Keys.T), keyboard.IsKeyDown(Keys.H))
+            ? new FlightInput(turn, thrust, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z),
+                keyboard.IsKeyDown(Keys.X), keyboard.IsKeyDown(Keys.T), keyboard.IsKeyDown(Keys.H), strafe, flightAssist)
             : new FlightInput(0, 0, true, false, false, false);
         if (deck != Deck.Help && !planningPaused) RunTicks(elapsed, controls);
         lastKeyboard = keyboard;

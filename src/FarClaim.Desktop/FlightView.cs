@@ -568,6 +568,18 @@ internal sealed partial class FarClaimGame
             draw.Line(rear, rear - drift * (size * .22f), Ink.Alpha(Ink.Dim, 68), 1.25f);
         }
 
+        if (Math.Abs(output.Strafe) > .025f)
+        {
+            var jet = -across * Math.Sign(output.Strafe);
+            var start = center + jet * (size * .27f);
+            for (var side = -1; side <= 1; side += 2)
+            {
+                var nozzle = start + forward * (size * .12f * side);
+                draw.Line(nozzle, nozzle + jet * (size * Math.Abs(output.Strafe) * .66f), Cyan, 1.7f);
+            }
+        }
+        if (output.Reverse > .025f)
+            draw.Line(center + forward * (size * .31f), center + forward * (size * (.31f + output.Reverse * .36f)), Cyan, 1.7f);
         if (output.Brake > .08f && (player || !reducedMotion))
         {
             var length = size * (.09f + output.Brake * .18f);
@@ -859,7 +871,9 @@ internal sealed partial class FarClaimGame
         draw.Head(Trim(ship.Name, 216, 31), 253, 743, 31, Ink.Text);
         draw.Text(Trim(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), 211, 13), 254, 781, 13, tint);
         var mode = ship.Docked ? "BERTHED" : ship.DriveOutput.Brake > 0 ? "BRAKE" :
-            ship.DriveOutput.Thrust > 0 ? "THRUST" : "COAST";
+            ship.DriveOutput.Reverse > 0 ? "REVERSE" : ship.DriveOutput.Thrust > 0 ? "THRUST" :
+            Math.Abs(ship.DriveOutput.Strafe) > .025f ? "STRAFE" : "COAST";
+        if (!ship.Docked) draw.Text($"L {flightAssist.ToString().ToUpperInvariant()}", 330, 800, 11, Cyan);
         var modeTint = mode == "BRAKE" ? Ink.Amber : mode == "COAST" ? Ink.Dim : Ink.Mint;
         draw.Rect(254, 804, 6, 6, modeTint);
         draw.Text(mode, 267, 800, 12, modeTint);

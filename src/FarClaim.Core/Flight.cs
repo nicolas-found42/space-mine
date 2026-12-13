@@ -35,6 +35,9 @@ public sealed partial class Campaign
 {
     public const int MaximumDockSpeed = 105;
     private const int FlightCooling = 15;
+    private const float ReverseJet = .68f;
+    private const float SideJet = .55f;
+    private const float CoastRetention = .9985f;
     private const float BrakeRetention = .943f;
 
     // Constants for maximum speed calculation
@@ -57,6 +60,7 @@ public sealed partial class Campaign
 
     private void Fly(Ship ship, FlightInput input)
     {
+        input = input.Sanitized();
         ship.DriveOutput = default;
         if (ship.FireCooldown > 0) ship.FireCooldown--;
         if (ship.ScanCooldown > 0) ship.ScanCooldown--;
@@ -78,20 +82,29 @@ public sealed partial class Campaign
         var rating = thrust.Rating * tune.Thrust() * Math.Max(.25f, OverheatOutputMultiplier(ship, Slot.Drive));
         if (Suspended(ship) == HeatGuard.Drive) rating *= .25f;
         var maximumSpeed = FlightDynamics.TopSpeed(rating, mass);
-        var appliedThrust = 0f;
-        if (input.Thrust > 0)
+        var forward = Unit(ship.Heading);
+        var right = new Vector2(-forward.Y, forward.X);
+        var authority = rating * 128 / mass;
+        var efficiency = FlightDynamics.Efficiency(ship.Heat);
+        var side = input.Strafe;
+        if (input.Assist == FlightAssist.Course && side == 0 && !input.Brake)
+            side = Math.Clamp(-Vector2.Dot(right, ship.Velocity) / (authority * efficiency * SideJet * StepTime), -1, 1);
+        var demand = new Vector2(input.Thrust, side);
+        if (demand.LengthSquared() > 1) demand = Vector2.Normalize(demand);
+        var delivered = Vector2.Zero;
+        if (demand != default)
         {
-            var output = Math.Min(input.Thrust, 1) * FlightDynamics.Efficiency((float)ship.Heat);
-            var coldAcceleration = rating * 128 / mass;
-            var acceleration = Unit(ship.Heading) * (coldAcceleration * output);
-            var delivered = FlightDynamics.Saturate(acceleration, ship.Velocity, maximumSpeed);
+            var axial = demand.X < 0 ? demand.X * ReverseJet : demand.X;
+            var acceleration = (forward * axial + right * (demand.Y * SideJet)) * (authority * efficiency);
+            delivered = FlightDynamics.Saturate(acceleration, ship.Velocity, maximumSpeed);
             ship.Velocity += delivered * StepTime;
-            appliedThrust = Math.Clamp(delivered.Length() / coldAcceleration, 0, 1);
-            FlightDynamics.AddHeat(ship, thrust.Heat * tune.DriveHeat() * output * StepTime);
+            FlightDynamics.AddHeat(ship, thrust.Heat * tune.DriveHeat() * demand.Length() * efficiency * StepTime);
         }
         var brake = input.Brake ? Math.Clamp(ship.Velocity.Length() / MaximumDockSpeed, 0f, 1f) : 0;
-        ship.DriveOutput = new(appliedThrust, brake);
-        ship.Velocity *= input.Brake ? ship.Fit.Rigs.Brake(BrakeRetention) : 0.9985f;
+        var output = delivered.Length() / authority;
+        ship.DriveOutput = new(Math.Max(0, demand.X) * output, brake, Math.Max(0, -demand.X) * output, demand.Y * output);
+        if (input.Brake) ship.Velocity *= ship.Fit.Rigs.Brake(BrakeRetention);
+        else if (input.Assist != FlightAssist.Free) ship.Velocity *= CoastRetention;
         // Bleed overspeed back toward the maximum speed set by ship stats and constants
         ship.Velocity = FlightDynamics.Govern(ship.Velocity, maximumSpeed);
         ship.Position += ship.Velocity * StepTime;
