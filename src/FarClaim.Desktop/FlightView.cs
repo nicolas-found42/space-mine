@@ -228,6 +228,7 @@ internal sealed partial class FarClaimGame
         draw.Begin();
         DrawContactMarkers();
         DrawHelm();
+        DrawDriftWarning(ship);
         var sortie = SortieTaskFor(ship, current);
         var needsCourseCue = claimCourse is not null || constructionAnchor == current.Id;
         if (needsCourseCue) DrawWaypoint(ship, current, sortie);

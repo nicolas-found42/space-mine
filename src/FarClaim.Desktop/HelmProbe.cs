@@ -5,6 +5,8 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private readonly bool helmCapture = Environment.GetEnvironmentVariable("FAR_CLAIM_HELM_CAPTURE") == "1";
+
     private void HelmProbe(int frame)
     {
         void Hold(int ticks, params Keys[] keys)
@@ -73,6 +75,22 @@ internal sealed partial class FarClaimGame
                 Hold(1, Keys.E);
                 if (!campaign.Flagship.Docked || showHelm) throw new InvalidOperationException("Berth handoff failed.");
                 Console.WriteLine("Orbit, range trim, manual takeover and berth handoff completed.");
+                Hold(1);
+                Hold(1, Keys.E);
+                campaign.Flagship.Position = new(600, 0);
+                campaign.Flagship.Heading = MathF.PI;
+                campaign.Flagship.Velocity = new(320, 0);
+                var rock = Campaign.New().Local.Rocks[0];
+                rock.Position = new(870, 0);
+                campaign.Local.Rocks.Add(rock);
+                camera = X(campaign.Flagship.Position);
+                toastSeconds = 0;
+                captureNext = "134-brake";
+                break;
+            case 16:
+                Hold(120, Keys.Space);
+                if (campaign.Flagship.Position.X >= 710 || campaign.Flagship.Velocity.Length() > 1)
+                    throw new InvalidOperationException("Braking prediction failed.");
                 Exit();
                 break;
         }

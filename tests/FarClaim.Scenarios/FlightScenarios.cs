@@ -100,6 +100,31 @@ internal static class FlightScenarios
             "Lost the rotating plume during skimming.");
     }
 
+    public static void Instruments()
+    {
+        var game = ClearSky();
+        var ship = game.Flagship;
+        ship.Velocity = new(300, 0);
+        ship.Heading = MathF.PI;
+        var rock = Campaign.New().Local.Rocks[0];
+        rock.Position = ship.Position + new Vector2(205, 0);
+        game.Local.Rocks.Add(rock);
+        var track = game.PredictDrift();
+        Check.That(track.Contact == rock.Id && track.ImpactIn is > .3f and < .7f &&
+            track.Distance > track.BrakeDistance, "Missed flight path while facing away.");
+        rock.Position += new Vector2(0, rock.Radius + 13);
+        Check.That(game.PredictDrift().Contact == null, "False alarm on near miss.");
+        rock.Position = ship.Position + new Vector2(rock.Radius + 26, 0);
+        Check.That(game.PredictDrift().Distance < track.BrakeDistance, "Late warning missing.");
+        game.Local.Rocks.Clear();
+        var start = ship.Position;
+        Check.Tick(game, 200, new() { Brake = true });
+        Check.That(Math.Abs(Vector2.Distance(ship.Position, start) - track.BrakeDistance) < .1f, "Stop marker diverged.");
+        ship.Velocity = new(300, 0);
+        ship.Cargo = new(Ore: ship.Capacity);
+        Check.That(game.PredictDrift().ReverseDistance > track.ReverseDistance, "Reverse prediction ignored mass.");
+    }
+
     public static void Jets()
     {
         var game = ClearSky();

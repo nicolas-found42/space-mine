@@ -124,6 +124,35 @@ internal sealed partial class FarClaimGame
         return input;
     }
 
+    private void DrawDriftWarning(Ship ship)
+    {
+        if (ship.Docked || ship.Velocity.LengthSquared() < 8 * 8) return;
+        var track = campaign.PredictDrift();
+        var danger = track.Contact != null;
+        if (!danger && !showHelm && ship.TravelTicks == 0 && !ship.DriveOutput.Boosting) return;
+        var text = danger
+            ? $"ROCK {track.Distance:0} U   {track.ImpactIn:0.0} S   " + (track.Distance <= track.BrakeDistance ? "DIVERT" : "SPACE BRAKE")
+            : $"SPACE STOP {track.BrakeDistance:0} U    REVERSE ~{track.ReverseDistance:0} U";
+        var tint = danger ? track.ImpactIn <= 1 ? Ink.Red : Ink.Amber : Cyan;
+        var y = (showHelm ? HelmBounds.Bottom : CommandAlertBottom) + 12;
+        var box = new Rectangle(539, y, 362, 31);
+        if (FlightSafe.Contains(box))
+        {
+            Protect(box, 6);
+            CutFill(box, 6, Instrument);
+            CutOutline(box, 6, Ink.Alpha(tint, 123));
+            draw.Center(text, new(box.Center.X, y + 7), 14, tint);
+        }
+        var axis = Vector2.Normalize(X(ship.Velocity));
+        var side = new Vector2(-axis.Y, axis.X);
+        var stop = Project(ship.Position) + axis * (track.BrakeDistance * FlightZoom);
+        if (track.BrakeDistance * FlightZoom > 35 && FlightSafe.Contains(Around(stop, 10)))
+            draw.Line(stop - side * 8, stop + side * 8, tint, 2);
+        if (!danger) return;
+        var hit = Project(ship.Position) + axis * (track.Distance * FlightZoom);
+        if (FlightSafe.Contains(Around(hit, 10))) draw.Circle(hit, 8, tint, 2, 16);
+    }
+
     private void DrawHelm()
     {
         if (!showHelm) return;
