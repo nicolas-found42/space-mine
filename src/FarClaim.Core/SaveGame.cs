@@ -394,6 +394,11 @@ public sealed partial class Campaign
             if (DesignBlocker(ship.Hull, ship.Fit) is not null ||
                 ship.ModuleWear is { } wear && (wear.Length != 8 || wear.Any(value => !float.IsFinite(value) || value is < 0 or > 100)))
                 throw new InvalidDataException("Save has invalid tuning or module wear.");
+            if (ship.Packed != default && (ship.Id != state.Flagship || !Nonnegative(ship.Packed) ||
+                ship.Packed.Ore > 8 || ship.Packed.Ice > 8 || ship.Packed.Silica > 8 ||
+                ship.Packed.Alloy != 0 || ship.Packed.Cells != 0 || ship.Packed.Relics != 0 ||
+                Math.Max(ship.Packed.Ore, Math.Max(ship.Packed.Ice, ship.Packed.Silica)) != ship.Packed.Total))
+                throw new InvalidDataException("Invalid compressed cargo.");
             if (ship.Cargo.Total > ship.Capacity || ship.HitPoints > ship.MaximumHull || ship.Shield < 0 ||
                 ship.Shield > ship.MaximumShield || ship.Heat is < 0 or > 100)
                 throw new InvalidDataException("Save has an invalid ship capacity.");

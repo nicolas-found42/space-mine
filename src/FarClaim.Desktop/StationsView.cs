@@ -600,7 +600,7 @@ internal sealed partial class FarClaimGame
         }
         var drawRating = Catalog.Draw(ship.Fit);
         var power = Catalog.Part(ship.Fit.Core).Rating;
-        var cargo = ship.Cargo.Total;
+        var cargo = ship.Payload;
         var fitted = Campaign.DescribeFlight(ship.Hull, ship.Fit, cargo);
         Label($"CURRENT  ·  LOADED {fitted.LoadedMass:0.#} T  ·  POWER {drawRating}/{power}  ·  SLOTS {Catalog.Ship(ship.Hull).Slots}", 62, 375, Ink.Amber);
         Label($"ACCEL {fitted.ColdAcceleration:0} U/S^2   TURN {fitted.TurnRate * 180 / MathF.PI:0} DEG/S   " +
@@ -671,8 +671,8 @@ internal sealed partial class FarClaimGame
             ? Catalog.Part(module) : null;
         var offered = fittingPreview is { } candidate && preview is not null ? campaign.QuoteRefit(ship, candidate).Plan : current;
         var cargo = ship.Cargo.Total;
-        var before = Campaign.DescribeFlight(ship.Hull, current, cargo);
-        var after = preview is null ? before : Campaign.DescribeFlight(ship.Hull, offered, cargo);
+        var before = Campaign.DescribeFlight(ship.Hull, current, ship.Payload);
+        var after = preview is null ? before : Campaign.DescribeFlight(ship.Hull, offered, ship.Payload);
         var tint = Procedural.Banners[(int)ship.Banner];
 
         draw.Head("Hull and fittings", expanded ? 605 : 1034, expanded ? 228 : 245, 34, Ink.Text);

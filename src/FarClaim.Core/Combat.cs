@@ -604,13 +604,14 @@ public sealed partial class Campaign
         var cargoDrift = ship.Velocity * 0.35f;
         foreach (var material in Catalog.Materials)
         {
-            var units = ship.Cargo[material] / 2;
+            var units = (ship.Cargo[material] + ship.Packed[material]) / 2;
             if (units > 0)
                 AddDebris(sector, ship.Position + Unit(Range(6284) / 1000f) * 22,
                     cargoDrift + Unit(Range(6284) / 1000f) * 65, material, units);
         }
         AddDebris(sector, ship.Position, ship.Velocity * 0.25f, Material.Alloy, 2 + (int)ship.Hull);
-        var cargoAboard = ship.Cargo.Total;
+        var cargoAboard = ship.Payload;
+        ship.Packed = default;
         ship.Cargo = default;
         ship.Shipment = null;
         if (attacker == Banner.Freehold && ship.Banner != attacker) State.Progress.Defeated++;

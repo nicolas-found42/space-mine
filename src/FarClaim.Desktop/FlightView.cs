@@ -874,7 +874,7 @@ internal sealed partial class FarClaimGame
         Gauge("HULL", $"{ship.HitPoints:0}/{ship.MaximumHull}", 503, 751, hull, hullTint);
         Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 503, 805,
             ship.MaximumShield == 0 ? 0 : ship.Shield / ship.MaximumShield, Cyan);
-        Gauge("HOLD", $"{ship.Cargo.Total}/{ship.Capacity} T", 750, 751, 0, tint);
+        Gauge(ship.Packed.Total == 0 ? "HOLD" : $"HOLD +{ship.Packed.Total} V", $"{ship.Cargo.Total}/{ship.Capacity} T", 750, 751, 0, tint);
         var offset = 750f;
         foreach (var material in Catalog.Materials)
         {

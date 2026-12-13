@@ -447,7 +447,7 @@ public sealed partial class Campaign
         public const float LaneKick = 105f;             // u/s; lane exit speed from rest, equal to the docking limit
         public const int DebrisLifetime = 3600;         // ticks; unchanged debris decay
 
-        public static float Mass(Ship ship) => Mass(ship.Hull, ship.Fit, ship.Cargo.Total);
+        public static float Mass(Ship ship) => Mass(ship.Hull, ship.Fit, ship.Payload);
 
         public static float Mass(Hull hull, Fitting fitting, int cargoTons) =>
             Math.Max(MinimumMass, Catalog.Mass(hull, fitting) + Math.Max(0, cargoTons) / 2f);

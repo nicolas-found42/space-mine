@@ -264,6 +264,9 @@ public sealed class Ship
     public int Fuel { get; set; } = 23;
     public int Crew { get; set; }
     public Load Cargo { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Load Packed { get; set; }
+    public int Payload => Cargo.Total + Packed.Total;
     public bool Docked { get; set; }
     public int FireCooldown { get; set; }
     public int ScanCooldown { get; set; }

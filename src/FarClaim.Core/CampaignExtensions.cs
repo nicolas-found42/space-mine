@@ -65,6 +65,8 @@ public sealed partial class Campaign
         ResolveCollateralCourier settle => SettleCollateralCourier(settle),
         StartLift lift => ScheduleLift(lift),
         OpenLift cmd => FractureLift(cmd.Sector),
+        PressOre cmd => UsePress(cmd),
+        ReclaimIce => RecoverFuel(),
         WorkDeposit cmd => WorkTap(cmd),
         MarkSeam cmd => MoveProbe(cmd),
         InstallMoonDrill drill => BuildMoonDrill(drill),

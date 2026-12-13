@@ -20,7 +20,7 @@ internal sealed partial class FarClaimGame
         draw.Head("Hull and fittings", 1034, 245, 34, Ink.Text);
         Label(Catalog.Ship(ship.Hull).Name, 1035, 304, Ink.Amber);
         DrawShipAssembly(ship, new(1204, 436), 188, -.21f, true, engineering: true);
-        var flight = Campaign.DescribeFlight(ship.Hull, ship.Fit, ship.Cargo.Total);
+        var flight = Campaign.DescribeFlight(ship.Hull, ship.Fit, ship.Payload);
         Label($"MASS {flight.LoadedMass:0.#} T  ·  HOLD {ship.Cargo.Total}/{ship.Capacity} T", 1035, 548);
         var other = partners[partnerIndex % partners.Length];
         var request = new SwapParts(ship.Id, other.Id, slot);

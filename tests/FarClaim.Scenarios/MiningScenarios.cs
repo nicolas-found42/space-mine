@@ -179,4 +179,48 @@ internal static class MiningScenarios
             Check.World(game);
         }
     }
+
+    public static void Press()
+    {
+        var game = Face();
+        var ship = game.Flagship;
+        ship.Cargo = new(Ore: 10, Ice: 4);
+        var control = Campaign.Deserialize(game.Serialize());
+        var pack = new PressOre(Material.Ore);
+        Check.Give(game, pack);
+        Check.That(ship.Packed.Ore == 4 && ship.Payload == 14 && !game.Execute(pack).Ok, "Sealed the same rail twice.");
+        control.Flagship.Heat = ship.Heat;
+        var thrust = new FlightInput { Thrust = 1 };
+        Check.Tick(game, 10, thrust);
+        Check.Tick(control, 10, thrust);
+        Check.That(ship.Velocity == control.Flagship.Velocity, "Pressing ore changed the flight mass.");
+        game = Campaign.Deserialize(game.Serialize());
+        ship = game.Flagship;
+        Check.Park(game, Catalog.Home);
+        ship.Cargo = new(Ore: ship.Capacity);
+        var release = pack with { Unpack = true };
+        Check.That(!game.Execute(release).Ok && ship.Packed.Ore == 4, "Opened seal into a full hold.");
+        Check.Give(game, new TradeHold());
+        Check.That(ship.Packed.Ore == 4 && game.State.Progress.Sold > 0 && game.State.Progress.Sold + ship.Cargo.Ore == ship.Capacity, "Sold the sealed pallet.");
+        Check.Give(game, release);
+        Check.That(ship.Cargo.Ore == ship.Capacity - game.State.Progress.Sold + 4 && ship.Packed.Total == 0 && !game.Execute(release).Ok, "Unpacked twice.");
+        game.Of(Banner.Freehold).Credits = 1800;
+        Check.Give(game, new Commission(Hull.Miner, Catalog.Home));
+        var miner = game.State.Ships[^1];
+        Check.Give(game, new Recruit(miner.Id, miner.RequiredCrew));
+        Check.Give(game, new Assign(miner.Id, new(Duty.Mine, Catalog.Home, Catalog.Home)));
+        Check.Give(game, new Dock());
+        ship.Cargo = new(Ice: 10);
+        Check.Give(game, new PressOre(Material.Ice));
+        Check.That(ship.Packed.Ice == 8 && ship.Cargo.Ice == 2, "Local working miner did not extend the press.");
+        ship.Fuel = 23;
+        Check.That(!game.Execute(new ReclaimIce()).Ok && ship.Cargo.Ice == 2, "Overfilled the tank.");
+        ship.Fuel = 22;
+        Check.Give(game, new ReclaimIce());
+        Check.That(ship.Fuel == 24 && ship.Cargo.Ice == 0 && ship.Packed.Ice == 8, "Fuel draw ignored seal.");
+        ship.Packed = new(Ore: 2, Ice: 1);
+        try { Campaign.Deserialize(game.Serialize()); }
+        catch (InvalidDataException) { return; }
+        throw new InvalidOperationException("Accepted a malformed pallet.");
+    }
 }

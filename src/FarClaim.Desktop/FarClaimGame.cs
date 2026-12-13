@@ -323,9 +323,10 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F3)) Navigate(Deck.Charter);
         if (Press(Keys.F4)) OpenLocalStation();
         if (Press(Keys.F6)) Navigate(Deck.Command);
-        if (deck == Deck.Cockpit && Press(Keys.V))
+        if (Press(Keys.V))
         {
             selectedSector = campaign.Flagship.Sector;
+            if (campaign.Flagship.Packed.Total > 0) millPage = MillPage.Press;
             commandTab = CommandTab.Mining;
             Navigate(Deck.Command);
         }

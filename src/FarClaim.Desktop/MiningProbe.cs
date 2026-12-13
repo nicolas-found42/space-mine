@@ -93,6 +93,26 @@ internal sealed partial class FarClaimGame
             case 46:
                 if (campaign.Local.Deposit?.Stored != 0) throw new InvalidOperationException("Failed to drain the tap.");
                 Console.WriteLine("Bore controls started a careful cycle and drained its four tons.");
+                campaign.Flagship.Cargo = new(Ore: 8, Ice: 2);
+                campaign.Flagship.Fuel = 14;
+                ProbeClick(1290, 448);
+                break;
+            case 49: ProbeClick(1050, 644); break;
+            case 52:
+                if (campaign.Flagship.Packed.Ore != 4) throw new InvalidOperationException($"Press missed the rail. {toast}");
+                captureNext = "115-sealed";
+                break;
+            case 55: ProbeClick(1120, 641); break;
+            case 58: ProbeClick(1100, 770); break;
+            case 61:
+                if (campaign.Flagship.Fuel != 16 || campaign.Flagship.Cargo != new Load(Ore: 8))
+                    throw new InvalidOperationException("Press and fuel recovery lost cargo.");
+                captureNext = "116-press";
+                break;
+            case 64: ProbeClick(1160, 449); break;
+            case 67: captureNext = "117-mine-log"; break;
+            case 70:
+                Console.WriteLine("Field press sealed, restored and converted the selected ice to fuel.");
                 Exit();
                 break;
         }

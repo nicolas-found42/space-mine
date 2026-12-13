@@ -117,6 +117,12 @@ internal sealed partial class FarClaimGame
         Label("Matching Mine orders cut here first.", 984, 396);
         TabButton(new(984, 430, 119, 36), "DEEP TAP", () => millPage = MillPage.Tap, true, millPage == MillPage.Tap);
         TabButton(new(1115, 430, 119, 36), "LOG", () => millPage = MillPage.Log, true, millPage == MillPage.Log);
+        TabButton(new(1246, 430, 130, 36), "PRESS", () => millPage = MillPage.Press, true, millPage == MillPage.Press);
+        if (millPage == MillPage.Press)
+        {
+            DrawPress();
+            return;
+        }
         if (millPage == MillPage.Tap)
         {
             DrawTap(sector, marked, home);
@@ -159,7 +165,7 @@ internal sealed partial class FarClaimGame
         if (marked != null) draw.Right($"#{marked.Id.Value}", 440, 379, 15, Ink.Amber);
     }
 
-    private enum MillPage { Tap, Log }
+    private enum MillPage { Tap, Log, Press }
     private MillPage millPage;
 
     private void DrawTap(Sector sector, Rock? marked, bool home)
@@ -204,5 +210,39 @@ internal sealed partial class FarClaimGame
         Button(new(1257, 672, 119, 40), "STOP", () => Run(TapAction.Stop), ready, site.Mode == TapMode.Idle);
         var room = campaign.AvailableCapacity(sector.Id, false);
         Button(new(984, 749, 392, 40), $"DRAIN TO DEPOT   {room} T FREE", () => Run(TapAction.Collect), home && site.Stored > 0 && room > 0);
+    }
+
+    private void DrawPress()
+    {
+        var ship = campaign.Flagship;
+        var limit = campaign.PressLimit();
+        var sealedTons = ship.Packed.Total;
+        Section($"FLAGSHIP · {ship.Cargo.Total}/{ship.Capacity} T · {ship.Heat:0}% HEAT", 984, 497, Cyan, Mark.Pilot);
+        if (sealedTons > 0)
+        {
+            var material = Catalog.Materials.First(m => ship.Packed[m] > 0);
+            var room = ship.Capacity - ship.Cargo.Total;
+            draw.Head($"Sealed · {sealedTons} t {ShortMaterial(material)}", 984, 532, 30, Ink.Text);
+            Label("Mass stays aboard. Unpack to sell.", 984, 578);
+            Button(new(984, 623, 392, 40), room >= sealedTons ? "UNPACK TO HOLD" : $"FREE {sealedTons - room} T IN HOLD",
+                () => Apply(new PressOre(material, true)), room >= sealedTons);
+        }
+        else
+        {
+            Label($"Outer rail · up to {limit} t · +12 heat", 984, 538, Ink.Text);
+            Label(limit == 4 ? "Dock, fit a plant or bring a miner" : "Full press available", 984, 569);
+            if (limit == 4) Label("for an 8 t pallet.", 984, 591);
+            void Pack(Material material, int x) =>
+                Button(new(x, 623, 124, 40), $"{ShortMaterial(material)} {Math.Min(limit, ship.Cargo[material])} T",
+                    () => Apply(new PressOre(material)), ship.Cargo[material] > 0 && ship.Heat <= 88);
+            Pack(Material.Ore, 984);
+            Pack(Material.Ice, 1118);
+            Pack(Material.Silica, 1252);
+        }
+        draw.SectionRule(984, 687, 392, "ICE RECOVERY", Cyan);
+        Label($"Tank {ship.Fuel}/24 · +18 heat", 984, 718);
+        var fuel = ship.Fit.Plant == Module.Fractionator ? 4 : 2;
+        Button(new(984, 752, 392, 40), $"2 ICE TO {fuel} FUEL", () => Apply(new ReclaimIce()),
+            ship.Cargo.Ice >= 2 && ship.Fuel <= 24 - fuel && ship.Heat <= 82);
     }
 }
