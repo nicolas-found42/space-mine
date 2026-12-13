@@ -585,6 +585,47 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(ServicePlant), "ServicePlant")]
 [JsonDerivedType(typeof(DeliverFuel), "DeliverFuel")]
 [JsonDerivedType(typeof(AcknowledgeRecovery), "AcknowledgeRecovery")]
+[JsonDerivedType(typeof(CreateSquadron), "CreateSquadron")]
+[JsonDerivedType(typeof(AssignToSquadron), "AssignToSquadron")]
+[JsonDerivedType(typeof(ReinforceSquadron), "ReinforceSquadron")]
+[JsonDerivedType(typeof(SetAutoResumeWithdrawals), "SetAutoResumeWithdrawals")]
+[JsonDerivedType(typeof(SaveFitDoctrine), "SaveFitDoctrine")]
+[JsonDerivedType(typeof(ApplyFitDoctrine), "ApplyFitDoctrine")]
+[JsonDerivedType(typeof(UndoRefit), "UndoRefit")]
+[JsonDerivedType(typeof(ToggleOverheat), "ToggleOverheat")]
+[JsonDerivedType(typeof(BuyRepairPaste), "BuyRepairPaste")]
+[JsonDerivedType(typeof(ApplyRepairPaste), "ApplyRepairPaste")]
+[JsonDerivedType(typeof(SetShipDoctrine), "SetShipDoctrine")]
+[JsonDerivedType(typeof(SetFocusTarget), "SetFocusTarget")]
+[JsonDerivedType(typeof(SetTacticalPause), "SetTacticalPause")]
+[JsonDerivedType(typeof(SetHubSpecialization), "SetHubSpecialization")]
+[JsonDerivedType(typeof(DesignateCoreDepot), "DesignateCoreDepot")]
+[JsonDerivedType(typeof(ArmReinforcement), "ArmReinforcement")]
+[JsonDerivedType(typeof(RecruitOfficer), "RecruitOfficer")]
+[JsonDerivedType(typeof(AssignOfficer), "AssignOfficer")]
+[JsonDerivedType(typeof(RewardOfficer), "RewardOfficer")]
+[JsonDerivedType(typeof(UnlockDoctrineRank), "UnlockDoctrineRank")]
+[JsonDerivedType(typeof(RespecDoctrines), "RespecDoctrines")]
+[JsonDerivedType(typeof(SetOperatingPolicy), "SetOperatingPolicy")]
+[JsonDerivedType(typeof(IssueDirective), "IssueDirective")]
+[JsonDerivedType(typeof(LaunchScanProbe), "LaunchScanProbe")]
+[JsonDerivedType(typeof(ResolveAnomaly), "ResolveAnomaly")]
+[JsonDerivedType(typeof(ResearchBlueprint), "ResearchBlueprint")]
+[JsonDerivedType(typeof(ActivateRelicTriumph), "ActivateRelicTriumph")]
+[JsonDerivedType(typeof(FileClaimWarrant), "FileClaimWarrant")]
+[JsonDerivedType(typeof(EnforceStatusQuo), "EnforceStatusQuo")]
+[JsonDerivedType(typeof(OfferVassalage), "OfferVassalage")]
+[JsonDerivedType(typeof(TriggerCommercialFlip), "TriggerCommercialFlip")]
+[JsonDerivedType(typeof(PlaceLimitOrder), "PlaceLimitOrder")]
+[JsonDerivedType(typeof(PostCollateralCourier), "PostCollateralCourier")]
+[JsonDerivedType(typeof(ResolveCollateralCourier), "ResolveCollateralCourier")]
+[JsonDerivedType(typeof(InstallMoonDrill), "InstallMoonDrill")]
+[JsonDerivedType(typeof(TriggerCrisis), "TriggerCrisis")]
+[JsonDerivedType(typeof(SetCrisisApproach), "SetCrisisApproach")]
+[JsonDerivedType(typeof(CounterCrisisSector), "CounterCrisisSector")]
+[JsonDerivedType(typeof(AdvanceMegastructure), "AdvanceMegastructure")]
+[JsonDerivedType(typeof(RatifyVictoryTrack), "RatifyVictoryTrack")]
+[JsonDerivedType(typeof(DropBookmark), "DropBookmark")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -650,6 +691,133 @@ public sealed record Withdraw(ShipId Ship, SectorId Yard) : Command;
 public sealed record ResumeDuty(ShipId Ship, bool StandBy = false) : Command;
 public sealed record TakePosting(ShipId Ship, PostingOffer Offer) : Command;
 public sealed record EndPosting(ShipId Ship) : Command;
+public sealed record CreateSquadron(string Name, SectorId HomeYard, Order StandingOrder, Hull TargetHull, int TargetCount) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(TargetHull) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)TargetHull))
+        : StandingOrder.ValidateShape();
+}
+public sealed record AssignToSquadron(SquadronId Squadron, ShipId Ship) : Command;
+public sealed record ReinforceSquadron(SquadronId Squadron) : Command;
+public sealed record SetAutoResumeWithdrawals(bool Enabled) : Command;
+public sealed record SaveFitDoctrine(string Name, Hull Hull, Fitting Fit) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Hull) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)Hull)) : WellFormed;
+}
+public sealed record ApplyFitDoctrine(ShipId Ship, FitDoctrineId Doctrine) : Command;
+public sealed record UndoRefit(ShipId Ship) : Command;
+public sealed record ToggleOverheat(ShipId Ship, Slot Slot) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Slot) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Slot), (int)Slot)) : WellFormed;
+}
+public sealed record BuyRepairPaste(ShipId Ship, int Packs) : Command;
+public sealed record ApplyRepairPaste(ShipId Ship) : Command;
+public sealed record SetShipDoctrine(ShipId Ship, TargetingDoctrine Doctrine, FleetRole Role, DroneMode Drones) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Doctrine) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(TargetingDoctrine), (int)Doctrine))
+        : !Enum.IsDefined(Role) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(FleetRole), (int)Role))
+        : !Enum.IsDefined(Drones) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(DroneMode), (int)Drones))
+        : WellFormed;
+}
+public sealed record SetFocusTarget(SectorId Sector, ShipId? Target) : Command;
+public sealed record SetTacticalPause(bool Paused) : Command;
+public sealed record SetHubSpecialization(SectorId At, HubSpecialization Spec) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Spec) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(HubSpecialization), (int)Spec)) : WellFormed;
+}
+public sealed record DesignateCoreDepot(SectorId At, bool IsCore) : Command;
+public sealed record ArmReinforcement(SectorId At, bool Armed) : Command;
+public sealed record RecruitOfficer(string Name, OfficerRole Role, OfficerTrait Trait) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Role) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(OfficerRole), (int)Role))
+        : !Enum.IsDefined(Trait) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(OfficerTrait), (int)Trait))
+        : WellFormed;
+}
+public sealed record AssignOfficer(OfficerId Officer, ShipId? Ship = null, SectorId? Sector = null) : Command;
+public sealed record RewardOfficer(OfficerId Officer, int BonusCredits) : Command;
+public sealed record UnlockDoctrineRank(DoctrineBranch Branch) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Branch) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(DoctrineBranch), (int)Branch)) : WellFormed;
+}
+public sealed record RespecDoctrines : Command;
+public sealed record SetOperatingPolicy(OperatingPolicy Policy) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Policy) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(OperatingPolicy), (int)Policy)) : WellFormed;
+}
+public sealed record IssueDirective(ExecutiveDirective Directive, SectorId Target) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Directive) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(ExecutiveDirective), (int)Directive)) : WellFormed;
+}
+public sealed record LaunchScanProbe(SectorId Sector) : Command;
+public sealed record ResolveAnomaly(int AnomalyId, AnomalyChoice Choice) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Choice) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(AnomalyChoice), (int)Choice)) : WellFormed;
+}
+public sealed record ResearchBlueprint(Hull Hull, bool MaterialEfficiency) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Hull) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)Hull)) : WellFormed;
+}
+public sealed record ActivateRelicTriumph(RelicKind Relic) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Relic) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(RelicKind), (int)Relic)) : WellFormed;
+}
+public sealed record FileClaimWarrant(SectorId Sector) : Command;
+public sealed record EnforceStatusQuo(Banner Target) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Target) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Banner), (int)Target)) : WellFormed;
+}
+public sealed record OfferVassalage(Banner Target, int TributePercent) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Target) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Banner), (int)Target)) : WellFormed;
+}
+public sealed record TriggerCommercialFlip(SectorId Sector) : Command;
+public sealed record PlaceLimitOrder(SectorId Sector, Material Material, bool IsBuy, int LimitPrice, int Units) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material)) : WellFormed;
+}
+public sealed record PostCollateralCourier(SectorId Origin, SectorId Destination, Material Material, int Units, int Reward, int Collateral) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material)) : WellFormed;
+}
+public sealed record ResolveCollateralCourier(int CourierId, bool Delivered) : Command;
+public sealed record InstallMoonDrill(SectorId Sector) : Command;
+public sealed record TriggerCrisis(CrisisKind Kind, SectorId Epicenter) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Kind) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(CrisisKind), (int)Kind)) : WellFormed;
+}
+public sealed record SetCrisisApproach(SituationApproach Approach) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Approach) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(SituationApproach), (int)Approach)) : WellFormed;
+}
+public sealed record CounterCrisisSector(SectorId Sector) : Command;
+public sealed record AdvanceMegastructure(MegastructureKind Kind, SectorId Sector, SectorId? LinkedSector = null) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Kind) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(MegastructureKind), (int)Kind)) : WellFormed;
+}
+public sealed record RatifyVictoryTrack(VictoryTrack Track) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !Enum.IsDefined(Track) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(VictoryTrack), (int)Track)) : WellFormed;
+}
+public sealed record DropBookmark(SectorId Sector, string Label, Vector2 Position) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();

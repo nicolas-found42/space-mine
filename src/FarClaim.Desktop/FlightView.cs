@@ -866,6 +866,9 @@ internal sealed partial class FarClaimGame
             draw.Text($"THERMAL CAP {output:0%}", 750, 843, 12, Ink.Red);
         }
 
+        if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
+            draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
+
         if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
         else if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
         else if (constructionAnchor == sector.Id && campaign.AssessAnchor(sector.Id) is { } anchor) DrawAnchorCard(ship, anchor);
@@ -1021,6 +1024,66 @@ internal sealed partial class FarClaimGame
                 draw.Text("A / D  TURN", 1015, 847, 13, Ink.Text);
                 draw.Text("W  THRUST", 1127, 847, 13, Ink.Text);
                 draw.Right("SPACE  BRAKE", 1380, 847, 13, Ink.Text);
+            }
+        }
+    }
+
+    private bool outlinerOpen = true;
+
+    private void DrawOutliner()
+    {
+        var snap = campaign.GetOutlinerSnapshot();
+        if (snap.Squadrons.Count == 0 && snap.Ships.Count == 0 && snap.Relays.Count <= 1) return;
+        var x = 1144;
+        var y = CommandAlertBottom;
+        var w = 264;
+        if (!outlinerOpen)
+        {
+            Button(new(x + w - 122, y, 122, 26), "OUTLINER [+]", () => outlinerOpen = true, true, false);
+            return;
+        }
+        var rows = Math.Min(snap.Squadrons.Count, 3) + Math.Min(snap.Ships.Count, 4) + Math.Min(snap.Relays.Count, 3);
+        var h = 44 + rows * 20 + (snap.Squadrons.Count > 0 ? 18 : 0) + (snap.Ships.Count > 0 ? 18 : 0) + (snap.Relays.Count > 0 ? 18 : 0);
+        RectPanel(new(x, y, w, h));
+        draw.Rect(x + 1, y + 1, w - 2, 2, Ink.Alpha(Ink.Amber, 120));
+        draw.Text("OUTLINER", x + 12, y + 8, 13, Ink.Amber);
+        Button(new(x + w - 42, y + 4, 34, 22), "[-]", () => outlinerOpen = false, true, false);
+        var cy = y + 32;
+        if (snap.Squadrons.Count > 0)
+        {
+            draw.SectionRule(x + 12, cy, w - 24, "SQUADRONS", Ink.Cyan);
+            cy += 16;
+            for (var i = 0; i < Math.Min(snap.Squadrons.Count, 3); i++)
+            {
+                var sq = snap.Squadrons[i];
+                var q = sq.Queued > 0 ? $" +{sq.Queued}" : "";
+                draw.Text($"{sq.Name}", x + 12, cy, 12, Ink.Text);
+                draw.Right($"{sq.ActiveMembers}/{sq.TargetCount}{q}", x + w - 12, cy, 12, sq.ActiveMembers < sq.TargetCount ? Ink.Amber : Ink.Mint);
+                cy += 20;
+            }
+        }
+        if (snap.Ships.Count > 0)
+        {
+            draw.SectionRule(x + 12, cy, w - 24, "FLEET", Ink.Amber);
+            cy += 16;
+            for (var i = 0; i < Math.Min(snap.Ships.Count, 4); i++)
+            {
+                var sh = snap.Ships[i];
+                draw.Text($"{sh.Name}", x + 12, cy, 12, sh.NeedsAttention ? Ink.Red : Ink.Text);
+                draw.Right(sh.Duty.ToString().ToUpperInvariant(), x + w - 12, cy, 11, Ink.Dim);
+                cy += 20;
+            }
+        }
+        if (snap.Relays.Count > 0)
+        {
+            draw.SectionRule(x + 12, cy, w - 24, "RELAYS", Ink.Mint);
+            cy += 16;
+            for (var i = 0; i < Math.Min(snap.Relays.Count, 3); i++)
+            {
+                var r = snap.Relays[i];
+                draw.Text(r.Name, x + 12, cy, 12, r.Critical ? Ink.Red : Ink.Text);
+                draw.Right($"{r.SupplySeconds}s", x + w - 12, cy, 12, r.Critical ? Ink.Red : Ink.Mint);
+                cy += 20;
             }
         }
     }

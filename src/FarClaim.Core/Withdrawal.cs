@@ -107,6 +107,17 @@ public sealed partial class Campaign
         if (ship.Sector == plan.Yard)
         {
             ship.Withdrawal = plan with { Phase = WithdrawalPhase.AtYard };
+            if (ship.Banner == Banner.Freehold && State.AutoResumeWithdrawals)
+            {
+                if (ship.HitPoints < .9f * ship.MaximumHull) RepairVessel(ship);
+                if (CanResumeDuty(ship))
+                {
+                    ship.Withdrawal = null;
+                    ship.Status = $"Auto-resumed {ship.Order.Duty.ToString().ToLowerInvariant()} duty";
+                    Report($"{ship.Name} auto-repaired and resumed {ship.Order.Duty.ToString().ToLowerInvariant()} duty.", NoticeKind.Info);
+                    return;
+                }
+            }
             Wait(ship, ship.HitPoints < .9f * ship.MaximumHull ? "At repair yard · hull service needed" : "At repair yard · ready for duty");
             return;
         }

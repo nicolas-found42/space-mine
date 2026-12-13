@@ -629,8 +629,13 @@ internal sealed partial class FarClaimGame
                 installed, installed ? ControlStyle.Secondary : ControlStyle.Primary, installed ? Mark.Check : SlotMarks[(int)slot]);
             y += 102;
         }
-        Label(atYard ? "Cool thrust at current load. Brake time to 10% speed, thrust released." :
-            "Bring this ship to an available service yard. The flagship must dock.", 63, 770, atYard ? Ink.Dim : Ink.Red);
+        var footerText = atYard ? "Cool thrust at current load. Brake time to 10% speed, thrust released." :
+            "Bring this ship to an available service yard. The flagship must dock.";
+        draw.Card(new(59, 756, 398, 52), Ink.CardTop, Ink.Inset, Ink.Border, atYard ? Ink.Cyan : Ink.Red, 3);
+        DrawWrapped(footerText, 72, 764, 374, 13, atYard ? Ink.Dim : Ink.Red);
+        if (campaign.CanUndoRefit(ship.Id))
+            Button(new(468, 765, 146, 42), "UNDO REFIT", () => Apply(new UndoRefit(ship.Id)), true, false);
+        Button(new(622, 765, 153, 42), "SAVE DOCTRINE", () => Apply(new SaveFitDoctrine($"{Catalog.Ship(ship.Hull).Name} Spec", ship.Hull, ship.Fit)), true, false);
         Button(new(783, 765, 181, 42), "SELECT SHIP", () => Navigate(Deck.Fleet));
     }
     private void DrawFittingBlueprint(Ship ship)
@@ -732,4 +737,18 @@ internal sealed partial class FarClaimGame
         }
     }
 
+    private void DrawWrapped(string text, float x, float y, float maxWidth, float size, Color color)
+    {
+        var line = text.AsSpan();
+        var count = draw.Mono.Fit(line, size, maxWidth);
+        if (count >= line.Length)
+        {
+            draw.Text(line, x, y + 8, size, color);
+            return;
+        }
+        var split = line[..count].LastIndexOf(' ');
+        if (split > 0) count = split;
+        draw.Text(line[..count], x, y, size, color);
+        draw.Text(Trim(line[count..].TrimStart().ToString(), maxWidth, size), x, y + size * 1.35f, size, color);
+    }
 }

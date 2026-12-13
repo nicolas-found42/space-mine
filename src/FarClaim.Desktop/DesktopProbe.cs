@@ -39,7 +39,8 @@ internal sealed partial class FarClaimGame
     {
         try
         {
-            if (driveProbe) PlayProbe();
+            if (promoProbe) RunPromoFrame();
+            else if (driveProbe) PlayProbe();
             else CaptureProbe();
         }
         catch (Exception error)
@@ -1301,10 +1302,10 @@ internal sealed partial class FarClaimGame
                 break;
             case 1552:
                 lastKeyboard = default;
-                ReadInput(0, new KeyboardState(Keys.F6), default, true);
+                ReadInput(0, new KeyboardState(Keys.F7), default, true);
                 if (deck != Deck.Fleet || campaign.Find(selectedShip) is not { Name: "Relief Pike", Order.Duty: Duty.Standby } ||
                     orderDuty != Duty.Patrol || orderStart != Catalog.Home || orderEnd != Catalog.Home)
-                    throw new InvalidOperationException("F6 during the siege did not prepare an explicit, untransmitted home patrol.");
+                    throw new InvalidOperationException("F7 during the siege did not prepare an explicit, untransmitted home patrol.");
                 captureNext = "90-home-patrol-draft";
                 break;
             case 1553:
@@ -1346,10 +1347,10 @@ internal sealed partial class FarClaimGame
                 break;
             case 1559:
                 lastKeyboard = default;
-                ReadInput(0, new KeyboardState(Keys.F6), default, true);
+                ReadInput(0, new KeyboardState(Keys.F7), default, true);
                 if (deck != Deck.Atlas || layer != ChartLayer.Claims || selectedSector != Catalog.Home)
-                    throw new InvalidOperationException("F6 did not open the same home status as the command alert button.");
-                Console.WriteLine("The home siege warned before damage. The mapped action opened home facilities, F6 prepared a defence draft without deployment, and after capture each shortcut retained the correct home sector.");
+                    throw new InvalidOperationException("F7 did not open the same home status as the command alert button.");
+                Console.WriteLine("The home siege warned before damage. The mapped action opened home facilities, F7 prepared a defence draft without deployment, and after capture each shortcut retained the correct home sector.");
                 campaign = Campaign.New();
                 campaign.State.Progress.Earned = 1UL << 5;
                 Navigate(Deck.Charter);
@@ -2142,6 +2143,56 @@ internal sealed partial class FarClaimGame
                 break;
             case 1740:
                 Console.WriteLine("The manual Fleet assault receipt named Glass Orchard only and retained the paused tick, credits, and Trade.");
+                campaign = Campaign.New();
+                selectedShip = campaign.Flagship.Id;
+                selectedSector = Catalog.Home;
+                campaign.Of(Banner.Freehold).Credits = Math.Max(campaign.Credits, 4000);
+                ProbeClick(255, 35); // COMMAND F6 top-bar button
+                break;
+            case 1744:
+                if (deck != Deck.Command)
+                    throw new InvalidOperationException("Clicking COMMAND F6 did not navigate to the Command deck.");
+                ProbeClick(200, 328); // AUTO-RESUME WITHDRAWALS toggle
+                ProbeClick(200, 372); // CREATE PATROL SQUADRON
+                captureNext = "71-command-tactics";
+                break;
+            case 1748:
+                if (!campaign.State.AutoResumeWithdrawals || (campaign.State.Squadrons?.Count ?? 0) == 0)
+                    throw new InvalidOperationException("Command Tactics buttons did not update AutoResume or create a Squadron.");
+                ProbeClick(290, 222); // HUBS & OFFICERS tab
+                break;
+            case 1752:
+                ProbeClick(600, 328); // RECRUIT CAPTAIN
+                captureNext = "72-command-hubs-officers";
+                break;
+            case 1756:
+                if (campaign.Governance.Officers.Count == 0)
+                    throw new InvalidOperationException("Command Hubs & Officers button did not recruit an officer.");
+                ProbeClick(470, 222); // EXPLORE & INTEL tab
+                break;
+            case 1760:
+                ProbeClick(200, 328); // LAUNCH SCAN PROBE
+                captureNext = "73-command-explore-intel";
+                break;
+            case 1764:
+                if (campaign.Exploration.Anomalies.Count == 0)
+                    throw new InvalidOperationException("Command Explore & Intel button did not launch a scan probe.");
+                ProbeClick(650, 222); // DIPLOMACY & MKT tab
+                break;
+            case 1768:
+                captureNext = "74-command-diplomacy-market";
+                break;
+            case 1772:
+                ProbeClick(840, 222); // ENDGAME & GALAXY tab
+                break;
+            case 1776:
+                ProbeClick(800, 358); // DROP BOOKMARK HERE
+                captureNext = "75-command-endgame-galaxy";
+                break;
+            case 1780:
+                if ((campaign.State.Bookmarks?.Count ?? 0) == 0)
+                    throw new InvalidOperationException("Command Endgame & Galaxy button did not drop a tactical bookmark.");
+                Console.WriteLine("All 5 Command & Operations tabs rendered and executed live clicks across Features 1-10.");
                 Exit();
                 break;
         }

@@ -40,7 +40,17 @@ var scenarios = new (string Name, Action Run)[]
     ("legacy save migration and active feedback histories", HistorySave),
     ("replay proof identifies a divergent tick across frame cadences", ReplayCadence),
     ("250-ship tactical workload", Stress),
-    ("shared native load moves freight while tactical and remote combat run", CombinedLoad)
+    ("shared native load moves freight while tactical and remote combat run", CombinedLoad),
+    ("squadron templates reinforce from nearest yard and player withdrawals auto-resume", FeatureGapScenarios.SquadronsAndOutliner),
+    ("ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FeatureGapScenarios.FitDoctrinesAndUndo),
+    ("per-module overheating, burnout, repair paste, and damage-type counters", FeatureGapScenarios.OverheatAndDamageMatrix),
+    ("combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", FeatureGapScenarios.CombinedArmsAndTactics),
+    ("specialized sector hubs, supply-line bonuses, auto-feeders, and siege reinforcement timers", FeatureGapScenarios.HubsFeedersAndReinforcement),
+    ("named officers, loyalty, doctrine tree with XP-debt respec, policies, and directives", FeatureGapScenarios.OfficersDoctrinesAndDirectives),
+    ("probe scanning, multi-stage excavations, blueprint ME/TE research, relics, and graded intel", FeatureGapScenarios.ExplorationRelicsAndIntel),
+    ("war exhaustion truces, vassals, commercial flipping, raider heat, limit orders, and couriers", FeatureGapScenarios.StrategicDiplomacyAndMarkets),
+    ("escalating frontier crisis, situations, multi-stage megastructures, and 4 victory charters", FeatureGapScenarios.CrisisMegastructuresAndVictories),
+    ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry)
 };
 try
 {

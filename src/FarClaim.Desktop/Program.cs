@@ -31,9 +31,10 @@ internal static class Program
     private const string BenchmarkSwitch = "--benchmark";
     private const string PlaytestSwitch = "--playtest";
     private const string OpeningSwitch = "--opening-ui";
+    private const string PromoSwitch = "--promo";
     private const string AudioSwitch = "--audio-probe";
     private const string SaveSwitch = "--save-file";
-    private const string Usage = "Usage: FarClaim.Desktop [--save-file path | --capture directory | --benchmark directory | --playtest directory | --opening-ui directory | --audio-probe]";
+    private const string Usage = "Usage: FarClaim.Desktop [--save-file path | --capture directory | --benchmark directory | --playtest directory | --opening-ui directory | --promo directory | --audio-probe]";
     private const int UsageExitCode = 2;
     private const int FaultExitCode = 70;
     private const int PosixStatusMask = 0xFF;
@@ -52,6 +53,7 @@ internal static class Program
             BenchmarkSwitch => ProbeMode.Benchmark,
             PlaytestSwitch => ProbeMode.Campaign,
             OpeningSwitch => ProbeMode.Opening,
+            PromoSwitch => ProbeMode.Promo,
             _ => ProbeMode.None
         };
         var probe = probeMode != ProbeMode.None;
@@ -99,7 +101,7 @@ internal static class Program
             problem = $"{mode} needs a {kind}. The argument was empty ({operand.Length} characters).";
             return false;
         }
-        if (operand is CaptureSwitch or BenchmarkSwitch or PlaytestSwitch or OpeningSwitch or AudioSwitch or SaveSwitch)
+        if (operand is CaptureSwitch or BenchmarkSwitch or PlaytestSwitch or OpeningSwitch or PromoSwitch or AudioSwitch or SaveSwitch)
         {
             problem = $"{mode} needs a {kind}. Got the switch '{operand}'.";
             return false;

@@ -24,7 +24,9 @@ internal sealed partial class FarClaimGame
         var sector = Catalog.Sector(campaign.Flagship.Sector);
         CutOutline(new(29, 18, 54, 48), 8, Ink.Amber, 2);
         Glyph(Banner.Freehold, new(57, 42), 12, Ink.Amber);
-        draw.Head("FAR CLAIM", 97, 10, 37, Ink.Text);
+        draw.Head("FAR CLAIM", 96, 13, 29, Ink.Text);
+        Control(new(210, 12, 112, 37), "COMMAND F6", () => Navigate(Deck.Command), selected: deck == Deck.Command,
+            style: ControlStyle.Tab, shortcut: "F6", visible: "COMMAND");
         draw.Rect(100, 60, 5, 5, Ink.Mint);
         draw.Text(Trim($"{sector.Mark} · {sector.Name.ToUpperInvariant()}", 214, 13), 113, 55, 13, Ink.Dim);
         var log = campaign.State.Progress;
@@ -117,7 +119,7 @@ internal sealed partial class FarClaimGame
             var homeAction = new Rectangle(61 + titleWidth, 84, 210, CommandAlertRow.Height);
             DrawTrimmed(alert.Heading, 61, textY, titleWidth - 8, textSize, Ink.Red);
             Control(homeAction, alert.Defence is null ? "OPEN HOME IN ATLAS" : "REVIEW HOME DEFENCE", OpenHomeDefence,
-                shortcut: "F6", tint: Ink.Red, style: ControlStyle.Tab);
+                shortcut: "F7", tint: Ink.Red, style: ControlStyle.Tab);
             messageStart = homeAction.Right + 17;
             if (alert.Defence is { } defence)
             {
@@ -221,6 +223,7 @@ internal sealed partial class FarClaimGame
             case Deck.Fleet: DrawFleet(); break;
             case Deck.Station: DrawServices(); break;
             case Deck.Charter: DrawCharters(); break;
+            case Deck.Command: DrawCommandDeck(); break;
             case Deck.Help: DrawHelp(); break;
             case Deck.Recovery: DrawRecovery(); break;
         }
@@ -283,6 +286,9 @@ internal sealed partial class FarClaimGame
 
     private void Button(Rectangle box, string label, Action action, bool enabled = true, bool selected = false) =>
         Control(box, label, action, enabled, selected);
+
+    private void TabButton(Rectangle box, string label, Action action, bool enabled, bool selected) =>
+        Control(box, label, action, enabled, selected, ControlStyle.Tab);
 
     private void Heading(string title, string caption)
     {

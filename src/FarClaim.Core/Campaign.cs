@@ -752,6 +752,7 @@ public sealed partial class Campaign
         var ship = Flagship;
         SanitizeShipPosition(ship);
         Fly(ship, input);
+        StepShipOverheat(ship, StepTime);
         SanitizeShipPosition(ship);
 
         var sector = At(ship.Sector);
@@ -762,6 +763,7 @@ public sealed partial class Campaign
 
         if (State.Tick % TicksPerSecond == 0)
         {
+            StepExtensions();
             UpdateEconomy();
             AdvanceCharters();
             UpdateMacroTelemetry();
@@ -821,7 +823,7 @@ public sealed partial class Campaign
             ServicePlant recipe => RunPlant(recipe.Material),
             DeliverFuel supply => SupplyCrewShip(supply.Ship),
             AcknowledgeRecovery recovery => CompleteRecovery(recovery.At),
-            _ => ActionResult.Reject("Unknown instruction.")
+            _ => ExecuteExtension(command)
         };
 
         Report(result.Message, result.Ok || command is Dock or Jump ? NoticeKind.Info : NoticeKind.Alert);

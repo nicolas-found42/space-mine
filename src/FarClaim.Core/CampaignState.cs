@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Serialization;
 
 namespace FarClaim.Core;
 
@@ -29,6 +30,34 @@ public sealed class CampaignState
     public List<Projectile> Shots { get => shots; set => shots = value ?? []; }
     public Ledger Progress { get => progress; set => progress = value ?? new(); }
     public CampaignTelemetry Telemetry { get; set; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int NextSquadronId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<SquadronTemplate>? Squadrons { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AutoResumeWithdrawals { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int NextFitDoctrineId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<FitDoctrine>? FitDoctrines { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<RefitUndoEntry>? RefitUndo { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<int, ShipId>? SectorFocusTargets { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TacticalPaused { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CompanyGovernance? Governance { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExplorationState? Exploration { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StrategicDiplomacyState? Strategic { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EndgameState? Endgame { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CampaignConfig? Config { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<TacticalBookmark>? Bookmarks { get; set; }
 }
 
 public sealed record FlagshipRecovery(long At, string LostShip, SectorId LostAt, SectorId Refuge, int CargoAboard, bool Acknowledged = false);
@@ -138,6 +167,14 @@ public sealed class Port
     public int MarketVolume { get; set; }
     public int Hired { get; set; }
     public PortProcessing Processing { get; set; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public HubSpecialization Specialization { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsCoreDepot { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReinforcementArmed { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ReinforcedSeconds { get; set; }
     public int Capacity => 365 + Tier * 110 + (Has(Facility.Depot) ? 400 : 0);
     public int MarketCapacity => 147 + Tier * 32 + (Has(Facility.Depot) ? 110 : 0);
     public int MarketQuota => 20 + Tier * 6 + (Has(Facility.Depot) ? 15 : 0);
@@ -244,6 +281,22 @@ public sealed class Ship
     public int MaximumShield => Catalog.Part(Fit.Shield).Rating;
     public int RequiredCrew => Catalog.Ship(Hull).Crew;
     public bool Alive => HitPoints > 0;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public byte OverheatMask { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public float[]? ModuleWear { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int RepairPaste { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public TargetingDoctrine Doctrine { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public FleetRole Role { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DroneMode Drones { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public float EwarSlowRemaining { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public float EwarJamRemaining { get; set; }
 }
 
 public sealed class Projectile

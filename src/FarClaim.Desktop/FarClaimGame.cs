@@ -15,9 +15,9 @@ using Numerics = System.Numerics.Vector2;
 
 namespace FarClaim.Desktop;
 
-internal enum ProbeMode { None, Capture, Campaign, Opening, Benchmark }
+internal enum ProbeMode { None, Capture, Campaign, Opening, Benchmark, Promo }
 internal enum SaveProtection { None, Unreadable, NewerVersion }
-internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Help, Recovery }
+internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Recovery }
 internal enum ChartLayer { Claims, Routes, Markets }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
 internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled, bool PrimaryFocus = false,
@@ -34,6 +34,7 @@ internal sealed partial class FarClaimGame : Game
     private readonly string? probeDirectory;
     private readonly bool driveProbe;
     private readonly bool openingProbe;
+    private readonly bool promoProbe;
     private readonly bool compactProbe;
     private readonly List<Hotspot> hotspots = new(80);
     private readonly List<Hotspot> nextHotspots = new(80);
@@ -133,6 +134,7 @@ internal sealed partial class FarClaimGame : Game
         probeDirectory = directory;
         benchmarkProbe = mode == ProbeMode.Benchmark;
         openingProbe = mode == ProbeMode.Opening;
+        promoProbe = mode == ProbeMode.Promo;
         driveProbe = mode is ProbeMode.Opening or ProbeMode.Campaign;
         var rasterProbe = mode is ProbeMode.Capture or ProbeMode.Benchmark;
         var captureSize = rasterProbe ? Environment.GetEnvironmentVariable("FAR_CLAIM_CAPTURE_SIZE") : null;
@@ -310,8 +312,9 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F2)) Navigate(Deck.Fleet);
         if (Press(Keys.F3)) Navigate(Deck.Charter);
         if (Press(Keys.F4)) OpenLocalStation();
+        if (Press(Keys.F6)) Navigate(Deck.Command);
         if (Press(Keys.F5)) Save(announce: true);
-        if (Press(Keys.F6) && HomeDefenceAlert() is not null) OpenHomeDefence();
+        if (Press(Keys.F7) && HomeDefenceAlert() is not null) OpenHomeDefence();
         if (Press(Keys.F8)) Restore();
         if (Press(Keys.F10)) Navigate(Deck.Help);
         if (Press(Keys.P))
@@ -1011,20 +1014,22 @@ internal sealed partial class FarClaimGame : Game
             {
                 DrawFlight();
                 draw.Begin(Matrix.CreateTranslation(0, FlightHudOffset, 0));
-                DrawCockpit();
+                if (!promoProbe) DrawCockpit();
                 draw.End();
             }
             draw.Begin();
-            if (deck != Deck.Cockpit)
+            if (!promoProbe && deck == Deck.Cockpit) DrawOutliner();
+            if (promoProbe) DrawHudChrome();
+            else if (deck != Deck.Cockpit)
             {
                 DrawDeck();
                 if (portraitConsole) DrawConsolePaneControls();
             }
             else if (ShowCharterAward)
                 Control(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), style: ControlStyle.Primary, glyph: Mark.Charter);
-            if (deck != Deck.Recovery) DrawTop();
-            if (!stackedAtlas && !AdaptiveConsole) DrawToast();
-            if (clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
+            if (!promoProbe && deck != Deck.Recovery) DrawTop();
+            if (!promoProbe && !stackedAtlas && !AdaptiveConsole) DrawToast();
+            if (!promoProbe && clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
             draw.End();
         }
         if (directDossier) RenderDossierFrame();

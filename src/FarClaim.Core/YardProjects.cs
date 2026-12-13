@@ -4,7 +4,9 @@ public readonly record struct YardProjectId(int Value);
 public enum YardPhase { AwaitingFunding, Building, ReadyToLaunch }
 public enum YardCondition { Idle, MissingInputs, MissingFunds, TreasuryFull, Working, HaltedBySiege, Damaged, RegistryFull, AccessClosed }
 public sealed record YardProject(YardProjectId Id, Banner Buyer, Hull Hull, Load Materials, int Price, int WorkTarget,
-    int Work, YardPhase Phase);
+    int Work, YardPhase Phase,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    SquadronId? Squadron = null);
 public readonly record struct YardAssessment(YardProject? Project, Load Missing, int MissingCredits, int WorkPerSecond,
     YardCondition Condition);
 
@@ -36,7 +38,7 @@ public sealed partial class Campaign
         return new(project, default, 0, condition == YardCondition.Working ? YardWorkRate(port) : 0, condition);
     }
 
-    private ActionResult QueueYardHull(Banner buyer, Hull hull, SectorId at)
+    private ActionResult QueueYardHull(Banner buyer, Hull hull, SectorId at, SquadronId? squadron = null)
     {
         if (!Valid(at) || !Enum.IsDefined(hull) || At(at).Port is not { } port ||
             !port.Has(Facility.Shipyard) || (port.Owner != buyer && (buyer != Banner.Freehold || !IsHostedYard(at))))
@@ -54,7 +56,7 @@ public sealed partial class Campaign
             Hull.Rig => 18, Hull.Miner => 30, Hull.Hauler => 68, Hull.Escort => 84, Hull.Frigate => 138, _ => 240
         };
         var project = new YardProject(new(State.NextYardProject++), buyer, hull, spec.Materials, spec.Price, target,
-            0, YardPhase.AwaitingFunding);
+            0, YardPhase.AwaitingFunding, squadron);
         port.Build = project;
         TryFundYardHull(port, at, project);
         return ActionResult.Accept($"{spec.Name} queued at {Catalog.Sector(at).Name}.");
@@ -102,7 +104,11 @@ public sealed partial class Campaign
         var ship = LaunchHull(port, sector.Id, project.Buyer, project.Hull);
         port.Build = null;
         if (project.Buyer == Banner.Freehold)
+        {
+            if (project.Squadron is { } squadId)
+                OnSquadronHullLaunched(squadId, ship);
             Report($"{ship.Name} launched at {Catalog.Sector(sector.Id).Name}. Recruit crew in Fleet.", NoticeKind.Claim);
+        }
         else
             ship.Order = RivalHullOrder(ship, sector.Id, port);
     }
