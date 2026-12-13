@@ -60,8 +60,8 @@ internal sealed class FlightEffects
                 ReceiveHit(signal.Impact, from, to, tint, reduced, playerHit);
                 break;
             case NoticeKind.Break:
-                Burst(from, material, reduced ? 8 : 30, 150, 0.8f, 5, NoticeKind.Break, Vector2.Zero, MathF.Tau);
-                Add(from, Vector2.Zero, material, 0.36f, 100, NoticeKind.Break);
+                Burst(from, material, reduced ? 3 : 10, 93, 0.42f, 2.4f, NoticeKind.Break, Vector2.Zero, MathF.Tau);
+                Add(from, Vector2.Zero, material, 0.15f, 32, NoticeKind.Break);
                 break;
             case NoticeKind.Collect:
                 Burst(to, material, 7, 37, 0.27f, 4, NoticeKind.Collect, Vector2.Zero, MathF.Tau);

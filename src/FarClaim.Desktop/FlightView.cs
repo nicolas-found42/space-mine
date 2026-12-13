@@ -180,16 +180,15 @@ internal sealed partial class FarClaimGame
         }
         foreach (var rock in current.Rocks)
         {
-            if (!ClearFlightBounds(rock.Position, rock.Radius * 1.85f)) continue;
+            if (!ClearFlightBounds(rock.Position, rock.Bounds * 1.85f)) continue;
             var point = X(rock.Position);
-            var radius = rock.Radius;
+            var radius = rock.Bounds;
             var tint = rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint;
             if (rock is { Scanned: true, Material: Material.Ice } && !compressedContacts)
                 DrawVapor(rock);
-            draw.Sprite(art.Rock(spec.Biome, rock.Id.Value), point, radius * 2.45f, radius * 2.45f,
-                rock.Id.Value * .67f, Color.White);
+            DrawStone(spec.Biome, rock, point, radius * 2.45f);
             if (!rock.Scanned) continue;
-            DrawAssayedSeam(rock, point, tint);
+            if (rock.Body == null) DrawAssayedSeam(rock, point, tint);
             if (compressedContacts || Numerics.DistanceSquared(ship.Position, rock.Position) >= 640 * 640) continue;
             draw.Dash(point + new Vector2(radius + 5, -radius + 9), point + new Vector2(radius + 5, radius - 3),
                 Ink.Alpha(tint, 120), 9, 1.15f);
@@ -208,6 +207,12 @@ internal sealed partial class FarClaimGame
             if (!ClearFlightBounds(debris.Position, 24)) continue;
             var point = X(debris.Position);
             var color = Procedural.Materials[(int)debris.Material];
+            if (debris.Body is { } piece)
+            {
+                draw.Glow(point, 2 * piece.Extent + 18, Ink.Alpha(color, 98));
+                DrawPiece(spec.Biome, debris.Material, point, piece, 1);
+                continue;
+            }
             var upper = point + new Vector2(-1, -7);
             var lower = point + new Vector2(2, 6);
             var left = point + new Vector2(-6, 0);
@@ -362,12 +367,12 @@ internal sealed partial class FarClaimGame
         foreach (var rock in sector.Rocks)
         {
             if (!rock.Scanned || Numerics.DistanceSquared(ship.Position, rock.Position) > 640 * 640 ||
-                !ClearFlightBounds(rock.Position, rock.Radius * 1.85f)) continue;
+                !ClearFlightBounds(rock.Position, rock.Bounds * 1.85f)) continue;
             var label = rock.TraceRemaining == 0 ? $"{rock.Units:00} t {ShortMaterial(rock.Material)}" :
                 $"{rock.Units:00} t {ShortMaterial(rock.Material)} · TRACE";
             var at = Project(rock.Position);
             var width = (int)Math.Ceiling(draw.Mono.Measure(label, 14)) + 12;
-            var box = new Rectangle((int)at.X - width / 2, (int)(at.Y + rock.Radius * 1.44f * FlightZoom + 10), width, 21);
+            var box = new Rectangle((int)at.X - width / 2, (int)(at.Y + rock.Bounds * 1.44f * FlightZoom + 10), width, 21);
             if (!Reserve(box, 4)) continue;
             draw.Box(box, Ink.Alpha(Ink.Background, 198));
             draw.Center(label, new(box.Center.X, box.Top + 3), 14, Procedural.Materials[(int)rock.Material]);
@@ -745,7 +750,7 @@ internal sealed partial class FarClaimGame
         if (sortie is SortieTask.Cut or SortieTask.Complete && ship.Cargo.Total < ship.Capacity &&
             sector.Rocks.Find(r => r.Priority) is { } marked)
         {
-            DrawWaypointMarker(ship, marked.Position, $"PROBE #{marked.Id.Value}", marked.Radius, true, seam: marked);
+            DrawWaypointMarker(ship, marked.Position, $"PROBE #{marked.Id.Value}", marked.Bounds, true, seam: marked);
             return;
         }
         if (sortie == SortieTask.Survey)
@@ -761,7 +766,7 @@ internal sealed partial class FarClaimGame
             var rock = aimed is { Scanned: true } ? aimed : sector.Rocks.Where(rock => rock.Scanned)
                 .MinBy(rock => Numerics.DistanceSquared(ship.Position, rock.Position));
             if (rock is not null)
-                DrawWaypointMarker(ship, rock.Position, aimed == rock ? "CUTTER ON SEAM" : "SURVEYED SEAM", rock.Radius, true, seam: rock);
+                DrawWaypointMarker(ship, rock.Position, aimed == rock ? "CUTTER ON SEAM" : "SURVEYED SEAM", rock.Bounds, true, seam: rock);
             return;
         }
         if (sortie == SortieTask.Collect)
@@ -832,7 +837,7 @@ internal sealed partial class FarClaimGame
                 DrawMark(CommodityMarks[(int)seam.Material], pt + new Vector2(-radius + 9, -radius + 8), 6, artColor);
                 if (seam.TraceRemaining > 0)
                     DrawMark(Mark.Relics, pt + new Vector2(radius - 9, -radius + 8), 5, Ink.Mint);
-                var sweep = Math.Clamp(seam.Fracture / (4 + 2f * seam.Grade), 0, 1) * MathHelper.PiOver2;
+                var sweep = Math.Clamp(seam.Fracture / Campaign.Hardness(seam), 0, 1) * MathHelper.PiOver2;
                 draw.Arc(pt, radius - 1, MathHelper.PiOver4, sweep, artColor, 2.3f, 14);
             }
             sortieTargetPresented = true;

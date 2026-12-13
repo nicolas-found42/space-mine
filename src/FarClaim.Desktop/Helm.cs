@@ -40,7 +40,7 @@ internal sealed partial class FarClaimGame
             Reference.Berth when campaign.Accessible(ship.Banner, ship.Sector) => new(default, default, 95),
             Reference.Gate when LockedGate(ship) is { } gate => new(gate, default, 70),
             Reference.Seam when helmRock != null && sector.Rocks.Contains(helmRock) =>
-                new(helmRock.Position, default, helmRock.Radius + 64),
+                new(helmRock.Shape.AimPoint(helmRock.Position, ship.Position), helmRock.Body?.Velocity ?? default, helmRock.Bounds + 64),
             Reference.Cloud when helmRock != null && sector.Rocks.Contains(helmRock) => campaign.CloudFix(helmRock),
             Reference.Wing when leader is { Alive: true, TransitSeconds: 0 } && leader.Sector == ship.Sector =>
                 new(leader.Position, leader.Velocity, 110),

@@ -15,14 +15,16 @@ internal sealed partial class FarClaimGame
         var tint = energy > high ? Ink.Red : inBand ? Ink.Mint : Ink.Amber;
         Section($"G{rock.Grade} · {rock.Units} T {ShortMaterial(rock.Material)}", 1015, 749, Cyan, Mark.Prospect);
         draw.Right($"CORE {Campaign.CoreYield(rock)} T · {Math.Min(rock.Units, rock.TraceRemaining)} TRACE", 1382, 749, 14, Ink.Text);
-        var action = energy > high ? "Release X to cool" : inBand ? "Steady cut" : "X + SPACE   Steady pulse";
+        var anchored = rock.AnchorCell != null && rock.NotchTicks >= Campaign.SplitTicks / 2;
+        var action = energy > high ? "Release X to cool" : anchored ? "Anchor set" :
+            inBand ? "Steady cut" : "X + SPACE   Steady pulse";
         draw.Head(action, 1015, 770, 25, tint);
         draw.Right($"{rock.NotchTicks * 100 / Campaign.SplitTicks}% SPLIT", 1382, 776, 14, Ink.Text);
         draw.Rect(1015, 802, 366, 10, Ink.Line);
         draw.Rect(1015 + low * 3.66f, 802, (high - low) * 3.66f, 10, Ink.Mint);
         draw.Rect(1015 + high * 3.66f, 802, (100 - high) * 3.66f, 10, Ink.Alpha(Ink.Red, 125));
         draw.Rect(1015 + energy * 3.66f, 799, 3, 16, Ink.Text);
-        draw.Text(active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : "R CUT   Z TRACE   T STRIP / LOSS", 1015, 823, 15, Ink.Text);
+        draw.Text(anchored ? "SHIFT AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : "R CUT   Z TRACE   T STRIP / LOSS", 1015, 823, 15, Ink.Text);
     }
 
     private int seamPage;
@@ -122,7 +124,7 @@ internal sealed partial class FarClaimGame
             var header = new Rectangle(974, 264, 415, 154);
             Illustration(art.Wake, header, 190);
             draw.HorizGradRect(header, Ink.Background, Ink.Alpha(Ink.Background, 55));
-            draw.Sprite(art.Rock(spec.Biome, marked.Id.Value), new(1321, 318), 104, 104, 0, Color.White);
+            DrawStone(spec.Biome, marked, new(1321, 318), 104);
         }
         Section("FOREMAN", 984, 280, Ink.Mint, Mark.Fleet);
         draw.Head(marked == null ? "No probe placed" : $"Seam #{marked.Id.Value}", 984, 320, 32, Ink.Text);
@@ -193,7 +195,7 @@ internal sealed partial class FarClaimGame
         var target = center + X(marked.Position) * (76f / Campaign.Radius);
         draw.Line(target + new Vector2(9, 0), new(349, target.Y), Ink.Alpha(Ink.Amber, 123));
         draw.Line(new(349, target.Y), new(381, 401), Ink.Alpha(Ink.Amber, 123));
-        draw.Sprite(art.Rock(Catalog.Sector(sector.Id).Biome, marked.Id.Value), new(400, 439), 62, 62, 0, Color.White);
+        DrawStone(Catalog.Sector(sector.Id).Biome, marked, new(400, 439), 62);
         draw.CornerBrackets(new(367, 406, 66, 66), Ink.Amber);
     }
 

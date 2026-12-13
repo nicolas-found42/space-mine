@@ -999,6 +999,7 @@ internal sealed partial class FarClaimGame : Game
         audio.Dispose();
         effects.Clear();
         draw.Dispose();
+        foreach (var tile in fragments.Values) tile.Dispose();
         art.Dispose();
         frame.Dispose();
         denseFrame?.Dispose();
@@ -1047,6 +1048,7 @@ internal sealed partial class FarClaimGame : Game
         var began = Stopwatch.GetTimestamp();
         if (benchmarkProbe) OnBenchmarkDraw(began);
         var capture = captureNext is not null;
+        RetireFragments();
         nextHotspots.Clear();
         PrepareDossierFrame();
         BeginScene();
