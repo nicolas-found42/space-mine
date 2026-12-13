@@ -39,6 +39,17 @@ internal sealed partial class FarClaimGame
                 if (Math.Abs(campaign.Flagship.Velocity.Y) > 1 || flightAssist != FlightAssist.Course)
                     throw new InvalidOperationException("Course assist did not trim.");
                 Console.WriteLine("U, comma, period and L produced reverse, lateral drift and automatic trim.");
+                Hold(15, Keys.N, Keys.I);
+                if (!campaign.Flagship.DriveOutput.Boosting) throw new InvalidOperationException("Burst failed.");
+                Hold(90, Keys.I);
+                if (campaign.Flagship.TravelTicks != Campaign.TravelSpool) throw new InvalidOperationException("Travel failed.");
+                camera = X(campaign.Flagship.Position);
+                captureNext = "131-travel";
+                break;
+            case 7:
+                Hold(360, Keys.Back);
+                if (campaign.Flagship.Velocity.Length() > 1) throw new InvalidOperationException("Retro burn failed.");
+                Console.WriteLine("Boost into travel and retro stop completed.");
                 Exit();
                 break;
         }

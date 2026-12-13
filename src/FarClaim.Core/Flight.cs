@@ -33,6 +33,7 @@ public readonly record struct FlightPerformance(float LoadedMass, float ColdAcce
 
 public sealed partial class Campaign
 {
+    public const int TravelSpool = 45;
     public const int MaximumDockSpeed = 105;
     private const int FlightCooling = 15;
     private const float ReverseJet = .68f;
@@ -66,13 +67,33 @@ public sealed partial class Campaign
         if (ship.ScanCooldown > 0) ship.ScanCooldown--;
         if (ship.JumpCooldown > 0) ship.JumpCooldown--;
         Cool(ship, ship.Docked ? 38 : FlightCooling);
-        if (ship.Docked) { ClearPulse(); return; }
+        if (ship.Docked) { ship.TravelTicks = 0; ClearPulse(); return; }
+        var highPower = !input.Brake && !input.Retro && input.Thrust >= 0 && !input.Mine && !input.Assay &&
+            !input.Pulse && !input.Strip && !input.Skim && !input.Fire && ship.Heat < 92 &&
+            Suspended(ship) != HeatGuard.Drive && !IsModuleBurnedOut(ship, Slot.Drive);
+        ship.TravelTicks = input.Travel && highPower ? Math.Min(TravelSpool, ship.TravelTicks + 1) : 0;
+        var cruising = ship.TravelTicks == TravelSpool;
+        const float burstCost = 18 * StepTime;
+        var boost = input.Boost && highPower && !cruising && ship.Shield >= burstCost;
+        if (boost)
+        {
+            ship.Shield -= burstCost;
+            ship.ShieldDelay = Math.Max(ship.ShieldDelay, TicksPerSecond);
+        }
+        if (input.Retro && input.Turn == 0 && !input.Brake)
+            input = ship.Velocity.LengthSquared() < 16 ? input with { Brake = true, Thrust = 0 } :
+                input with { Aim = ship.Position - ship.Velocity * 3, Thrust = 0 };
         var headingError = input.Aim is { } aim && Vector2.DistanceSquared(aim, ship.Position) > 64 ?
             Wrap(Angle(aim - ship.Position) - ship.Heading) : 0;
         var mass = FlightDynamics.Mass(ship);
         var tune = ship.Fit.Tune;
         var turnRate = TurnRate(mass) * tune.Turn();
         var turnSlew = FlightDynamics.TurnSlew(mass) * tune.Slew();
+        if (cruising)
+        {
+            turnRate *= .23f;
+            turnSlew *= .4f;
+        }
         var turnTarget = input.Turn != 0 ? input.Turn * turnRate :
             FlightDynamics.AimRate(headingError, turnRate, turnSlew);
         ship.TurnSpeed = Approach(ship.TurnSpeed, turnTarget, StepTime * turnSlew);
@@ -85,7 +106,16 @@ public sealed partial class Campaign
         var forward = Unit(ship.Heading);
         var right = new Vector2(-forward.Y, forward.X);
         var authority = rating * 128 / mass;
+        if (boost || cruising)
+        {
+            maximumSpeed *= cruising ? 2.3f : 1.5f;
+            authority *= cruising ? 2.1f : 3f;
+            input = input with { Thrust = 1, Strafe = 0, Assist = FlightAssist.Coast };
+            FlightDynamics.AddHeat(ship, (boost ? 34 : 10) * StepTime);
+        }
         var efficiency = FlightDynamics.Efficiency(ship.Heat);
+        if (input.Retro && input.Turn == 0 && !input.Brake && Math.Abs(headingError) < .14f)
+            input = input with { Thrust = Math.Min(1, ship.Velocity.Length() / (authority * efficiency * StepTime)) };
         var side = input.Strafe;
         if (input.Assist == FlightAssist.Course && side == 0 && !input.Brake)
             side = Math.Clamp(-Vector2.Dot(right, ship.Velocity) / (authority * efficiency * SideJet * StepTime), -1, 1);
@@ -102,7 +132,7 @@ public sealed partial class Campaign
         }
         var brake = input.Brake ? Math.Clamp(ship.Velocity.Length() / MaximumDockSpeed, 0f, 1f) : 0;
         var output = delivered.Length() / authority;
-        ship.DriveOutput = new(Math.Max(0, demand.X) * output, brake, Math.Max(0, -demand.X) * output, demand.Y * output);
+        ship.DriveOutput = new(Math.Max(0, demand.X) * output, brake, Math.Max(0, -demand.X) * output, demand.Y * output, boost);
         if (input.Brake) ship.Velocity *= ship.Fit.Rigs.Brake(BrakeRetention);
         else if (input.Assist != FlightAssist.Free) ship.Velocity *= CoastRetention;
         // Bleed overspeed back toward the maximum speed set by ship stats and constants
@@ -174,6 +204,7 @@ public sealed partial class Campaign
             var speed = -Vector2.Dot(normal, ship.Velocity);
             ship.Position = rock.Position + normal * minimum;
             if (speed <= 0) continue;
+            ship.TravelTicks = 0;
             var impulse = speed * (1 + FlightDynamics.RockRestitution);
             var velocity = ship.Velocity + normal * impulse;
             var slide = velocity - normal * Vector2.Dot(normal, velocity);
@@ -394,6 +425,7 @@ public sealed partial class Campaign
         if (speedSquared > MaximumDockSpeed * MaximumDockSpeed)
             return ActionResult.Reject(
                 $"Brake below {MaximumDockSpeed} u/s to dock. Now at {MathF.Ceiling(MathF.Sqrt(speedSquared)):0} u/s.");
+        ship.TravelTicks = 0;
         ship.Docked = true;
         ship.Velocity = default;
         ship.TurnSpeed = 0;
@@ -424,6 +456,7 @@ public sealed partial class Campaign
         ship.Heading = Angle(-ship.Position);
         ship.TurnSpeed = 0;
         ship.Velocity = Unit(ship.Heading) * exit;
+        ship.TravelTicks = 0;
         ship.JumpCooldown = 160;
         State.Shots.Clear();
         State.Progress.VisitedMask |= 1 << destination.Value;

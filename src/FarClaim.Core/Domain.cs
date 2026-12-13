@@ -439,7 +439,7 @@ public readonly record struct Radio(string Text, NoticeKind Kind, long Tick)
 }
 
 public enum ImpactOutcome { None, Scrape, Shield, ShieldBreak, Hull }
-public readonly record struct DriveSample(float Thrust, float Brake, float Reverse = 0, float Strafe = 0);
+public readonly record struct DriveSample(float Thrust, float Brake, float Reverse = 0, float Strafe = 0, bool Boosting = false);
 
 public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner, Material Material = Material.Ore)
 {
@@ -473,7 +473,7 @@ public enum FlightAssist { Coast, Free, Course }
 
 public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, bool Scan, bool Mine, bool Fire,
     Vector2? Aim = null, bool Assay = false, bool Pulse = false, bool Strip = false, bool Skim = false,
-    float Strafe = 0, FlightAssist Assist = FlightAssist.Coast)
+    float Strafe = 0, FlightAssist Assist = FlightAssist.Coast, bool Boost = false, bool Travel = false, bool Retro = false)
 {
     public static FlightInput Neutral => default;
 
@@ -499,7 +499,7 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
     }
 
     public bool IsIdle() =>
-        Axis(Strafe) == 0f && Axis(Turn) == 0f && Axis(Thrust) == 0f && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
+        Axis(Strafe) == 0f && Axis(Turn) == 0f && Axis(Thrust) == 0f && !Boost && !Travel && !Retro && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
 
     public bool TryGetAim(out Vector2 aim)
     {

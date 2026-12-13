@@ -970,6 +970,7 @@ public sealed partial class Campaign
         next.Position = old.Position;
         next.Velocity = default;
         next.Status = "Flagship";
+        Flagship.TravelTicks = 0;
         State.Flagship = id;
         return ActionResult.Accept($"Flight controls transferred to {next.Name}.");
     }

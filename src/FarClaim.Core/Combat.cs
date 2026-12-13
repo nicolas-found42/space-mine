@@ -670,6 +670,7 @@ public sealed partial class Campaign
         ship.OverheatMask = 0;
         ship.HitPoints = ship.MaximumHull;
         ship.Shield = ship.MaximumShield;
+        ship.TravelTicks = 0;
         ship.ShieldDelay = 0;
         ship.FireCooldown = 0;
         ship.Heading = 0f;

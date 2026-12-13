@@ -16,6 +16,41 @@ internal static class FlightScenarios
         return game;
     }
 
+    public static void Drive()
+    {
+        var game = ClearSky();
+        var ship = game.Flagship;
+        var shield = ship.Shield;
+        Check.Tick(game, 30, new() { Boost = true });
+        var standard = ClearSky();
+        Check.Tick(standard, 30, new() { Thrust = 1 });
+        Check.That(ship.Velocity.X > standard.Flagship.Velocity.X * 2 && ship.Shield < shield &&
+            ship.Heat > standard.Flagship.Heat && ship.DriveOutput.Boosting, "Burst missing or free.");
+        ship.Shield = 0;
+        game.Step(new() { Boost = true });
+        Check.That(!ship.DriveOutput.Boosting, "Empty shield funded boost.");
+        game = ClearSky();
+        ship = game.Flagship;
+        var travel = new FlightInput { Travel = true };
+        Check.Tick(game, Campaign.TravelSpool - 1, travel);
+        Check.That(ship.TravelTicks == Campaign.TravelSpool - 1 && ship.Velocity == default, "Early travel.");
+        var copy = Campaign.Deserialize(game.Serialize());
+        Check.Tick(copy, 110, travel);
+        Check.Tick(game, 110, travel);
+        Check.That(game.Digest() == copy.Digest() && ship.Velocity.X > Campaign.DescribeFlight(ship.Hull, ship.Fit, 0).MaximumSpeed,
+            "Travel speed or saved charge diverged.");
+        game.Step(travel with { Brake = true });
+        Check.That(ship.TravelTicks == 0, "Brake did not drop travel.");
+        ship.Heat = 100;
+        game.Step(travel with { Boost = true });
+        Check.That(ship.TravelTicks == 0 && !ship.DriveOutput.Boosting, "Heat lock failed.");
+        game = ClearSky();
+        ship = game.Flagship;
+        ship.Velocity = new(180, 0);
+        Check.Tick(game, 240, new() { Retro = true });
+        Check.That(ship.Velocity.Length() < 1 && Math.Abs(ship.Heading) > 2.8f, "Retro did not flip and settle.");
+    }
+
     public static void Jets()
     {
         var game = ClearSky();

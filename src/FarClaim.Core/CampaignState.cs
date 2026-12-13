@@ -274,6 +274,8 @@ public sealed class Ship
     public bool Docked { get; set; }
     public int FireCooldown { get; set; }
     public int ScanCooldown { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int TravelTicks { get; set; }
     public int JumpCooldown { get; set; }
     public int ShieldDelay { get; set; }
     public int ActiveTicks { get; set; }

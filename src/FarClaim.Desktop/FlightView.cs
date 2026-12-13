@@ -871,6 +871,8 @@ internal sealed partial class FarClaimGame
         draw.Head(Trim(ship.Name, 216, 31), 253, 743, 31, Ink.Text);
         draw.Text(Trim(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), 211, 13), 254, 781, 13, tint);
         var mode = ship.Docked ? "BERTHED" : ship.DriveOutput.Brake > 0 ? "BRAKE" :
+            ship.DriveOutput.Boosting ? "BOOST" : ship.TravelTicks == Campaign.TravelSpool ? "TRAVEL" :
+            ship.TravelTicks > 0 ? $"I {ship.TravelTicks * 100 / Campaign.TravelSpool}%" :
             ship.DriveOutput.Reverse > 0 ? "REVERSE" : ship.DriveOutput.Thrust > 0 ? "THRUST" :
             Math.Abs(ship.DriveOutput.Strafe) > .025f ? "STRAFE" : "COAST";
         if (!ship.Docked) draw.Text($"L {flightAssist.ToString().ToUpperInvariant()}", 330, 800, 11, Cyan);
