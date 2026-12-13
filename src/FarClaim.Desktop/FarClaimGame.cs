@@ -352,6 +352,7 @@ internal sealed partial class FarClaimGame : Game
             if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit);
         }
         if (deck == Deck.Cockpit && Press(Keys.J)) JumpFromHelm();
+        if (deck == Deck.Cockpit && Press(Keys.G)) Apply(new LaunchTender());
         if (deck == Deck.Cockpit && Press(Keys.K))
             Apply(new ServicePlant(campaign.Flagship.Fit.Plant == Module.Fractionator ? Material.Ice : Material.Ore));
         if (deck == Deck.Cockpit && Press(Keys.C)) ChooseNearestGate();
@@ -378,7 +379,9 @@ internal sealed partial class FarClaimGame : Game
             var direction = Press(Keys.Down) ? 1 : -1;
             if (!MoveChartFocus(0, direction))
             {
-                if (deck is Deck.Fleet or Deck.Station) MoveFocusVertically(direction);
+                // The wide service rail and the designer's staggered rows can trap spatial focus.
+                if (deck == Deck.Station && service == ServicePage.Fittings) MoveFocus(direction);
+                else if (deck is Deck.Fleet or Deck.Station) MoveFocusVertically(direction);
                 else MoveFocus(direction);
             }
         }
@@ -1059,7 +1062,7 @@ internal sealed partial class FarClaimGame : Game
             item.Enabled && item.Rect == previous.Rect && item.Label == previous.Label);
         // A cycled value changes its caption, but the editor stays on the same control.
         if (focus < 0 && previous != null && deck == Deck.Station && service == ServicePage.Fittings &&
-            workshopShip != null && bench is Bench.Parts or Bench.Tuning or Bench.Livery or Bench.Trial or Bench.Crew && previous.Rect.Y >= 359)
+            workshopShip != null && previous.Rect.Y >= 359)
             focus = nextHotspots.FindIndex(item => item.Enabled && item.Rect == previous.Rect);
         if (focusOrderAfterRecruit)
         {

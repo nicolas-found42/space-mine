@@ -966,7 +966,7 @@ public static class Catalog
 
     public static int Mass(Hull hull, Fitting fit)
     {
-        long mass = Ship(hull).Mass + fit.Rigs.Mass();
+        long mass = Ship(hull).Mass + fit.AddedMass();
         var slots = CanonicalSlots;
         for (var i = 0; i < slots.Length; i++)
         {
@@ -979,7 +979,7 @@ public static class Catalog
 
     public static int Draw(Fitting fit)
     {
-        long draw = fit.Tune.ExtraDraw() + fit.Rigs.Draw();
+        long draw = fit.AddedDraw();
         var slots = CanonicalSlots;
         for (var i = 0; i < slots.Length; i++)
         {
@@ -1017,7 +1017,7 @@ public static class Catalog
 
     public static int TotalBuildPrice(Hull hull, Fitting fit)
     {
-        long total = Ship(hull).Price + fit.Rigs.Price();
+        long total = Ship(hull).Price + fit.AddedPrice();
         var slots = CanonicalSlots;
         for (var i = 0; i < slots.Length; i++)
         {
@@ -1110,7 +1110,7 @@ public static class Catalog
             : new BiomeProfile(Biome.Shards, 0f, 1f, 1f, 1f, 0f, 1f, 1f);
 
         var flags = FitAuditFlags.None;
-        long dryMassLong = hullSpec.Mass + fit.Rigs.Mass();
+        long dryMassLong = hullSpec.Mass + fit.AddedMass();
         long drawLong = 0;
         var installedCount = 0;
 
@@ -1190,8 +1190,8 @@ public static class Catalog
             }
         }
 
-        drawLong += fit.Tune.ExtraDraw() + fit.Rigs.Draw();
-        activeCoolingUnits += fit.Rigs.Cooling();
+        drawLong += fit.AddedDraw();
+        activeCoolingUnits += fit.AddedCooling();
         if (!fit.Rigs.Valid() || fit.Rigs.Calibration() > RigPair.Limit(hull)) flags |= FitAuditFlags.SlotLimitExceeded;
         if (installedCount > hullSpec.Slots)
             flags |= FitAuditFlags.SlotLimitExceeded;

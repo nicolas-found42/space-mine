@@ -308,6 +308,15 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
     public CrewPlan CrewPlan { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public RigPair Rigs { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public CargoSystems CargoGear { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ShipFrame Frame { get; init; }
+
+    public int AddedMass() => Frame.Total().Mass + Rigs.Mass() + CargoGear.Mass();
+    public int AddedDraw() => Frame.Total().Draw + Tune.ExtraDraw() + Rigs.Draw() + CargoGear.Draw();
+    public int AddedPrice() => Frame.Total().Price + Rigs.Price() + CargoGear.Price();
+    public int AddedCooling() => Frame.Total().Cooling + Rigs.Cooling();
 
     public int ScanRadius() => Tune.Range(Scanner) + (Rigs.Has(RigKit.Aperture) ? 170 : 0);
     public int TractorRadius() => Tune.Radius() + (Rigs.Has(RigKit.Winch) ? 55 : 0);
@@ -401,6 +410,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
 
     // Number of slots that differ; refit cost and time scale with this, not with the whole loadout.
     public int CountDifferences(Fitting other) =>
+        Frame.Changes(other.Frame) + (CargoGear.Bay != other.CargoGear.Bay ? 1 : 0) +
         (Drive != other.Drive ? 1 : 0) + (Beam != other.Beam ? 1 : 0) + (Hold != other.Hold ? 1 : 0) +
         (Core != other.Core ? 1 : 0) + (Scanner != other.Scanner ? 1 : 0) + (Shield != other.Shield ? 1 : 0) +
         (Gun != other.Gun ? 1 : 0) + (Plant != other.Plant ? 1 : 0) +
@@ -603,6 +613,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(AssignToSquadron), "AssignToSquadron")]
 [JsonDerivedType(typeof(ReinforceSquadron), "ReinforceSquadron")]
 [JsonDerivedType(typeof(SetAutoResumeWithdrawals), "SetAutoResumeWithdrawals")]
+[JsonDerivedType(typeof(CatalogDesign), "CatalogDesign")]
 [JsonDerivedType(typeof(SaveFitDoctrine), "SaveFitDoctrine")]
 [JsonDerivedType(typeof(ApplyFitDoctrine), "ApplyFitDoctrine")]
 [JsonDerivedType(typeof(DeleteDesign), "DeleteDesign")]
@@ -610,6 +621,9 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(InstallDesign), "InstallDesign")]
 [JsonDerivedType(typeof(BuildDesign), "BuildDesign")]
 [JsonDerivedType(typeof(RoutePower), "RoutePower")]
+[JsonDerivedType(typeof(SupplyYard), "SupplyYard")]
+[JsonDerivedType(typeof(LaunchTender), "LaunchTender")]
+[JsonDerivedType(typeof(SetCrest), "SetCrest")]
 [JsonDerivedType(typeof(SetReplacement), "SetReplacement")]
 [JsonDerivedType(typeof(PaintYard), "PaintYard")]
 [JsonDerivedType(typeof(SwapParts), "SwapParts")]
@@ -722,7 +736,7 @@ public sealed record CreateSquadron(string Name, SectorId HomeYard, Order Standi
 public sealed record AssignToSquadron(SquadronId Squadron, ShipId Ship) : Command;
 public sealed record ReinforceSquadron(SquadronId Squadron) : Command;
 public sealed record SetAutoResumeWithdrawals(bool Enabled) : Command;
-public sealed record SaveFitDoctrine(string Name, Hull Hull, Fitting Fit) : Command
+public sealed record SaveFitDoctrine(string Name, Hull Hull, Fitting Fit, DesignTag Tag = default, PartSet Parts = default) : Command
 {
     public override ActionResult ValidateShape() =>
         !DomainGuard.IsDefined(Hull) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)Hull)) : WellFormed;
@@ -735,7 +749,7 @@ public sealed record ToggleOverheat(ShipId Ship, Slot Slot) : Command
         !DomainGuard.IsDefined(Slot) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Slot), (int)Slot)) : WellFormed;
 }
 public sealed record BuyRepairPaste(ShipId Ship, int Packs) : Command;
-public sealed record ApplyRepairPaste(ShipId Ship) : Command;
+public sealed record ApplyRepairPaste(ShipId Ship, Slot? Target = null) : Command;
 public sealed record SetShipDoctrine(ShipId Ship, TargetingDoctrine Doctrine, FleetRole Role, DroneMode Drones) : Command
 {
     public override ActionResult ValidateShape() =>

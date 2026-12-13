@@ -34,7 +34,8 @@ public sealed partial class Campaign
             return default;
 
         var publicInbound = 0;
-        var privateInbound = 0;
+        var privateInbound = State.Tender is { Bay: LaunchBay.Pod } pod && pod.Sector == sector &&
+            pod.Material == material && port.Owner == Banner.Freehold ? pod.Units : 0;
         var funds = 0;
         var escrow = 0;
         foreach (var ship in State.Ships)
@@ -480,6 +481,8 @@ public sealed partial class Campaign
             if (ship.Alive && ship.Shipment is { } item && item.Destination == at && item.Receiver == port.Owner &&
                 item.Sale == market)
                 total += item.Units;
+        if (!market && State.Tender is { Bay: LaunchBay.Pod } pod && pod.Sector == at && port.Owner == Banner.Freehold)
+            total += pod.Units;
         return total + FreightHeldAt(at, market);
     }
 

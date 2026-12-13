@@ -56,9 +56,13 @@ internal sealed partial class FarClaimGame
             for (var i = 0; i < 4; i++)
                 Stroke(-.26f + i * .057f, .13f, -.17f + i * .057f, -.13f, .026f, accent);
         if (scheme.Badge == Insignia.None) return;
-        var badge = At(-.12f, 0);
+        DrawBadge(scheme.Badge, At(-.12f, 0), forward, across, size, accent);
+    }
+
+    private void DrawBadge(Insignia badgeShape, Vector2 badge, Vector2 forward, Vector2 across, float size, Color accent)
+    {
         draw.Circle(badge, .046f * size, Ink.Background, .068f * size, 12);
-        if (scheme.Badge == Insignia.Star)
+        if (badgeShape == Insignia.Star)
         {
             for (var i = 0; i < 3; i++)
             {
@@ -66,6 +70,6 @@ internal sealed partial class FarClaimGame
                 draw.Line(badge - spoke, badge + spoke, accent, .015f * size);
             }
         }
-        else draw.Circle(badge, .05f * size, accent, .014f * size, scheme.Badge == Insignia.Diamond ? 4 : 16);
+        else draw.Circle(badge, .05f * size, accent, .014f * size, badgeShape == Insignia.Diamond ? 4 : 16);
     }
 }

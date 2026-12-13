@@ -585,7 +585,8 @@ internal sealed partial class FarClaimGame
             return;
         }
         draw.Head(Trim($"Outfitting / {ship.Name}", 663, 35), 59, 245, 35, Ink.Text);
-        Button(new(736, 242, 228, 43), "SHIP DESIGNER", () => StartDesign(ship), true, true);
+        Control(new(736, 242, 228, 43), "SHIP DESIGNER", () => StartDesign(ship),
+            selected: true, shortcut: "PGDN", primaryFocus: true);
         var atYard = ship.Sector == selectedSector && campaign.CanServiceAtYard(ship);
         var x = 59;
         foreach (var group in Catalog.Slots)

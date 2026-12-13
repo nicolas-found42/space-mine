@@ -13,7 +13,8 @@ internal sealed partial class FarClaimGame
             (["E", "B"], "Dock or release / cycle power")]),
         ("MINING & COMBAT", [
             (["Q"], "Survey nearby rock and reveal better yields"), (["R", "LMB"], "Cut a seam · fly near debris to collect"),
-            (["F", "RMB"], "Fire on hostile craft"), (["Z", "K"], "Precision-cut / operate the fitted plant")]),
+            (["F", "RMB"], "Fire on hostile craft"), (["Z", "K"], "Precision-cut / operate the fitted plant"),
+            (["G"], "Launch fitted pod or collector")]),
         ("NAVIGATION & COMMAND", [
             (["C", "J"], "Lock nearest gate / jump inside its range"), (["WHEEL", "TAB"], "Zoom / open sector atlas"),
             (["P"], "Pause in Atlas / resume on any command deck"),
@@ -70,7 +71,7 @@ internal sealed partial class FarClaimGame
                 draw.Text(description.AsSpan(0, fit), labelX, row, size, Ink.Text);
                 DrawTrimmed(description.AsSpan(fit).TrimStart(), labelX, row + 15, available, size, Ink.Text);
             }
-            row += wide ? 33 : 30;
+            row += wide ? 33 : 27;
         }
         return row + 8;
     }

@@ -12,6 +12,8 @@ public sealed class FitDoctrine
     public string Name { get => name; set => name = value ?? ""; }
     public Hull Hull { get; set; }
     public Fitting Fit { get; set; }
+    public DesignTag Tag { get; set; }
+    public PartSet Parts { get; set; }
 }
 
 public sealed record RefitUndoEntry(ShipId Ship, SectorId Yard, Fitting PreviousFit, int NetCost, long AtTick);
@@ -76,7 +78,7 @@ public sealed partial class Campaign
 
     public static (int NetCost, int ChangedSlots) DesignDelta(Fitting current, Fitting proposed)
     {
-        var net = proposed.Rigs.Price() - current.Rigs.Price();
+        var net = proposed.AddedPrice() - current.AddedPrice();
         foreach (var slot in Catalog.Slots)
         {
             var cur = current.At(slot);
@@ -99,6 +101,8 @@ public sealed partial class Campaign
     public static string? DesignBlocker(Hull hull, Fitting fit)
     {
         if (!Enum.IsDefined(hull)) return "Choose a valid hull.";
+        if (!fit.Frame.Valid()) return "Unknown frame material.";
+        if (!fit.CargoGear.Valid()) return "Unknown cargo settings.";
         if (!fit.Rigs.Valid()) return "Choose different kits for the two utility mounts.";
         if (fit.Rigs.Calibration() > RigPair.Limit(hull)) return "Reduce rig calibration for this hull.";
         if (!fit.CrewPlan.Valid()) return "Unknown crew settings.";
@@ -114,14 +118,14 @@ public sealed partial class Campaign
     private ActionResult SaveDoctrineTemplate(SaveFitDoctrine cmd)
     {
         var trimmed = (cmd.Name ?? "").Trim();
-        if (trimmed.Length == 0 || trimmed.Length > 32)
+        if (!Blueprint.ValidName(trimmed) || !Enum.IsDefined(cmd.Tag))
             return ActionResult.Reject("Doctrine name must be 1 to 32 characters.");
         if (DesignBlocker(cmd.Hull, cmd.Fit) is { } reason) return ActionResult.Reject(reason);
         if (State.NextFitDoctrineId == int.MaxValue) return ActionResult.Reject("Design register full.");
 
         State.FitDoctrines ??= [];
         var id = new FitDoctrineId(++State.NextFitDoctrineId);
-        State.FitDoctrines.Add(new FitDoctrine { Id = id, Name = trimmed, Hull = cmd.Hull, Fit = cmd.Fit });
+        State.FitDoctrines.Add(new FitDoctrine { Id = id, Name = trimmed, Hull = cmd.Hull, Fit = cmd.Fit, Tag = cmd.Tag, Parts = cmd.Parts });
         return ActionResult.Accept($"Saved fit doctrine '{trimmed}' for {Catalog.Ship(cmd.Hull).Name}.");
     }
 
@@ -131,6 +135,8 @@ public sealed partial class Campaign
         if (doctrine is null) return ActionResult.Reject("Fit doctrine not found.");
         if (Find(cmd.Ship) is not { Alive: true, Banner: Banner.Freehold } ship)
             return ActionResult.Reject("Select a Freehold ship for doctrine refit.");
+        if (doctrine.Parts != default)
+            return Install(new(ship.Sector, ship.Hull, doctrine.Parts.Overlay(ship.Fit, doctrine.Fit), [ship.Id]));
         if (ship.Hull != doctrine.Hull)
             return ActionResult.Reject($"Doctrine '{doctrine.Name}' is for {Catalog.Ship(doctrine.Hull).Name} hulls.");
         return Install(new(ship.Sector, ship.Hull, doctrine.Fit, [ship.Id]));

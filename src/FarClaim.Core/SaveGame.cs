@@ -61,7 +61,7 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 6;
+    private const int SaveVersion = 7;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -391,13 +391,13 @@ public sealed partial class Campaign
         if (state.Exploration?.VaneSource is { } source && !Valid(source))
             throw new InvalidDataException("Unknown salvage origin.");
         foreach (var squad in state.Squadrons ?? [])
-            if (squad is null || squad.Replacements?.Any(pair => !squad.TargetHulls.ContainsKey(pair.Key) ||
+            if (squad is null || !Enum.IsDefined(squad.Crest) || squad.Replacements?.Any(pair => !squad.TargetHulls.ContainsKey(pair.Key) ||
                 DesignBlocker(pair.Key, pair.Value) is not null) == true)
                 throw new InvalidDataException("Save has invalid squadron replacements.");
         var designs = new HashSet<FitDoctrineId>();
         foreach (var design in state.FitDoctrines ?? [])
             if (design is null || design.Id.Value < 1 || design.Id.Value > state.NextFitDoctrineId ||
-                !designs.Add(design.Id) || string.IsNullOrWhiteSpace(design.Name) || design.Name.Length > 32 ||
+                !designs.Add(design.Id) || !Enum.IsDefined(design.Tag) || string.IsNullOrWhiteSpace(design.Name) || design.Name.Length > 32 ||
                 DesignBlocker(design.Hull, design.Fit) is not null)
                 throw new InvalidDataException("Save has an invalid ship design.");
         var undoShips = new HashSet<ShipId>();
@@ -405,9 +405,15 @@ public sealed partial class Campaign
         foreach (var undo in state.RefitUndo ?? [])
             if (undo is null || !undoShips.Add(undo.Ship) || !Valid(undo.Yard) ||
                 undo.Ship.Value < 1 || undo.Ship.Value >= state.NextShip || !undo.PreviousFit.IsCoherent() ||
-                !undo.PreviousFit.Rigs.Valid() || !undo.PreviousFit.CrewPlan.Valid() || !undo.PreviousFit.Paintwork.Valid() || !undo.PreviousFit.Tune.Valid() ||
+                !undo.PreviousFit.Frame.Valid() || !undo.PreviousFit.CargoGear.Valid() || !undo.PreviousFit.Rigs.Valid() || !undo.PreviousFit.CrewPlan.Valid() || !undo.PreviousFit.Paintwork.Valid() || !undo.PreviousFit.Tune.Valid() ||
                 Math.Abs((long)undo.NetCost) > maxSwap || undo.AtTick < 0 || undo.AtTick > state.Tick)
                 throw new InvalidDataException("Save has an invalid refit history.");
+        if (state.Tender is { } trip && (!Valid(trip.Sector) || !Finite(trip.Start) ||
+            trip.Bay is not (LaunchBay.Pod or LaunchBay.Collector) || !Enum.IsDefined(trip.Material) ||
+            trip.Units < 1 || trip.Units > (trip.Bay == LaunchBay.Pod ? 12 : 8) || trip.Departed < 0 ||
+            trip.Departed > state.Tick || trip.Duration is <= 0 or > 60 * TicksPerSecond ||
+            state.Tick - trip.Departed >= trip.Duration || trip.Carrier.Value < 1 || trip.Carrier.Value >= state.NextShip))
+            throw new InvalidDataException("Invalid tender flight.");
         if (!flagship) throw new InvalidDataException("Save has no live Freehold flagship.");
         foreach (var shot in state.Shots)
             if (shot is null || !Enum.IsDefined(shot.Banner) || !Finite(shot.Position) || !Finite(shot.Velocity) ||

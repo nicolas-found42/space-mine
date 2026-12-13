@@ -373,7 +373,7 @@ public sealed partial class Campaign
         foreach (var sector in State.Sectors)
         {
             if (!MiningGroundAccessible(ship, sector.Id) ||
-                !FindLane(ship.Order.Source, sector.Id, ship.Banner, false, out _, out var searchHops) || searchHops > 2 ||
+                !FindLane(ship.Order.Source, sector.Id, ship.Banner, false, out _, out var searchHops) || searchHops > ship.Fit.CargoGear.SearchHops(ship.Deliveries) ||
                 !FindLane(ship.Sector, sector.Id, ship.Banner, false, out _, out var outward) ||
                 !FindLane(sector.Id, ship.Order.Destination, ship.Banner, false, out _, out var returnHops) ||
                 outward + returnHops > ship.Fuel)

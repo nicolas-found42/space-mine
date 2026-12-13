@@ -48,7 +48,7 @@ public sealed partial class Campaign
         var drive = Catalog.Part(fitting.Drive);
         var rating = drive.Rating * fitting.Tune.Thrust();
         return new(mass, rating * 128 / mass, TurnRate(mass) * fitting.Tune.Turn(), FlightDynamics.TopSpeed(rating, mass),
-            fitting.Rigs.Brake(BrakeRetention), drive.Heat * fitting.Tune.DriveHeat() + Catalog.Part(fitting.Core).Heat - (FlightCooling + fitting.Rigs.Cooling()) * FlightDynamics.RadiatorFlux(0));
+            fitting.Rigs.Brake(BrakeRetention), drive.Heat * fitting.Tune.DriveHeat() + Catalog.Part(fitting.Core).Heat - (FlightCooling + fitting.AddedCooling()) * FlightDynamics.RadiatorFlux(0));
     }
 
     internal static float FlightThrustOutput(float heat) => FlightDynamics.Efficiency(heat);
@@ -109,7 +109,7 @@ public sealed partial class Campaign
     private static void Cool(Ship ship, int cooling)
     {
         var heat = FlightDynamics.BoundHeat((float)ship.Heat);
-        var rejected = (cooling + ship.Fit.Rigs.Cooling()) * FlightDynamics.RadiatorFlux(heat);
+        var rejected = (cooling + ship.Fit.AddedCooling()) * FlightDynamics.RadiatorFlux(heat);
         heat = FlightDynamics.BoundHeat(heat + ((float)Catalog.Part(ship.Fit.Core).Heat - rejected) * StepTime);
         if (ship.ShieldDelay > 0) ship.ShieldDelay--;
         else
@@ -336,7 +336,8 @@ public sealed partial class Campaign
             }
             var offset = ship.Position - item.Position;
             var range = offset.LengthSquared();
-            if (!ship.Docked && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && ship.Cargo.Total < ship.Capacity)
+            var intake = ship.Fit.CargoGear.Intake(ship, item.Material);
+            if (!ship.Docked && intake > 0 && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && ship.Cargo.Total < ship.Capacity)
             {
                 var pull = offset * (FlightDynamics.TractorRate * FlightDynamics.TractorRate) +
                     (ship.Velocity - item.Velocity) * (2 * FlightDynamics.TractorRate);
@@ -352,8 +353,9 @@ public sealed partial class Campaign
                 item.Position += item.Velocity * StepTime;
                 item.Velocity *= 0.985f;
             }
-            if (ship.Docked || range >= 26 * 26) continue;
-            var quantity = Math.Min(item.Units, ship.Capacity - ship.Cargo.Total);
+            var mouth = ship.Fit.CargoGear.CaptureRadius(item.Units, Vector2.DistanceSquared(ship.Velocity, item.Velocity));
+            if (ship.Docked || range >= mouth * mouth) continue;
+            var quantity = Math.Min(item.Units, intake);
             if (quantity <= 0) continue;
             ship.Cargo = ship.Cargo.Add(item.Material, quantity);
             State.Progress.Collected += quantity;

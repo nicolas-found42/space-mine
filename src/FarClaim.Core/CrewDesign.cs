@@ -7,11 +7,28 @@ public readonly record struct CrewPlan(FuelPolicy Fuel, ReturnLoad Dispatch)
     public bool Valid() => Enum.IsDefined(Fuel) && Enum.IsDefined(Dispatch);
 }
 
+public sealed record SetCrest(SquadronId Squadron, Insignia Crest) : Command;
 public sealed record SetReplacement(SquadronId Squadron, Hull Hull, Fitting? Design) : Command;
 public sealed record PaintYard(SectorId Yard, Livery Colors, ShipId[] Ships) : Command;
 
 public sealed partial class Campaign
 {
+    public Insignia WingCrest(ShipId ship)
+    {
+        if (State.Squadrons is { } wings)
+            foreach (var wing in wings)
+                if (wing.Crest != Insignia.None && wing.Members.Contains(ship)) return wing.Crest;
+        return Insignia.None;
+    }
+
+    private ActionResult ChangeCrest(SetCrest cmd)
+    {
+        if (FindSquadron(cmd.Squadron) is not { } wing || !Enum.IsDefined(cmd.Crest))
+            return ActionResult.Reject("Select a wing and a valid crest.");
+        wing.Crest = cmd.Crest;
+        return ActionResult.Accept($"{wing.Name} · wing emblem {cmd.Crest}");
+    }
+
     public int RefuelAt(Ship ship)
     {
         var policy = ship.Fit.CrewPlan.Fuel;

@@ -133,7 +133,12 @@ internal static class ShipDesignScenarios
         Check.Park(game, Catalog.Home);
         var ship = game.Flagship;
         var paint = new Livery(Paint.Glacier, Paint.Amber, Paint.Violet, Finish.Metallic, Marking.Hazard,
-            Insignia.Diamond, Prow.Survey, Vanes.Salvaged, Nozzles.Cluster);
+            Insignia.Diamond, Prow.Survey, Vanes.Salvaged, Nozzles.Cluster)
+        {
+            Details = new(Fairing.Dish, Fairing.Truss, Stencil.Kite, Paint.Ivory, Placement.Bow, Angle.Rising, Scale.Small, true, true)
+        };
+        Check.That(paint.Details.Valid() && paint.Details.ServiceBars(0) == 0 && paint.Details.ServiceBars(250) == 3 &&
+            !(paint with { Details = new() { Port = (Fairing)64 } }).Valid(), "Invalid service markings or side mount.");
         var proposal = ship.Fit with { Paintwork = paint };
         var order = new InstallDesign(Catalog.Home, ship.Hull, proposal, [ship.Id]);
         Check.That(!game.Execute(order).Ok, "Fitted recovered vanes without salvage.");
@@ -192,13 +197,14 @@ internal static class ShipDesignScenarios
             CrewPlan = new(FuelPolicy.FollowHelm, ReturnLoad.Full),
             Paintwork = new() { Mark = Marking.Racing }, Hold = Module.ExpandedRack
         };
+        Check.Give(game, new SetCrest(squad.Id, Insignia.Orbit));
         Check.Give(game, new SetReplacement(squad.Id, Hull.Miner, pattern));
         game = Campaign.Deserialize(game.Serialize());
         Check.Give(game, new ReinforceSquadron(squad.Id));
         Check.Give(game, new SetReplacement(squad.Id, Hull.Miner, null));
         Check.Tick(game, 12 * Campaign.TicksPerSecond);
         var miner = game.Find(game.FindSquadron(squad.Id)!.Members.Single())!;
-        Check.That(miner.Fit == pattern && Campaign.DispatchAt(miner) == miner.Capacity && game.RefuelAt(miner) == 12,
+        Check.That(game.WingCrest(miner.Id) == Insignia.Orbit && miner.Fit == pattern && Campaign.DispatchAt(miner) == miner.Capacity && game.RefuelAt(miner) == 12,
             "Queued pattern, dispatch or inherited fuel rule missing.");
         miner.Fuel = 12;
         Check.Tick(game, Campaign.TicksPerSecond);
@@ -300,6 +306,14 @@ internal static class ShipDesignScenarios
         Check.Give(game, new UndoRefit(ship.Id));
         Check.That(ship.Fit == stock && game.Credits == before, "Rig undo failed.");
         TrialResult Test(Fitting fit) => Campaign.Trial(Hull.Rig, fit, new(100, false, false, false));
+        var cold = pair with { Rigs = pair.Rigs with { PortOffline = true } };
+        Check.That(Test(cold).PeakHeat > Test(pair).PeakHeat &&
+            cold.Rigs.Cooling() == 0 && Catalog.Draw(cold) == Catalog.Draw(pair) - 2 &&
+            Catalog.Mass(ship.Hull, cold) == Catalog.Mass(ship.Hull, pair) && cold.Rigs.Calibration() == 3 &&
+            Campaign.DesignDelta(pair, cold).NetCost == 0 && cold.Rigs.Mount(false, RigKit.Radiator) == new RigPair(RigKit.Empty, RigKit.Radiator) &&
+            !new RigPair { PortOffline = true }.Valid(), "Standby must release only electrical load and lose its benefit.");
+        Check.Give(game, order with { Fit = cold });
+        Check.That(Campaign.Deserialize(game.Serialize()).Flagship.Fit == cold, "Lost offline mount.");
         var normal = Test(stock);
         Check.That(Test(Kit(RigKit.Radiator)).PeakHeat < normal.PeakHeat &&
             Test(Kit(RigKit.Brake)).StopDistance < normal.StopDistance &&

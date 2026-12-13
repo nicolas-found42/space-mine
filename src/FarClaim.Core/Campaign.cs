@@ -758,6 +758,7 @@ public sealed partial class Campaign
         var sector = At(ship.Sector);
         UpdateTactical(sector, ship);
         UpdateDebris(sector, ship);
+        StepTender();
         SanitizeActiveSectorPositions(sector);
         UpdateFlagshipTelemetry(ship, sector);
 

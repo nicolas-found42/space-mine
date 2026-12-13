@@ -17,6 +17,10 @@ internal sealed partial class FarClaimGame
         {
             case 18:
                 focus = -1;
+                Key(Keys.PageDown);
+                if (focus < 0 || hotspots[focus].Label != "SHIP DESIGNER")
+                    throw new InvalidOperationException("Page Down missed Ship Designer.");
+                focus = -1;
                 for (var i = 0; i < hotspots.Count; i++)
                 {
                     Key(Keys.Down);
@@ -26,6 +30,15 @@ internal sealed partial class FarClaimGame
                 break;
             case 20:
                 if (workshopShip != ship) throw new InvalidOperationException("Keyboard could not enter designer.");
+                focus = -1;
+                var visited = new HashSet<int>();
+                for (var i = 0; i < hotspots.Count; i++)
+                {
+                    Key(Keys.Down);
+                    visited.Add(focus);
+                }
+                if (visited.Count != hotspots.Count(h => h.Enabled))
+                    throw new InvalidOperationException("Fittings keyboard traversal skipped a control.");
                 ProbeClick(530, 439);
                 break;
             case 22:
@@ -145,7 +158,9 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Failed to load both utility rails.");
                 captureNext = "87-utility";
                 break;
+            case 222: ProbeClick(141, 688); break;
             case 223:
+                if (!Draft.Rigs.PortOffline || Draft.Rigs.Draw() != 3) throw new InvalidOperationException("Rig breaker failed.");
                 PrepareHandlingView();
                 campaign.Of(Banner.Freehold).Credits = 3000;
                 if (!campaign.Execute(new Commission(Hull.Miner, Catalog.Home)).Ok)
@@ -167,7 +182,173 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Reviewing a different hull must open Orders without a purchase.");
                 captureNext = "89-hull-review";
                 break;
-            case 262:
+            case 262: ProbeClick(315, 260); break;
+            case 264: ProbeClick(582, 612); break;
+            case 266: ProbeClick(301, 384); break;
+            case 268: ProbeClick(298, 441); break;
+            case 270: ProbeClick(300, 553); break;
+            case 272: ProbeClick(751, 553); break;
+            case 274: ProbeClick(283, 613); break;
+            case 276:
+                if (Draft.Paintwork.Details is not { Port: Fairing.Float, Starboard: Fairing.Float, Decal: Stencil.Arrow, Mirror: true, Tilt: Angle.Rising })
+                    throw new InvalidOperationException("Hull detailing controls missed their draft.");
+                captureNext = "100-details";
+                break;
+            case 278: ProbeClick(110, 262); break;
+            case 280: ProbeClick(866, 357); break;
+            case 282: ProbeClick(281, 374); break;
+            case 284: ProbeClick(281, 458); break;
+            case 286: ProbeClick(281, 502); break;
+            case 288:
+                if (Draft.CargoGear is not { Bay: LaunchBay.Pod, Gate: Baffle.Fines, Reserve: Partition.Quarter })
+                    throw new InvalidOperationException("Cargo settings missed their draft.");
+                captureNext = "101-cargo";
+                break;
+            case 289:
+                ProbeClick(1210, 260);
+                break;
+            case 290:
+                if (Draft.CargoGear.Bay != LaunchBay.Empty) throw new InvalidOperationException("Draft undo lost its history.");
+                ProbeClick(1325, 260);
+                break;
+            case 291:
+                if (Draft.CargoGear.Bay != LaunchBay.Pod) throw new InvalidOperationException("Draft redo failed.");
+                break;
+            case 292:
+                ProbeClick(710, 315);
+                break;
+            case 294: ProbeClick(280, 505); break;
+            case 296: ProbeClick(871, 787); break;
+            case 298: Key(Keys.E); break;
+            case 315: Key(Keys.G); break;
+            case 317:
+                if (campaign.State.Tender is not { Bay: LaunchBay.Pod, Units: 12 } || ship.Cargo.Ore != 22)
+                    throw new InvalidOperationException($"Pod launch did not clear the hold. {toast}");
+                captureNext = "102-pod";
+                break;
+            case 320: Key(Keys.F4); break;
+            case 340: ProbeClick(1290, 163); break;
+            case 343: ProbeClick(855, 260); break;
+            case 345: ProbeClick(612, 260); break;
+            case 347: ProbeClick(147, 676); break;
+            case 349: ProbeClick(108, 259); break;
+            case 351: ProbeClick(505, 397); break;
+            case 353:
+                if (nextPart == null || pinned?.Fit != ship.Fit || Draft == ship.Fit)
+                    throw new InvalidOperationException("Candidate preview or pinned trial failed.");
+                captureNext = "103-next-part";
+                break;
+            case 355: ProbeClick(612, 260); break;
+            case 357:
+                if (referenceRun.Speed == draftRun.Speed) throw new InvalidOperationException("Trial ignored drive edit.");
+                captureNext = "104-pin";
+                break;
+            case 359: ProbeClick(138, 786); break;
+            case 361:
+                foreach (var c in "Relay Tender") TypeLetter(c);
+                Key(Keys.Enter);
+                break;
+            case 363: ProbeClick(872, 466); break;
+            case 365: ProbeClick(465, 379); break;
+            case 367: ProbeClick(708, 380); break;
+            case 369:
+                foreach (var c in "Pod tender") TypeLetter(c);
+                Key(Keys.Enter);
+                break;
+            case 371: ProbeClick(152, 461); break;
+            case 373:
+                if (!selection.Includes(Slot.Drive) || campaign.State.FitDoctrines?.Single() is not { Name: "Pod tender", Tag: DesignTag.Mining })
+                    throw new InvalidOperationException("Design rename, tag or part selection failed.");
+                captureNext = "105-package";
+                break;
+            case 375: ProbeClick(458, 678); break;
+            case 377: ProbeClick(290, 678); break;
+            case 379:
+                foreach (var c in "Engines") TypeLetter(c);
+                Key(Keys.Enter);
+                break;
+            case 381: ProbeClick(702, 423); break;
+            case 383:
+                foreach (var c in "eng") TypeLetter(c);
+                Key(Keys.Enter);
+                break;
+            case 385:
+                if (campaign.State.FitDoctrines!.Count(MatchesDesign) != 1) throw new InvalidOperationException("Search failed.");
+                ProbeClick(701, 315);
+                break;
+            case 387: ProbeClick(605, 464); break;
+            case 389:
+                if (Draft.Drive != Module.VectorDrive || Draft.Hold != ship.Fit.Hold) throw new InvalidOperationException("Overlay failed.");
+                ProbeClick(415, 259);
+                break;
+            case 391: ProbeClick(440, 686); break;
+            case 393: ProbeClick(436, 457); break;
+            case 395:
+                if (campaign.State.FitDoctrines?.Count != 3 || Draft != campaign.State.FitDoctrines[0].Fit || Draft == ship.Fit)
+                    throw new InvalidOperationException($"Blueprint file did not round trip. {toast}");
+                captureNext = "106-library";
+                break;
+            case 397:
+                PrepareHandlingView();
+                campaign.Of(Banner.Freehold).Credits = 5000;
+                campaign.Flagship.HitPoints -= 12;
+                campaign.Flagship.ModuleWear = [25, 0, 0, 0, 0, 0, 0, 0];
+                campaign.Local.Port!.Stock = default;
+                campaign.Local.Port.MarketStock = new(Alloy: 12);
+                break;
+            case 416: ProbeClick(850, 259); break;
+            case 418: ProbeClick(551, 400); break;
+            case 420: ProbeClick(514, 259); break;
+            case 422: ProbeClick(837, 367); break;
+            case 424: captureNext = "107-service"; break;
+            case 426: ProbeClick(810, 430); break;
+            case 428: ProbeClick(176, 655); break;
+            case 430: ProbeClick(500, 655); break;
+            case 432:
+                if (ship.HitPoints != ship.MaximumHull || ship.ModuleWear![0] > 0 || Draft.Drive == ship.Fit.Drive)
+                    throw new InvalidOperationException($"Service changed a draft or left damage. {toast}");
+                ProbeClick(814, 374);
+                break;
+            case 434: ProbeClick(575, 373); break;
+            case 436: ProbeClick(629, 677); break;
+            case 438:
+                if (!excluded.Contains(ship.Id)) throw new InvalidOperationException("Could not exclude hull.");
+                ProbeClick(458, 679);
+                break;
+            case 440: ProbeClick(816, 376); break;
+            case 442: ProbeClick(262, 636); break;
+            case 444: ProbeClick(818, 548); break;
+            case 446: captureNext = "108-supplies"; break;
+            case 448: ProbeClick(753, 659); break;
+            case 450:
+                if (campaign.Local.Port!.Stock.Alloy != 4 || campaign.Local.Port.Build != null || excluded.Count != 0)
+                    throw new InvalidOperationException($"Yard supply controls diverged. {toast}");
+                break;
+            case 452: ProbeClick(108, 260); break;
+            case 454: ProbeClick(650, 356); break;
+            case 456: ProbeClick(319, 439); break;
+            case 458: ProbeClick(313, 498); break;
+            case 460: ProbeClick(313, 498); break;
+            case 462:
+                if (Draft.Frame != new ShipFrame(Framing.Carbon, Framing.Ceramic, Framing.Alloy) || !handlingStats)
+                    throw new InvalidOperationException("Frame did not reach handling preview.");
+                captureNext = "109-frame";
+                break;
+            case 464: ProbeClick(1200, 747); break;
+            case 466:
+                if (handlingStats) throw new InvalidOperationException("Stats toggle failed.");
+                ProbeClick(410, 260);
+                break;
+            case 468: ProbeClick(601, 686); break;
+            case 470: ProbeClick(605, 260); break;
+            case 472: ProbeClick(810, 418); break;
+            case 474: ProbeClick(611, 418); break;
+            case 476:
+                if (draftRun.Delivered < 1 || draftRun.FuelUsed != 2 || ship.Fuel < 20)
+                    throw new InvalidOperationException("Pod trial missed delivery or spent live fuel.");
+                captureNext = "110-pod-trial";
+                break;
+            case 478:
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
                 Exit();
                 break;
