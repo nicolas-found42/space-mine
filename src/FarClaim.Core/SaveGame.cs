@@ -405,7 +405,7 @@ public sealed partial class Campaign
         foreach (var undo in state.RefitUndo ?? [])
             if (undo is null || !undoShips.Add(undo.Ship) || !Valid(undo.Yard) ||
                 undo.Ship.Value < 1 || undo.Ship.Value >= state.NextShip || !undo.PreviousFit.IsCoherent() ||
-                !undo.PreviousFit.CrewPlan.Valid() || !undo.PreviousFit.Paintwork.Valid() || !undo.PreviousFit.Tune.Valid() ||
+                !undo.PreviousFit.Rigs.Valid() || !undo.PreviousFit.CrewPlan.Valid() || !undo.PreviousFit.Paintwork.Valid() || !undo.PreviousFit.Tune.Valid() ||
                 Math.Abs((long)undo.NetCost) > maxSwap || undo.AtTick < 0 || undo.AtTick > state.Tick)
                 throw new InvalidDataException("Save has an invalid refit history.");
         if (!flagship) throw new InvalidDataException("Save has no live Freehold flagship.");

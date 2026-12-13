@@ -48,7 +48,7 @@ public sealed partial class Campaign
             if (ship.Cargo.Total > Catalog.CargoCapacity(ship.Hull, order.Fit))
                 return new(0, 0, $"Unload {ship.Name} before reducing hold capacity.");
             changed++;
-            net += ComputeFitDeltaCost(ship.Fit, order.Fit, 100).NetCost;
+            net += DesignDelta(ship.Fit, order.Fit).NetCost;
         }
         string? blocker = changed == 0 ? "Design already installed." :
             net > Credits ? $"Short by {net - Credits:N0} cr." :
@@ -67,7 +67,7 @@ public sealed partial class Campaign
         {
             var ship = Find(id)!;
             if (ship.Fit == order.Fit) continue;
-            var delta = ComputeFitDeltaCost(ship.Fit, order.Fit, 100);
+            var delta = DesignDelta(ship.Fit, order.Fit);
             RecordRefitUndo(id, order.Yard, ship.Fit, delta.NetCost);
             ship.Fit = order.Fit;
             ship.Shield = Math.Min(ship.Shield, ship.MaximumShield);
@@ -77,7 +77,7 @@ public sealed partial class Campaign
     }
 
     public static int DesignPrice(Hull hull, Fitting fit) =>
-        Catalog.Ship(hull).Price + Math.Max(0, ComputeFitDeltaCost(Catalog.DefaultFit(hull), fit, 100).NetCost);
+        Catalog.Ship(hull).Price + Math.Max(0, DesignDelta(Catalog.DefaultFit(hull), fit).NetCost);
 
     private ActionResult OrderDesign(BuildDesign order)
     {

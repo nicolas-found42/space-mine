@@ -271,4 +271,33 @@ internal static class ShipDesignScenarios
             throw new InvalidOperationException("Loaded invalid workshop settings.");
         }
     }
+
+    public static void Utility()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        var ship = game.Flagship;
+        var stock = ship.Fit;
+        Fitting Kit(RigKit left, RigKit right = RigKit.Empty) => stock with { Rigs = new(left, right) };
+        var invalid = Kit(RigKit.Resonator, RigKit.Winch);
+        Check.That(Campaign.DesignBlocker(Hull.Rig, invalid) != null && Campaign.DesignBlocker(Hull.Capital, invalid) == null &&
+            Campaign.DesignBlocker(Hull.Capital, Kit(RigKit.Winch, RigKit.Winch)) != null, "Calibration limits failed.");
+        var pair = Kit(RigKit.Radiator, RigKit.Brake);
+        var order = new InstallDesign(Catalog.Home, ship.Hull, pair, [ship.Id]);
+        var before = game.Credits;
+        Check.Give(game, order);
+        Check.That(game.Credits == before - 255 && Catalog.Draw(pair) == Catalog.Draw(stock) + 5 &&
+            Catalog.Mass(ship.Hull, pair) == Catalog.Mass(ship.Hull, stock) + 15, "Rig costs diverged.");
+        Check.That(Campaign.Deserialize(game.Serialize()).Flagship.Fit == pair, "Rigs lost on restore.");
+        Check.Give(game, new UndoRefit(ship.Id));
+        Check.That(ship.Fit == stock && game.Credits == before, "Rig undo failed.");
+        TrialResult Test(Fitting fit) => Campaign.Trial(Hull.Rig, fit, new(100, false, false, false));
+        var normal = Test(stock);
+        Check.That(Test(Kit(RigKit.Radiator)).PeakHeat < normal.PeakHeat &&
+            Test(Kit(RigKit.Brake)).StopDistance < normal.StopDistance &&
+            Test(Kit(RigKit.Charger)).Shield > normal.Shield &&
+            Test(Kit(RigKit.Resonator)).Mined > normal.Mined &&
+            Kit(RigKit.Aperture).ScanRadius() == stock.ScanRadius() + 170 &&
+            Kit(RigKit.Winch).TractorRadius() == stock.TractorRadius() + 55, "Rig effects failed.");
+    }
 }

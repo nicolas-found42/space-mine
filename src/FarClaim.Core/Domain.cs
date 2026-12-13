@@ -306,6 +306,12 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
     public Livery Paintwork { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public CrewPlan CrewPlan { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public RigPair Rigs { get; init; }
+
+    public int ScanRadius() => Tune.Range(Scanner) + (Rigs.Has(RigKit.Aperture) ? 170 : 0);
+    public int TractorRadius() => Tune.Radius() + (Rigs.Has(RigKit.Winch) ? 55 : 0);
+    public float Cutting(bool trace) => Tune.CutRate(trace) * (Rigs.Has(RigKit.Resonator) ? 1.25f : 1f);
 
     public Module? At(Slot slot) => slot switch
     {
@@ -397,7 +403,8 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
     public int CountDifferences(Fitting other) =>
         (Drive != other.Drive ? 1 : 0) + (Beam != other.Beam ? 1 : 0) + (Hold != other.Hold ? 1 : 0) +
         (Core != other.Core ? 1 : 0) + (Scanner != other.Scanner ? 1 : 0) + (Shield != other.Shield ? 1 : 0) +
-        (Gun != other.Gun ? 1 : 0) + (Plant != other.Plant ? 1 : 0);
+        (Gun != other.Gun ? 1 : 0) + (Plant != other.Plant ? 1 : 0) +
+        (Rigs.Port != other.Rigs.Port ? 1 : 0) + (Rigs.Starboard != other.Rigs.Starboard ? 1 : 0);
 }
 
 public readonly record struct Radio(string Text, NoticeKind Kind, long Tick)

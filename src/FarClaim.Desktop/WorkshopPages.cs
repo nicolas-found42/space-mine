@@ -22,11 +22,11 @@ internal sealed partial class FarClaimGame
         Setting("STEERING", t.Steering, t with { Steering = NextEnum(t.Steering) },
             $"Turn limit {t.Turn():P0} · response {t.Slew():P0}");
         Setting("CUTTER OPTICS", t.Cutter, t with { Cutter = NextEnum(t.Cutter) },
-            $"Rock {t.CutRate(false):P0} · trace {t.CutRate(true):P0} · heat {t.CutHeat():P0}");
+            $"Rock {Draft.Cutting(false):P0} · trace {Draft.Cutting(true):P0} · heat {t.CutHeat():P0}");
         Setting("SURVEY", t.Scan, t with { Scan = NextEnum(t.Scan) },
-            $"{t.Range(Draft.Scanner)} u · recharge {t.ScanTicks() * Campaign.StepTime:0.00} s · deep needs 4 power");
+            $"{Draft.ScanRadius()} u · recharge {t.ScanTicks() * Campaign.StepTime:0.00} s · deep needs 4 power");
         Setting("TRACTOR", t.Collector, t with { Collector = NextEnum(t.Collector) },
-            $"{t.Radius()} u · pull {t.Pull():P0} · wide needs 5 power");
+            $"{Draft.TractorRadius()} u · pull {t.Pull():P0} · wide needs 5 power");
         Setting("PLANT [K]", t.Plant, t with { Plant = NextEnum(t.Plant) }, Draft.Plant is null ?
             "Fit a processing plant to tune production." : t.Plant switch
             {
@@ -35,7 +35,7 @@ internal sealed partial class FarClaimGame
                 _ => "1 t per cycle · 13 heat"
             }, Draft.Plant is not null);
         Setting("POWER [P]", t.Power, t with { Power = NextEnum(t.Power) },
-            $"Thrust {t.Thrust():P0} · cut {t.CutRate(false):P0} · shield charge {t.Recharge():P0}");
+            $"Thrust {t.Thrust():P0} · cut {Draft.Cutting(false):P0} · shield charge {t.Recharge() * Draft.Rigs.Recharge():P0}");
         Setting("HEAT GUARD", t.Shed, t with { Shed = NextEnum(t.Shed) }, t.Shed switch
         {
             HeatGuard.Manual => "No automatic cutoff. F6 controls thermal boosts.",

@@ -6,7 +6,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private enum Bench { Parts, Tuning, Livery, Library, Orders, Trial, Crew }
+    private enum Bench { Parts, Tuning, Livery, Library, Orders, Trial, Crew, Rigs }
     private enum Naming { Ship, Design }
     private Bench bench;
     private Ship? workshopShip;
@@ -78,15 +78,15 @@ internal sealed partial class FarClaimGame
         var x = 60;
         foreach (var page in Enum.GetValues<Bench>())
         {
-            Button(new(x, 242, 107, 40), page.ToString().ToUpperInvariant(), () =>
+            Button(new(x, 242, 94, 40), page.ToString().ToUpperInvariant(), () =>
             {
                 paletteOrder = null;
                 bench = page;
                 deleting = null;
             }, true, page == bench);
-            x += 113;
+            x += 101;
         }
-        Button(new(851, 242, 114, 40), "CLOSE DRAFT", EndDesign);
+        Button(new(868, 242, 97, 40), "CLOSE", EndDesign);
         draw.Head(Catalog.Ship(hull).Name, 61, 298, 33, Ink.Text);
         Button(new(337, 297, 145, 38), "NEXT HULL", () =>
         {
@@ -111,6 +111,7 @@ internal sealed partial class FarClaimGame
 
         switch (bench)
         {
+            case Bench.Rigs: DrawRigs(); break;
             case Bench.Crew: DrawCrewPlan(); break;
             case Bench.Trial: DrawTrial(current); break;
             case Bench.Parts: DrawDraftParts(current); break;
@@ -132,8 +133,9 @@ internal sealed partial class FarClaimGame
             if (Apply(new UndoRefit(ship.Id)).Ok) Draft = ship.Fit;
         }, ship.Hull == hull && campaign.CanUndoRefit(ship.Id) && selectedSector == ship.Sector);
         Button(new(498, 770, 207, 41), "SELECT SHIP", () => Navigate(Deck.Fleet));
-        Button(new(716, 770, 249, 41), $"FIT FC-{ship.Id.Value:000}  {PriceLabel(quote.NetCost)}", () => Apply(single),
-            blocker is null, blocker is null);
+        var cost = Campaign.DesignDelta(current, Draft).NetCost;
+        var price = hull == ship.Hull ? $"FIT FC-{ship.Id.Value:000}  {PriceLabel(cost)}" : $"BUILD  {Campaign.DesignPrice(hull, Draft):N0} CR";
+        Button(new(716, 770, 249, 41), price, () => Apply(single), blocker is null, blocker is null);
     }
 
     private static string PriceLabel(int amount) => amount < 0 ? $"+{-amount:N0} CR" : $"{amount:N0} CR";
@@ -203,10 +205,10 @@ internal sealed partial class FarClaimGame
         Row("HOLD T", $"{Catalog.CargoCapacity(hull, current)}", $"{mockup.Capacity}", tons > mockup.Capacity);
         Row("ACCEL U/S^2", $"{before.ColdAcceleration:0}", $"{after.ColdAcceleration:0}");
         Row("DRIVE HEAT/S", $"{before.ThrustHeatPerSecond:+0.0;-0.0;0}", $"{after.ThrustHeatPerSecond:+0.0;-0.0;0}");
-        Row("SCAN U", $"{current.Tune.Range(current.Scanner)}", $"{Draft.Tune.Range(Draft.Scanner)}");
+        Row("SCAN U", $"{current.ScanRadius()}", $"{Draft.ScanRadius()}");
         Row("CUT REACH U", $"{current.Tune.Reach(current.Beam)}", $"{Draft.Tune.Reach(Draft.Beam)}");
-        Row("CUT RATE", $"{Catalog.Part(current.Beam).Rating * current.Tune.CutRate(false):0.0}",
-            $"{Catalog.Part(Draft.Beam).Rating * Draft.Tune.CutRate(false):0.0}");
+        Row("CUT RATE", $"{Catalog.Part(current.Beam).Rating * current.Cutting(false):0.0}",
+            $"{Catalog.Part(Draft.Beam).Rating * Draft.Cutting(false):0.0}");
         Row("SHIELD", $"{Catalog.Part(current.Shield).Rating}", $"{mockup.MaximumShield}");
         Label("Cold drive · base cut before focus", 1035, 741);
     }

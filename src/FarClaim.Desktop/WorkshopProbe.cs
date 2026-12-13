@@ -38,7 +38,7 @@ internal sealed partial class FarClaimGame
             case 28: ProbeClick(272, 460); break;
             case 30: ProbeClick(272, 549); break;
             case 32: captureNext = "77-tuning"; break;
-            case 34: ProbeClick(385, 262); break;
+            case 34: ProbeClick(308, 262); break;
             case 36:
             case 38: ProbeClick(317, 385); break;
             case 40: ProbeClick(726, 385); break;
@@ -53,7 +53,7 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Dry run changed live equipment or skipped a control.");
                 captureNext = "78-livery";
                 break;
-            case 53: ProbeClick(680, 258); break;
+            case 53: ProbeClick(610, 258); break;
             case 54: ProbeClick(135, 790); break;
             case 56:
                 foreach (var c in "Ice Runner") TypeLetter(c);
@@ -79,7 +79,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 72:
                 if (ship.Name != "Deep Vein") throw new InvalidOperationException("Rename failed.");
-                ProbeClick(558, 259);
+                ProbeClick(513, 259);
                 break;
             case 74: ProbeClick(263, 635); break;
             case 76: captureNext = "81-orders"; break;
@@ -110,7 +110,7 @@ internal sealed partial class FarClaimGame
                 Key(Keys.F4);
                 break;
             case 185: ProbeClick(1302, 166); break;
-            case 188: ProbeClick(680, 258); break;
+            case 188: ProbeClick(610, 258); break;
             case 191: ProbeClick(610, 382); break;
             case 194: ProbeClick(825, 382); break;
             case 197:
@@ -118,7 +118,7 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Trial missed the boost or wore live parts.");
                 captureNext = "85-design-trial";
                 break;
-            case 200: ProbeClick(788, 260); break;
+            case 200: ProbeClick(705, 260); break;
             case 202: ProbeClick(165, 409); break;
             case 204: ProbeClick(165, 461); break;
             case 206:
@@ -131,16 +131,26 @@ internal sealed partial class FarClaimGame
             case 215:
                 if (campaign.State.Squadrons?.Single().Replacements?[ship.Hull] != Draft)
                     throw new InvalidOperationException("Crew panel did not bind the current pattern.");
+                ProbeClick(820, 260);
+                break;
+            case 217: ProbeClick(794, 436); break;
+            case 219: ProbeClick(905, 478); break;
+            case 221:
+                if (Draft.Rigs != new RigPair(RigKit.Radiator, RigKit.Brake))
+                    throw new InvalidOperationException("Failed to load both utility rails.");
+                captureNext = "87-utility";
+                break;
+            case 223:
                 PrepareHandlingView();
                 campaign.Of(Banner.Freehold).Credits = 3000;
                 if (!campaign.Execute(new Commission(Hull.Miner, Catalog.Home)).Ok)
                     throw new InvalidOperationException("Failed to commission swap partner.");
                 slot = Slot.Beam;
                 break;
-            case 234: ProbeClick(1140, 716); break;
-            case 237: captureNext = "87-exchange"; break;
-            case 240: ProbeClick(1140, 716); break;
-            case 243:
+            case 242: ProbeClick(1140, 716); break;
+            case 245: captureNext = "88-exchange"; break;
+            case 248: ProbeClick(1140, 716); break;
+            case 251:
                 if (ship.Fit.Beam != Module.SplitBeam || campaign.State.Ships[^1].Fit.Beam != Module.StarterBeam)
                     throw new InvalidOperationException("Parts did not change ships.");
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");

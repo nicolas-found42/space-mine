@@ -461,6 +461,11 @@ internal sealed partial class FarClaimGame
         var forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading)) * size;
         var across = new Vector2(-forward.Y, forward.X);
         if (ship.Fit.Paintwork != default) DrawLivery(ship.Fit.Paintwork, center, forward, across, size);
+        if (ship.Fit.Rigs != default)
+        {
+            DrawUtilityMount(ship.Fit.Rigs.Port, center, forward, -across, size);
+            DrawUtilityMount(ship.Fit.Rigs.Starboard, center, forward, across, size);
+        }
         var sockets = Sockets[(int)ship.Banner];
         var tint = Procedural.Banners[(int)ship.Banner];
         Vector2 At(Vector2 point) => center + forward * point.X + across * point.Y;

@@ -55,6 +55,6 @@ public sealed partial class Campaign
     public static int CrewCut(Ship ship)
     {
         var rate = Math.Max(1, Catalog.Part(ship.Fit.Beam).Rating / 6) + (ship.Hull == Hull.Miner ? 3 : 0);
-        return Math.Max(1, (int)MathF.Round(rate * ship.Fit.Tune.CutRate(false) * OverheatOutputMultiplier(ship, Slot.Beam)));
+        return Math.Max(1, (int)MathF.Round(rate * ship.Fit.Cutting(false) * OverheatOutputMultiplier(ship, Slot.Beam)));
     }
 }

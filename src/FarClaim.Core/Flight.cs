@@ -48,7 +48,7 @@ public sealed partial class Campaign
         var drive = Catalog.Part(fitting.Drive);
         var rating = drive.Rating * fitting.Tune.Thrust();
         return new(mass, rating * 128 / mass, TurnRate(mass) * fitting.Tune.Turn(), FlightDynamics.TopSpeed(rating, mass),
-            BrakeRetention, drive.Heat * fitting.Tune.DriveHeat() + Catalog.Part(fitting.Core).Heat - FlightCooling * FlightDynamics.RadiatorFlux(0));
+            fitting.Rigs.Brake(BrakeRetention), drive.Heat * fitting.Tune.DriveHeat() + Catalog.Part(fitting.Core).Heat - (FlightCooling + fitting.Rigs.Cooling()) * FlightDynamics.RadiatorFlux(0));
     }
 
     internal static float FlightThrustOutput(float heat) => FlightDynamics.Efficiency(heat);
@@ -91,7 +91,7 @@ public sealed partial class Campaign
         }
         var brake = input.Brake ? Math.Clamp(ship.Velocity.Length() / MaximumDockSpeed, 0f, 1f) : 0;
         ship.DriveOutput = new(appliedThrust, brake);
-        ship.Velocity *= input.Brake ? BrakeRetention : 0.9985f;
+        ship.Velocity *= input.Brake ? ship.Fit.Rigs.Brake(BrakeRetention) : 0.9985f;
         // Bleed overspeed back toward the maximum speed set by ship stats and constants
         ship.Velocity = FlightDynamics.Govern(ship.Velocity, maximumSpeed);
         ship.Position += ship.Velocity * StepTime;
@@ -109,7 +109,7 @@ public sealed partial class Campaign
     private static void Cool(Ship ship, int cooling)
     {
         var heat = FlightDynamics.BoundHeat((float)ship.Heat);
-        var rejected = cooling * FlightDynamics.RadiatorFlux(heat);
+        var rejected = (cooling + ship.Fit.Rigs.Cooling()) * FlightDynamics.RadiatorFlux(heat);
         heat = FlightDynamics.BoundHeat(heat + ((float)Catalog.Part(ship.Fit.Core).Heat - rejected) * StepTime);
         if (ship.ShieldDelay > 0) ship.ShieldDelay--;
         else
@@ -121,7 +121,7 @@ public sealed partial class Campaign
                 var charge = FlightDynamics.ShieldTrickle +
                     FlightDynamics.ShieldSurge * (1 - Math.Max(0, shield / maximum));
                 var rate = (ship.Docked ? 16 : 5.6f) * charge * FlightDynamics.Efficiency(heat);
-                var gain = Math.Min(maximum - shield, rate * ship.Fit.Tune.Recharge() * OverheatOutputMultiplier(ship, Slot.Shield) * StepTime);
+                var gain = Math.Min(maximum - shield, rate * ship.Fit.Tune.Recharge() * ship.Fit.Rigs.Recharge() * OverheatOutputMultiplier(ship, Slot.Shield) * StepTime);
                 ship.Shield = Math.Min(ship.MaximumShield, shield + gain);
                 heat = FlightDynamics.BoundHeat(heat + gain * FlightDynamics.ShieldHeatPerPoint);
             }
@@ -167,7 +167,7 @@ public sealed partial class Campaign
     private void Scan(Ship ship, Sector sector)
     {
         ship.ScanCooldown = ship.Fit.Tune.ScanTicks();
-        var max = ship.Fit.Tune.Range(ship.Fit.Scanner);
+        var max = ship.Fit.ScanRadius();
         var range = max * FlightDynamics.Efficiency((float)ship.Heat);
         var count = 0;
         var masked = 0;
@@ -214,7 +214,7 @@ public sealed partial class Campaign
         var precision = assay && rock.Scanned && rock.TraceRemaining > 0;
         FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * (precision ? 1.31f : 1) * output);
         var standoff = Math.Max(0, Vector2.Dot(rock.Position - origin, forward) - rock.Radius);
-        var flux = beam.Rating * ship.Fit.Tune.CutRate(precision) * OverheatOutputMultiplier(ship, Slot.Beam) * output * FlightDynamics.BeamFocus(standoff, reach);
+        var flux = beam.Rating * ship.Fit.Cutting(precision) * OverheatOutputMultiplier(ship, Slot.Beam) * output * FlightDynamics.BeamFocus(standoff, reach);
         rock.Fracture += flux * StepTime * (precision ? 0.79f : rock.Scanned ? 1.22f : 0.83f);
         var hardness = 4 + rock.Grade * 2;
         if (rock.Fracture < hardness) return;
@@ -336,7 +336,7 @@ public sealed partial class Campaign
             }
             var offset = ship.Position - item.Position;
             var range = offset.LengthSquared();
-            if (!ship.Docked && range < ship.Fit.Tune.Radius() * ship.Fit.Tune.Radius() && ship.Cargo.Total < ship.Capacity)
+            if (!ship.Docked && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && ship.Cargo.Total < ship.Capacity)
             {
                 var pull = offset * (FlightDynamics.TractorRate * FlightDynamics.TractorRate) +
                     (ship.Velocity - item.Velocity) * (2 * FlightDynamics.TractorRate);
