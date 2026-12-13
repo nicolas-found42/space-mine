@@ -12,7 +12,29 @@ internal sealed partial class FarClaimGame
     private bool cargoPage;
     private Ship? workshopShip;
     private readonly Ship mockup = new() { Banner = Banner.Freehold };
-    private Fitting Draft { get => mockup.Fit; set => mockup.Fit = value; }
+    private Fitting Draft { get => mockup.Fit; set => ChangeDraft(mockup.Hull, value); }
+    private readonly record struct Sketch(Hull Hull, Fitting Fit);
+    private readonly List<Sketch> history = [];
+    private int revision;
+    private string? nextPart;
+
+    private void ChangeDraft(Hull hull, Fitting fit)
+    {
+        if (mockup.Hull == hull && Draft == fit) return;
+        history.RemoveRange(revision + 1, history.Count - revision - 1);
+        if (history.Count == 64) history.RemoveAt(0);
+        history.Add(new(hull, fit));
+        ReviewSketch(history.Count - 1);
+    }
+
+    private void ReviewSketch(int index)
+    {
+        revision = index;
+        (mockup.Hull, mockup.Fit) = history[revision];
+        paletteOrder = null;
+        deleting = null;
+    }
+
     private int libraryPage, copies = 1;
     private FitDoctrineId? deleting;
     private Naming? naming;
@@ -25,8 +47,10 @@ internal sealed partial class FarClaimGame
         workshopShip = ship;
         detailing = cargoPage = false;
         if (portraitConsole) FitViewport();
-        mockup.Hull = ship.Hull;
-        Draft = ship.Fit;
+        history.Clear();
+        history.Add(new(ship.Hull, ship.Fit));
+        ReviewSketch(0);
+        pinned = null;
         copies = 1;
         libraryPage = 0;
         bench = Bench.Parts;
@@ -97,11 +121,11 @@ internal sealed partial class FarClaimGame
         draw.Head(Catalog.Ship(hull).Name, 61, 298, 33, Ink.Text);
         Button(new(337, 297, 145, 38), "NEXT HULL", () =>
         {
-            mockup.Hull = NextEnum(hull);
-            Draft = Catalog.DefaultFit(mockup.Hull);
+            var next = NextEnum(hull);
+            ChangeDraft(next, Catalog.DefaultFit(next));
         });
         Button(new(492, 297, 135, 38), "FACTORY", () => Draft = Catalog.DefaultFit(hull));
-        Button(new(637, 297, 155, 38), "MY SHIP", () => { mockup.Hull = ship.Hull; Draft = ship.Fit; });
+        Button(new(637, 297, 155, 38), "MY SHIP", () => ChangeDraft(ship.Hull, ship.Fit));
         Button(new(802, 297, 163, 38), "RENAME SHIP", () => BeginName(Naming.Ship), hull == ship.Hull);
 
         var problem = campaign.WorkshopBlocker(hull, Draft);
@@ -116,6 +140,7 @@ internal sealed partial class FarClaimGame
             return;
         }
 
+        nextPart = null;
         switch (bench)
         {
             case Bench.Rigs: DrawRigs(); break;
@@ -132,8 +157,8 @@ internal sealed partial class FarClaimGame
         var quote = campaign.QuoteDesign(single);
         var blocker = problem ?? (hull == ship.Hull ? quote.Blocker : "Preview hull · use Orders to build or refit a group.");
         draw.Rect(62, 714, 900, 1, Ink.Line);
-        DrawTrimmed(blocker ?? "Ready to install · full part exchange credit. No charge for tuning or paint.", 62, 731, 900, 15,
-            problem != null ? Ink.Red : blocker != null ? Ink.Amber : Ink.Mint);
+        DrawTrimmed(problem ?? nextPart ?? blocker ?? "Ready to install · full part exchange credit. No charge for tuning or paint.", 62, 731, 900, 15,
+            problem != null ? Ink.Red : nextPart != null ? Ink.Text : blocker != null ? Ink.Amber : Ink.Mint);
         Button(new(62, 770, 192, 41), "SAVE AS", () => BeginName(Naming.Design), Campaign.DesignBlocker(hull, Draft) is null);
         Button(new(265, 770, 222, 41), $"UNDO FC-{ship.Id.Value:000}", () =>
         {
@@ -170,20 +195,31 @@ internal sealed partial class FarClaimGame
             var cost = (after is { } next ? Catalog.Part(next).Price : 0) - (before is { } old ? Catalog.Part(old).Price : 0);
             Label(socket.ToString().ToUpperInvariant(), 62, y + 10);
             Label(before is { } part ? Catalog.Part(part).Name : "Empty", 189, y + 10);
-            Button(new(413, y, 330, 35), !supported ? "NO SOCKET" : after is { } module ?
-                Catalog.Part(module).Name.ToUpperInvariant() : "EMPTY", () => CyclePart(socket), supported, changed);
+            var label = !supported ? "NO SOCKET" : after is { } module ? Catalog.Part(module).Name.ToUpperInvariant() : "EMPTY";
+            var button = new Rectangle(413, y, 330, 35);
+            Button(button, label, () => Draft = NextPart(socket), supported, changed);
+            if (supported && (button.Contains(cursor.ToPoint()) || nextPart == null && HasKeyboardFocus(button, label)))
+            {
+                var candidate = NextPart(socket);
+                var partName = candidate.At(socket) is { } id ? Catalog.Part(id).Name : "Empty";
+                var delta = Campaign.DesignDelta(Draft, candidate);
+                var watts = Catalog.Draw(candidate);
+                var capacity = Catalog.CoreCapacity(candidate);
+                nextPart = $"NEXT · {partName}   /   {watts}/{capacity} PWR   /   {Catalog.Mass(mockup.Hull, candidate)} T DRY   /   " +
+                    $"{delta.NetCost:+#,0;-#,0;0} CR" + (watts > capacity ? $"   /   SHORT {watts - capacity} PWR" : "");
+            }
             Label(changed ? $"{cost:+#,0;-#,0;0} CR" : "KEEP", 782, y + 10, changed ? Ink.Amber : Ink.Dim);
             y += 41;
         }
     }
 
-    private void CyclePart(Slot socket)
+    private Fitting NextPart(Slot socket)
     {
         var parts = Catalog.ModulesForSlot(socket);
         var index = 0;
         while (index < parts.Length && Draft.At(socket) != parts[index]) index++;
-        if (index == parts.Length - 1 && socket == Slot.Plant) Draft = Draft.WithoutPlant();
-        else Draft = Draft.With(socket, parts[index >= parts.Length - 1 ? 0 : index + 1]);
+        return index == parts.Length - 1 && socket == Slot.Plant ? Draft.WithoutPlant() :
+            Draft.With(socket, parts[index >= parts.Length - 1 ? 0 : index + 1]);
     }
 
     private void DrawDraftPreview(Ship ship)
@@ -196,7 +232,12 @@ internal sealed partial class FarClaimGame
         var tons = mockup.Cargo.Total;
         var before = Campaign.DescribeFlight(hull, current, tons);
         var after = Campaign.DescribeFlight(hull, Draft, tons);
-        draw.Head("Design preview", 1034, 242, 34, Ink.Text);
+        draw.Head("Draft", 1034, 242, 34, Ink.Text);
+        if (naming == null)
+        {
+            Button(new(1114, 242, 127, 38), "UNDO EDIT", () => ReviewSketch(revision - 1), revision > 0);
+            Button(new(1250, 242, 127, 38), "REDO EDIT", () => ReviewSketch(revision + 1), revision + 1 < history.Count);
+        }
         DrawTrimmed(same ? $"FC-{ship.Id.Value:000} / {ship.Name}" : "FACTORY REFERENCE", 1035, 290, 345, 15, Ink.Amber);
         var trail = Procedural.Pigment(Draft.Paintwork.Trail, Procedural.Banners[(int)Banner.Freehold]);
         for (var side = -1; side <= 1; side += 2)

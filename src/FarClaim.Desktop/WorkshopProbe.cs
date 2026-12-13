@@ -191,19 +191,46 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Cargo settings missed their draft.");
                 captureNext = "101-cargo";
                 break;
+            case 289:
+                ProbeClick(1210, 260);
+                break;
             case 290:
+                if (Draft.CargoGear.Bay != LaunchBay.Empty) throw new InvalidOperationException("Draft undo lost its history.");
+                ProbeClick(1325, 260);
+                break;
+            case 291:
+                if (Draft.CargoGear.Bay != LaunchBay.Pod) throw new InvalidOperationException("Draft redo failed.");
+                break;
+            case 292:
                 ProbeClick(710, 315);
                 break;
-            case 292: ProbeClick(280, 505); break;
-            case 294: ProbeClick(871, 787); break;
-            case 296: Key(Keys.E); break;
+            case 294: ProbeClick(280, 505); break;
+            case 296: ProbeClick(871, 787); break;
+            case 298: Key(Keys.E); break;
             case 315: Key(Keys.G); break;
             case 317:
                 if (campaign.State.Tender is not { Bay: LaunchBay.Pod, Units: 12 } || ship.Cargo.Ore != 22)
                     throw new InvalidOperationException($"Pod launch did not clear the hold. {toast}");
                 captureNext = "102-pod";
                 break;
-            case 320:
+            case 320: Key(Keys.F4); break;
+            case 340: ProbeClick(1290, 163); break;
+            case 343: ProbeClick(855, 260); break;
+            case 345: ProbeClick(612, 260); break;
+            case 347: ProbeClick(147, 676); break;
+            case 349: ProbeClick(108, 259); break;
+            case 351: ProbeClick(505, 397); break;
+            case 353:
+                if (nextPart == null || pinned?.Fit != ship.Fit || Draft == ship.Fit)
+                    throw new InvalidOperationException("Candidate preview or pinned trial failed.");
+                captureNext = "103-next-part";
+                break;
+            case 355: ProbeClick(612, 260); break;
+            case 357:
+                if (referenceRun.Speed == draftRun.Speed) throw new InvalidOperationException("Trial ignored drive edit.");
+                captureNext = "104-pin";
+                break;
+            case 359:
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
                 Exit();
                 break;

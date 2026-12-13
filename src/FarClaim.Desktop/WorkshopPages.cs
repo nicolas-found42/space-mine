@@ -107,8 +107,7 @@ internal sealed partial class FarClaimGame
             Label(Catalog.Ship(design.Hull).Name, 382, y + 10);
             Button(new(563, y, 114, 35), "LOAD", () =>
             {
-                mockup.Hull = design.Hull;
-                Draft = design.Fit;
+                ChangeDraft(design.Hull, design.Fit);
                 deleting = null;
                 bench = Bench.Parts;
             });

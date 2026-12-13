@@ -1060,7 +1060,7 @@ internal sealed partial class FarClaimGame : Game
             item.Enabled && item.Rect == previous.Rect && item.Label == previous.Label);
         // A cycled value changes its caption, but the editor stays on the same control.
         if (focus < 0 && previous != null && deck == Deck.Station && service == ServicePage.Fittings &&
-            workshopShip != null && bench is Bench.Parts or Bench.Tuning or Bench.Livery or Bench.Trial or Bench.Crew && previous.Rect.Y >= 359)
+            workshopShip != null && previous.Rect.Y >= 359)
             focus = nextHotspots.FindIndex(item => item.Enabled && item.Rect == previous.Rect);
         if (focusOrderAfterRecruit)
         {
