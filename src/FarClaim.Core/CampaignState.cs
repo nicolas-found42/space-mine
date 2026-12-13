@@ -24,6 +24,10 @@ public sealed class CampaignState
     public ShipId Flagship { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TenderTrip? Tender { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RockId? PulseTarget { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public float PulseEnergy { get; set; }
     public List<Sector> Sectors { get => sectors; set => sectors = value ?? []; }
     public List<Ship> Ships { get => ships; set => ships = value ?? []; }
     public List<Relations> Diplomacy { get => diplomacy; set => diplomacy = value ?? []; }
@@ -70,6 +74,8 @@ public sealed class Ledger
     public int VisitedMask { get; set; } = 1;
     public int Collected { get; set; }
     public int Surveyed { get; set; }
+    public int CoresSplit { get; set; }
+    public int Residue { get; set; }
     public int HandMined { get; set; }
     public int Assayed { get; set; }
     public int Sold { get; set; }
@@ -198,6 +204,8 @@ public sealed class Rock
     public int Radius { get; set; }
     public Material Material { get; set; }
     public int Grade { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int NotchTicks { get; set; }
     public int TraceRemaining { get; set; }
     public int Units { get; set; }
     public float Fracture { get => fracture; set => fracture = CampaignStateGuard.Finite(value, fracture); }

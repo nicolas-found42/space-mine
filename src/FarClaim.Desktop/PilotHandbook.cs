@@ -14,7 +14,8 @@ internal sealed partial class FarClaimGame
         ("MINING & COMBAT", [
             (["Q"], "Survey nearby rock and reveal better yields"), (["R", "LMB"], "Cut a seam · fly near debris to collect"),
             (["F", "RMB"], "Fire on hostile craft"), (["Z", "K"], "Precision-cut / operate the fitted plant"),
-            (["G"], "Launch fitted pod or collector")]),
+            (["G", "T"], "Launch tender / strip fast, lose up to 3 t"),
+            (["X", "SPACE"], "Pulse core · hold both to steady")]),
         ("NAVIGATION & COMMAND", [
             (["C", "J"], "Lock nearest gate / jump inside its range"), (["WHEEL", "TAB"], "Zoom / open sector atlas"),
             (["P"], "Pause in Atlas / resume on any command deck"),
@@ -30,7 +31,7 @@ internal sealed partial class FarClaimGame
             Surface(new(38, 212, 512, 430), Cyan);
             Surface(new(562, 212, 394, 430), Cyan);
             DrawHandbookGroup(0, 55, 235, 476, wide: true);
-            DrawHandbookGroup(1, 55, 431, 476, wide: true);
+            DrawHandbookGroup(1, 55, 411, 476, wide: true);
             DrawHandbookGroup(2, 578, 235, 361, wide: true);
             DrawFlightSettings(new(967, 212, 438, 430), compact: true);
         }
@@ -71,7 +72,7 @@ internal sealed partial class FarClaimGame
                 draw.Text(description.AsSpan(0, fit), labelX, row, size, Ink.Text);
                 DrawTrimmed(description.AsSpan(fit).TrimStart(), labelX, row + 15, available, size, Ink.Text);
             }
-            row += wide ? 33 : 27;
+            row += wide ? 30 : 26;
         }
         return row + 8;
     }

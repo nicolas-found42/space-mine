@@ -12,6 +12,7 @@ var scenarios = new (string Name, Action Run)[]
     ("opening award funds distinct legal sorties and settles once", WakeAwardRoutes),
     ("earned charters use uncommitted Home funds after civilian exhaustion", CharterFundingRecovery),
     ("mining facilities respect depot reservations", MiningScenarios.DepotRoom),
+    ("pulse anchors, thermal loss, strip residue and conserved trace", MiningScenarios.Core),
     ("precision assay and mass balance", Assay),
     ("handling trade-offs and denial preserve state", Handling),
     ("braking and thermal thrust match the helm profile", FlightProfile),

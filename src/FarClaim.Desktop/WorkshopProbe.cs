@@ -350,7 +350,6 @@ internal sealed partial class FarClaimGame
                 break;
             case 478:
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
-                Exit();
                 break;
         }
     }

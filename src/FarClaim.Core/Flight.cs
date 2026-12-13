@@ -62,7 +62,7 @@ public sealed partial class Campaign
         if (ship.ScanCooldown > 0) ship.ScanCooldown--;
         if (ship.JumpCooldown > 0) ship.JumpCooldown--;
         Cool(ship, ship.Docked ? 38 : FlightCooling);
-        if (ship.Docked) return;
+        if (ship.Docked) { ClearPulse(); return; }
         var headingError = input.Aim is { } aim && Vector2.DistanceSquared(aim, ship.Position) > 64 ?
             Wrap(Angle(aim - ship.Position) - ship.Heading) : 0;
         var mass = FlightDynamics.Mass(ship);
@@ -99,8 +99,14 @@ public sealed partial class Campaign
         var sector = At(ship.Sector);
         CollideRock(ship, sector);
         if (input.Scan && ship.ScanCooldown == 0) Scan(ship, sector);
-        if ((input.Mine || input.Assay) && ship.Heat < 94 && Suspended(ship) != HeatGuard.Cutters &&
-            !IsModuleBurnedOut(ship, Slot.Beam)) Mine(ship, sector, input.Assay);
+        var available = ship.Heat < 94 && Suspended(ship) != HeatGuard.Cutters && !IsModuleBurnedOut(ship, Slot.Beam);
+        if (input.Pulse || (State.PulseTarget != null && !input.Mine && !input.Assay && !input.Strip))
+            WorkCore(ship, sector, input, available);
+        else if (input.Mine || input.Assay || input.Strip)
+        {
+            ClearPulse();
+            if (available) Mine(ship, sector, input.Assay, input.Strip);
+        }
         if (input.Fire && ship.FireCooldown == 0 && ship.Heat < 92) Fire(ship);
     }
 
@@ -196,7 +202,7 @@ public sealed partial class Campaign
         Report(report, NoticeKind.Scan);
     }
 
-    private void Mine(Ship ship, Sector sector, bool assay)
+    private void Mine(Ship ship, Sector sector, bool assay, bool strip)
     {
         var beam = Catalog.Part(ship.Fit.Beam);
         var reach = ship.Fit.Tune.Reach(ship.Fit.Beam);
@@ -211,36 +217,22 @@ public sealed partial class Campaign
             return;
         }
         if (State.Tick % 3 == 0) Emit(NoticeKind.Beam, origin, rock.Position, ship.Banner, rock.Material);
+        strip &= rock.Scanned && !assay;
         var precision = assay && rock.Scanned && rock.TraceRemaining > 0;
-        FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * (precision ? 1.31f : 1) * output);
+        FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * (precision ? 1.31f : strip ? 1.45f : 1) * output);
         var standoff = Math.Max(0, Vector2.Dot(rock.Position - origin, forward) - rock.Radius);
         var flux = beam.Rating * ship.Fit.Cutting(precision) * OverheatOutputMultiplier(ship, Slot.Beam) * output * FlightDynamics.BeamFocus(standoff, reach);
         rock.Fracture += flux * StepTime * (precision ? 0.79f : rock.Scanned ? 1.22f : 0.83f);
         var hardness = 4 + rock.Grade * 2;
         if (rock.Fracture < hardness) return;
-        var tons = Math.Min(rock.Units, precision ? 3 : rock.Scanned ? 4 : 2);
+        var tons = Math.Min(rock.Units, precision ? 3 : strip ? 7 : rock.Scanned ? 4 : 2);
         if (tons <= 0)
         {
             sector.Rocks.Remove(rock);
             return;
         }
         rock.Fracture -= hardness;
-        rock.Units -= tons;
-        State.Progress.HandMined += tons;
-        var toShip = ship.Position - rock.Position;
-        var direction = toShip.LengthSquared() > 0.1f ? Vector2.Normalize(toShip) : -forward;
-        var originOfDebris = rock.Position + direction * rock.Radius * 0.8f;
-        var debrisVelocity = direction * 40 + Unit(Range(6284) / 1000f) * 12;
-        var harvested = precision ? Catalog.Sector(sector.Id).Trace : rock.Material;
-        AddDebris(sector, originOfDebris, debrisVelocity, harvested, precision ? 1 : tons);
-        if (precision)
-        {
-            rock.TraceRemaining--;
-            State.Progress.Assayed++;
-            if (tons > 1) AddDebris(sector, originOfDebris, debrisVelocity * 0.85f, rock.Material, tons - 1);
-        }
-        Emit(NoticeKind.Break, rock.Position, ship.Position, ship.Banner, harvested);
-        if (rock.Units <= 0) sector.Rocks.Remove(rock);
+        ReleaseCut(ship, sector, rock, tons, precision ? 1 : 0, strip ? Math.Min(3, rock.Units - tons) : 0);
     }
 
     public Rock? AimedRock()

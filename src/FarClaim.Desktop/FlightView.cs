@@ -892,7 +892,11 @@ internal sealed partial class FarClaimGame
         if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
             draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
 
-        if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
+        if (campaign.AimedRock() is { Scanned: true } target &&
+            (campaign.State.PulseTarget != null || LockedGate(ship) is null && !ShowDockAction(ship, sector) &&
+                constructionAnchor != sector.Id && SortieTaskFor(ship, sector) is SortieTask.Cut or SortieTask.Complete))
+            DrawCoreReadout(target);
+        else if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
         else if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
         else if (constructionAnchor == sector.Id && campaign.AssessAnchor(sector.Id) is { } anchor) DrawAnchorCard(ship, anchor);
         else

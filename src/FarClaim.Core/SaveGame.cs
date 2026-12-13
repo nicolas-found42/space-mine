@@ -61,7 +61,7 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 7;
+    private const int SaveVersion = 8;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -263,6 +263,10 @@ public sealed partial class Campaign
 
     private static void Validate(CampaignState state)
     {
+        if (state.PulseTarget is { Value: <= 0 } || !float.IsFinite(state.PulseEnergy) ||
+            state.PulseEnergy is < 0 or >= 100 || (state.PulseTarget is null) != (state.PulseEnergy == 0) ||
+            state.Progress.Residue < 0 || state.Progress.CoresSplit < 0)
+            throw new InvalidDataException("Invalid mining progress.");
         if (state.Tick < 0 || state.Random == 0 || state.NextYardProject < 1 || state.LatestFreightId < 0 || state.NextFitDoctrineId < 0 ||
             state.Sectors is not { Count: Catalog.SectorCount } || state.Factions is not { Count: 4 } ||
             state.Diplomacy is not { Count: 6 } || state.Ships is not { Count: > 0 and <= MaximumShips } ||
@@ -306,7 +310,7 @@ public sealed partial class Campaign
                 throw new InvalidDataException("Save has an invalid yard project.");
             foreach (var rock in sector.Rocks)
                 if (rock is null || !Finite(rock.Position) || rock.Id.Value <= 0 || rock.Id.Value >= state.NextRock ||
-                    !rockIds.Add(rock.Id) || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
+                    !rockIds.Add(rock.Id) || rock.NotchTicks is < 0 or >= SplitTicks || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
                     rock.Radius is < 1 or > 100 || !Enum.IsDefined(rock.Material))
                     throw new InvalidDataException("Save has invalid asteroid state.");
             foreach (var debris in sector.Flotsam)
