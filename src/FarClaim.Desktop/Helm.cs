@@ -1,0 +1,166 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+using Numerics = System.Numerics.Vector2;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    private enum Reference { None, Berth, Gate, Seam, Cloud, Wing, Cargo }
+    private Reference reference;
+    private Maneuver maneuver;
+    private Rock? helmRock;
+    private Ship? leader;
+    private Flotsam? pickup;
+    private readonly int[] holdRanges = [150, 150, 220, 180, 180, 240];
+    private bool showHelm;
+    private int HoldRange => holdRanges[(int)campaign.Flagship.Hull];
+    private Rectangle HelmBounds => new(391, CommandAlertBottom + 6, 658, reference == Reference.None ? 111 : 93);
+
+    private void ReleaseHelm()
+    {
+        reference = Reference.None;
+        maneuver = Maneuver.Manual;
+        helmRock = null;
+        leader = null;
+        pickup = null;
+        showHelm = false;
+    }
+
+    private FlightFix? ResolveFix()
+    {
+        var sector = campaign.Local;
+        var ship = campaign.Flagship;
+        return reference switch
+        {
+            Reference.Berth when campaign.Accessible(ship.Banner, ship.Sector) => new(default, default, 95),
+            Reference.Gate when LockedGate(ship) is { } gate => new(gate, default, 70),
+            Reference.Seam when helmRock != null && sector.Rocks.Contains(helmRock) =>
+                new(helmRock.Position, default, helmRock.Radius + 64),
+            Reference.Cloud when helmRock != null && sector.Rocks.Contains(helmRock) => campaign.CloudFix(helmRock),
+            Reference.Wing when leader is { Alive: true, TransitSeconds: 0 } && leader.Sector == ship.Sector =>
+                new(leader.Position, leader.Velocity, 110),
+            Reference.Cargo when pickup != null && sector.Flotsam.Contains(pickup) => new(pickup.Position, pickup.Velocity),
+            _ => null
+        };
+    }
+
+    private void ReadHelm(KeyboardState keys, FlightInput input)
+    {
+        bool Press(Keys key) => keys.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
+        var ship = campaign.Flagship;
+        if (ship.Docked) { ReleaseHelm(); return; }
+        if (Press(Keys.O))
+        {
+            if (showHelm) ReleaseHelm();
+            else showHelm = true;
+        }
+        for (var i = 1; i <= 6; i++)
+        {
+            if (!Press(Keys.D0 + i)) continue;
+            var next = (Reference)i;
+            var cycle = reference == next;
+            maneuver = Maneuver.Manual;
+            reference = next;
+            showHelm = true;
+            var local = campaign.Local;
+            switch (next)
+            {
+                case Reference.Gate:
+                    if (LockedGate(ship) == null) ChooseNearestGate();
+                    break;
+                case Reference.Seam:
+                case Reference.Cloud:
+                    var candidates = local.Rocks.Where(r => next == Reference.Seam || r.Scanned && r.Material == Material.Ice)
+                        .OrderBy(r => Numerics.DistanceSquared(ship.Position, r.Position));
+                    helmRock = !cycle && next == Reference.Seam && campaign.AimedRock() is { } aimed
+                        ? aimed : CycleFix(candidates, cycle ? helmRock : null);
+                    break;
+                case Reference.Wing:
+                    leader = CycleFix(campaign.State.Ships.Where(s => s != ship && s.Alive && s.Banner == ship.Banner &&
+                        s.Sector == ship.Sector && s.TransitSeconds == 0), cycle ? leader : null);
+                    break;
+                case Reference.Cargo:
+                    pickup = CycleFix(local.Flotsam.OrderBy(f => Numerics.DistanceSquared(ship.Position, f.Position)),
+                        cycle ? pickup : null);
+                    break;
+            }
+            if (ResolveFix() == null)
+            {
+                Toast(next == Reference.Cloud ? "Survey ice with Q to track a cloud." : $"No local {next.ToString().ToLowerInvariant()} to track.", false);
+                reference = Reference.None;
+            }
+        }
+        if (reference == Reference.None) return;
+        var step = (Press(Keys.OemPlus) ? 1 : 0) - (Press(Keys.OemMinus) ? 1 : 0);
+        if (step != 0) holdRanges[(int)ship.Hull] = Math.Clamp(HoldRange + step * 25, 100, 450);
+        if (Press(Keys.D7)) maneuver = Maneuver.Match;
+        if (Press(Keys.D8)) maneuver = Maneuver.Approach;
+        if (Press(Keys.D9)) maneuver = Maneuver.Hold;
+        if (Press(Keys.D0)) maneuver = maneuver == Maneuver.Clockwise ? Maneuver.Counterclockwise : Maneuver.Clockwise;
+        if (input.ManualOverride) maneuver = Maneuver.Manual;
+    }
+
+    private static T? CycleFix<T>(IEnumerable<T> source, T? current) where T : class
+    {
+        T? first = null;
+        var take = current == null;
+        foreach (var item in source)
+        {
+            if (take) return item;
+            first ??= item;
+            take = item == current;
+        }
+        return first;
+    }
+
+    private FlightInput HelmInput(FlightInput input)
+    {
+        if (reference == Reference.None) return input;
+        if (ResolveFix() is { } fix) return campaign.Guide(input, fix, maneuver, HoldRange);
+        ReleaseHelm();
+        Toast("Reference lost · manual helm", false);
+        return input;
+    }
+
+    private void DrawHelm()
+    {
+        if (!showHelm) return;
+        var box = HelmBounds;
+        CutFill(box, 8, Instrument);
+        CutOutline(box, 8, Ink.Alpha(Cyan, 123));
+        var left = box.Left + 18;
+        var y = box.Top + 12;
+        if (ResolveFix() is not { } fix)
+        {
+            draw.Text("FLIGHT COMPUTER     1 BERTH   2 GATE   3 SEAM   4 ICE   5 SHIP   6 CARGO", left, y, 14, Cyan);
+            draw.Text("U reverse    , . slide    L coast / free / course    BACK turn & stop", left, y + 23, 14, Ink.Text);
+            draw.Text("N boost · uses shield    I charge travel · wide turns    SPACE brake", left, y + 46, 14, Ink.Text);
+            draw.Text("Select a reference above · repeat to cycle · O closes", left, y + 69, 14, Ink.Amber);
+            return;
+        }
+        var motion = campaign.MotionAt(fix, HoldRange);
+        var name = reference switch
+        {
+            Reference.Wing => leader!.Name,
+            Reference.Gate => Catalog.Sector(selectedJump).Name,
+            Reference.Seam or Reference.Cloud => $"{reference} {helmRock!.Id.Value}",
+            Reference.Cargo => $"{pickup!.Units} t {pickup.Material}",
+            _ => "Berth"
+        };
+        var mode = maneuver switch
+        {
+            Maneuver.Clockwise => "Orbit CW",
+            Maneuver.Counterclockwise => "Orbit CCW",
+            _ => maneuver.ToString()
+        };
+        draw.Text(Trim(name.ToUpperInvariant(), 178, 15), left, y, 15, Cyan);
+        draw.Text($"{mode.ToUpperInvariant()}    {motion.Distance:0} U    CLOSE {motion.Closing:+0;-0;0}    SLIP {motion.Slip:+0;-0;0}", left + 190, y, 15, Ink.Text);
+        draw.Text($"7 Match   8 Approach   9 Hold   0 Orbit / reverse   +/- {HoldRange} u", left, y + 24, 14, Ink.Text);
+        draw.Text($"Turn limit {motion.TurnSpeed:0} u/s at {HoldRange} u    Steer to cancel    O release", left, y + 48, 14, Ink.Amber);
+        var at = Project(fix.Position);
+        var pin = Vector2.Clamp(at, new(FlightSafe.Left + 12, FlightSafe.Top + 12), new(FlightSafe.Right - 12, FlightSafe.Bottom - 12));
+        if (!box.Contains(pin.ToPoint())) draw.Circle(pin, 10, Cyan, 2, 16);
+    }
+}

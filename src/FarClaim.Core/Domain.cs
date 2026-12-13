@@ -475,6 +475,9 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
     Vector2? Aim = null, bool Assay = false, bool Pulse = false, bool Strip = false, bool Skim = false,
     float Strafe = 0, FlightAssist Assist = FlightAssist.Coast, bool Boost = false, bool Travel = false, bool Retro = false)
 {
+    [JsonIgnore]
+    public bool ManualOverride => Turn != 0 || Thrust != 0 || Strafe != 0 || Brake || Retro || Boost || Travel || Aim != null;
+
     public static FlightInput Neutral => default;
 
     public bool IsFinite() =>

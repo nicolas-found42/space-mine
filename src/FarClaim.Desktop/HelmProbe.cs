@@ -50,6 +50,29 @@ internal sealed partial class FarClaimGame
                 Hold(360, Keys.Back);
                 if (campaign.Flagship.Velocity.Length() > 1) throw new InvalidOperationException("Retro burn failed.");
                 Console.WriteLine("Boost into travel and retro stop completed.");
+                Hold(1, Keys.O);
+                captureNext = "132-computer";
+                break;
+            case 10:
+                Hold(1, Keys.D1);
+                Hold(1, Keys.D0);
+                Hold(400);
+                if (maneuver != Maneuver.Clockwise) throw new InvalidOperationException("Orbit did not latch.");
+                camera = X(campaign.Flagship.Position);
+                captureNext = "133-orbit";
+                break;
+            case 13:
+                Hold(1, Keys.D0);
+                Hold(1, Keys.OemPlus);
+                if (maneuver != Maneuver.Counterclockwise || HoldRange != 175)
+                    throw new InvalidOperationException("Orbit reversal or range trim failed.");
+                Hold(1, Keys.A);
+                if (maneuver != Maneuver.Manual) throw new InvalidOperationException("Pilot override failed.");
+                Hold(1, Keys.D8);
+                Hold(400);
+                Hold(1, Keys.E);
+                if (!campaign.Flagship.Docked || showHelm) throw new InvalidOperationException("Berth handoff failed.");
+                Console.WriteLine("Orbit, range trim, manual takeover and berth handoff completed.");
                 Exit();
                 break;
         }

@@ -22,6 +22,7 @@ var scenarios = new (string Name, Action Run)[]
     ("new campaign from surveyed face to financed lunar cluster through serialized inputs", MiningScenarios.MiningRoute),
     ("precision assay and mass balance", Assay),
     ("shield burst, travel spool, thermal locks and retro burn", FlightScenarios.Drive),
+    ("relative guidance, orbit reversal, skimming and manual takeover", FlightScenarios.Guidance),
     ("body jets, shared thrust and selectable drift", FlightScenarios.Jets),
     ("handling trade-offs and denial preserve state", Handling),
     ("braking and thermal thrust match the helm profile", FlightProfile),

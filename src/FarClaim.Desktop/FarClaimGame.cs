@@ -183,7 +183,8 @@ internal sealed partial class FarClaimGame : Game
             try
             {
                 var loaded = Campaign.Open(saveFile);
-                campaign = loaded.Campaign;
+                ReleaseHelm();
+            campaign = loaded.Campaign;
                 Toast(loaded.Recovered ? "Restored the previous campaign save." : "Campaign restored.", true);
             }
             catch (NewerCampaignSaveException error)
@@ -437,6 +438,7 @@ internal sealed partial class FarClaimGame : Game
                 keyboard.IsKeyDown(Keys.X), keyboard.IsKeyDown(Keys.T), keyboard.IsKeyDown(Keys.H), strafe, flightAssist,
                 keyboard.IsKeyDown(Keys.N), keyboard.IsKeyDown(Keys.I), keyboard.IsKeyDown(Keys.Back))
             : new FlightInput(0, 0, true, false, false, false);
+        if (deck == Deck.Cockpit && navCooldown == 0) ReadHelm(keyboard, controls);
         if (deck != Deck.Help && !planningPaused) RunTicks(elapsed, controls);
         lastKeyboard = keyboard;
         lastMouse = mouse;
@@ -487,6 +489,7 @@ internal sealed partial class FarClaimGame : Game
         }
         laneLocked = Campaign.Connected(origin, selectedJump);
         if (!Apply(new Jump(selectedJump)).Ok) return;
+        ReleaseHelm();
         laneLocked = false;
         selectedSector = campaign.Flagship.Sector;
         selectedJump = origin;
@@ -605,7 +608,7 @@ internal sealed partial class FarClaimGame : Game
         {
             if (!benchmarkProbe)
             {
-                campaign.Step(input);
+                campaign.Step(HelmInput(input));
                 if (campaign.State.Progress.LastRecovery is { Acknowledged: false }) break;
             }
             else
@@ -665,6 +668,7 @@ internal sealed partial class FarClaimGame : Game
     private void Navigate(Deck next)
     {
         if (deck == next) return;
+        ReleaseHelm();
         if (deck == Deck.Atlas)
         {
             CancelRouteDraft();
@@ -883,6 +887,7 @@ internal sealed partial class FarClaimGame : Game
 
     private void LockLane(SectorId destination)
     {
+        if (reference == Reference.Gate) maneuver = Maneuver.Manual;
         selectedJump = destination;
         laneLocked = true;
         claimCourse = null;

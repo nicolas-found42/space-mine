@@ -243,6 +243,7 @@ internal sealed partial class FarClaimGame
         view.Origin = ownCenter;
         pilotHit = Around(ownCenter, Campaign.ShipRadius(flagship) * 2.45f * FlightZoom + 16);
         Protect(pilotHit, 18);
+        if (showHelm) Protect(HelmBounds, 6);
         if (ShowCharterAward) Protect(CharterAction, 6);
         Protect(ContactSummary, 10);
         if (sector.Port is { } port)

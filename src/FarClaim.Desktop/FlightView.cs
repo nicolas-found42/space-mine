@@ -227,6 +227,7 @@ internal sealed partial class FarClaimGame
         lockedGateCuePresented = false;
         draw.Begin();
         DrawContactMarkers();
+        DrawHelm();
         var sortie = SortieTaskFor(ship, current);
         var needsCourseCue = claimCourse is not null || constructionAnchor == current.Id;
         if (needsCourseCue) DrawWaypoint(ship, current, sortie);
@@ -866,7 +867,7 @@ internal sealed partial class FarClaimGame
         draw.Text("SCOPE", 162, 760, 13, Cyan);
         draw.Head("2.6K", 162, 780, 23, Ink.Text);
         draw.Text("U RANGE", 162, 805, 10, Ink.Dim);
-        draw.Text("FIXED GRID", 162, 824, 10, Ink.Dim);
+        draw.Text("O HELM", 162, 824, 11, Cyan);
 
         draw.Head(Trim(ship.Name, 216, 31), 253, 743, 31, Ink.Text);
         draw.Text(Trim(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), 211, 13), 254, 781, 13, tint);

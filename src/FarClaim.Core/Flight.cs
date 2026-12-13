@@ -99,9 +99,7 @@ public sealed partial class Campaign
         ship.TurnSpeed = Approach(ship.TurnSpeed, turnTarget, StepTime * turnSlew);
         ship.Heading = Wrap(ship.Heading + ship.TurnSpeed * StepTime);
         var thrust = Catalog.Part(ship.Fit.Drive);
-        // A damaged drive retains emergency steerage so the ship can return for service.
-        var rating = thrust.Rating * tune.Thrust() * Math.Max(.25f, OverheatOutputMultiplier(ship, Slot.Drive));
-        if (Suspended(ship) == HeatGuard.Drive) rating *= .25f;
+        var rating = DriveRating(ship);
         var maximumSpeed = FlightDynamics.TopSpeed(rating, mass);
         var forward = Unit(ship.Heading);
         var right = new Vector2(-forward.Y, forward.X);

@@ -51,6 +51,55 @@ internal static class FlightScenarios
         Check.That(ship.Velocity.Length() < 1 && Math.Abs(ship.Heading) > 2.8f, "Retro did not flip and settle.");
     }
 
+    public static void Guidance()
+    {
+        var game = ClearSky();
+        var ship = game.Flagship;
+        var berth = new FlightFix(default, default, 95);
+        ship.Position = new(850, 250);
+        ship.Velocity = new(80, -55);
+        var copy = Campaign.Deserialize(game.Serialize());
+        var controls = new List<FlightInput>();
+        for (var i = 0; i < 720; i++)
+        {
+            var input = game.Guide(default, berth, Maneuver.Approach, 150);
+            controls.Add(input);
+            game.Step(input);
+        }
+        Check.That(!ship.Docked && ship.Position.Length() < Campaign.BerthRadius && ship.Velocity.Length() < 3,
+            $"Berth approach ended at {ship.Position} v {ship.Velocity}.");
+        var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(controls, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
+        foreach (var input in System.Text.Json.JsonSerializer.Deserialize<List<FlightInput>>(bytes,
+            new System.Text.Json.JsonSerializerOptions { IncludeFields = true })!) copy.Step(input);
+        Check.That(game.Digest() == copy.Digest(), "Recorded guidance diverged.");
+        Check.Give(game, new Dock());
+        Check.Give(game, new Dock());
+        foreach (var mode in new[] { Maneuver.Hold, Maneuver.Clockwise, Maneuver.Counterclockwise })
+        {
+            for (var i = 0; i < 600; i++) game.Step(game.Guide(default, berth, mode, 190));
+            var motion = game.MotionAt(berth, 190);
+            Check.That(Math.Abs(motion.Distance - 190) < 14 && Math.Abs(motion.Closing) < 3 &&
+                (mode == Maneuver.Hold ? Math.Abs(motion.Slip) < 1 : mode == Maneuver.Clockwise ? motion.Slip < -25 : motion.Slip > 25),
+                $"{mode} failed to settle: {motion}");
+        }
+        var drift = new FlightFix(default, new(34, -12));
+        for (var i = 0; i < 180; i++) game.Step(game.Guide(default, drift, Maneuver.Match, 0));
+        Check.That(Vector2.Distance(ship.Velocity, drift.Velocity) < 1, "Did not match inertial frame.");
+        var manual = new FlightInput { Strafe = -1 };
+        Check.That(game.Guide(manual, berth, Maneuver.Hold, 150) == manual, "Pilot input was overwritten.");
+        game = Campaign.New();
+        var ice = game.Local.Rocks[0];
+        ice.Scanned = true;
+        ice.Material = Material.Ice;
+        ice.Units = 18;
+        game.Local.Rocks.RemoveRange(1, game.Local.Rocks.Count - 1);
+        game.Flagship.Position = game.CloudFix(ice).Position;
+        for (var i = 0; i < 360; i++)
+            game.Step(game.Guide(new() { Skim = true }, game.CloudFix(ice), Maneuver.Approach, 0));
+        Check.That(game.State.Progress.Condensed == 6 && game.MotionAt(game.CloudFix(ice), 0).Distance < 5,
+            "Lost the rotating plume during skimming.");
+    }
+
     public static void Jets()
     {
         var game = ClearSky();
