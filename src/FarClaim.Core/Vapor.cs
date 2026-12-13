@@ -47,7 +47,6 @@ public sealed partial class Campaign
         if (rock.Units == 0) Local.Rocks.Remove(rock);
         ship.Cargo = ship.Cargo.Add(Material.Ice, 1);
         State.Progress.Condensed++;
-        State.Progress.HandMined++;
         State.Progress.Collected++;
         Emit(NoticeKind.Collect, VaporCenter(rock), ship.Position, ship.Banner, Material.Ice);
     }

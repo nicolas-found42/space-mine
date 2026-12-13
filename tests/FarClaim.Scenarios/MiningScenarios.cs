@@ -250,6 +250,9 @@ internal static class MiningScenarios
         Check.Tick(game, 1, scoop);
         Check.Tick(resume, 1, scoop);
         Check.That(ship.Cargo.Ice == 1 && rock.Units == 19 && game.Digest() == resume.Digest(), "Condensation lost mass on resume.");
+        var log = resume.State.Progress;
+        Check.That(log.Condensed == 1 && log.HandMined == 0 && log.DroneMined == 0 && log.Collected == ship.Cargo.Ice,
+            "Scoop credited the same ice to multiple extraction methods.");
         ship.Position = new(400, 0);
         Check.Tick(game, 60, scoop);
         Check.That(ship.Cargo.Ice == 1, "Scoop reached outside the cloud.");

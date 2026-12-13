@@ -144,6 +144,17 @@ internal sealed partial class FarClaimGame
                 if (campaign.State.Progress.DroneMined != 4 || campaign.State.Tender != null)
                     throw new InvalidOperationException("Cutter failed to return.");
                 Console.WriteLine("Y dispatched the collector and cut four tons from the marked seam.");
+                Hold(1, Keys.V);
+                break;
+            case 80:
+                var log = campaign.State.Progress;
+                if (millPage != MillPage.Log || log.HandMined != 19 || log.Condensed != 1 || log.DroneMined != 4)
+                    throw new InvalidOperationException("Pilot log mixed extraction methods.");
+                toastSeconds = 0;
+                captureNext = "123-methods";
+                break;
+            case 82:
+                Navigate(Deck.Cockpit);
                 campaign = Campaign.New();
                 campaign.Flagship.Cargo = new(Ore: 12);
                 campaign.Flagship.Position = new(0, 105);
