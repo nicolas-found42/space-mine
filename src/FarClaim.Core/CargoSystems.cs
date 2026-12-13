@@ -39,16 +39,18 @@ public readonly record struct CargoSystems(Baffle Gate, Partition Reserve, Mater
     };
 }
 
+public sealed record LaunchCutter : Command;
 public sealed record LaunchTender : Command;
 public sealed record TenderTrip(ShipId Carrier, SectorId Sector, LaunchBay Bay, Material Material, int Units,
-    Vector2 Start, long Departed, int Duration);
+    Vector2 Start, long Departed, int Duration, RockId? Target = null);
 
 public sealed partial class Campaign
 {
-    private ActionResult DispatchTender()
+    private ActionResult DispatchTender(bool cut = false)
     {
         var ship = Flagship;
         var gear = ship.Fit.CargoGear;
+        if (cut && gear.Bay != LaunchBay.Collector) return ActionResult.Reject("Fit a collector in Parts / Cargo to mine remotely.");
         if (gear.Bay == LaunchBay.Empty) return ActionResult.Reject("Fit a pod or collector under Parts / Cargo.");
         if (State.Tender != null) return ActionResult.Reject("A tender is already in flight.");
         if (ship.Docked || !ship.Alive) return ActionResult.Reject("Launch in open space.");
@@ -57,6 +59,7 @@ public sealed partial class Campaign
         if (ship.Fuel - cost < gear.FuelFloor()) return ActionResult.Reject($"Keep {gear.FuelFloor()} fuel in reserve. Launch needs {cost}.");
         var start = ship.Position;
         var material = gear.Priority;
+        RockId? target = null;
         int units;
         if (pod)
         {
@@ -72,20 +75,36 @@ public sealed partial class Campaign
         else
         {
             var range = cost == 1 ? 330 : 620;
-            var sample = Local.Flotsam.Where(f => f.Units > 0 && gear.Intake(ship, f.Material) > 0 &&
-                Vector2.DistanceSquared(ship.Position, f.Position) <= range * range)
-                .OrderByDescending(f => f.Material == gear.Priority).ThenByDescending(f => f.Units).FirstOrDefault();
-            if (sample == null) return ActionResult.Reject($"No eligible debris within {range} u. Check intake and space.");
-            material = sample.Material;
-            start = sample.Position;
-            units = Math.Min(Math.Min(sample.Units, gear.Intake(ship, material)), cost * 4);
-            sample.Units -= units;
-            if (sample.Units == 0) Local.Flotsam.Remove(sample);
+            if (cut)
+            {
+                var rock = Local.Rocks.Find(r => r.Priority && r.Scanned) ?? AimedRock();
+                if (rock is not { Scanned: true }) return ActionResult.Reject("Aim at a surveyed face or mark a seam in Mining (V).");
+                if (Vector2.DistanceSquared(rock.Position, ship.Position) > range * range)
+                    return ActionResult.Reject($"Approach seam #{rock.Id.Value} to within {range} u.");
+                if (gear.Intake(ship, rock.Material) == 0) return ActionResult.Reject("Check hold space and intake partition.");
+                target = rock.Id;
+                material = rock.Material;
+                start = rock.Position;
+                units = Math.Min(rock.Units, cost * 2);
+            }
+            else
+            {
+                var sample = Local.Flotsam.Where(f => f.Units > 0 && gear.Intake(ship, f.Material) > 0 &&
+                    Vector2.DistanceSquared(ship.Position, f.Position) <= range * range)
+                    .OrderByDescending(f => f.Material == gear.Priority).ThenByDescending(f => f.Units).FirstOrDefault();
+                if (sample == null) return ActionResult.Reject($"No eligible debris within {range} u. Check intake and space.");
+                material = sample.Material;
+                start = sample.Position;
+                units = Math.Min(Math.Min(sample.Units, gear.Intake(ship, material)), cost * 4);
+                sample.Units -= units;
+                if (sample.Units == 0) Local.Flotsam.Remove(sample);
+            }
         }
         ship.Fuel -= cost;
         var distance = Vector2.Distance(start, pod ? Vector2.Zero : ship.Position);
         var seconds = 1 + (int)MathF.Ceiling(distance / 180);
-        State.Tender = new(ship.Id, ship.Sector, gear.Bay, material, units, start, State.Tick, seconds * TicksPerSecond);
+        State.Tender = new(ship.Id, ship.Sector, gear.Bay, material, units, start, State.Tick, seconds * TicksPerSecond, target);
+        if (target is { } seam) return ActionResult.Accept($"Cutter to #{seam.Value} · up to {units} t · {seconds * 2} s round trip · {cost} fuel");
         return ActionResult.Accept($"{gear.Bay} · {units} t {MaterialName(material)} · {seconds} s · {cost} fuel");
     }
 
@@ -95,6 +114,22 @@ public sealed partial class Campaign
         State.Tender = null;
         var sector = At(trip.Sector);
         var ship = Find(trip.Carrier);
+        if (trip.Target is { } target)
+        {
+            var rock = sector.Rocks.Find(r => r.Id == target && r.Material == trip.Material && r.Scanned);
+            if (rock == null || ship is not { Alive: true } || ship.Sector != trip.Sector || ship.Fit.CargoGear.Bay != LaunchBay.Collector)
+            {
+                Report("Collector lost contact before cutting. No ore lifted.", NoticeKind.Alert);
+                return;
+            }
+            var amount = Math.Min(trip.Units, rock.Units);
+            rock.Units -= amount;
+            if (rock.Units == 0) sector.Rocks.Remove(rock);
+            State.Tender = trip with { Target = null, Units = amount, Departed = State.Tick };
+            State.Progress.DroneMined += amount;
+            Report($"Collector inbound · {amount} t {MaterialName(trip.Material)}.", NoticeKind.Collect);
+            return;
+        }
         var landed = 0;
         var drop = trip.Start;
         if (trip.Bay == LaunchBay.Pod)

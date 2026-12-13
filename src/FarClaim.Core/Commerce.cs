@@ -955,6 +955,7 @@ public sealed partial class Campaign
     private ActionResult ChangeFlagship(ShipId id)
     {
         var old = Flagship;
+        if (old.Packed.Total > 0) return ActionResult.Reject("Unpack the sealed pallet in Mining (V) before changing ships.");
         if (!old.Docked || id == old.Id || Find(id) is not { Banner: Banner.Freehold, Alive: true } next ||
             next.Sector != old.Sector || next.TransitSeconds != 0 || next.Crew < next.RequiredCrew || next.Shipment is not null ||
             next.Freight is not null || next.Withdrawal is not null || next.Posting is not null)

@@ -12,12 +12,14 @@ internal sealed partial class FarClaimGame
             (["SPACE", "S", "DOWN"], "Brake and settle for docking"), (["SHIFT"], "Turn toward cursor while held"),
             (["E", "B"], "Dock or release / cycle power")]),
         ("MINING & COMBAT", [
-            (["Q"], "Survey nearby rock and reveal better yields"), (["R", "LMB"], "Cut a seam · fly near debris to collect"),
+            (["Q", "H"], "Survey / skim an ice cloud"), (["R", "LMB"], "Cut a seam · fly near debris to collect"),
             (["F", "RMB"], "Fire on hostile craft"), (["Z", "K"], "Precision-cut / operate the fitted plant"),
-            (["G"], "Launch fitted pod or collector")]),
+            (["G", "Y", "T"], "Tender / drone cut / strip with loss"),
+            (["X", "SPACE"], "Pulse core · hold both to steady")]),
         ("NAVIGATION & COMMAND", [
-            (["C", "J"], "Lock nearest gate / jump inside its range"), (["WHEEL", "TAB"], "Zoom / open sector atlas"),
-            (["P"], "Pause in Atlas / resume on any command deck"),
+            (["C", "J"], "Lock gate / jump in range"), (["WHEEL", "TAB"], "Zoom / open sector atlas"),
+            (["P"], "Pause in Atlas / resume"),
+            (["V", "F6"], "Mining / command"),
             (["F1", "F2", "F3", "F4"], "Pilot / fleet / charters / station"),
             (["F5", "F8", "F10"], "Save / restore / handbook"), (["ESC", "ENTER"], "Back / activate focused control")])
     ];
@@ -30,14 +32,14 @@ internal sealed partial class FarClaimGame
             Surface(new(38, 212, 512, 430), Cyan);
             Surface(new(562, 212, 394, 430), Cyan);
             DrawHandbookGroup(0, 55, 235, 476, wide: true);
-            DrawHandbookGroup(1, 55, 431, 476, wide: true);
+            DrawHandbookGroup(1, 55, 411, 476, wide: true);
             DrawHandbookGroup(2, 578, 235, 361, wide: true);
             DrawFlightSettings(new(967, 212, 438, 430), compact: true);
         }
         else
         {
             Surface(new(38, 218, 775, 583), Cyan);
-            var row = 244;
+            var row = 232;
             for (var i = 0; i < Handbook.Length; i++)
                 row = DrawHandbookGroup(i, 65, row, 716, wide: false);
             DrawFlightSettings(new(830, 218, 574, 583), compact: false);
@@ -71,7 +73,7 @@ internal sealed partial class FarClaimGame
                 draw.Text(description.AsSpan(0, fit), labelX, row, size, Ink.Text);
                 DrawTrimmed(description.AsSpan(fit).TrimStart(), labelX, row + 15, available, size, Ink.Text);
             }
-            row += wide ? 33 : 27;
+            row += wide ? 30 : 25;
         }
         return row + 8;
     }

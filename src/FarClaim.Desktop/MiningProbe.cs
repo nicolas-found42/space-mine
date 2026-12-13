@@ -1,0 +1,183 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework.Input;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    private void MiningProbe(int frame)
+    {
+        void Hold(int ticks, params Keys[] keys)
+        {
+            navCooldown = 0;
+            for (var i = 0; i < ticks; i++)
+                ReadInput(1d / Campaign.TicksPerSecond, new KeyboardState(keys), default, true);
+        }
+
+        switch (frame)
+        {
+            case 1:
+                campaign = Campaign.New();
+                toastSeconds = 0;
+                SelectShip(campaign.Flagship);
+                Navigate(Deck.Cockpit);
+                flightClock.Reset();
+                laneLocked = false;
+                constructionAnchor = null;
+                var ship = campaign.Flagship;
+                ship.Position = new(600, 0);
+                ship.Heading = 0;
+                camera = X(ship.Position);
+                zoom = desiredZoom = 1;
+                var rock = campaign.Local.Rocks[0];
+                rock.Position = new(750, 0);
+                rock.TraceRemaining = 2;
+                campaign.Local.Rocks.RemoveRange(1, campaign.Local.Rocks.Count - 1);
+                Hold(1, Keys.Q);
+                Hold(120, Keys.X, Keys.Space);
+                break;
+            case 5:
+                if (campaign.AimedRock() is not { NotchTicks: > 0 })
+                    throw new InvalidOperationException("Steady pulse failed to seat on a scanned face.");
+                captureNext = "111-core";
+                break;
+            case 7:
+                Hold(160, Keys.X, Keys.Space);
+                if (campaign.State.Progress.CoresSplit != 1 || campaign.State.Progress.HandMined != 12)
+                    throw new InvalidOperationException("The helm missed the core split.");
+                Hold(50, Keys.T);
+                if (campaign.State.Progress.Residue != 1)
+                    throw new InvalidOperationException("Strip key failed to clear the remnant.");
+                break;
+            case 10:
+                Console.WriteLine("Survey, steady pulse and strip keys recovered a trace core and vented one ton.");
+                campaign.Of(Banner.Freehold).Credits = 1200;
+                Hold(1, Keys.V);
+                break;
+            case 13:
+                if (deck != Deck.Command || commandTab != CommandTab.Mining)
+                    throw new InvalidOperationException("V missed mining operations.");
+                ProbeClick(686, 480);
+                break;
+            case 16: ProbeClick(686, 690); break;
+            case 19:
+                var lift = campaign.Local.Lift ?? throw new InvalidOperationException($"Missing lift. {toast}");
+                toastSeconds = 0;
+                while (campaign.State.Tick < lift.Ready) { campaign.Step(); campaign.ClearSignals(); }
+                captureNext = "112-lift";
+                break;
+            case 22: ProbeClick(694, 748); break;
+            case 25: ProbeClick(231, 559); break;
+            case 28:
+                if (campaign.Local.Lift != null || !campaign.Local.Rocks.Any(r => r.Priority && r.Lunar))
+                    throw new InvalidOperationException($"Could not mark a lifted face. {toast}");
+                captureNext = "113-belt";
+                break;
+            case 31:
+                Console.WriteLine("Mining controls installed a drill, lifted a cluster and placed a crew probe.");
+                ProbeClick(1150, 770);
+                break;
+            case 34:
+                if (campaign.Local.Deposit is not { } tap)
+                    throw new InvalidOperationException($"Survey control failed. {toast}");
+                if (tap.Nest) ProbeClick(1140, 714);
+                break;
+            case 37: ProbeClick(1040, 688); break;
+            case 40:
+                for (var i = 0; i < 9 * Campaign.TicksPerSecond; i++) { campaign.Step(); campaign.ClearSignals(); }
+                if (campaign.Local.Deposit?.Stored != 4) throw new InvalidOperationException($"Tap did not fill. {toast}");
+                toastSeconds = 0;
+                captureNext = "114-tap";
+                break;
+            case 43: ProbeClick(1140, 767); break;
+            case 46:
+                if (campaign.Local.Deposit?.Stored != 0) throw new InvalidOperationException("Failed to drain the tap.");
+                Console.WriteLine("Bore controls started a careful cycle and drained its four tons.");
+                campaign.Flagship.Cargo = new(Ore: 8, Ice: 2);
+                campaign.Flagship.Fuel = 14;
+                ProbeClick(1290, 448);
+                break;
+            case 49: ProbeClick(1050, 644); break;
+            case 52:
+                if (campaign.Flagship.Packed.Ore != 4) throw new InvalidOperationException($"Press missed the rail. {toast}");
+                captureNext = "115-sealed";
+                break;
+            case 55: ProbeClick(1120, 641); break;
+            case 58: ProbeClick(1100, 770); break;
+            case 61:
+                if (campaign.Flagship.Fuel != 16 || campaign.Flagship.Cargo != new Load(Ore: 8))
+                    throw new InvalidOperationException("Press and fuel recovery lost cargo.");
+                captureNext = "116-press";
+                break;
+            case 64: ProbeClick(1160, 449); break;
+            case 67: captureNext = "117-mine-log"; break;
+            case 70:
+                Console.WriteLine("Field press sealed, restored and converted the selected ice to fuel.");
+                Navigate(Deck.Cockpit);
+                toastSeconds = 0;
+                var ice = campaign.Local.Rocks[0];
+                ice.Scanned = true;
+                ice.Material = Material.Ice;
+                ice.Position = new(600, 200);
+                ice.Units = 12;
+                campaign.Flagship.Position = campaign.VaporCenter(ice);
+                camera = X(campaign.Flagship.Position);
+                Hold(90, Keys.H);
+                break;
+            case 73:
+                if (campaign.Flagship.Cargo.Ice != 1) throw new InvalidOperationException("Scoop missed the ice cloud.");
+                captureNext = "118-vapor";
+                break;
+            case 76:
+                Console.WriteLine("H skimmed one ton from a rotating ice cloud.");
+                var marked = campaign.Local.Rocks.Single(r => r.Priority);
+                campaign.Flagship.Fit = campaign.Flagship.Fit with { CargoGear = new() { Bay = LaunchBay.Collector } };
+                campaign.Flagship.Position = marked.Position + new System.Numerics.Vector2(260, 0);
+                camera = X(campaign.Flagship.Position);
+                Hold(1, Keys.Y);
+                if (campaign.State.Tender?.Target != marked.Id) throw new InvalidOperationException($"Drone missed probe. {toast}");
+                Hold(90);
+                captureNext = "119-collector";
+                break;
+            case 79:
+                Hold(300);
+                if (campaign.State.Progress.DroneMined != 4 || campaign.State.Tender != null)
+                    throw new InvalidOperationException("Cutter failed to return.");
+                Console.WriteLine("Y dispatched the collector and cut four tons from the marked seam.");
+                Hold(1, Keys.V);
+                break;
+            case 80:
+                var log = campaign.State.Progress;
+                if (millPage != MillPage.Log || log.HandMined != 19 || log.Condensed != 1 || log.DroneMined != 4)
+                    throw new InvalidOperationException("Pilot log mixed extraction methods.");
+                toastSeconds = 0;
+                captureNext = "123-methods";
+                break;
+            case 82:
+                Navigate(Deck.Cockpit);
+                campaign = Campaign.New();
+                campaign.Flagship.Cargo = new(Ore: 12);
+                campaign.Flagship.Position = new(0, 105);
+                if (!Apply(new PressOre(Material.Ore)).Ok) throw new InvalidOperationException("Unable to seal ore.");
+                SelectShip(campaign.Flagship);
+                Hold(1, Keys.E);
+                break;
+            case 84:
+                if (deck != Deck.Station || service != ServicePage.Exchange || campaign.Flagship.Packed.Ore != 4)
+                    throw new InvalidOperationException("A sealed load missed the Exchange.");
+                captureNext = "122-unpack";
+                break;
+            case 87: ProbeClick(388, 265); break;
+            case 90:
+                if (campaign.Flagship.Cargo.Ore != 12 || campaign.Flagship.Packed.Total != 0 || commodity != Material.Ore)
+                    throw new InvalidOperationException("Exchange could not unpack the sealed pallet.");
+                ProbeClick(509, 751);
+                break;
+            case 93:
+                if (campaign.State.Progress.Sold != 12) throw new InvalidOperationException("Sale missed unpacked ore.");
+                Console.WriteLine("Exchange unpacked a sealed pallet before a 12 t sale.");
+                Exit();
+                break;
+        }
+    }
+}

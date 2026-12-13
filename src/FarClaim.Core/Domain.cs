@@ -470,7 +470,7 @@ public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, 
 }
 
 public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, bool Scan, bool Mine, bool Fire,
-    Vector2? Aim = null, bool Assay = false)
+    Vector2? Aim = null, bool Assay = false, bool Pulse = false, bool Strip = false, bool Skim = false)
 {
     public static FlightInput Neutral => default;
 
@@ -495,7 +495,7 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
     }
 
     public bool IsIdle() =>
-        Axis(Turn) == 0f && Axis(Thrust) == 0f && !Brake && !Scan && !Mine && !Fire && !Assay;
+        Axis(Turn) == 0f && Axis(Thrust) == 0f && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
 
     public bool TryGetAim(out Vector2 aim)
     {
@@ -622,6 +622,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(BuildDesign), "BuildDesign")]
 [JsonDerivedType(typeof(RoutePower), "RoutePower")]
 [JsonDerivedType(typeof(SupplyYard), "SupplyYard")]
+[JsonDerivedType(typeof(LaunchCutter), "LaunchCutter")]
 [JsonDerivedType(typeof(LaunchTender), "LaunchTender")]
 [JsonDerivedType(typeof(SetCrest), "SetCrest")]
 [JsonDerivedType(typeof(SetReplacement), "SetReplacement")]
@@ -655,6 +656,12 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(PlaceLimitOrder), "PlaceLimitOrder")]
 [JsonDerivedType(typeof(PostCollateralCourier), "PostCollateralCourier")]
 [JsonDerivedType(typeof(ResolveCollateralCourier), "ResolveCollateralCourier")]
+[JsonDerivedType(typeof(StartLift), "StartLift")]
+[JsonDerivedType(typeof(OpenLift), "OpenLift")]
+[JsonDerivedType(typeof(PressOre), "PressOre")]
+[JsonDerivedType(typeof(ReclaimIce), "ReclaimIce")]
+[JsonDerivedType(typeof(WorkDeposit), "WorkDeposit")]
+[JsonDerivedType(typeof(MarkSeam), "MarkSeam")]
 [JsonDerivedType(typeof(InstallMoonDrill), "InstallMoonDrill")]
 [JsonDerivedType(typeof(TriggerCrisis), "TriggerCrisis")]
 [JsonDerivedType(typeof(SetCrisisApproach), "SetCrisisApproach")]

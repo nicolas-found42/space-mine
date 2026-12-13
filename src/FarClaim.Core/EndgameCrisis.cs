@@ -211,8 +211,12 @@ public sealed partial class Campaign
             foreach (var m in eg.Megastructures)
             {
                 if (!m.Complete || m.Kind != MegastructureKind.DeepCoreStripper) continue;
-                if (At(m.Sector).Port is { Owner: Banner.Freehold } p && p.Stock.Total + 12 <= p.WarehouseCapacity)
-                    p.Stock = p.Stock + new Load(Ore: 8, Ice: 4);
+                if (At(m.Sector).Port is { Owner: Banner.Freehold } p && AvailableCapacity(m.Sector, false) >= 12)
+                {
+                    p.Stock += new Load(Ore: 8, Ice: 4);
+                    RecordStockFlow(p, Material.Ore, StockPool.Depot, 8);
+                    RecordStockFlow(p, Material.Ice, StockPool.Depot, 4);
+                }
             }
         }
 

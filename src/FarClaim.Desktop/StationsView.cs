@@ -167,7 +167,7 @@ internal sealed partial class FarClaimGame
             DrawFreightBoard(sector.Id, docked);
             return;
         }
-        draw.Head("Commodity exchange", 59, 245, 35, Ink.Text);
+        draw.Head(docked && campaign.Flagship.Packed.Total > 0 ? "Exchange" : "Commodity exchange", 59, 245, 35, Ink.Text);
         Button(new(753, 247, 205, 39), "FREIGHT CONTRACTS", () => { freightBoard = true; freightOfferIndex = 0; });
         if (sector.Port is not { } port)
         {
@@ -212,6 +212,16 @@ internal sealed partial class FarClaimGame
         Section(Campaign.MaterialName(commodity).ToUpperInvariant(), 70, 694, tintSelected, CommodityMarks[(int)commodity]);
         var market = port.Has(Facility.Exchange);
         var holdFree = Math.Max(0, ship.Capacity - ship.Cargo.Total);
+        if (docked && ship.Packed.Total > 0)
+        {
+            var feed = Catalog.Materials.First(m => ship.Packed[m] > 0);
+            var shortfall = ship.Packed.Total - holdFree;
+            Control(new(314, 247, 157, 39), shortfall > 0 ? $"FREE {shortfall} T" : $"UNPACK {ship.Packed.Total} T",
+                () =>
+                {
+                    if (Apply(new PressOre(feed, true)).Ok) commodity = feed;
+                }, shortfall <= 0, glyph: CommodityMarks[(int)feed]);
+        }
         var reserved = ship.Freight is { Phase: FreightPhase.Loaded } freight && freight.Terms.Material == commodity ? freight.Terms.Units : 0;
         var movable = Math.Max(0, ship.Cargo[commodity] - reserved);
         var buyQuantity = maxMarketLot ? MaximumMarketPurchase(sector.Id, port, holdFree) : marketQuantity;
@@ -277,6 +287,8 @@ internal sealed partial class FarClaimGame
             primary == "STORE" ? $"STORE {storeQuantity} T IN DEPOT · NO PAYOUT" :
             canSellHold ? "SELL HOLD · ALL SELLABLE CARGO AT LIVE PRICES" :
             docked ? $"EXCHANGE SALE · {DescribeBuyer(buyer)}" : "Dock here to trade or transfer cargo.";
+        if (docked && ship.Packed.Total > 0 && !relaySupply)
+            exchangeNote = $"SEALED {ship.Packed.Total} T · UNPACK BEFORE SALE";
         var noteTone = relaySupply ? Ink.Amber : canSellHold || primary is "WITHDRAW" or "STORE" ? Cyan :
             docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : Ink.Dim;
         Label(exchangeNote, 64, 790, noteTone);
@@ -600,7 +612,7 @@ internal sealed partial class FarClaimGame
         }
         var drawRating = Catalog.Draw(ship.Fit);
         var power = Catalog.Part(ship.Fit.Core).Rating;
-        var cargo = ship.Cargo.Total;
+        var cargo = ship.Payload;
         var fitted = Campaign.DescribeFlight(ship.Hull, ship.Fit, cargo);
         Label($"CURRENT  ·  LOADED {fitted.LoadedMass:0.#} T  ·  POWER {drawRating}/{power}  ·  SLOTS {Catalog.Ship(ship.Hull).Slots}", 62, 375, Ink.Amber);
         Label($"ACCEL {fitted.ColdAcceleration:0} U/S^2   TURN {fitted.TurnRate * 180 / MathF.PI:0} DEG/S   " +
@@ -671,8 +683,8 @@ internal sealed partial class FarClaimGame
             ? Catalog.Part(module) : null;
         var offered = fittingPreview is { } candidate && preview is not null ? campaign.QuoteRefit(ship, candidate).Plan : current;
         var cargo = ship.Cargo.Total;
-        var before = Campaign.DescribeFlight(ship.Hull, current, cargo);
-        var after = preview is null ? before : Campaign.DescribeFlight(ship.Hull, offered, cargo);
+        var before = Campaign.DescribeFlight(ship.Hull, current, ship.Payload);
+        var after = preview is null ? before : Campaign.DescribeFlight(ship.Hull, offered, ship.Payload);
         var tint = Procedural.Banners[(int)ship.Banner];
 
         draw.Head("Hull and fittings", expanded ? 605 : 1034, expanded ? 228 : 245, 34, Ink.Text);

@@ -323,6 +323,13 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F3)) Navigate(Deck.Charter);
         if (Press(Keys.F4)) OpenLocalStation();
         if (Press(Keys.F6)) Navigate(Deck.Command);
+        if (Press(Keys.V))
+        {
+            selectedSector = campaign.Flagship.Sector;
+            if (campaign.Flagship.Packed.Total > 0) millPage = MillPage.Press;
+            commandTab = CommandTab.Mining;
+            Navigate(Deck.Command);
+        }
         if (Press(Keys.F5)) Save(announce: true);
         if (Press(Keys.F7) && HomeDefenceAlert() is not null) OpenHomeDefence();
         if (Press(Keys.F8)) Restore();
@@ -352,6 +359,7 @@ internal sealed partial class FarClaimGame : Game
             if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit);
         }
         if (deck == Deck.Cockpit && Press(Keys.J)) JumpFromHelm();
+        if (deck == Deck.Cockpit && Press(Keys.Y)) Apply(new LaunchCutter());
         if (deck == Deck.Cockpit && Press(Keys.G)) Apply(new LaunchTender());
         if (deck == Deck.Cockpit && Press(Keys.K))
             Apply(new ServicePlant(campaign.Flagship.Fit.Plant == Module.Fractionator ? Material.Ice : Material.Ore));
@@ -415,7 +423,8 @@ internal sealed partial class FarClaimGame : Game
         var aim = mouseSteering && onCanvas && (mouseMine || mouseFire || keyboard.IsKeyDown(Keys.LeftShift))
             ? N(Unproject(cursor)) : (Numerics?)null;
         var controls = deck == Deck.Cockpit && navCooldown == 0
-            ? new FlightInput(turn, thrust ? 1 : 0, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z))
+            ? new FlightInput(turn, thrust ? 1 : 0, brake, keyboard.IsKeyDown(Keys.Q), mine, fire, aim, keyboard.IsKeyDown(Keys.Z),
+                keyboard.IsKeyDown(Keys.X), keyboard.IsKeyDown(Keys.T), keyboard.IsKeyDown(Keys.H))
             : new FlightInput(0, 0, true, false, false, false);
         if (deck != Deck.Help && !planningPaused) RunTicks(elapsed, controls);
         lastKeyboard = keyboard;
@@ -436,7 +445,7 @@ internal sealed partial class FarClaimGame : Game
         if (!Apply(new Dock()).Ok || !campaign.Flagship.Docked) return;
         laneLocked = claimCourse is not null;
         selectedSector = campaign.Flagship.Sector;
-        if (campaign.Flagship.Cargo.Total > 0 && campaign.State.Progress.Sold < Campaign.FirstSaleTons)
+        if (campaign.Flagship.Payload > 0 && campaign.State.Progress.Sold < Campaign.FirstSaleTons)
             service = ServicePage.Exchange;
         Navigate(Deck.Station);
     }

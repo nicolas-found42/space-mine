@@ -61,7 +61,7 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 7;
+    private const int SaveVersion = 8;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -263,6 +263,10 @@ public sealed partial class Campaign
 
     private static void Validate(CampaignState state)
     {
+        if (state.PulseTarget is { Value: <= 0 } || !float.IsFinite(state.PulseEnergy) ||
+            state.PulseEnergy is < 0 or >= 100 || (state.PulseTarget is null) != (state.PulseEnergy == 0) ||
+            state.Progress.DroneMined < 0 || state.Progress.Condensed < 0 || state.Progress.Residue < 0 || state.Progress.CoresSplit < 0)
+            throw new InvalidDataException("Invalid mining progress.");
         if (state.Tick < 0 || state.Random == 0 || state.NextYardProject < 1 || state.LatestFreightId < 0 || state.NextFitDoctrineId < 0 ||
             state.Sectors is not { Count: Catalog.SectorCount } || state.Factions is not { Count: 4 } ||
             state.Diplomacy is not { Count: 6 } || state.Ships is not { Count: > 0 and <= MaximumShips } ||
@@ -270,6 +274,10 @@ public sealed partial class Campaign
             state.Progress?.Ratification is null || !ValidTelemetry(state.Telemetry))
             throw new InvalidDataException("Save has invalid campaign counts.");
 
+        if (state.Strategic is { } strategy && (strategy.MoonDrillSectors is null ||
+            strategy.MoonDrillSectors.Any(s => !Valid(new(s))) ||
+            strategy.MoonDrillSectors.Distinct().Count() != strategy.MoonDrillSectors.Count))
+            throw new InvalidDataException("Invalid moon drill registry.");
         var rockIds = new HashSet<RockId>();
         var yardIds = new HashSet<YardProjectId>();
         for (var i = 0; i < state.Sectors.Count; i++)
@@ -304,9 +312,18 @@ public sealed partial class Campaign
                 (build.Phase == YardPhase.AwaitingFunding && build.Work != 0) ||
                 (build.Phase == YardPhase.ReadyToLaunch && build.Work != build.WorkTarget)))
                 throw new InvalidDataException("Save has an invalid yard project.");
+            if (sector.Deposit is { } tap && !ValidDeposit(state, tap))
+                throw new InvalidDataException("Invalid deep deposit.");
+            if (sector.Lift is { } lift && (lift.Started < 0 || lift.Started > state.Tick ||
+                state.Strategic?.MoonDrillSectors.Contains(i) != true) ||
+                sector.Rocks.Count(r => r is { Priority: true }) > 1)
+                throw new InvalidDataException("Invalid lunar lift or mining probe.");
             foreach (var rock in sector.Rocks)
                 if (rock is null || !Finite(rock.Position) || rock.Id.Value <= 0 || rock.Id.Value >= state.NextRock ||
-                    !rockIds.Add(rock.Id) || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
+                    !rockIds.Add(rock.Id) || (rock.Priority || rock.Lunar || rock.Bored) && !rock.Scanned ||
+                    rock.CondenseTicks is < 0 or >= TicksPerSecond ||
+                    rock.CondenseTicks != 0 && (!rock.Scanned || rock.Material != Material.Ice) ||
+                    rock.NotchTicks is < 0 or >= SplitTicks || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
                     rock.Radius is < 1 or > 100 || !Enum.IsDefined(rock.Material))
                     throw new InvalidDataException("Save has invalid asteroid state.");
             foreach (var debris in sector.Flotsam)
@@ -379,6 +396,11 @@ public sealed partial class Campaign
             if (DesignBlocker(ship.Hull, ship.Fit) is not null ||
                 ship.ModuleWear is { } wear && (wear.Length != 8 || wear.Any(value => !float.IsFinite(value) || value is < 0 or > 100)))
                 throw new InvalidDataException("Save has invalid tuning or module wear.");
+            if (ship.Packed != default && (ship.Id != state.Flagship || !Nonnegative(ship.Packed) ||
+                ship.Packed.Ore > 8 || ship.Packed.Ice > 8 || ship.Packed.Silica > 8 ||
+                ship.Packed.Alloy != 0 || ship.Packed.Cells != 0 || ship.Packed.Relics != 0 ||
+                Math.Max(ship.Packed.Ore, Math.Max(ship.Packed.Ice, ship.Packed.Silica)) != ship.Packed.Total))
+                throw new InvalidDataException("Invalid compressed cargo.");
             if (ship.Cargo.Total > ship.Capacity || ship.HitPoints > ship.MaximumHull || ship.Shield < 0 ||
                 ship.Shield > ship.MaximumShield || ship.Heat is < 0 or > 100)
                 throw new InvalidDataException("Save has an invalid ship capacity.");
@@ -410,6 +432,8 @@ public sealed partial class Campaign
                 throw new InvalidDataException("Save has an invalid refit history.");
         if (state.Tender is { } trip && (!Valid(trip.Sector) || !Finite(trip.Start) ||
             trip.Bay is not (LaunchBay.Pod or LaunchBay.Collector) || !Enum.IsDefined(trip.Material) ||
+            trip.Target is { } target && (target.Value <= 0 || target.Value >= state.NextRock ||
+                trip.Units > 4 || trip.Bay != LaunchBay.Collector) ||
             trip.Units < 1 || trip.Units > (trip.Bay == LaunchBay.Pod ? 12 : 8) || trip.Departed < 0 ||
             trip.Departed > state.Tick || trip.Duration is <= 0 or > 60 * TicksPerSecond ||
             state.Tick - trip.Departed >= trip.Duration || trip.Carrier.Value < 1 || trip.Carrier.Value >= state.NextShip))

@@ -14,8 +14,8 @@ internal sealed partial class FarClaimGame
     {
         Button(new(62, 360, 213, 38), $"SEAM  {conditions.Distance} U", () =>
             conditions = conditions with { Distance = conditions.Distance switch { 100 => 180, 180 => 350, _ => 100 } });
-        Button(new(291, 360, 213, 38), conditions.Trace ? "TRACE CUT" : "BULK CUT", () =>
-            conditions = conditions with { Trace = !conditions.Trace });
+        Button(new(291, 360, 213, 38), conditions.Cut == TrialCut.Pulse ? "STEADY PULSE" : $"{conditions.Cut.ToString().ToUpperInvariant()} CUT", () =>
+            conditions = conditions with { Cut = NextEnum(conditions.Cut) });
         Button(new(520, 360, 213, 38), conditions.Burst ? "BEAM OVERHEAT" : "NORMAL BEAM", () =>
             conditions = conditions with { Burst = !conditions.Burst }, true, conditions.Burst);
         Button(new(749, 360, 216, 38), conditions.Loaded ? "FULL FLIGHT" : "EMPTY FLIGHT", () =>
@@ -54,7 +54,7 @@ internal sealed partial class FarClaimGame
         var b = draftRun;
         Reading("ISOLATED TRIAL   /   SCANNED SEAM", comparing ? "PINNED" : "REFERENCE", "DRAFT");
         Reading("6 s cutting · tonnes released / aboard", $"{a.Mined} / {a.Collected}", $"{b.Mined} / {b.Collected}");
-        Reading("Trace cut / tonnes left in space", $"{a.Trace} / {a.Loose}", $"{b.Trace} / {b.Loose}");
+        Reading("Trace / loose / lost to residue", $"{a.Trace} / {a.Loose} / {a.Residue}", $"{b.Trace} / {b.Loose} / {b.Residue}");
         Reading("Depot delivery / fuel spent", $"{a.Delivered} t / {a.FuelUsed}", $"{b.Delivered} t / {b.FuelUsed}");
         Reading("Peak heat / cutter wear", $"{a.PeakHeat:0}% / {a.Wear:0}%", $"{b.PeakHeat:0}% / {b.Wear:0}%");
         Reading("2 s cold thrust · exit speed", $"{a.Speed:0.0} u/s", $"{b.Speed:0.0} u/s");

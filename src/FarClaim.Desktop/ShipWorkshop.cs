@@ -265,7 +265,7 @@ internal sealed partial class FarClaimGame
         var current = same ? ship.Fit : Catalog.DefaultFit(hull);
         mockup.TonsDelivered = same ? ship.TonsDelivered : 0;
         mockup.Id = same ? ship.Id : default;
-        var tons = mockup.Cargo.Total;
+        var tons = mockup.Cargo.Total + (same ? ship.Packed.Total : 0);
         var before = Campaign.DescribeFlight(hull, current, tons);
         var after = Campaign.DescribeFlight(hull, Draft, tons);
         draw.Head("Draft", 1034, 242, 34, Ink.Text);
@@ -295,7 +295,7 @@ internal sealed partial class FarClaimGame
         Row($"LOAD {tons} T", same ? "SHIP" : "STOCK", "DRAFT");
         Row("POWER", $"{Catalog.Draw(current)}/{Catalog.CoreCapacity(current)}", $"{Catalog.Draw(Draft)}/{Catalog.CoreCapacity(Draft)}",
             Catalog.Draw(Draft) > Catalog.CoreCapacity(Draft));
-        Row("HOLD T", $"{Catalog.CargoCapacity(hull, current)}", $"{mockup.Capacity}", tons > mockup.Capacity);
+        Row("HOLD T", $"{Catalog.CargoCapacity(hull, current)}", $"{mockup.Capacity}", mockup.Cargo.Total > mockup.Capacity);
         if (naming == null)
             Button(new(1035, 730, 342, 35), handlingStats ? "SHOW MINING STATS" : "SHOW HANDLING STATS",
                 () => handlingStats = !handlingStats);

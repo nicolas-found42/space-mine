@@ -1,9 +1,16 @@
 namespace FarClaim.Core;
 
-public readonly record struct TrialConditions(int Distance, bool Trace, bool Burst, bool Loaded,
-    Material Feed = Material.Ore, int Grade = 2, bool Launch = false);
+public enum TrialCut { Bulk, Trace, Pulse, Strip }
+
+public readonly record struct TrialConditions(int Distance, TrialCut Cut, bool Burst, bool Loaded,
+    Material Feed = Material.Ore, int Grade = 2, bool Launch = false)
+{
+    public TrialConditions(int Distance, bool Trace, bool Burst, bool Loaded, Material Feed = Material.Ore,
+        int Grade = 2, bool Launch = false)
+        : this(Distance, Trace ? TrialCut.Trace : TrialCut.Bulk, Burst, Loaded, Feed, Grade, Launch) { }
+}
 public readonly record struct TrialResult(int Mined, int Collected, int Trace, float PeakHeat, float Wear,
-    float Speed, float StopDistance, float Shield, int Delivered, int FuelUsed, int Loose);
+    float Speed, float StopDistance, float Shield, int Delivered, int FuelUsed, int Loose, int Residue = 0);
 
 public sealed partial class Campaign
 {
@@ -12,7 +19,7 @@ public sealed partial class Campaign
     {
         if (DesignBlocker(hull, fit) is { } issue) throw new ArgumentException(issue, nameof(fit));
         if (conditions.Distance is < 50 or > 500) throw new ArgumentOutOfRangeException(nameof(conditions));
-        if (conditions.Grade is < 1 or > 4 || conditions.Feed is not (Material.Ore or Material.Silica or Material.Ice))
+        if (!Enum.IsDefined(conditions.Cut) || conditions.Grade is < 1 or > 4 || conditions.Feed is not (Material.Ore or Material.Silica or Material.Ice))
             throw new ArgumentOutOfRangeException(nameof(conditions));
         var sim = New();
         var ship = sim.Flagship;
@@ -28,7 +35,7 @@ public sealed partial class Campaign
         belt.Rocks.Clear();
         belt.Flotsam.Clear();
         belt.Rocks.Add(new Rock { Id = new(1), Position = new(conditions.Distance, 0), Radius = 18,
-            Units = 500, Grade = conditions.Grade, Material = conditions.Feed, Scanned = true, TraceRemaining = 100 });
+            Units = 500, Grade = conditions.Grade, Material = conditions.Feed, Scanned = true, TraceRemaining = conditions.Cut == TrialCut.Pulse ? 4 : 100 });
         if (conditions.Burst) sim.ToggleModuleOverheat(new(ship.Id, Slot.Beam));
         void Advance(FlightInput input)
         {
@@ -39,12 +46,19 @@ public sealed partial class Campaign
             sim.StepTender();
             sim.ClearSignals();
         }
+        var cutting = conditions.Cut switch
+        {
+            TrialCut.Trace => new FlightInput { Assay = true },
+            TrialCut.Pulse => new FlightInput { Pulse = true, Brake = true },
+            TrialCut.Strip => new FlightInput { Strip = true },
+            _ => new FlightInput { Mine = true }
+        };
         var heat = 0f;
         var fuel = ship.Fuel;
         for (var tick = 0; tick < 6 * TicksPerSecond; tick++)
         {
             if (conditions.Launch && tick == 2 * TicksPerSecond) sim.DispatchTender();
-            Advance(new(0, 0, false, false, !conditions.Trace, false, Assay: conditions.Trace));
+            Advance(cutting);
             heat = Math.Max(heat, ship.Heat);
         }
         var loose = belt.Flotsam.Sum(item => item.Units);
@@ -68,6 +82,6 @@ public sealed partial class Campaign
         ship.Shield = ship.Heat = 0;
         ship.Velocity = default;
         for (var tick = 0; tick < 2 * TicksPerSecond; tick++) Advance(default);
-        return new(mined, collected, trace, heat, wear, speed, stopping, ship.Shield, ship.TonsDelivered, fuel - ship.Fuel, loose);
+        return new(mined, collected, trace, heat, wear, speed, stopping, ship.Shield, ship.TonsDelivered, fuel - ship.Fuel, loose, sim.State.Progress.Residue);
     }
 }

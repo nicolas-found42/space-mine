@@ -171,6 +171,8 @@ internal sealed partial class FarClaimGame
             var point = X(rock.Position);
             var radius = rock.Radius;
             var tint = rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint;
+            if (rock is { Scanned: true, Material: Material.Ice } && !compressedContacts)
+                DrawVapor(rock);
             draw.Sprite(art.Rock(spec.Biome, rock.Id.Value), point, radius * 2.45f, radius * 2.45f,
                 rock.Id.Value * .67f, Color.White);
             if (!rock.Scanned) continue;
@@ -182,7 +184,8 @@ internal sealed partial class FarClaimGame
         if (campaign.State.Tender is { } trip && trip.Sector == current.Id)
         {
             var destination = trip.Bay == LaunchBay.Pod ? Numerics.Zero : campaign.Find(trip.Carrier)?.Position ?? trip.Start;
-            var location = Numerics.Lerp(trip.Start, destination, (float)(campaign.State.Tick - trip.Departed) / trip.Duration);
+            var progress = (float)(campaign.State.Tick - trip.Departed) / trip.Duration;
+            var location = Numerics.Lerp(trip.Start, destination, trip.Target == null ? progress : 1 - progress);
             var point = X(location);
             draw.Circle(point, 9, Ink.Amber, 2, 6);
             draw.Line(point, point + new Vector2(4, 0), Procedural.Materials[(int)trip.Material], 4);
@@ -664,8 +667,8 @@ internal sealed partial class FarClaimGame
         if (sold >= Campaign.FirstSaleTons || compressedContacts) return SortieTask.Complete;
         var canSellHere = sector.Port is { } port && port.Has(Facility.Exchange) && campaign.Accessible(ship.Banner, sector.Id);
         if (ship.Docked)
-            return ship.Cargo.Total == 0 ? SortieTask.Depart : canSellHere ? SortieTask.Sell : SortieTask.FindExchange;
-        if (ship.Cargo.Total > 0 && (sold + ship.Cargo.Total >= Campaign.FirstSaleTons || ship.Cargo.Total == ship.Capacity))
+            return ship.Payload == 0 ? SortieTask.Depart : canSellHere ? SortieTask.Sell : SortieTask.FindExchange;
+        if (ship.Payload > 0 && (sold + ship.Payload >= Campaign.FirstSaleTons || ship.Cargo.Total == ship.Capacity))
             return canSellHere ? SortieTask.Berth : SortieTask.FindExchange;
         if (LooseSample(ship, sector) is not null) return SortieTask.Collect;
         return sector.Rocks.Any(rock => rock.Scanned) ? SortieTask.Cut : SortieTask.Survey;
@@ -692,6 +695,12 @@ internal sealed partial class FarClaimGame
             lockedGateCuePresented = DrawWaypointMarker(ship, gate, Catalog.Sector(selectedJump).Mark, 211, false,
                 Campaign.JumpRadius, showRangeAtTarget: claimCourse is not null);
             DrawLaneDirector(ship, gate);
+            return;
+        }
+        if (sortie is SortieTask.Cut or SortieTask.Complete && ship.Cargo.Total < ship.Capacity &&
+            sector.Rocks.Find(r => r.Priority) is { } marked)
+        {
+            DrawWaypointMarker(ship, marked.Position, $"PROBE #{marked.Id.Value}", marked.Radius, true, seam: marked);
             return;
         }
         if (sortie == SortieTask.Survey)
@@ -868,7 +877,7 @@ internal sealed partial class FarClaimGame
         Gauge("HULL", $"{ship.HitPoints:0}/{ship.MaximumHull}", 503, 751, hull, hullTint);
         Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 503, 805,
             ship.MaximumShield == 0 ? 0 : ship.Shield / ship.MaximumShield, Cyan);
-        Gauge("HOLD", $"{ship.Cargo.Total}/{ship.Capacity} T", 750, 751, 0, tint);
+        Gauge(ship.Packed.Total == 0 ? "HOLD" : $"HOLD +{ship.Packed.Total} V", $"{ship.Cargo.Total}/{ship.Capacity} T", 750, 751, 0, tint);
         var offset = 750f;
         foreach (var material in Catalog.Materials)
         {
@@ -892,7 +901,14 @@ internal sealed partial class FarClaimGame
         if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
             draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
 
-        if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
+        if (campaign.State.PulseTarget == null && campaign.NearbyCloud() is { } cloud &&
+            !ShowDockAction(ship, sector) && LockedGate(ship) == null && constructionAnchor != sector.Id)
+            DrawScoop(ship, cloud);
+        else if (campaign.AimedRock() is { Scanned: true } target &&
+            (campaign.State.PulseTarget != null || LockedGate(ship) is null && !ShowDockAction(ship, sector) &&
+                constructionAnchor != sector.Id && SortieTaskFor(ship, sector) is SortieTask.Cut or SortieTask.Complete))
+            DrawCoreReadout(target);
+        else if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
         else if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
         else if (constructionAnchor == sector.Id && campaign.AssessAnchor(sector.Id) is { } anchor) DrawAnchorCard(ship, anchor);
         else
@@ -900,7 +916,7 @@ internal sealed partial class FarClaimGame
             var instruction = FlightInstruction(ship, sector);
             var task = SortieTaskFor(ship, sector);
             var topic = task is SortieTask.Survey or SortieTask.Cut or SortieTask.Collect
-                ? $"FIRST SORTIE · {Math.Max(0, Campaign.FirstSaleTons - campaign.State.Progress.Sold - ship.Cargo.Total)} T TO LOAD"
+                ? $"FIRST SORTIE · {Math.Max(0, Campaign.FirstSaleTons - campaign.State.Progress.Sold - ship.Payload)} T TO LOAD"
                 : instruction.Topic;
             Section(topic, 1015, 750, Ink.Amber, Mark.Charter);
             draw.Head(instruction.Action, 1015, 777, 30, Ink.Text);
@@ -1148,6 +1164,7 @@ internal sealed partial class FarClaimGame
                 mouseSteering ? "Hold R or click and hold on the seam" : "Aim the bow, then hold R"),
             SortieTask.Collect => ("FIRST SORTIE", "Collect loose ore", "Thrust toward the sample · W"),
             SortieTask.Berth => ("FIRST SALE", "Return to the exchange", "SPACE brakes · E requests dock"),
+            SortieTask.Sell when ship.Packed.Total > 0 => ("FIRST SALE", "Unpack and sell", "F4 · Exchange · Unpack"),
             SortieTask.Sell => ("FIRST SALE", "Sell your cargo", "Open Exchange · Sell Hold"),
             SortieTask.Depart => ("FIRST SORTIE", "Leave the berth", "E · release clamps"),
             SortieTask.FindExchange => ("FIRST SALE", "Find an open exchange",

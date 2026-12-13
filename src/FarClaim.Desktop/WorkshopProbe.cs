@@ -348,9 +348,21 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Pod trial missed delivery or spent live fuel.");
                 captureNext = "110-pod-trial";
                 break;
-            case 478:
+            case 477: ProbeClick(350, 379); break;
+            case 478: ProbeClick(350, 379); break;
+            case 479:
+                if (conditions.Cut != TrialCut.Pulse || draftRun.Trace != 4 || draftRun.Residue != 0)
+                    throw new InvalidOperationException("Trial did not reach a pulsed trace core.");
+                captureNext = "120-pulse-trial";
+                break;
+            case 481: ProbeClick(350, 379); break;
+            case 483:
+                if (conditions.Cut != TrialCut.Strip || draftRun.Residue <= 0)
+                    throw new InvalidOperationException("Strip trial omitted lost tonnage.");
+                captureNext = "121-strip-trial";
+                break;
+            case 485:
                 Console.WriteLine("Ship designer passed keyboard entry, drafting, livery, library, yard, fleet and helm.");
-                Exit();
                 break;
         }
     }

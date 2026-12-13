@@ -24,6 +24,10 @@ public sealed class CampaignState
     public ShipId Flagship { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TenderTrip? Tender { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RockId? PulseTarget { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public float PulseEnergy { get; set; }
     public List<Sector> Sectors { get => sectors; set => sectors = value ?? []; }
     public List<Ship> Ships { get => ships; set => ships = value ?? []; }
     public List<Relations> Diplomacy { get => diplomacy; set => diplomacy = value ?? []; }
@@ -70,6 +74,10 @@ public sealed class Ledger
     public int VisitedMask { get; set; } = 1;
     public int Collected { get; set; }
     public int Surveyed { get; set; }
+    public int DroneMined { get; set; }
+    public int Condensed { get; set; }
+    public int CoresSplit { get; set; }
+    public int Residue { get; set; }
     public int HandMined { get; set; }
     public int Assayed { get; set; }
     public int Sold { get; set; }
@@ -141,6 +149,10 @@ public sealed class Sector
     public long LastBattle { get; set; } = -10000;
     public Dictionary<Material, MarketPressure> TradePressure { get => tradePressure; set => tradePressure = value ?? []; }
     public MarketPressure LaborPressure { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Deposit? Deposit { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MoonLift? Lift { get; set; }
     public long DriftedTons { get; set; }
     public SectorJurisdiction Jurisdiction { get; set; } = new();
 }
@@ -198,6 +210,16 @@ public sealed class Rock
     public int Radius { get; set; }
     public Material Material { get; set; }
     public int Grade { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int CondenseTicks { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int NotchTicks { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Priority { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Bored { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Lunar { get; set; }
     public int TraceRemaining { get; set; }
     public int Units { get; set; }
     public float Fracture { get => fracture; set => fracture = CampaignStateGuard.Finite(value, fracture); }
@@ -246,6 +268,9 @@ public sealed class Ship
     public int Fuel { get; set; } = 23;
     public int Crew { get; set; }
     public Load Cargo { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Load Packed { get; set; }
+    public int Payload => Cargo.Total + Packed.Total;
     public bool Docked { get; set; }
     public int FireCooldown { get; set; }
     public int ScanCooldown { get; set; }

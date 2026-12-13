@@ -295,8 +295,13 @@ public sealed partial class Campaign
         foreach (var sid in strat.MoonDrillSectors)
         {
             var s = new SectorId(sid);
-            if (Valid(s) && At(s).Port is { Owner: Banner.Freehold } p && p.Stock.Total < p.WarehouseCapacity)
-                p.Stock = p.Stock.Add(Catalog.Sector(s).Ore, 3);
+            if (!ControlsDrill(s) || At(s).Lift != null) continue;
+            var p = At(s).Port!;
+            var units = Math.Min(3, AvailableCapacity(s, false));
+            if (units == 0) continue;
+            var ore = Catalog.Sector(s).Ore;
+            p.Stock = p.Stock.Add(ore, units);
+            RecordStockFlow(p, ore, StockPool.Depot, units);
         }
 
         foreach (var (_, pct) in strat.VassalTributePercent)
