@@ -9,7 +9,7 @@ A faster cutter can fill the same hold sooner and leave more ore drifting in spa
 3. In **Rigs**, put a radiator on one side and brake vanes on the other. Together they cost 255 cr, draw 5 power and add 15 t. They use all three calibration points on a Wren. Try a single cut stabilizer instead, or pair a lens rail with a haul winch. Each kit can be installed once. Larger hull budgets reach five points.
 4. Choose colors, finish, markings and bodywork in **Livery**. Recover salvaged vanes through an anomaly in **Command** with F6. A planned design can include a locked part. Installation and construction require the unlock. **Rename Ship** changes the vessel's name immediately. Its FC number stays with it.
 5. **Save As** stores a copy. **Load** only changes the draft. **Fit** installs at the selected yard. **Orders** quotes all eligible matching ships there and allows one to ten new builds. The yard funds each hull separately. Cancel unstarted copies in **Shipyard** while the funded hull finishes.
-6. **Crew** sets fuel and return-load rules, keeps a replacement design for a wing and offers a confirmed palette transfer across different hulls. Back in flight, use **P** to cycle power priorities. Use **K** for an installed processor.
+6. **Crew** sets fuel and return-load rules, keeps a replacement design for a wing and offers a confirmed palette transfer across different hulls. Back in flight, use **B** to cycle power priorities. Use **K** for an installed processor.
 
 ## What the comparisons mean
 

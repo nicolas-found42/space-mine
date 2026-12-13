@@ -22,6 +22,7 @@ internal sealed partial class FarClaimGame
         if (workshopShip == ship) return;
         paletteOrder = null;
         workshopShip = ship;
+        if (portraitConsole) FitViewport();
         mockup.Hull = ship.Hull;
         Draft = ship.Fit;
         copies = 1;
@@ -34,6 +35,7 @@ internal sealed partial class FarClaimGame
     private void EndDesign()
     {
         workshopShip = null;
+        if (portraitConsole) FitViewport();
         naming = null;
         focus = -1;
     }

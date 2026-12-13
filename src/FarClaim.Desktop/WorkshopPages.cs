@@ -34,7 +34,7 @@ internal sealed partial class FarClaimGame
                 Processing.Batch => "2 t per cycle · 30 heat · 5 extra power",
                 _ => "1 t per cycle · 13 heat"
             }, Draft.Plant is not null);
-        Setting("POWER [P]", t.Power, t with { Power = NextEnum(t.Power) },
+        Setting("POWER [B]", t.Power, t with { Power = NextEnum(t.Power) },
             $"Thrust {t.Thrust():P0} · cut {Draft.Cutting(false):P0} · shield charge {t.Recharge() * Draft.Rigs.Recharge():P0}");
         Setting("HEAT GUARD", t.Shed, t with { Shed = NextEnum(t.Shed) }, t.Shed switch
         {
