@@ -272,7 +272,7 @@ public sealed partial class Campaign
         if (state.Tick < 0 || state.Random == 0 || state.NextYardProject < 1 || state.LatestFreightId < 0 || state.NextFitDoctrineId < 0 ||
             state.Sectors is not { Count: Catalog.SectorCount } || state.Factions is not { Count: 4 } ||
             state.Diplomacy is not { Count: 6 } || state.Ships is not { Count: > 0 and <= MaximumShips } ||
-            state.Log is not { Count: <= 10 } || state.Shots is not { Count: <= 1024 } ||
+            state.Log is not { Count: <= 10 } || state.Shots is not { Count: <= ShotLimit } ||
             state.Progress?.Ratification is null || !ValidTelemetry(state.Telemetry))
             throw new InvalidDataException("Save has invalid campaign counts.");
 
@@ -447,7 +447,7 @@ public sealed partial class Campaign
         if (!flagship) throw new InvalidDataException("Save has no live Freehold flagship.");
         foreach (var shot in state.Shots)
             if (shot is null || !Enum.IsDefined(shot.Banner) || !Finite(shot.Position) || !Finite(shot.Velocity) ||
-                shot.Emitter is not (Module.Coilgun or Module.ArcLance or Module.Scattergun) || shot.Damage <= 0 || shot.TicksLeft is < 1 or > 90)
+                !Fitting.Fits(Slot.Gun, shot.Emitter) || shot.Damage <= 0 || shot.TicksLeft is < 1 or > 90)
                 throw new InvalidDataException("Save has invalid projectile state.");
     }
 }

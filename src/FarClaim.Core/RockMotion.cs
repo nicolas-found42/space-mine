@@ -147,12 +147,23 @@ public sealed partial class Campaign
         else target.Velocity += impulse / mass;
     }
 
+    private const float StasisRetention = .24f;
+
     private bool StrikeCargo(Sector sector, Projectile shot, Vector2 axis, float distance)
     {
         var target = CastCargo(sector, shot.Position, axis, ref distance);
         if (target == null) return false;
         var contact = shot.Position + axis * distance;
-        PushCargo(target, contact, axis * shot.Damage * 38);
+        if (shot.Emitter == Module.StasisOrb)
+        {
+            target.Velocity *= StasisRetention;
+            if (target.Body is { } body)
+            {
+                body.Velocity = target.Velocity;
+                body.Spin *= StasisRetention;
+            }
+        }
+        else PushCargo(target, contact, axis * shot.Damage * 38);
         Emit(NoticeKind.Hit, contact, target.Position, shot.Banner, target.Material);
         return true;
     }

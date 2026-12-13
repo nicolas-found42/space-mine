@@ -335,6 +335,26 @@ internal sealed partial class FarClaimGame
         }
 
         var core = Ink.Mix(tint, Color.White, .72f);
+        var accent = FlightEffects.ToolColor(shot.Emitter, tint);
+        switch (shot.Emitter)
+        {
+            case Module.PrismDriver:
+                draw.Polyline([point + axis * 5, point + across * 4, point - axis * 12, point - across * 4],
+                    accent, 1.8f, closed: true);
+                draw.Line(point - axis * 16, point, core, 1.6f);
+                return;
+            case Module.StasisOrb:
+                draw.Glow(point, 30, Ink.Alpha(accent, 110));
+                draw.Circle(point, 7, accent, 1.4f, 16);
+                draw.Circle(point, 3, core, 2, 10);
+                return;
+            case Module.ShieldLeech:
+                var heading = MathF.Atan2(axis.Y, axis.X);
+                draw.Arc(point, 7, heading + 1.8f, 2.68f, accent, 2, 12);
+                draw.Arc(point - axis * 7, 8, heading + 1.8f, 2.68f, accent, 1.5f, 12);
+                draw.Line(point - axis * 6, point + axis * 3, core, 2);
+                return;
+        }
         switch (shot.Banner)
         {
             case Banner.Freehold:
@@ -665,8 +685,17 @@ internal sealed partial class FarClaimGame
         if (fit.Beam != Module.StarterBeam)
         {
             var mount = At(sockets.Tool);
+            var color = FlightEffects.ToolColor(fit.Beam, Ink.Text);
             draw.Line(mount, mount + forward * .15f, Ink.Alpha(tint, 192), size * .06f);
-            draw.Line(mount + forward * .12f, mount + forward * .18f, Ink.Text, size * .034f);
+            if (fit.Beam == Module.ForkCutter)
+            {
+                for (var side = -1; side <= 1; side += 2)
+                {
+                    var prong = mount + across * (side * .032f);
+                    draw.Line(prong + forward * .09f, prong + forward * .19f, color, size * .023f);
+                }
+            }
+            else draw.Line(mount + forward * .12f, mount + forward * .18f, color, size * .034f);
         }
         if (fit.Gun == Module.ArcLance)
         {
@@ -680,6 +709,20 @@ internal sealed partial class FarClaimGame
                 draw.Line(barrel + forward * .103f, barrel + forward * .167f, Ink.Text, size * .014f);
             }
             draw.Line(mount - across * .031f, mount + across * .031f, Cyan, size * .015f);
+        }
+        else if (fit.Gun is Module.PrismDriver or Module.StasisOrb or Module.ShieldLeech)
+        {
+            var mount = At(sockets.Gun);
+            var color = FlightEffects.ToolColor(fit.Gun, tint);
+            draw.Line(mount - forward * .02f, mount + forward * .085f, Ink.Background, size * .093f);
+            var tip = mount + forward * .08f;
+            if (fit.Gun == Module.PrismDriver)
+                for (var i = -1; i <= 1; i++)
+                    draw.Line(mount, tip + across * (i * .05f), color, size * .018f);
+            else if (fit.Gun == Module.StasisOrb)
+                draw.Circle(tip, size * .046f, color, size * .017f, 12);
+            else
+                draw.Arc(tip, size * .05f, heading + 1.2f, 3.88f, color, size * .021f, 12);
         }
         if (fit.Hold != Module.Rack || ship.Cargo.Total > ship.Capacity / 2)
         {

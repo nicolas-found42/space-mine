@@ -326,7 +326,13 @@ public static class Catalog
         new(Slot.Gun, "Arc lance", 405, 20, 20, 26, 31, "Long-range energy bolts"),
         new(Slot.Gun, "Shard volley", 330, 16, 15, 20, 11, "Three close-range rounds"),
         new(Slot.Plant, "Field smelter", 235, 14, 10, 7, 1, "Turns 3 ore into 1 alloy"),
-        new(Slot.Plant, "Ice fractionator", 275, 12, 13, 5, 1, "Turns 2 ice into 1 cell")
+        new(Slot.Plant, "Ice fractionator", 275, 12, 13, 5, 1, "Turns 2 ice into 1 cell"),
+        new(Slot.Beam, "Fork cutter", 365, 15, 16, 25, 32, "Two parallel cuts on R"),
+        new(Slot.Beam, "Vein sieve", 410, 10, 15, 21, 19, "R or Z recovers up to 2 t trace"),
+        new(Slot.Beam, "Haul beam", 345, 16, 17, 18, 18, "R reels in loose cargo at range"),
+        new(Slot.Gun, "Prism driver", 430, 17, 18, 25, 24, "Splits into three in flight"),
+        new(Slot.Gun, "Stasis orb", 285, 13, 12, 14, 8, "Slows ships, rocks and cargo"),
+        new(Slot.Gun, "Shield leech", 465, 15, 19, 25, 15, "Recovers half the shield it drains")
     ];
 
     private static readonly HullSpec[] HullList =

@@ -442,23 +442,34 @@ public sealed partial class Campaign
         AdvanceShots(sector);
     }
 
+    private const int ShotLimit = 1024;
+    private readonly record struct BoltProfile(int Cooldown, float Speed, int Lifetime);
+
+    private static BoltProfile Bolts(Module gun) => gun switch
+    {
+        Module.ArcLance => new(34, 860, 82),
+        Module.Scattergun => new(28, 670, 25),
+        Module.PrismDriver => new(32, 600, 60),
+        Module.StasisOrb => new(26, 470, 66),
+        Module.ShieldLeech => new(29, 740, 35),
+        _ => new(16, 670, 54)
+    };
+
     private void Fire(Ship ship)
     {
         var gun = Catalog.Part(ship.Fit.Gun);
         var hullSpec = Catalog.Ship(ship.Hull);
-        var baseCooldown = ship.Fit.Gun switch { Module.ArcLance => 34, Module.Scattergun => 28, _ => 16 };
+        var profile = Bolts(ship.Fit.Gun);
         var heatLoad = MathF.Max(0f, (ship.Heat - TacticalRuntime.ThermalLagStart) / (100f - TacticalRuntime.ThermalLagStart));
-        ship.FireCooldown = (int)MathF.Round(baseCooldown * (1f + TacticalRuntime.MaxThermalCooldownPenalty * heatLoad));
+        ship.FireCooldown = (int)MathF.Round(profile.Cooldown * (1f + TacticalRuntime.MaxThermalCooldownPenalty * heatLoad));
         ship.Heat = Math.Min(100f, ship.Heat + gun.Heat * 0.39f);
 
         var rounds = ship.Fit.Gun == Module.Scattergun ? 3 : 1;
-        var baseSpeed = ship.Fit.Gun == Module.ArcLance ? 860f : 670f;
-        var ticksLeft = ship.Fit.Gun == Module.ArcLance ? 82 : rounds == 3 ? 25 : 54;
         var baseDamage = gun.Rating + hullSpec.GunScale / rounds;
         var radius = ShipRadius(ship);
         var fired = 0;
 
-        for (var i = 0; i < rounds && State.Shots.Count < 1024; i++)
+        for (var i = 0; i < rounds && State.Shots.Count < ShotLimit; i++)
         {
             var baseSpread = rounds == 3 ? (i - 1) * 0.095f : 0f;
             var bloomScale = ship.Fit.Gun == Module.ArcLance ? 0.012f : 0.026f;
@@ -474,9 +485,9 @@ public sealed partial class Campaign
                 Emitter = ship.Fit.Gun,
                 Banner = ship.Banner,
                 Position = spawn,
-                Velocity = heading * (baseSpeed * pelletSpeedScale) + ship.Velocity * 0.4f,
+                Velocity = heading * (profile.Speed * pelletSpeedScale) + ship.Velocity * 0.4f,
                 Damage = baseDamage,
-                TicksLeft = ticksLeft
+                TicksLeft = profile.Lifetime
             });
             Emit(NoticeKind.Shot, spawn, spawn + heading * 29, ship.Banner, source: ship.Id);
             fired++;
@@ -493,6 +504,33 @@ public sealed partial class Campaign
             };
             ship.Velocity -= Unit(ship.Heading) * MathF.Min(TacticalRuntime.MaxRecoilDeltaV, impulse / mass);
         }
+    }
+
+    // The parent retains the centre path. Both side paths start on the
+    // following tick, with the same remaining lifetime and no extra damage.
+    private void SplitPrism(Projectile shot)
+    {
+        if (shot.TicksLeft != Bolts(Module.PrismDriver).Lifetime - 12 ||
+            State.Shots.Count > ShotLimit - 2 || shot.Damage < 3) return;
+        var share = shot.Damage / 3;
+        shot.Damage -= 2 * share;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            State.Shots.Add(new()
+            {
+                Owner = shot.Owner, Banner = shot.Banner, Emitter = shot.Emitter,
+                Position = shot.Position, Damage = share, TicksLeft = shot.TicksLeft,
+                Velocity = Unit(Angle(shot.Velocity) + side * .18f) * shot.Velocity.Length()
+            });
+        }
+    }
+
+    private static void Siphon(Ship? owner, Ship target, float shieldBefore)
+    {
+        if (owner is not { Alive: true, Docked: false } || owner.Sector != target.Sector ||
+            owner.TransitSeconds > 0 || owner.Banner == target.Banner) return;
+        var lost = Math.Max(0, shieldBefore - target.Shield);
+        owner.Shield = Math.Min(owner.MaximumShield, owner.Shield + lost * .5f);
     }
 
     private void AdvanceShots(Sector sector)
@@ -524,6 +562,15 @@ public sealed partial class Campaign
                 }
                 if (rock is { } contact)
                 {
+                    if (shot.Emitter == Module.StasisOrb)
+                    {
+                        var body = contact.Rock.Body ??= contact.Rock.Shape;
+                        body.Velocity *= StasisRetention;
+                        body.Spin *= StasisRetention;
+                        Emit(NoticeKind.Hit, contact.Point, contact.Rock.Position, shot.Banner, contact.Rock.Material);
+                        State.Shots.RemoveAt(i);
+                        continue;
+                    }
                     var width = shot.Emitter switch { Module.ArcLance => .095f, Module.Scattergun => 2.4f, _ => .8f };
                     ImpactRock(sector, contact, shot.Damage * .78f, width, shot.Banner);
                     State.Shots.RemoveAt(i);
@@ -546,9 +593,12 @@ public sealed partial class Campaign
                 var knockback = MathF.Min(
                     TacticalRuntime.MaxImpactKnockback,
                     effectiveDamage * 110f * shieldFactor / TacticalRuntime.EffectiveMass(hit));
-                hit.Velocity += TacticalRuntime.NormalizeOrZero(relVel) * knockback;
+                if (shot.Emitter == Module.StasisOrb) hit.Velocity *= StasisRetention;
+                else hit.Velocity += TacticalRuntime.NormalizeOrZero(relVel) * knockback;
 
+                var shieldBefore = hit.Shield;
                 Damage(hit, effectiveDamage, impactPoint, shot.Banner, shot.Owner);
+                if (shot.Emitter == Module.ShieldLeech) Siphon(Find(shot.Owner), hit, shieldBefore);
                 sector.LastBattle = State.Tick;
                 if (State.Shots.Count == 0) return;
                 continue;
@@ -557,6 +607,7 @@ public sealed partial class Campaign
             shot.Position = next;
             if (--shot.TicksLeft <= 0 || next.LengthSquared() > (Radius + 100) * (Radius + 100))
                 State.Shots.RemoveAt(i);
+            else if (shot.Emitter == Module.PrismDriver) SplitPrism(shot);
         }
     }
 
@@ -776,12 +827,12 @@ public sealed partial class Campaign
 
             var rawDamage = (Firepower(a) * 0.26f) * weaponScale * matchupScale * (0.65f + 0.35f * attackerRatio) * screenDamping * crowding;
             var damage = Math.Max(2, (int)MathF.Round(rawDamage));
-            pendingStrikes.Add(new(victim, damage, a.Banner));
+            pendingStrikes.Add(new(victim, damage, a));
 
             if (!Protects(victim, sector.Id) && (clock + victim.Id.Value) % 3 == 0)
             {
                 var defensive = Math.Max(1, (int)MathF.Round(Firepower(victim) * 0.11f * (0.65f + 0.35f * TacticalRuntime.HullRatio(victim))));
-                pendingStrikes.Add(new(a, defensive, victim.Banner));
+                pendingStrikes.Add(new(a, defensive, victim));
             }
         }
 
@@ -790,7 +841,10 @@ public sealed partial class Campaign
             var strike = pendingStrikes[i];
             if (!strike.Target.Alive) continue;
             struckShips.Add(strike.Target.Id.Value);
-            Damage(strike.Target, strike.Damage, strike.Target.Position, strike.Attacker);
+            var shieldBefore = strike.Target.Shield;
+            Damage(strike.Target, strike.Damage, strike.Target.Position, strike.Attacker.Banner);
+            if (strike.Attacker.Fit.Gun == Module.ShieldLeech)
+                Siphon(strike.Attacker, strike.Target, shieldBefore);
         }
 
         if (sector.Port is { } port)
@@ -891,9 +945,9 @@ public sealed partial class Campaign
         {
             public readonly Ship Target;
             public readonly int Damage;
-            public readonly Banner Attacker;
+            public readonly Ship Attacker;
 
-            public PendingStrike(Ship target, int damage, Banner attacker)
+            public PendingStrike(Ship target, int damage, Ship attacker)
             {
                 Target = target;
                 Damage = damage;
@@ -989,14 +1043,16 @@ public sealed partial class Campaign
 
         public static WeaponEnvelope GetWeaponEnvelope(Module gun, float dt, float shipRadius)
         {
-            var speed = gun == Module.ArcLance ? 860f : 670f;
-            var ticks = gun == Module.ArcLance ? 82 : gun == Module.Scattergun ? 25 : 54;
-            var flightTime = ticks * dt;
+            var profile = Bolts(gun);
+            var speed = profile.Speed;
+            var flightTime = profile.Lifetime * dt;
             var physicalRange = speed * flightTime + shipRadius;
             return gun switch
             {
                 Module.ArcLance => new WeaponEnvelope(speed, flightTime, MathF.Min(physicalRange * 0.90f, 920f), 540f, 140f, 0.065f),
                 Module.Scattergun => new WeaponEnvelope(speed, flightTime, MathF.Min(physicalRange * 0.92f, 290f), 165f, 65f, 0.165f),
+                Module.PrismDriver => new WeaponEnvelope(speed, flightTime, physicalRange * .9f, 230, 90, .15f),
+                Module.ShieldLeech => new WeaponEnvelope(speed, flightTime, physicalRange * .9f, 210, 82, .10f),
                 _ => new WeaponEnvelope(speed, flightTime, MathF.Min(physicalRange * 0.90f, 590f), 320f, 105f, 0.105f)
             };
         }

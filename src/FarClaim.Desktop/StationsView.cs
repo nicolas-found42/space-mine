@@ -9,6 +9,17 @@ internal sealed partial class FarClaimGame
     private static readonly int[] MarketLots = [1, 5, 10, 20];
     private bool maxMarketLot;
     private Module? fittingPreview;
+    private const int FittingRows = 3;
+    private int fittingPage;
+
+    private void SelectSlot(Slot mount, Module? part)
+    {
+        slot = mount;
+        fittingPage = 0;
+        var modules = Catalog.ModulesForSlot(mount);
+        for (var i = 0; i < modules.Length; i++)
+            if (modules[i] == part) fittingPage = i / FittingRows;
+    }
 
     private void DrawServices()
     {
@@ -142,7 +153,7 @@ internal sealed partial class FarClaimGame
             var button = new Rectangle(605 + (int)mount * 98, 272, 93, 36);
             Control(button, mount.ToString().ToUpperInvariant(), () =>
             {
-                slot = mount;
+                SelectSlot(mount, ship.Fit.At(mount));
                 fittingPreview = null;
             }, true, slot == mount, ControlStyle.Tab, SlotMarks[(int)mount]);
             if (ship.Fit.At(mount) is not null) draw.Rect(button.Right - 10, button.Y + 5, 4, 4, Ink.Mint);
@@ -155,6 +166,7 @@ internal sealed partial class FarClaimGame
             var options = Catalog.Modules.Where(module => Catalog.Part(module).Slot == slot && module != installed).ToArray();
             var index = fittingPreview is { } selected ? Array.IndexOf(options, selected) : -1;
             fittingPreview = options[(index + 1) % options.Length];
+            SelectSlot(slot, fittingPreview);
         }, usable, glyph: Mark.Core);
         if (fittingPreview is not null)
             Control(new(1112, 518, 270, 31), "CLEAR COMPARISON", () => fittingPreview = null);
@@ -606,7 +618,19 @@ internal sealed partial class FarClaimGame
             DrawWorkshop(ship);
             return;
         }
-        draw.Head(Trim($"Outfitting / {ship.Name}", 663, 35), 59, 245, 35, Ink.Text);
+        var modules = Catalog.ModulesForSlot(slot);
+        var pages = (modules.Length + FittingRows - 1) / FittingRows;
+        if (fittingPage >= pages) fittingPage = 0;
+        if (pages > 1)
+        {
+            var action = fittingPage == pages - 1 ? "BACK TO FIRST" : "NEXT MODULES";
+            Control(new(514, 242, 212, 43), $"{action}  {fittingPage + 1}/{pages}",
+                () => fittingPage = (fittingPage + 1) % pages);
+        }
+        var title = $"Outfitting / {ship.Name}";
+        var width = pages > 1 ? 439 : 663;
+        var size = Math.Min(35, width * 35 / draw.Display.Measure(title, 35));
+        draw.Head(title, 59, 245 + (35 - size) / 2, size, Ink.Text);
         Control(new(736, 242, 228, 43), "SHIP DESIGNER", () => StartDesign(ship),
             selected: true, shortcut: "PGDN", primaryFocus: true);
         var atYard = ship.Sector == selectedSector && campaign.CanServiceAtYard(ship);
@@ -615,7 +639,7 @@ internal sealed partial class FarClaimGame
         {
             var current = group;
             var frame = new Rectangle(x, 310, 107, 38);
-            Control(frame, group.ToString().ToUpperInvariant(), () => slot = current, true, slot == group,
+            Control(frame, group.ToString().ToUpperInvariant(), () => SelectSlot(current, ship.Fit.At(current)), true, slot == group,
                 ControlStyle.Tab, SlotMarks[(int)group]);
             if (ship.Fit.At(group) is not null) draw.Rect(frame.Right - 12, frame.Y + 6, 4, 4, Ink.Mint);
             x += 113;
@@ -630,10 +654,10 @@ internal sealed partial class FarClaimGame
         if (slot == Slot.Plant && !Catalog.Ship(ship.Hull).SupportsSlot(slot))
             StatusTag("NO PROCESSING HARDPOINT", new(675, 369, 285, 26), Ink.Amber, Mark.Lock);
         var y = 434;
-        foreach (var module in Catalog.Modules)
+        var start = fittingPage * FittingRows;
+        foreach (var module in modules.Slice(start, Math.Min(FittingRows, modules.Length - start)))
         {
             var spec = Catalog.Part(module);
-            if (spec.Slot != slot) continue;
             var current = module;
             var installed = ship.Fit.At(slot) == module;
             var offer = campaign.QuoteRefit(ship, module);

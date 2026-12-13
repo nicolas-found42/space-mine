@@ -225,14 +225,44 @@ public sealed partial class Campaign
 
     private void Mine(Ship ship, Sector sector, bool assay, bool strip)
     {
-        var beam = Catalog.Part(ship.Fit.Beam);
-        var reach = ship.Fit.Tune.Reach(ship.Fit.Beam);
         var forward = Unit(ship.Heading);
         var origin = ship.Position + forward * 13;
-        var output = FlightDynamics.Efficiency((float)ship.Heat);
+        var output = FlightDynamics.Efficiency(ship.Heat);
+        if (ship.Fit.Beam == Module.ForkCutter && !assay && !strip)
+        {
+            // Each emitter gets half the draw and its own nearest contact.
+            // Resolve the first cut before tracing the second through the new geometry.
+            var offset = RockBody.Perp(forward) * ForkOffset;
+            CutRay(ship, sector, origin - offset, forward, output * .5f, false, false);
+            CutRay(ship, sector, origin + offset, forward, output * .5f, false, false);
+        }
+        else CutRay(ship, sector, origin, forward, output, assay, strip);
+    }
+
+    private const float ForkOffset = 10;
+    private void CutRay(Ship ship, Sector sector, Vector2 origin, Vector2 forward, float output, bool assay, bool strip)
+    {
+        var tool = ship.Fit.Beam;
+        var beam = Catalog.Part(tool);
+        var reach = ship.Fit.Tune.Reach(tool);
         var contact = CastRocks(sector, origin, forward, reach);
         var distance = contact?.Distance ?? reach;
         var hull = CutterBlocker(ship, origin, forward, ref distance);
+        if (tool == Module.HaulBeam && !assay && !strip &&
+            CastCargo(sector, origin, forward, ref distance) is { } cargo)
+        {
+            // Steer into the existing intake. The normal collector still checks
+            // capacity, sight lines and material filters before taking ownership.
+            var pull = ship.Position - cargo.Position;
+            var desired = pull * 1.4f + ship.Velocity - cargo.Velocity;
+            var limit = 210 * output * ship.Fit.Tune.Pull() * StepTime / MathF.Sqrt(cargo.Units);
+            var change = desired * Math.Min(1, limit / Math.Max(.001f, desired.Length()));
+            PushCargo(cargo, origin + forward * distance, change * cargo.Units * Density(cargo.Material));
+            if (State.Tick % 3 == 0)
+                Emit(NoticeKind.Beam, origin, origin + forward * distance, ship.Banner, cargo.Material, emitter: tool);
+            FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * output * StepTime);
+            return;
+        }
         if (hull != null || contact is not { } hit)
         {
             // With no focused seam the beam can push loose material. During an
@@ -253,14 +283,14 @@ public sealed partial class Campaign
                 hull.Velocity += forward * (workRate * 80 / FlightDynamics.Mass(hull));
                 FlightDynamics.AddHeat(hull, workRate * 1.6f);
             }
-            if (State.Tick % 4 == 0) Emit(NoticeKind.Beam, origin, point, ship.Banner);
+            if (State.Tick % 4 == 0) Emit(NoticeKind.Beam, origin, point, ship.Banner, emitter: tool);
             FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * 0.55f * output);
             return;
         }
-        if (State.Tick % 3 == 0) Emit(NoticeKind.Beam, origin, hit.Point, ship.Banner, hit.Rock.Material);
+        if (State.Tick % 3 == 0) Emit(NoticeKind.Beam, origin, hit.Point, ship.Banner, hit.Rock.Material, emitter: tool);
         var rock = hit.Rock;
         strip &= rock.Scanned && !assay;
-        var precision = assay && rock.Scanned && rock.TraceRemaining > 0;
+        var precision = (assay || tool == Module.VeinSieve && !strip) && rock.Scanned && rock.TraceRemaining > 0;
         FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * (precision ? 1.31f : strip ? 1.45f : 1) * output);
         var standoff = hit.Distance;
         var flux = beam.Rating * ship.Fit.Cutting(precision) * OverheatOutputMultiplier(ship, Slot.Beam) * output * FlightDynamics.BeamFocus(standoff, reach);
@@ -270,26 +300,47 @@ public sealed partial class Campaign
         rock.Fracture = body.Stress(hit.Cell, work, hardness);
         body.Push(forward * work * 3, hit.Point - rock.Position, RockMass(rock));
         if (rock.Fracture < hardness) return;
-        var tons = Math.Min(rock.Units, precision ? 3 : strip ? 7 : rock.Scanned ? 4 : 2);
+        var fork = tool == Module.ForkCutter && !assay && !strip;
+        var bulk = rock.Scanned ? 4 : 2;
+        var tons = Math.Min(rock.Units, precision ? 3 : strip ? 7 : fork ? bulk / 2 : bulk);
+        var trace = precision ? Math.Min(Math.Min(tons, rock.TraceRemaining), tool == Module.VeinSieve ? 2 : 1) : 0;
         var width = strip ? 3.4f : precision ? .47f : ship.Fit.Beam switch
         {
-            Module.DeepBeam => .09f, Module.SplitBeam => 2.8f, _ => 1.85f
+            Module.DeepBeam => .09f, Module.SplitBeam => 2.8f, Module.ForkCutter => .52f,
+            Module.HaulBeam => 2.2f, Module.VeinSieve => .76f, _ => 1.85f
         };
-        ReleaseCut(ship, sector, hit, tons, precision ? 1 : 0, strip ? Math.Min(3, rock.Units - tons) : 0, width);
+        ReleaseCut(ship, sector, hit, tons, trace, strip ? Math.Min(3, rock.Units - tons) : 0, width);
     }
 
-    private RockHit? CutterContact()
+    private RockHit? CutterContact(float across = 0)
     {
         var ship = Flagship;
         var forward = Unit(ship.Heading);
-        var origin = ship.Position + forward * 13;
+        var origin = ship.Position + forward * 13 + RockBody.Perp(forward) * across;
         var hit = CastRocks(Local, origin, forward, ship.Fit.Tune.Reach(ship.Fit.Beam));
         if (hit == null) return null;
         var distance = hit.Value.Distance;
         return CutterBlocker(ship, origin, forward, ref distance) == null ? hit : null;
     }
 
-    public Rock? AimedRock() => CutterContact()?.Rock;
+    public Rock? AimedRock()
+    {
+        if (State.PulseTarget != null) return CutterContact()?.Rock;
+        if (Flagship.Fit.Beam == Module.HaulBeam)
+        {
+            var hit = CutterContact();
+            if (hit == null) return null;
+            var distance = hit.Value.Distance;
+            var forward = Unit(Flagship.Heading);
+            return CastCargo(Local, Flagship.Position + forward * 13, forward, ref distance) == null
+                ? hit.Value.Rock : null;
+        }
+        if (Flagship.Fit.Beam != Module.ForkCutter) return CutterContact()?.Rock;
+        var left = CutterContact(-ForkOffset);
+        var right = CutterContact(ForkOffset);
+        return (left?.Distance ?? float.PositiveInfinity) <= (right?.Distance ?? float.PositiveInfinity)
+            ? left?.Rock : right?.Rock;
+    }
 
     private static void AddDebris(Sector sector, Vector2 position, Vector2 velocity, Material material, int units, RockBody? body = null)
     {

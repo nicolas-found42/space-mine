@@ -26,7 +26,9 @@ public enum Module
 {
     Vernier, Torch, VectorDrive, StarterBeam, SplitBeam, DeepBeam, Rack, ExpandedRack,
     ShieldedRack, Dynamo, HotCore, FluxCore, Echo, SurveyArray, Bubble, Bulwark,
-    Coilgun, ArcLance, Scattergun, Smelter, Fractionator
+    Coilgun, ArcLance, Scattergun, Smelter, Fractionator,
+    // Keep existing save and blueprint IDs stable.
+    ForkCutter, VeinSieve, HaulBeam, PrismDriver, StasisOrb, ShieldLeech
 }
 public enum Facility { Exchange, Refinery, Depot, Shipyard, Battery, Relay }
 [Flags]
@@ -339,8 +341,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
         _ => throw new ArgumentOutOfRangeException(nameof(slot))
     };
 
-    // Each module belongs to exactly one slot; the grouping follows the Module declaration order
-    // (drives, beams, holds, cores, scanners, shields, guns, plants).
+    // Fittings and saved projectiles share this slot check.
     public static bool TrySlotOf(Module part, out Slot slot)
     {
         switch (part)
@@ -348,6 +349,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
             case Module.Vernier: case Module.Torch: case Module.VectorDrive:
                 slot = Slot.Drive; return true;
             case Module.StarterBeam: case Module.SplitBeam: case Module.DeepBeam:
+            case Module.ForkCutter: case Module.VeinSieve: case Module.HaulBeam:
                 slot = Slot.Beam; return true;
             case Module.Rack: case Module.ExpandedRack: case Module.ShieldedRack:
                 slot = Slot.Hold; return true;
@@ -358,6 +360,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
             case Module.Bubble: case Module.Bulwark:
                 slot = Slot.Shield; return true;
             case Module.Coilgun: case Module.ArcLance: case Module.Scattergun:
+            case Module.PrismDriver: case Module.StasisOrb: case Module.ShieldLeech:
                 slot = Slot.Gun; return true;
             case Module.Smelter: case Module.Fractionator:
                 slot = Slot.Plant; return true;
@@ -443,6 +446,7 @@ public readonly record struct DriveSample(float Thrust, float Brake, float Rever
 
 public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner, Material Material = Material.Ore)
 {
+    public Module? Emitter { get; init; }
     public ShipId? Source { get; init; }
     public ShipId? Subject { get; init; }
     public ImpactOutcome Impact { get; init; }
@@ -919,7 +923,7 @@ public static class DomainGuard
     public static bool IsDefined(Biome value) => unchecked((uint)value) <= (uint)Biome.Dark;
     public static bool IsDefined(Hull value) => unchecked((uint)value) <= (uint)Hull.Capital;
     public static bool IsDefined(Slot value) => unchecked((uint)value) <= (uint)Slot.Plant;
-    public static bool IsDefined(Module value) => unchecked((uint)value) <= (uint)Module.Fractionator;
+    public static bool IsDefined(Module value) => unchecked((uint)value) <= (uint)Module.ShieldLeech;
     public static bool IsDefined(Facility value) => unchecked((uint)value) <= (uint)Facility.Relay;
     public static bool IsDefined(Duty value) => unchecked((uint)value) <= (uint)Duty.Found;
     public static bool IsDefined(Voyage value) => unchecked((uint)value) <= (uint)Voyage.Waiting;

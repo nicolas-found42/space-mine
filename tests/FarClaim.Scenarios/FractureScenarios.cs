@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 
 namespace FarClaim.Scenarios;
 
-internal static class FractureScenarios
+internal static partial class FractureScenarios
 {
     private static Campaign Belt(int units = 20, int radius = 30)
     {

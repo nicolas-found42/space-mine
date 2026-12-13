@@ -32,6 +32,17 @@ Cuts stay on the face you hit. The Split cutter peels a broad chip and the Bore 
 
 To split a large outcrop, fit a **Bore resonator**, scan with **Q**, and hold **X + Space** when the cockpit shows **Resonate**. Watch the crack branch along a thin section. Give the pieces time to separate, then fly through a clear gap and mine the remaining faces with **R**. [Asteroid shapes and the four-piece flight test](docs/research/28-asteroid-papers.md) describes the filmed run.
 
+Dock at a service yard and open **F4 → Fittings**. Choose **Beam** or **Gun**, then **Next Modules** to reach the second page. Each ship can carry one of each. The price shown includes credit for the current part. Use **Undo Refit** to reverse a purchase at the yard.
+
+| Module | What changes in flight |
+| --- | --- |
+| Fork cutter | **R** cuts two narrow paths. Line up adjacent fragments to work both faces at once. **Z**, **T** and **X** still use the center line. |
+| Vein sieve | **R** or **Z** recovers up to 2 t of trace in a 3 t cut from a surveyed vein. Once the trace runs out, **R** resumes bulk cuts. |
+| Haul beam | Hold **R** on loose cargo to pull it into tractor range. A clear path, space in the hold and a compatible intake are still required for collection. Aim at bare rock to cut. |
+| Prism driver | **F** launches a prism that divides into three after 0.2 seconds of clear flight. The three branches share the original damage and expire together. |
+| Stasis orb | **F** slows a ship, spinning rock or loose cargo on contact. Use it to settle a drifting fragment without removing ore. Ships can accelerate again immediately. |
+| Shield leech | **F** restores half the shield points actually taken from another ship, up to your shield capacity. Hull damage gives no charge. |
+
 Cargo mass affects acceleration and turning, and rising heat gradually reduces thrust. Outfitting shows braking time and compares cool-thrust performance at the current load.
 
 Earned charter awards can be filed from the charter office. Cash at the Wake can fund an outfitting appointment or a first freight load. Configure a crewed second ship with Mine and select its work sector, commodity, and receiving port. Enable nearby prospecting if crews should seek another reachable belt when the assigned source dries up. Freehold depots supply construction and production, and public exchanges settle commodity sales for credits. The Atlas shows booked and anticipated arrivals, forecasts shortages, and lets you plot standing orders and review diplomatic costs before committing.

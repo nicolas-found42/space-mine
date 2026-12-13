@@ -8,6 +8,12 @@ using System.Text.Json.Nodes;
 
 var scenarios = new (string Name, Action Run)[]
 {
+    ("specialist equipment, yard pricing, trials, saves and refunds", FractureScenarios.Specialists),
+    ("independent fork contacts and centered precision", FractureScenarios.Fork),
+    ("trace recovery, cargo retrieval, cover and conservation", FractureScenarios.Recovery),
+    ("prism separation, interception and mid-flight replay", FractureScenarios.Prism),
+    ("stasis on spinning rock, loose cargo and traffic", FractureScenarios.Stasis),
+    ("shield recovery depends on actual loss and available capacity", FractureScenarios.Leech),
     ("irregular outlines and continuous ice plumes across reloads", FractureScenarios.Shapes),
     ("resonant split, hull clearance and four independent cuts", FractureScenarios.FlyThrough),
     ("local stress, physical chips and persistent cut surfaces", FractureScenarios.Faces),

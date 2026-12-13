@@ -25,7 +25,14 @@ internal sealed partial class FarClaimGame
         draw.Rect(1015 + low * 3.66f, 802, (high - low) * 3.66f, 10, Ink.Mint);
         draw.Rect(1015 + high * 3.66f, 802, (100 - high) * 3.66f, 10, Ink.Alpha(Ink.Red, 125));
         draw.Rect(1015 + energy * 3.66f, 799, 3, 16, Ink.Text);
-        draw.Text(anchored && resonator ? "HOLD TO SPLIT THE WEAK SECTION" : anchored ? "SHIFT AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : "R CUT   Z TRACE   T STRIP / LOSS", 1015, 823, 15, Ink.Text);
+        var hint = campaign.Flagship.Fit.Beam switch
+        {
+            Module.ForkCutter => "R TWIN CUT   Z/T CENTER CUT",
+            Module.VeinSieve => "R/Z TRACE UP TO 2 T   T STRIP",
+            Module.HaulBeam => "R REEL IN CARGO OR CUT",
+            _ => "R CUT   Z TRACE   T STRIP / LOSS"
+        };
+        draw.Text(anchored && resonator ? "HOLD TO SPLIT THE WEAK SECTION" : anchored ? "SHIFT AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : hint, 1015, 823, 15, Ink.Text);
     }
 
     private int seamPage;
