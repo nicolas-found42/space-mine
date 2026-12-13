@@ -24,9 +24,38 @@ internal sealed partial class FarClaimGame
             (["F5", "F8", "F10"], "Save / restore / handbook"), (["ESC", "ENTER"], "Back / activate focused control")])
     ];
 
+    private bool advancedHelm;
+    private static readonly (string Heading, (string[] Keys, string Text)[] Rows)[] HelmHandbook =
+    [
+        ("MANEUVERING", [
+            (["U", ",", "."], "Reverse / slide left or right"),
+            (["L"], "Coast / free drift / trim slip"),
+            (["N", "I"], "Burst on shields / hold for travel"),
+            (["BACK"], "Hold to turn and stop"),
+            (["Q", "SPACE"], "Read current / brake against it")]),
+        ("FLIGHT COMPUTER", [
+            (["O"], "Open / release tracking"),
+            (["1", "2", "3"], "Berth / gate / seam"),
+            (["4", "5", "6"], "Surveyed ice / ally / cargo"),
+            (["7", "8", "9"], "Match velocity / approach / hold"),
+            (["0", "-", "+"], "Orbit or reverse / trim radius"),
+            (["W", "A", "D"], "Steer to take over")]),
+        ("FLIGHT PLAN & CONVOY", [
+            (["R", "G"], "Atlas · add stop / plot course"),
+            (["2", "8", "J"], "Track gate, approach, jump"),
+            (["1", "8", "E"], "Approach and dock"),
+            (["4", "8", "H"], "Track ice and skim"),
+            (["[", "]"], "Formation / spacing"),
+            (["SHIFT", "J"], "Jump all escorts"),
+            (["CTRL", "J"], "Jump ready escorts")])
+    ];
+
     private void DrawHelp()
     {
         Heading("Pilot handbook", "Campaign paused. Atlas keeps time paused across the command decks.");
+        Control(new(1005, 133, 388, 47), "TOGGLE FLIGHT GUIDE", () => advancedHelm = !advancedHelm,
+            style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: "O",
+            visible: advancedHelm ? "BASIC CONTROLS" : "ADVANCED FLIGHT");
         if (WideHandbook)
         {
             Surface(new(38, 212, 512, 430), Cyan);
@@ -48,7 +77,7 @@ internal sealed partial class FarClaimGame
 
     private int DrawHandbookGroup(int index, int left, int row, int width, bool wide)
     {
-        var (heading, entries) = Handbook[index];
+        var (heading, entries) = (advancedHelm ? HelmHandbook : Handbook)[index];
         draw.Text(heading, left, row, 15, Cyan);
         draw.Rect(left, row + 21, width, 1, Ink.Line);
         row += 29;

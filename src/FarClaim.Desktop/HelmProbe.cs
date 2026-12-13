@@ -134,6 +134,7 @@ internal sealed partial class FarClaimGame
                 if (reference != Reference.Wing || maneuver != Maneuver.Match)
                     throw new InvalidOperationException("Escort lock failed.");
                 campaign = Campaign.New();
+                toastSeconds = 0;
                 ReleaseHelm();
                 var ice = campaign.Local.Rocks[0];
                 ice.Material = Material.Ice;
@@ -184,6 +185,12 @@ internal sealed partial class FarClaimGame
                 }
                 if (laneLocked || claimCourse != null) throw new InvalidOperationException("Route did not finish.");
                 Console.WriteLine("Matched a wing, tracked ice, released lost cargo and flew both gate approaches via a waypoint.");
+                Hold(1, Keys.F10);
+                Hold(1, Keys.O);
+                if (deck != Deck.Help || !advancedHelm) throw new InvalidOperationException("Flight guide inaccessible.");
+                captureNext = "139-guide";
+                break;
+            case 31:
                 Exit();
                 break;
         }

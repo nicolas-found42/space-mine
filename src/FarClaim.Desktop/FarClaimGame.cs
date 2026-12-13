@@ -335,6 +335,7 @@ internal sealed partial class FarClaimGame : Game
         if (Press(Keys.F7) && HomeDefenceAlert() is not null) OpenHomeDefence();
         if (Press(Keys.F8)) Restore();
         if (Press(Keys.F10)) Navigate(Deck.Help);
+        if (deck == Deck.Help && Press(Keys.O)) advancedHelm = !advancedHelm;
         if (Press(Keys.P))
         {
             if (deck == Deck.Cockpit && ClaimCourseInterrupted && claimCourse is { } interrupted)
