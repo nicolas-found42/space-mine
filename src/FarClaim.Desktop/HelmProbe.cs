@@ -460,6 +460,7 @@ internal sealed partial class FarClaimGame
                 if (naming is not null || search != "B") throw new InvalidOperationException("Controller cancel committed text.");
                 Console.WriteLine("Controller swap, save, invalid profile reset, text entry, erase, commit and cancel passed.");
                 break;
+            case >= 73: ReadoutProbe(frame - 73, Click); break;
             case >= 60: FleetAutonomyProbe(frame, Click); break;
             case >= 54: TacticalOverviewProbe(frame); break;
         }

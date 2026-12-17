@@ -284,9 +284,12 @@ internal sealed partial class FarClaimGame
             visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW",
             disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : withdrawQuantity <= 0 ? "NO UNRESERVED STOCK AVAILABLE" :
                 ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : null);
-        var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T / {buy} CR" : $"BUY · {buyBlocker}";
+        // Both previews end with the treasury balance the trade would leave, so a lot can be
+        // judged against wages and refits without doing the arithmetic.
+        var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T / {buy} CR → {campaign.Credits - buy:N0} CR" : $"BUY · {buyBlocker}";
+        var saleBalance = $"→ {(long)campaign.Credits + sale:N0} CR";
         var salePreview = canSell
-            ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT" : $"SELL LOT · {sellQuantity} T / {sale} CR"
+            ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT {saleBalance}" : $"SELL LOT · {sellQuantity} T / {sale} CR {saleBalance}"
             : movable < sellQuantity || movable == 0 ? $"SELL LOT · {movable} T AVAILABLE"
             : (long)campaign.Credits + sale > int.MaxValue ? "SELL LOT · TREASURY FULL" : $"SELL LOT · {DescribeBuyer(buyer)}";
         DrawTrimmed($"{purchasePreview}   /   {salePreview}", 72, 717, 882, 12,
