@@ -41,7 +41,7 @@ internal sealed partial class FarClaimGame
                 var hunter = new Ship
                 {
                     Id = new(campaign.State.NextShip++), Name = "Probe hunter", Banner = Banner.Cinder, Hull = Hull.Escort,
-                    Sector = ship.Sector, Next = ship.Sector, Fit = fit, Position = ship.Position - new Numerics(560, 0),
+                    Sector = ship.Sector, Next = ship.Sector, Fit = fit, Position = ship.Position - new Numerics(500, 0),
                     HitPoints = Catalog.Ship(Hull.Escort).HullPoints, Shield = Catalog.Part(Module.Bulwark).Rating,
                     Crew = Catalog.Ship(Hull.Escort).Crew, Order = new(Duty.Patrol, ship.Sector, ship.Sector)
                 };
@@ -50,12 +50,20 @@ internal sealed partial class FarClaimGame
                 Hold(10);
                 if (!hunter.DriveOutput.Boosting)
                     throw new InvalidOperationException("A hostile escort far outside its gun reach did not boost to close.");
+                // Hold the hunter still and bring the nose onto it so the presentation check does not depend on its weave.
+                hunter.Velocity = default;
+                ship.Heading = Campaign.Angle(hunter.Position - ship.Position) + .03f;
+                if (campaign.AssessGimbal(ship) is not { } held || held.Target != hunter.Id)
+                    throw new InvalidOperationException("The flagship's gun did not lock the hostile ahead inside its gimbal cone.");
                 captureNext = "148-combat-skirmish";
                 break;
             case 53:
                 if (!hostileBoostPresented)
                     throw new InvalidOperationException("The flight view did not draw the hostile boost plume.");
-                Console.WriteLine("Combat probe: a hostile escort boosted to close and its plume reached the flight view.");
+                if (!gimbalLeadPresented)
+                    throw new InvalidOperationException("The cockpit did not draw the gimbal cone and lead pip for a locked hostile.");
+                Console.WriteLine("Combat probe: a hostile escort boosted to close and its plume reached the flight view; " +
+                    "the gimbal cone and lead pip marked the locked hull.");
                 break;
         }
     }

@@ -8,10 +8,35 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private bool hostileBoostPresented;
+    private bool gimbalLeadPresented;
 
     private void ResetCombatPresentation()
     {
         hostileBoostPresented = false;
+        gimbalLeadPresented = false;
+    }
+
+    // When a hostile's lead point sits inside the gun's gimbal cone, draw the cone's edges off the bow and a lead
+    // pip tied back to the locked hull: shots fired now go to the pip, not straight ahead.
+    private void DrawGimbalLock(Ship ship)
+    {
+        if (campaign.AssessGimbal(ship) is not { } held || campaign.Find(held.Target) is not { } target) return;
+        var pip = Project(held.Lead);
+        var mark = Project(target.Position);
+        if (!FlightSafe.Contains(pip.ToPoint())) return;
+        var reach = System.Numerics.Vector2.Distance(ship.Position, held.Lead);
+        foreach (var side in new[] { -1f, 1f })
+        {
+            var edge = Campaign.Unit(ship.Heading + side * held.Cone);
+            draw.Dash(Project(ship.Position + edge * (reach * .3f)), Project(ship.Position + edge * (reach * .7f)),
+                Ink.Alpha(Ink.Amber, 120), 6, 1.4f);
+        }
+        draw.Dash(mark, pip, Ink.Alpha(Ink.Red, 150), 5, 1.4f);
+        draw.Circle(pip, 9, Ink.Background, 4, 16);
+        draw.Circle(pip, 9, Ink.Amber, 2, 16);
+        draw.Line(pip - new Vector2(13, 0), pip - new Vector2(5, 0), Ink.Amber, 2);
+        draw.Line(pip + new Vector2(5, 0), pip + new Vector2(13, 0), Ink.Amber, 2);
+        gimbalLeadPresented = true;
     }
 
     // Boost burns a white core well past the normal plume, so a hull closing or escaping at burst reads at a glance.

@@ -390,13 +390,16 @@ public sealed partial class Campaign
                     var heatTightening = ship.Heat > 55f ? Math.Clamp(1f - (ship.Heat - 55f) * 0.012f, 0.58f, 1f) : 1f;
                     var fireTolerance = MathF.Max(0.045f, (weapon.AimTolerance + angularTargetSize * 0.55f) * heatTightening);
 
+                    // A gimballed mount covers the residual aim error inside its cone, so the hull may open fire as
+                    // soon as the lead point enters it rather than waiting for the nose to settle.
+                    fireTolerance = MathF.Max(fireTolerance, Catalog.Gimbal(ship.Fit.Gun) * heatTightening);
                     if (ship.Heat < heatLimit && aimError < fireTolerance)
                     {
                         var muzzleDir = Unit(ship.Heading);
                         var spawn = ship.Position + muzzleDir * myRadius;
                         if (!grid.HasFriendlyInLineOfFire(ship.Banner, ship.Id.Value, spawn, muzzleDir, MathF.Min(enemyDist, 260f)))
                         {
-                            Fire(ship);
+                            Fire(ship, enemy);
                         }
                         else
                         {
@@ -482,7 +485,7 @@ public sealed partial class Campaign
         _ => new(16, 670, 54)
     };
 
-    private void Fire(Ship ship)
+    private void Fire(Ship ship, Ship? target = null)
     {
         var gun = Catalog.Part(ship.Fit.Gun);
         var hullSpec = Catalog.Ship(ship.Hull);
@@ -499,6 +502,7 @@ public sealed partial class Campaign
         var baseDamage = Math.Max(1, (int)MathF.Round((gun.Rating + hullSpec.GunScale / rounds) * output * CompanyGunMultiplier(ship)));
         var radius = ShipRadius(ship);
         var fired = 0;
+        var gimbal = GimbalOffset(ship, target, ship.Fit.Gun);
 
         for (var i = 0; i < rounds && State.Shots.Count < ShotLimit; i++)
         {
@@ -511,7 +515,7 @@ public sealed partial class Campaign
             var jam = ship.EwarJamRemaining > 0f
                 ? (TacticalRuntime.Hash01(ship.Id.Value, State.Tick, i + 71) * 2f - 1f) * 0.22f
                 : 0f;
-            var heading = Unit(ship.Heading + baseSpread + bloom + jam);
+            var heading = Unit(ship.Heading + gimbal + baseSpread + bloom + jam);
             var spawn = ship.Position + heading * radius;
             State.Shots.Add(new()
             {
@@ -539,10 +543,10 @@ public sealed partial class Campaign
             ship.Velocity -= Unit(ship.Heading) * MathF.Min(TacticalRuntime.MaxRecoilDeltaV, impulse / mass);
         }
         if (ship.Fit.Frame.AuxiliaryGun is { } auxiliary)
-            FireAuxiliary(ship, auxiliary, radius, output);
+            FireAuxiliary(ship, auxiliary, radius, output, target);
     }
 
-    private void FireAuxiliary(Ship ship, Module auxiliary, float radius, float output)
+    private void FireAuxiliary(Ship ship, Module auxiliary, float radius, float output, Ship? target)
     {
         var weapon = Catalog.Part(auxiliary);
         var profile = Bolts(auxiliary);
@@ -551,13 +555,14 @@ public sealed partial class Campaign
         var side = ship.Fit.Frame.Layout.ServiceCell < HullLayout.Width ? -1f : 1f;
         var offset = Unit(ship.Heading + MathF.PI / 2) * (0.65f * side * radius);
         if (State.Shots.Count >= ShotLimit) return;
+        var gimbal = GimbalOffset(ship, target, auxiliary);
         for (var round = 0; round < rounds && State.Shots.Count < ShotLimit; round++)
         {
             var spread = rounds == 3 ? (round - 1) * 0.095f : 0f;
             var jam = ship.EwarJamRemaining > 0f
                 ? (TacticalRuntime.Hash01(ship.Id.Value, State.Tick, round + 81) * 2f - 1f) * 0.22f
                 : 0f;
-            var aim = Unit(ship.Heading + spread + jam);
+            var aim = Unit(ship.Heading + gimbal + spread + jam);
             var spawn = ship.Position + aim * radius + offset;
             State.Shots.Add(new()
             {

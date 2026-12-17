@@ -111,7 +111,8 @@ var scenarios = new (string Name, Action Run)[]
     ("corridor crises, situations, and post-Charter megastructures", FeatureGapScenarios.CrisisMegastructuresAndVictories),
     ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry),
     ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run),
-    ("AI hulls boost to pursue and flee at the player's shield and heat price", CombatSimulationScenarios.PursuitBoost)
+    ("AI hulls boost to pursue and flee at the player's shield and heat price", CombatSimulationScenarios.PursuitBoost),
+    ("Gimballed guns lay bolts on the lead point of a locked target inside the cone", CombatSimulationScenarios.GimballedGuns)
 };
 try
 {

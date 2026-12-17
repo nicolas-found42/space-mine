@@ -557,6 +557,7 @@ internal sealed partial class FarClaimGame
         DrawStationCallout(current);
         if (!needsCourseCue) DrawWaypoint(ship, current, sortie);
         if (!compressedContacts) DrawDriftVector(ship);
+        DrawGimbalLock(ship);
         if (sortie == SortieTask.Complete) DrawFlightLabels(ship, current);
         DrawCheckoutCallouts(ship, current);
         DrawWorldOverviewContact(ship);
