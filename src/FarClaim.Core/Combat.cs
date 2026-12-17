@@ -733,7 +733,8 @@ public sealed partial class Campaign
         if (ship.Freight is { } freight) ReleaseFreight(ship, freight, FreightOutcome.VesselLost);
         ClosePosting(ship, PostingOutcome.Lost);
         TrackProofDischarge(ship, ship.Sector, Material.Cells, ship.Cargo.Cells, intoDepot: false);
-        if (ship.Sector == Flagship.Sector) Emit(NoticeKind.Break, ship.Position, default, ship.Banner, Material.Alloy);
+        // The subject lets the client throw hull fragments with the lost ship's own drift.
+        if (ship.Sector == Flagship.Sector) Emit(NoticeKind.Break, ship.Position, default, ship.Banner, Material.Alloy, subject: ship.Id);
         var cargoDrift = ship.Velocity * 0.35f;
         foreach (var material in Catalog.Materials)
         {

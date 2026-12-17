@@ -10,7 +10,7 @@ internal sealed partial class FarClaimGame
     // drawn between their last two steps, by the fraction of a step that real time has run past the last
     // one. The poses are written into the live objects only for the flight draw and restored bit-for-bit
     // afterwards, so the simulation never sees them. Probes draw raw poses unless a probe opts in.
-    private readonly record struct ShipPose(Numerics Position, float Heading);
+    private readonly record struct ShipPose(Numerics Position, float Heading, Numerics Velocity = default, float Radius = 20);
     private readonly Dictionary<ShipId, ShipPose> poseBefore = [];
     private readonly Dictionary<ShipId, ShipPose> poseAfter = [];
     private readonly List<(Ship Ship, ShipPose Pose)> restoreShips = [];
@@ -23,11 +23,11 @@ internal sealed partial class FarClaimGame
 
     private void RecordPoses(Dictionary<ShipId, ShipPose> poses)
     {
-        if (!interpolateRender) return;
+        // Recorded even without interpolation: a ship lost this step is gone before its breakup is drawn.
         poses.Clear();
         var sector = campaign.Flagship.Sector;
         foreach (var ship in campaign.State.Ships)
-            if (ship.Sector == sector) poses[ship.Id] = new(ship.Position, ship.Heading);
+            if (ship.Sector == sector) poses[ship.Id] = new(ship.Position, ship.Heading, ship.Velocity, Campaign.ShipRadius(ship));
         if (ReferenceEquals(poses, poseAfter)) poseTick = campaign.State.Tick;
     }
 

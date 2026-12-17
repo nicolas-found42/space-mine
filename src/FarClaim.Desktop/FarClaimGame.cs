@@ -909,6 +909,7 @@ internal sealed partial class FarClaimGame : Game
             RecordSignalJuice(signal, playerHit);
             RecordSignalRumble(signal, playerHit);
             effects.Receive(signal, reducedMotion || settings.LowFlash, playerHit);
+            if (signal.Kind == NoticeKind.Break && signal.Subject is { } lost) ShowShipKill(signal, lost);
         }
         campaign.ClearSignals();
     }

@@ -179,6 +179,10 @@ internal sealed partial class FarClaimGame
             case NoticeKind.Hit when playerHit && signal.Impact == ImpactOutcome.Scrape:
                 AddHelmVibration(X(signal.Direction()) * 3.2f);
                 break;
+            case NoticeKind.Hit when playerHit && signal.Impact is ImpactOutcome.Hull or ImpactOutcome.ShieldBreak:
+                // Big hits nudge the view away from the shooter; the spring clamp keeps it within 4 px.
+                AddHelmVibration(X(signal.Direction()) * (signal.Impact == ImpactOutcome.Hull ? ImpactKick : ImpactKick * .75f));
+                break;
             case NoticeKind.Jump:
                 AddHelmVibration(new Vector2(3f, -1.5f));
                 skyEaseLeft = SkyEaseSeconds;
@@ -531,6 +535,7 @@ internal sealed partial class FarClaimGame
             shotsDrawn++;
             DrawProjectile(shot, compressedContacts);
         }
+        effects.DrawWreckage(draw, RenderWorldMatrix, FlightSafe);
         draw.End();
         DrawEmissiveBloom();
         draw.Begin(RenderWorldMatrix, BlendState.Additive);
