@@ -404,11 +404,15 @@ internal sealed partial class FarClaimGame
         if (order.Duty is Duty.Haul or Duty.Mine)
             Button(new(1214, 345, 170, 35), ShortMaterial(order.Material),
                 () => routeDraft = draft with { Order = order with { Material = Catalog.Materials[((int)order.Material + 1) % Catalog.Materials.Length] } });
-        Button(new(1035, 400, 349, 39), $"ORIGIN · {Catalog.Sector(order.Source).Name}",
+        var (originName, destinationName) = DraftFieldNames(order);
+        var retainsAtBelt = order.Autonomy.Mode == OrderMode.MineUntilFull;
+        Button(new(1035, 400, 349, 39), $"{originName} · {Catalog.Sector(order.Source).Name}",
             () => routeDraft = draft with { Field = RouteField.Origin }, true, draft.Field == RouteField.Origin);
-        Button(new(1035, 450, 349, 39), $"DESTINATION · {Catalog.Sector(order.Destination).Name}",
-            () => routeDraft = draft with { Field = RouteField.Destination }, true, draft.Field == RouteField.Destination);
-        Label(draft.Field == RouteField.Origin ? "CHOOSE AN ORIGIN ON THE MAP" : "CHOOSE A DESTINATION ON THE MAP", 1036, 507, Ink.Amber);
+        Button(new(1035, 450, 349, 39), retainsAtBelt ? "HOLD CARGO AT THE BELT" : $"{destinationName} · {Catalog.Sector(order.Destination).Name}",
+            () => routeDraft = draft with { Field = RouteField.Destination }, !retainsAtBelt, draft.Field == RouteField.Destination,
+            disabledReason: "MINE UNTIL FULL KEEPS CARGO AT THE BELT");
+        Label($"CHOOSE {(draft.Field == RouteField.Origin ? originName : destinationName)} ON THE MAP", 1036, 507, Ink.Amber);
+        DrawDraftDutyFields(draft, ship);
         if (order.Duty is Duty.Haul or Duty.Mine or Duty.Salvage)
         {
             var foreign = campaign.At(order.Destination).Port is { Owner: not Banner.Freehold };
@@ -517,6 +521,63 @@ internal sealed partial class FarClaimGame
         // An open route draft is never live until it is transmitted.
         Control(new(1190, 756, 194, 44), "TRANSMIT ORDER", () => TransmitRouteDraft(draft), routePreview.CanTransmit, true,
             disabledReason: transmitBlocker, pending: true);
+    }
+
+    // Each duty names its two map picks for what they mean to that duty, so a patrol reads as two
+    // watch sectors and an assault as staging and target rather than a generic origin and destination.
+    private static (string Origin, string Destination) DraftFieldNames(Order order) => order.Duty switch
+    {
+        Duty.Mine => ("BELT", "DELIVER TO"),
+        Duty.Salvage => ("WRECK FIELD", "DELIVER TO"),
+        Duty.Haul => ("PICKUP", "DELIVER TO"),
+        Duty.Patrol => ("FIRST WATCH", "SECOND WATCH"),
+        Duty.Escort => ("SCREEN FROM", "SCREEN TO"),
+        Duty.Assault => ("STAGING", "TARGET"),
+        _ => ("ORIGIN", "DESTINATION")
+    };
+
+    // Duty-only fields share the row under the settlement switch: escorts choose a ward, miners
+    // choose whether to prospect nearby belts, patrols and assaults state what the picks will do.
+    private void DrawDraftDutyFields(RouteDraft draft, Ship? ship)
+    {
+        var order = draft.Order;
+        switch (order.Duty)
+        {
+            case Duty.Escort:
+            {
+                var wardName = order.Ward is { } ward ? campaign.Find(ward)?.Name ?? "WARD LOST" : "NONE · LANE SCREEN";
+                var canWard = ship is not null && OwnedFleet().Any(candidate => campaign.CanEscortWard(ship, candidate));
+                Control(new(1035, 535, 349, 31), $"WARD · {wardName}", () =>
+                {
+                    if (ship is null) return;
+                    var candidates = OwnedFleet().Where(candidate => campaign.CanEscortWard(ship, candidate)).ToArray();
+                    var index = Array.FindIndex(candidates, candidate => candidate.Id == order.Ward) + 1;
+                    routeDraft = draft with { Order = order with { Ward = index < candidates.Length ? candidates[index].Id : null } };
+                }, canWard || order.Ward is not null, order.Ward is not null, glyph: Mark.Fleet,
+                    disabledReason: "NO LIVING FREIGHTER OR FLAGSHIP TO ESCORT");
+                break;
+            }
+            case Duty.Mine:
+                Control(new(1236, 570, 148, 30), order.ProspectNearby ? "PROSPECT · NEARBY" : "PROSPECT · FIXED",
+                    () => routeDraft = draft with { Order = order with { ProspectNearby = !order.ProspectNearby } },
+                    true, order.ProspectNearby, ControlStyle.Tab);
+                break;
+            case Duty.Patrol:
+                Label(order.Source == order.Destination ? "HOLDS IN THE FIRST WATCH SECTOR" : "ALTERNATES BETWEEN BOTH WATCH SECTORS",
+                    1036, 545, Cyan);
+                break;
+            case Duty.Assault:
+            {
+                var target = campaign.At(order.Destination).Port;
+                var text = target is null ? "TARGET HAS NO PORT TO STRIKE" :
+                    target.Owner == Banner.Freehold ? "TARGET IS A FREEHOLD PORT" :
+                    $"TARGET HELD BY {Catalog.Faction(target.Owner).ShortName.ToUpperInvariant()} · " +
+                    (campaign.Between(Banner.Freehold, target.Owner) == Relation.War ? "AT WAR" : "STAGES UNTIL WAR");
+                DrawTrimmed(text, 1036, 545, 347, 13, target is { Owner: not Banner.Freehold } &&
+                    campaign.Between(Banner.Freehold, target.Owner) == Relation.War ? Ink.Red : Ink.Amber);
+                break;
+            }
+        }
     }
 
     private static string AtlasOrderModeLabel(OrderMode mode) => mode switch

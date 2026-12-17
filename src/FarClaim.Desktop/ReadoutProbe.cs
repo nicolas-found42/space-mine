@@ -439,7 +439,65 @@ internal sealed partial class FarClaimGame
                 Expect("WARD OUT OF RANGE", "An escort beyond shield range did not report it.");
                 Console.WriteLine("Tactical contact labels show escort and ward shield-link status.");
                 break;
-            case 105:
+            case 110:
+            {
+                campaign = Campaign.New();
+                var escort = AddProbeShip(Hull.Escort);
+                probeReadoutShip = escort.Id;
+                AddProbeShip(Hull.Hauler);
+                Navigate(Deck.Atlas);
+                ChooseAtlasLayer(ChartLayer.Routes);
+                var draft = DraftFor(escort, Catalog.Home);
+                routeDraft = draft with { Order = NormalizeAtlasDraft(draft.Order with { Duty = Duty.Escort }, Duty.Escort) };
+                break;
+            }
+            case 112:
+                Expect("SCREEN FROM · ", "An escort draft did not name its first pick as the screen start.");
+                Expect("CHOOSE SCREEN FROM ON THE MAP", "An escort draft did not name the pick it is waiting for.");
+                click("WARD · NONE · LANE SCREEN");
+                break;
+            case 114:
+            {
+                if (routeDraft?.Order.Ward is not { } ward || campaign.Find(ward) is not { } guarded)
+                    throw new InvalidOperationException("The escort draft ward control did not choose a ward.");
+                Expect($"WARD · {guarded.Name}", "The escort draft did not show the chosen ward.");
+                captureNext = "174-route-draft-escort-ward";
+                break;
+            }
+            case 115:
+                click("TRANSMIT ORDER");
+                break;
+            case 117:
+            {
+                var escort = campaign.Find(probeReadoutShip)!;
+                if (escort.Order is not { Duty: Duty.Escort, Ward: not null })
+                    throw new InvalidOperationException("Transmitting the escort draft did not assign its ward.");
+                var rig = AddProbeShip(Hull.Rig);
+                routeDraft = DraftFor(rig, Catalog.Home) with { Order = new(Duty.Mine, Catalog.Home, Catalog.Home) };
+                break;
+            }
+            case 119:
+                Expect("BELT · ", "A mining draft did not name its first pick as the belt.");
+                Expect("DELIVER TO · ", "A mining draft did not name its delivery port.");
+                click("PROSPECT · FIXED");
+                break;
+            case 121:
+            {
+                if (routeDraft?.Order.ProspectNearby != true)
+                    throw new InvalidOperationException("The mining draft prospect control did not set nearby prospecting.");
+                var market = ProbeRivalMarket(out var banner);
+                var escort = campaign.Find(probeReadoutShip)!;
+                routeDraft = DraftFor(escort, Catalog.Home) with { Order = new(Duty.Assault, Catalog.Home, market) };
+                break;
+            }
+            case 123:
+                Expect("STAGING · ", "An assault draft did not name its first pick as staging.");
+                Expect("TARGET HELD BY", "An assault draft did not state who holds the target.");
+                Expect("STAGES UNTIL WAR", "An assault draft at peace did not say it will stage until war.");
+                CancelRouteDraft();
+                Console.WriteLine("Route drafts name duty-specific picks and offer ward, prospect and target fields.");
+                break;
+            case 124:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
