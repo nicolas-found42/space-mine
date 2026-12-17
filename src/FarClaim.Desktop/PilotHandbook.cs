@@ -38,6 +38,8 @@ internal sealed partial class FarClaimGame
             ([Bind.FlightAssist], "Coast / free drift / trim slip"),
             ([Bind.Boost, Bind.Travel], "Burst on shields / hold for travel"),
             ([Bind.Retro], "Hold to turn and stop"),
+            ([Bind.Drift, Bind.Dash], "Hold to kill the drive / dash sideways"),
+            ([Bind.Vent], "Vent heat · shields and guns drop for 1.5 s"),
             ([Bind.Scan, Bind.Brake], "Read current / brake against it")]),
         ("FLIGHT COMPUTER", [
             ([Bind.HelpGuide], "Open / release tracking"),

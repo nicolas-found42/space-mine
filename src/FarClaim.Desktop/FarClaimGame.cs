@@ -100,6 +100,10 @@ internal sealed partial class FarClaimGame : Game
     private float hudBump;
     private bool reducedMotion;
     private FlightAssist flightAssist;
+    private bool drifting;
+    private bool boostLatched;
+    private bool travelLatched;
+    private bool cursorAimLatched;
     private bool mouseSteering = true;
     private GameSettings settings = new();
     private InputBindings bindings = InputBindings.CreateDefault();
@@ -567,10 +571,10 @@ internal sealed partial class FarClaimGame : Game
         {
             var movement = bindings.SwapFlightSticks ? pad.ThumbSticks.Right : pad.ThumbSticks.Left;
             var aimStick = bindings.SwapFlightSticks ? pad.ThumbSticks.Left : pad.ThumbSticks.Right;
-            padThrust = ControllerAxis(movement.Y);
+            padThrust = ControllerAxis(settings.InvertThrust ? -movement.Y : movement.Y);
             padStrafe = ControllerAxis(movement.X);
             var aimX = ControllerAxis(aimStick.X);
-            var aimY = ControllerAxis(aimStick.Y);
+            var aimY = ControllerAxis(settings.InvertAim ? -aimStick.Y : aimStick.Y);
             if (aimX != 0 || aimY != 0)
             {
                 var direction = new Numerics(aimX, -aimY);
@@ -603,6 +607,12 @@ internal sealed partial class FarClaimGame : Game
         var strafe = (Down(Bind.StrafeRight) ? 1 : 0) - (Down(Bind.StrafeLeft) ? 1 : 0) + padStrafe;
         var brake = padFlight && FlightDown(pad, Buttons.LeftShoulder) || Down(Bind.Brake) || keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down);
         var shiftHeld = Down(Bind.CursorAim) || keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
+        if (settings.ToggleCursorAim)
+        {
+            if (deck == Deck.Cockpit && PressBind(Bind.CursorAim)) cursorAimLatched = !cursorAimLatched;
+            shiftHeld = cursorAimLatched;
+        }
+        else cursorAimLatched = false;
         var overFlight = onCanvas && cursor.Y > 90 && cursor.Y < 747 + FlightHudOffset && !OverQuickCutHud(cursor);
         var contactPicking = deck == Deck.Cockpit && overFlight && !RadialOpen &&
             (keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl));
@@ -621,7 +631,27 @@ internal sealed partial class FarClaimGame : Game
         var fire = mouseFire || Down(Bind.Fire) || padFire;
         var boost = padFlight && FlightDown(pad, Buttons.RightShoulder) || Down(Bind.Boost);
         var travel = padFlight && FlightDown(pad, Buttons.LeftStick) || Down(Bind.Travel);
+        var cockpitFlight = deck == Deck.Cockpit && !campaign.Flagship.Docked;
+        boost = Latch(settings.ToggleBoost, ref boostLatched,
+            padFlight && FlightPressed(Buttons.RightShoulder) || deck == Deck.Cockpit && PressBind(Bind.Boost), boost);
+        travel = Latch(settings.ToggleTravel, ref travelLatched,
+            padFlight && FlightPressed(Buttons.LeftStick) || deck == Deck.Cockpit && PressBind(Bind.Travel), travel);
+        // Toggle mode latches on a press; braking, berthing or leaving the cockpit releases the latch.
+        bool Latch(bool toggle, ref bool latched, bool pressed, bool held)
+        {
+            if (!toggle)
+            {
+                latched = false;
+                return held;
+            }
+            if (!cockpitFlight || brake) return latched = false;
+            if (pressed) latched = !latched;
+            return latched;
+        }
         var retro = padFlight && FlightDown(pad, Buttons.RightStick) || Down(Bind.Retro);
+        drifting = Down(Bind.Drift);
+        var dash = PressBind(Bind.Dash);
+        var vent = PressBind(Bind.Vent);
         var helmReferencePressed = Press(Keys.D1) || Press(Keys.D2) || Press(Keys.D3) ||
             Press(Keys.D4) || Press(Keys.D5) || Press(Keys.D6);
         var cursorAim = !contactPicking && (!controllerActive || shiftHeld || mouseMine || mouseFire) && onCanvas && overFlight && !RadialOpen &&
@@ -632,7 +662,7 @@ internal sealed partial class FarClaimGame : Game
         var controls = deck == Deck.Cockpit && navCooldown == 0
             ? new FlightInput(Math.Clamp(turn, -1f, 1f), Math.Clamp(thrust, -1f, 1f), brake, scanInput, mineInput,
                 fire, aim, assayInput, pulseInput, stripInput, skimInput, Math.Clamp(strafe, -1f, 1f), flightAssist,
-                boost, travel, retro)
+                boost, travel, retro, drifting, dash, vent)
             : new FlightInput(0, 0, true, false, false, false);
         if (deck == Deck.Cockpit && navCooldown == 0 && !RadialOpen) ReadHelm(keyboard, controls);
         if (deck != Deck.Help && deck != Deck.Settings && !planningPaused) RunTicks(elapsed, controls);
@@ -870,6 +900,7 @@ internal sealed partial class FarClaimGame : Game
             if (deck == Deck.Cockpit || signal.Kind is NoticeKind.Trade or NoticeKind.Claim or NoticeKind.Dock or NoticeKind.Undock)
                 audio.Play(signal, campaign.Flagship.Position, worldTime, muted, playerHit);
             RecordSignalJuice(signal, playerHit);
+            RecordSignalRumble(signal, playerHit);
             effects.Receive(signal, reducedMotion || settings.LowFlash, playerHit);
         }
         campaign.ClearSignals();

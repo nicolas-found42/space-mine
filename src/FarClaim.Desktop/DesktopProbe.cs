@@ -2326,6 +2326,65 @@ internal sealed partial class FarClaimGame
         graphics.ApplyChanges();
     }
 
+    // Drift, dash, vent, toggle latches, the stick dead zone and rumble, driven through the real input path.
+    private void ProbeFlightVerbsAndInputOptions()
+    {
+        var ship = campaign.Flagship;
+        var wheel = lastMouse.ScrollWheelValue;
+        var pointer = ProbePointer(700, 300, wheel);
+        var saved = (settings.ToggleBoost, settings.ControllerRumble, settings.StickDeadZonePercent, mouseSteering);
+        mouseSteering = false;
+        navCooldown = 0;
+        void Frame(params Keys[] keys) => ReadInput(Campaign.StepTime, new KeyboardState(keys), pointer, true);
+        Frame();
+        ship.Velocity = new(90, 0);
+        ship.Heading = 0;
+        for (var frame = 0; frame < 30; frame++) Frame(bindings.Get(Bind.Drift), bindings.Get(Bind.TurnRight), bindings.Get(Bind.Thrust));
+        if ((ship.Velocity - new System.Numerics.Vector2(90, 0)).Length() > 1f || MathF.Abs(ship.Heading) < .5f || !drifting)
+            throw new InvalidOperationException($"Drift key did not hold velocity while turning: v {ship.Velocity}, heading {ship.Heading}.");
+        Frame();
+        settings.ControllerRumble = true;
+        ship.Shield = ship.MaximumShield;
+        ship.DashCooldown = 0;
+        Frame(bindings.Get(Bind.Dash), bindings.Get(Bind.StrafeRight));
+        UpdateRumble(Campaign.StepTime);
+        if (ship.DashCooldown == 0 || presentedRumble.Low <= 0)
+            throw new InvalidOperationException("Dash key did not dash or the controller did not rumble.");
+        settings.ControllerRumble = false;
+        UpdateRumble(Campaign.StepTime);
+        if (presentedRumble != (0, 0)) throw new InvalidOperationException("Rumble kept running after it was switched off.");
+        Frame();
+        ship.Heat = 90;
+        Frame(bindings.Get(Bind.Vent));
+        if (ship.VentTicks == 0 || ship.Shield > 0) throw new InvalidOperationException("Vent key did not vent.");
+        for (var frame = 0; frame < Campaign.VentDuration + 2; frame++) Frame();
+        settings.ToggleBoost = true;
+        ship.Shield = ship.MaximumShield;
+        ship.Heat = 0;
+        ship.Velocity = default;
+        Frame(bindings.Get(Bind.Boost));
+        for (var frame = 0; frame < 8; frame++) Frame();
+        if (!ship.DriveOutput.Boosting) throw new InvalidOperationException("Toggle boost did not latch after release.");
+        Frame(bindings.Get(Bind.Boost));
+        Frame();
+        if (ship.DriveOutput.Boosting) throw new InvalidOperationException("A second press did not release toggle boost.");
+        Frame(bindings.Get(Bind.Boost));
+        Frame(bindings.Get(Bind.Brake));
+        Frame();
+        if (ship.DriveOutput.Boosting) throw new InvalidOperationException("Braking did not release toggle boost.");
+        settings.StickDeadZonePercent = 26;
+        CycleStickDeadZone();
+        if (settings.StickDeadZonePercent != 34 || ControllerAxis(.3f) != 0 || ControllerAxis(1f) != 1)
+            throw new InvalidOperationException("Stick dead zone did not cycle to 34% and rescale.");
+        CycleStickDeadZone();
+        if (settings.StickDeadZonePercent != 6 || ControllerAxis(.3f) <= 0)
+            throw new InvalidOperationException("Stick dead zone did not wrap to 6%.");
+        (settings.ToggleBoost, settings.ControllerRumble, settings.StickDeadZonePercent, mouseSteering) = saved;
+        stickDeadZone = settings.StickDeadZonePercent / 100f;
+        Frame();
+        Console.WriteLine("Drift held velocity while turning; dash, vent, toggle boost, stick dead zone and rumble passed.");
+    }
+
     // A held right button must keep firing; the quick-cut wheel opens on the middle button.
     private void ProbeHeldMouseFire()
     {

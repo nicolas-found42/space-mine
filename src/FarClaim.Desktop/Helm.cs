@@ -260,7 +260,7 @@ internal sealed partial class FarClaimGame
             draw.Text("FLIGHT COMPUTER     1 BERTH   2 GATE   3 SEAM   4 ICE   5 SHIP   6 CARGO", left, y, 14, Cyan);
             DrawTrimmed($"{Shortcut(Bind.Reverse)} reverse · {Shortcut(Bind.StrafeLeft)} / {Shortcut(Bind.StrafeRight)} slide · {Shortcut(Bind.FlightAssist)} assist · {Shortcut(Bind.Retro)} stop",
                 left, y + 23, box.Width - 32, 14, Ink.Text);
-            DrawTrimmed($"{Shortcut(Bind.Boost)} shield boost · {Shortcut(Bind.Travel)} travel · {Shortcut(Bind.Brake)} brake",
+            DrawTrimmed($"{Shortcut(Bind.Boost)} shield boost · {Shortcut(Bind.Travel)} travel · {Shortcut(Bind.Brake)} brake · {Shortcut(Bind.Drift)} drift · {Shortcut(Bind.Dash)} dash · {Shortcut(Bind.Vent)} vent",
                 left, y + 46, box.Width - 32, 14, Ink.Text);
             draw.Text($"Select a reference · repeat to cycle · {Shortcut(Bind.HelpGuide)} closes", left, y + 69, 14, Ink.Amber);
             return;

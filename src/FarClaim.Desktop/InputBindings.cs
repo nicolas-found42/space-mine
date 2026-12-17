@@ -18,6 +18,9 @@ internal static class Bind
     public const string Boost = "Boost";
     public const string Travel = "Travel";
     public const string Retro = "Retro";
+    public const string Drift = "Drift";
+    public const string Dash = "Dash";
+    public const string Vent = "Vent";
     public const string Scan = "Scan";
     public const string Cut = "Cut";
     public const string Fire = "Fire";
@@ -72,6 +75,9 @@ internal sealed class InputBindings
         new(Bind.Boost, "Shield burst", Keys.N),
         new(Bind.Travel, "Travel spool", Keys.I),
         new(Bind.Retro, "Retro burn", Keys.Back),
+        new(Bind.Drift, "Drift (engine kill)", Keys.OemTilde),
+        new(Bind.Dash, "Dash", Keys.LeftAlt),
+        new(Bind.Vent, "Vent heat", Keys.OemQuestion),
         new(Bind.Scan, "Survey scan", Keys.Q),
         new(Bind.Cut, "Quick cut", Keys.R),
         new(Bind.Fire, "Fire gun", Keys.F),
@@ -229,6 +235,10 @@ internal sealed class InputBindings
         Keys.OemCloseBrackets => "]",
         Keys.OemQuestion => "/",
         Keys.OemSemicolon => ";",
+        Keys.OemTilde => "`",
+        Keys.OemQuotes => "'",
+        Keys.LeftAlt => "ALT",
+        Keys.RightAlt => "RALT",
         Keys.Space => "SPACE",
         Keys.Back => "BACK",
         Keys.LeftShift => "SHIFT",
@@ -274,6 +284,13 @@ internal sealed class GameSettings
     public float BedLevel { get; set; } = 1f;
     public float MusicLevel { get; set; } = 1f;
     public float UiLevel { get; set; } = 1f;
+    public bool ToggleBoost { get; set; }
+    public bool ToggleTravel { get; set; }
+    public bool ToggleCursorAim { get; set; }
+    public int StickDeadZonePercent { get; set; } = 18;
+    public bool InvertThrust { get; set; }
+    public bool InvertAim { get; set; }
+    public bool ControllerRumble { get; set; } = true;
 
     public static GameSettings Load(string path)
     {
@@ -316,5 +333,6 @@ internal sealed class GameSettings
         BedLevel = Math.Clamp(BedLevel, 0f, 1f);
         MusicLevel = Math.Clamp(MusicLevel, 0f, 1f);
         UiLevel = Math.Clamp(UiLevel, 0f, 1f);
+        StickDeadZonePercent = Math.Clamp(StickDeadZonePercent, 6, 34);
     }
 }

@@ -274,7 +274,7 @@ internal sealed partial class FarClaimGame
                 if (bindingPage != 1) throw new InvalidOperationException("Controller could not page scaled bindings.");
                 break;
             case 34:
-                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != 16)
+                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != InputBindings.Actions.Length - 24)
                     throw new InvalidOperationException("Bindings were lost across pagination.");
                 Pad(0);
                 Pad(Buttons.B);
@@ -295,6 +295,7 @@ internal sealed partial class FarClaimGame
                 if (campaign.Flagship.DriveOutput.Thrust <= 0)
                     throw new InvalidOperationException("Controller aim and thrust did not reach the helm.");
                 ProbeHeldMouseFire();
+                ProbeFlightVerbsAndInputOptions();
                 var normalized = InputBindings.CreateDefault();
                 normalized.Set(Bind.Thrust, Keys.A);
                 normalized.Set(Bind.Dock, Keys.Enter);
@@ -332,7 +333,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 38:
                 CheckViewport(1280, 720, compact: true);
-                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != 16 ||
+                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != InputBindings.Actions.Length - 24 ||
                     hotspots.Where(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)).Any(item => item.Rect.Height < 45))
                     throw new InvalidOperationException("Compact bindings lost the selected page or failed to enlarge hit targets.");
                 Click("KEY BINDING PAGE");

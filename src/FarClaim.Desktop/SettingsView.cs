@@ -13,6 +13,7 @@ internal sealed partial class FarClaimGame
 
     private int bindingPage;
     private bool confirmResetKeys;
+    private bool showInputOptions;
     private const int BindingRows = 8;
     private enum SettingsPage { Comfort, Mixer, Keyboard }
     private SettingsPage settingsPage;
@@ -44,6 +45,7 @@ internal sealed partial class FarClaimGame
 
     private void ApplyRuntimeSettings()
     {
+        stickDeadZone = settings.StickDeadZonePercent / 100f;
         ApplyUiScale(settings.UiScalePercent);
         ApplyColorblind(settings.ColorblindMode);
         ApplyAudioLevels();
@@ -84,6 +86,7 @@ internal sealed partial class FarClaimGame
         bindingNotice = "";
         confirmResetKeys = false;
         showControllerBindings = false;
+        showInputOptions = false;
         pendingPadSwap = null;
         settingsPage = SettingsPage.Comfort;
         settingsReturnDeck = deck;
@@ -439,10 +442,20 @@ internal sealed partial class FarClaimGame
         Control(new(box.Right - 422, box.Y + 7, 201, 32), "SWITCH BINDING DEVICE", () =>
         {
             confirmResetKeys = false;
-            showControllerBindings = !showControllerBindings;
+            (showControllerBindings, showInputOptions) = (showControllerBindings, showInputOptions) switch
+            {
+                (false, false) => (true, false),
+                (true, _) => (false, true),
+                _ => (false, false)
+            };
             pendingPadSwap = null;
             bindingNotice = "";
-        }, visible: showControllerBindings ? "KEYBOARD" : "CONTROLLER");
+        }, visible: showInputOptions ? "KEYBOARD" : showControllerBindings ? "INPUT OPTIONS" : "CONTROLLER");
+        if (showInputOptions)
+        {
+            DrawInputOptions(box, spacious);
+            return;
+        }
         if (showControllerBindings)
         {
             DrawControllerBindings(box, spacious);
@@ -491,5 +504,34 @@ internal sealed partial class FarClaimGame
                 shortcut: rebindingAction == id ? "..." : InputBindings.KeyLabel(bindings.Get(id)),
                 visible: action.Label);
         }
+    }
+
+    private void DrawInputOptions(Rectangle box, bool spacious)
+    {
+        var left = box.X + 18;
+        Section("INPUT OPTIONS", left, box.Y + 16, Ink.Amber, Mark.Drive);
+        DrawTrimmed("Toggle latches a control on a press; brake or berthing releases it. Stick changes apply at once.",
+            left, box.Y + 44, box.Width - 36, 13, Ink.Amber);
+        var height = spacious ? 63 : 34;
+        var width = (box.Width - 46) / 2;
+        Rectangle Cell(int index) =>
+            new(left + index / 4 * (width + 10), box.Y + 68 + index % 4 * height, width, height - 4);
+        void Toggle(int index, string label, bool value, Action flip, string on, string off) =>
+            Control(Cell(index), label, () => { flip(); SaveSettingsQuietly(); }, selected: value,
+                style: ControlStyle.Toggle, visible: value ? on : off);
+        Toggle(0, "BOOST MODE", settings.ToggleBoost, () => settings.ToggleBoost = !settings.ToggleBoost,
+            $"BOOST · TOGGLE ({Shortcut(Bind.Boost)})", $"BOOST · HOLD ({Shortcut(Bind.Boost)})");
+        Toggle(1, "TRAVEL MODE", settings.ToggleTravel, () => settings.ToggleTravel = !settings.ToggleTravel,
+            $"TRAVEL · TOGGLE ({Shortcut(Bind.Travel)})", $"TRAVEL · HOLD ({Shortcut(Bind.Travel)})");
+        Toggle(2, "CURSOR AIM MODE", settings.ToggleCursorAim, () => settings.ToggleCursorAim = !settings.ToggleCursorAim,
+            $"CURSOR AIM · TOGGLE ({Shortcut(Bind.CursorAim)})", $"CURSOR AIM · HOLD ({Shortcut(Bind.CursorAim)})");
+        Toggle(3, "CONTROLLER RUMBLE", settings.ControllerRumble, () => settings.ControllerRumble = !settings.ControllerRumble,
+            "RUMBLE ON", "RUMBLE OFF");
+        Control(Cell(4), "STICK DEAD ZONE", CycleStickDeadZone, style: ControlStyle.Secondary,
+            visible: $"STICK DEAD ZONE · {settings.StickDeadZonePercent}%");
+        Toggle(5, "INVERT THRUST STICK", settings.InvertThrust, () => settings.InvertThrust = !settings.InvertThrust,
+            "THRUST STICK INVERTED", "THRUST STICK NORMAL");
+        Toggle(6, "INVERT AIM STICK", settings.InvertAim, () => settings.InvertAim = !settings.InvertAim,
+            "AIM STICK Y INVERTED", "AIM STICK Y NORMAL");
     }
 }

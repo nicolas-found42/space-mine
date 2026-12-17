@@ -145,6 +145,7 @@ internal sealed partial class FarClaimGame
         else if (saleObserved && !FirstSaleComplete)
             saleObserved = false;
         UpdateHelmVibration(dt);
+        UpdateRumble(dt);
     }
 
     private void UpdateDrivePresentation(float dt)
@@ -1316,7 +1317,7 @@ internal sealed partial class FarClaimGame
         var callsign = fit == ship.Name.Length ? ship.Name : ship.Name[..Math.Max(0, fit - 2)] + "…";
         draw.Head(callsign, 253, 743, nameSize, Ink.Text);
         draw.Text(Trim(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), 122, 13), 254, 781, 13, tint);
-        var mode = ship.Docked ? "BERTHED" : ship.DriveOutput.Brake > 0 ? "BRAKE" :
+        var mode = ship.Docked ? "BERTHED" : ship.VentTicks > 0 ? "VENT" : drifting ? "DRIFT" : ship.DriveOutput.Brake > 0 ? "BRAKE" :
             ship.DriveOutput.Boosting ? "BOOST" : ship.TravelTicks == Campaign.TravelSpool ? "TRAVEL" :
             ship.TravelTicks > 0 ? $"I {ship.TravelTicks * 100 / Campaign.TravelSpool}%" :
             ship.DriveOutput.Reverse > 0 ? "REVERSE" : ship.DriveOutput.Thrust > 0 ? "THRUST" :
@@ -1949,7 +1950,7 @@ internal sealed partial class FarClaimGame
                 CutFill(box, 5, Instrument);
                 CutOutline(box, 5, Ink.Alpha(Ink.Amber, 190));
                 var output = FlightPerformance.ThrustOutput(ship.Heat);
-                draw.Center($"HEAT 80%+ · OUTPUT {output:0%} · COAST TO COOL", new Vector2(box.Center.X, box.Y + 5), 13, Ink.Amber);
+                draw.Center($"HEAT 80%+ · OUTPUT {output:0%} · {Shortcut(Bind.Vent)} VENTS", new Vector2(box.Center.X, box.Y + 5), 13, Ink.Amber);
             }
         }
     }
