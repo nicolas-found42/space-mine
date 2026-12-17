@@ -461,6 +461,7 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Controller swap, save, invalid profile reset, text entry, erase, commit and cancel passed.");
                 break;
             case 52 or 53: CombatProbe(frame); break;
+            case >= 73: ReadoutProbe(frame - 73, Click); break;
             case >= 60: FleetAutonomyProbe(frame, Click); break;
             case >= 54: TacticalOverviewProbe(frame); break;
         }

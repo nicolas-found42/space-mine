@@ -99,8 +99,9 @@ internal sealed partial class FarClaimGame
             var path = blueprintFiles[filePage * 5 + i];
             Button(new(62, 440 + 42 * i, 900, 36), $"IMPORT   /   {Path.GetFileName(path)}", () => ImportPlan(path));
         }
-        Button(new(62, 661, 137, 39), "NEWER", () => filePage--, filePage > 0);
-        Button(new(209, 661, 137, 39), "OLDER", () => filePage++, (filePage + 1) * 5 < blueprintFiles.Length);
+        Button(new(62, 661, 137, 39), "NEWER", () => filePage--, filePage > 0, disabledReason: "ALREADY AT THE NEWEST FILES");
+        Button(new(209, 661, 137, 39), "OLDER", () => filePage++, (filePage + 1) * 5 < blueprintFiles.Length,
+            disabledReason: "NO OLDER FILES");
         Button(new(356, 661, 159, 39), "REFRESH", OpenExchangeFiles);
         Button(new(525, 661, 260, 39), "PASTE TEXT", () => ImportPlan(null));
         Button(new(795, 661, 170, 39), "BACK", () => sharing = false);

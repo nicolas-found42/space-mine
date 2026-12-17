@@ -1307,6 +1307,7 @@ internal sealed partial class FarClaimGame
         Surface(new(236, 733, 749, 138), tint);
         Surface(new(997, 733, 411, 138), sector.Port is { } port ? Procedural.Banners[(int)port.Owner] : tint);
         DrawRadar(new(102, 802), sector, ship);
+        DrawMiningJobStrip(ship, sector);
         draw.Text("SCOPE", 162, 760, 13, Cyan);
         draw.Head("2.6K", 162, 780, 23, Ink.Text);
         draw.Text("U RANGE", 162, 805, 10, Ink.Dim);

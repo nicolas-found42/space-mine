@@ -1,0 +1,10 @@
+FAR CLAIM · DECEMBER 2026 READOUTS
+Flight gains drift, dash and heat vent verbs, and the right mouse button keeps firing while held.
+Exchange previews show your balance after each trade; refineries list reserved stock and needs per batch.
+The cockpit labels each mining job: waiting for range, ready, extracting or hold full.
+Orders drafted but not yet transmitted are marked as pending.
+The Atlas Routes layer draws freight contracts and hatches lanes by raid risk.
+Claims now show one continuous border for each power's territory.
+Route drafts name their picks for each duty, with ward, prospect and target fields.
+Tactical labels show escort ward status; charter rows open the desk that works them.
+Hover a shortened control to read its full name; long lists show a scroll bar.

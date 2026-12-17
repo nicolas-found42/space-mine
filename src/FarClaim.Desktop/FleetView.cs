@@ -140,6 +140,8 @@ internal sealed partial class FarClaimGame
             DrawRegistryCard(item, item.Id == ship.Id, y);
             y += 47;
         }
+        ScrollBar(new(425, FirstRegistryCard.Y, 6, visibleRows * 47 - 4), fleetOffset, visibleRows, listing.Length,
+            value => fleetOffset = value, "SCROLL REGISTRY");
         if (listing.Length == 0)
             Label("No vessels match this filter.", 60, 322);
         for (var n = 0; n < FleetFilterLabels.Length; n++)
@@ -228,7 +230,8 @@ internal sealed partial class FarClaimGame
         var status = ship.Withdrawal is not null ? ship.Status :
             peaceBlocker is { } atPeace ? $"Staged for assault · {Catalog.Faction(atPeace).Name} is at peace" :
             routeBlocker is { } blockedAt ? DescribeBlockedHaulPort(blockedAt) :
-            stockBlocked ? $"{Catalog.Sector(ship.Order.Source).Name} {(depotOrigin ? "depot" : "Exchange")} stock {ship.Status[OriginStockStatus.Length..]}" :
+            stockBlocked ? $"{Catalog.Sector(ship.Order.Source).Name} {(depotOrigin ? "depot" : "Exchange")} stock {ship.Status[OriginStockStatus.Length..]}" +
+                InboundSuffix(ship.Order.Source, ship.Order.Material, depotOrigin ? StockPool.Depot : StockPool.Exchange, true) :
             AtStockTarget(ship) ? $"{Catalog.Sector(ship.Order.Destination).Name} · Active stock target met ({ship.Order.StockTarget} T)" :
             depotWaiting ? $"{Catalog.Sector(ship.Order.Destination).Name} · {ship.Status[..ship.Status.IndexOf(" · ", StringComparison.Ordinal)]}" :
             StandingOrderStatus(ship);
@@ -239,7 +242,9 @@ internal sealed partial class FarClaimGame
             orderPending ? Cyan : Ink.Mint;
         CutFill(new(489, 333, 716, 32), 5, Ink.Mix(Instrument, statusTone, .13f));
         DrawMark(warning ? Mark.Warning : orderPending ? Mark.Radio : Mark.Check, new(505, 349), 7, statusTone);
-        DrawTrimmed(status, 522, 340, 668, 15, statusTone);
+        // Long waiting reasons (origin, reserve and inbound) step down a size before trimming.
+        var statusSize = draw.Mono.Measure(status, 15) <= 668 ? 15 : 13;
+        DrawTrimmed(status, 522, statusSize == 15 ? 340 : 341, 668, statusSize, statusTone);
         Metric(new(489, 377, 149, 49), "CREW", $"{ship.Crew}/{ship.RequiredCrew}", Ink.Mint,
             ship.Crew / (float)ship.RequiredCrew);
         Metric(new(654, 377, 149, 49), "FUEL", owner ? "HELM" : $"{ship.Fuel} HOPS", Ink.Amber,
@@ -407,7 +412,7 @@ internal sealed partial class FarClaimGame
             {
                 var pick = item;
                 Control(new(x, 524, 118, 40), item.ToString().ToUpperInvariant(), () => orderDuty = pick, true, orderDuty == item,
-                    ControlStyle.Tab, DutyMarks[(int)item]);
+                    ControlStyle.Tab, DutyMarks[(int)item], pending: orderDuty == item && item != ship.Order.Duty);
                 x += 124;
             }
             CutFill(new(480, 577, 891, 86), 7, Ink.Mix(Instrument, Cyan, .09f));
@@ -458,7 +463,7 @@ internal sealed partial class FarClaimGame
             Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, FleetOrderDraft())),
                 canTransmit, style: unchangedBlockedDraft ? ControlStyle.Secondary : ControlStyle.Primary,
                 glyph: Mark.Radio, primaryFocus: !unchangedBlockedDraft && !needsCrew && canTransmit,
-                disabledReason: canTransmit ? null : transmitBlocker);
+                disabledReason: canTransmit ? null : transmitBlocker, pending: FleetOrderDraft() != ship.Order);
             Control(new(775, 677, 271, 44), "RECRUIT CREW", () =>
             {
                 if (Apply(new Recruit(captured, ship.RequiredCrew)).Ok && !pointerActivation && ship.Crew >= ship.RequiredCrew)

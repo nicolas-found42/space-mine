@@ -21,7 +21,7 @@ internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Set
 internal enum ChartLayer { Claims, Routes, Markets, Production }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
 internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled, bool PrimaryFocus = false,
-    SectorId? ChartSector = null, string? DisabledReason = null, string? AccessibleText = null)
+    SectorId? ChartSector = null, string? DisabledReason = null, string? AccessibleText = null, bool Pending = false)
 {
     public bool Focusable => Enabled || !string.IsNullOrWhiteSpace(DisabledReason);
 }
@@ -200,7 +200,9 @@ internal sealed partial class FarClaimGame : Game
         audio = new(probeDirectory is not null);
         if (probeDirectory is null)
         {
+            var firstLaunch = !File.Exists(GameSettings.SettingsPath);
             settings = GameSettings.Load(GameSettings.SettingsPath);
+            if (ReviewWhatsNew(firstLaunch)) settings.Save(GameSettings.SettingsPath);
             bindings = InputBindings.Load(GameSettings.BindingsPath);
             if (!File.Exists(GameSettings.BindingsPath)) bindings.Save(GameSettings.BindingsPath);
             mouseSteering = settings.MouseSteering;
@@ -458,7 +460,8 @@ internal sealed partial class FarClaimGame : Game
         }
         if (PressBind(Bind.Back))
         {
-            if (deck == Deck.Settings) CloseSettings();
+            if (whatsNewOpen) CloseWhatsNew(false);
+            else if (deck == Deck.Settings) CloseSettings();
             else if (deck == Deck.Cockpit && radialPinned) radialPinned = false;
             else if (deck == Deck.Atlas && postureDraft is not null) postureDraft = null;
             else if (deck == Deck.Atlas && routeDraft is not null) CancelRouteDraft();
@@ -509,6 +512,9 @@ internal sealed partial class FarClaimGame : Game
             var change = Math.Sign(mouse.ScrollWheelValue - lastMouse.ScrollWheelValue);
             if (deck == Deck.Fleet)
                 fleetOffset = Math.Clamp(fleetOffset - change, 0, Math.Max(0, OwnedFleet().Count(FleetMatches) - FleetVisibleRows));
+            else if (deck == Deck.Station && service == ServicePage.Fittings && workshopShip is null)
+                fittingPage = Math.Clamp(fittingPage - change, 0,
+                    Math.Max(0, (Catalog.ModulesForSlot(slot).Length + FittingRows - 1) / FittingRows - 1));
             else if (deck == Deck.Cockpit)
             {
                 if (RadialOpen) CycleCutMode(change);
@@ -842,6 +848,7 @@ internal sealed partial class FarClaimGame : Game
     private void RunTicks(double elapsed, FlightInput input, int maxSteps = int.MaxValue)
     {
         if (campaign.State.TacticalPaused) return;
+        cutterHeld = input.Mine || input.Assay || input.Strip || input.Pulse || input.Skim;
         var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
         for (var i = 0; i < steps; i++)
         {
@@ -1310,6 +1317,7 @@ internal sealed partial class FarClaimGame : Game
         RetireFragments();
         nextHotspots.Clear();
         disabledHint = null;
+        AdvanceHoverDwell();
         PrepareDossierFrame();
         BeginScene();
         GraphicsDevice.Clear(Ink.Background);
@@ -1340,6 +1348,7 @@ internal sealed partial class FarClaimGame : Game
                 DrawFleetCommandOverlay();
             }
             if (!promoProbe && !stackedAtlas && !AdaptiveConsole) DrawToast();
+            if (!promoProbe && whatsNewOpen) DrawWhatsNew();
             if (!promoProbe && clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
             draw.End();
         }

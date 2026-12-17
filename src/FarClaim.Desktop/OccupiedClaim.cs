@@ -68,7 +68,8 @@ internal sealed partial class FarClaimGame
                 service = ServicePage.Shipyard;
                 Navigate(Deck.Station);
             }, enabled: yard is not null, style: ControlStyle.Primary, glyph: Mark.Yard, primaryFocus: yard is not null,
-                visible: yard is null ? "NO REACHABLE OWNED SHIPYARD" : $"VIEW {Catalog.Sector(yard.Value).Mark} SHIPYARD");
+                visible: yard is null ? "NO REACHABLE OWNED SHIPYARD" : $"VIEW {Catalog.Sector(yard.Value).Mark} SHIPYARD",
+                disabledReason: "NO OWNED SHIPYARD IS REACHABLE FROM THE FLAGSHIP");
         }
 
         if (!atWar)

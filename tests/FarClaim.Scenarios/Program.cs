@@ -116,7 +116,8 @@ var scenarios = new (string Name, Action Run)[]
     ("A point-defence rig downs some hostile bolts for heat and never friendly ones", CombatSimulationScenarios.PointDefence),
     ("Heavy hull hits knock a subsystem offline, and critical ones leave it degraded until a port", CombatSimulationScenarios.SubsystemDamage),
     ("Hulls of different banners part softly, bounce and scrape on a fast ram", CombatSimulationScenarios.HullContact),
-    ("A local port battery fires bolts that strike a raider holding course and miss one that jinks", CombatSimulationScenarios.BatteryBolts)
+    ("A local port battery fires bolts that strike a raider holding course and miss one that jinks", CombatSimulationScenarios.BatteryBolts),
+    ("freight outlook reports deadline, arrival and the first delivery blocker without changing state", InterfaceReadoutScenarios.FreightOutlook)
 };
 try
 {

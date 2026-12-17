@@ -191,6 +191,7 @@ internal sealed partial class FarClaimGame
                 draw.Right($"{progress.Value}/{progress.Target}", 1170, y + 1, 12, Cyan);
                 Segments(1058, y + 22, 112, 5, progress.Value / (float)progress.Target, Cyan, 10);
             }
+            if (opened && !earned && !log.Won) CharterDeskLink(i, y);
             else if (earned && !claimed)
             {
                 if (selectedReward)

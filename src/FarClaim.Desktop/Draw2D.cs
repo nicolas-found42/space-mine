@@ -829,15 +829,36 @@ internal sealed class Drawing : IDisposable
 
     public void Vignette(int width, int height, Color tint) =>
         Batch.Draw(atlas.Texture, new Rectangle(0, 0, width, height), atlas.Vignette, tint);
-    public void Text(string value, float x, float y, float size, Color tint) => Mono.Draw(Batch, value, new(x, y), size, tint);
-    public void Head(string value, float x, float y, float size, Color tint) => Display.Draw(Batch, value, new(x, y), size, tint);
+    // Probes read back the strings a frame drew; null outside probes so play pays nothing.
+    public List<string>? TextLog;
+
+    public void Text(string value, float x, float y, float size, Color tint)
+    {
+        TextLog?.Add(value);
+        Mono.Draw(Batch, value, new(x, y), size, tint);
+    }
+
+    public void Head(string value, float x, float y, float size, Color tint)
+    {
+        TextLog?.Add(value);
+        Display.Draw(Batch, value, new(x, y), size, tint);
+    }
     public void Right(string value, float x, float y, float size, Color tint) => Text(value, x - Mono.Measure(value, size), y, size, tint);
     public void Center(string value, Vector2 center, float size, Color tint) => Text(value, center.X - Mono.Measure(value, size) / 2, center.Y, size, tint);
 
     // Span overloads: per-frame readouts can be formatted into a stackalloc buffer and drawn
     // without creating a string each frame.
-    public void Text(ReadOnlySpan<char> value, float x, float y, float size, Color tint) => Mono.Draw(Batch, value, new(x, y), size, tint);
-    public void Head(ReadOnlySpan<char> value, float x, float y, float size, Color tint) => Display.Draw(Batch, value, new(x, y), size, tint);
+    public void Text(ReadOnlySpan<char> value, float x, float y, float size, Color tint)
+    {
+        TextLog?.Add(value.ToString());
+        Mono.Draw(Batch, value, new(x, y), size, tint);
+    }
+
+    public void Head(ReadOnlySpan<char> value, float x, float y, float size, Color tint)
+    {
+        TextLog?.Add(value.ToString());
+        Display.Draw(Batch, value, new(x, y), size, tint);
+    }
     public void Right(ReadOnlySpan<char> value, float x, float y, float size, Color tint) => Text(value, x - Mono.Measure(value, size), y, size, tint);
     public void Center(ReadOnlySpan<char> value, Vector2 center, float size, Color tint) => Text(value, center.X - Mono.Measure(value, size) / 2, center.Y, size, tint);
 

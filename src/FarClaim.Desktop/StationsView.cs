@@ -283,10 +283,13 @@ internal sealed partial class FarClaimGame
             canWithdraw, style: primary == "WITHDRAW" ? ControlStyle.Primary : ControlStyle.Secondary,
             visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW",
             disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : withdrawQuantity <= 0 ? "NO UNRESERVED STOCK AVAILABLE" :
-                ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : null);
-        var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T / {buy} CR" : $"BUY · {buyBlocker}";
+                ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : $"HOLD SPACE {holdFree} T");
+        // Both previews end with the treasury balance the trade would leave, so a lot can be
+        // judged against wages and refits without doing the arithmetic.
+        var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T / {buy} CR → {campaign.Credits - buy:N0} CR" : $"BUY · {buyBlocker}";
+        var saleBalance = $"→ {(long)campaign.Credits + sale:N0} CR";
         var salePreview = canSell
-            ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT" : $"SELL LOT · {sellQuantity} T / {sale} CR"
+            ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT {saleBalance}" : $"SELL LOT · {sellQuantity} T / {sale} CR {saleBalance}"
             : movable < sellQuantity || movable == 0 ? $"SELL LOT · {movable} T AVAILABLE"
             : (long)campaign.Credits + sale > int.MaxValue ? "SELL LOT · TREASURY FULL" : $"SELL LOT · {DescribeBuyer(buyer)}";
         DrawTrimmed($"{purchasePreview}   /   {salePreview}", 72, 717, 882, 12,
@@ -422,14 +425,8 @@ internal sealed partial class FarClaimGame
             }
             if (item == Facility.Refinery)
             {
-                draw.Text("2 ORE → 1 ALLOY  /  2 ICE → 1 CELL", 534, y + 34, 12, tint);
-                if (installed && port is { Integrity: > 0 })
-                {
-                    var alloy = port.Stock.Ore < 2 ? "NEED ORE" : $"ALLOY {port.Processing.AlloyWork:P0}";
-                    var cells = port.Stock.Ice < 2 ? "NEED ICE" : $"CELLS {port.Processing.CellsWork:P0}";
-                    DrawTrimmed($"{alloy} · {cells}", 534, y + 6, 240, 12,
-                        port.Stock.Ore < 2 || port.Stock.Ice < 2 ? Ink.Amber : Ink.Mint);
-                }
+                if (installed && port is { Integrity: > 0 }) DrawRefineryInputs(sector.Id, port, y);
+                else draw.Text("2 ORE → 1 ALLOY  /  2 ICE → 1 CELL", 534, y + 34, 12, tint);
             }
             if (item == Facility.Relay && !installed)
                 draw.Text("STORE EXTRA CELLS TO POWER THE RELAY", 526, y + 34, 12, Ink.Amber);
@@ -574,7 +571,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(YardWorkers(work), 1035, 476, 346, 14, work.ToolsRunning ? Ink.Mint : Ink.Amber);
             var status = work.ToolsRunning
                 ? $"{yard.WorkPerSecond} WORK/S · ABOUT {(int)Math.Ceiling((double)(project.WorkTarget - project.Work) / yard.WorkPerSecond)} S LEFT"
-                : YardSupplyHint(work);
+                : YardSupplyHint(at, work);
             DrawTrimmed(status, 1035, 498, 346, 13, Ink.Dim);
             if (waiting && project.Buyer == Banner.Freehold)
             {
@@ -585,7 +582,7 @@ internal sealed partial class FarClaimGame
             }
             else if (!waiting)
             {
-                DrawTrimmed(work.UpkeepLimited ? YardSupplyHint(work) : "MATERIALS COMMITTED TO THE HULL",
+                DrawTrimmed(work.UpkeepLimited ? YardSupplyHint(at, work) : "MATERIALS COMMITTED TO THE HULL",
                     1035, 526, 346, 13, work.UpkeepLimited ? Ink.Amber : Ink.Dim);
                 if (project.Buyer == Banner.Freehold && project.ExtraCopies > 0)
                     Button(new(1035, 622, 346, 41), $"CANCEL {project.ExtraCopies} UNSTARTED", () => Apply(new CancelHull(at, project.Id)));
@@ -675,6 +672,8 @@ internal sealed partial class FarClaimGame
                 () => fullTradeIn = !fullTradeIn, selected: fullTradeIn, style: ControlStyle.Tab, glyph: Mark.Exchange);
         var y = 434;
         var start = fittingPage * FittingRows;
+        ScrollBar(new(973, 426, 6, FittingRows * 102 - 6), start, FittingRows, modules.Length,
+            value => fittingPage = (value + FittingRows - 1) / FittingRows, "SCROLL MODULES");
         foreach (var module in modules.Slice(start, Math.Min(FittingRows, modules.Length - start)))
         {
             var spec = Catalog.Part(module);

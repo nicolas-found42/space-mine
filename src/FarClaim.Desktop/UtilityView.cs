@@ -76,9 +76,11 @@ internal sealed partial class FarClaimGame
             y += 36;
         }
         Button(new(62, 673, 180, 35), pair.PortOffline ? "PORT OFFLINE" : "PORT ONLINE", () =>
-            Draft = Draft with { Rigs = pair with { PortOffline = !pair.PortOffline } }, pair.Port != RigKit.Empty, pair.PortOffline);
+            Draft = Draft with { Rigs = pair with { PortOffline = !pair.PortOffline } }, pair.Port != RigKit.Empty, pair.PortOffline,
+            disabledReason: "NO PORT RIG MOUNTED");
         Button(new(253, 673, 200, 35), pair.StarboardOffline ? "STARBOARD OFFLINE" : "STARBOARD ONLINE", () =>
-            Draft = Draft with { Rigs = pair with { StarboardOffline = !pair.StarboardOffline } }, pair.Starboard != RigKit.Empty, pair.StarboardOffline);
+            Draft = Draft with { Rigs = pair with { StarboardOffline = !pair.StarboardOffline } }, pair.Starboard != RigKit.Empty, pair.StarboardOffline,
+            disabledReason: "NO STARBOARD RIG MOUNTED");
         Label("Offline saves power. Mass and calibration stay.", 470, 683);
     }
 }

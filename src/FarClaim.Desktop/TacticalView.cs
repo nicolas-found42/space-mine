@@ -531,25 +531,32 @@ internal sealed partial class FarClaimGame
             if (compressedContacts && !hover && !threat) continue;
             TacticalView.Motion(ship, own, out var range, out var closing);
             var written = 0;
-            var built = closing >= TacticalView.ClosingFloor ? line.TryWrite($"{range:0} u  CLOSING {closing:0} u/s", out written) :
+            // Own escorts and their wards report shield-link status instead of closing speed.
+            var wardTag = WardTag(ship);
+            var built = wardTag is not null ? line.TryWrite($"{range:0} u  {wardTag}", out written) :
+                closing >= TacticalView.ClosingFloor ? line.TryWrite($"{range:0} u  CLOSING {closing:0} u/s", out written) :
                 closing <= -TacticalView.ClosingFloor ? line.TryWrite($"{range:0} u  OPENING {-closing:0} u/s", out written) :
                 line.TryWrite($"{range:0} u", out written);
             var detail = built ? line[..written] : default;
             var nameWidth = (int)MathF.Ceiling(draw.Mono.Measure(ship.Name, titleSize)) + 23;
             var fullWidth = Math.Max(nameWidth, (int)MathF.Ceiling(draw.Mono.Measure(detail, rangeSize)) + 23);
             // The two-line label is preferred; when it cannot be placed the name alone keeps its old footprint.
-            var label = new Rectangle(hit.Center.X - fullWidth / 2, hit.Top - 54, fullWidth, 39);
+            // Labels sit clear of the contact's own reservation (hit + 13) plus their 5 px padding; flush
+            // against the hull they always collided with it and no friendly label was ever drawn.
+            const int clearance = 13 + 5;
+            var label = new Rectangle(hit.Center.X - fullWidth / 2, hit.Top - clearance - 39, fullWidth, 39);
             var twoLines = built && Reserve(label, 5);
             if (!twoLines)
             {
-                label = new Rectangle(hit.Center.X - nameWidth / 2, hit.Top - 39, nameWidth, 24);
+                label = new Rectangle(hit.Center.X - nameWidth / 2, hit.Top - clearance - 24, nameWidth, 24);
                 if (!Reserve(label, 5)) continue;
             }
             draw.Box(label, Ink.Alpha(Ink.Background, 230));
             if (view.Hostile(ship.Banner)) draw.Outline(label, Ink.Alpha(Ink.Red, 170));
             draw.Center(ship.Name, new(label.Center.X, label.Top + 4), titleSize, tint);
             if (twoLines)
-                draw.Center(detail, new(label.Center.X, label.Top + 22), rangeSize, view.Hostile(ship.Banner) ? Ink.Red : Ink.Dim);
+                draw.Center(detail, new(label.Center.X, label.Top + 22), rangeSize, view.Hostile(ship.Banner) ? Ink.Red :
+                    wardTag is null ? Ink.Dim : wardTag.EndsWith("READY", StringComparison.Ordinal) ? Ink.Mint : Ink.Amber);
         }
         view.DrawBearings(this);
     }

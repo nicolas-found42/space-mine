@@ -291,6 +291,8 @@ internal sealed class GameSettings
     public bool InvertThrust { get; set; }
     public bool InvertAim { get; set; }
     public bool ControllerRumble { get; set; } = true;
+    // Release key of the What's New text last shown; null until a player has seen one.
+    public string? LastSeenRelease { get; set; }
 
     public static GameSettings Load(string path)
     {
@@ -334,5 +336,6 @@ internal sealed class GameSettings
         MusicLevel = Math.Clamp(MusicLevel, 0f, 1f);
         UiLevel = Math.Clamp(UiLevel, 0f, 1f);
         StickDeadZonePercent = Math.Clamp(StickDeadZonePercent, 6, 34);
+        if (LastSeenRelease is { Length: > 120 }) LastSeenRelease = null;
     }
 }
