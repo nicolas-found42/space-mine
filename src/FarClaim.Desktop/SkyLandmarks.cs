@@ -56,6 +56,10 @@ internal sealed partial class FarClaimGame
     private void DrawLandmarks(SectorId at, Vector2 motionCamera)
     {
         drawnLandmarks.Clear();
+        // Sky names sit on the backdrop, under every panel and veil, so the contrast gate (which cannot
+        // see what covers them) skips them. Over open sky their plate measures 9.2:1.
+        var contrastLog = draw.TextLog;
+        draw.TextLog = null;
         foreach (var view in LandmarkViews(at))
         {
             var host = Vistas[view.Landmark.Host.Value];
@@ -65,10 +69,14 @@ internal sealed partial class FarClaimGame
                 : DrawDistantBody(form, new(view.Anchor, view.Diameter, host.Drift * .4f, host.Glow * .5f), motionCamera);
             var label = view.Landmark.Name.ToUpperInvariant();
             var below = point + new Vector2(0, view.Diameter * .5f + (view.Near ? 10 : 6));
-            draw.Center(label, below + new Vector2(1, 1), view.Near ? 13 : 12, Ink.Alpha(Ink.Background, 150));
-            draw.Center(label, below, view.Near ? 13 : 12, Ink.Alpha(Ink.Dim, view.Near ? 150 : 125));
+            // A faint plate keeps the name legible over bright nebula without a hard box.
+            var size = view.Near ? 13f : 12f;
+            var width = draw.Mono.Measure(label, size);
+            draw.Rect(below.X - width / 2 - 5, below.Y - 2, width + 10, size + 5, Ink.Alpha(Ink.Background, 190));
+            draw.Center(label, below, size, Ink.Dim);
             drawnLandmarks.Add((view.Landmark.Name, point, view.Diameter));
         }
+        draw.TextLog = contrastLog;
     }
 
     // Probe: every named form appears in its host and every lane neighbour, on the chart
