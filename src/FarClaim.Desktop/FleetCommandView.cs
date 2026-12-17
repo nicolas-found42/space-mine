@@ -36,6 +36,7 @@ internal sealed partial class FarClaimGame
         {
             var panel = new Rectangle(959, CommandAlertBottom, 443, 228);
             nextHotspots.RemoveAll(hotspot => panel.Intersects(hotspot.Rect));
+            draw.CoverText(panel);
             RectPanel(panel);
             DrawTacticalFocus(campaign.Flagship.Sector, 971, panel.Y + 12, 419);
             Control(new(971, panel.Bottom - 46, 419, 34), "OPEN FLEET TACTICS", () =>
@@ -53,6 +54,7 @@ internal sealed partial class FarClaimGame
         var snap = campaign.GetOutlinerSnapshot();
         var panel = new Rectangle(1010, CommandAlertBottom, 392, 474);
         nextHotspots.RemoveAll(hotspot => panel.Intersects(hotspot.Rect));
+        draw.CoverText(panel);
         RectPanel(panel);
         Section("FLEET OUTLINER", panel.X + 12, panel.Y + 12, Ink.Text, Mark.Fleet);
         var y = panel.Y + 42;
@@ -134,7 +136,9 @@ internal sealed partial class FarClaimGame
         };
         DrawTrimmed(roleEffect, 489, 595, 880, 13, Ink.Dim);
         DrawTacticalFocus(sector, 489, 620, 880);
-        if (ship.Id == campaign.State.Flagship && campaign.FindWithdrawalYard(ship) is { } yard)
+        if (ship.Id != campaign.State.Flagship) DrawRaiderHunt(ship, 755);
+        else DrawFlagshipTow(795);
+        if (ship.Id == campaign.State.Flagship &&campaign.FindWithdrawalYard(ship) is { } yard)
         {
             if (yard == sector)
             {

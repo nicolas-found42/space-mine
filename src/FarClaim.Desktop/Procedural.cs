@@ -709,8 +709,9 @@ internal sealed partial class Procedural : IDisposable
                 tile.Plate(-.71f, y - .05f, .99f, .10f, dark);
                 tile.Plate(-.63f, y - .028f, .82f, .055f, steel);
                 tile.Plate(.22f, y - .062f, .19f, .124f, paint);
-                tile.Spill(.30f, y, .15f, Ink.Text, .32f);
-                tile.Plate(.28f, y - .031f, .087f, .065f, Ink.Text);
+                // Work lamps share Wake Exchange's berth lamp material.
+                tile.Spill(.30f, y, .15f, FarClaimGame.WorkLamp, .32f);
+                tile.Plate(.28f, y - .031f, .087f, .065f, FarClaimGame.WorkLamp);
             }
             tile.Polygon(dark,(.18f,-.21f),(.55f,-.23f),(.48f,0),(.55f,.23f),(.18f,.21f),(.35f,0));
             tile.Polygon(steel,(.41f,-.26f),(.71f,-.37f),(.63f,-.23f),(.49f,-.19f));
@@ -1175,11 +1176,45 @@ internal sealed partial class Procedural : IDisposable
         return tile.Upload(device);
     }
 
+    // Research note 12: shard rocks cleave, veil rocks form shelves and cinders break into
+    // compact masses. The fracture bake keeps stone where a five-cell average of the collision
+    // mask exceeds this threshold, so a profile only carves inward from the physical rim: from
+    // nothing at the lowest value to about one cell at the highest.
+    internal const float LowestRim = .30f, HighestRim = .70f;
+
+    internal static float RimThreshold(Biome biome, float along, float across, int source)
+    {
+        static float Ramp(float t) => t - MathF.Floor(t);
+        var level = biome switch
+        {
+            // Cleavage: a plane family oblique to the grain gives straight stepped faces.
+            Biome.Shards => Ramp((along * .80f + across * .60f) / 3.1f + source * .31f),
+            // Shelves: ledges stacked across the long axis.
+            Biome.Veil => Ramp(across / 2.3f + source * .23f),
+            // Compact broken masses: blocky chunks of about two cells bitten from the rim.
+            Biome.Cinders => Hash((int)MathF.Floor(along / 2.1f), (int)MathF.Floor(across / 2.1f), source * 7 + 3),
+            // Dust-softened rims in the gas fields round every corner.
+            Biome.Gas => .55f + .15f * MathF.Sin(along * .8f + source),
+            // Dark rocks keep the hard collision outline.
+            _ => .05f,
+        };
+        return LowestRim + (HighestRim - LowestRim) * level;
+    }
+
     private static Texture2D RockTile(GraphicsDevice device, Biome biome, int index)
     {
         const int Lobes = 11;
         const float Half = (RockTextureSize - 1) * .5f;
-        const float Grid = 3.1f; // facet cells across the rock radius
+        // Facet cells across the rock radius, and the stretch that makes them read as
+        // cleavage sheets, shelves or broken clinker.
+        var (Grid, stretch) = biome switch
+        {
+            Biome.Shards => (2.6f, new Vector2(1.9f, .62f)),
+            Biome.Veil => (2.9f, new Vector2(.55f, 1.9f)),
+            Biome.Cinders => (3.9f, new Vector2(1.05f, 1.05f)),
+            Biome.Gas => (2.4f, Vector2.One),
+            _ => (3.1f, Vector2.One),
+        };
         var slot = (int)biome;
         var seed = unchecked(index * 45 + slot * 97 + 12);
         var tone = Biomes[Wrap(slot, Biomes.Length)];
@@ -1238,9 +1273,9 @@ internal sealed partial class Procedural : IDisposable
 
             // Voronoi facets: each cell is a cleaved plane whose normal is the dome normal at the cell site plus
             // a hashed tilt, so facets catch the key light individually.
-            Facet(px * Grid + shiftX, py * Grid + shiftY, seed + 3, out var gap, out var siteX, out var siteY, out var id);
-            var fx = (siteX - shiftX) / Grid;
-            var fy = (siteY - shiftY) / Grid;
+            Facet(px * Grid * stretch.X + shiftX, py * Grid * stretch.Y + shiftY, seed + 3, out var gap, out var siteX, out var siteY, out var id);
+            var fx = (siteX - shiftX) / (Grid * stretch.X);
+            var fy = (siteY - shiftY) / (Grid * stretch.Y);
             var nx = fx * .9f + ((id & 0xFFFF) * (1f / 65535f) - .5f) * .55f;
             var ny = fy * .9f + ((id >> 16) * (1f / 65535f) - .5f) * .55f;
             var nz = MathF.Sqrt(MathF.Max(.08f, 1f - fx * fx - fy * fy));
@@ -1794,18 +1829,24 @@ internal sealed partial class Procedural : IDisposable
 
     // Lightweight antialiased vector plate painter for blueprint backdrops. Shapes composite in straight sRGB with
     // analytic pixel coverage; additive glow is accumulated separately so emitters never tint the paper tone.
-    private sealed class Sketch(int width, int height)
+    // Layout coordinates stay in logical units; `density` multiplies the backing pixels so a plate
+    // stretched across the deck is baked near the pixel pitch it is shown at.
+    private sealed class Sketch(int logicalWidth, int logicalHeight, int density = 1)
     {
-        private readonly float[] red = new float[width * height];
-        private readonly float[] green = new float[width * height];
-        private readonly float[] blue = new float[width * height];
-        private readonly float[] alpha = new float[width * height];
-        private readonly float[] lightR = new float[width * height];
-        private readonly float[] lightG = new float[width * height];
-        private readonly float[] lightB = new float[width * height];
+        private readonly float scale = Math.Max(1, density);
+        private readonly int width = logicalWidth * Math.Max(1, density);
+        private readonly int height = logicalHeight * Math.Max(1, density);
+        private readonly float[] red = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] green = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] blue = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] alpha = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] lightR = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] lightG = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] lightB = new float[PixelCount(logicalWidth, logicalHeight, density)];
 
-        public int Width => width;
-        public int Height => height;
+        public int Width => logicalWidth;
+        public int Height => logicalHeight;
+        private static int PixelCount(int w, int h, int density) => w * h * Math.Max(1, density) * Math.Max(1, density);
 
         private bool Window(float minX, float minY, float maxX, float maxY,
             out int left, out int top, out int right, out int bottom)
@@ -1838,6 +1879,7 @@ internal sealed partial class Procedural : IDisposable
         {
             if (!float.IsFinite(ax) || !float.IsFinite(ay) || !float.IsFinite(bx) || !float.IsFinite(by)) return;
             if (!(thickness > 0f) || !float.IsFinite(thickness)) return;
+            ax *= scale; ay *= scale; bx *= scale; by *= scale; thickness *= scale;
             var half = thickness * .5f;
             if (!Window(MathF.Min(ax, bx) - half - 1f, MathF.Min(ay, by) - half - 1f,
                     MathF.Max(ax, bx) + half + 1f, MathF.Max(ay, by) + half + 1f,
@@ -1899,6 +1941,7 @@ internal sealed partial class Procedural : IDisposable
         {
             if (!float.IsFinite(x) || !float.IsFinite(y) || !(w > 0f) || !(h > 0f) ||
                 float.IsInfinity(w) || float.IsInfinity(h)) return;
+            x *= scale; y *= scale; w *= scale; h *= scale;
             if (!Window(x - 1f, y - 1f, x + w + 1f, y + h + 1f, out var left, out var top, out var right, out var bottom)) return;
             for (var row = top; row <= bottom; row++)
             {
@@ -1929,6 +1972,7 @@ internal sealed partial class Procedural : IDisposable
         public void Disc(float cx, float cy, float radius, Color color)
         {
             if (!float.IsFinite(cx) || !float.IsFinite(cy) || !(radius > 0f) || !float.IsFinite(radius)) return;
+            cx *= scale; cy *= scale; radius *= scale;
             if (!Window(cx - radius - 1f, cy - radius - 1f, cx + radius + 1f, cy + radius + 1f,
                     out var left, out var top, out var right, out var bottom)) return;
             for (var y = top; y <= bottom; y++)
@@ -1948,6 +1992,7 @@ internal sealed partial class Procedural : IDisposable
         {
             if (!float.IsFinite(cx) || !float.IsFinite(cy) || !(radius > 0f) || !(thickness > 0f)) return;
             if (!float.IsFinite(radius) || !float.IsFinite(thickness)) return;
+            cx *= scale; cy *= scale; radius *= scale; thickness *= scale;
             var outer = radius + thickness * .5f;
             if (!Window(cx - outer - 1f, cy - outer - 1f, cx + outer + 1f, cy + outer + 1f,
                     out var left, out var top, out var right, out var bottom)) return;
@@ -2000,6 +2045,7 @@ internal sealed partial class Procedural : IDisposable
         public void Glow(float cx, float cy, float radius, Color color, float strength)
         {
             if (!float.IsFinite(cx) || !float.IsFinite(cy) || !(radius > 0f) || !(strength > 0f) || !float.IsFinite(strength)) return;
+            cx *= scale; cy *= scale; radius *= scale;
             if (!Window(cx - radius, cy - radius, cx + radius, cy + radius,
                     out var left, out var top, out var right, out var bottom)) return;
             var rr = radius * radius;
@@ -2139,9 +2185,9 @@ internal sealed partial class Procedural : IDisposable
         s.Glow(center.X, center.Y, radius * 2.2f, color, .12f + .12f * Math.Clamp(load, 0f, 1f));
     }
 
-    private static Texture2D BlueprintHangarPlate(GraphicsDevice device)
+    private static Texture2D BlueprintHangarPlate(GraphicsDevice device, int density = BlueprintDensity)
     {
-        var s = new Sketch(BlueprintWidth, BlueprintHeight);
+        var s = new Sketch(BlueprintWidth, BlueprintHeight, density);
         BlueprintFrame(s, SchematicCyan);
         var cyan = SchematicCyan;
         var amber = SchematicAmber;
@@ -2290,9 +2336,9 @@ internal sealed partial class Procedural : IDisposable
         return s.Upload(device, new Color(7, 13, 24), new Color(10, 20, 34));
     }
 
-    private static Texture2D BlueprintMiningPlate(GraphicsDevice device)
+    private static Texture2D BlueprintMiningPlate(GraphicsDevice device, int density = BlueprintDensity)
     {
-        var s = new Sketch(BlueprintWidth, BlueprintHeight);
+        var s = new Sketch(BlueprintWidth, BlueprintHeight, density);
         BlueprintFrame(s, SchematicMint);
         var cyan = SchematicCyan;
         var amber = SchematicAmber;
@@ -2438,9 +2484,9 @@ internal sealed partial class Procedural : IDisposable
         return s.Upload(device, new Color(7, 15, 23), new Color(9, 21, 32));
     }
 
-    private static Texture2D BlueprintWakePlate(GraphicsDevice device)
+    private static Texture2D BlueprintWakePlate(GraphicsDevice device, int density = BlueprintDensity)
     {
-        var s = new Sketch(BlueprintWidth, BlueprintHeight);
+        var s = new Sketch(BlueprintWidth, BlueprintHeight, density);
         BlueprintFrame(s, SchematicCyan, grid: false);
         var cyan = SchematicCyan;
         var amber = SchematicAmber;

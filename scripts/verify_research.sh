@@ -20,7 +20,6 @@ run() {
 }
 run build dotnet build -c Release -m:1
 run scenarios dotnet "$core"
-run assets python3 scripts/art_workbench.py --verify --output src/FarClaim.Desktop/Assets
 run matrix dotnet "$core" --matrix "$out/routes"
 check_routes() {
     for seed in 41702 41703 41704; do

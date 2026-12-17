@@ -234,13 +234,16 @@ internal sealed partial class FarClaimGame
         orderStart = orderEnd = Catalog.Home;
     }
 
-    private void Illustration(Microsoft.Xna.Framework.Graphics.Texture2D image, Rectangle area, int opacity)
+    private void Illustration(Microsoft.Xna.Framework.Graphics.Texture2D image, Rectangle area, int opacity) =>
+        draw.Batch.Draw(image, area, IllustrationSource(image, area), Ink.Alpha(Color.White, opacity));
+
+    // Centre crop that covers `area`; proportional, so it holds for plates baked at any density.
+    private static Rectangle IllustrationSource(Microsoft.Xna.Framework.Graphics.Texture2D image, Rectangle area)
     {
         var scale = Math.Max(area.Width / (float)image.Width, area.Height / (float)image.Height);
         var w = Math.Min(image.Width, (int)MathF.Round(area.Width / scale));
         var h = Math.Min(image.Height, (int)MathF.Round(area.Height / scale));
-        var source = new Rectangle((image.Width - w) / 2, (image.Height - h) / 2, w, h);
-        draw.Batch.Draw(image, area, source, Ink.Alpha(Color.White, opacity));
+        return new((image.Width - w) / 2, (image.Height - h) / 2, w, h);
     }
 
     private void DrawDeck()
@@ -266,6 +269,7 @@ internal sealed partial class FarClaimGame
             case Deck.Help: DrawHelp(); break;
             case Deck.Settings: DrawSettings(); break;
             case Deck.Recovery: DrawRecovery(); break;
+            case Deck.Ending: DrawEnding(); break;
         }
     }
 
@@ -349,29 +353,29 @@ internal sealed partial class FarClaimGame
         return text[..Math.Min(length, text.Length)] + "…";
     }
 
-    private void Glyph(Banner banner, Vector2 point, float radius, Color color)
+    private void Glyph(Banner banner, Vector2 point, float radius, Color color, float stroke = 1)
     {
         switch (banner)
         {
             case Banner.Freehold:
-                draw.Line(point + new Vector2(-radius, -radius * .77f), point, color, Math.Max(1.7f, radius / 4.8f));
-                draw.Line(point, point + new Vector2(-radius, radius * .77f), color, Math.Max(1.7f, radius / 4.8f));
-                draw.Line(point + new Vector2(0, -radius * .77f), point + new Vector2(radius, 0), color, Math.Max(1.7f, radius / 4.8f));
-                draw.Line(point + new Vector2(radius, 0), point + new Vector2(0, radius * .77f), color, Math.Max(1.7f, radius / 4.8f));
+                draw.Line(point + new Vector2(-radius, -radius * .77f), point, color, Math.Max(1.7f * stroke, radius / 4.8f));
+                draw.Line(point, point + new Vector2(-radius, radius * .77f), color, Math.Max(1.7f * stroke, radius / 4.8f));
+                draw.Line(point + new Vector2(0, -radius * .77f), point + new Vector2(radius, 0), color, Math.Max(1.7f * stroke, radius / 4.8f));
+                draw.Line(point + new Vector2(radius, 0), point + new Vector2(0, radius * .77f), color, Math.Max(1.7f * stroke, radius / 4.8f));
                 break;
             case Banner.Meridian:
-                draw.Line(point + new Vector2(0, -radius), point + new Vector2(0, radius), color, 2);
+                draw.Line(point + new Vector2(0, -radius), point + new Vector2(0, radius), color, 2 * stroke);
                 for (var i = -1; i <= 1; i++)
-                    draw.Line(point + new Vector2(-radius, i * radius * .65f), point + new Vector2(radius, i * radius * .65f), color, 2);
+                    draw.Line(point + new Vector2(-radius, i * radius * .65f), point + new Vector2(radius, i * radius * .65f), color, 2 * stroke);
                 break;
             case Banner.Cinder:
-                draw.Line(point + new Vector2(-radius, radius), point + new Vector2(0, -radius), color, 2.3f);
-                draw.Line(point + new Vector2(0, -radius), point + new Vector2(radius, radius), color, 2.3f);
-                draw.Line(point + new Vector2(-radius, radius), point + new Vector2(radius, radius), color, 2.3f);
+                draw.Line(point + new Vector2(-radius, radius), point + new Vector2(0, -radius), color, 2.3f * stroke);
+                draw.Line(point + new Vector2(0, -radius), point + new Vector2(radius, radius), color, 2.3f * stroke);
+                draw.Line(point + new Vector2(-radius, radius), point + new Vector2(radius, radius), color, 2.3f * stroke);
                 break;
             case Banner.Vesper:
-                draw.Circle(point, radius, color, 2, 24);
-                draw.Circle(point, radius * .45f, color, 1.4f, 12);
+                draw.Circle(point, radius, color, 2 * stroke, 24);
+                draw.Circle(point, radius * .45f, color, 1.4f * stroke, 12);
                 break;
         }
     }

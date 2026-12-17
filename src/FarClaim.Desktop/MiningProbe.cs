@@ -5,6 +5,49 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    // Two remnants of a split outcrop with a 37 u channel, a blind bore and a narrow slot.
+    private void StageCutOpenings()
+    {
+        campaign = Campaign.New();
+        effects.Clear();
+        toastSeconds = 0;
+        SelectShip(campaign.Flagship);
+        Navigate(Deck.Cockpit);
+        flightClock.Reset();
+        laneLocked = false;
+        var pilot = campaign.Flagship;
+        pilot.Position = new(380, 120);
+        pilot.Heading = 0;
+        pilot.Velocity = default;
+        camera = X(new System.Numerics.Vector2(640, 120));
+        zoom = desiredZoom = .95f;
+        campaign.Local.Rocks.Clear();
+        campaign.Local.Flotsam.Clear();
+        campaign.State.NextRock = Math.Max(campaign.State.NextRock, 6);
+        RockBody Intact(int id) => RockBody.Whole(new Rock { Id = new(id), Radius = 92 });
+        uint[] Band(uint[] rows, int top, int width, int right, bool keepAbove, bool keepBelow) =>
+            [.. rows.Select((bits, y) => y < top ? keepAbove ? bits : 0u : y >= top + width ? keepBelow ? bits : 0u :
+                bits & ~((right >= 31 ? uint.MaxValue : (1u << (right + 1)) - 1)))];
+        void Place(int id, int source, uint[] rows, System.Numerics.Vector2 site)
+        {
+            var parent = Intact(source);
+            var body = new RockBody { Rows = rows, Pitch = parent.Pitch, Source = source };
+            campaign.Local.Rocks.Add(new Rock
+            {
+                Id = new(id), Position = site + (body.Center - parent.Center) * parent.Pitch, Units = 20, Grade = 2,
+                Scanned = true, Body = body, Radius = (int)MathF.Round(parent.Pitch * MathF.Sqrt(body.Count / MathF.PI))
+            });
+        }
+        var split = Intact(1);
+        var row = (int)split.Center.Y - 2;
+        Place(2, 1, Band(split.Rows, row, 5, 31, true, false), new(640, 120));
+        Place(3, 1, Band(split.Rows, row, 5, 31, false, true), new(640, 120));
+        var bored = Intact(4);
+        Place(4, 4, Band(bored.Rows, (int)bored.Center.Y - 2, 5, (int)bored.Center.X, true, true), new(560, -150));
+        var slotted = Intact(5);
+        Place(5, 5, Band(slotted.Rows, (int)slotted.Center.Y - 1, 3, (int)slotted.Center.X, true, true), new(840, -120));
+    }
+
     private void MiningProbe(int frame)
     {
         void Hold(int ticks, params Keys[] keys)
@@ -211,6 +254,79 @@ internal sealed partial class FarClaimGame
             case 95: Demonstrate(Module.ForkCutter, Module.PrismDriver, "specialist-fork-prism"); break;
             case 98: Demonstrate(Module.VeinSieve, Module.StasisOrb, "specialist-sieve-stasis"); break;
             case 101: Demonstrate(Module.HaulBeam, Module.ShieldLeech, "specialist-haul-leech"); break;
+            case 102: StageCutOpenings(); break;
+            case 103: captureNext = "124-rock-openings"; break;
+            case 104:
+                if (!drawnOpenings.Contains((new RockId(2), OpeningKind.Passage)) || !drawnOpenings.Contains((new RockId(4), OpeningKind.Recess)) ||
+                    !drawnOpenings.Contains((new RockId(5), OpeningKind.Tight)))
+                    throw new InvalidOperationException($"Cut openings were not judged on the helm: {string.Join(", ", drawnOpenings)}.");
+                Console.WriteLine("The helm marked a flyable gap between remnants, a recess that admits the hull and a slot too tight for it.");
+                break;
+            case 106: CaptureBiomeSilhouettes("125-biome-silhouettes"); break;
+            case 108:
+                StageCutOpenings();
+                camera = X(new System.Numerics.Vector2(640, 120));
+                zoom = desiredZoom = 2.6f;
+                break;
+            case 110: captureNext = "126-cut-contour"; break;
+            case 111: VerifyCutContours(); break;
+            case 113: StageBuildSite(); break;
+            case 115: captureNext = "127-yard-build-site"; break;
+            case 116: VerifyBuildSite(); break;
+            case 118: captureNext = "128-yard-build-site-half"; break;
+            case 119:
+                if (drawnBuildSite is not { Progress: .5f } half || half.Pods.Any(pod => pod.Delivered != pod.Required))
+                    throw new InvalidOperationException($"The funded build site did not show half its frame with full pods: {drawnBuildSite}.");
+                Console.WriteLine("The yard build site showed 10/20 alloy, empty cell and silica pods, then full pods and half the cradle once funded.");
+                break;
+            case 121: CaptureVista(new(3), "129-copper-reach-landmarks"); break;
+            case 122:
+                captureLayer = CaptureLayer.Scene;
+                VerifyLandmarks();
+                break;
+            case 123: CaptureVista(new(0), "130-needles-wake-landmarks"); break;
+            case 124: captureLayer = CaptureLayer.Scene; break;
+            case 126:
+                StageDistantHulls();
+                zoom = desiredZoom = HullGlyphZoom(17.3f); // inside the band, so the art stays
+                break;
+            case 128:
+                VerifyHullGlyphs(0, "Entering the band from above");
+                zoom = desiredZoom = HullGlyphZoom(13.5f); // below the handoff
+                break;
+            case 130:
+                VerifyHullGlyphs(4, "Below 16 px");
+                captureNext = "131-distant-banner-glyphs";
+                break;
+            case 131: zoom = desiredZoom = HullGlyphZoom(17.3f); break;
+            case 133:
+                VerifyHullGlyphs(4, "Back inside the band");
+                zoom = desiredZoom = HullGlyphZoom(20); // above the exit
+                break;
+            case 135:
+                VerifyHullGlyphs(0, "Above 19 px");
+                Console.WriteLine("Distant hulls kept their art at 17.3 px, handed off to banner glyphs at 13.5 px, held the glyphs back at 17.3 px and returned to art at 20 px.");
+                break;
+            case 137:
+                StageCutOpenings();
+                campaign.Flagship.Position = new(420, 120);
+                campaign.Flagship.Heading = 0;
+                camera = X(new System.Numerics.Vector2(470, 120));
+                zoom = desiredZoom = 2.1f;
+                break;
+            case 139:
+            case 141:
+            case 143:
+            case 145:
+                {
+                    var turn = (frame - 139) / 2;
+                    VerifyWorkLamps(campaign.Flagship.Heading);
+                    if (turn == 0) captureNext = "132-wren-work-lamps";
+                    if (turn == 2) captureNext = "133-wren-work-lamps-turned";
+                    campaign.Flagship.Heading = (turn + 1) * MathF.PI / 2 + (turn == 1 ? .4f : 0);
+                    if (turn == 3) Console.WriteLine("The Wren's work lamps stayed on their rail sockets and cast ahead through four headings.");
+                    break;
+                }
         }
     }
 }

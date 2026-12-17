@@ -884,7 +884,7 @@ public sealed partial class Campaign
             Exchange trade => ManualTrade(trade.Material, trade.Amount),
             Store store => Transfer(store.Material, store.Amount),
             TradeHold => SellCargo(),
-            ClaimContract => SettleCharter(),
+            ClaimContract claim => claim.Choice == CharterRewardKind.Cash ? SettleCharter() : SettleEarliestCharterGrant(claim.Choice),
             FileRatification => SettleCharter(finalOnly: true),
             FileCharter filing => SettleWakeAward(filing),
             Equip equip => FitModule(equip.Ship, equip.Module),

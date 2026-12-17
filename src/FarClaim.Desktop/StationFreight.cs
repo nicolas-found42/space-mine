@@ -42,6 +42,7 @@ internal sealed partial class FarClaimGame
             DrawActiveFreight(ship, contract, supplier, docked);
             return;
         }
+        if (!incomingRelief && ship.Id == campaign.Flagship.Id && DrawReliefHaul(supplier, docked)) return;
         var receipt = ship.LastFreight;
         var offers = (incomingRelief ? campaign.ListBreachFreight(supplier)
             .OrderBy(offer => offer.Seconds).ThenBy(offer => offer.Purchase) : campaign.ListFreight(Banner.Freehold, supplier)).ToArray();

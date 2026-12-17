@@ -107,7 +107,7 @@ public sealed partial class Campaign
         if (!Valid(cmd.HomeYard) || At(cmd.HomeYard).Port is not { Owner: Banner.Freehold } port || !port.Has(Facility.Shipyard))
             return ActionResult.Reject("Select an owned shipyard as the squadron home yard.");
         if (!Valid(cmd.StandingOrder.Source) || !Valid(cmd.StandingOrder.Destination) ||
-            cmd.StandingOrder.Duty == Duty.Found ||
+            cmd.StandingOrder.Duty == Duty.Found || RefineShapeBlocker(cmd.StandingOrder) is not null ||
             cmd.StandingOrder is { Duty: Duty.Haul } haul && haul.Source == haul.Destination ||
             cmd.StandingOrder.StockTarget is < 0 or > 250 ||
             cmd.StandingOrder.StockTarget > 0 && cmd.StandingOrder.Duty != Duty.Haul)

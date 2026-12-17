@@ -158,7 +158,10 @@ internal sealed partial class FarClaimGame
             return;
         }
         draw.Head(docked && campaign.Flagship.Packed.Total > 0 ? "Exchange" : "Commodity exchange", 59, 245, 35, Ink.Text);
-        Button(new(753, 247, 205, 39), "FREIGHT CONTRACTS", () => { freightBoard = true; incomingRelief = false; freightOfferIndex = 0; });
+        var relief = ReliefWaitingAt(sector.Id);
+        Control(new(753, 247, 205, 39), "FREIGHT CONTRACTS", () => { freightBoard = true; incomingRelief = false; freightOfferIndex = 0; },
+            style: relief ? ControlStyle.Primary : ControlStyle.Secondary, glyph: relief ? Mark.Charter : Mark.None,
+            visible: relief ? "RELIEF HAUL" : null);
         if (sector.Port is not { } port)
         {
             Label("This anchor does not have an exchange.", 61, 310);
@@ -283,10 +286,13 @@ internal sealed partial class FarClaimGame
             canWithdraw, style: primary == "WITHDRAW" ? ControlStyle.Primary : ControlStyle.Secondary,
             visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW",
             disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : withdrawQuantity <= 0 ? "NO UNRESERVED STOCK AVAILABLE" :
-                ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : null);
-        var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T / {buy} CR" : $"BUY · {buyBlocker}";
+                ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : $"HOLD SPACE {holdFree} T");
+        // Both previews end with the treasury balance the trade would leave, so a lot can be
+        // judged against wages and refits without doing the arithmetic.
+        var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T / {buy} CR → {campaign.Credits - buy:N0} CR" : $"BUY · {buyBlocker}";
+        var saleBalance = $"→ {(long)campaign.Credits + sale:N0} CR";
         var salePreview = canSell
-            ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT" : $"SELL LOT · {sellQuantity} T / {sale} CR"
+            ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT {saleBalance}" : $"SELL LOT · {sellQuantity} T / {sale} CR {saleBalance}"
             : movable < sellQuantity || movable == 0 ? $"SELL LOT · {movable} T AVAILABLE"
             : (long)campaign.Credits + sale > int.MaxValue ? "SELL LOT · TREASURY FULL" : $"SELL LOT · {DescribeBuyer(buyer)}";
         DrawTrimmed($"{purchasePreview}   /   {salePreview}", 72, 717, 882, 12,
@@ -422,14 +428,15 @@ internal sealed partial class FarClaimGame
             }
             if (item == Facility.Refinery)
             {
-                draw.Text("2 ORE → 1 ALLOY  /  2 ICE → 1 CELL", 534, y + 34, 12, tint);
-                if (installed && port is { Integrity: > 0 })
+                if (installed && port is { Integrity: > 0, Owner: not Banner.Freehold } &&
+                    (local || campaign.State.TollBatch?.Port == sector.Id))
                 {
-                    var alloy = port.Stock.Ore < 2 ? "NEED ORE" : $"ALLOY {port.Processing.AlloyWork:P0}";
-                    var cells = port.Stock.Ice < 2 ? "NEED ICE" : $"CELLS {port.Processing.CellsWork:P0}";
-                    DrawTrimmed($"{alloy} · {cells}", 534, y + 6, 240, 12,
-                        port.Stock.Ore < 2 || port.Stock.Ice < 2 ? Ink.Amber : Ink.Mint);
+                    DrawTrimmed("2 ORE→1 ALLOY · 2 ICE→1 CELL", 534, y + 34, 240, 12, tint);
+                    DrawTollRefining(sector.Id, 534, y + 1);
                 }
+                else if (installed && port is { Integrity: > 0 }) DrawRefineryInputs(sector.Id, port, y);
+                else DrawTrimmed(port is { Owner: not Banner.Freehold } ? "2 ORE→1 ALLOY · 2 ICE→1 CELL" :
+                    "ORE→ALLOY · ICE→CELL · SILICA→KIT", 534, y + 34, 240, 12, tint);
             }
             if (item == Facility.Relay && !installed)
                 draw.Text("STORE EXTRA CELLS TO POWER THE RELAY", 526, y + 34, 12, Ink.Amber);
@@ -480,6 +487,7 @@ internal sealed partial class FarClaimGame
         var y = 315;
         var port = sector.Port;
         var hosted = campaign.IsHostedYard(sector.Id);
+        var yard = port is not null && port.Has(Facility.Shipyard);
         foreach (var hull in Catalog.Hulls)
         {
             var current = hull;
@@ -492,6 +500,7 @@ internal sealed partial class FarClaimGame
             DrawYardStat(365, y, "HULL", spec.HullPoints, 340, Ink.Mint);
             DrawYardStat(448, y, "HOLD", spec.Cargo, 150, Cyan);
             DrawYardStat(531, y, "CREW", spec.Crew, 8, Ink.Dim);
+            if (yard) DrawYardCrewCost(sector.Id, spec.Crew, y);
             DrawMark(Mark.Alloy, new(622, y + 8), 6, Ink.Dim);
             DrawMark(Mark.Cells, new(673, y + 8), 6, Ink.Mint);
             var bill = campaign.QuoteHullInputs(hull);
@@ -516,7 +525,8 @@ internal sealed partial class FarClaimGame
             y += 69;
         }
         DrawTrimmed(hosted ? "Dock before ordering. Recruit the new crew in Fleet." :
-            "Frigates need level II yards and capitals need level III. Recruit crew in Fleet.", 64, 771, 698, 14, Ink.Dim);
+            "Frigates need level II yards and capitals need level III. Recruit crew in Fleet.", 64, 761, 698, 14, Ink.Dim);
+        if (yard) DrawYardCrewPool(sector.Id);
         Button(new(783, 765, 181, 42), "OPEN FLEET", () => Navigate(Deck.Fleet), true, true);
     }
 
@@ -574,7 +584,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(YardWorkers(work), 1035, 476, 346, 14, work.ToolsRunning ? Ink.Mint : Ink.Amber);
             var status = work.ToolsRunning
                 ? $"{yard.WorkPerSecond} WORK/S · ABOUT {(int)Math.Ceiling((double)(project.WorkTarget - project.Work) / yard.WorkPerSecond)} S LEFT"
-                : YardSupplyHint(work);
+                : YardSupplyHint(at, work);
             DrawTrimmed(status, 1035, 498, 346, 13, Ink.Dim);
             if (waiting && project.Buyer == Banner.Freehold)
             {
@@ -585,7 +595,7 @@ internal sealed partial class FarClaimGame
             }
             else if (!waiting)
             {
-                DrawTrimmed(work.UpkeepLimited ? YardSupplyHint(work) : "MATERIALS COMMITTED TO THE HULL",
+                DrawTrimmed(work.UpkeepLimited ? YardSupplyHint(at, work) : "MATERIALS COMMITTED TO THE HULL",
                     1035, 526, 346, 13, work.UpkeepLimited ? Ink.Amber : Ink.Dim);
                 if (project.Buyer == Banner.Freehold && project.ExtraCopies > 0)
                     Button(new(1035, 622, 346, 41), $"CANCEL {project.ExtraCopies} UNSTARTED", () => Apply(new CancelHull(at, project.Id)));
@@ -675,6 +685,8 @@ internal sealed partial class FarClaimGame
                 () => fullTradeIn = !fullTradeIn, selected: fullTradeIn, style: ControlStyle.Tab, glyph: Mark.Exchange);
         var y = 434;
         var start = fittingPage * FittingRows;
+        ScrollBar(new(973, 426, 6, FittingRows * 102 - 6), start, FittingRows, modules.Length,
+            value => fittingPage = (value + FittingRows - 1) / FittingRows, "SCROLL MODULES");
         foreach (var module in modules.Slice(start, Math.Min(FittingRows, modules.Length - start)))
         {
             var spec = Catalog.Part(module);
@@ -701,8 +713,8 @@ internal sealed partial class FarClaimGame
             var designQuote = fullTradeIn && !installed ? campaign.QuoteDesign(exchange) : default;
             var price = fullTradeIn && !installed ? designQuote.NetCost : offer.NetCost;
             var refitBlocker = fullTradeIn && !installed ? designQuote.Blocker : offer.Blocker;
-            Label(installed ? "IN SERVICE" : price < 0 ? $"REFUND {-price:N0} CR" : ship.Fit.At(slot) is null ?
-                $"INSTALL PRICE {price:N0} CR" : fullTradeIn ? $"FULL CREDIT · {price:N0} CR" : $"AFTER TRADE-IN {price:N0} CR",
+            Label(installed ? "IN SERVICE" : SparePriceLabel(offer, fullTradeIn, price) ?? (price < 0 ? $"REFUND {-price:N0} CR" : ship.Fit.At(slot) is null ?
+                $"INSTALL PRICE {price:N0} CR" : fullTradeIn ? $"FULL CREDIT · {price:N0} CR" : $"AFTER TRADE-IN {price:N0} CR"),
                 418, y + 40, Ink.Amber);
             if (!installed && slot is Slot.Drive or Slot.Hold or Slot.Core)
                 DrawTrimmed($"ACCEL {predicted.ColdAcceleration:0} ({predicted.ColdAcceleration - fitted.ColdAcceleration:+0;-0;0}) · BRAKE {predicted.BrakeSeconds:0.00}S",
@@ -740,6 +752,7 @@ internal sealed partial class FarClaimGame
                 disabledReason: installed ? "MODULE ALREADY INSTALLED" : atYard ? refitBlocker : "DOCK AT AN AVAILABLE SHIPYARD");
             y += 102;
         }
+        DrawSparePool(ship);
         var footerText = atYard ? "Cool thrust at load. Brake to 10%, thrust released." :
             "Dock flagship at an available service yard.";
         draw.Card(new(59, 756, 262, 52), Ink.CardTop, Ink.Inset, Ink.Border, atYard ? Ink.Cyan : Ink.Red, 3);
@@ -861,7 +874,7 @@ internal sealed partial class FarClaimGame
             glyph: Mark.Battery, disabledReason: armBlocker);
         var hubNote = port.ReinforcedSeconds > 0 ? $"REINFORCED WINDOW {port.ReinforcedSeconds}s REMAINING" :
             port.Specialization == HubSpecialization.Bastion ? "BASTION ARMS SIEGE REINFORCEMENT" :
-            port.Specialization == HubSpecialization.Industrial ? "+15% REFINERY RATE WITH RELAY SUPPLY" :
+            port.Specialization == HubSpecialization.Industrial ? "-25% REFINERY BATCH TIME WITH RELAY SUPPLY" :
             port.Specialization == HubSpecialization.Logistics ? "FEEDER THROUGHPUT 3 T PER MATERIAL AND CYCLE" :
             "HUB BONUS APPLIES TO CONNECTED YARDS";
         DrawTrimmed(hubNote, 1035, 554, 346, 12, port.ReinforcedSeconds > 0 ? Ink.Amber : Ink.Dim);
@@ -1077,6 +1090,7 @@ internal sealed partial class FarClaimGame
                 EconomyEntryKind.StationConstruction => "CONSTRUCTION",
                 EconomyEntryKind.CrewRecruitment => "CREW RECRUITMENT",
                 EconomyEntryKind.VesselRepair => "VESSEL REPAIR",
+                EconomyEntryKind.SeamRenewal => "SEAM RENEWED",
                 _ => "REFIT"
             };
             DrawTrimmed($"{label} · {movement}", 1038, y, 339, 14, Ink.Text);

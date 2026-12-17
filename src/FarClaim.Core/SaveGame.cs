@@ -389,7 +389,8 @@ public sealed partial class Campaign
 
         ValidateGovernance(state);
         ValidateDepotTenders(state);
-        if (!ValidCareerState(state) || !IsValidEconomyLedger(state) || !ValidExpedition(state))
+        ValidateFleetOrders(state);
+        if (!ValidCareerState(state) || !ValidCampaignArc(state) || !ValidRelief(state) || !ValidStanding(state) || !ValidSensorKits(state) || !ValidTollBatch(state) || !ValidSpareParts(state) || !ValidRenewingDeposits(state) || !IsValidEconomyLedger(state) || !ValidExpedition(state))
             throw new InvalidDataException("Invalid campaign progress, transactions or exploration data.");
         if (!ValidStrategic(state.Strategic, state.Tick))
             throw new InvalidDataException("Invalid strategic state.");
@@ -538,7 +539,11 @@ public sealed partial class Campaign
                 !Valid(ship.Next) || ship.ProspectingSector is { } prospect && !Valid(prospect) || !Valid(ship.Order.Source) || !Valid(ship.Order.Destination) ||
                 !Finite(ship.Position) || !Finite(ship.Velocity) || !float.IsFinite(ship.Heading) ||
                 !float.IsFinite(ship.TurnSpeed) || !float.IsFinite(ship.Heat) || !float.IsFinite(ship.HitPoints) ||
-                ship.TravelTicks is < 0 or > TravelSpool || !float.IsFinite(ship.Shield) || ship.TransitSeconds is < 0 or > 20 ||
+                ship.TravelTicks is < 0 or > TravelSpool || ship.DashCooldown is < 0 or > DashRecharge ||
+                ship.VentTicks is < 0 or > VentDuration || ship.PointDefenceCooldown is < 0 or > PointDefenceRecharge ||
+                !Enum.IsDefined(ship.Fault) || ship.FaultTicks is < 0 or > FaultMaximumTicks ||
+                ship.Fault == Subsystem.None && (ship.FaultTicks != 0 || ship.FaultLasting) ||
+                ship.Fault != Subsystem.None && ship.FaultTicks == 0 && !ship.FaultLasting || !float.IsFinite(ship.Shield) || ship.TransitSeconds is < 0 or > 20 ||
                 ship.Fuel is < 0 or > 24 || !Nonnegative(ship.Cargo) || ship.Name is not { Length: > 0 and <= 45 } ||
                 ship.Crew < 0 || ship.Crew > Catalog.Ship(ship.Hull).Crew)
                 throw new InvalidDataException("Save has invalid ship state.");

@@ -107,6 +107,7 @@ internal sealed partial class FarClaimGame
         shockwaveLeft = 0;
         helmShake = Vector2.Zero;
         helmShakeVelocity = Vector2.Zero;
+        incomingHits.Clear();
         jumpStreakLeft = 0;
         skyEaseLeft = 0;
         presentedDrive = default;
@@ -145,6 +146,7 @@ internal sealed partial class FarClaimGame
         else if (saleObserved && !FirstSaleComplete)
             saleObserved = false;
         UpdateHelmVibration(dt);
+        UpdateRumble(dt);
     }
 
     private void UpdateDrivePresentation(float dt)
@@ -177,6 +179,10 @@ internal sealed partial class FarClaimGame
                 break;
             case NoticeKind.Hit when playerHit && signal.Impact == ImpactOutcome.Scrape:
                 AddHelmVibration(X(signal.Direction()) * 3.2f);
+                break;
+            case NoticeKind.Hit when playerHit && signal.Impact is ImpactOutcome.Hull or ImpactOutcome.ShieldBreak:
+                // Big hits nudge the view away from the shooter; the spring clamp keeps it within 4 px.
+                AddHelmVibration(X(signal.Direction()) * (signal.Impact == ImpactOutcome.Hull ? ImpactKick : ImpactKick * .75f));
                 break;
             case NoticeKind.Jump:
                 AddHelmVibration(new Vector2(3f, -1.5f));
@@ -306,9 +312,8 @@ internal sealed partial class FarClaimGame
             draw.Rect(x, y, side, side, clr);
             if (showStarHalos && star.Layer == 3 && star.Tone > 166) draw.Glow(new(x, y), 10, Ink.Alpha(clr, 36));
         }
-        if (id.Value == 1)
-            DrawDistantBody(Biome.Cinders, new(new(337, 287), 99, .025f, .09f), motionCamera);
         DrawDistantBody(sector.Biome, vista, motionCamera);
+        DrawLandmarks(id, motionCamera);
         if (laneRevealLeft > 0 && !reducedMotion && !settings.LowFlash)
             draw.Rect(0, 0, Width, canvasHeight, Ink.Alpha(Ink.Background,
                 (int)(114 * MathHelper.SmoothStep(0, 1, laneRevealLeft / LaneRevealSeconds))));
@@ -343,16 +348,22 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private void DrawDistantBody(Biome biome, SectorVista vista, Vector2 motionCamera)
+    private Vector2 DistantBodyPoint(SectorVista vista, Vector2 motionCamera)
     {
         var margin = vista.Diameter * .5f + 10;
         var anchor = new Vector2(vista.Anchor.X, vista.Anchor.Y * FlightHeight / Height);
-        var at = Vector2.Clamp(anchor - motionCamera * vista.Drift,
+        return Vector2.Clamp(anchor - motionCamera * vista.Drift,
             new(FlightSafe.Left + margin, FlightSafe.Top + margin),
             new(FlightSafe.Right - margin, FlightSafe.Bottom - margin));
+    }
+
+    private Vector2 DrawDistantBody(Biome biome, SectorVista vista, Vector2 motionCamera)
+    {
+        var at = DistantBodyPoint(vista, motionCamera);
         var haloScale = settings.LowFlash || settings.FieldLegibility ? .42f : Math.Clamp(zoom, .42f, 1f);
         draw.Glow(at, vista.Diameter * 1.30f, Ink.Alpha(Procedural.Biomes[(int)biome], (int)(vista.Glow * 110 * haloScale)));
         draw.Sprite(art.Planet(biome), at, vista.Diameter, vista.Diameter, 0, Color.White);
+        return at;
     }
 
     private static float Loop(float point, float cycle) => point - MathF.Floor(point / cycle) * cycle;
@@ -412,6 +423,7 @@ internal sealed partial class FarClaimGame
         var spec = Catalog.Sector(current.Id);
         driftVectorShown = false;
         berthRangePresented = false;
+        ResetCombatPresentation();
         seismographRock = null;
         seismographTrace = 0;
         seismographEnergy = 0;
@@ -455,8 +467,12 @@ internal sealed partial class FarClaimGame
             draw.Circle(center, 62, Ink.Alpha(color, 100), 3, 24);
             draw.Glow(center, 380, Ink.Alpha(color, 38));
             draw.Dash(center - Vector2.Normalize(center) * 210, center, Ink.Alpha(color, 120), 19, 1.6f);
-            draw.Center(locked ? $"JUMP ENVELOPE / {Catalog.Sector(at).Mark}" : $"{(express ? "JUMP GATE" : "LANE")} / {Catalog.Sector(at).Mark}",
-                center + new Vector2(0, -22), 18, color);
+            var gateLabel = locked ? $"JUMP ENVELOPE / {Catalog.Sector(at).Mark}" : $"{(express ? "JUMP GATE" : "LANE")} / {Catalog.Sector(at).Mark}";
+            // Backplate: over a bright nebula and the gate glow the label measured 3.1:1 without one.
+            var gateWidth = draw.Mono.Measure(gateLabel, 18);
+            draw.Box(new((int)(center.X - gateWidth / 2 - 6), (int)(center.Y - 25), (int)MathF.Ceiling(gateWidth) + 12,
+                (int)MathF.Ceiling(18 * draw.UiScale) + 8), Ink.Alpha(Ink.Background, 190));
+            draw.Center(gateLabel, center + new Vector2(0, -22), 18, color);
         }
         foreach (var rock in current.Rocks)
         {
@@ -468,8 +484,10 @@ internal sealed partial class FarClaimGame
             var tint = rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint;
             if (rock is { Scanned: true, Material: Material.Ice } && !compressedContacts)
                 DrawVapor(rock);
-            DrawStone(spec.Biome, rock, point, radius * 2.45f);
+            DrawStone(spec.Biome, rock, point, radius * 2.45f, 1 / FlightZoom);
             DrawScarEmbers(spec.Biome, rock, point, radius * 2.45f);
+            if (rock.Body != null && !compressedContacts && Numerics.DistanceSquared(ship.Position, rock.Position) < 640 * 640)
+                DrawOpening(rock, current, point);
             var resonating = rock.NotchTicks > 0 || campaign.State.PulseTarget == rock.Id;
             if (resonating)
             {
@@ -505,7 +523,7 @@ internal sealed partial class FarClaimGame
             if (debris.Body is { } piece)
             {
                 draw.Glow(point, 2 * piece.Extent + 18, Ink.Alpha(color, 98));
-                DrawPiece(spec.Biome, debris.Material, point, piece, 1);
+                DrawPiece(spec.Biome, debris.Material, point, piece, 1, 1 / FlightZoom);
                 continue;
             }
             var upper = point + new Vector2(-1, -7);
@@ -530,6 +548,8 @@ internal sealed partial class FarClaimGame
             shotsDrawn++;
             DrawProjectile(shot, compressedContacts);
         }
+        DrawFlak();
+        effects.DrawWreckage(draw, RenderWorldMatrix, FlightSafe);
         draw.End();
         DrawEmissiveBloom();
         draw.Begin(RenderWorldMatrix, BlendState.Additive);
@@ -546,6 +566,7 @@ internal sealed partial class FarClaimGame
         DrawQuickCutRadial();
         DrawContactMarkers();
         DrawHelm();
+        DrawWingOrder(ship);
         DrawDriftWarning(ship);
         DrawStreamReport(ship);
         var sortie = SortieTaskFor(ship, current);
@@ -555,6 +576,7 @@ internal sealed partial class FarClaimGame
         DrawStationCallout(current);
         if (!needsCourseCue) DrawWaypoint(ship, current, sortie);
         if (!compressedContacts) DrawDriftVector(ship);
+        DrawGimbalLock(ship);
         if (sortie == SortieTask.Complete) DrawFlightLabels(ship, current);
         DrawCheckoutCallouts(ship, current);
         DrawWorldOverviewContact(ship);
@@ -751,6 +773,11 @@ internal sealed partial class FarClaimGame
                 campaign.State.Tick - port.Processing.LastRefinedAt < Campaign.TicksPerSecond)
                 draw.Glow(mount + axis * 12, 37, Ink.Alpha(Ink.Mint, 112));
         }
+        if (port.Build != null && port.Has(Facility.Shipyard))
+        {
+            var yardAngle = (int)Facility.Shipyard * MathF.PI / 3 + rotation;
+            DrawBuildSite(port, current, X(Campaign.Unit(yardAngle)), yardAngle, size, paint);
+        }
         if (current.HostileSeconds > 0)
             draw.Circle(Vector2.Zero, Campaign.BerthRadius + 29, Ink.Alpha(Ink.Red, 145), 2.6f, 24);
     }
@@ -875,10 +902,17 @@ internal sealed partial class FarClaimGame
         var aim = X(Campaign.Unit(ship.Heading));
         var tint = Procedural.Banners[(int)ship.Banner];
         var size = Campaign.ShipRadius(ship) * (player ? 3.55f : 2.7f);
+        if (!player && ShowsHullGlyph(ship, size))
+        {
+            DrawHullGlyph(ship, position, aim, tint);
+            return;
+        }
         if (!ship.Docked && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.56f))
             DrawDrive(ship, position, aim, size, Procedural.Pigment(ship.Fit.Paintwork.Trail, tint), player);
         DrawShipAssembly(ship, position, size, ship.Heading, player || !compressedContacts,
             sectorLight: player || !compressedContacts ? Catalog.Sector(ship.Sector).Biome : null);
+        if (player && ship is { Banner: Banner.Freehold, Hull: Hull.Rig } && !ship.Fit.Frame.Layout.Custom)
+            DrawWorkLamps(ship, position, size);
         if (ship.ShieldDelay > 164 && ship.Shield > 0 && (!compressedContacts || player))
             draw.Circle(position, size * .57f, Ink.Alpha(tint, (ship.ShieldDelay - 164) * 3), 2, 24);
         if (player)
@@ -940,6 +974,7 @@ internal sealed partial class FarClaimGame
             draw.Line(rear, rear - drift * (size * .22f), Ink.Alpha(Ink.Dim, 68), 1.25f);
         }
 
+        if (output.Boosting) DrawBoostPlume(rear, forward, size, tint, player);
         if (Math.Abs(output.Strafe) > .025f)
         {
             var jet = -across * Math.Sign(output.Strafe);
@@ -1302,6 +1337,7 @@ internal sealed partial class FarClaimGame
         Surface(new(236, 733, 749, 138), tint);
         Surface(new(997, 733, 411, 138), sector.Port is { } port ? Procedural.Banners[(int)port.Owner] : tint);
         DrawRadar(new(102, 802), sector, ship);
+        DrawMiningJobStrip(ship, sector);
         draw.Text("SCOPE", 162, 760, 13, Cyan);
         draw.Head("2.6K", 162, 780, 23, Ink.Text);
         draw.Text("U RANGE", 162, 805, 10, Ink.Dim);
@@ -1316,7 +1352,7 @@ internal sealed partial class FarClaimGame
         var callsign = fit == ship.Name.Length ? ship.Name : ship.Name[..Math.Max(0, fit - 2)] + "…";
         draw.Head(callsign, 253, 743, nameSize, Ink.Text);
         draw.Text(Trim(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), 122, 13), 254, 781, 13, tint);
-        var mode = ship.Docked ? "BERTHED" : ship.DriveOutput.Brake > 0 ? "BRAKE" :
+        var mode = ship.Docked ? "BERTHED" : ship.VentTicks > 0 ? "VENT" : drifting ? "DRIFT" : ship.DriveOutput.Brake > 0 ? "BRAKE" :
             ship.DriveOutput.Boosting ? "BOOST" : ship.TravelTicks == Campaign.TravelSpool ? "TRAVEL" :
             ship.TravelTicks > 0 ? $"I {ship.TravelTicks * 100 / Campaign.TravelSpool}%" :
             ship.DriveOutput.Reverse > 0 ? "REVERSE" : ship.DriveOutput.Thrust > 0 ? "THRUST" :
@@ -1340,16 +1376,10 @@ internal sealed partial class FarClaimGame
         Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 503, 805,
             ship.MaximumShield == 0 ? 0 : ship.Shield / ship.MaximumShield, ImpactGaugeTint(ImpactOutcome.Shield, Cyan));
         Gauge(ship.Packed.Total == 0 ? "HOLD" : $"HOLD +{ship.Packed.Total} V", $"{ship.Cargo.Total}/{ship.Capacity} T", 750, 751, 0, tint);
-        var offset = 750f;
-        foreach (var material in Catalog.Materials)
-        {
-            var width = 209f * ship.Cargo[material] / Math.Max(1, ship.Capacity);
-            draw.Rect(offset, 771, Math.Max(0, width - 1), 11, Procedural.Materials[(int)material]);
-            offset += width;
-        }
+        DrawHoldBays(ship, 750, 771);
         var output = FlightPerformance.ThrustOutput(ship.Heat);
         var thermal = output < .995f;
-        Gauge("HEAT", $"{ship.Heat:0}%", 750, 805, ship.Heat / 100, thermal ? Ink.Red : Ink.Amber);
+        DrawHeatGauge(ship, thermal, 750, 805);
         draw.Rect(750 + 209 * ThermalRedline, 822, 2, 17, Ink.Red);
         if (thermal)
         {
@@ -1359,7 +1389,8 @@ internal sealed partial class FarClaimGame
             draw.Text($"THRUST LIMITED  {output:0%}", 781, 845, 14, Ink.Background);
         }
 
-        if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
+        if (ship.Fault != Subsystem.None) DrawFaultReadout(ship);
+        else if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
             draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
 
         if (campaign.State.PulseTarget == null && campaign.NearbyCloud() is { } cloud &&
@@ -1884,7 +1915,10 @@ internal sealed partial class FarClaimGame
         draw.Circle(center, 174, Ink.Alpha(Cyan, 72), 1.6f, 48);
         draw.Circle(center, 112, Ink.Alpha(Cyan, 112), 1.2f, 44);
         draw.Center(CutModeNames[cutMode].Label.ToUpperInvariant(), new Vector2(center.X, center.Y - 16), 17, Ink.Amber);
-        draw.Center("WHEEL / 1-5 / CLICK", new Vector2(center.X, center.Y + 8), 12, Ink.Dim);
+        var wheelKeys = Bind.CutModes.Select(bindings.Get).ToArray();
+        var digits = wheelKeys.Select((key, i) => key == Keys.D1 + i).All(match => match) ? "1-5" :
+            string.Join(" ", wheelKeys.Select(InputBindings.KeyLabel));
+        draw.Center($"WHEEL / {digits} / CLICK", new Vector2(center.X, center.Y + 8), 12, Ink.Dim);
         for (var i = 0; i < CutModeNames.Length; i++)
         {
             var index = i;
@@ -1949,7 +1983,7 @@ internal sealed partial class FarClaimGame
                 CutFill(box, 5, Instrument);
                 CutOutline(box, 5, Ink.Alpha(Ink.Amber, 190));
                 var output = FlightPerformance.ThrustOutput(ship.Heat);
-                draw.Center($"HEAT 80%+ · OUTPUT {output:0%} · COAST TO COOL", new Vector2(box.Center.X, box.Y + 5), 13, Ink.Amber);
+                draw.Center($"HEAT 80%+ · OUTPUT {output:0%} · {Shortcut(Bind.Vent)} VENTS", new Vector2(box.Center.X, box.Y + 5), 13, Ink.Amber);
             }
         }
     }

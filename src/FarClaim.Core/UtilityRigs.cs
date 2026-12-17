@@ -1,6 +1,6 @@
 namespace FarClaim.Core;
 
-public enum RigKit { Empty, Radiator, Brake, Aperture, Winch, Resonator, Charger }
+public enum RigKit { Empty, Radiator, Brake, Aperture, Winch, Resonator, Charger, PointDefence }
 public readonly record struct RigSpec(string Name, string Effect, int Calibration, int Draw, int Mass, int Price);
 
 public readonly record struct RigPair(RigKit Port, RigKit Starboard)
@@ -19,6 +19,7 @@ public readonly record struct RigPair(RigKit Port, RigKit Starboard)
         RigKit.Winch => new("Haul winch", "+55 u tractor reach", 2, 5, 7, 175),
         RigKit.Resonator => new("Cut stabilizer", "+25% extraction rate", 3, 7, 11, 285),
         RigKit.Charger => new("Charge bank", "+30% shield recovery", 2, 5, 10, 220),
+        RigKit.PointDefence => new("Point defence", "40% to down a bolt within 150 u", 3, 6, 8, 260),
         _ => new("Empty", "Free mount", 0, 0, 0, 0)
     };
 

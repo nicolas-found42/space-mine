@@ -13,8 +13,8 @@
 // retreats when shields break at low HP, and avoids stacking; ArcLance fires past 630u and Scattergun holds fire
 // past 290u; high heat adds slight fire cooldown/dispersion; recoil/knockback nudges ships; off-screen battles
 // respect escort screens without list-order bias; RecoverFlagship picks safest Exchange port and clears delays.
-// Left out (requires other files): persistent per-ship morale/target locks on Ship, ammo pools, subsystem hits,
-// and physical port-battery projectiles (ShipId type is external so batteries emit NoticeKind.Shot locally).
+// Subsystem hits live in Subsystems.cs and local port-battery bolts in BatteryBolts.cs. Left out: persistent
+// per-ship morale/target locks on Ship and ammo pools.
 using System.Numerics;
 
 namespace FarClaim.Core;
@@ -199,6 +199,7 @@ public sealed partial class Campaign
         grid.Clear();
         foreach (var ship in State.Ships)
         {
+            if (ship.Fault != Subsystem.None) TickFault(ship);
             if (!ship.Alive || ship.Sector != sector.Id || ship.TransitSeconds != 0) continue;
             active.Add(ship);
             grid.Add(ship);
@@ -218,8 +219,10 @@ public sealed partial class Campaign
 
             var hullRatio = TacticalRuntime.HullRatio(ship);
             var mass = TacticalRuntime.EffectiveMass(ship);
-            var maxSpeed = TacticalRuntime.MaxSpeed(ship, mass, hullRatio) * EffectiveSpeedMultiplier(ship);
-            var sensorRange = TacticalRuntime.SensorRange(ship);
+            var maxSpeed = TacticalRuntime.MaxSpeed(ship, mass, hullRatio) * EffectiveSpeedMultiplier(ship) *
+                SubsystemOutput(ship, Subsystem.Drive);
+            // Blind sensors still see half as far: the hull keeps its own eyes and the sector's comms chatter.
+            var sensorRange = TacticalRuntime.SensorRange(ship) * MathF.Max(.5f, SubsystemOutput(ship, Subsystem.Sensors));
             var weapon = TacticalRuntime.GetWeaponEnvelope(ship.Fit.Gun, dt, ShipRadius(ship));
 
             grid.GatherInRange(ship.Position, sensorRange, nearby);
@@ -300,6 +303,8 @@ public sealed partial class Campaign
                 }
             }
 
+            enemy = ApplyWingOrder(ship, enemy, weapon.MaxFireRange);
+
             if (sector.Port is not null && ship.Order.Duty != Duty.Haul)
             {
                 var berthClear = BerthRadius * 1.25f + myRadius;
@@ -317,6 +322,8 @@ public sealed partial class Campaign
             var desiredVelocity = Vector2.Zero;
             var desiredHeading = ship.Heading;
             var fireAllowed = false;
+            var pursuing = false;
+            var fleeing = false;
 
             if (ship.Withdrawal is { } withdrawal)
             {
@@ -352,6 +359,7 @@ public sealed partial class Campaign
                     var defensiveShot = enemyDist < MathF.Min(weapon.MaxFireRange, 340f) && hullRatio > 0.45f;
                     desiredHeading = defensiveShot ? aimAngle : Angle(fleeDir);
                     fireAllowed = defensiveShot;
+                    fleeing = !defensiveShot;
                 }
                 else
                 {
@@ -373,6 +381,7 @@ public sealed partial class Campaign
                     var closingFromAfar = enemyDist > weapon.MaxFireRange * 1.28f;
                     desiredHeading = closingFromAfar ? Angle(maneuverDir) : aimAngle;
                     fireAllowed = true;
+                    pursuing = !retreating && enemyDist > weapon.MaxFireRange * AiBoostPursuitReach;
                 }
 
                 if (fireAllowed && ship.FireCooldown == 0 && enemyDist <= weapon.MaxFireRange)
@@ -386,13 +395,16 @@ public sealed partial class Campaign
                     var heatTightening = ship.Heat > 55f ? Math.Clamp(1f - (ship.Heat - 55f) * 0.012f, 0.58f, 1f) : 1f;
                     var fireTolerance = MathF.Max(0.045f, (weapon.AimTolerance + angularTargetSize * 0.55f) * heatTightening);
 
+                    // A gimballed mount covers the residual aim error inside its cone, so the hull may open fire as
+                    // soon as the lead point enters it rather than waiting for the nose to settle.
+                    fireTolerance = MathF.Max(fireTolerance, Catalog.Gimbal(ship.Fit.Gun) * heatTightening);
                     if (ship.Heat < heatLimit && aimError < fireTolerance)
                     {
                         var muzzleDir = Unit(ship.Heading);
                         var spawn = ship.Position + muzzleDir * myRadius;
                         if (!grid.HasFriendlyInLineOfFire(ship.Banner, ship.Id.Value, spawn, muzzleDir, MathF.Min(enemyDist, 260f)))
                         {
-                            Fire(ship);
+                            Fire(ship, enemy);
                         }
                         else
                         {
@@ -404,7 +416,7 @@ public sealed partial class Campaign
             }
             else
             {
-                var goal = TacticalRuntime.OutOfCombatGoal(this, sector, ship, escortWard);
+                var goal = WingOrderGoal(ship, flagship) ?? TacticalRuntime.OutOfCombatGoal(this, sector, ship, escortWard);
                 var toGoal = goal - ship.Position;
                 var goalDistSq = toGoal.LengthSquared();
                 if (goalDistSq > 16f)
@@ -420,6 +432,8 @@ public sealed partial class Campaign
                 }
             }
 
+            if (enemy is not null && ship.Withdrawal is null) desiredVelocity = WingHoldVelocity(ship, flagship, desiredVelocity, maxSpeed);
+
             var rimThreshold = Radius - TacticalRuntime.RimMargin;
             var posLenSq = ship.Position.LengthSquared();
             if (posLenSq > rimThreshold * rimThreshold)
@@ -430,6 +444,12 @@ public sealed partial class Campaign
                 desiredVelocity += inward * (maxSpeed * 0.85f * rimPressure);
             }
 
+            var boosting = AiBoost(ship, desiredVelocity, pursuing, fleeing);
+            if (boosting)
+            {
+                maxSpeed *= BoostSpeedScale;
+                desiredVelocity *= BoostSpeedScale;
+            }
             desiredVelocity += separation;
             var desiredSpeedSq = desiredVelocity.LengthSquared();
             if (desiredSpeedSq > maxSpeed * maxSpeed)
@@ -440,7 +460,11 @@ public sealed partial class Campaign
             var headingDiff = Wrap(desiredHeading - ship.Heading);
             ship.Heading = Wrap(ship.Heading + Math.Clamp(headingDiff, -maxTurn, maxTurn));
 
-            var throttleRatio = TacticalRuntime.IntegrateFlight(ship, desiredVelocity, maxSpeed, dt);
+            // The boosted speed cap already raises acceleration by BoostSpeedScale; the rest makes up the player's
+            // 3x burst authority.
+            var throttleRatio = TacticalRuntime.IntegrateFlight(ship, desiredVelocity, maxSpeed, dt,
+                boosting ? BoostAuthorityScale / BoostSpeedScale : 1f);
+            if (boosting) ship.DriveOutput = ship.DriveOutput with { Thrust = 1f, Boosting = true };
             var coolRate = TacticalRuntime.RadiatorCoolingRate(ship.Heat, throttleRatio);
             Cool(ship, coolRate);
 
@@ -453,6 +477,7 @@ public sealed partial class Campaign
         boltGrid.Clear();
         foreach (var ship in active) boltGrid.Add(ship);
         AdvanceShots(sector);
+        ResolveHullContacts();
     }
 
     private const int ShotLimit = 1024;
@@ -468,7 +493,7 @@ public sealed partial class Campaign
         _ => new(16, 670, 54)
     };
 
-    private void Fire(Ship ship)
+    private void Fire(Ship ship, Ship? target = null)
     {
         var gun = Catalog.Part(ship.Fit.Gun);
         var hullSpec = Catalog.Ship(ship.Hull);
@@ -476,15 +501,17 @@ public sealed partial class Campaign
         // Gun overheat is a direct 1.45x output multiplier on projectile damage; a burned-out
         // gun yields 0 and suppresses the shot. Beam/drive/shield slots apply their own multipliers.
         var output = OverheatOutputMultiplier(ship, Slot.Gun);
-        if (output <= 0f) return;
+        var mount = SubsystemOutput(ship, Subsystem.Gun);
+        if (output <= 0f || mount <= 0f) return;
         var heatLoad = MathF.Max(0f, (ship.Heat - TacticalRuntime.ThermalLagStart) / (100f - TacticalRuntime.ThermalLagStart));
-        ship.FireCooldown = (int)MathF.Round(profile.Cooldown * (1f + TacticalRuntime.MaxThermalCooldownPenalty * heatLoad));
+        ship.FireCooldown = (int)MathF.Round(profile.Cooldown * (1f + TacticalRuntime.MaxThermalCooldownPenalty * heatLoad) / mount);
         ship.Heat = Math.Min(100f, ship.Heat + gun.Heat * 0.39f);
 
         var rounds = ship.Fit.Gun == Module.Scattergun ? 3 : 1;
         var baseDamage = Math.Max(1, (int)MathF.Round((gun.Rating + hullSpec.GunScale / rounds) * output * CompanyGunMultiplier(ship)));
         var radius = ShipRadius(ship);
         var fired = 0;
+        var gimbal = GimbalOffset(ship, target, ship.Fit.Gun);
 
         for (var i = 0; i < rounds && State.Shots.Count < ShotLimit; i++)
         {
@@ -497,7 +524,7 @@ public sealed partial class Campaign
             var jam = ship.EwarJamRemaining > 0f
                 ? (TacticalRuntime.Hash01(ship.Id.Value, State.Tick, i + 71) * 2f - 1f) * 0.22f
                 : 0f;
-            var heading = Unit(ship.Heading + baseSpread + bloom + jam);
+            var heading = Unit(ship.Heading + gimbal + baseSpread + bloom + jam);
             var spawn = ship.Position + heading * radius;
             State.Shots.Add(new()
             {
@@ -525,10 +552,10 @@ public sealed partial class Campaign
             ship.Velocity -= Unit(ship.Heading) * MathF.Min(TacticalRuntime.MaxRecoilDeltaV, impulse / mass);
         }
         if (ship.Fit.Frame.AuxiliaryGun is { } auxiliary)
-            FireAuxiliary(ship, auxiliary, radius, output);
+            FireAuxiliary(ship, auxiliary, radius, output, target);
     }
 
-    private void FireAuxiliary(Ship ship, Module auxiliary, float radius, float output)
+    private void FireAuxiliary(Ship ship, Module auxiliary, float radius, float output, Ship? target)
     {
         var weapon = Catalog.Part(auxiliary);
         var profile = Bolts(auxiliary);
@@ -537,13 +564,14 @@ public sealed partial class Campaign
         var side = ship.Fit.Frame.Layout.ServiceCell < HullLayout.Width ? -1f : 1f;
         var offset = Unit(ship.Heading + MathF.PI / 2) * (0.65f * side * radius);
         if (State.Shots.Count >= ShotLimit) return;
+        var gimbal = GimbalOffset(ship, target, auxiliary);
         for (var round = 0; round < rounds && State.Shots.Count < ShotLimit; round++)
         {
             var spread = rounds == 3 ? (round - 1) * 0.095f : 0f;
             var jam = ship.EwarJamRemaining > 0f
                 ? (TacticalRuntime.Hash01(ship.Id.Value, State.Tick, round + 81) * 2f - 1f) * 0.22f
                 : 0f;
-            var aim = Unit(ship.Heading + spread + jam);
+            var aim = Unit(ship.Heading + gimbal + spread + jam);
             var spawn = ship.Position + aim * radius + offset;
             State.Shots.Add(new()
             {
@@ -584,9 +612,15 @@ public sealed partial class Campaign
 
     private void AdvanceShots(Sector sector)
     {
+        ArmPointDefence();
         for (var i = State.Shots.Count - 1; i >= 0; i--)
         {
             var shot = State.Shots[i];
+            if (pointDefence.Count > 0 && InterceptShot(shot, i))
+            {
+                State.Shots.RemoveAt(i);
+                continue;
+            }
             var next = shot.Position + shot.Velocity * StepTime;
             var found = boltGrid.TrySweepHit(
                     this,
@@ -646,8 +680,10 @@ public sealed partial class Campaign
                 else hit.Velocity += TacticalRuntime.NormalizeOrZero(relVel) * knockback;
 
                 var shieldBefore = hit.Shield;
-                Damage(hit, effectiveDamage, impactPoint, shot.Banner, shot.Owner,
+                var hullBefore = hit.HitPoints;
+                Damage(hit, effectiveDamage, impactPoint, shot.Banner, IsPortFire(shot) ? null : shot.Owner,
                     type: WeaponDamageType(shot.Emitter));
+                StrikeSubsystem(hit, hullBefore - hit.HitPoints);
                 if (shot.Emitter == Module.ShieldLeech) Siphon(Find(shot.Owner), hit, shieldBefore);
                 sector.LastBattle = State.Tick;
                 if (State.Shots.Count == 0) return;
@@ -727,13 +763,16 @@ public sealed partial class Campaign
             return;
         }
 
+        if (ship.Id == State.Flagship && TowFlagshipToYard(ship)) return;
         var sector = At(ship.Sector);
         if (ship.Id == State.Flagship && TowedCargo is { } tow) tow.Towed = false;
         ReleaseCaptain(ship.Id);
+        RecordRouteLoss(ship);
         if (ship.Freight is { } freight) ReleaseFreight(ship, freight, FreightOutcome.VesselLost);
         ClosePosting(ship, PostingOutcome.Lost);
         TrackProofDischarge(ship, ship.Sector, Material.Cells, ship.Cargo.Cells, intoDepot: false);
-        if (ship.Sector == Flagship.Sector) Emit(NoticeKind.Break, ship.Position, default, ship.Banner, Material.Alloy);
+        // The subject lets the client throw hull fragments with the lost ship's own drift.
+        if (ship.Sector == Flagship.Sector) Emit(NoticeKind.Break, ship.Position, default, ship.Banner, Material.Alloy, subject: ship.Id);
         var cargoDrift = ship.Velocity * 0.35f;
         foreach (var material in Catalog.Materials)
         {
@@ -756,7 +795,11 @@ public sealed partial class Campaign
         ship.Packed = default;
         ship.Cargo = default;
         ship.Shipment = null;
-        if (attacker == Banner.Freehold && ship.Banner != attacker) State.Progress.Defeated++;
+        if (attacker == Banner.Freehold && ship.Banner != attacker)
+        {
+            State.Progress.Defeated++;
+            AdjustStanding(ship.Banner, StandingPerHullDestroyed);
+        }
         Of(ship.Banner).Losses++;
         RecordCareerHullLoss(ship);
         if (ship.Banner == Banner.Freehold)
@@ -812,6 +855,7 @@ public sealed partial class Campaign
         State.RefitUndo?.RemoveAll(entry => entry.Ship == ship.Id);
         ship.ModuleWear = null;
         ship.OverheatMask = 0;
+        ClearFault(ship);
         ship.HitPoints = ship.MaximumHull;
         ship.Shield = ship.MaximumShield;
         State.Wing = default;
@@ -1250,7 +1294,7 @@ public sealed partial class Campaign
             return Campaign.Unit(angle) * MathF.Max(BerthRadius + 65f, baseRadius + laneOffset);
         }
 
-        public static float IntegrateFlight(Ship ship, Vector2 desiredVelocity, float maxSpeed, float dt)
+        public static float IntegrateFlight(Ship ship, Vector2 desiredVelocity, float maxSpeed, float dt, float authority = 1f)
         {
             var accelFactor = ship.Hull switch
             {
@@ -1259,7 +1303,7 @@ public sealed partial class Campaign
                 Hull.Hauler => 1.90f,
                 _ => 3.10f
             };
-            var mainAccel = maxSpeed * accelFactor;
+            var mainAccel = maxSpeed * accelFactor * authority;
             var maxFwdDv = mainAccel * dt;
             var maxRevDv = mainAccel * 0.60f * dt;
             var maxLatDv = mainAccel * 0.58f * dt;

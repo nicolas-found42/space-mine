@@ -127,7 +127,7 @@ public sealed class Faction
     public int DockyardStarts { get; set; }
 }
 
-public sealed class Relations
+public sealed partial class Relations
 {
     public Banner A { get; set; }
     public Banner B { get; set; }
@@ -136,7 +136,7 @@ public sealed class Relations
     public long TradeVolume { get; set; }
 }
 
-public sealed class Sector
+public sealed partial class Sector
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool DrillSurfaceMode { get; set; }
@@ -166,7 +166,7 @@ public sealed class Sector
     public SectorJurisdiction Jurisdiction { get; set; } = new();
 }
 
-public sealed class Port
+public sealed partial class Port
 {
     // Levels; an arithmetic guard only, chosen so that Tier * 110 stays far inside int range.
     private const int MaximumTier = 1_000_000;
@@ -319,6 +319,19 @@ public sealed partial class Ship
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int TravelTicks { get; set; }
     public int JumpCooldown { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int DashCooldown { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int VentTicks { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int PointDefenceCooldown { get; set; }
+    // Subsystem knocked out by a heavy hit: offline while FaultTicks runs, then degraded if FaultLasting.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Subsystem Fault { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int FaultTicks { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FaultLasting { get; set; }
     public int ShieldDelay { get; set; }
     public int ActiveTicks { get; set; }
     public Order Order { get; set; }

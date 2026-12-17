@@ -156,7 +156,8 @@ internal sealed partial class FarClaimGame
         });
         Button(new(492, 297, 135, 38), "FACTORY", () => Draft = Catalog.DefaultFit(hull));
         Button(new(637, 297, 155, 38), "MY SHIP", () => ChangeDraft(ship.Hull, ship.Fit));
-        Button(new(802, 297, 163, 38), "RENAME SHIP", () => BeginName(Naming.Ship), hull == ship.Hull);
+        Button(new(802, 297, 163, 38), "RENAME SHIP", () => BeginName(Naming.Ship), hull == ship.Hull,
+            disabledReason: "PREVIEWING ANOTHER HULL · RETURN TO MY SHIP");
 
         var problem = campaign.WorkshopBlocker(hull, Draft);
         if (naming is { } field)
@@ -209,21 +210,25 @@ internal sealed partial class FarClaimGame
         draw.Rect(62, 714, 900, 1, Ink.Line);
         DrawTrimmed(problem ?? nextPart ?? blocker ?? "Ready to install · full part exchange credit. No charge for tuning or paint.", 62, 731, 900, 15,
             problem != null ? Ink.Red : nextPart != null ? Ink.Text : blocker != null ? Ink.Amber : Ink.Mint);
-        Button(new(62, 770, 192, 41), "SAVE AS", () => BeginName(Naming.Design), Campaign.DesignBlocker(hull, Draft) is null);
+        var designBlocker = Campaign.DesignBlocker(hull, Draft);
+        Button(new(62, 770, 192, 41), "SAVE AS", () => BeginName(Naming.Design), designBlocker is null, disabledReason: designBlocker);
         Button(new(265, 770, 222, 41), $"UNDO FC-{ship.Id.Value:000}", () =>
         {
             if (Apply(new UndoRefit(ship.Id)).Ok) Draft = ship.Fit;
-        }, ship.Hull == hull && campaign.CanUndoRefit(ship.Id) && selectedSector == ship.Sector);
+        }, ship.Hull == hull && campaign.CanUndoRefit(ship.Id) && selectedSector == ship.Sector,
+            disabledReason: ship.Hull != hull ? "PREVIEWING ANOTHER HULL" : selectedSector != ship.Sector ? "SELECT THE SHIP'S YARD" :
+                "NO REFIT TO UNDO");
         Button(new(498, 770, 207, 41), "SELECT SHIP", () => Navigate(Deck.Fleet));
         if (hull == ship.Hull)
         {
             var cost = Campaign.DesignDelta(current, Draft).NetCost;
             Button(new(716, 770, 249, 41), $"FIT FC-{ship.Id.Value:000}  {PriceLabel(cost)}", () => Apply(single),
-                blocker is null, blocker is null);
+                blocker is null, blocker is null, disabledReason: blocker);
         }
         else
         {
-            Button(new(716, 770, 249, 41), $"ORDERS · {Campaign.DesignPrice(hull, Draft):N0} CR", () => ShowBench(Bench.Orders), bench != Bench.Orders);
+            Button(new(716, 770, 249, 41), $"ORDERS · {Campaign.DesignPrice(hull, Draft):N0} CR", () => ShowBench(Bench.Orders), bench != Bench.Orders,
+                disabledReason: "ORDERS ARE OPEN");
         }
     }
 
@@ -248,7 +253,7 @@ internal sealed partial class FarClaimGame
             Label(before is { } part ? Catalog.Part(part).Name : "Empty", 189, y + 10);
             var label = !supported ? "NO SOCKET" : after is { } module ? Catalog.Part(module).Name.ToUpperInvariant() : "EMPTY";
             var button = new Rectangle(413, y, 330, 35);
-            Button(button, label, () => Draft = NextPart(socket), supported, changed);
+            Button(button, label, () => Draft = NextPart(socket), supported, changed, disabledReason: "THIS HULL HAS NO SOCKET HERE");
             if (supported && (button.Contains(cursor.ToPoint()) || nextPart == null && HasKeyboardFocus(button, label)))
             {
                 var candidate = NextPart(socket);
@@ -286,8 +291,9 @@ internal sealed partial class FarClaimGame
         draw.Head("Draft", 1034, 242, 34, Ink.Text);
         if (naming == null)
         {
-            Button(new(1114, 242, 127, 38), "UNDO EDIT", () => ReviewSketch(revision - 1), revision > 0);
-            Button(new(1250, 242, 127, 38), "REDO EDIT", () => ReviewSketch(revision + 1), revision + 1 < history.Count);
+            Button(new(1114, 242, 127, 38), "UNDO EDIT", () => ReviewSketch(revision - 1), revision > 0, disabledReason: "NOTHING TO UNDO");
+            Button(new(1250, 242, 127, 38), "REDO EDIT", () => ReviewSketch(revision + 1), revision + 1 < history.Count,
+                disabledReason: "NOTHING TO REDO");
         }
         DrawTrimmed(same ? $"FC-{ship.Id.Value:000} / {ship.Name}" : "FACTORY REFERENCE", 1035, 290, 345, 15, Ink.Amber);
         var trail = Procedural.Pigment(Draft.Paintwork.Trail, Procedural.Banners[(int)Banner.Freehold]);

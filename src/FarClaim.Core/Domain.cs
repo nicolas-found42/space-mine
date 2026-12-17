@@ -478,10 +478,11 @@ public enum FlightAssist { Coast, Free, Course }
 
 public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, bool Scan, bool Mine, bool Fire,
     Vector2? Aim = null, bool Assay = false, bool Pulse = false, bool Strip = false, bool Skim = false,
-    float Strafe = 0, FlightAssist Assist = FlightAssist.Coast, bool Boost = false, bool Travel = false, bool Retro = false)
+    float Strafe = 0, FlightAssist Assist = FlightAssist.Coast, bool Boost = false, bool Travel = false, bool Retro = false,
+    bool Drift = false, bool Dash = false, bool Vent = false)
 {
     [JsonIgnore]
-    public bool ManualOverride => Turn != 0 || Thrust != 0 || Strafe != 0 || Brake || Retro || Boost || Travel || Aim != null;
+    public bool ManualOverride => Turn != 0 || Thrust != 0 || Strafe != 0 || Brake || Retro || Boost || Travel || Drift || Dash || Aim != null;
 
     public static FlightInput Neutral => default;
 
@@ -507,7 +508,7 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
     }
 
     public bool IsIdle() =>
-        Axis(Strafe) == 0f && Axis(Turn) == 0f && Axis(Thrust) == 0f && !Boost && !Travel && !Retro && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
+        Axis(Strafe) == 0f && Axis(Turn) == 0f && Axis(Thrust) == 0f && !Boost && !Travel && !Retro && !Drift && !Dash && !Vent && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
 
     public bool TryGetAim(out Vector2 aim)
     {
@@ -542,7 +543,9 @@ public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destina
     bool ProspectNearby = false, int StockTarget = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     ShipId? Ward = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] OrderAutonomy Autonomy = default)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] OrderAutonomy Autonomy = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] MiningPick Pick = MiningPick.Grade,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Refine = false)
 {
     public static Order StandbyAt(SectorId sector) => new(Duty.Standby, sector, sector);
 
@@ -563,6 +566,8 @@ public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destina
         !DomainGuard.IsDefined(Duty) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Duty), (int)Duty))
         : !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material))
         : Ward is not null && Duty != Duty.Escort ? ActionResult.Reject("Only an escort can name a ward.")
+        : !Campaign.IsDefinedPick(Pick) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Pick), (int)Pick))
+        : Campaign.RefineShapeBlocker(this) is { } refine ? ActionResult.Reject(refine)
         : !Autonomy.ValidFor(this) ? ActionResult.Reject("Autonomy mode or quantity does not match the standing order.")
         : ActionResult.Accept(string.Empty);
 }
@@ -628,6 +633,9 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(ServicePlant), "ServicePlant")]
 [JsonDerivedType(typeof(DeliverFuel), "DeliverFuel")]
 [JsonDerivedType(typeof(AcknowledgeRecovery), "AcknowledgeRecovery")]
+[JsonDerivedType(typeof(AcknowledgeEnding), "AcknowledgeEnding")]
+[JsonDerivedType(typeof(AcceptRelief), "AcceptRelief")]
+[JsonDerivedType(typeof(TollRefine), "TollRefine")]
 [JsonDerivedType(typeof(CreateSquadron), "CreateSquadron")]
 [JsonDerivedType(typeof(AssignToSquadron), "AssignToSquadron")]
 [JsonDerivedType(typeof(ReinforceSquadron), "ReinforceSquadron")]
@@ -705,6 +713,10 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(RemoveBookmark), "RemoveBookmark")]
 [JsonDerivedType(typeof(CancelLimitOrder), "CancelLimitOrder")]
 [JsonDerivedType(typeof(SetPortSupplyPriority), "SetPortSupplyPriority")]
+[JsonDerivedType(typeof(OrderWing), "OrderWing")]
+[JsonDerivedType(typeof(HuntRaiderFleet), "HuntRaiderFleet")]
+[JsonDerivedType(typeof(CloneSquadron), "CloneSquadron")]
+[JsonDerivedType(typeof(SetFlagshipTow), "SetFlagshipTow")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);
@@ -737,7 +749,8 @@ public sealed record Store(Material Material, int Amount) : Command
     public int Magnitude() => DomainGuard.Magnitude(Amount);
 }
 public sealed record TradeHold : Command;
-public sealed record ClaimContract : Command;
+// Files the earliest earned charter. Cash keeps the old quick-file behaviour; a grant kind files the earliest award offering it.
+public sealed record ClaimContract(CharterRewardKind Choice = CharterRewardKind.Cash) : Command;
 public sealed record FileRatification : Command;
 public enum AwardUse { Cash, SurveyArray, SpotFreight }
 public sealed record FileCharter(int Award, AwardUse Use, WakeAwardTerms Terms) : Command;
@@ -915,6 +928,8 @@ public sealed record Construct(SectorId At, Facility Facility) : Command
     public Facilities ToFlag() => DomainGuard.ToFlag(Facility);
 }
 public sealed record Upgrade(SectorId At) : Command;
+public readonly record struct CrewHireQuote(int Count, int Cost, int Pool, int Rested);
+
 public sealed record Recruit(ShipId Ship, int Count) : Command
 {
     public override ActionResult ValidateShape() =>

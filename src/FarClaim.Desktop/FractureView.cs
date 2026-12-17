@@ -9,14 +9,14 @@ internal sealed partial class FarClaimGame
 {
     // A topology is immutable. Moving or rotating it requires no GPU uploads. Retire
     // obsolete textures at the start of a frame, outside the preceding sprite batch.
-    private readonly Dictionary<RockBody, (FragmentAtlas.Tile Tile, DirectionalRim Rim)> fragments = [];
+    private readonly Dictionary<RockBody, (FragmentAtlas.Tile Tile, DirectionalRim Rim, Vector2[][] Contour)> fragments = [];
     private readonly FragmentAtlas fragmentAtlas = new();
     private readonly HashSet<RockBody> visibleFragments = [];
     private readonly Dictionary<Texture2D, Color[]> stonePixels = [];
 
     private void ClearFragmentTextures()
     {
-        foreach (var (_, rim) in fragments.Values) rim.Dispose();
+        foreach (var (_, rim, _) in fragments.Values) rim.Dispose();
         fragmentAtlas.Dispose();
         fragments.Clear();
         visibleFragments.Clear();
@@ -25,6 +25,9 @@ internal sealed partial class FarClaimGame
 
     private void RetireFragments()
     {
+        openingFrame++;
+        drawnOpenings.Clear();
+        contourSegments = 0;
         if (visibleFragments.Count != fragments.Count)
         {
             foreach (var pair in fragments)
@@ -38,10 +41,23 @@ internal sealed partial class FarClaimGame
         visibleFragments.Clear();
     }
 
-    private (FragmentAtlas.Tile Tile, DirectionalRim Rim) FragmentTile(RockBody body, Biome biome, Material material)
+    private (FragmentAtlas.Tile Tile, DirectionalRim Rim, Vector2[][] Contour) FragmentTile(RockBody body, Biome biome, Material material)
     {
         visibleFragments.Add(body);
         if (fragments.TryGetValue(body, out var visual)) return visual;
+        var shaded = BakeFragment(body, biome, material);
+        var opacity = new byte[shaded.Length];
+        for (var index = 0; index < shaded.Length; index++) opacity[index] = shaded[index].A;
+        visual = (fragmentAtlas.Add(GraphicsDevice, shaded), new DirectionalRim(FragmentBakeSize, opacity), RockContour.Trace(opacity, FragmentBakeSize));
+        fragments.Add(body, visual);
+        return visual;
+    }
+
+    private const int FragmentBakeScale = 4;
+    private const int FragmentBakeSize = RockBody.Size * FragmentBakeScale;
+
+    private Color[] BakeFragment(RockBody body, Biome biome, Material material)
+    {
         var texture = art.Rock(biome, body.Source);
         if (!stonePixels.TryGetValue(texture, out var pixels))
         {
@@ -53,9 +69,20 @@ internal sealed partial class FarClaimGame
         var angle = -body.Source * .67f;
         var axis = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
         var side = new Vector2(-axis.Y, axis.X);
-        const int scale = 4;
-        const int size = RockBody.Size * scale;
+        const int scale = FragmentBakeScale;
+        const int size = FragmentBakeSize;
         float Fill(int x, int y) => body.Solid(x, y) ? 1 : 0;
+        var averaged = new float[RockBody.Size * RockBody.Size];
+        for (var y = 0; y < RockBody.Size; y++)
+        for (var x = 0; x < RockBody.Size; x++)
+        {
+            var sum = 0f;
+            for (var dy = -2; dy <= 2; dy++)
+            for (var dx = -2; dx <= 2; dx++)
+                sum += Fill(x + dx, y + dy);
+            averaged[y * RockBody.Size + x] = sum / 25;
+        }
+        float Average(int x, int y) => (uint)x < RockBody.Size && (uint)y < RockBody.Size ? averaged[y * RockBody.Size + x] : 0;
         Color Shade(int x, int y)
         {
             // Interpolate just the rim of the physical mask. The texture stays in
@@ -65,6 +92,12 @@ internal sealed partial class FarClaimGame
             var a = MathHelper.Lerp(Fill(i, j), Fill(i + 1, j), u - i);
             var b = MathHelper.Lerp(Fill(i, j + 1), Fill(i + 1, j + 1), u - i);
             var coverage = MathHelper.Lerp(a, b, v - j);
+            // The biome profile carves the rim inward where the averaged mask falls below its
+            // threshold; it never adds stone outside the collision cells.
+            var e = MathHelper.Lerp(Average(i, j), Average(i + 1, j), u - i);
+            var f = MathHelper.Lerp(Average(i, j + 1), Average(i + 1, j + 1), u - i);
+            var held = MathHelper.Lerp(e, f, v - j) - Procedural.RimThreshold(biome, Vector2.Dot(new(u, v), axis), Vector2.Dot(new(u, v), side), body.Source);
+            coverage = MathF.Min(coverage, .33f + .67f * Math.Clamp(held / .1f + .5f, 0, 1));
             if (coverage < .33f) return Color.Transparent;
             var uv = (axis * (x + .5f - size / 2) + side * (y + .5f - size / 2)) / size;
             var tx = (int)((.5f + .68f * uv.X) * texture.Width);
@@ -80,25 +113,17 @@ internal sealed partial class FarClaimGame
             return shade * Math.Clamp((coverage - .33f) * 3.5f, 0, 1);
         }
         var shaded = new Color[size * size];
-        var opacity = new byte[shaded.Length];
         for (var y = 0; y < size; y++)
         for (var x = 0; x < size; x++)
-        {
-            var index = y * size + x;
-            var pixel = Shade(x, y);
-            shaded[index] = pixel;
-            opacity[index] = pixel.A;
-        }
-        visual = (fragmentAtlas.Add(GraphicsDevice, shaded), new DirectionalRim(size, opacity));
-        fragments.Add(body, visual);
-        return visual;
+            shaded[y * size + x] = Shade(x, y);
+        return shaded;
     }
 
-    private void DrawStone(Biome biome, Rock rock, Vector2 point, float diameter)
+    private void DrawStone(Biome biome, Rock rock, Vector2 point, float diameter, float pixel = 0)
     {
         var body = rock.Shape;
         var scale = diameter / (2.45f * Math.Max(rock.Bounds, 1));
-        DrawPiece(biome, rock.Material, point, body, scale);
+        DrawPiece(biome, rock.Material, point, body, scale, rock.Body != null ? pixel : 0);
         if (rock.NotchTicks > 0)
         {
             var path = campaign.ResonanceTrace(rock);
@@ -159,13 +184,138 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private void DrawPiece(Biome biome, Material material, Vector2 point, RockBody body, float scale)
+    // Research note 28: tell the pilot whether a cut opening admits the hull. The
+    // judgement uses the remnants' instantaneous solids, so it is refreshed while they drift.
+    private readonly Dictionary<RockBody, (int Frame, float Clearance, RockOpening? Opening)> openingGlyphs = [];
+    private int openingFrame;
+    internal readonly List<(RockId Rock, OpeningKind Kind)> drawnOpenings = [];
+
+    private RockOpening? CutOpening(Rock rock, Sector sector, float clearance)
+    {
+        if (rock.Body is not { } body) return null;
+        if (openingGlyphs.TryGetValue(body, out var known) && known.Clearance == clearance && openingFrame - known.Frame < 8)
+            return known.Opening;
+        if (openingGlyphs.Count > 64) openingGlyphs.Clear();
+        var intact = RockBody.Whole(new Rock { Id = new(body.Source), Radius = rock.Radius }).Rows;
+        var carved = new uint[RockBody.Size];
+        var any = false;
+        for (var y = 0; y < RockBody.Size; y++) any |= (carved[y] = intact[y] & ~body.Rows[y]) != 0;
+        RockOpening? best = null;
+        if (any)
+        {
+            var reach = body.Extent + clearance * 2 + 40;
+            var siblings = sector.Rocks.Where(other => other != rock && other.Body is { } part && part.Source == body.Source &&
+                    Numerics.Distance(other.Position, rock.Position) < reach + part.Extent)
+                .Select(other => (other.Body!, other.Position));
+            best = body.ClassifyOpenings(rock.Position, siblings, clearance).Where(o => o.Overlaps(carved))
+                .OrderByDescending(o => o.Kind).ThenByDescending(o => o.Cells).FirstOrDefault();
+        }
+        openingGlyphs[body] = (openingFrame, clearance, best);
+        return best;
+    }
+
+    private void DrawOpening(Rock rock, Sector sector, Vector2 point)
+    {
+        var clearance = Campaign.PilotClearance(campaign.Flagship);
+        if (CutOpening(rock, sector, clearance) is not { } opening) return;
+        drawnOpenings.Add((rock.Id, opening.Kind));
+        var body = rock.Body!;
+        var px = 1 / Math.Max(.05f, FlightZoom);
+        Vector2 At(Numerics cell) => point + X(body.Offset(cell));
+        var center = At(opening.Centroid);
+        var (color, label) = opening.Kind switch
+        {
+            OpeningKind.Passage => (Ink.Mint, "FLY-THROUGH"),
+            OpeningKind.Recess => (Ink.Amber, "RECESS · HULL FITS"),
+            OpeningKind.Tight => (Ink.Red, "TOO TIGHT"),
+            _ => (Ink.Faint, "SEALED"),
+        };
+        if (opening.Kind == OpeningKind.Passage && opening.Mouths.Length >= 2)
+        {
+            Vector2 a = At(opening.Mouths[0]), b = At(opening.Mouths[1]);
+            var axis = b - a;
+            if (axis.LengthSquared() > 1)
+            {
+                axis.Normalize();
+                var side = new Vector2(-axis.Y, axis.X);
+                draw.Dash(a, b, Ink.Alpha(color, 170), 10 * px, 1.6f * px);
+                foreach (var (tip, dir) in new[] { (b, axis), (a, -axis) })
+                {
+                    draw.Line(tip, tip - dir * 9 * px + side * 6 * px, color, 2 * px);
+                    draw.Line(tip, tip - dir * 9 * px - side * 6 * px, color, 2 * px);
+                }
+            }
+        }
+        else if (opening.Kind == OpeningKind.Recess && opening.Mouths.Length > 0)
+        {
+            var mouth = At(opening.Mouths[0]);
+            var inward = center - mouth;
+            if (inward.LengthSquared() > 1)
+            {
+                inward.Normalize();
+                draw.Arc(center, 9 * px, MathF.Atan2(inward.Y, inward.X) - MathF.PI / 2, MathF.PI, color, 2 * px, 12);
+                draw.Line(mouth, center, Ink.Alpha(color, 150), 1.4f * px);
+            }
+        }
+        else if (opening.Kind == OpeningKind.Tight)
+        {
+            draw.Line(center + new Vector2(-6, -6) * px, center + new Vector2(6, 6) * px, color, 2.2f * px);
+            draw.Line(center + new Vector2(-6, 6) * px, center + new Vector2(6, -6) * px, color, 2.2f * px);
+        }
+        else draw.Circle(center, 8 * px, color, 1.4f * px, 10);
+        // A plate, not a drop shadow: the label lands on bright rock as often as on dark space.
+        var labelAt = center + new Vector2(0, 13) * px;
+        var labelWidth = draw.Mono.Measure(label, 13 * px);
+        draw.Rect(labelAt.X - labelWidth / 2 - 4 * px, labelAt.Y - 2 * px, labelWidth + 8 * px, 17 * px, Ink.Alpha(Ink.Background, 215));
+        draw.Center(label, labelAt, 13 * px, color);
+    }
+
+    // A pixel size above zero marks a cut piece in the flight world, which also gets its contour.
+    private void DrawPiece(Biome biome, Material material, Vector2 point, RockBody body, float scale, float pixel = 0)
     {
         var center = point + X(body.Offset(new Numerics(RockBody.Size * .5f))) * scale;
         var span = RockBody.Size * body.Pitch * scale;
-        var (tile, rim) = FragmentTile(body, biome, material);
+        var (tile, rim, contour) = FragmentTile(body, biome, material);
         draw.Sprite(tile.Texture, center, span, span, body.Angle, Color.White, tile.Region);
         if (!compressedContacts && span * FlightZoom >= 56f)
             DrawSectorRim(rim, center, span, body.Angle, biome, 52);
+        if (pixel > 0 && !compressedContacts && span / pixel >= ContourMinimumSpan)
+            DrawContour(contour, center, span, body.Angle, biome, material, pixel);
+    }
+
+    // Below this on-screen size the grid steps are smaller than the line itself.
+    private const float ContourMinimumSpan = 120;
+    private int contourSegments;
+
+    private void DrawContour(Vector2[][] contour, Vector2 center, float span, float angle, Biome biome, Material material, float pixel)
+    {
+        var light = SectorLights[Math.Clamp((int)biome, 0, SectorLights.Length - 1)];
+        var tint = Ink.ColorblindMode == 0 ? light.Tint : Ink.Mix(Procedural.Biomes[(int)biome], Ink.Text, .75f);
+        var (sin, cos) = MathF.SinCos(angle);
+        var unit = span / FragmentBakeSize;
+        Vector2 Place(Vector2 texel)
+        {
+            var local = (texel - new Vector2(FragmentBakeSize * .5f)) * unit;
+            return center + new Vector2(local.X * cos - local.Y * sin, local.X * sin + local.Y * cos);
+        }
+        var fresh = Color.Lerp(new Color(27, 23, 31), Procedural.Materials[(int)material], .35f);
+        foreach (var loop in contour)
+        {
+            var from = Place(loop[^1]);
+            foreach (var texel in loop)
+            {
+                var to = Place(texel);
+                var along = to - from;
+                if (along.LengthSquared() > 1e-6f)
+                {
+                    // Solid lies to the left of travel, so the outward normal is on the right.
+                    var outward = Vector2.Normalize(new Vector2(-along.Y, along.X));
+                    var lit = Math.Clamp(Vector2.Dot(outward, light.Direction), 0, 1);
+                    draw.Line(from, to, Ink.Alpha(Color.Lerp(fresh, tint, lit * .8f), (int)(120 + 100 * lit)), 1.3f * pixel);
+                    contourSegments++;
+                }
+                from = to;
+            }
+        }
     }
 }

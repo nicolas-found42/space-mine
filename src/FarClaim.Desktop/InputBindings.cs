@@ -18,6 +18,9 @@ internal static class Bind
     public const string Boost = "Boost";
     public const string Travel = "Travel";
     public const string Retro = "Retro";
+    public const string Drift = "Drift";
+    public const string Dash = "Dash";
+    public const string Vent = "Vent";
     public const string Scan = "Scan";
     public const string Cut = "Cut";
     public const string Fire = "Fire";
@@ -46,9 +49,61 @@ internal static class Bind
     public const string HomeDefence = "HomeDefence";
     public const string HelpGuide = "HelpGuide";
     public const string DisplayToggle = "DisplayToggle";
+    // Alternates and context keys that used to be hard-coded in ReadInput and ReadHelm.
+    public const string ThrustAlt = "ThrustAlt";
+    public const string BrakeAlt = "BrakeAlt";
+    public const string BrakeArrow = "BrakeArrow";
+    public const string TurnLeftAlt = "TurnLeftAlt";
+    public const string TurnRightAlt = "TurnRightAlt";
+    public const string CursorAimAlt = "CursorAimAlt";
+    public const string TrackBerth = "TrackBerth";
+    public const string TrackGate = "TrackGate";
+    public const string TrackSeam = "TrackSeam";
+    public const string TrackIce = "TrackIce";
+    public const string TrackWing = "TrackWing";
+    public const string TrackCargo = "TrackCargo";
+    public const string MatchVelocity = "MatchVelocity";
+    public const string Approach = "Approach";
+    public const string HoldStation = "HoldStation";
+    public const string Orbit = "Orbit";
+    public const string RangeIn = "RangeIn";
+    public const string RangeOut = "RangeOut";
+    public const string Formation = "Formation";
+    public const string Spacing = "Spacing";
+    public const string CutMode1 = "CutMode1";
+    public const string CutMode2 = "CutMode2";
+    public const string CutMode3 = "CutMode3";
+    public const string CutMode4 = "CutMode4";
+    public const string CutMode5 = "CutMode5";
+    public const string AtlasAlt = "AtlasAlt";
+    public const string AtlasOpen = "AtlasOpen";
+    public const string AtlasWaypoint = "AtlasWaypoint";
+    public const string AtlasPlot = "AtlasPlot";
+    public const string LayerClaims = "LayerClaims";
+    public const string LayerRoutes = "LayerRoutes";
+    public const string LayerMarkets = "LayerMarkets";
+    public const string LayerProduction = "LayerProduction";
+    public const string FocusUp = "FocusUp";
+    public const string FocusDown = "FocusDown";
+    public const string FocusLeft = "FocusLeft";
+    public const string FocusRight = "FocusRight";
+    public const string Activate = "Activate";
+    public const string PrimaryFocus = "PrimaryFocus";
+    public const string WorkspaceFocus = "WorkspaceFocus";
+
+    public static readonly string[] CutModes = [CutMode1, CutMode2, CutMode3, CutMode4, CutMode5];
+    public static readonly string[] HelmReferences = [TrackBerth, TrackGate, TrackSeam, TrackIce, TrackWing, TrackCargo];
 }
 
-internal sealed record ActionBinding(string Id, string Label, Keys DefaultKey);
+// Where a key is read. Two actions may share a key only when their contexts never run together:
+// the cockpit (Flight, split into Helm with the quick-cut wheel closed and Radial with it open)
+// and the other decks (Deck, with Atlas inside it) never read input in the same frame.
+internal enum BindContext { Global, Flight, Helm, Radial, Deck, Atlas }
+
+// Optional actions are alternates: when their default key is taken they stay unbound instead of
+// stealing a random letter, and Delete clears them in the bindings table.
+internal sealed record ActionBinding(string Id, string Label, Keys DefaultKey,
+    BindContext Context = BindContext.Global, bool Optional = false);
 
 internal sealed class InputBindings
 {
@@ -60,32 +115,35 @@ internal sealed class InputBindings
 
     public static readonly ActionBinding[] Actions =
     [
-        new(Bind.Thrust, "Thrust", Keys.W),
-        new(Bind.Reverse, "Reverse", Keys.U),
-        new(Bind.Brake, "Brake", Keys.Space),
-        new(Bind.StrafeLeft, "Strafe left", Keys.OemComma),
-        new(Bind.StrafeRight, "Strafe right", Keys.OemPeriod),
-        new(Bind.TurnLeft, "Turn left", Keys.A),
-        new(Bind.TurnRight, "Turn right", Keys.D),
-        new(Bind.CursorAim, "Cursor aim hold", Keys.LeftShift),
-        new(Bind.FlightAssist, "Flight assist", Keys.L),
-        new(Bind.Boost, "Shield burst", Keys.N),
-        new(Bind.Travel, "Travel spool", Keys.I),
-        new(Bind.Retro, "Retro burn", Keys.Back),
-        new(Bind.Scan, "Survey scan", Keys.Q),
-        new(Bind.Cut, "Quick cut", Keys.R),
-        new(Bind.Fire, "Fire gun", Keys.F),
-        new(Bind.Precision, "Precision trace", Keys.Z),
-        new(Bind.Strip, "Strip cut", Keys.T),
-        new(Bind.Pulse, "Core pulse", Keys.X),
-        new(Bind.Skim, "Skim cloud", Keys.H),
+        new(Bind.Thrust, "Thrust", Keys.W, F),
+        new(Bind.Reverse, "Reverse", Keys.U, F),
+        new(Bind.Brake, "Brake", Keys.Space, F),
+        new(Bind.StrafeLeft, "Strafe left", Keys.OemComma, F),
+        new(Bind.StrafeRight, "Strafe right", Keys.OemPeriod, F),
+        new(Bind.TurnLeft, "Turn left", Keys.A, F),
+        new(Bind.TurnRight, "Turn right", Keys.D, F),
+        new(Bind.CursorAim, "Cursor aim hold", Keys.LeftShift, F),
+        new(Bind.FlightAssist, "Flight assist", Keys.L, F),
+        new(Bind.Boost, "Shield burst", Keys.N, F),
+        new(Bind.Travel, "Travel spool", Keys.I, F),
+        new(Bind.Retro, "Retro burn", Keys.Back, F),
+        new(Bind.Drift, "Drift (engine kill)", Keys.OemTilde, F),
+        new(Bind.Dash, "Dash", Keys.LeftAlt, F),
+        new(Bind.Vent, "Vent heat", Keys.OemQuestion, F),
+        new(Bind.Scan, "Survey scan", Keys.Q, F),
+        new(Bind.Cut, "Quick cut", Keys.R, F),
+        new(Bind.Fire, "Fire gun", Keys.F, F),
+        new(Bind.Precision, "Precision trace", Keys.Z, F),
+        new(Bind.Strip, "Strip cut", Keys.T, F),
+        new(Bind.Pulse, "Core pulse", Keys.X, F),
+        new(Bind.Skim, "Skim cloud", Keys.H, F),
         new(Bind.Dock, "Berth / dock", Keys.E),
-        new(Bind.Jump, "Jump lane", Keys.J),
-        new(Bind.Power, "Power tune", Keys.B),
-        new(Bind.Cutter, "Launch cutter", Keys.Y),
-        new(Bind.Tender, "Launch tender", Keys.G),
-        new(Bind.Plant, "Operate plant", Keys.K),
-        new(Bind.Gate, "Lock gate", Keys.C),
+        new(Bind.Jump, "Jump lane", Keys.J, F),
+        new(Bind.Power, "Power tune", Keys.B, F),
+        new(Bind.Cutter, "Launch cutter", Keys.Y, F),
+        new(Bind.Tender, "Launch tender", Keys.G, F),
+        new(Bind.Plant, "Operate plant", Keys.K, F),
+        new(Bind.Gate, "Lock gate", Keys.C, F),
         new(Bind.Atlas, "Sector atlas", Keys.Tab),
         new(Bind.Fleet, "Fleet deck", Keys.F2),
         new(Bind.Charters, "Charters deck", Keys.F3),
@@ -99,8 +157,61 @@ internal sealed class InputBindings
         new(Bind.Operations, "Mining operations", Keys.V),
         new(Bind.HomeDefence, "Home defence", Keys.F7),
         new(Bind.HelpGuide, "Flight guide", Keys.O),
-        new(Bind.DisplayToggle, "Display mode", Keys.F11)
+        new(Bind.DisplayToggle, "Display mode", Keys.F11),
+        new(Bind.ThrustAlt, "Thrust (alt)", Keys.Up, F, true),
+        new(Bind.BrakeAlt, "Brake (alt)", Keys.S, F, true),
+        new(Bind.BrakeArrow, "Brake (arrow)", Keys.Down, F, true),
+        new(Bind.TurnLeftAlt, "Turn left (alt)", Keys.Left, F, true),
+        new(Bind.TurnRightAlt, "Turn right (alt)", Keys.Right, F, true),
+        new(Bind.CursorAimAlt, "Cursor aim (alt)", Keys.RightShift, F, true),
+        new(Bind.TrackBerth, "Track berth", Keys.D1, H, true),
+        new(Bind.TrackGate, "Track gate", Keys.D2, H, true),
+        new(Bind.TrackSeam, "Track seam", Keys.D3, H, true),
+        new(Bind.TrackIce, "Track surveyed ice", Keys.D4, H, true),
+        new(Bind.TrackWing, "Track wing", Keys.D5, H, true),
+        new(Bind.TrackCargo, "Track cargo", Keys.D6, H, true),
+        new(Bind.MatchVelocity, "Match velocity", Keys.D7, H, true),
+        new(Bind.Approach, "Approach", Keys.D8, H, true),
+        new(Bind.HoldStation, "Hold station", Keys.D9, H, true),
+        new(Bind.Orbit, "Orbit / reverse", Keys.D0, H, true),
+        new(Bind.RangeIn, "Tighten range", Keys.OemMinus, H, true),
+        new(Bind.RangeOut, "Widen range", Keys.OemPlus, H, true),
+        new(Bind.Formation, "Wing formation", Keys.OemOpenBrackets, H, true),
+        new(Bind.Spacing, "Wing spacing", Keys.OemCloseBrackets, H, true),
+        new(Bind.CutMode1, "Wheel: bulk cut", Keys.D1, R, true),
+        new(Bind.CutMode2, "Wheel: trace", Keys.D2, R, true),
+        new(Bind.CutMode3, "Wheel: strip", Keys.D3, R, true),
+        new(Bind.CutMode4, "Wheel: core pulse", Keys.D4, R, true),
+        new(Bind.CutMode5, "Wheel: skim", Keys.D5, R, true),
+        new(Bind.AtlasAlt, "Sector atlas (alt)", Keys.M, G, true),
+        new(Bind.AtlasOpen, "Open atlas", Keys.F6, G, true),
+        new(Bind.AtlasWaypoint, "Atlas: add stop", Keys.R, A, true),
+        new(Bind.AtlasPlot, "Atlas: plot course", Keys.G, A, true),
+        new(Bind.LayerClaims, "Atlas: claims layer", Keys.D1, A, true),
+        new(Bind.LayerRoutes, "Atlas: routes layer", Keys.D2, A, true),
+        new(Bind.LayerMarkets, "Atlas: markets layer", Keys.D3, A, true),
+        new(Bind.LayerProduction, "Atlas: output layer", Keys.D4, A, true),
+        new(Bind.FocusUp, "Focus up", Keys.Up, D),
+        new(Bind.FocusDown, "Focus down", Keys.Down, D),
+        new(Bind.FocusLeft, "Focus left", Keys.Left, D),
+        new(Bind.FocusRight, "Focus right", Keys.Right, D),
+        new(Bind.Activate, "Activate focused", Keys.Enter, D),
+        new(Bind.PrimaryFocus, "Focus primary action", Keys.PageDown, D),
+        new(Bind.WorkspaceFocus, "Focus workspace", Keys.PageUp, D)
     ];
+
+    private const BindContext F = BindContext.Flight, H = BindContext.Helm, R = BindContext.Radial,
+        G = BindContext.Global, A = BindContext.Atlas, D = BindContext.Deck;
+
+    public static BindContext ContextOf(string actionId) =>
+        Array.Find(Actions, action => action.Id == actionId)?.Context ?? BindContext.Global;
+
+    // Flight contains Helm and Radial; Deck contains Atlas; Global overlaps everything.
+    public static bool Overlaps(BindContext a, BindContext b) =>
+        a == b || a == BindContext.Global || b == BindContext.Global ||
+        a == BindContext.Flight && b is BindContext.Helm or BindContext.Radial ||
+        b == BindContext.Flight && a is BindContext.Helm or BindContext.Radial ||
+        a == BindContext.Deck && b == BindContext.Atlas || b == BindContext.Deck && a == BindContext.Atlas;
 
     public static readonly (Buttons Button, string Label)[] FlightActions =
     [
@@ -164,28 +275,45 @@ internal sealed class InputBindings
             FlightActions.Any(pair => !FlightButtons.ContainsKey(pair.Button) || !FlightButtons.ContainsValue(pair.Button)))
             ResetFlightButtons();
         Map ??= new Dictionary<string, Keys>();
-        var used = new HashSet<Keys>();
+        var assigned = new List<(ActionBinding Action, Keys Key)>();
+        bool Free(ActionBinding action, Keys key) =>
+            !assigned.Exists(pair => pair.Key == key && Overlaps(pair.Action.Context, action.Context));
         var missing = new List<ActionBinding>();
         foreach (var action in Actions)
         {
-            if (!Map.TryGetValue(action.Id, out var key) || !IsAssignable(action.Id, key) || !used.Add(key))
-                missing.Add(action);
+            if (Map.TryGetValue(action.Id, out var key) && Enum.IsDefined(key) &&
+                (key == Keys.None ? action.Optional : IsAssignable(action.Id, key) && Free(action, key)))
+                assigned.Add((action, key));
+            else missing.Add(action);
         }
-        // Keep a valid custom mapping when another action's default was taken.
+        // Keep a valid custom mapping when another action's default was taken; alternates go unbound.
         var fallbackActions = new List<ActionBinding>();
         foreach (var action in missing)
         {
-            if (used.Add(action.DefaultKey)) Map[action.Id] = action.DefaultKey;
+            if (Free(action, action.DefaultKey)) assigned.Add((action, action.DefaultKey));
+            else if (action.Optional) assigned.Add((action, Keys.None));
             else fallbackActions.Add(action);
         }
         foreach (var action in fallbackActions)
         {
-            var available = Enum.GetValues<Keys>().Where(key => IsAssignable(action.Id, key) && !used.Contains(key));
-            var key = available.FirstOrDefault(key => key is >= Keys.A and <= Keys.Z);
-            if (key == Keys.None) key = available.First();
-            Map[action.Id] = key;
-            used.Add(key);
+            var available = Enum.GetValues<Keys>().Where(candidate => IsAssignable(action.Id, candidate) && Free(action, candidate));
+            var key = available.FirstOrDefault(candidate => candidate is >= Keys.A and <= Keys.Z);
+            assigned.Add((action, key == Keys.None ? available.First() : key));
         }
+        foreach (var (action, key) in assigned) Map[action.Id] = key;
+    }
+
+    // The first pair of actions that share a key in overlapping contexts, or null.
+    public string? FirstConflict()
+    {
+        for (var i = 0; i < Actions.Length; i++)
+        for (var j = i + 1; j < Actions.Length; j++)
+        {
+            var key = Get(Actions[i].Id);
+            if (key != Keys.None && key == Get(Actions[j].Id) && Overlaps(Actions[i].Context, Actions[j].Context))
+                return $"{Actions[i].Label} / {Actions[j].Label}";
+        }
+        return null;
     }
 
     public Keys Get(string actionId)
@@ -200,27 +328,30 @@ internal sealed class InputBindings
 
     public string? Conflict(string actionId, Keys key)
     {
+        if (key == Keys.None) return null;
+        var context = ContextOf(actionId);
         foreach (var action in Actions)
         {
-            if (action.Id == actionId) continue;
+            if (action.Id == actionId || !Overlaps(context, action.Context)) continue;
             if (Get(action.Id) == key) return action.Label;
         }
         return null;
     }
 
+    // Escape always reaches Back; F12 stays free for the OS; Delete clears an alternate while rebinding.
     public static bool IsAssignable(string action, Keys key) => Enum.IsDefined(key) && (key switch
     {
         Keys.Escape => action == Bind.Back,
-        Keys.S => action == Bind.Brake,
-        Keys.M or Keys.F6 => action == Bind.Atlas,
-        Keys.None or Keys.Enter or Keys.PageUp or Keys.PageDown or Keys.F12 or
-        Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.OemOpenBrackets or Keys.OemCloseBrackets or
-        Keys.OemMinus or Keys.OemPlus or >= Keys.D0 and <= Keys.D9 => false,
+        Keys.Delete => Array.Find(Actions, item => item.Id == action) is { Optional: false },
+        Keys.None or Keys.F12 => false,
         _ => true
     });
 
     public static string KeyLabel(Keys key) => key switch
     {
+        Keys.None => "NONE",
+        Keys.PageUp => "PGUP",
+        Keys.PageDown => "PGDN",
         Keys.OemComma => ",",
         Keys.OemPeriod => ".",
         Keys.OemPlus => "+",
@@ -229,6 +360,10 @@ internal sealed class InputBindings
         Keys.OemCloseBrackets => "]",
         Keys.OemQuestion => "/",
         Keys.OemSemicolon => ";",
+        Keys.OemTilde => "`",
+        Keys.OemQuotes => "'",
+        Keys.LeftAlt => "ALT",
+        Keys.RightAlt => "RALT",
         Keys.Space => "SPACE",
         Keys.Back => "BACK",
         Keys.LeftShift => "SHIFT",
@@ -274,6 +409,19 @@ internal sealed class GameSettings
     public float BedLevel { get; set; } = 1f;
     public float MusicLevel { get; set; } = 1f;
     public float UiLevel { get; set; } = 1f;
+    public bool ToggleBoost { get; set; }
+    public bool ToggleTravel { get; set; }
+    public bool ToggleCursorAim { get; set; }
+    public int StickDeadZonePercent { get; set; } = 18;
+    public bool InvertThrust { get; set; }
+    public bool InvertAim { get; set; }
+    public bool ControllerRumble { get; set; } = true;
+    // Release key of the What's New text last shown; null until a player has seen one.
+    public string? LastSeenRelease { get; set; }
+    public int BloomMode { get; set; }
+    public int DisplayFilter { get; set; }
+    public bool MouseVelocitySteering { get; set; }
+    public int MouseSensitivityPercent { get; set; } = 100;
 
     public static GameSettings Load(string path)
     {
@@ -316,5 +464,10 @@ internal sealed class GameSettings
         BedLevel = Math.Clamp(BedLevel, 0f, 1f);
         MusicLevel = Math.Clamp(MusicLevel, 0f, 1f);
         UiLevel = Math.Clamp(UiLevel, 0f, 1f);
+        StickDeadZonePercent = Math.Clamp(StickDeadZonePercent, 6, 34);
+        if (LastSeenRelease is { Length: > 120 }) LastSeenRelease = null;
+        BloomMode = Math.Clamp(BloomMode, 0, 2);
+        DisplayFilter = Math.Clamp(DisplayFilter, 0, 3);
+        MouseSensitivityPercent = Math.Clamp(MouseSensitivityPercent, 50, 200);
     }
 }

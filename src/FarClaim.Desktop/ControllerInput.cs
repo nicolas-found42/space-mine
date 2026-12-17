@@ -17,8 +17,72 @@ internal sealed partial class FarClaimGame
     private static bool GamepadPressed(GamePadState pad, GamePadState previous, Buttons button) =>
         pad.IsConnected && pad.IsButtonDown(button) && !previous.IsButtonDown(button);
 
+    private static float stickDeadZone = .18f;
+    private static readonly int[] StickDeadZoneSteps = [6, 12, 18, 26, 34];
+    private float rumbleLow;
+    private float rumbleHigh;
+    private bool rumbleSent;
+    private int observedDashCooldown;
+    // The last level sent to the motors, kept so probes can check rumble without a physical controller.
+    private (float Low, float High) presentedRumble;
+
     private static float ControllerAxis(float value) =>
-        MathF.Abs(value) < .18f ? 0 : Math.Clamp((value - MathF.Sign(value) * .18f) / .82f, -1f, 1f);
+        MathF.Abs(value) < stickDeadZone ? 0 : Math.Clamp((value - MathF.Sign(value) * stickDeadZone) / (1 - stickDeadZone), -1f, 1f);
+
+    private void CycleStickDeadZone()
+    {
+        var next = Array.FindIndex(StickDeadZoneSteps, step => step > settings.StickDeadZonePercent);
+        settings.StickDeadZonePercent = StickDeadZoneSteps[next < 0 ? 0 : next];
+        stickDeadZone = settings.StickDeadZonePercent / 100f;
+        SaveSettingsQuietly();
+    }
+
+    private void AddRumble(float low, float high)
+    {
+        if (!settings.ControllerRumble) return;
+        rumbleLow = Math.Min(1f, rumbleLow + low);
+        rumbleHigh = Math.Min(1f, rumbleHigh + high);
+    }
+
+    private void RecordSignalRumble(Signal signal, bool playerHit)
+    {
+        switch (signal.Kind)
+        {
+            case NoticeKind.Hit when playerHit:
+                AddRumble(.55f, .35f);
+                break;
+            case NoticeKind.Shot when signal.Source == campaign.Flagship.Id:
+                AddRumble(0, .16f);
+                break;
+            case NoticeKind.Break when Microsoft.Xna.Framework.Vector2.DistanceSquared(X(signal.From), X(campaign.Flagship.Position)) < 260 * 260:
+                AddRumble(.3f, .25f);
+                break;
+            case NoticeKind.Jump:
+                AddRumble(.4f, .2f);
+                break;
+        }
+    }
+
+    private void UpdateRumble(float dt)
+    {
+        var ship = campaign.Flagship;
+        if (ship.DashCooldown > observedDashCooldown) AddRumble(.5f, .2f);
+        observedDashCooldown = ship.DashCooldown;
+        var keep = MathF.Exp(-Math.Max(dt, 0f) / .12f);
+        rumbleLow *= keep;
+        rumbleHigh *= keep;
+        var inFlight = deck == Deck.Cockpit && !ship.Docked && !planningPaused;
+        var low = inFlight && ship.DriveOutput.Boosting ? Math.Max(rumbleLow, .22f) : rumbleLow;
+        var high = inFlight && ship.VentTicks > 0 ? Math.Max(rumbleHigh, .2f) : rumbleHigh;
+        if (!settings.ControllerRumble || !inFlight && rumbleLow < .01f && rumbleHigh < .01f) low = high = 0;
+        if (low < .01f) low = 0;
+        if (high < .01f) high = 0;
+        presentedRumble = (low, high);
+        if (probeDirectory is not null || !IsActive && low + high > 0) return;
+        if (low + high <= 0 && !rumbleSent) return;
+        GamePad.SetVibration(PlayerIndex.One, low, high);
+        rumbleSent = low + high > 0;
+    }
 
     private void ObserveController(GamePadState pad, GamePadState previous, KeyboardState keyboard, MouseState mouse)
     {

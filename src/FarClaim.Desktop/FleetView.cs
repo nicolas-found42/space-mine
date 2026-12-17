@@ -81,10 +81,12 @@ internal sealed partial class FarClaimGame
     private Order FleetOrderDraft()
     {
         var mode = DraftModeForDuty;
+        var refine = DraftRefines;
         return new(orderDuty, orderStart, mode == OrderMode.MineUntilFull ? orderStart : orderEnd, orderMaterial,
-            mode == OrderMode.SellAboveReserve || mode != OrderMode.MineUntilFull && sellFleetCargo,
-            orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul && mode == OrderMode.Recurring ? deliveryStockTarget : 0,
-            orderDuty == Duty.Escort ? orderWard : null, new(mode, mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve ? draftOrderTons : 0));
+            !refine && (mode == OrderMode.SellAboveReserve || mode != OrderMode.MineUntilFull && sellFleetCargo),
+            orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul && mode == OrderMode.Recurring && !refine ? deliveryStockTarget : 0,
+            orderDuty == Duty.Escort ? orderWard : null, new(mode, mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve ? draftOrderTons : 0),
+            orderDuty == Duty.Mine ? miningPick : MiningPick.Grade, refine);
     }
 
     private void AdvanceFleetAutonomy(Ship ship)
@@ -140,6 +142,8 @@ internal sealed partial class FarClaimGame
             DrawRegistryCard(item, item.Id == ship.Id, y);
             y += 47;
         }
+        ScrollBar(new(425, FirstRegistryCard.Y, 6, visibleRows * 47 - 4), fleetOffset, visibleRows, listing.Length,
+            value => fleetOffset = value, "SCROLL REGISTRY");
         if (listing.Length == 0)
             Label("No vessels match this filter.", 60, 322);
         for (var n = 0; n < FleetFilterLabels.Length; n++)
@@ -228,7 +232,8 @@ internal sealed partial class FarClaimGame
         var status = ship.Withdrawal is not null ? ship.Status :
             peaceBlocker is { } atPeace ? $"Staged for assault · {Catalog.Faction(atPeace).Name} is at peace" :
             routeBlocker is { } blockedAt ? DescribeBlockedHaulPort(blockedAt) :
-            stockBlocked ? $"{Catalog.Sector(ship.Order.Source).Name} {(depotOrigin ? "depot" : "Exchange")} stock {ship.Status[OriginStockStatus.Length..]}" :
+            stockBlocked ? $"{Catalog.Sector(ship.Order.Source).Name} {(depotOrigin ? "depot" : "Exchange")} stock {ship.Status[OriginStockStatus.Length..]}" +
+                InboundSuffix(ship.Order.Source, ship.Order.Material, depotOrigin ? StockPool.Depot : StockPool.Exchange, true) :
             AtStockTarget(ship) ? $"{Catalog.Sector(ship.Order.Destination).Name} · Active stock target met ({ship.Order.StockTarget} T)" :
             depotWaiting ? $"{Catalog.Sector(ship.Order.Destination).Name} · {ship.Status[..ship.Status.IndexOf(" · ", StringComparison.Ordinal)]}" :
             StandingOrderStatus(ship);
@@ -239,7 +244,9 @@ internal sealed partial class FarClaimGame
             orderPending ? Cyan : Ink.Mint;
         CutFill(new(489, 333, 716, 32), 5, Ink.Mix(Instrument, statusTone, .13f));
         DrawMark(warning ? Mark.Warning : orderPending ? Mark.Radio : Mark.Check, new(505, 349), 7, statusTone);
-        DrawTrimmed(status, 522, 340, 668, 15, statusTone);
+        // Long waiting reasons (origin, reserve and inbound) step down a size before trimming.
+        var statusSize = draw.Mono.Measure(status, 15) <= 668 ? 15 : 13;
+        DrawTrimmed(status, 522, statusSize == 15 ? 340 : 341, 668, statusSize, statusTone);
         Metric(new(489, 377, 149, 49), "CREW", $"{ship.Crew}/{ship.RequiredCrew}", Ink.Mint,
             ship.Crew / (float)ship.RequiredCrew);
         Metric(new(654, 377, 149, 49), "FUEL", owner ? "HELM" : $"{ship.Fuel} HOPS", Ink.Amber,
@@ -407,7 +414,7 @@ internal sealed partial class FarClaimGame
             {
                 var pick = item;
                 Control(new(x, 524, 118, 40), item.ToString().ToUpperInvariant(), () => orderDuty = pick, true, orderDuty == item,
-                    ControlStyle.Tab, DutyMarks[(int)item]);
+                    ControlStyle.Tab, DutyMarks[(int)item], pending: orderDuty == item && item != ship.Order.Duty);
                 x += 124;
             }
             CutFill(new(480, 577, 891, 86), 7, Ink.Mix(Instrument, Cyan, .09f));
@@ -458,7 +465,7 @@ internal sealed partial class FarClaimGame
             Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, FleetOrderDraft())),
                 canTransmit, style: unchangedBlockedDraft ? ControlStyle.Secondary : ControlStyle.Primary,
                 glyph: Mark.Radio, primaryFocus: !unchangedBlockedDraft && !needsCrew && canTransmit,
-                disabledReason: canTransmit ? null : transmitBlocker);
+                disabledReason: canTransmit ? null : transmitBlocker, pending: FleetOrderDraft() != ship.Order);
             Control(new(775, 677, 271, 44), "RECRUIT CREW", () =>
             {
                 if (Apply(new Recruit(captured, ship.RequiredCrew)).Ok && !pointerActivation && ship.Crew >= ship.RequiredCrew)
@@ -486,12 +493,15 @@ internal sealed partial class FarClaimGame
             Control(new(775, 729, 132, 28), "DEPOT SETTLEMENT", () => sellFleetCargo = false,
                 canEditSettlement && !exchangeRequired, !willSell, ControlStyle.Tab, Mark.Depot, visible: "DEPOT",
                 disabledReason: exchangeRequired ? "FOREIGN BUYER NEEDS EXCHANGE SETTLEMENT" : settlementBlocker);
-            Control(new(914, 729, 132, 28), "EXCHANGE SETTLEMENT", () => sellFleetCargo = true,
+            Control(new(914, 729, 132, 28), "EXCHANGE SETTLEMENT", () => { sellFleetCargo = true; refineReturn = false; },
                 canEditSettlement, willSell, ControlStyle.Tab, Mark.Exchange, visible: "EXCHANGE",
                 disabledReason: settlementBlocker);
             if (orderDuty == Duty.Mine)
-                Button(new(1062, 729, 271, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
-                    () => prospectNearby = !prospectNearby, true, prospectNearby);
+            {
+                Control(new(1062, 729, 132, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
+                    () => prospectNearby = !prospectNearby, true, prospectNearby, visible: prospectNearby ? "PROSPECT" : "FIXED BELT");
+                DrawMiningPick();
+            }
             else if (mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve)
             {
                 var floor = mode == OrderMode.DeliverOnce ? 1 : 0;
@@ -504,9 +514,16 @@ internal sealed partial class FarClaimGame
                     draftOrderTons < limit, visible: "+", disabledReason: "AT THE MAXIMUM QUANTITY");
             }
             else if (orderDuty == Duty.Haul)
-                Control(new(1062, 729, 271, 28), "STOCK TARGET",
-                    () => deliveryStockTarget = deliveryStockTarget switch { 0 => 15, 15 => 30, 30 => 60, 60 => 90, _ => 0 },
-                    true, deliveryStockTarget > 0, visible: deliveryStockTarget > 0 ? $"DRAFT TARGET / {deliveryStockTarget} T" : "DRAFT TARGET / NONE");
+            {
+                Control(new(1062, 729, 132, 28), "STOCK TARGET",
+                    () =>
+                    {
+                        refineReturn = false;
+                        deliveryStockTarget = deliveryStockTarget switch { 0 => 15, 15 => 30, 30 => 60, 60 => 90, _ => 0 };
+                    },
+                    true, deliveryStockTarget > 0 && !DraftRefines, visible: deliveryStockTarget > 0 && !DraftRefines ? $"TARGET / {deliveryStockTarget} T" : "TARGET / NONE");
+                DrawRefineReturn();
+            }
         }
         var repairLabel = repair.Alloy > 0 ? $"REPAIR {repair.Price:N0} CR / {repair.Alloy} T ALLOY" :
             repair.Price > 0 ? $"REPAIR HULL / {repair.Price:N0} CR" : "REPAIR HULL";
@@ -591,7 +608,8 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(ship.Name, 109, y + 3, 159, 15, Ink.Text);
         DrawMark(DutyMarks[(int)ship.Order.Duty], new(118, y + 31), 6, tone);
         DrawTrimmed($"{ship.Hull.ToString().ToUpperInvariant()} · {status}", 133, y + 23, 124, 12, tone);
-        draw.Right($"{net:+#;-#;0}", 307, y + 24, 11, net >= 0 ? Ink.Mint : Ink.Red);
+        // Lifted red: plain red read 4.3:1 on a highlighted card at this 11 px size.
+        draw.Right($"{net:+#;-#;0}", 307, y + 24, 11, net >= 0 ? Ink.Mint : Ink.Mix(Ink.Red, Ink.Text, .25f));
         Segments(311, y + 8, 95, 5, ship.HitPoints / ship.MaximumHull, alert ? Ink.Amber : Ink.Mint, 8);
         Segments(311, y + 18, 95, 5, helm ? 0 : ship.Fuel / 23f, Ink.Amber, 8);
         Segments(311, y + 28, 95, 5, ship.Cargo.Total / (float)ship.Capacity, Cyan, 8);
@@ -822,6 +840,8 @@ internal sealed partial class FarClaimGame
         orderMaterial = order.Material;
         sellFleetCargo = order.SettleAtExchange;
         prospectNearby = order.ProspectNearby;
+        miningPick = order.Pick;
+        refineReturn = order.Refine;
         deliveryStockTarget = order.StockTarget;
         orderWard = order.Ward;
         draftOrderMode = order.Autonomy.Mode;
@@ -1001,8 +1021,10 @@ internal sealed partial class FarClaimGame
             var assignBlocker = ship.Id == campaign.State.Flagship ? "FLAGSHIP IS MANUAL" : null;
             Control(new(835, y, 244, 30), "ASSIGN SHIP", () => Apply(new AssignToSquadron(squad.Id, ship.Id)),
                 assignBlocker is null, glyph: Mark.Fleet, disabledReason: assignBlocker);
-            Control(new(1089, y, 280, 30), "REINFORCE", () => Apply(new ReinforceSquadron(squad.Id)),
+            Control(new(1089, y, 176, 30), "REINFORCE", () => Apply(new ReinforceSquadron(squad.Id)),
                 true, glyph: Mark.Yard);
+            Control(new(1273, y, 96, 30), "CLONE", () => Apply(new CloneSquadron(squad.Id)), true, glyph: Mark.Fleet,
+                accessibleText: $"Clone {squad.Name} and queue its hulls");
             y += 42;
         }
     }

@@ -40,10 +40,13 @@ internal sealed partial class FarClaimGame
             Button(new(694, 502, 270, 36), $"WING CREST · {squad.Crest.ToString().ToUpperInvariant()}", () =>
                 Apply(new SetCrest(squad.Id, NextEnum(squad.Crest))));
             var hasDesign = squad.Replacements?.ContainsKey(mockup.Hull) == true;
-            Button(new(62, 548, 348, 40), squad.Name, () => squadIndex = (squadIndex + 1) % squads.Length, squads.Length > 1);
+            Button(new(62, 548, 348, 40), squad.Name, () => squadIndex = (squadIndex + 1) % squads.Length, squads.Length > 1,
+                disabledReason: "ONLY ONE WING");
+            var replacementBlocker = campaign.WorkshopBlocker(mockup.Hull, Draft);
             Button(new(425, 548, 255, 40), "USE DRAFT", () => Apply(new SetReplacement(squad.Id, mockup.Hull, Draft)),
-                campaign.WorkshopBlocker(mockup.Hull, Draft) == null);
-            Button(new(694, 548, 270, 40), hasDesign ? "RESTORE FACTORY" : "FACTORY DEFAULT", () => Apply(new SetReplacement(squad.Id, mockup.Hull, null)), hasDesign);
+                replacementBlocker == null, disabledReason: replacementBlocker);
+            Button(new(694, 548, 270, 40), hasDesign ? "RESTORE FACTORY" : "FACTORY DEFAULT", () => Apply(new SetReplacement(squad.Id, mockup.Hull, null)), hasDesign,
+                disabledReason: "THIS WING ALREADY USES THE FACTORY DESIGN");
         }
         draw.Rect(62, 605, 900, 1, Ink.Line);
         Label("YARD PALETTE   /   PAINT ONLY · KEEPS GEAR AND BODYWORK", 62, 623, Ink.Amber);
@@ -59,7 +62,7 @@ internal sealed partial class FarClaimGame
                 paletteOrder = null;
             }
             else paletteOrder = new(selectedSector, Draft.Paintwork, fleet);
-        }, fleet.Length > 0, confirmPaint);
+        }, fleet.Length > 0, confirmPaint, disabledReason: "NO SERVICEABLE SHIPS AT THIS YARD");
         if (confirmPaint) Button(new(365, 654, 123, 40), "CANCEL", () => paletteOrder = null);
         Label("Replaces the last undo on repainted ships.", 507, 666);
     }

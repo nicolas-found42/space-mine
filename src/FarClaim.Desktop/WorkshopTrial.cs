@@ -62,7 +62,7 @@ internal sealed partial class FarClaimGame
         Reading("2 s shield recovery from empty", $"{a.Shield:0.0}", $"{b.Shield:0.0}");
         Reading("Weapons volley · rounds / heat", $"{a.TestRounds} / {a.VolleyHeat:0.0}%", $"{b.TestRounds} / {b.VolleyHeat:0.0}%");
         Button(new(62, 653, 178, 39), "PIN DRAFT", () => pinned = new(mockup.Hull, Draft));
-        Button(new(252, 653, 176, 39), "CLEAR PIN", () => pinned = null, pinned != null);
+        Button(new(252, 653, 176, 39), "CLEAR PIN", () => pinned = null, pinned != null, disabledReason: "NO DRAFT IS PINNED");
         Label("Empty intake · fresh parts · no live wear", 451, 650);
         Label(pinned is { } pin ? $"Pinned for {Catalog.Ship(pin.Hull).Name} until close" : "Pin a draft to compare your next edit.", 451, 680, Ink.Amber);
     }

@@ -31,14 +31,16 @@ public sealed partial class Campaign
         var relief = carrier == Banner.Freehold && receiver.Owner == Banner.Freehold
             ? BlockedSupplyRoute(source, destination, material) : null;
         if (units < 5 && relief is null) return null;
+        var standing = carrier == Banner.Freehold ? StandingWith(receiver.Owner) : 0;
+        if (standing <= StandingEmbargo) return null;
         var purchase = MarketCost(source, supplier, material, units, true, carrier);
-        var payout = purchase + units * (7 + hops * 3);
+        var payout = purchase + units * (7 + hops * 3) + StandingFreightPremium(units, standing);
         if (payout > FreeFunds(destination) || (long)supplier.Funds + purchase > int.MaxValue) return null;
         var collateral = carrier != receiver.Owner && Between(carrier, receiver.Owner) == Relation.Neutral
             ? units * (carrier == Banner.Freehold && State.Council?.BondedFreight == true ? 2 : 4)
             : 0;
         return new(source, destination, supplier.Owner, receiver.Owner, material, units, purchase, payout,
-            26 + hops * 17, collateral, relief?.Id);
+            FreightDeliverySeconds(hops), collateral, relief?.Id);
     }
 
     public IEnumerable<FreightTerms> ListFreight(Banner carrier, SectorId supplier)
@@ -116,7 +118,7 @@ public sealed partial class Campaign
         receiver.Funds -= terms.Payout;
         Of(carrier).Credits -= terms.Purchase + terms.Collateral;
         ship.Freight = new(new(++State.LatestFreightId), terms,
-            (State.Tick / TicksPerSecond + terms.Seconds + pickup * 17L + ship.TransitSeconds) * TicksPerSecond);
+            (State.Tick / TicksPerSecond + terms.Seconds + (long)FreightPickupSeconds(pickup) + ship.TransitSeconds) * TicksPerSecond);
         var id = ship.Freight.Id;
         RecordEconomy(EconomyEntryKind.FreightReservation, terms.Supplier, carrier, EconomyAccount.Exchange,
             EconomyAccount.Escrow, material: terms.Material, units: terms.Units, ship: ship.Id, freight: id);
@@ -203,6 +205,7 @@ public sealed partial class Campaign
         ship.Cargo = ship.Cargo.Add(terms.Material, -terms.Units);
         port.Stock = port.Stock.Add(terms.Material, terms.Units);
         RecordLaneFreight(terms.Supplier, terms.Destination, terms.Units, ship.Banner);
+        RecordRouteDelivery(ship, terms.Supplier, terms.Destination, terms.Units, terms.Payout);
         TrackProofDischarge(ship, at, terms.Material, terms.Units, intoDepot: true);
         RecordStockFlow(port, terms.Material, StockPool.Depot, terms.Units);
         Of(ship.Banner).Credits += terms.Payout + terms.Collateral;
@@ -216,6 +219,7 @@ public sealed partial class Campaign
         ship.TonsDelivered += terms.Units;
         ship.LifetimeMargin += terms.Payout - terms.Purchase;
         if (ship.Banner == Banner.Freehold) { State.Progress.Delivered += terms.Units; State.Progress.HaulDeliveries++; }
+        if (ship.Banner == Banner.Freehold) AdjustStanding(terms.Receiver, StandingPerDelivery);
         ship.Freight = null;
         RecordCareerFreightDelivery(ship);
         RecordFirstAutonomousDelivery(ship, at);

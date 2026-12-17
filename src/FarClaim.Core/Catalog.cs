@@ -780,6 +780,19 @@ public static class Catalog
         return PartList[index];
     }
 
+    // Gimbal half-angle in radians: how far a gun mount slews off the bow to meet a locked target's lead point.
+    // Long-range lances stay nearly bow-fixed; close-range and utility mounts swing wider. Non-guns return 0.
+    public static float Gimbal(Module gun) => gun switch
+    {
+        Module.Coilgun => 4f * MathF.PI / 180f,
+        Module.ArcLance => 1.5f * MathF.PI / 180f,
+        Module.Scattergun => 6f * MathF.PI / 180f,
+        Module.PrismDriver => 3f * MathF.PI / 180f,
+        Module.StasisOrb => 8f * MathF.PI / 180f,
+        Module.ShieldLeech => 5f * MathF.PI / 180f,
+        _ => 0f
+    };
+
     public static HullSpec Ship(Hull hull)
     {
         var index = (int)hull;
@@ -1423,6 +1436,16 @@ public static class Catalog
         recipe = default;
         return false;
     }
+
+    // Station refineries owned by the Freehold also assemble sensor kits: 2 Silica + 1 Cell each,
+    // one per 30 s at level I, stocked up to six per port. Each kit launches one scan probe.
+    public const int SensorKitSilica = 2;
+    public const int SensorKitCells = 1;
+    public const int SensorKitCap = 6;
+    public const int SensorKitSeconds = 30;
+
+    // An Industrial hub with relay supply cuts every refinery batch time, sensor kits included, by a quarter.
+    public const float IndustrialHubBatchTime = 0.75f;
 
     // Closed-loop refining conservation: ConsumedInput + RemainingInput == clampedInput,
     // and ProducedOutput * recipe.InputUnits == ConsumedInput * recipe.OutputUnits.

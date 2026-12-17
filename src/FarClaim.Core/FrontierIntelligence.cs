@@ -7,7 +7,8 @@ public sealed partial class StrategicDiplomacyState
 {
     public int NextFoundingProject { get; set; }
     public List<FrontierFounding> FoundingProjects { get; set; } = [];
-    public Dictionary<Banner, FoundingReadiness> FoundingDecisions { get; set; } = [];
+    // Sorted so a save written after a remove and re-add matches one written after a reload.
+    public SortedDictionary<Banner, FoundingReadiness> FoundingDecisions { get; set; } = [];
     public Dictionary<Banner, RivalWarWarning> WarWarnings { get; set; } = [];
     public Dictionary<int, RaiderWarning> RaiderWarnings { get; set; } = [];
     public Dictionary<int, long> RaiderCooldowns { get; set; } = [];
@@ -43,6 +44,9 @@ public readonly record struct LaneRaidRisk(float Heat, int? WarningSeconds, Ship
 
 public sealed partial class Campaign
 {
+    // Rival intel needed before a dossier reports frontier founding plans.
+    public const int FoundingIntel = 60;
+
     public RivalDossier RivalIntelligence(Banner banner)
     {
         if (!Enum.IsDefined(banner) || banner == Banner.Freehold) return default;
@@ -54,7 +58,7 @@ public sealed partial class Campaign
             score >= 40 ? State.Ships.Count(ship => ship.Alive && ship.Banner == banner) : null,
             score >= 80 ? Of(banner).Credits : null,
             strategy?.WarWarnings.TryGetValue(banner, out var warning) == true ? SecondsUntil(warning.DueAt) : null,
-            score >= 60 ? AssessFounding(banner) : null);
+            score >= FoundingIntel ? AssessFounding(banner) : null);
     }
 
     public LaneRaidRisk AssessLaneRaid(SectorId sector)
@@ -99,6 +103,7 @@ public sealed partial class Campaign
         pair.Status = Relation.War;
         pair.ChangedAt = State.Tick;
         pair.TradeVolume = 0;
+        AdjustStanding(banner, StandingPerWar);
         foreach (var ship in State.Ships) ExpireFreight(ship);
         if (Flagship.Docked && !Accessible(Banner.Freehold, Flagship.Sector))
         {

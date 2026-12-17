@@ -5,40 +5,91 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    // Flight buttons can swap functions. Deck controls stay fixed, including in the editor.
+    // Flight actions can take any controller button except Start and View, which stay with the decks.
+    // The map remains a permutation of the 14 flight buttons: taking a button hands the old one to the
+    // action that held it, so every action always has exactly one button.
     private bool showControllerBindings;
     private Buttons? pendingPadSwap;
+    private string padBindingNotice = "";
     private int nameCharacter;
     private const string ControllerAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789-.'abcdefghijklmnopqrstuvwxyz";
 
-    private string FlightKey(Buttons action) => bindings.FlightButtons[action] switch
+    private string FlightKey(Buttons action) => PadLabel(bindings.FlightButtons[action]);
+
+    private static string PadLabel(Buttons button) => button switch
     {
         Buttons.LeftTrigger => "LT", Buttons.RightTrigger => "RT",
         Buttons.LeftStick => "L3", Buttons.RightStick => "R3",
         Buttons.LeftShoulder => "LB", Buttons.RightShoulder => "RB",
         Buttons.DPadUp => "UP", Buttons.DPadDown => "DOWN",
         Buttons.DPadLeft => "LEFT", Buttons.DPadRight => "RIGHT",
-        var button => button.ToString()
+        _ => button.ToString()
     };
 
-    private bool FlightDown(GamePadState pad, Buttons action) => bindings.FlightButtons[action] switch
+    private bool FlightDown(GamePadState pad, Buttons action) => PadDown(pad, bindings.FlightButtons[action]);
+
+    private static bool PadDown(GamePadState pad, Buttons button) => button switch
     {
         Buttons.LeftTrigger => pad.Triggers.Left > .22f,
         Buttons.RightTrigger => pad.Triggers.Right > .22f,
-        var button => pad.IsButtonDown(button)
+        _ => pad.IsButtonDown(button)
     };
 
+    private static string FlightLabel(Buttons action) => Array.Find(InputBindings.FlightActions, pair => pair.Button == action).Label;
+
+    // Selecting a row arms it. A controller press then binds that button; selecting a second row
+    // (mouse or keyboard) swaps the two rows' buttons; selecting the same row cancels.
     private void ChooseFlightButton(Buttons action)
     {
         if (pendingPadSwap is not { } other)
         {
             pendingPadSwap = action;
+            padBindingNotice = "";
             return;
         }
-        var map = bindings.FlightButtons;
-        (map[action], map[other]) = (map[other], map[action]);
         pendingPadSwap = null;
+        if (other == action)
+        {
+            padBindingNotice = "PAD REBIND CANCELLED";
+            return;
+        }
+        AssignFlightButton(other, bindings.FlightButtons[action]);
+    }
+
+    private void AssignFlightButton(Buttons action, Buttons button)
+    {
+        var map = bindings.FlightButtons;
+        var previous = map[action];
+        var holder = map.First(pair => pair.Value == button).Key;
+        map[holder] = previous;
+        map[action] = button;
+        padBindingNotice = holder == action
+            ? $"{FlightLabel(action).ToUpperInvariant()} STAYS ON {PadLabel(button)}"
+            : $"{FlightLabel(action).ToUpperInvariant()} → {PadLabel(button)} · {FlightLabel(holder).ToUpperInvariant()} MOVED TO {PadLabel(previous)}";
         SaveBindingsQuietly();
+    }
+
+    // Runs before deck navigation while a row is armed, so A, B and the D-pad bind instead of navigating.
+    private void CaptureFlightButton(Buttons action, GamePadState pad, GamePadState previous)
+    {
+        if (GamepadPressed(pad, previous, Buttons.Start))
+        {
+            pendingPadSwap = null;
+            padBindingNotice = "PAD REBIND CANCELLED";
+            return;
+        }
+        if (GamepadPressed(pad, previous, Buttons.Back))
+        {
+            padBindingNotice = "VIEW IS RESERVED FOR THE ATLAS";
+            return;
+        }
+        foreach (var (button, _) in InputBindings.FlightActions)
+        {
+            if (!PadDown(pad, button) || PadDown(previous, button)) continue;
+            pendingPadSwap = null;
+            AssignFlightButton(action, button);
+            return;
+        }
     }
 
     private void DrawControllerBindings(Rectangle box, bool spacious)
@@ -55,11 +106,13 @@ internal sealed partial class FarClaimGame
             bindings.ResetFlightButtons();
             bindings.SwapFlightSticks = false;
             pendingPadSwap = null;
+            padBindingNotice = "FLIGHT BUTTONS RESET";
             SaveBindingsQuietly();
         }, visible: "RESET BUTTONS");
         var instruction = pendingPadSwap is { } action
-            ? $"Select another action to exchange {FlightKey(action)} with its button. Select the same row to cancel."
-            : "Select two actions to swap buttons. The stick switch exchanges aim and thrust. Menu controls stay fixed.";
+            ? $"Press a controller button for {FlightLabel(action)} (Start cancels), or select another row to swap with {FlightKey(action)}."
+            : padBindingNotice.Length > 0 ? padBindingNotice
+            : "Select an action, then press any button; its old action takes the freed one. Start and View stay with the menus.";
         DrawTrimmed(instruction, left, box.Y + 44, box.Width - 36, 13, Ink.Amber);
         var height = spacious ? 63 : 34;
         var width = (box.Width - 46) / 2;

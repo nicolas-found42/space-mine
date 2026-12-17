@@ -6,8 +6,11 @@ public enum RatificationPath { SevenClaim, Logistics, TradeAlliance, FrontierDef
 public sealed record SelectRatificationPath(RatificationPath Path) : Command;
 public readonly record struct RatificationTerms(string Name, int HoldSeconds, string Requirement, bool Qualified);
 
+// Tick doubles as the elapsed campaign time. Score and Grade are zero and null on records filed before scoring existed.
 public sealed record RatificationRecord(long Tick, RatificationPath Path, int Delivered, int FreightContracts,
-    int HullLosses, int Captures, CorridorOffer? Proof, CareerMilestones? Milestones = null);
+    int HullLosses, int Captures, CorridorOffer? Proof, CareerMilestones? Milestones = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Score = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Grade = null);
 
 public sealed partial class CampaignState
 {
@@ -55,7 +58,7 @@ public sealed partial class Campaign
         if (state.RatificationRecord is { } record &&
             (!state.Progress.Won || record.Path != state.RatificationPath || record.Tick < 0 || record.Tick > state.Tick ||
              record.Delivered < 0 || record.FreightContracts < 0 || record.HullLosses < 0 || record.Captures < 0 ||
-             !ValidCareerMilestones(record.Milestones, record.Tick) ||
+             !ValidCareerMilestones(record.Milestones, record.Tick) || !ValidRatificationScore(record) ||
              record.Proof is { } proof && (!Enum.IsDefined(proof.Mode) || proof.First == proof.Second ||
                  !ValidEndpoint(proof.First.Value) || !ValidEndpoint(proof.Second.Value)))) return false;
 
@@ -72,7 +75,7 @@ public sealed partial class Campaign
             return false;
 
         if (state.CharterRewards is { } rewards &&
-            (rewards.Claims is null || rewards.Claims.Count > Charters.Count || (rewards.CompletedPostingMask & ~3u) != 0 ||
+            (rewards.Claims is null || rewards.Claims.Count > Charters.Count || (rewards.CompletedPostingMask & ~7u) != 0 ||
              rewards.FeederTons is < 0 or > Charter_FeederThreshold ||
              rewards.SquadronTons is < 0 or > Charter_ConvoyThreshold ||
              rewards.DeliveredFreightIds is null || rewards.DeliveredFreightIds.Count > state.LatestFreightId ||

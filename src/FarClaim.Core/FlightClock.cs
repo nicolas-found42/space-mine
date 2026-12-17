@@ -7,6 +7,10 @@ public sealed class FlightClock
     private double debt;
     public double DiscardedSeconds { get; private set; }
 
+    // How far real time has run past the last fixed step, as a fraction of a step. Rendering uses it to
+    // interpolate; the simulation never reads it.
+    public double Alpha => Math.Clamp(debt / Step, 0, 1);
+
     public int Advance(double elapsedSeconds)
     {
         if (!double.IsFinite(elapsedSeconds) || elapsedSeconds <= 0) return 0;

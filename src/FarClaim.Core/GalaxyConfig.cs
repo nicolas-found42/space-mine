@@ -7,7 +7,7 @@ public enum AtlasLens { Standard, OreRichness, FluxNetwork, CommercialInfluence,
 public enum OverviewTab { Mining, Combat, Logistics, Structures }
 public enum SideObjectiveKind { CoolHeat, RefineSurplusOre, RefuelLowRelay, AssignIdleCrew }
 
-public sealed class CampaignConfig
+public sealed partial class CampaignConfig
 {
     public int Seed { get; set; } = 41702;
     public float AsteroidRichness { get; set; } = 1.0f;
@@ -42,6 +42,7 @@ public sealed partial class Campaign
             Seed = config.Seed, AsteroidRichness = config.AsteroidRichness, RivalAggression = config.RivalAggression,
             SecurityRadius = config.SecurityRadius, RivalCount = config.RivalCount, CrisisStrength = config.CrisisStrength,
             CrisisEnabled = config.CrisisEnabled, Ironman = config.Ironman, PeacefulSandbox = config.PeacefulSandbox,
+            RelaxedDeadlines = config.RelaxedDeadlines,
             Uncharted = [.. config.Uncharted], DeadspaceSectors = [.. config.DeadspaceSectors]
         };
         // Inactive houses retain public ports and treaty access, but field no competing fleet.

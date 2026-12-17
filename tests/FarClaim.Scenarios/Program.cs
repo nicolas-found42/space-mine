@@ -24,7 +24,7 @@ var scenarios = new (string Name, Action Run)[]
     ("stasis on spinning rock, loose cargo and traffic", FractureScenarios.Stasis),
     ("shield recovery depends on actual loss and available capacity", FractureScenarios.Leech),
     ("irregular outlines and continuous ice plumes across reloads", FractureScenarios.Shapes),
-    ("resonant split, hull clearance and four independent cuts", FractureScenarios.FlyThrough),
+    ("resonant split, hull clearance and an independent cut on every remnant", FractureScenarios.FlyThrough),
     ("local stress, physical chips and persistent cut surfaces", FractureScenarios.Faces),
     ("opposite strikes change the crater and reverse the spin", FractureScenarios.MomentArm),
     ("bore channel, connected islands and conserved material", FractureScenarios.Split),
@@ -48,6 +48,7 @@ var scenarios = new (string Name, Action Run)[]
     ("new campaign from surveyed face to financed lunar cluster through serialized inputs", MiningScenarios.MiningRoute),
     ("precision assay and mass balance", Assay),
     ("shield burst, travel spool, thermal locks and retro burn", FlightScenarios.Drive),
+    ("drift, dash and heat vent", FlightScenarios.Verbs),
     ("relative guidance, orbit reversal, skimming and manual takeover", FlightScenarios.Guidance),
     ("closing paths, braking markers and clear passes", FlightScenarios.Instruments),
     ("curved slipstreams, quiet edges and recurring thermal fronts", FlightScenarios.Current),
@@ -109,7 +110,43 @@ var scenarios = new (string Name, Action Run)[]
     ("war exhaustion truces, border ceasefire, vassals, commercial flipping, raider heat, and limit orders", FeatureGapScenarios.StrategicDiplomacyAndMarkets),
     ("corridor crises, situations, and post-Charter megastructures", FeatureGapScenarios.CrisisMegastructuresAndVictories),
     ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry),
-    ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run)
+    ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run),
+    ("AI hulls boost to pursue and flee at the player's shield and heat price", CombatSimulationScenarios.PursuitBoost),
+    ("Gimballed guns lay bolts on the lead point of a locked target inside the cone", CombatSimulationScenarios.GimballedGuns),
+    ("A point-defence rig downs some hostile bolts for heat and never friendly ones", CombatSimulationScenarios.PointDefence),
+    ("Heavy hull hits knock a subsystem offline, and critical ones leave it degraded until a port", CombatSimulationScenarios.SubsystemDamage),
+    ("Hulls of different banners part softly, bounce and scrape on a fast ram", CombatSimulationScenarios.HullContact),
+    ("A local port battery fires bolts that strike a raider holding course and miss one that jinks", CombatSimulationScenarios.BatteryBolts),
+    ("freight outlook reports deadline, arrival and the first delivery blocker without changing state", InterfaceReadoutScenarios.FreightOutlook),
+    ("ratification opens an ending that can be closed once and survives a save", CampaignArcScenarios.Ending),
+    ("ratification records score, grade and elapsed time from civic standing, pace and losses", CampaignArcScenarios.Score),
+    ("sustained insolvency without claims warns, then revokes the charter; Ironman revocation is final", CampaignArcScenarios.Revocation),
+    ("a ruined Freehold gets one sealed registry relief haul from its refuge berth", CampaignArcScenarios.Relief),
+    ("relaxed deadlines give freight contracts half again as long, set at launch", CampaignArcScenarios.RelaxedDeadlines),
+    ("faction standing rises with deliveries and treaties, falls with war, and moves freight pay and access", CampaignArcScenarios.Standing),
+    ("quick charter filing settles through the cash-or-grant reward office", CampaignArcScenarios.QuickFiling),
+    ("Freehold refineries turn Silica and Cells into sensor kits that pay for scan probes", CampaignArcScenarios.SensorKits),
+    ("an Industrial hub with relay supply cuts refinery batch time by a quarter", CampaignArcScenarios.IndustrialHub),
+    ("a foreign refinery smelts the flagship's ore for a toll and holds the alloy until it docks", CampaignArcScenarios.TollRefining),
+    ("the yard quotes crew cost and rested hands, matching what recruiting charges", CampaignArcScenarios.CrewQuote),
+    ("Freehold yards store removed upgrade parts and fit them again before buying new", CampaignArcScenarios.SpareParts),
+    ("a long-stripped belt renews one seam with a Scan notice and a natural ledger source", CampaignArcScenarios.RenewingDeposits),
+    ("ship breakup cue names the lost hull", ShipKillScenarios.Run),
+    ("wing quick orders: attack, cover, regroup and hold from the cockpit", FleetOrdersScenarios.WingQuickOrders),
+    ("hunt a named raider flotilla with a ship or a squadron", FleetOrdersScenarios.HuntNamedRaiderFlotilla),
+    ("escort posting: shield an unescorted hauler for a depot fee", FleetOrdersScenarios.EscortPosting),
+    ("postings offer a choice of the two best open postings", FleetOrdersScenarios.PostingChoiceOfTwo),
+    ("clone a squadron and queue its reinforcements", FleetOrdersScenarios.CloneSquadronQueuesReinforcements),
+    ("opt-in flagship tow keeps fit and cargo, loaner as fallback", FleetOrdersScenarios.FlagshipTowKeepsFitAndCargo),
+    ("miner bulk pick leaves high-grade rock intact", FleetOrdersScenarios.MinerPickBulkLeavesHighGradeIntact),
+    ("refine and return haul brings back only its own product", FleetOrdersScenarios.RefineAndReturnHaul),
+    ("weighted routes avoid queues, tolls and threat", FleetOrdersScenarios.WeightedRoutesAvoidQueuesTollsAndThreat),
+    ("route records track deliveries, losses and margin", FleetOrdersScenarios.RouteRecordsTrackDeliveriesLossesAndMargin),
+    ("rock openings: passage, recess, tight tunnel and sealed pocket by ship clearance", OpeningScenarios.Run),
+    ("rock cohesion field: separate from outline, shared by remnants, weak material cut first", CohesionScenarios.Run),
+    ("unlock graph: valid catalog, acyclic prerequisites, opening reaches every hull and facility, bootstrap deadlock reported", UnlockGraphScenarios.Run),
+    ("founding edges: exact affordability, reversed candidate order and saves before the decision and the spend", FoundingEdgeScenarios.Run),
+    ("convoy truth: shared headroom, save mid-transit, then fill, cut the lane or lose the carrier and resume", ConvoyTruthScenarios.Run)
 };
 try
 {
@@ -160,7 +197,9 @@ try
         Console.WriteLine($"{route} replay: seed {seed}, {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
         return 0;
     }
-    if (args.Length != 0) throw new ArgumentException("Use --inspect-playtest-save file, --matrix directory [--route production|trade [--seed n]], --record directory [--trade-led | --opening | --opening-award | --frontier-recovery] [--seed n], or omit arguments to run the scenarios.");
+    // --only narrows a local run to scenarios whose description contains the text.
+    if (args is ["--only", var only]) scenarios = scenarios.Where(s => s.Name.Contains(only, StringComparison.OrdinalIgnoreCase)).ToArray();
+    else if (args.Length != 0) throw new ArgumentException("Use --inspect-playtest-save file, --matrix directory [--route production|trade [--seed n]], --record directory [--trade-led | --opening | --opening-award | --frontier-recovery] [--seed n], --only text, or omit arguments to run the scenarios.");
     var failed = 0;
     foreach (var scenario in scenarios)
     {
@@ -726,12 +765,15 @@ static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned)
         .OrderBy(id => LaneDistance(game, pilot.Ship.Sector, id))
         .ThenBy(id => Catalog.Neighbors(id).ToArray().Count(owned.Contains)).ThenBy(id => id.Value).ToArray();
     var at = candidates[0];
+    // The withdrawn lot supplies the other relays through the outage, so a lean
+    // corridor interrupts its best-stocked connected relay rather than its nearest.
     if (owned.Count(id => id != at && game.At(id).Port!.Stock.Cells < 6) >= 2)
         at = candidates.Where(id => Campaign.Connected(Catalog.Home, id))
-            .OrderBy(id => game.At(id).Port!.Stock.Cells).DefaultIfEmpty(at).First();
-    MoveToPort(pilot, at);
+            .OrderByDescending(id => game.At(id).Port!.Stock.Cells).DefaultIfEmpty(at).First();
     var sector = game.At(at);
     var port = sector.Port!;
+    var others = owned.Where(id => id != at).ToArray();
+    MoveToPort(pilot, at);
     for (var refill = 0; refill < 10 && game.ConnectedClaims() < 7; refill++)
     {
         ResupplyCorridor(pilot, owned);
@@ -755,64 +797,167 @@ static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned)
     var held = previousCargo + removed;
     pilot.Command(new Store(Material.Cells, removed));
     pilot.ConfirmResume(5 * Campaign.TicksPerSecond, context: "interrupted relay");
+    Check.That(port.Owner == Banner.Freehold && port.Stock.Cells == 0 && pilot.Ship.Cargo.Cells == held,
+        "A relay outage altered ownership, inventory or physical withdrawn cargo.");
     Await(pilot, () => !game.Supplied(at), 40, "relay capacitor to discharge");
     Check.That(game.ConnectedClaims() < initialConnected, "The unpowered relay still counted in the corridor.");
     pilot.Mark($"20-claim-unpowered-{at.Value}");
-    Await(pilot, () => sector.Controller is null, 45, "unsupported claim to lapse");
-    Check.That(port.Owner == Banner.Freehold && port.Stock.Cells == 0 && pilot.Ship.Cargo.Cells == held,
-        "A relay outage altered ownership, inventory or physical withdrawn cargo.");
+    // A starved relay holds its claim for the supply grace period, then decays
+    // from at most full strength at one second per second. That outage outlasts
+    // the spare charge of a lean corridor, so spend the grace period moving the
+    // withdrawn lot to the other relays, as a player would, and end at the Wake.
+    var outageSeconds = Campaign.ClaimSupplyGraceSeconds + Campaign.MaximumClaimStrength + 10;
+    var outageStarted = game.State.Tick;
+    for (var refill = 0; refill < 3 && pilot.Ship.Cargo.Cells > 0 &&
+        game.State.Tick - outageStarted < Campaign.ClaimSupplyGraceSeconds * Campaign.TicksPerSecond; refill++)
+        LevelCorridor(pilot, others, 14, buy: false);
+    MoveToPort(pilot, Catalog.Home);
+    Check.That(sector.Controller == Banner.Freehold || game.State.Tick - outageStarted >=
+        Campaign.ClaimSupplyGraceSeconds * Campaign.TicksPerSecond, "The claim lapsed inside its supply grace period.");
+    Await(pilot, () => sector.Controller is null,
+        Math.Max(1, outageSeconds - (int)((game.State.Tick - outageStarted) / Campaign.TicksPerSecond)),
+        "unsupported claim to lapse");
+    Check.That(port.Owner == Banner.Freehold && port.Stock.Cells == 0,
+        "A relay outage altered ownership or the starved relay's inventory.");
     pilot.Mark($"20-claim-lost-{at.Value}");
 
-    // Deliver a replacement lot while preserving custody of the withdrawn cells.
-    MoveToPort(pilot, Catalog.Home);
-    Await(pilot, () => game.Local.Port!.Stock.Cells >= replacement, 95, "replacement cells for interrupted relay");
-    pilot.Command(new Store(Material.Cells, replacement));
-    var spare = 0;
+    // Load a replacement lot at the Wake. Cells still aboard count. The longer
+    // outage can leave the Wake depot short, so fall back to its exchange and
+    // then to another relay's depot before waiting on the refinery.
+    int Loose() => pilot.Ship.Cargo.Cells;
+    if (Loose() < replacement && game.Local.Port!.Stock.Cells >= replacement)
+        pilot.Command(new Store(Material.Cells, replacement - Loose()));
+    if (Loose() < replacement && game.Local.Port!.MarketStock.Cells >= replacement - Loose())
+        pilot.TryAvailable(new Exchange(Material.Cells, replacement - Loose()));
+    if (Loose() < replacement && others.Where(id => id != Catalog.Home &&
+            game.At(id).Port!.Stock.Cells >= replacement - Loose() + 8)
+        .OrderBy(id => LaneDistance(game, Catalog.Home, id)).ThenBy(id => id.Value)
+        .Select(id => (SectorId?)id).FirstOrDefault() is { } donor)
+    {
+        MoveToPort(pilot, donor);
+        pilot.Command(new Store(Material.Cells, replacement - Loose()));
+        MoveToPort(pilot, Catalog.Home);
+    }
+    if (Loose() < replacement)
+    {
+        Await(pilot, () => game.Local.Port!.Stock.Cells >= replacement - Loose(), 95, "replacement cells for interrupted relay");
+        pilot.Command(new Store(Material.Cells, replacement - Loose()));
+    }
     if (owned.Any(id => id != Catalog.Home && id != at && game.At(id).Port!.Stock.Cells < 4))
     {
-        spare = Math.Max(0, Math.Min(game.Local.Port!.Stock.Cells - 4,
+        var spare = Math.Max(0, Math.Min(game.Local.Port!.Stock.Cells - 4,
             Math.Min(12, pilot.Ship.Capacity - pilot.Ship.Cargo.Total)));
         if (spare > 0) pilot.Command(new Store(Material.Cells, spare));
         var buy = Math.Min(game.Local.Port!.MarketStock.Cells,
             Math.Min(20 - spare, pilot.Ship.Capacity - pilot.Ship.Cargo.Total));
-        while (buy > 0)
-        {
-            if (pilot.TryAvailable(new Exchange(Material.Cells, buy)).Ok) { spare += buy; break; }
-            buy /= 2;
-        }
+        while (buy > 0 && !pilot.TryAvailable(new Exchange(Material.Cells, buy)).Ok) buy /= 2;
     }
     pilot.Mark($"20-claim-routes-{at.Value}");
     MoveToPort(pilot, at);
+    var aboard = pilot.Ship.Cargo.Cells;
     pilot.Command(new Store(Material.Cells, -replacement));
-    Check.That(port.Stock.Cells == replacement && pilot.Ship.Cargo.Cells == held + spare,
+    Check.That(port.Stock.Cells == replacement && pilot.Ship.Cargo.Cells == aboard - replacement,
         "The recovery delivery duplicated, lost or diverted the replacement cells.");
     Await(pilot, () => sector.Controller == Banner.Freehold, 70, "replacement lot to restore the claim");
-    Check.That(game.Supplied(at) && pilot.Ship.Cargo.Cells >= held,
-        "The physically delivered lot did not restore the named relay or changed custody of the original cells.");
+    Check.That(game.Supplied(at), "The physically delivered lot did not restore the named relay.");
     Console.WriteLine("    after six-cell recovery: " + string.Join(", ", owned.Select(id =>
         $"{id.Value}:{game.At(id).Port?.Stock.Cells}/{game.At(id).Port?.SupplySeconds}/{game.At(id).Controller}")));
     const int holdSeconds = 20;
-    bool EntireCorridorSupplied() => owned.All(id => game.ProofEndpointsInCorridor(
+    bool EntireCorridorSupplied(Campaign campaign) => owned.All(id => campaign.ProofEndpointsInCorridor(
         new(CorridorEvidence.ReserveEndurance, Catalog.Home, id), fullySupplied: true));
-    bool ReadyForHold() => EntireCorridorSupplied() && owned.All(id =>
-        game.At(id).Port is { } relay && relay.SupplySeconds + relay.Stock.Cells * 10 >= holdSeconds + 3);
-    for (var refill = 0; refill < 12 && !ReadyForHold(); refill++)
+    bool Holding(Campaign campaign) => EntireCorridorSupplied(campaign) && campaign.Supplied(at) &&
+        campaign.At(at).Controller == Banner.Freehold;
+    // Damaged relays recharge in short bursts behind a cooldown and can flicker
+    // even with cells in the depot. Simulate the hold on a copy first, so the
+    // restored marker is only placed when the next 20 seconds stay supplied.
+    bool ReadyForHold()
     {
-        if (pilot.Ship.Cargo.Cells - held < 15 && game.Credits < 150)
-            ProcessRecoveryIce(pilot, owned);
-        ResupplyCorridor(pilot, owned, retainedCells: held, reserveSeconds: 105);
+        if (!Holding(game)) return false;
+        var trial = Campaign.Deserialize(game.Serialize());
+        for (var second = 0; second < holdSeconds; second++)
+        {
+            Check.Tick(trial, Campaign.TicksPerSecond);
+            if (!Holding(trial)) return false;
+        }
+        return true;
     }
-    Check.That(ReadyForHold() && pilot.Ship.Cargo.Cells >= held && sector.Controller == Banner.Freehold,
+    var fundTrips = 0;
+    for (var refill = 0; refill < 16 && !ReadyForHold(); refill++)
+    {
+        // A broke corridor in cell deficit sells Wake stock abroad so it can buy cells.
+        if (pilot.Ship.Cargo.Cells < 6 && game.Credits < 150 && fundTrips++ < 2)
+            RaiseCashAbroad(pilot, 1200);
+        if (pilot.Ship.Cargo.Cells < 15 && game.Credits < 150)
+            ProcessRecoveryIce(pilot, owned);
+        if (!LevelCorridor(pilot, owned, 10)) ResupplyCorridor(pilot, owned, reserveSeconds: 105);
+    }
+    Check.That(ReadyForHold(),
         "Could not secure the restored corridor: " + string.Join(", ",
             owned.Select(id => $"{id.Value}:{game.At(id).Port?.Stock.Cells}/{game.At(id).Port?.SupplySeconds}/hp{game.At(id).Port?.Integrity}/" +
             $"{game.At(id).Port?.Owner}/{game.At(id).Controller}/{game.At(id).HostileSeconds}")));
     pilot.Mark($"20-claim-restored-{at.Value}");
     pilot.ConfirmResume(holdSeconds * Campaign.TicksPerSecond, context: "restored corridor", validate: () =>
-        Check.That(EntireCorridorSupplied() && game.Supplied(at) && sector.Controller == Banner.Freehold &&
-            pilot.Ship.Cargo.Cells >= held,
+        Check.That(Holding(game),
             $"The whole corridor did not stay supplied at tick {game.State.Tick}: {game.ConnectedClaims()} linked claims."));
     pilot.Mark($"20-claim-stable-{at.Value}");
-    Console.WriteLine($"    {Catalog.Sector(at).Name} recharged from {replacement} t delivered, with {removed} t of withdrawn cells still aboard.");
+    Console.WriteLine($"    {Catalog.Sector(at).Name} recharged from {replacement} t delivered after {removed} t were withdrawn.");
+}
+
+// One supply trip that raises the poorest relays towards an even stock: buy
+// cells on an exchange when credits allow, otherwise move cells from relays
+// with a surplus, then deliver lowest endurance first. Returns false when no
+// cells could be found to move.
+static bool LevelCorridor(Pilot pilot, IReadOnlyList<SectorId> relays, int perRelay, bool buy = true)
+{
+    var game = pilot.Game;
+    int Stock(SectorId at) => game.At(at).Port!.Stock.Cells;
+    int Endurance(SectorId at) => 14 * Stock(at) + game.At(at).Port!.SupplySeconds;
+    int Hops(SectorId to) => LaneDistance(game, pilot.Ship.Sector, to);
+    int Shortfall() => relays.Sum(at => Math.Max(0, perRelay - Stock(at)));
+    int Room() => pilot.Ship.Capacity - pilot.Ship.Cargo.Total;
+    if (Shortfall() == 0) return false;
+    var wanted = Math.Min(Room(), Shortfall() - pilot.Ship.Cargo.Cells);
+    if (buy && wanted > 0)
+    {
+        var seller = game.State.Sectors.Where(sector => sector.Port is { MarketStock.Cells: >= 3 } port &&
+                port.Has(Facility.Exchange) && game.Accessible(Banner.Freehold, sector.Id) &&
+                Hops(sector.Id) < Catalog.SectorCount)
+            .OrderBy(sector => Hops(sector.Id)).ThenBy(sector => sector.Id.Value).FirstOrDefault();
+        if (seller is not null)
+        {
+            var ask = Math.Max(1, game.Market(seller.Id, Material.Cells).Ask);
+            var units = Math.Min(wanted, Math.Min(seller.Port!.MarketStock.Cells, (game.Credits - 60) / ask));
+            if (units > 0)
+            {
+                MoveToPort(pilot, seller.Id);
+                units = Math.Min(units, Math.Min(Room(), game.Local.Port!.MarketStock.Cells));
+                while (units > 0 && !pilot.TryAvailable(new Exchange(Material.Cells, units)).Ok) units /= 2;
+            }
+        }
+    }
+    if (pilot.Ship.Cargo.Cells == 0)
+    {
+        var donor = relays.Where(at => Stock(at) > perRelay + 6).OrderByDescending(Stock)
+            .ThenBy(at => at.Value).Select(at => (SectorId?)at).FirstOrDefault();
+        if (donor is not { } from) return false;
+        MoveToPort(pilot, from);
+        var take = Math.Min(Room(), Stock(from) - perRelay);
+        if (take > 0) pilot.Command(new Store(Material.Cells, take));
+    }
+    var delivered = false;
+    var pending = relays.Where(at => Stock(at) < perRelay).ToList();
+    while (pilot.Ship.Cargo.Cells > 0 && pending.Count > 0)
+    {
+        var endpoint = pending.OrderBy(at => Endurance(at) + 22 * Hops(at)).ThenBy(at => at.Value).First();
+        pending.Remove(endpoint);
+        MoveToPort(pilot, endpoint);
+        var give = Math.Min(pilot.Ship.Cargo.Cells, Math.Max(0, perRelay - Stock(endpoint)));
+        give = Math.Min(give, game.AvailableCapacity(endpoint, false));
+        if (give <= 0) continue;
+        pilot.Command(new Store(Material.Cells, -give));
+        delivered = true;
+    }
+    return delivered;
 }
 
 static void ProcessRecoveryIce(Pilot pilot, IReadOnlyList<SectorId> owned)

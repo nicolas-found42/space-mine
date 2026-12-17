@@ -122,7 +122,8 @@ internal sealed partial class FarClaimGame
 
     private void Control(Rectangle box, string label, Action action, bool enabled = true, bool selected = false,
         ControlStyle style = ControlStyle.Secondary, Mark glyph = Mark.None, string? shortcut = null, Color? tint = null,
-        string? visible = null, int yHitOffset = 0, bool primaryFocus = false, string? disabledReason = null, string? accessibleText = null)
+        string? visible = null, int yHitOffset = 0, bool primaryFocus = false, string? disabledReason = null, string? accessibleText = null,
+        bool pending = false)
     {
         var hit = box;
         hit.Offset(0, yHitOffset);
@@ -136,7 +137,8 @@ internal sealed partial class FarClaimGame
         var baseTone = style == ControlStyle.Tab ? Ink.Inset : Ink.Raised;
         var fill = !enabled ? Ink.Inset : lit ? Ink.Mix(accent, pressed ? Ink.Background : Ink.Text,
             pressed ? .22f : hover ? .42f : .06f) : Ink.Mix(baseTone, accent,
-            pressed ? .36f : selected ? .17f : hover || keyed ? .23f : style == ControlStyle.Hazard ? .15f : .04f);
+            // Pressed stops at .28: at .36 the amber label of a pressed toggle fell to 4.1:1 against its fill.
+            pressed ? .28f : selected ? .17f : hover || keyed ? .23f : style == ControlStyle.Hazard ? .15f : .04f);
         var edge = keyedHit ? Color.White : !enabled ? Ink.Line : hover || selected || lit ? accent : Ink.Border;
         var foreground = !enabled ? Ink.Dim : lit ? Ink.Background :
             style == ControlStyle.Hazard || selected ? accent : Ink.Text;
@@ -161,7 +163,9 @@ internal sealed partial class FarClaimGame
                 draw.Line(new(box.X + 4 + n * 4, box.Bottom - 9), new(box.X + 8 + n * 4, box.Bottom - 14), Ink.Alpha(accent, 150), 2);
 
         var text = visible ?? label;
-        if (enabled && primaryFocus) shortcut = controllerActive ? keyed ? "A" : "RB" : keyed ? "ENTER" : "PGDN";
+        var drawn = text;
+        if (enabled && primaryFocus) shortcut = controllerActive ? keyed ? "A" : "RB" :
+            InputBindings.KeyLabel(bindings.Get(keyed ? Bind.Activate : Bind.PrimaryFocus));
         if (shortcut is null && text.EndsWith(']') && text.LastIndexOf(" [", StringComparison.Ordinal) is var start && start >= 0)
         {
             shortcut = text[(start + 2)..^1];
@@ -205,16 +209,55 @@ internal sealed partial class FarClaimGame
                 var fitted = Math.Max(12 / draw.UiScale, TextSizeInside(draw.Display, text, 21, area, box.Height - 4));
                 var end = draw.Display.Fit(text, fitted, area);
                 var caption = end == text.Length ? text : end >= 3 ? text[..(end - 2)] + ".." : "";
+                drawn = caption;
                 draw.Head(caption, (left + right - draw.Display.Measure(caption, fitted)) / 2,
                     box.Center.Y - fitted * draw.UiScale * .57f, fitted, foreground);
             }
             else draw.Center(text, new((left + right) / 2f, box.Center.Y - fontSize * draw.UiScale * .55f + (pressed ? 1 : 0)),
                 fontSize, foreground);
         }
+        if (pending) DrawPendingMark(box);
+        // Probes audit every screen they visit for disabled controls that cannot say why.
+        if (!enabled && string.IsNullOrWhiteSpace(disabledReason) && probeDirectory is not null)
+            reasonlessDisabled.Add($"{deck} · {label}");
+        var spoken = accessibleText ?? (string.IsNullOrWhiteSpace(visible) ? label : visible);
         nextHotspots.Add(new(hit, label, action, enabled, primaryFocus, DisabledReason: disabledReason,
-            AccessibleText: accessibleText ?? (string.IsNullOrWhiteSpace(visible) ? label : visible)));
+            AccessibleText: pending ? spoken + " · PENDING, NOT TRANSMITTED" : spoken, Pending: pending));
         if (!enabled && (hovered || keyedHit) && !string.IsNullOrWhiteSpace(disabledReason))
             disabledHint = (hit, disabledReason);
+        else if (hover && HoverDescription(accessibleText ?? label, drawn) is { } description)
+            hoverHint = (hit, description);
+    }
+
+    private readonly HashSet<string> reasonlessDisabled = [];
+    private (Rectangle Box, string Text)? hoverHint;
+    private Rectangle hoverDwellBox;
+    private int hoverDwellFrames;
+    // About 0.4 s of steady pointer rest before a description appears, so sweeping across a
+    // row of controls does not flash a tooltip on each one.
+    private const int HoverHintDelayFrames = 24;
+
+    // A control earns a hover description only when its full name says more than the caption
+    // drawn on it: glyph-only or shortened captions, and captions trimmed to fit the box.
+    private static string? HoverDescription(string description, string drawn)
+    {
+        if (string.IsNullOrWhiteSpace(description)) return null;
+        var full = description.Trim();
+        var shown = drawn.Trim();
+        if (string.Equals(full, shown, StringComparison.OrdinalIgnoreCase)) return null;
+        // A caption that already contains the whole name (plus a count or state) needs no repeat.
+        return shown.Contains(full, StringComparison.OrdinalIgnoreCase) ? null : full;
+    }
+
+    private void AdvanceHoverDwell()
+    {
+        if (hoverHint is { } previous)
+        {
+            hoverDwellFrames = previous.Box == hoverDwellBox ? hoverDwellFrames + 1 : 1;
+            hoverDwellBox = previous.Box;
+        }
+        else hoverDwellFrames = 0;
+        hoverHint = null;
     }
 
     private float TextSizeInside(AtlasFont font, string text, float nominal, float width, float height) =>
@@ -223,8 +266,14 @@ internal sealed partial class FarClaimGame
 
     private void PresentDisabledReason(int width, int height)
     {
-        if (disabledHint is not { } hint || width < 100 || height < 80 ||
-            !hotspots.Any(item => item.Rect == hint.Box && item.DisabledReason == hint.Reason)) return;
+        if (width < 100 || height < 80) return;
+        (Rectangle Box, string Reason, bool Disabled) hint;
+        if (disabledHint is { } blocked && hotspots.Any(item => item.Rect == blocked.Box && item.DisabledReason == blocked.Reason))
+            hint = (blocked.Box, blocked.Reason, true);
+        else if (hoverHint is { } hovered && hoverDwellFrames >= HoverHintDelayFrames &&
+            hotspots.Any(item => item.Rect == hovered.Box && item.Enabled))
+            hint = (hovered.Box, hovered.Text, false);
+        else return;
         var logical = hint.Box.Center.ToVector2();
         Vector2 anchor;
         if (stackedAtlas || AdaptiveConsole)
@@ -232,7 +281,7 @@ internal sealed partial class FarClaimGame
         else if (!MapPointBetween(logical, new(0, 0, Width, canvasHeight), viewport, out anchor)) return;
 
         const int textHeight = 15;
-        var label = hint.Reason.ToUpperInvariant();
+        var label = hint.Disabled ? hint.Reason.ToUpperInvariant() : hint.Reason;
         var maxWidth = width - 16;
         var panelWidth = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(label, textHeight)) + 48,
             Math.Min(148, maxWidth), maxWidth);
@@ -252,11 +301,12 @@ internal sealed partial class FarClaimGame
         if (y + panelHeight > height - 6) y = Math.Max(6, (int)anchor.Y - 22 - panelHeight);
         var strip = new Rectangle(x, y, panelWidth, panelHeight);
         draw.Begin();
-        CutFill(strip, 4, Ink.Mix(Instrument, Ink.Amber, .16f));
-        CutOutline(strip, 4, Ink.Alpha(Ink.Amber, 210));
-        DrawMark(Mark.Lock, new(strip.X + 16, strip.Center.Y), 6, Ink.Amber);
+        var tone = hint.Disabled ? Ink.Amber : Cyan;
+        CutFill(strip, 4, Ink.Mix(Instrument, tone, .16f));
+        CutOutline(strip, 4, Ink.Alpha(tone, 210));
+        DrawMark(hint.Disabled ? Mark.Lock : Mark.Scanner, new(strip.X + 16, strip.Center.Y), 6, tone);
         for (var i = 0; i < lines.Count; i++)
-            draw.Text(lines[i], strip.X + 30, strip.Y + 6 + i * pitch, textHeight, Ink.Amber);
+            draw.Text(lines[i], strip.X + 30, strip.Y + 6 + i * pitch, textHeight, tone);
         draw.End();
     }
 

@@ -50,7 +50,7 @@ internal sealed partial class FarClaimGame
         _ => "SLIPWAY STANDBY"
     };
 
-    private static string YardSupplyHint(YardWorkStatus work)
+    private string YardSupplyHint(SectorId at, YardWorkStatus work)
     {
         var blocker = work.Assessment.Condition switch
         {
@@ -68,7 +68,8 @@ internal sealed partial class FarClaimGame
         {
             var materials = Catalog.Materials
                 .Where(material => inputs[material] > 0)
-                .Select(material => $"{inputs[material]} T {Campaign.MaterialName(material).ToUpperInvariant()}");
+                .Select(material => $"{inputs[material]} T {Campaign.MaterialName(material).ToUpperInvariant()}" +
+                    InboundSuffix(at, material, StockPool.Depot));
             var department = funding.Total > 0 ? "DEPOT NEEDS" : "UPKEEP NEEDS";
             return $"{department} {string.Join(" / ", materials)}";
         }
@@ -134,7 +135,7 @@ internal sealed partial class FarClaimGame
         var color = work.ToolsRunning ? Ink.Mint : Ink.Amber;
         DrawTrimmed($"{Catalog.Ship(project.Hull).Name.ToUpperInvariant()} · {project.Work}/{project.WorkTarget} WORK",
             1036, y, 347, 13, color);
-        DrawTrimmed(YardSupplyHint(work), 1036, y + 18, 347, 12, Ink.Dim);
+        DrawTrimmed(YardSupplyHint(id, work), 1036, y + 18, 347, 12, Ink.Dim);
         return true;
     }
 }

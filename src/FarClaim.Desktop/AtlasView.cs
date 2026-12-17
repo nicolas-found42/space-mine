@@ -89,6 +89,7 @@ internal sealed partial class FarClaimGame
                 if (supplied)
                     draw.Circle(spot, 40f + level * 2f, Ink.Alpha(tint, 78), 1f, 48);
             }
+            DrawTerritoryBorders();
         }
 
         var flagshipSector = campaign.Flagship.Sector;
@@ -204,24 +205,29 @@ internal sealed partial class FarClaimGame
             for (var i = 1; i < path.Count; i++)
                 draw.Dash(MapPoint(path[i - 1]), MapPoint(path[i]), Ink.Amber, 14, 3, navPhase);
         }
+        if (layer == ChartLayer.Routes) DrawLaneRiskPatterns();
+        if (layer == ChartLayer.Routes && routeDraft is null) DrawFreightContractLines(navPhase);
         if (layer == ChartLayer.Routes)
-            draw.Text("LANE WIDTH · FULFILLED T / 60s · ○ RESERVED · ● LOADED", 64, 790, 11, Ink.Dim);
+            draw.Text("LANE WIDTH · FULFILLED T / 60s · RING RESERVED · DOT LOADED · HATCH RAID RISK", 64, 773, 11, Ink.Dim);
+        foreach (var sector in campaign.State.Sectors)
+            if (campaign.Charted(sector.Id)) DrawMapSector(sector);
         // Physical raider flotillas are visible on the chart with their size and
-        // whether they are in transit, so a player can intercept or screen them.
+        // whether they are in transit, so a player can intercept or screen them. They are placed after the
+        // sectors, in the first corner beside the point where the cross and label clear every drawn mark.
         if (campaign.RaiderFleets is { Count: > 0 } raiders && layer is ChartLayer.Claims or ChartLayer.Routes)
         {
             foreach (var raider in raiders)
             {
                 var at = MapPoint(raider.Position);
-                var marker = at + new Vector2(22, -20);
+                var raiderLabel = $"RAIDER {raider.Hull}/{raider.MaximumHull}";
+                var labelWidth = draw.Mono.Measure(raiderLabel, 11);
+                var (marker, labelAt) = PlaceRaider(at, labelWidth);
                 draw.Circle(marker, 8f, Ink.Alpha(Ink.Red, 220), 1.7f, 12);
                 draw.Line(marker + new Vector2(-4, 0), marker + new Vector2(4, 0), Ink.Red, 1.7f);
                 draw.Line(marker + new Vector2(0, -4), marker + new Vector2(0, 4), Ink.Red, 1.7f);
-                DrawAtlasLabel($"RAIDER {raider.Hull}/{raider.MaximumHull}", marker + new Vector2(0, 14), 11, Ink.Red);
+                if (labelAt is { } placedLabel) DrawAtlasLabel(raiderLabel, placedLabel, 11, Ink.Red);
             }
         }
-        foreach (var sector in campaign.State.Sectors)
-            if (campaign.Charted(sector.Id)) DrawMapSector(sector);
         if (atlasLens != AtlasLens.Standard)
             draw.Text($"LENS · {LensName}", 56, 220, 12, Ink.Amber);
         if (probeDirectory is not null) atlasLayoutChecks++;
@@ -318,6 +324,8 @@ internal sealed partial class FarClaimGame
             DrawNodeCollar(position, 34, Ink.Alpha(Ink.Red, 205), 2);
         else if (!signal.Live && signal.Contested)
             DrawNodeCollar(position, 34, Ink.Alpha(Ink.Amber, 130), 1);
+        var standing = AssessStanding(sector, out var contender);
+        DrawNodeStanding(position, standing, contender);
 
         if (id == waypoint)
             DrawAtlasLabel("VIA", new(position.X, position.Y - 49), 13, Cyan);
@@ -332,7 +340,8 @@ internal sealed partial class FarClaimGame
         DrawMapSectorSubLabel(sector, idx, validIdx, position);
 
         if (routeDraft is not { RelaySupply: true })
-            nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true, ChartSector: id));
+            nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true, ChartSector: id,
+                AccessibleText: StandingText(standing, contender) is { } standingText ? $"{spec.Name} · {standingText}" : null));
     }
 
     private bool MoveChartFocus(int xDirection, int yDirection)
@@ -390,11 +399,43 @@ internal sealed partial class FarClaimGame
         draw.Text(label, left, position.Y, size, tint);
     }
 
+    private static readonly (int Side, int Rise)[] RaiderCorners = [(1, -1), (-1, -1), (1, 1), (-1, 1)];
+    private static readonly int[] RaiderReaches = [24, 40, 58];
+
+    // The first spot beside a flotilla where its cross and label clear every drawn mark. Without one the
+    // cross stays at the first corner and drops its label.
+    private (Vector2 Marker, Vector2? Label) PlaceRaider(Vector2 at, float labelWidth)
+    {
+        var lineHeight = (int)MathF.Ceiling(draw.Mono.LineHeight(11));
+        foreach (var reach in RaiderReaches)
+        foreach (var (side, rise) in RaiderCorners)
+        {
+            var spot = at + new Vector2(side, rise) * reach;
+            var place = spot + new Vector2((13 + labelWidth / 2) * side, -7);
+            var cross = new Rectangle((int)spot.X - 9, (int)spot.Y - 9, 18, 18);
+            var text = new Rectangle((int)MathF.Floor(place.X - labelWidth / 2), (int)MathF.Floor(place.Y),
+                (int)MathF.Ceiling(labelWidth), lineHeight);
+            if (AtlasSpaceFree(cross) && AtlasSpaceFree(text)) return (spot, place);
+        }
+        return (at + new Vector2(RaiderCorners[0].Side, RaiderCorners[0].Rise) * RaiderReaches[0], null);
+    }
+
+    private bool AtlasSpaceFree(Rectangle bounds) =>
+        AtlasPlot.Contains(bounds) && !atlasForeground.Exists(mark => mark.Intersects(bounds));
+
+    // Marks are recorded in play too, so later markers can be placed clear of them; probes also fail on overlap.
     private void CheckAtlasMark(Rectangle bounds)
     {
-        if (probeDirectory is null) return;
-        if (!AtlasPlot.Contains(bounds) || atlasForeground.Any(mark => mark.Intersects(bounds)))
-            throw new InvalidOperationException($"An atlas marker or label crossed another mark or the plot bounds: {bounds}.");
+        if (probeDirectory is null)
+        {
+            atlasForeground.Add(bounds);
+            return;
+        }
+        if (!AtlasPlot.Contains(bounds))
+            throw new InvalidOperationException($"An atlas marker or label left the plot bounds {AtlasPlot}: {bounds}.");
+        foreach (var mark in atlasForeground)
+            if (mark.Intersects(bounds))
+                throw new InvalidOperationException($"An atlas marker or label {bounds} crossed the mark at {mark}.");
         atlasForeground.Add(bounds);
     }
 
@@ -599,7 +640,8 @@ internal sealed partial class FarClaimGame
         {
             var contractShip = campaign.State.Ships.FirstOrDefault(ship => ship is { Alive: true, Banner: Banner.Freehold, Freight: { } freight } &&
                 (freight.Terms.Supplier == id || freight.Terms.Destination == id));
-            if (contractShip?.Freight is { } freight) DrawFreightRoute(contractShip, freight);
+            if (routeRecordOpen) DrawRouteRecords(sector);
+            else if (contractShip?.Freight is { } freight) DrawFreightRoute(contractShip, freight);
             else if (port is { Owner: Banner.Freehold } && port.Has(Facility.Relay)) DrawSectorMovements(sector);
             else DrawInspectorRoutes(sector, idx, validIdx);
         }
@@ -630,7 +672,8 @@ internal sealed partial class FarClaimGame
             if (claimFrontierFull)
                 DrawTrimmed("TRADE RETAINS PORT OWNERSHIP", 1036, 646, 347, 12, Ink.Dim);
             Control(new(1035, 658, 203, 36), "REVIEW TRADE",
-                () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade);
+                () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade,
+                disabledReason: "ALREADY TRADING WITH THIS PORT'S OWNER");
             Button(new(1249, 658, 135, 36), status == Relation.War ? "REVIEW TRUCE" : "REVIEW WAR",
                 () => OpenPostureReview(id, foreign.Owner, status == Relation.War ? Relation.Neutral : Relation.War));
         }
@@ -652,7 +695,10 @@ internal sealed partial class FarClaimGame
         }
 
         if (layer == ChartLayer.Routes)
-            Button(new(1035, 709, 349, 42), "PLOT FLEET ORDER", OpenRouteDraft);
+        {
+            Button(new(1035, 709, 220, 42), "PLOT FLEET ORDER", OpenRouteDraft);
+            DrawRouteRecordToggle();
+        }
         else if (claimFrontierFull && !here)
         {
             Control(new(1035, 709, 220, 42), "REVIEW CLAIM OPTIONS", () => OpenOccupiedClaimReview(id),
@@ -715,12 +761,16 @@ internal sealed partial class FarClaimGame
             {
                 LockLane(id);
                 Navigate(Deck.Cockpit);
-            }, connected, connected);
+            }, connected, connected, disabledReason: here ? "THE FLAGSHIP IS ALREADY IN THIS SECTOR" :
+                "NO JUMP LANE OR CHARTED COURSE FROM THE FLAGSHIP'S SECTOR");
         }
         if (pledgeNeedsRecovery)
             Button(new(1035, 817, 349, 24), "REVIEW PLEDGE", () => { branch = Branch.Security; Navigate(Deck.Charter); }, selected: true);
         else if (pledge is not null)
-            DrawTrimmed(DescribeCorridorProof(pledge), 1036, 826, 347, 12, Ink.Mint);
+        {
+            DrawTrimmed(DescribeCorridorProof(pledge), 1036, 815, 347, 12, Ink.Mint);
+            DrawTrimmed(CorridorProofNextAction(pledge), 1036, 830, 347, 11, Ink.Amber);
+        }
         else if (layer == ChartLayer.Claims && campaign.PostedSurveyAt(id) is { } bulletin)
             DrawTrimmed($"ASSAY BULLETIN · {Catalog.Sector(bulletin.Site).Name} / {ShortMaterial(bulletin.Trace)}",
                 1036, 826, 347, 12, Ink.Mint);

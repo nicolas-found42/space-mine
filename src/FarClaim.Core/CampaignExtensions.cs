@@ -16,6 +16,11 @@ public sealed partial class Campaign
         StepLifts();
         StepEndgameCrisisAndMegastructures();
         StepCorridorCrises();
+        StepCharterSolvency();
+        StepReliefHaul();
+        StepTollRefining();
+        StepRenewingDeposits();
+        StepFleetOrders();
     }
 
     private ActionResult ExecuteExtension(Command command) => command switch
@@ -79,6 +84,9 @@ public sealed partial class Campaign
         SetPortSupplyPriority priority => SetSupplyPriority(priority),
         PlaceLimitOrder limit => RegisterLimitOrder(limit),
         ChooseCharterReward reward => SettleCharterReward(reward),
+        AcknowledgeEnding ending => AcknowledgeCampaignEnding(ending),
+        AcceptRelief relief => AcceptReliefHaul(relief),
+        TollRefine toll => StartTollRefining(toll),
         StartLift lift => ScheduleLift(lift),
         OpenLift cmd => FractureLift(cmd.Sector),
         PressOre cmd => UsePress(cmd),
@@ -101,6 +109,7 @@ public sealed partial class Campaign
         SetFlagshipAutoRepair autoRepair => ToggleFlagshipAutoRepair(autoRepair.Enabled),
         RemoveBookmark pin => DeleteBookmark(pin.Id),
         DropBookmark bookmark => AddTacticalBookmark(bookmark),
+        FleetOrderCommand fleet => ExecuteFleetOrder(fleet),
         _ => ActionResult.Reject("Unknown instruction.")
     };
 }

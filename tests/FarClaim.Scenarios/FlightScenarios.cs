@@ -51,6 +51,51 @@ internal static class FlightScenarios
         Check.That(ship.Velocity.Length() < 1 && Math.Abs(ship.Heading) > 2.8f, "Retro did not flip and settle.");
     }
 
+    public static void Verbs()
+    {
+        var game = ClearSky();
+        var ship = game.Flagship;
+        ship.Velocity = new(120, 0);
+        ship.Heading = 0;
+        Check.Tick(game, 60, new() { Drift = true, Turn = 1, Thrust = 1 });
+        Check.That(ship.Velocity == new Vector2(120, 0) && Math.Abs(ship.Heading) > 1.5f && ship.DriveOutput.Thrust == 0,
+            $"Drift did not hold velocity while turning: v {ship.Velocity}, heading {ship.Heading}.");
+
+        game = ClearSky();
+        ship = game.Flagship;
+        var shield = ship.Shield;
+        game.Step(new() { Dash = true, Strafe = 1 });
+        var right = new Vector2(0, 1);
+        Check.That(Vector2.Dot(ship.Velocity, right) > Campaign.DashImpulse * .5f && ship.DashCooldown == Campaign.DashRecharge - 0 &&
+            ship.Shield <= shield - Campaign.DashShieldCost + .01f, $"Dash missing, free or forward: v {ship.Velocity}.");
+        var after = ship.Velocity;
+        game.Step(new() { Dash = true, Strafe = 1 });
+        Check.That(Vector2.Dot(ship.Velocity - after, right) < 5, "Dash ignored its cooldown.");
+        var copy = Campaign.Deserialize(game.Serialize());
+        Check.That(copy.Flagship.DashCooldown == ship.DashCooldown, "Dash cooldown did not survive a save.");
+        Check.Tick(game, Campaign.DashRecharge, default);
+        Check.That(ship.DashCooldown == 0, "Dash never recharged.");
+        ship.Shield = Campaign.DashShieldCost - 1;
+        var before = ship.Velocity;
+        game.Step(new() { Dash = true });
+        Check.That((ship.Velocity - before).Length() < 5, "An empty shield funded a dash.");
+
+        game = ClearSky();
+        ship = game.Flagship;
+        ship.Heat = 95;
+        ship.FireCooldown = 0;
+        game.Step(new() { Vent = true, Fire = true });
+        Check.That(ship.VentTicks > 0 && ship.Shield == 0 && ship.FireCooldown == 0, "Vent did not drop shields or lock the gun.");
+        Check.Tick(game, Campaign.VentDuration, new() { Fire = true });
+        Check.That(ship.Heat < 10 && ship.VentTicks == 0 && ship.Shield == 0, $"Vent left heat {ship.Heat} or shields regenerating.");
+        game.Step(new() { Fire = true });
+        Check.That(ship.FireCooldown > 0, "Gun stayed locked after the vent ended.");
+        var hot = ClearSky();
+        hot.Flagship.Heat = 95;
+        Check.Tick(hot, Campaign.VentDuration, default);
+        Check.That(hot.Flagship.Heat > 60, "Passive cooling matched a vent, so venting is pointless.");
+    }
+
     public static void Guidance()
     {
         var game = ClearSky();
