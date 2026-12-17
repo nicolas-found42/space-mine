@@ -25,5 +25,6 @@ public sealed partial class Campaign
     {
         ValidateWingOrder(state);
         ValidateRaiderHunts(state);
+        ValidateEscortPostings(state);
     }
 }

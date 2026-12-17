@@ -254,4 +254,82 @@ internal static class FleetOrdersScenarios
         Check.World(game);
         Check.World(squadGame);
     }
+
+    private static (Campaign Game, Ship Escort, Ship Hauler, SectorId Depot) EscortPostingFixture()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        game.State.NextRaiderSpawnTick = 100_000;
+        game.State.Progress.Delivered = 18;
+        var depot = new SectorId(1);
+        game.At(depot).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Funds = 1500, SupplySeconds = 18 };
+        game.Of(Banner.Freehold).Credits = 9000;
+        game.Local.Port!.Stock = new(Alloy: 80, Cells: 60);
+        Check.Give(game, new Commission(Hull.Hauler, Catalog.Home));
+        var hauler = game.State.Ships[^1];
+        Check.Give(game, new Recruit(hauler.Id, hauler.RequiredCrew));
+        Check.Give(game, new Assign(hauler.Id, new(Duty.Haul, Catalog.Home, depot, Material.Cells)));
+        hauler.Deliveries = 1;
+        Check.Give(game, new Commission(Hull.Escort, Catalog.Home));
+        var escort = game.State.Ships[^1];
+        Check.Give(game, new Recruit(escort.Id, escort.RequiredCrew));
+        Check.Give(game, new Assign(escort.Id, new(Duty.Patrol, Catalog.Home, Catalog.Home)));
+        return (game, escort, hauler, depot);
+    }
+
+    public static void EscortPosting()
+    {
+        var (game, escort, hauler, depot) = EscortPostingFixture();
+        var standing = escort.Order;
+        Check.That(game.QuotePosting(hauler.Id, PostingDuty.Escort) is null, "An unarmed hauler was offered an escort posting.");
+        var offer = game.QuotePosting(escort.Id, PostingDuty.Escort) ??
+            throw new InvalidOperationException("No escort posting for an unescorted hauler.");
+        Check.That(offer.Ward == hauler.Id && offer.Depot == depot && offer.Source == Catalog.Home &&
+            offer.SamplePay == Campaign.EscortPostingPay, "The escort posting named the wrong ward, route or fee.");
+
+        Check.Give(game, new TakePosting(escort.Id, offer));
+        Check.That(escort.Order is { Duty: Duty.Escort } order && order.Ward == hauler.Id && escort.Posting?.Retained == standing,
+            "The escort posting did not run a named-ward escort order and retain the standing order.");
+        Check.That(!game.Execute(new Assign(escort.Id, standing)).Ok, "An escort on a posting accepted a new standing order.");
+        Check.That(game.QuotePosting(escort.Id, PostingDuty.Escort) is null, "A posted escort was quoted a second posting.");
+        var resumed = Campaign.Deserialize(game.Serialize());
+        Check.That(resumed.Find(escort.Id)!.Posting == escort.Posting, "The escort posting was lost on save.");
+
+        var margin = escort.LifetimeMargin;
+        var shielded = false;
+        for (var second = 0; second < 140 && escort.Posting is not null; second++)
+        {
+            Check.Tick(game, Campaign.TicksPerSecond);
+            Check.Tick(resumed, Campaign.TicksPerSecond);
+            shielded |= game.AssessWard(escort).Condition is WardCondition.Ready or WardCondition.Recovering;
+        }
+        Check.That(shielded, "The posted escort never covered its ward.");
+        Check.That(game.Digest() == resumed.Digest(), "A resumed escort posting diverged from uninterrupted play.");
+        Check.That(escort.LastPosting is { Duty: PostingDuty.Escort, Outcome: PostingOutcome.Completed } &&
+            escort.Order == standing && escort.LifetimeMargin == margin + Campaign.EscortPostingPay &&
+            game.HasCompletedCrewPosting(PostingDuty.Escort),
+            $"The escort term did not pay once and restore the standing order ({escort.Status}).");
+        Check.That(Campaign.Deserialize(game.Serialize()).HasCompletedCrewPosting(PostingDuty.Escort),
+            "A completed escort posting did not survive a save.");
+
+        // Losing the ward ends the posting and restores the standing order.
+        var (lost, guard, ward, _) = EscortPostingFixture();
+        Check.Give(lost, new TakePosting(guard.Id, lost.QuotePosting(guard.Id, PostingDuty.Escort)!.Value));
+        var kept = guard.Posting!.Retained;
+        ward.HitPoints = 0;
+        Check.Tick(lost, Campaign.TicksPerSecond);
+        Check.That(guard.Posting is null && guard.LastPosting?.Outcome == PostingOutcome.SiteLost && guard.Order == kept,
+            "A posting whose ward was lost did not close and restore the standing order.");
+
+        // Tampered saves are rejected.
+        var (tampered, posted, _, _) = EscortPostingFixture();
+        Check.Give(tampered, new TakePosting(posted.Id, tampered.QuotePosting(posted.Id, PostingDuty.Escort)!.Value));
+        posted.Posting = posted.Posting! with { Retained = null };
+        var rejected = false;
+        try { Campaign.Deserialize(tampered.Serialize()); }
+        catch (InvalidDataException) { rejected = true; }
+        Check.That(rejected, "An escort posting without its retained order loaded.");
+        Check.World(game);
+        Check.World(lost);
+    }
 }

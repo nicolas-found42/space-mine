@@ -1,10 +1,14 @@
+using System.Text.Json.Serialization;
+
 namespace FarClaim.Core;
 
-public enum PostingDuty { AssayTender, PacketCarrier }
+public enum PostingDuty { AssayTender, PacketCarrier, Escort }
 public enum PostingOutcome { Completed, Resumed, SiteLost, SurveyExhausted, Emergency, Lost }
 public readonly record struct PostingOffer(PostingDuty Duty, SectorId Source, SectorId Depot, Material Material,
-    int Hops, int Seconds, int SamplePay, RockId? Survey = null);
-public sealed record CrewPosting(PostingOffer Offer, long Until, bool SampleAboard = false, bool Filed = false);
+    int Hops, int Seconds, int SamplePay, RockId? Survey = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ShipId? Ward = null);
+public sealed record CrewPosting(PostingOffer Offer, long Until, bool SampleAboard = false, bool Filed = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Order? Retained = null);
 public sealed record PostingResult(PostingDuty Duty, PostingOutcome Outcome, long At);
 public readonly record struct SurveyBulletin(SectorId Site, RockId Seam, Material Trace);
 
@@ -29,7 +33,8 @@ public sealed partial class Campaign
             return null;
         var launch = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
         if (duty == PostingDuty.AssayTender && ship.Fit.Scanner != Module.SurveyArray ||
-            duty == PostingDuty.PacketCarrier && ship.Hull != Hull.Hauler) return null;
+            duty == PostingDuty.PacketCarrier && ship.Hull != Hull.Hauler || duty == PostingDuty.Escort && !CanEscort(ship)) return null;
+        if (duty == PostingDuty.Escort) return QuoteEscortPosting(ship, launch);
 
         PostingOffer? best = null;
         var score = int.MinValue;
@@ -71,6 +76,7 @@ public sealed partial class Campaign
         if (QuotePosting(id, terms.Duty) is not { } current || current != terms || Find(id) is not { } ship)
             return ActionResult.Reject("The posting changed or this crew cannot carry it. Review access, cargo and fitting.");
         ship.Posting = new(current, State.Tick + current.Seconds * TicksPerSecond);
+        if (current.Duty == PostingDuty.Escort) StartEscortPosting(ship, current);
         ship.Assault = null;
         ship.Status = $"Reporting to {Catalog.Sector(current.Source).Name} for the posting";
         return ActionResult.Accept($"{ship.Name} posted from {Catalog.Sector(terms.Source).Name} to {Catalog.Sector(terms.Depot).Name}.");
@@ -92,6 +98,11 @@ public sealed partial class Campaign
     private void ClosePosting(Ship ship, PostingOutcome outcome)
     {
         if (ship.Posting is not { } posting) return;
+        if (posting.Retained is { } retained)
+        {
+            if (ship.CrewUnpaid) ship.UnpaidOrder = retained;
+            else ship.Order = retained;
+        }
         ship.LastPosting = new(posting.Offer.Duty, outcome, State.Tick);
         if (posting.Filed && outcome is PostingOutcome.Completed or PostingOutcome.Resumed)
         {
@@ -115,6 +126,11 @@ public sealed partial class Campaign
             offer.Duty == PostingDuty.AssayTender && !posting.SampleAboard && !posting.Filed && !MiningGroundAccessible(ship, offer.Source))
         {
             ClosePosting(ship, PostingOutcome.SiteLost);
+            return;
+        }
+        if (offer.Duty == PostingDuty.Escort)
+        {
+            RunEscortPosting(ship, posting, depot);
             return;
         }
         if (offer.Duty == PostingDuty.PacketCarrier)

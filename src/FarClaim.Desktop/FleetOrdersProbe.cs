@@ -11,6 +11,36 @@ internal sealed partial class FarClaimGame
     private ShipId probeWingTarget;
     private ShipId probeHunter;
 
+    private void PrepareEscortPostingProbe()
+    {
+        campaign = Campaign.New();
+        campaign.State.Progress.Delivered = 18;
+        var depot = new SectorId(1);
+        campaign.At(depot).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Funds = 1500, SupplySeconds = 18 };
+        Ship Add(Hull hull, Order order)
+        {
+            var ship = new Ship
+            {
+                Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Name = $"Probe {hull}",
+                Hull = hull, Fit = Catalog.DefaultFit(hull), Sector = Catalog.Home, Next = Catalog.Home, Order = order
+            };
+            ship.HitPoints = ship.MaximumHull;
+            ship.Shield = ship.MaximumShield;
+            ship.Crew = ship.RequiredCrew;
+            campaign.State.Ships.Add(ship);
+            return ship;
+        }
+        Add(Hull.Hauler, new(Duty.Haul, Catalog.Home, depot, Material.Cells)).Deliveries = 1;
+        var escort = Add(Hull.Escort, new(Duty.Patrol, Catalog.Home, Catalog.Home));
+        probeHunter = escort.Id;
+        Navigate(Deck.Fleet);
+        fleetAux = FleetAux.None;
+        fleetFilter = FleetFilter.All;
+        SelectShip(escort);
+        showCrewPostings = true;
+        toastSeconds = 0;
+    }
+
     private void PrepareRaiderHuntProbe()
     {
         campaign = Campaign.New();
@@ -68,6 +98,19 @@ internal sealed partial class FarClaimGame
                     item.DisabledReason == "SHIP IS NOT IN A SQUADRON"))
                     throw new InvalidOperationException("The squadron hunt control did not explain why it was unavailable.");
                 Console.WriteLine("Raider hunt passed: the Fleet tactics panel sent the selected escort after the named flotilla.");
+                PrepareEscortPostingProbe();
+                captureNext = "162-escort-posting-offer";
+                break;
+            case 79:
+                click("ACCEPT POSTING");
+                break;
+            case 80:
+                if (campaign.Find(probeHunter) is not { Posting.Offer.Duty: PostingDuty.Escort, Order.Duty: Duty.Escort })
+                    throw new InvalidOperationException("The escort posting card did not post the escort.");
+                captureNext = "163-escort-posting-active";
+                break;
+            case 81:
+                Console.WriteLine("Escort posting passed: the posting card put the armed crew on a named-ward escort term.");
                 Console.WriteLine("Fleet order probes passed.");
                 Exit();
                 break;
