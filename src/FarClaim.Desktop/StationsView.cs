@@ -79,6 +79,7 @@ internal sealed partial class FarClaimGame
         {
             var outfitted = campaign.Find(selectedShip) ?? ship;
             if (fittingKitsOpen) DrawFittingKits(outfitted);
+            else if (powerPriorityOpen) DrawPowerPriority(outfitted);
             else if (workshopShip == outfitted) DrawDraftPreview(outfitted);
             else DrawExchangePartner(outfitted);
         }
@@ -679,10 +680,11 @@ internal sealed partial class FarClaimGame
         Label($"ACCEL {fitted.ColdAcceleration:0} U/S^2   TURN {fitted.TurnRate * 180 / MathF.PI:0} DEG/S   " +
             $"BRAKE {fitted.BrakeSeconds:0.00} S   COOL NET HEAT {fitted.ThrustHeatPerSecond:+0;-0;0}%/S", 62, 399);
         if (slot == Slot.Plant && !Catalog.Ship(ship.Hull).SupportsSlot(slot))
-            StatusTag("NO PROCESSING HARDPOINT", new(675, 369, 285, 26), Ink.Amber, Mark.Lock);
+            StatusTag("NO PLANT MOUNT", new(790, 369, 173, 27), Ink.Amber, Mark.Lock);
         else
             Control(new(790, 369, 173, 27), fullTradeIn ? "FULL TRADE-IN" : "MARKET TRADE-IN",
                 () => fullTradeIn = !fullTradeIn, selected: fullTradeIn, style: ControlStyle.Tab, glyph: Mark.Exchange);
+        DrawPowerPriorityToggle();
         var y = 434;
         var start = fittingPage * FittingRows;
         ScrollBar(new(973, 426, 6, FittingRows * 102 - 6), start, FittingRows, modules.Length,
@@ -758,7 +760,7 @@ internal sealed partial class FarClaimGame
         draw.Card(new(59, 756, 262, 52), Ink.CardTop, Ink.Inset, Ink.Border, atYard ? Ink.Cyan : Ink.Red, 3);
         DrawWrapped(footerText, 72, 764, 238, 13, atYard ? Ink.Dim : Ink.Red);
         Control(new(327, 765, 132, 42), "KIT TEMPLATES",
-            () => { fittingKitsOpen = !fittingKitsOpen; fittingPreview = null; }, true, fittingKitsOpen,
+            () => { fittingKitsOpen = !fittingKitsOpen; powerPriorityOpen = false; fittingPreview = null; }, true, fittingKitsOpen,
             glyph: Mark.Core, tint: fittingKitsOpen ? Ink.Amber : Cyan);
         if (campaign.CanUndoRefit(ship.Id))
             Button(new(468, 765, 146, 42), "UNDO REFIT", () => Apply(new UndoRefit(ship.Id)), true, false);

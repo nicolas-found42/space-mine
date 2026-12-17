@@ -5,7 +5,7 @@ using Microsoft.Xna.Framework.Input;
 namespace FarClaim.Desktop;
 
 // Helm-capture probe steps for the fleet and wing order work. Runs after the
-// fleet autonomy probe and ends the helm capture run.
+// fleet autonomy probe; the ship systems probe follows and ends the helm capture run.
 internal sealed partial class FarClaimGame
 {
     private ShipId probeWingTarget;
@@ -341,7 +341,6 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("ROUTE RECORD did not return to the traffic view.");
                 Console.WriteLine("Route record passed: the Routes inspector listed runs, loss rate and margin per route, then returned to traffic.");
                 Console.WriteLine("Fleet order probes passed.");
-                Exit();
                 break;
         }
     }

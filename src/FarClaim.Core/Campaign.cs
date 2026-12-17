@@ -839,6 +839,7 @@ public sealed partial class Campaign
         MoveRocks(At(ship.Sector));
         Fly(ship, input);
         StepShipOverheat(ship, StepTime);
+        StepPower(ship, StepTime);
         SanitizeShipPosition(ship);
 
         var sector = At(ship.Sector);

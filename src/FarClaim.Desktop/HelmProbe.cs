@@ -480,7 +480,8 @@ internal sealed partial class FarClaimGame
                 ProbeMouseSteeringControls(Click);
                 captureNext = "154-input-options-mouse";
                 break;
-            // Fleet and wing orders run last, from frame 355.
+            // Ship and combat systems run last, from frame 386, after the fleet and wing orders from frame 355.
+            case >= 386: ShipSystemsProbe(frame - 386, Click); break;
             case >= 355: FleetOrdersProbe(frame - 282, Click); break;
             case >= 351:
                 if (frame == 351)
