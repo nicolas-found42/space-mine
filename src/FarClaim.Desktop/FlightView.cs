@@ -897,6 +897,8 @@ internal sealed partial class FarClaimGame
             DrawDrive(ship, position, aim, size, Procedural.Pigment(ship.Fit.Paintwork.Trail, tint), player);
         DrawShipAssembly(ship, position, size, ship.Heading, player || !compressedContacts,
             sectorLight: player || !compressedContacts ? Catalog.Sector(ship.Sector).Biome : null);
+        if (player && ship is { Banner: Banner.Freehold, Hull: Hull.Rig } && !ship.Fit.Frame.Layout.Custom)
+            DrawWorkLamps(ship, position, size);
         if (ship.ShieldDelay > 164 && ship.Shield > 0 && (!compressedContacts || player))
             draw.Circle(position, size * .57f, Ink.Alpha(tint, (ship.ShieldDelay - 164) * 3), 2, 24);
         if (player)

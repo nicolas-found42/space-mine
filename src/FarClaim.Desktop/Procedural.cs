@@ -709,8 +709,9 @@ internal sealed partial class Procedural : IDisposable
                 tile.Plate(-.71f, y - .05f, .99f, .10f, dark);
                 tile.Plate(-.63f, y - .028f, .82f, .055f, steel);
                 tile.Plate(.22f, y - .062f, .19f, .124f, paint);
-                tile.Spill(.30f, y, .15f, Ink.Text, .32f);
-                tile.Plate(.28f, y - .031f, .087f, .065f, Ink.Text);
+                // Work lamps share Wake Exchange's berth lamp material.
+                tile.Spill(.30f, y, .15f, FarClaimGame.WorkLamp, .32f);
+                tile.Plate(.28f, y - .031f, .087f, .065f, FarClaimGame.WorkLamp);
             }
             tile.Polygon(dark,(.18f,-.21f),(.55f,-.23f),(.48f,0),(.55f,.23f),(.18f,.21f),(.35f,0));
             tile.Polygon(steel,(.41f,-.26f),(.71f,-.37f),(.63f,-.23f),(.49f,-.19f));

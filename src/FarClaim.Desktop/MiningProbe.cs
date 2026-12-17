@@ -307,6 +307,26 @@ internal sealed partial class FarClaimGame
                 VerifyHullGlyphs(0, "Above 19 px");
                 Console.WriteLine("Distant hulls kept their art at 17.3 px, handed off to banner glyphs at 13.5 px, held the glyphs back at 17.3 px and returned to art at 20 px.");
                 break;
+            case 137:
+                StageCutOpenings();
+                campaign.Flagship.Position = new(420, 120);
+                campaign.Flagship.Heading = 0;
+                camera = X(new System.Numerics.Vector2(470, 120));
+                zoom = desiredZoom = 2.1f;
+                break;
+            case 139:
+            case 141:
+            case 143:
+            case 145:
+                {
+                    var turn = (frame - 139) / 2;
+                    VerifyWorkLamps(campaign.Flagship.Heading);
+                    if (turn == 0) captureNext = "132-wren-work-lamps";
+                    if (turn == 2) captureNext = "133-wren-work-lamps-turned";
+                    campaign.Flagship.Heading = (turn + 1) * MathF.PI / 2 + (turn == 1 ? .4f : 0);
+                    if (turn == 3) Console.WriteLine("The Wren's work lamps stayed on their rail sockets and cast ahead through four headings.");
+                    break;
+                }
         }
     }
 }
