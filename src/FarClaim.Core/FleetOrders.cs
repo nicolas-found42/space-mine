@@ -12,6 +12,7 @@ public sealed partial class Campaign
     {
         OrderWing wing => IssueWingOrder(wing),
         HuntRaiderFleet hunt => IssueRaiderHunt(hunt),
+        CloneSquadron clone => CloneSquadronTemplate(clone),
         _ => ActionResult.Reject("Unknown fleet order.")
     };
 

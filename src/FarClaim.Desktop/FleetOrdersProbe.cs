@@ -12,6 +12,30 @@ internal sealed partial class FarClaimGame
     private ShipId probeHunter;
     private PostingOffer probeChosenOffer;
 
+    private void PrepareSquadronCloneProbe()
+    {
+        campaign = Campaign.New();
+        campaign.Of(Banner.Freehold).Credits = 6000;
+        campaign.Local.Port!.Stock = new(Alloy: 60, Cells: 40);
+        var ship = new Ship
+        {
+            Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Name = "Probe picket",
+            Hull = Hull.Escort, Fit = Catalog.DefaultFit(Hull.Escort), Sector = Catalog.Home, Next = Catalog.Home,
+            Order = new(Duty.Patrol, Catalog.Home, Catalog.Home)
+        };
+        ship.HitPoints = ship.MaximumHull;
+        ship.Crew = ship.RequiredCrew;
+        campaign.State.Ships.Add(ship);
+        if (!campaign.Execute(new CreateSquadron("Probe Guard", Catalog.Home, ship.Order, Hull.Escort, 2)).Ok)
+            throw new InvalidOperationException("The clone probe could not create its squadron.");
+        Navigate(Deck.Fleet);
+        fleetFilter = FleetFilter.All;
+        SelectShip(ship);
+        fleetAux = FleetAux.Squadrons;
+        showCrewPostings = false;
+        toastSeconds = 0;
+    }
+
     private void PrepareEscortPostingProbe()
     {
         campaign = Campaign.New();
@@ -119,6 +143,19 @@ internal sealed partial class FarClaimGame
                 break;
             case 81:
                 Console.WriteLine("Escort posting passed: the second of two posting cards put the armed crew on its named-ward escort term.");
+                PrepareSquadronCloneProbe();
+                break;
+            case 82:
+                click("CLONE");
+                break;
+            case 83:
+                if (campaign.State.Squadrons is not [var original, var copy] || copy.Name != $"{original.Name} II" ||
+                    campaign.SquadronQueuedCount(copy.Id) == 0)
+                    throw new InvalidOperationException("The squadron CLONE control did not copy the squadron and queue a hull.");
+                captureNext = "164-squadron-clone";
+                break;
+            case 84:
+                Console.WriteLine("Squadron clone passed: CLONE copied the squadron and queued its first hull.");
                 Console.WriteLine("Fleet order probes passed.");
                 Exit();
                 break;

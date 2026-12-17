@@ -1001,8 +1001,10 @@ internal sealed partial class FarClaimGame
             var assignBlocker = ship.Id == campaign.State.Flagship ? "FLAGSHIP IS MANUAL" : null;
             Control(new(835, y, 244, 30), "ASSIGN SHIP", () => Apply(new AssignToSquadron(squad.Id, ship.Id)),
                 assignBlocker is null, glyph: Mark.Fleet, disabledReason: assignBlocker);
-            Control(new(1089, y, 280, 30), "REINFORCE", () => Apply(new ReinforceSquadron(squad.Id)),
+            Control(new(1089, y, 176, 30), "REINFORCE", () => Apply(new ReinforceSquadron(squad.Id)),
                 true, glyph: Mark.Yard);
+            Control(new(1273, y, 96, 30), "CLONE", () => Apply(new CloneSquadron(squad.Id)), true, glyph: Mark.Fleet,
+                accessibleText: $"Clone {squad.Name} and queue its hulls");
             y += 42;
         }
     }

@@ -114,7 +114,8 @@ var scenarios = new (string Name, Action Run)[]
     ("wing quick orders: attack, cover, regroup and hold from the cockpit", FleetOrdersScenarios.WingQuickOrders),
     ("hunt a named raider flotilla with a ship or a squadron", FleetOrdersScenarios.HuntNamedRaiderFlotilla),
     ("escort posting: shield an unescorted hauler for a depot fee", FleetOrdersScenarios.EscortPosting),
-    ("postings offer a choice of the two best open postings", FleetOrdersScenarios.PostingChoiceOfTwo)
+    ("postings offer a choice of the two best open postings", FleetOrdersScenarios.PostingChoiceOfTwo),
+    ("clone a squadron and queue its reinforcements", FleetOrdersScenarios.CloneSquadronQueuesReinforcements)
 };
 try
 {

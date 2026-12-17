@@ -368,4 +368,55 @@ internal static class FleetOrdersScenarios
         Check.That(game.PostingChoices(game.State.Flagship).Count == 0, "The flagship was offered a posting.");
         Check.World(game);
     }
+
+    public static void CloneSquadronQueuesReinforcements()
+    {
+        var (game, wing) = HunterFixture(1);
+        var patrol = wing[0].Order;
+        Check.Give(game, new CreateSquadron("Needle Guard", Catalog.Home, patrol, Hull.Escort, 2));
+        var source = game.State.Squadrons![0];
+        Check.Give(game, new AssignToSquadron(source.Id, wing[0].Id));
+        source.Crest = Enum.GetValues<Insignia>().Last();
+        source.Replacements = new() { [Hull.Escort] = Catalog.DefaultFit(Hull.Escort) };
+        Check.That(!game.Execute(new CloneSquadron(new(99))).Ok, "An unknown squadron was cloned.");
+
+        var credits = game.Credits;
+        Check.Give(game, new CloneSquadron(source.Id));
+        var clone = game.State.Squadrons[^1];
+        Check.That(clone.Id != source.Id && clone.Name == "Needle Guard II" && clone.HomeYard == source.HomeYard &&
+            clone.StandingOrder == patrol && clone.Crest == source.Crest && clone.Members.Count == 0 &&
+            clone.TargetHulls.SequenceEqual(source.TargetHulls) && clone.Replacements!.SequenceEqual(source.Replacements),
+            "The clone did not copy the squadron's composition, order and designs without its members.");
+        Check.That(!ReferenceEquals(clone.TargetHulls, source.TargetHulls) && !ReferenceEquals(clone.Replacements, source.Replacements),
+            "The clone shares its composition with the source.");
+        Check.That(game.SquadronQueuedCount(clone.Id) > 0 && game.Credits < credits,
+            "Cloning did not queue a paid reinforcement hull for the new squadron.");
+        clone.TargetHulls[Hull.Escort] = 5;
+        Check.That(source.TargetHulls[Hull.Escort] == 2, "Changing the clone changed the source.");
+        clone.TargetHulls[Hull.Escort] = 2;
+
+        // A second clone gets a distinct name; save and load keep both.
+        game.Local.Port!.Build = null;
+        Check.Give(game, new CloneSquadron(source.Id));
+        Check.That(game.State.Squadrons.Count == 3 && game.State.Squadrons[^1].Name != clone.Name,
+            "A second clone reused the first clone's name.");
+        var resumed = Campaign.Deserialize(game.Serialize());
+        Check.That(resumed.State.Squadrons!.Select(squad => squad.Name).SequenceEqual(game.State.Squadrons.Select(squad => squad.Name)),
+            "The cloned squadrons were lost on save.");
+
+        // A built hull joins the clone and takes its standing order.
+        var (built, hulls) = HunterFixture(0);
+        Check.Give(built, new CreateSquadron("Long Watch", Catalog.Home, new(Duty.Patrol, Catalog.Home, Catalog.Home), Hull.Escort, 1));
+        Check.Give(built, new CloneSquadron(built.State.Squadrons![0].Id));
+        var copy = built.State.Squadrons[^1];
+        for (var second = 0; second < 600 && copy.Members.Count == 0; second++)
+            Check.Tick(built, Campaign.TicksPerSecond);
+        Check.That(copy.Members.Count == 1 && built.Find(copy.Members[0])?.Order.Duty == Duty.Patrol,
+            "The clone's queued hull did not join it with the copied standing order.");
+
+        // A clone needs the home yard to still be an owned shipyard.
+        game.Local.Port!.Owner = Banner.Meridian;
+        Check.That(!game.Execute(new CloneSquadron(source.Id)).Ok, "A squadron was cloned after losing its home yard.");
+        Check.World(built);
+    }
 }
