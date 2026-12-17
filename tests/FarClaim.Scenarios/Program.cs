@@ -153,6 +153,7 @@ var scenarios = new (string Name, Action Run)[]
     ("field stores: ships away from Freehold ports draw stores, run short softly, restock from depot Cells and survive reload", EconomyEndgameScenarios.FieldStores),
     ("hull footprint: occupied cells set rock contact and cut clearance, old hulls keep the circle", HullFootprintScenarios.Run),
     ("capacitor brownouts: capacitor bridges a spike, lowest power priority shuts down first, re-rank, sag, save and berth", ShipSystemsScenarios.Brownouts),
+    ("boarding: disabled target, broken contact and a saved boarding party", ShipSystemsScenarios.Boarding),
     ("seed soak sample: one generated seed keeps world, money and save invariants and a resumed save tracks the uninterrupted run", SeedSoak.Sample),
 };
 try

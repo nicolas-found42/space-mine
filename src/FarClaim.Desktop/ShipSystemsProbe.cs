@@ -71,7 +71,29 @@ internal sealed partial class FarClaimGame
                 break;
             case 8:
                 Console.WriteLine("Brownout passed: the cockpit warned while the capacitor drained, then the lowest-ranked scanner shut down.");
-                Console.WriteLine("Ship systems probes passed.");
+                campaign = Campaign.New();
+                campaign.Local.Rocks.Clear();
+                campaign.Execute(new SetRelation(Banner.Cinder, Relation.War));
+                var boarder = campaign.Flagship;
+                boarder.Hull = Hull.Escort;
+                boarder.Fit = Catalog.DefaultFit(boarder.Hull);
+                boarder.Crew = 2;
+                boarder.Docked = false;
+                var prize = campaign.State.Ships.First(s => s.Banner == Banner.Cinder && s.Hull == Hull.Rig);
+                prize.Sector = boarder.Sector;
+                prize.Position = boarder.Position + new System.Numerics.Vector2(110, 0);
+                prize.Fault = Subsystem.Drive;
+                prize.FaultTicks = 300;
+                prize.Name = "KESTREL";
+                SelectShip(boarder);
+                Navigate(Deck.Cockpit);
+                toastSeconds = 0;
+                captureNext = "193-boarding";
+                break;
+            case 9:
+                click("BOARD KESTREL · 1 CREW");
+                if (campaign.State.Boarding == null) throw new InvalidOperationException("Boarding control failed.");
+                Console.WriteLine("Ship systems probes passed, including the cockpit boarding order.");
                 break;
         }
     }

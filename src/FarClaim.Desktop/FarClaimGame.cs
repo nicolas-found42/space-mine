@@ -1413,6 +1413,14 @@ internal sealed partial class FarClaimGame : Game
                 DrawDeck();
                 if (portraitConsole) DrawConsolePaneControls();
             }
+            else if (campaign.BoardingTarget() is { } prize)
+            {
+                var board = campaign.State.Boarding;
+                var label = board is null ? $"BOARD {prize.Name} · 1 CREW" :
+                    $"BOARDING · {(Campaign.BoardingTicks - (campaign.State.Tick - board.StartedAt)) / 60f:0.0}s";
+                Control(CharterAction, label, () => Apply(new BoardShip(prize.Id)), board is null,
+                    style: ControlStyle.Hazard, glyph: Mark.Assault, disabledReason: "Stay within 240 u until capture.");
+            }
             else if (campaign.RevocationSecondsLeft is { } review)
                 Control(CharterAction, $"CHARTER REVIEW {review / 60}:{review % 60:00} [F3]", () => Navigate(Deck.Charter),
                     style: ControlStyle.Hazard, glyph: Mark.Warning);

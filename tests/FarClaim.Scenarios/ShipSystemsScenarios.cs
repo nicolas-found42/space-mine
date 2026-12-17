@@ -38,6 +38,32 @@ internal static class ShipSystemsScenarios
         return ship;
     }
 
+    public static void Boarding()
+    {
+        var game = Arena();
+        var player = game.Flagship;
+        player.Hull = Hull.Escort;
+        player.Fit = Catalog.DefaultFit(player.Hull);
+        player.Crew = 2;
+        var target = Spawn(game, Banner.Cinder, Hull.Rig, player.Position + new Vector2(100, 0), Duty.Standby);
+        var board = new BoardShip(target.Id);
+        Check.That(!game.Execute(board).Ok, "An intact hull could be taken.");
+        target.Fault = Subsystem.Drive;
+        target.FaultTicks = 300;
+        Check.Give(game, board);
+        Check.Tick(game, 30);
+        var fork = Campaign.Deserialize(game.Serialize());
+        target.Position = player.Position + new Vector2(400, 0);
+        Check.Tick(game, 1);
+        Check.That(game.State.Boarding == null && player.Crew == 2 && target.Banner == Banner.Cinder,
+            "Breaking contact cost a crew member or captured the target.");
+        Check.Tick(fork, Campaign.BoardingTicks - 30);
+        var result = Campaign.Deserialize(fork.Serialize());
+        Check.That(result.State.Boarding == null && result.Flagship.Crew == 1 &&
+            result.Find(target.Id) is { Banner: Banner.Freehold, Crew: 1, Order.Duty: Duty.Standby } &&
+            !result.Execute(board).Ok, $"Boarding failed: {result.State.Boarding}, crew {result.Flagship.Crew}, target {result.Find(target.Id)?.Banner} at {result.Find(target.Id)?.Position}, player {result.Flagship.Position}, log {string.Join(" ", result.State.Log.TakeLast(4).Select(entry => entry.Text))}.");
+    }
+
     private static bool Rejects(Campaign game)
     {
         try { Campaign.Deserialize(game.Serialize()); }

@@ -717,6 +717,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(HuntRaiderFleet), "HuntRaiderFleet")]
 [JsonDerivedType(typeof(CloneSquadron), "CloneSquadron")]
 [JsonDerivedType(typeof(SetFlagshipTow), "SetFlagshipTow")]
+[JsonDerivedType(typeof(BoardShip), "BoardShip")]
 [JsonDerivedType(typeof(SetPowerPriority), "SetPowerPriority")]
 public abstract record Command
 {
