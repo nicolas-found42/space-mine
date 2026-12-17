@@ -153,9 +153,13 @@ var scenarios = new (string Name, Action Run)[]
     ("field stores: ships away from Freehold ports draw stores, run short softly, restock from depot Cells and survive reload", EconomyEndgameScenarios.FieldStores),
     ("hull footprint: occupied cells set rock contact and cut clearance, old hulls keep the circle", HullFootprintScenarios.Run),
     ("capacitor brownouts: capacitor bridges a spike, lowest power priority shuts down first, re-rank, sag, save and berth", ShipSystemsScenarios.Brownouts),
+    ("seed soak sample: one generated seed keeps world, money and save invariants and a resumed save tracks the uninterrupted run", SeedSoak.Sample),
 };
 try
 {
+    // The full seed soak (32 seeds by default) runs on request only; the default list runs one sample seed.
+    if (args is ["--soak", .. var soakArgs])
+        return SeedSoak.Run(soakArgs);
     if (args is ["--inspect-playtest-save", var playtestSave])
     {
         InspectPlaytestSave(playtestSave);
