@@ -299,6 +299,11 @@ internal sealed partial class Pilot(int seed, bool recordProof = false)
         if (Ship.Docked) return;
         FlyTo(FlightLaw.DockPoint, FlightLaw.DockRadius, FlightLaw.DockSpeed);
         Command(new Dock());
+        // Keep the relief carrier fit for the next sortie. A damaged core can
+        // drop the shield or fractionator even while the ship still flies.
+        if (Ship.HitPoints < .5f * Ship.MaximumHull && Game.QuoteRepair(Ship) is { Blocker: null } quote &&
+            Game.Credits >= quote.Price + 75)
+            Command(new Repair(Ship.Id, quote.Price, quote.Alloy));
     }
 
     public void Undock()

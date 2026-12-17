@@ -693,6 +693,7 @@ static void PlayFurther(Pilot pilot, bool tradeLed, bool recovery)
     FundWake(pilot, capital.Price + capital.Crew * 58 + 450, "capital commission budget", 310);
     CollectYardMaterials(pilot, capital.Materials);
     FundWake(pilot, capital.Price + capital.Crew * 58 + 110, "funded capital order", 210);
+    if (!house.Stock.Covers(capital.Materials)) CollectYardMaterials(pilot, capital.Materials);
     Await(pilot, () => game.Credits >= capital.Price + capital.Crew * 58 && house.Stock.Covers(capital.Materials),
         230, "capital hull and crew", capital.Price + capital.Crew * 58);
     var flagship = CreateCrew(pilot, Hull.Capital);
@@ -735,7 +736,7 @@ static void CollectYardMaterials(Pilot pilot, Load required)
             var fromDepot = Math.Min(missing, stock);
             if (fromDepot > 0) pilot.Command(new Store(material, fromDepot));
             var order = Math.Min(missing - fromDepot, port.MarketStock[material]);
-            if (order > 0) pilot.TryAvailable(new Exchange(material, order));
+            while (order > 0 && !pilot.TryAvailable(new Exchange(material, order)).Ok) order--;
         }
         MoveToPort(pilot, Catalog.Home);
         if (pilot.Ship.Cargo[material] > 0)
@@ -769,6 +770,27 @@ static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned)
 {
     var game = pilot.Game;
     const int replacement = 6;
+    // Below 60% integrity even a stocked relay can lose its charge between
+    // cycles. Stage repair alloy before draining a relay so its neighbors can carry the outage.
+    foreach (var site in owned.Where(id => id != Catalog.Home).OrderBy(id => game.At(id).Port!.Integrity))
+    {
+        var relay = game.At(site).Port!;
+        var missing = (int)Math.Ceiling(relay.MaximumIntegrity * .6) - relay.Integrity;
+        if (missing <= 0) continue;
+        MoveToPort(pilot, Catalog.Home);
+        var alloy = Math.Min((missing + 19) / 20, Math.Min(game.Local.Port!.Stock.Alloy,
+            Math.Min(pilot.Ship.Capacity - pilot.Ship.Cargo.Total, game.AvailableCapacity(site, false))));
+        if (alloy <= 0) continue;
+        pilot.Command(new Store(Material.Alloy, alloy));
+        MoveToPort(pilot, site);
+        var unload = Math.Min(alloy, game.AvailableCapacity(site, false));
+        if (unload > 0) pilot.Command(new Store(Material.Alloy, -unload));
+        MoveToPort(pilot, Catalog.Home);
+    }
+    // Carry enough reserve into the outage to avoid selling the other
+    // relays' emergency stock to pay for replacement cells.
+    if (owned.Any(id => game.At(id).Port!.Stock.Cells < 6))
+        ResupplyCorridor(pilot, owned, reserveSeconds: 100);
     var candidates = owned.Where(id => id != Catalog.Home && game.At(id).Port is { Stock.Cells: > 0 } relay &&
             relay.Stock.Cells < pilot.Ship.Capacity - replacement && !relay.Has(Facility.Refinery) &&
             !game.State.Ships.Any(ship => ship is { Banner: Banner.Freehold, Alive: true, Order.Duty: Duty.Haul,
@@ -900,7 +922,7 @@ static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned)
             RaiseCashAbroad(pilot, 1200);
         if (pilot.Ship.Cargo.Cells < 15 && game.Credits < 150)
             ProcessRecoveryIce(pilot, owned);
-        if (!LevelCorridor(pilot, owned, 10)) ResupplyCorridor(pilot, owned, reserveSeconds: 105);
+        if (!LevelCorridor(pilot, owned, 10, buy: !owned.Any(id => game.At(id).Port!.Stock.Cells > 16))) ResupplyCorridor(pilot, owned, reserveSeconds: 105);
     }
     Check.That(ReadyForHold(),
         "Could not secure the restored corridor: " + string.Join(", ",
@@ -1426,6 +1448,25 @@ static void FundWake(Pilot pilot, int credits, string milestone, int seconds)
             pilot.Command(new Assign(ship.Id, Order.StandbyAt(ship.Sector)));
     }
     for (var trip = 0; trip < 5 && pilot.Game.Credits < credits; trip++) RaiseCashAbroad(pilot, credits);
+    // An alloy glut can leave no bids for anything in the depots. Cut a
+    // fresh lot against live demand instead of waiting for those bids to change.
+    var game = pilot.Game;
+    for (var lot = 0; lot < 6 && game.State.Progress.Won && game.Credits < credits && pilot.Ship.Sector == Catalog.Home; lot++)
+    {
+        var rock = game.Local.Rocks.Where(r => r.Units > 0 && game.QuoteBuyer(Catalog.Home, r.Material, 8).ExecutableUnits > 0)
+            .MinBy(r => Vector2.DistanceSquared(pilot.Ship.Position, r.Position));
+        if (rock is not null)
+        {
+            pilot.Mine(rock, Math.Min(24, rock.Units), material: rock.Material);
+            pilot.Dock();
+            foreach (var material in Catalog.Materials)
+            {
+                var sale = game.QuoteBuyer(Catalog.Home, material, pilot.Ship.Cargo[material]).ExecutableUnits;
+                if (sale > 0) pilot.Command(new Exchange(material, -sale));
+            }
+            ReturnToWake(pilot);
+        }
+    }
     Await(pilot, () => pilot.Game.Credits >= credits, seconds, milestone, credits);
 }
 
