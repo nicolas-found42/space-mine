@@ -200,7 +200,9 @@ internal sealed partial class FarClaimGame : Game
         audio = new(probeDirectory is not null);
         if (probeDirectory is null)
         {
+            var firstLaunch = !File.Exists(GameSettings.SettingsPath);
             settings = GameSettings.Load(GameSettings.SettingsPath);
+            if (ReviewWhatsNew(firstLaunch)) settings.Save(GameSettings.SettingsPath);
             bindings = InputBindings.Load(GameSettings.BindingsPath);
             if (!File.Exists(GameSettings.BindingsPath)) bindings.Save(GameSettings.BindingsPath);
             mouseSteering = settings.MouseSteering;
@@ -458,7 +460,8 @@ internal sealed partial class FarClaimGame : Game
         }
         if (PressBind(Bind.Back))
         {
-            if (deck == Deck.Settings) CloseSettings();
+            if (whatsNewOpen) CloseWhatsNew(false);
+            else if (deck == Deck.Settings) CloseSettings();
             else if (deck == Deck.Cockpit && radialPinned) radialPinned = false;
             else if (deck == Deck.Atlas && postureDraft is not null) postureDraft = null;
             else if (deck == Deck.Atlas && routeDraft is not null) CancelRouteDraft();
@@ -1345,6 +1348,7 @@ internal sealed partial class FarClaimGame : Game
                 DrawFleetCommandOverlay();
             }
             if (!promoProbe && !stackedAtlas && !AdaptiveConsole) DrawToast();
+            if (!promoProbe && whatsNewOpen) DrawWhatsNew();
             if (!promoProbe && clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
             draw.End();
         }

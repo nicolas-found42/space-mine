@@ -59,7 +59,7 @@ internal sealed partial class FarClaimGame
     ];
 
 
-    private enum HandbookPage { Controls, Checkout, Controller, FirstOrder }
+    private enum HandbookPage { Controls, Checkout, Controller, FirstOrder, WhatsNew }
     private HandbookPage handbookPage;
     private int handbookGroup;
 
@@ -107,6 +107,13 @@ internal sealed partial class FarClaimGame
         if (handbookPage is HandbookPage.Checkout or HandbookPage.FirstOrder)
             Control(new(956, 210, 446, 37), "FIRST ORDER GUIDE", () => handbookPage = HandbookPage.FirstOrder,
                 selected: handbookPage == HandbookPage.FirstOrder, glyph: Mark.Fleet, visible: "OUTFIT & FIRST CREW ORDER");
+        Control(new(1180, 118, 222, 40), "WHAT'S NEW GUIDE", () => handbookPage = HandbookPage.WhatsNew,
+            selected: handbookPage == HandbookPage.WhatsNew, glyph: Mark.Charter, visible: "WHAT'S NEW");
+        if (handbookPage == HandbookPage.WhatsNew)
+        {
+            DrawWhatsNewPage();
+            return;
+        }
         if (handbookPage == HandbookPage.FirstOrder)
         {
             DrawFirstOrderGuide();

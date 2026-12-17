@@ -727,7 +727,47 @@ internal sealed partial class FarClaimGame
             case 220:
                 Console.WriteLine("Fleet registry and fittings lists show scroll bars that page on click.");
                 break;
-            case 221:
+            case 225:
+                campaign = Campaign.New();
+                Navigate(Deck.Atlas);
+                settings.LastSeenRelease = null;
+                if (ReviewWhatsNew(firstLaunch: true) != true || whatsNewOpen || settings.LastSeenRelease != WhatsNewRelease)
+                    throw new InvalidOperationException("A first-ever launch did not record the release silently.");
+                settings.LastSeenRelease = "FAR CLAIM · AN OLDER RELEASE";
+                ReviewWhatsNew(firstLaunch: false);
+                if (!whatsNewOpen) throw new InvalidOperationException("A changed release did not open What's New.");
+                break;
+            case 227:
+                if (hotspots.Count != 2 || hotspots.Any(item => !item.Label.Contains("WHAT'S NEW", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("What's New left controls underneath it active.");
+                Expect(WhatsNewRelease, "What's New did not name its release.");
+                Expect("Exchange previews show your balance", "What's New did not list the changes.");
+                captureNext = "182-whats-new";
+                break;
+            case 228:
+                click("CLOSE WHAT'S NEW");
+                break;
+            case 230:
+                if (whatsNewOpen || settings.LastSeenRelease != WhatsNewRelease || deck != Deck.Atlas)
+                    throw new InvalidOperationException("Closing What's New did not record the release.");
+                if (ReviewWhatsNew(firstLaunch: false) || whatsNewOpen)
+                    throw new InvalidOperationException("What's New opened again for a release already seen.");
+                whatsNewOpen = true;
+                break;
+            case 232:
+                click("OPEN WHAT'S NEW IN HANDBOOK");
+                break;
+            case 234:
+                if (whatsNewOpen || deck != Deck.Help || handbookPage != HandbookPage.WhatsNew)
+                    throw new InvalidOperationException("What's New did not open its handbook page.");
+                Expect("Claims now show one continuous border", "The handbook What's New page did not list the changes.");
+                captureNext = "183-handbook-whats-new";
+                break;
+            case 235:
+                handbookPage = HandbookPage.Controls;
+                Console.WriteLine("What's New opens once per release, blocks controls underneath, and stays in the handbook.");
+                break;
+            case 236:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
