@@ -1,4 +1,5 @@
 using FarClaim.Core;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 
 namespace FarClaim.Desktop;
@@ -7,6 +8,31 @@ namespace FarClaim.Desktop;
 // so a step that changes state is followed by a step that inspects it.
 internal sealed partial class FarClaimGame
 {
+    // Counts closed outlines: every vertex must join exactly two segments, then outlines are the
+    // connected components of that vertex graph.
+    private static int TerritoryOutlines((Banner Banner, Vector2 A, Vector2 B)[] segments)
+    {
+        var links = new Dictionary<Vector2, List<Vector2>>();
+        foreach (var (_, a, b) in segments)
+        {
+            (links.TryGetValue(a, out var fromA) ? fromA : links[a] = []).Add(b);
+            (links.TryGetValue(b, out var fromB) ? fromB : links[b] = []).Add(a);
+        }
+        if (links.Values.Any(list => list.Count != 2)) return -1;
+        var seen = new HashSet<Vector2>();
+        var outlines = 0;
+        foreach (var start in links.Keys)
+        {
+            if (!seen.Add(start)) continue;
+            outlines++;
+            var stack = new Stack<Vector2>([start]);
+            while (stack.Count > 0)
+                foreach (var next in links[stack.Pop()])
+                    if (seen.Add(next)) stack.Push(next);
+        }
+        return outlines;
+    }
+
     private void ReadoutProbe(int frame, Action<string> click)
     {
         if (frame == 0) draw.TextLog = [];
@@ -537,7 +563,46 @@ internal sealed partial class FarClaimGame
             case 135:
                 Console.WriteLine("Routes layer hatches watch, high-heat and strike lanes, and leaves quiet lanes clean.");
                 break;
-            case 136:
+            case 140:
+            {
+                campaign = Campaign.New();
+                foreach (var sector in campaign.State.Sectors) sector.Controller = null;
+                // Home and a neighbour merge into one Freehold region; a distant rival holds its own.
+                campaign.At(Catalog.Home).Controller = Banner.Freehold;
+                campaign.At(Catalog.Neighbors(Catalog.Home)[0]).Controller = Banner.Freehold;
+                campaign.At(ProbeRivalMarket(out var rival)).Controller = rival;
+                Navigate(Deck.Atlas);
+                ChooseAtlasLayer(ChartLayer.Claims);
+                break;
+            }
+            case 142:
+            {
+                var borders = TerritoryBorders();
+                foreach (var banner in new[] { Banner.Freehold, borders.First(item => item.Banner != Banner.Freehold).Banner })
+                {
+                    var segments = borders.Where(item => item.Banner == banner).ToArray();
+                    if (segments.Length < 8) throw new InvalidOperationException($"{banner} has no traced territory border.");
+                    if (TerritoryOutlines(segments) != 1)
+                        throw new InvalidOperationException($"{banner} territory is not one continuous closed outline.");
+                }
+                captureNext = "176-claims-territory-borders";
+                break;
+            }
+            case 143:
+            {
+                // Losing the neighbour splits nothing and shrinks the region; losing everything clears it.
+                foreach (var sector in campaign.State.Sectors)
+                    if (sector.Controller == Banner.Freehold && sector.Id != Catalog.Home) sector.Controller = null;
+                var before = TerritoryBorders().Count(item => item.Banner == Banner.Freehold);
+                if (before == 0 || TerritoryOutlines(TerritoryBorders().Where(item => item.Banner == Banner.Freehold).ToArray()) != 1)
+                    throw new InvalidOperationException("A single Freehold sector did not keep one closed outline.");
+                campaign.At(Catalog.Home).Controller = null;
+                if (TerritoryBorders().Any(item => item.Banner == Banner.Freehold))
+                    throw new InvalidOperationException("Freehold kept a territory border after losing every sector.");
+                Console.WriteLine("Claims layer traces one continuous border per controller region.");
+                break;
+            }
+            case 144:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();

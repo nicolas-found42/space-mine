@@ -89,6 +89,7 @@ internal sealed partial class FarClaimGame
                 if (supplied)
                     draw.Circle(spot, 40f + level * 2f, Ink.Alpha(tint, 78), 1f, 48);
             }
+            DrawTerritoryBorders();
         }
 
         var flagshipSector = campaign.Flagship.Sector;
