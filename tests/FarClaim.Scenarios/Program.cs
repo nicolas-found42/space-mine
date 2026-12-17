@@ -148,10 +148,14 @@ var scenarios = new (string Name, Action Run)[]
     ("founding edges: exact affordability, reversed candidate order and saves before the decision and the spend", FoundingEdgeScenarios.Run),
     ("convoy truth: shared headroom, save mid-transit, then fill, cut the lane or lose the carrier and resume", ConvoyTruthScenarios.Run),
     ("save generations: five saves keep the newest three stamped generations, each round-trips, and restoring an older one saves as a new number", SaveGenerationScenarios.RotationAndRoundTrip),
-    ("save generations: a tampered or truncated newest generation falls back to the next readable one", SaveGenerationScenarios.CorruptNewestFallsBack)
+    ("save generations: a tampered or truncated newest generation falls back to the next readable one", SaveGenerationScenarios.CorruptNewestFallsBack),
+    ("seed soak sample: one generated seed keeps world, money and save invariants and a resumed save tracks the uninterrupted run", SeedSoak.Sample)
 };
 try
 {
+    // The full seed soak (32 seeds by default) runs on request only; the default list runs one sample seed.
+    if (args is ["--soak", .. var soakArgs])
+        return SeedSoak.Run(soakArgs);
     if (args is ["--inspect-playtest-save", var playtestSave])
     {
         InspectPlaytestSave(playtestSave);
