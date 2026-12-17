@@ -14,6 +14,12 @@ internal sealed partial class FarClaimGame
     {
         var result = action();
         operationsNotice = result.Message;
+        if (result.Ok)
+        {
+            campaignDirty = true;
+            saveRevision++;
+            audio.Play(NoticeKind.Info, worldTime, muted);
+        }
         Toast(result.Message, result.Ok);
     }
 
