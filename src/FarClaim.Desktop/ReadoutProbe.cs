@@ -602,7 +602,43 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Claims layer traces one continuous border per controller region.");
                 break;
             }
-            case 144:
+            case 150:
+                campaign = Campaign.New();
+                branch = Branch.Passage;
+                charterRewardAward = -1;
+                Navigate(Deck.Charter);
+                break;
+            case 152:
+                if (hotspots.Any(item => item.Label.StartsWith("OPEN DESK · Weight", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("A locked charter offered a desk link.");
+                click("OPEN DESK · First echo");
+                break;
+            case 154:
+                if (deck != Deck.Cockpit) throw new InvalidOperationException("The survey charter did not open the cockpit.");
+                // Earn and file the first three Passage charters so The rig is yours opens.
+                campaign.State.Progress.Earned |= 0b111;
+                Navigate(Deck.Charter);
+                break;
+            case 156:
+                if (hotspots.Any(item => item.Label == "OPEN DESK · Cash at the Wake"))
+                    throw new InvalidOperationException("An earned charter still offered a desk link.");
+                captureNext = "177-charter-desk-links";
+                break;
+            case 157:
+                click("OPEN DESK · The rig is yours");
+                break;
+            case 159:
+                if (deck != Deck.Station || service != ServicePage.Fittings)
+                    throw new InvalidOperationException("The refit charter did not open the Fittings desk.");
+                branch = Branch.Security;
+                Navigate(Deck.Charter);
+                break;
+            case 161:
+                if (hotspots.Any(item => item.Label == "OPEN DESK · The Far Claim"))
+                    throw new InvalidOperationException("The ratification row linked away from its own proof page.");
+                Console.WriteLine("Charter requirement rows open the desk that works them, and only while open.");
+                break;
+            case 162:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
