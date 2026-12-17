@@ -1346,16 +1346,10 @@ internal sealed partial class FarClaimGame
         Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 503, 805,
             ship.MaximumShield == 0 ? 0 : ship.Shield / ship.MaximumShield, ImpactGaugeTint(ImpactOutcome.Shield, Cyan));
         Gauge(ship.Packed.Total == 0 ? "HOLD" : $"HOLD +{ship.Packed.Total} V", $"{ship.Cargo.Total}/{ship.Capacity} T", 750, 751, 0, tint);
-        var offset = 750f;
-        foreach (var material in Catalog.Materials)
-        {
-            var width = 209f * ship.Cargo[material] / Math.Max(1, ship.Capacity);
-            draw.Rect(offset, 771, Math.Max(0, width - 1), 11, Procedural.Materials[(int)material]);
-            offset += width;
-        }
+        DrawHoldBays(ship, 750, 771);
         var output = FlightPerformance.ThrustOutput(ship.Heat);
         var thermal = output < .995f;
-        Gauge("HEAT", $"{ship.Heat:0}%", 750, 805, ship.Heat / 100, thermal ? Ink.Red : Ink.Amber);
+        DrawHeatGauge(ship, thermal, 750, 805);
         draw.Rect(750 + 209 * ThermalRedline, 822, 2, 17, Ink.Red);
         if (thermal)
         {

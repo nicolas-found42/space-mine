@@ -477,6 +477,7 @@ internal sealed partial class FarClaimGame
                 ProbeMouseSteeringControls(Click);
                 captureNext = "154-input-options-mouse";
                 break;
+            case >= 73: CockpitReadoutProbe(frame); break;
             case >= 60: FleetAutonomyProbe(frame, Click); break;
             case >= 54:
                 if (frame == 54)
