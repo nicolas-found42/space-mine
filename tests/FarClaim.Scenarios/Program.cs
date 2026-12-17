@@ -24,7 +24,7 @@ var scenarios = new (string Name, Action Run)[]
     ("stasis on spinning rock, loose cargo and traffic", FractureScenarios.Stasis),
     ("shield recovery depends on actual loss and available capacity", FractureScenarios.Leech),
     ("irregular outlines and continuous ice plumes across reloads", FractureScenarios.Shapes),
-    ("resonant split, hull clearance and four independent cuts", FractureScenarios.FlyThrough),
+    ("resonant split, hull clearance and an independent cut on every remnant", FractureScenarios.FlyThrough),
     ("local stress, physical chips and persistent cut surfaces", FractureScenarios.Faces),
     ("opposite strikes change the crater and reverse the spin", FractureScenarios.MomentArm),
     ("bore channel, connected islands and conserved material", FractureScenarios.Split),
@@ -111,7 +111,8 @@ var scenarios = new (string Name, Action Run)[]
     ("corridor crises, situations, and post-Charter megastructures", FeatureGapScenarios.CrisisMegastructuresAndVictories),
     ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry),
     ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run),
-    ("rock openings: passage, recess, tight tunnel and sealed pocket by ship clearance", OpeningScenarios.Run)
+    ("rock openings: passage, recess, tight tunnel and sealed pocket by ship clearance", OpeningScenarios.Run),
+    ("rock cohesion field: separate from outline, shared by remnants, weak material cut first", CohesionScenarios.Run)
 };
 try
 {

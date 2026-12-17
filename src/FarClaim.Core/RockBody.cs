@@ -290,7 +290,8 @@ public sealed partial class RockBody
     }
 
     // Advance a connected cutting front. A narrow tool favours depth, a rake favours
-    // neighbouring surface material. The mineral grain breaks ties independently of game RNG.
+    // neighbouring surface material. The cohesion field weights each cell's cost and
+    // the mineral grain breaks ties, both independently of game RNG.
     internal (RockBody Removed, List<RockBody> Islands) Excise(int start, Vector2 axis, float width, int cells, bool resonate)
     {
         var left = (uint[])Rows.Clone();
@@ -328,7 +329,8 @@ public sealed partial class RockBody
                 var normal = (depth - fault.Depth - fault.Slope * across) / width;
                 cost = Math.Min(cost, fault.Depth * fault.Depth + across * across + normal * normal);
             }
-            queue.Enqueue(id, (cost * (.89f + .22f * grain), id));
+            // Porous, weakly bonded material yields first; dense knots resist the front.
+            queue.Enqueue(id, (cost * (.89f + .22f * grain) * Cohesion(id), id));
         }
         Visit(start % Size, start / Size);
         while (cells-- > 0 && queue.TryDequeue(out var id, out _))
