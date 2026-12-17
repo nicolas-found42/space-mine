@@ -111,7 +111,7 @@ internal sealed partial class FarClaimGame
         if (AdaptiveConsole)
         {
             if (Inside(ConsoleHeaderSource, consoleHeader, out from, out to) ||
-                !WideAtlas && Inside(landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource, consoleToolbar, out from, out to) ||
+                !splitHeader && !WideAtlas && Inside(landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource, consoleToolbar, out from, out to) ||
                 Inside(consoleSource, consoleBody, out from, out to)) return true;
             for (var i = 0; i < sideControlCount; i++)
                 if (Inside(sideControls[i].Source, sideControls[i].Destination, out from, out to)) return true;

@@ -16,21 +16,38 @@ internal sealed partial class FarClaimGame
     private Rectangle consoleSource;
     private bool portraitConsole;
     private bool landscapeConsole;
-    private bool AdaptiveConsole => portraitConsole || landscapeConsole;
+    private bool splitHeader;
+    private bool AdaptiveConsole => portraitConsole || landscapeConsole || splitHeader;
     private bool WideAtlas => landscapeConsole && deck == Deck.Atlas;
     private bool ExpandedFittingView => workshopShip == null && portraitConsole && deck == Deck.Station && service == ServicePage.Fittings &&
         consolePane == ConsolePane.Sidebar;
     private ConsolePane consolePane;
-    private readonly (Rectangle Source, Rectangle Destination)[] sideControls = new (Rectangle, Rectangle)[4];
+    private readonly (Rectangle Source, Rectangle Destination)[] sideControls = new (Rectangle, Rectangle)[5];
     private int sideControlCount;
 
     private void FitConsole(int width, int height, float aspect)
     {
         var consoleDeck = deck is Deck.Station or Deck.Fleet or Deck.Charter;
-        portraitConsole = consoleDeck && aspect < 1.4f && width >= 540 && height >= 540;
-        landscapeConsole = (consoleDeck || deck == Deck.Atlas) && aspect > 1.9f && width >= 1000 && height >= 460;
+        var hasHeader = consoleDeck || deck is Deck.Atlas or Deck.Command or Deck.Settings;
+        // Popovers that cross a panel boundary need one continuous pointer and presentation region.
+        var continuous = modMenu || fleetOutlinerExpanded || whatsNewOpen;
+        portraitConsole = consoleDeck && !continuous && aspect < 1.4f && width >= 540 && height >= 540;
+        landscapeConsole = hasHeader && !continuous && aspect > 1.9f && width >= 1000 && height >= 460;
+        splitHeader = hasHeader && !stackedAtlas && !landscapeConsole && !portraitConsole &&
+            width >= 540 && height >= 460 && (aspect >= 1.67f || aspect < 1.5f);
         if (!AdaptiveConsole) return;
         consoleHeader = new(0, 0, width, (int)MathF.Round(width * ConsoleHeaderSource.Height / (float)Width));
+        if (splitHeader)
+        {
+            // The navigation strip spans the window. Reclaim outer margins around the workspace
+            // without distorting text, and leave room for a notice below it.
+            sideControlCount = 0;
+            consoleToolbar = default;
+            consoleSource = new(28, CommandAlertBottom, Width - 56, 850 - CommandAlertBottom);
+            var available = new Rectangle(6, consoleHeader.Bottom, width - 12, height - consoleHeader.Height - 30);
+            consoleBody = FitRegion(available, consoleSource.Width, consoleSource.Height);
+            return;
+        }
         if (landscapeConsole)
         {
             FitLandscapeConsole(width, height);
@@ -55,29 +72,44 @@ internal sealed partial class FarClaimGame
             consoleBody.Y = region.Y + Math.Min(14, Math.Max(0, region.Height - consoleBody.Height));
     }
 
-    private static readonly Rectangle LandscapeTitleSource = new(36, 106, 613, 98);
+    private Rectangle LandscapeTitleSource => deck == Deck.Fleet ? new(36, 109, 520, 95) : new(36, 109, 638, 95);
 
     private void FitLandscapeConsole(int width, int height)
     {
         var railWidth = (int)MathF.Round(width * .205f);
         var top = consoleHeader.Bottom + 12;
-        consoleToolbar = FitRegion(new(15, top, railWidth - 19, 55), LandscapeTitleSource.Width, LandscapeTitleSource.Height);
-        consoleSource = new(38, 218, 1367, 625);
+        var pitch = Math.Clamp((height - top - 124) / 5, 40, 98);
+        var toolbarHeight = Math.Max(55, pitch);
+        consoleToolbar = FitRegion(new(15, top, railWidth - 19, toolbarHeight), LandscapeTitleSource.Width, LandscapeTitleSource.Height);
+        consoleSource = deck switch
+        {
+            Deck.Settings => new(34, 204, 1372, 640),
+            Deck.Command => new(34, 245, 1372, 603),
+            _ => new(38, 218, 1367, 625)
+        };
         var bodyArea = new Rectangle(railWidth + 9, top, width - railWidth - 20, height - top - 32);
         consoleBody = FitRegion(bodyArea, consoleSource.Width, consoleSource.Height);
-        sideControlCount = deck switch { Deck.Station or Deck.Fleet or Deck.Atlas => 4, _ => 0 };
+        sideControlCount = deck switch
+        {
+            Deck.Station => 4, Deck.Fleet or Deck.Atlas => 5, Deck.Settings => 3, Deck.Command => 4, _ => 0
+        };
         for (var i = 0; i < sideControlCount; i++)
         {
             var source = deck switch
             {
                 Deck.Station => new Rectangle(705 + 172 * i, 143, 163, 40),
-                Deck.Atlas when i == 3 => AtlasPauseControl,
-                Deck.Atlas => new Rectangle(i == 0 ? 1022 : i == 1 ? 1142 : 1263, 142, i == 2 ? 142 : 112, 39),
+                Deck.Atlas when i == 4 => AtlasPauseControl,
+                Deck.Atlas => AtlasLayerControls[i],
+                Deck.Settings => SettingsActions[i],
+                Deck.Command when i == 3 => new Rectangle(734, 206, 664, 36),
+                Deck.Command => MiningActions[i],
+                Deck.Fleet when i == 4 => FleetCommandAction,
                 _ => new Rectangle(720 + 171 * i, 129, 167, 65)
             };
-            var dest = deck == Deck.Fleet
-                ? new Rectangle(17 + i % 2 * (railWidth / 2), top + 77 + i / 2 * 54, railWidth / 2 - 15, 46)
-                : new Rectangle(20, top + 74 + i * 47, railWidth - 29, 40);
+            var firstRow = top + toolbarHeight + 14;
+            var dest = deck == Deck.Fleet && i < 4
+                ? new Rectangle(14 + i % 2 * (railWidth / 2), firstRow + i / 2 * pitch, railWidth / 2 - 14, pitch - 6)
+                : new Rectangle(15, firstRow + (deck == Deck.Fleet ? 2 : i) * pitch, railWidth - 20, pitch - 6);
             sideControls[i] = (source, FitRegion(dest, source.Width, source.Height));
         }
     }
@@ -86,7 +118,7 @@ internal sealed partial class FarClaimGame
     {
         var toolbar = landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource;
         if (MapConsoleRegion(input, consoleHeader, ConsoleHeaderSource, toCanvas, out output) ||
-            !WideAtlas && MapConsoleRegion(input, consoleToolbar, toolbar, toCanvas, out output) ||
+            !splitHeader && !WideAtlas && MapConsoleRegion(input, consoleToolbar, toolbar, toCanvas, out output) ||
             MapConsoleRegion(input, consoleBody, consoleSource, toCanvas, out output)) return true;
         for (var i = 0; i < sideControlCount; i++)
         {
@@ -125,7 +157,7 @@ internal sealed partial class FarClaimGame
         draw.Batch.Draw(art.Sky(sector.Biome), new Rectangle(0, 0, size.BackBufferWidth, size.BackBufferHeight),
             Ink.Mix(Ink.Background, Color.White, .20f));
         PresentSceneRegion(consoleHeader, ConsoleHeaderSource);
-        if (!WideAtlas) PresentSceneRegion(consoleToolbar, landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource);
+        if (!splitHeader && !WideAtlas) PresentSceneRegion(consoleToolbar, landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource);
         PresentSceneRegion(consoleBody, consoleSource);
         for (var i = 0; i < sideControlCount; i++)
         {

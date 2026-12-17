@@ -21,6 +21,7 @@ internal sealed partial class FarClaimGame
                     Exit();
                     return;
                 }
+                toastSeconds = 0;
                 accessibilityTreeForced = true;
                 ResizeProbeWindow(Width, Height);
                 OpenLocalStation();
@@ -88,8 +89,55 @@ internal sealed partial class FarClaimGame
                 DisableNativeBacking();
                 ResizeProbeWindow(Width, Height);
                 Console.WriteLine("Retina presentation probes passed.");
+                ResizeProbeWindow(2560, 1080);
+                accessibilityTreeForced = true;
+                Navigate(Deck.Atlas);
+                break;
+            case 19:
+                CheckAccessibilityTree("wide-atlas");
+                CheckRail("CLAIMS", "ROUTES", "MARKETS", "OUTPUT", "ATLAS PLANNING PAUSE");
+                captureNext = "wide-atlas-rail";
+                break;
+            case 20: Navigate(Deck.Fleet); break;
+            case 22:
+                CheckRail("FLEET COMMAND");
+                captureNext = "wide-fleet-rail";
+                break;
+            case 23: Navigate(Deck.Command); break;
+            case 25:
+                CheckAccessibilityTree("wide-command");
+                CheckRail("FIELD INSTRUMENTS");
+                captureNext = "wide-command-rail";
+                break;
+            case 26: OpenSettings(); break;
+            case 28:
+                CheckAccessibilityTree("wide-settings");
+                CheckRail("DATA MODS", "PRACTICE", "BACK TO DECK [ESC]");
+                captureNext = "wide-settings-rail";
+                break;
+            case 29: Navigate(Deck.Charter); break;
+            case 31:
+                CheckAccessibilityTree("wide-charter");
+                captureNext = "wide-charter";
+                break;
+            case 32:
+                accessibilityTreeForced = false;
+                Console.WriteLine("Ultrawide console controls and accessibility frames agree.");
                 Exit();
                 break;
+        }
+    }
+
+    private void CheckRail(params string[] labels)
+    {
+        foreach (var label in labels)
+        {
+            var hit = hotspots.Single(h => h.Label == label);
+            if (!landscapeConsole || !sideControls.Take(sideControlCount).Any(c => c.Source.Contains(hit.Rect)) ||
+                !TryWindowFrame(hit.Rect, out var frame) ||
+                !TryMapPointer(new((float)(frame.X + frame.Width / 2), (float)(frame.Y + frame.Height / 2)), out var point) ||
+                !hit.Rect.Contains(point.ToPoint()))
+                throw new InvalidOperationException($"Wide {deck} rail lost {label}.");
         }
     }
 

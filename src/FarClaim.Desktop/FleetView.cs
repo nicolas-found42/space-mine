@@ -5,6 +5,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly Rectangle FleetCommandAction = new(560, 136, 150, 48);
     private enum FleetFilter { All, Industry, Combat, Alerts }
     private enum FleetAux { None, Officers, Squadrons, Overheat, Tactics, Company, Tenders }
     private FleetFilter fleetFilter;
@@ -127,7 +128,7 @@ internal sealed partial class FarClaimGame
         Metric(new(1066, 132, 153, 61), "DELIVERED", $"{campaign.State.Progress.Delivered:N0} T", Ink.Mint);
         var alerts = fleet.Count(FleetAlert);
         Metric(new(1242, 132, 161, 61), "ALERTS", $"{alerts:N0}", alerts == 0 ? Ink.Dim : Ink.Amber);
-        Control(new(560, 136, 150, 48), "FLEET COMMAND",
+        Control(FleetCommandAction, "FLEET COMMAND",
             () => fleetAux = fleetAux == FleetAux.None ? FleetAux.Officers : FleetAux.None,
             true, fleetAux != FleetAux.None, style: fleetAux != FleetAux.None ? ControlStyle.Primary : ControlStyle.Secondary,
             glyph: Mark.Fleet, visible: fleetAux != FleetAux.None ? "CLOSE TOOLS" : "FLEET COMMAND");
