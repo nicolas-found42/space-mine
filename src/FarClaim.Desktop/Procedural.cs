@@ -7,6 +7,13 @@ namespace FarClaim.Desktop;
 internal sealed class Procedural : IDisposable
 {
     public const int EngineeringTextureSize = 384;
+    private const int HullTextureSize = 320;
+    private const int RockTextureSize = 320;
+    private const int HomeStationSize = 640;
+    private const int BlueprintWidth = 800;
+    private const int BlueprintHeight = 450;
+    private const int NebulaWidth = 640;
+    private const int NebulaHeight = 320;
     private const int BannerSlots = 4;
     private const int HullSlots = 6;
     private const int FacilitySlots = 6;
@@ -26,22 +33,26 @@ internal sealed class Procedural : IDisposable
     private readonly GraphicsDevice device;
     private readonly Texture2D[] stations = new Texture2D[BannerSlots];
     private readonly Texture2D colonyBerth;
-    private Texture2D? hangar;
-    private Texture2D? mining;
-    private Texture2D? exchange;
-    private Texture2D? wake;
+    private Texture2D? homeStation;
+    private Texture2D? blueprintHangar;
+    private Texture2D? blueprintMining;
+    private Texture2D? blueprintWake;
+    private Texture2D? nebula;
 
-    public Texture2D Hangar => hangar ??= Illustration("Hangar");
-    public Texture2D Mining => mining ??= Illustration("Mining");
-    public Texture2D Wake => wake ??= Illustration("Wake");
-    public Texture2D Exchange => exchange ??= Illustration("Exchange");
+    // Legacy illustration names now resolve to the generated procedural plates so no deck falls back to a PNG.
+    public Texture2D Hangar => BlueprintHangar;
+    public Texture2D Mining => BlueprintMining;
+    public Texture2D Wake => BlueprintWake;
+    public Texture2D Exchange => HomeStation;
 
-    private Texture2D Illustration(string name)
-    {
-        using var stream = typeof(Procedural).Assembly.GetManifestResourceStream($"FarClaim.Desktop.Assets.{name}.png")
-            ?? throw new InvalidDataException($"Missing illustration {name}.");
-        return Texture2D.FromStream(device, stream);
-    }
+    /// <summary>Tier-III Freehold home station: concentric rings, docking clamps, slipway gantries and furnace windows.</summary>
+    public Texture2D HomeStation => homeStation ??= HomeStationTile(device);
+    public Texture2D BlueprintHangar => blueprintHangar ??= BlueprintHangarPlate(device);
+    public Texture2D BlueprintMining => blueprintMining ??= BlueprintMiningPlate(device);
+    public Texture2D BlueprintWake => blueprintWake ??= BlueprintWakePlate(device);
+    /// <summary>Transparent 2:1 procedural dust/caustic overlay tinted by the caller in flight.</summary>
+    public Texture2D Nebula => nebula ??= NebulaTile(device);
+
     private readonly Texture2D[,] facilities = new Texture2D[BannerSlots, FacilitySlots];
     private readonly Texture2D[,] rocks = new Texture2D[BiomeSlots, RockVariants];
     private readonly Texture2D[] worlds = new Texture2D[BiomeSlots];
@@ -101,7 +112,7 @@ internal sealed class Procedural : IDisposable
     {
         skies[slot] ??= SkyTile(graphics, biome);
         worlds[slot] ??= PlanetTile(graphics, biome);
-        for (var v = 0; v < RockVariants; v++) rocks[slot, v] ??= RockTile(graphics, biome, v);
+        // Rock variants bake lazily: 320 px variants are costly and a session touches only a fraction of them.
     }
 
     // Lookups wrap instead of throwing: negative rock serials and out-of-range enum values from old saves stay valid.
@@ -117,7 +128,12 @@ internal sealed class Procedural : IDisposable
         banner == Banner.Freehold && !home ? colonyBerth : stations[Wrap((int)banner, BannerSlots)];
     public Texture2D PortModule(Banner banner, Facility facility) =>
         facilities[Wrap((int)banner, BannerSlots), Wrap((int)facility, FacilitySlots)];
-    public Texture2D Rock(Biome biome, int serial) => rocks[Wrap((int)biome, BiomeSlots), Wrap(serial, RockVariants)];
+    public Texture2D Rock(Biome biome, int serial)
+    {
+        var slot = Wrap((int)biome, BiomeSlots);
+        var variant = Wrap(serial, RockVariants);
+        return rocks[slot, variant] ??= RockTile(device, (Biome)slot, variant);
+    }
     public Texture2D Sky(Biome biome) => skies[Wrap((int)biome, BiomeSlots)];
     public Texture2D Planet(Biome biome) => worlds[Wrap((int)biome, BiomeSlots)];
 
@@ -149,9 +165,21 @@ internal sealed class Procedural : IDisposable
         return Commit(device, width, height, pixels);
     }
 
+    private static Texture2D BakeRaw(GraphicsDevice device, int width, int height, Func<int, int, Color> paint)
+    {
+        var pixels = new Color[width * height];
+        System.Threading.Tasks.Parallel.For(0, height, y =>
+        {
+            var row = y * width;
+            for (var x = 0; x < width; x++) pixels[row + x] = paint(x, y);
+        });
+        return Commit(device, width, height, pixels);
+    }
+
+    // Mipmapped upload: MonoGame generates the chain from a level-0 SetData when the texture was created with mipmaps.
     private static Texture2D Commit(GraphicsDevice device, int width, int height, Color[] pixels)
     {
-        var texture = new Texture2D(device, width, height);
+        var texture = new Texture2D(device, width, height, true, SurfaceFormat.Color);
         try
         {
             texture.SetData(pixels);
@@ -514,7 +542,7 @@ internal sealed class Procedural : IDisposable
 
     private static Texture2D ShipTile(GraphicsDevice device, Banner banner, Hull hull, Livery scheme = default, bool engineering = false)
     {
-        var tile = new Tile(engineering ? EngineeringTextureSize : 104, (int)banner * 31 + (int)hull * 7 + 5,
+        var tile = new Tile(engineering ? EngineeringTextureSize : HullTextureSize, (int)banner * 31 + (int)hull * 7 + 5,
             surfaceSheen: engineering ? .28f : .07f, weathering: engineering ? .53f : .09f);
         var paint = Pigment(scheme.Hull, Banners[Wrap((int)banner, Banners.Length)]);
         var shell = Color.Lerp(new Color(27, 43, 59), paint, scheme.Hull != Paint.Factory ? .62f : banner == Banner.Freehold && hull != Hull.Rig ? .17f : .27f);
@@ -1049,7 +1077,7 @@ internal sealed class Procedural : IDisposable
     private static Texture2D RockTile(GraphicsDevice device, Biome biome, int index)
     {
         const int Lobes = 11;
-        const float Half = 43.5f;
+        const float Half = (RockTextureSize - 1) * .5f;
         const float Grid = 3.1f; // facet cells across the rock radius
         var slot = (int)biome;
         var seed = unchecked(index * 45 + slot * 97 + 12);
@@ -1085,7 +1113,7 @@ internal sealed class Procedural : IDisposable
             _ => Vector2.One
         };
 
-        return Bake(device, 88, 88, (x, y) =>
+        return Bake(device, RockTextureSize, RockTextureSize, (x, y) =>
         {
             var px = (x / Half - 1f) * aspect.X;
             var py = (y / Half - 1f) * aspect.Y;
@@ -1446,6 +1474,1022 @@ internal sealed class Procedural : IDisposable
         });
     }
 
+    private static readonly Color SchematicCyan = new(104, 208, 240);
+    private static readonly Color SchematicAmber = new(251, 198, 104);
+    private static readonly Color SchematicMint = new(114, 219, 185);
+    private static readonly Color SchematicSteel = new(150, 178, 196);
+    private static readonly Color SchematicDim = new(50, 78, 102);
+
+    private static Texture2D HomeStationTile(GraphicsDevice device)
+    {
+        var tile = new Tile(HomeStationSize, 0x51A7, surfaceSheen: .30f, weathering: .50f);
+        var gold = Banners[(int)Banner.Freehold];
+        var baseTint = Color.Lerp(new Color(38, 52, 70), gold, .22f);
+        var side = Color.Lerp(baseTint, gold, .26f);
+        var dark = new Color(18, 26, 40);
+        var voidInk = new Color(10, 16, 27);
+        var steel = Color.Lerp(baseTint, new Color(170, 190, 200), .48f);
+        var coating = Color.Lerp(side, dark, .30f);
+        var ceramic = Color.Lerp(steel, new Color(232, 228, 212), .58f);
+        var lamp = new Color(170, 231, 228);
+        var furnace = new Color(255, 164, 82);
+        var hot = new Color(255, 232, 184);
+        var redBeacon = new Color(255, 114, 88);
+        var blueBeacon = new Color(112, 202, 240);
+
+        void Oriented(float cx, float cy, float angle, float halfLen, float halfWid, Color tint)
+        {
+            var ux = MathF.Cos(angle);
+            var uy = MathF.Sin(angle);
+            var tx = -uy;
+            var ty = ux;
+            tile.Polygon(tint,
+                (cx + ux * halfLen - tx * halfWid, cy + uy * halfLen - ty * halfWid),
+                (cx + ux * halfLen + tx * halfWid, cy + uy * halfLen + ty * halfWid),
+                (cx - ux * halfLen + tx * halfWid, cy - uy * halfLen + ty * halfWid),
+                (cx - ux * halfLen - tx * halfWid, cy - uy * halfLen - ty * halfWid));
+        }
+        void Slab(float radius, float angle, float halfRad, float halfTan, Color tint) =>
+            Oriented(MathF.Cos(angle) * radius, MathF.Sin(angle) * radius, angle, halfRad, halfTan, tint);
+        void Beam(float angle, float r0, float r1, float halfWidth, Color tint)
+        {
+            var ux = MathF.Cos(angle);
+            var uy = MathF.Sin(angle);
+            var tx = -uy;
+            var ty = ux;
+            tile.Polygon(tint,
+                (ux * r0 + tx * halfWidth, uy * r0 + ty * halfWidth),
+                (ux * r1 + tx * halfWidth, uy * r1 + ty * halfWidth),
+                (ux * r1 - tx * halfWidth, uy * r1 - ty * halfWidth),
+                (ux * r0 - tx * halfWidth, uy * r0 - ty * halfWidth));
+        }
+
+        // Structural trusses: four broad diagonal arms and four narrow cardinal ribs.
+        for (var i = 0; i < 4; i++)
+        {
+            var angle = MathF.PI * .25f + i * MathF.PI * .5f;
+            Beam(angle, .275f, .855f, .056f, dark);
+            Beam(angle, .30f, .84f, .028f, coating);
+            Slab(.48f, angle, .020f, .068f, steel);
+            Slab(.69f, angle, .018f, .058f, steel);
+        }
+        for (var i = 0; i < 4; i++)
+        {
+            var angle = i * MathF.PI * .5f;
+            Beam(angle, .30f, .82f, .024f, dark);
+        }
+
+        // Slipway gantry bridges span the annulus fore and aft, with braced rails and travelling trolleys.
+        for (var sign = -1; sign <= 1; sign += 2)
+        {
+            var gy = sign * .675f;
+            tile.Plate(-.60f, gy - .058f, 1.20f, .116f, voidInk);
+            tile.Plate(-.57f, gy - .040f, 1.14f, .080f, coating);
+            tile.Plate(-.545f, gy - .018f, 1.09f, .036f, steel);
+            tile.Plate(-.52f, gy - .006f, 1.04f, .012f, dark);
+            for (var strut = 0; strut < 13; strut++)
+            {
+                var x = -.515f + strut * .086f;
+                tile.Polygon(dark, (x, gy - .052f), (x + .022f, gy - .052f), (x + .046f, gy + .052f), (x + .024f, gy + .052f));
+            }
+            var trolleyX = sign < 0 ? -.27f : .25f;
+            tile.Plate(trolleyX - .07f, gy - .095f, .14f, .19f, voidInk);
+            tile.Plate(trolleyX - .052f, gy - .074f, .104f, .148f, steel);
+            tile.Plate(trolleyX - .024f, gy - .040f, .048f, .080f, gold);
+            tile.Ring(.015f, .015f, lamp, trolleyX, gy);
+            tile.Plate(trolleyX - .085f, gy - .060f, .024f, .12f, dark);
+            tile.Plate(trolleyX + .061f, gy - .060f, .024f, .12f, dark);
+        }
+
+        // Outer docking ring.
+        tile.Ring(.945f, .125f, voidInk);
+        tile.Ring(.922f, .092f, baseTint);
+        for (var seam = 0; seam < 24; seam++)
+            Slab(.872f, seam * MathF.Tau / 24f, .049f, .006f, voidInk);
+        tile.Ring(.886f, .018f, side);
+        tile.Ring(.838f, .014f, steel);
+
+        // Primary docking clamps with jaw fingers.
+        for (var i = 0; i < 4; i++)
+        {
+            var angle = i * MathF.PI * .5f;
+            Slab(.878f, angle, .098f, .094f, voidInk);
+            Slab(.888f, angle, .072f, .068f, coating);
+            Slab(.902f, angle, .040f, .044f, steel);
+            var px = MathF.Cos(angle);
+            var py = MathF.Sin(angle);
+            var tx = -py;
+            var ty = px;
+            Oriented(px * .822f + tx * .060f, py * .822f + ty * .060f, angle, .048f, .022f, steel);
+            Oriented(px * .822f - tx * .060f, py * .822f - ty * .060f, angle, .048f, .022f, steel);
+            tile.Ring(.014f, .014f, i % 2 == 0 ? lamp : gold, px * .915f, py * .915f);
+        }
+
+        // Traffic beacons around the outer ring.
+        for (var i = 0; i < 12; i++)
+        {
+            var angle = (i + .5f) * MathF.Tau / 12f;
+            var px = MathF.Cos(angle);
+            var py = MathF.Sin(angle);
+            Slab(.910f, angle, .017f, .029f, voidInk);
+            var beacon = (i % 4) switch
+            {
+                0 => gold, 1 => lamp, 2 => blueBeacon, _ => redBeacon
+            };
+            tile.Ring(.011f, .011f, beacon, px * .912f, py * .912f);
+        }
+
+        // Inner furnace ring with glowing window slits and a pressure lip.
+        tile.Ring(.572f, .140f, dark);
+        tile.Ring(.548f, .104f, baseTint);
+        tile.Ring(.546f, .016f, side);
+        for (var i = 0; i < 12; i++)
+        {
+            var angle = i * MathF.Tau / 12f + .10f;
+            Slab(.502f, angle, .020f, .050f, i % 3 == 0 ? hot : furnace);
+        }
+        tile.Ring(.463f, .020f, voidInk);
+        tile.Ring(.451f, .016f, steel);
+
+        // Hub: stepped ceramic cap, reactor cross slit and bolt ring.
+        tile.Ring(.365f, .365f, voidInk);
+        tile.Ring(.337f, .337f, baseTint);
+        tile.Ring(.286f, .042f, steel);
+        tile.Ring(.246f, .246f, dark);
+        tile.Ring(.198f, .198f, coating);
+        tile.Polygon(steel,
+            (MathF.Cos(.3927f) * .178f, MathF.Sin(.3927f) * .178f),
+            (MathF.Cos(1.1781f) * .178f, MathF.Sin(1.1781f) * .178f),
+            (MathF.Cos(1.9635f) * .178f, MathF.Sin(1.9635f) * .178f),
+            (MathF.Cos(2.7489f) * .178f, MathF.Sin(2.7489f) * .178f),
+            (MathF.Cos(3.5343f) * .178f, MathF.Sin(3.5343f) * .178f),
+            (MathF.Cos(4.3197f) * .178f, MathF.Sin(4.3197f) * .178f),
+            (MathF.Cos(5.1051f) * .178f, MathF.Sin(5.1051f) * .178f),
+            (MathF.Cos(5.8905f) * .178f, MathF.Sin(5.8905f) * .178f));
+        tile.Ring(.132f, .132f, ceramic);
+        tile.Ring(.108f, .108f, dark);
+        tile.Plate(-.094f, -.012f, .188f, .024f, hot);
+        tile.Plate(-.012f, -.094f, .024f, .188f, hot);
+        tile.Ring(.052f, .052f, hot);
+        tile.Ring(.034f, .034f, lamp);
+        for (var bolt = 0; bolt < 8; bolt++)
+        {
+            var angle = bolt * MathF.Tau / 8f + .20f;
+            var bx = MathF.Cos(angle) * .222f;
+            var by = MathF.Sin(angle) * .222f;
+            tile.Ring(.012f, .012f, voidInk, bx, by);
+            tile.Ring(.006f, .006f, steel, bx, by);
+        }
+
+        // Emissive bounce lights the clamps, gantries and hub without widening the silhouette.
+        tile.Spill(0f, 0f, .66f, furnace, .30f);
+        tile.Spill(0f, 0f, .44f, hot, .20f);
+        tile.Spill(0f, 0f, .34f, lamp, .16f);
+        for (var sign = -1; sign <= 1; sign += 2)
+        {
+            var gy = sign * .675f;
+            var trolleyX = sign < 0 ? -.27f : .25f;
+            tile.Spill(trolleyX, gy, .20f, lamp, .30f);
+            tile.Spill(trolleyX, gy, .14f, gold, .16f);
+        }
+        for (var i = 0; i < 4; i++)
+        {
+            var angle = i * MathF.PI * .5f;
+            tile.Spill(MathF.Cos(angle) * .915f, MathF.Sin(angle) * .915f, .18f, i % 2 == 0 ? lamp : gold, .28f);
+        }
+        for (var i = 0; i < 12; i++)
+        {
+            var angle = (i + .5f) * MathF.Tau / 12f;
+            var beacon = (i % 4) switch { 0 => gold, 1 => lamp, 2 => blueBeacon, _ => redBeacon };
+            tile.Spill(MathF.Cos(angle) * .912f, MathF.Sin(angle) * .912f, .13f, beacon, .24f);
+        }
+        return tile.Upload(device);
+    }
+
+    // Lightweight antialiased vector plate painter for blueprint backdrops. Shapes composite in straight sRGB with
+    // analytic pixel coverage; additive glow is accumulated separately so emitters never tint the paper tone.
+    private sealed class Sketch(int width, int height)
+    {
+        private readonly float[] red = new float[width * height];
+        private readonly float[] green = new float[width * height];
+        private readonly float[] blue = new float[width * height];
+        private readonly float[] alpha = new float[width * height];
+        private readonly float[] lightR = new float[width * height];
+        private readonly float[] lightG = new float[width * height];
+        private readonly float[] lightB = new float[width * height];
+
+        public int Width => width;
+        public int Height => height;
+
+        private bool Window(float minX, float minY, float maxX, float maxY,
+            out int left, out int top, out int right, out int bottom)
+        {
+            left = Math.Max(0, (int)MathF.Floor(minX));
+            top = Math.Max(0, (int)MathF.Floor(minY));
+            right = Math.Min(width - 1, (int)MathF.Ceiling(maxX));
+            bottom = Math.Min(height - 1, (int)MathF.Ceiling(maxY));
+            return left <= right && top <= bottom;
+        }
+
+        private void Over(int index, Color color, float cover)
+        {
+            if (!(cover > 0f)) return;
+            if (cover > 1f) cover = 1f;
+            var source = color.A * (1f / 255f) * cover;
+            if (!(source > 0f)) return;
+            var under = alpha[index];
+            var result = source + under * (1f - source);
+            if (!(result > 1e-6f)) return;
+            var keep = under * (1f - source);
+            var inv = 1f / result;
+            red[index] = (color.R * (1f / 255f) * source + red[index] * keep) * inv;
+            green[index] = (color.G * (1f / 255f) * source + green[index] * keep) * inv;
+            blue[index] = (color.B * (1f / 255f) * source + blue[index] * keep) * inv;
+            alpha[index] = result;
+        }
+
+        public void Line(float ax, float ay, float bx, float by, float thickness, Color color)
+        {
+            if (!float.IsFinite(ax) || !float.IsFinite(ay) || !float.IsFinite(bx) || !float.IsFinite(by)) return;
+            if (!(thickness > 0f) || !float.IsFinite(thickness)) return;
+            var half = thickness * .5f;
+            if (!Window(MathF.Min(ax, bx) - half - 1f, MathF.Min(ay, by) - half - 1f,
+                    MathF.Max(ax, bx) + half + 1f, MathF.Max(ay, by) + half + 1f,
+                    out var left, out var top, out var right, out var bottom)) return;
+            var dx = bx - ax;
+            var dy = by - ay;
+            var span = dx * dx + dy * dy;
+            var invSpan = span > 1e-6f ? 1f / span : 0f;
+            for (var y = top; y <= bottom; y++)
+            {
+                var py = y + .5f;
+                var row = y * width;
+                for (var x = left; x <= right; x++)
+                {
+                    var px = x + .5f;
+                    var t = span > 1e-6f ? Math.Clamp(((px - ax) * dx + (py - ay) * dy) * invSpan, 0f, 1f) : 0f;
+                    var qx = px - (ax + dx * t);
+                    var qy = py - (ay + dy * t);
+                    var cover = Math.Clamp(half - MathF.Sqrt(qx * qx + qy * qy) + .5f, 0f, 1f);
+                    if (cover > 0f) Over(row + x, color, cover);
+                }
+            }
+        }
+
+        public void Line(Vector2 a, Vector2 b, float thickness, Color color) =>
+            Line(a.X, a.Y, b.X, b.Y, thickness, color);
+
+        public void Polyline(ReadOnlySpan<Vector2> points, float thickness, Color color, bool closed = false)
+        {
+            if (points.Length < 2) return;
+            for (var i = 1; i < points.Length; i++) Line(points[i - 1], points[i], thickness, color);
+            if (closed && points.Length > 2) Line(points[^1], points[0], thickness, color);
+        }
+
+        public void DashedLine(float ax, float ay, float bx, float by, float dash, float gap,
+            float thickness, Color color, float phase = 0f)
+        {
+            var dx = bx - ax;
+            var dy = by - ay;
+            var length = MathF.Sqrt(dx * dx + dy * dy);
+            if (!(length > .01f) || !float.IsFinite(length) || !(dash > 0f)) return;
+            if (!(gap >= 0f) || !float.IsFinite(gap)) gap = dash * .5f;
+            var step = dash + gap;
+            var offset = float.IsFinite(phase) ? phase % step : 0f;
+            if (offset < 0f) offset += step;
+            var ux = dx / length;
+            var uy = dy / length;
+            var s = -offset;
+            for (var guard = 0; guard < 4096 && s < length; guard++)
+            {
+                var from = MathF.Max(0f, s);
+                var to = MathF.Min(length, s + dash);
+                if (to > from) Line(ax + ux * from, ay + uy * from, ax + ux * to, ay + uy * to, thickness, color);
+                s += step;
+            }
+        }
+
+        public void FillRect(float x, float y, float w, float h, Color color)
+        {
+            if (!float.IsFinite(x) || !float.IsFinite(y) || !(w > 0f) || !(h > 0f) ||
+                float.IsInfinity(w) || float.IsInfinity(h)) return;
+            if (!Window(x - 1f, y - 1f, x + w + 1f, y + h + 1f, out var left, out var top, out var right, out var bottom)) return;
+            for (var row = top; row <= bottom; row++)
+            {
+                var py = row + .5f;
+                var coverY = Math.Clamp(MathF.Min(y + h, py + .5f) - MathF.Max(y, py - .5f), 0f, 1f);
+                if (!(coverY > 0f)) continue;
+                var baseIndex = row * width;
+                for (var col = left; col <= right; col++)
+                {
+                    var px = col + .5f;
+                    var coverX = Math.Clamp(MathF.Min(x + w, px + .5f) - MathF.Max(x, px - .5f), 0f, 1f);
+                    if (coverX > 0f) Over(baseIndex + col, color, coverX * coverY);
+                }
+            }
+        }
+
+        public void FrameRect(float x, float y, float w, float h, float thickness, Color color)
+        {
+            if (!(thickness > 0f) || !float.IsFinite(thickness)) return;
+            var t = MathF.Min(thickness, MathF.Min(w, h) * .5f);
+            if (!(t > 0f)) return;
+            FillRect(x, y, w, t, color);
+            FillRect(x, y + h - t, w, t, color);
+            FillRect(x, y + t, t, h - t * 2f, color);
+            FillRect(x + w - t, y + t, t, h - t * 2f, color);
+        }
+
+        public void Disc(float cx, float cy, float radius, Color color)
+        {
+            if (!float.IsFinite(cx) || !float.IsFinite(cy) || !(radius > 0f) || !float.IsFinite(radius)) return;
+            if (!Window(cx - radius - 1f, cy - radius - 1f, cx + radius + 1f, cy + radius + 1f,
+                    out var left, out var top, out var right, out var bottom)) return;
+            for (var y = top; y <= bottom; y++)
+            {
+                var dy = y + .5f - cy;
+                var row = y * width;
+                for (var x = left; x <= right; x++)
+                {
+                    var dx = x + .5f - cx;
+                    var cover = Math.Clamp(radius - MathF.Sqrt(dx * dx + dy * dy) + .5f, 0f, 1f);
+                    if (cover > 0f) Over(row + x, color, cover);
+                }
+            }
+        }
+
+        public void Ring(float cx, float cy, float radius, float thickness, Color color)
+        {
+            if (!float.IsFinite(cx) || !float.IsFinite(cy) || !(radius > 0f) || !(thickness > 0f)) return;
+            if (!float.IsFinite(radius) || !float.IsFinite(thickness)) return;
+            var outer = radius + thickness * .5f;
+            if (!Window(cx - outer - 1f, cy - outer - 1f, cx + outer + 1f, cy + outer + 1f,
+                    out var left, out var top, out var right, out var bottom)) return;
+            var half = thickness * .5f;
+            for (var y = top; y <= bottom; y++)
+            {
+                var dy = y + .5f - cy;
+                var row = y * width;
+                for (var x = left; x <= right; x++)
+                {
+                    var dx = x + .5f - cx;
+                    var cover = Math.Clamp(half - MathF.Abs(MathF.Sqrt(dx * dx + dy * dy) - radius) + .5f, 0f, 1f);
+                    if (cover > 0f) Over(row + x, color, cover);
+                }
+            }
+        }
+
+        public void Arc(float cx, float cy, float radius, float start, float sweep, float thickness, Color color, int segments = 72)
+        {
+            if (!(radius > 0f) || !float.IsFinite(radius) || !(thickness > 0f) || !float.IsFinite(thickness)) return;
+            if (sweep == 0f || !float.IsFinite(sweep)) return;
+            sweep = Math.Clamp(sweep, -MathF.Tau, MathF.Tau);
+            var count = Math.Clamp((int)MathF.Ceiling(MathF.Abs(sweep) / (MathF.Tau / Math.Max(4, segments))), 2, 512);
+            var step = sweep / count;
+            float prevX = cx + MathF.Cos(start) * radius, prevY = cy + MathF.Sin(start) * radius;
+            for (var i = 1; i <= count; i++)
+            {
+                var angle = start + step * i;
+                var x = cx + MathF.Cos(angle) * radius;
+                var y = cy + MathF.Sin(angle) * radius;
+                Line(prevX, prevY, x, y, thickness, color);
+                prevX = x;
+                prevY = y;
+            }
+        }
+
+        public void Ellipse(float cx, float cy, float rx, float ry, float thickness, Color color, int segments = 72)
+        {
+            if (!(rx > 0f) || !(ry > 0f) || !float.IsFinite(rx) || !float.IsFinite(ry)) return;
+            var count = Math.Clamp(segments, 8, 512);
+            Span<Vector2> points = stackalloc Vector2[count + 1];
+            for (var i = 0; i <= count; i++)
+            {
+                var angle = i * MathF.Tau / count;
+                points[i] = new Vector2(cx + MathF.Cos(angle) * rx, cy + MathF.Sin(angle) * ry);
+            }
+            Polyline(points, thickness, color);
+        }
+
+        public void Glow(float cx, float cy, float radius, Color color, float strength)
+        {
+            if (!float.IsFinite(cx) || !float.IsFinite(cy) || !(radius > 0f) || !(strength > 0f) || !float.IsFinite(strength)) return;
+            if (!Window(cx - radius, cy - radius, cx + radius, cy + radius,
+                    out var left, out var top, out var right, out var bottom)) return;
+            var rr = radius * radius;
+            var cr = color.R * (1f / 255f) * strength;
+            var cg = color.G * (1f / 255f) * strength;
+            var cb = color.B * (1f / 255f) * strength;
+            for (var y = top; y <= bottom; y++)
+            {
+                var dy = y + .5f - cy;
+                var row = y * width;
+                for (var x = left; x <= right; x++)
+                {
+                    var dx = x + .5f - cx;
+                    var dd = dx * dx + dy * dy;
+                    if (dd >= rr) continue;
+                    var fall = 1f - dd / rr;
+                    fall *= fall;
+                    lightR[row + x] += cr * fall;
+                    lightG[row + x] += cg * fall;
+                    lightB[row + x] += cb * fall;
+                }
+            }
+        }
+
+        public Texture2D Upload(GraphicsDevice device, Color top, Color bottom, float vignette = .22f)
+        {
+            var pixels = new Color[width * height];
+            var topR = top.R * (1f / 255f);
+            var topG = top.G * (1f / 255f);
+            var topB = top.B * (1f / 255f);
+            var dR = (bottom.R - top.R) * (1f / 255f);
+            var dG = (bottom.G - top.G) * (1f / 255f);
+            var dB = (bottom.B - top.B) * (1f / 255f);
+            System.Threading.Tasks.Parallel.For(0, height, y =>
+            {
+                var v = height > 1 ? y / (height - 1f) : 0f;
+                var ny = (v - .5f) * 2f;
+                var row = y * width;
+                for (var x = 0; x < width; x++)
+                {
+                    var u = width > 1 ? x / (width - 1f) : 0f;
+                    var nx = (u - .5f) * 2f;
+                    var edge = MathF.Max(MathF.Abs(nx), MathF.Abs(ny));
+                    var shade = 1f - vignette * edge * edge * edge;
+                    var index = row + x;
+                    var a = alpha[index];
+                    var r = (topR + dR * v) * shade * (1f - a) + red[index] * a + lightR[index];
+                    var g = (topG + dG * v) * shade * (1f - a) + green[index] * a + lightG[index];
+                    var b = (topB + dB * v) * shade * (1f - a) + blue[index] * a + lightB[index];
+                    var dither = (Hash(x, y, DitherSeed) - .5f) * 1.6f;
+                    pixels[index] = new Color(
+                        (byte)Math.Clamp((int)MathF.Floor(Math.Clamp(r, 0f, 1f) * 255f + .5f + dither), 0, 255),
+                        (byte)Math.Clamp((int)MathF.Floor(Math.Clamp(g, 0f, 1f) * 255f + .5f + dither), 0, 255),
+                        (byte)Math.Clamp((int)MathF.Floor(Math.Clamp(b, 0f, 1f) * 255f + .5f + dither), 0, 255));
+                }
+            });
+            return Commit(device, width, height, pixels);
+        }
+    }
+
+    private static void BlueprintFrame(Sketch s, Color accent, bool grid = true)
+    {
+        var w = s.Width;
+        var h = s.Height;
+        if (grid)
+        {
+            for (var x = 40; x < w; x += 40)
+                s.Line(x, 18, x, h - 18, x % 200 == 0 ? 1.2f : 1f, Ink.Alpha(SchematicDim, x % 200 == 0 ? 62 : 24));
+            for (var y = 40; y < h; y += 40)
+                s.Line(18, y, w - 18, y, y % 200 == 0 ? 1.2f : 1f, Ink.Alpha(SchematicDim, y % 200 == 0 ? 62 : 24));
+        }
+        s.FrameRect(20, 18, w - 40, h - 36, 1.3f, Ink.Alpha(accent, 118));
+        s.FrameRect(28, 26, w - 56, h - 52, 1f, Ink.Alpha(SchematicSteel, 42));
+        for (var x = 40; x < w - 30; x += 40)
+        {
+            var major = x % 200 == 0;
+            var len = major ? 7f : 3f;
+            var tint = Ink.Alpha(accent, major ? 138 : 62);
+            s.Line(x, 18, x, 18 + len, 1f, tint);
+            s.Line(x, h - 18, x, h - 18 - len, 1f, tint);
+        }
+        for (var y = 40; y < h - 30; y += 40)
+        {
+            var major = y % 200 == 0;
+            var len = major ? 7f : 3f;
+            var tint = Ink.Alpha(accent, major ? 138 : 62);
+            s.Line(20, y, 20 + len, y, 1f, tint);
+            s.Line(w - 20, y, w - 20 - len, y, 1f, tint);
+        }
+        CornerMarks(s, 20, 18, w - 40, h - 36, 18, 2f, accent);
+    }
+
+    private static void CornerMarks(Sketch s, float x, float y, float w, float h, float arm, float thickness, Color color)
+    {
+        s.Line(x, y, x + arm, y, thickness, color);
+        s.Line(x, y, x, y + arm, thickness, color);
+        s.Line(x + w, y, x + w - arm, y, thickness, color);
+        s.Line(x + w, y, x + w, y + arm, thickness, color);
+        s.Line(x, y + h, x + arm, y + h, thickness, color);
+        s.Line(x, y + h, x, y + h - arm, thickness, color);
+        s.Line(x + w, y + h, x + w - arm, y + h, thickness, color);
+        s.Line(x + w, y + h, x + w, y + h - arm, thickness, color);
+    }
+
+    private static void DimensionLine(Sketch s, Vector2 a, Vector2 b, Color color)
+    {
+        s.Line(a, b, 1f, color);
+        var delta = b - a;
+        var length = delta.Length();
+        if (!(length > 1f) || !float.IsFinite(length)) return;
+        var along = delta / length;
+        var normal = new Vector2(-along.Y, along.X);
+        s.Line(a - normal * 6f, a + normal * 6f, 1.2f, color);
+        s.Line(b - normal * 6f, b + normal * 6f, 1.2f, color);
+        s.Line(a, a + along * 7f + normal * 3f, 1f, color);
+        s.Line(a, a + along * 7f - normal * 3f, 1f, color);
+        s.Line(b, b - along * 7f + normal * 3f, 1f, color);
+        s.Line(b, b - along * 7f - normal * 3f, 1f, color);
+    }
+
+    private static void SchematicPips(Sketch s, float x, float y, int count, float width, Color color)
+    {
+        for (var i = 0; i < count; i++)
+            s.FillRect(x + i * width, y, width * .62f, 3f, Ink.Alpha(color, 150 - i * 6));
+    }
+
+    private static void ThermalNode(Sketch s, Vector2 center, Vector2 target, float radius, Color color, float load)
+    {
+        s.DashedLine(center.X, center.Y, target.X, target.Y, 7f, 5f, 1f, Ink.Alpha(color, 120));
+        s.Ring(center.X, center.Y, radius, 2f, Ink.Alpha(color, 205));
+        s.Ring(center.X, center.Y, radius * .62f, 1.2f, Ink.Alpha(color, 92));
+        s.Arc(center.X, center.Y, radius + 6f, -MathF.PI * .5f, MathF.Tau * Math.Clamp(load, 0f, 1f), 3f, Ink.Alpha(color, 175));
+        s.Line(center.X - radius * 1.35f, center.Y, center.X + radius * 1.35f, center.Y, 1f, Ink.Alpha(color, 80));
+        s.Line(center.X, center.Y - radius * 1.35f, center.X, center.Y + radius * 1.35f, 1f, Ink.Alpha(color, 80));
+        s.Disc(center.X, center.Y, radius * .22f, Ink.Alpha(color, 230));
+        s.Disc(target.X, target.Y, 2.3f, Ink.Alpha(color, 200));
+        s.Glow(center.X, center.Y, radius * 2.2f, color, .12f + .12f * Math.Clamp(load, 0f, 1f));
+    }
+
+    private static Texture2D BlueprintHangarPlate(GraphicsDevice device)
+    {
+        var s = new Sketch(BlueprintWidth, BlueprintHeight);
+        BlueprintFrame(s, SchematicCyan);
+        var cyan = SchematicCyan;
+        var amber = SchematicAmber;
+        var mint = SchematicMint;
+        var steel = SchematicSteel;
+
+        // Drydock bay, gantry towers, overhead crane bridge and floor hatch.
+        s.FrameRect(116, 66, 568, 318, 1.6f, Ink.Alpha(cyan, 150));
+        s.FrameRect(123, 73, 554, 304, 1f, Ink.Alpha(steel, 52));
+        CornerMarks(s, 116, 66, 568, 318, 16, 2f, Ink.Alpha(amber, 190));
+        s.Line(140, 352, 660, 352, 1.4f, Ink.Alpha(steel, 95));
+        for (var x = 150; x < 660; x += 14)
+            s.Line(x, 352, x + 6, 342, 1f, Ink.Alpha(steel, 52));
+
+        // Gantry towers.
+        foreach (var (x0, x1) in new[] { (148f, 176f), (628f, 656f) })
+        {
+            s.Line(x0, 108, x0, 344, 2.2f, Ink.Alpha(steel, 165));
+            s.Line(x1, 108, x1, 344, 2.2f, Ink.Alpha(steel, 165));
+            for (var y = 122; y < 344; y += 26)
+            {
+                s.Line(x0, y, x1, y + 26, 1f, Ink.Alpha(cyan, 68));
+                s.Line(x1, y, x0, y + 26, 1f, Ink.Alpha(cyan, 68));
+            }
+        }
+        // Crane bridge and travelling trolley.
+        s.FillRect(176, 96, 452, 10, new Color(12, 22, 36, 225));
+        s.Line(176, 96, 628, 96, 2f, Ink.Alpha(cyan, 200));
+        s.Line(176, 106, 628, 106, 1.5f, Ink.Alpha(steel, 140));
+        for (var x = 184; x < 620; x += 24)
+        {
+            s.Line(x, 96, x + 12, 106, 1f, Ink.Alpha(steel, 65));
+            s.Line(x + 12, 96, x, 106, 1f, Ink.Alpha(steel, 65));
+        }
+        s.FillRect(380, 105, 32, 16, new Color(40, 33, 20, 235));
+        s.FrameRect(380, 105, 32, 16, 1.2f, Ink.Alpha(amber, 220));
+        s.Line(388, 121, 366, 192, 1.2f, Ink.Alpha(amber, 150));
+        s.Line(404, 121, 426, 192, 1.2f, Ink.Alpha(amber, 150));
+        s.Glow(396, 112, 44, amber, .12f);
+
+        // Hull schematic: capsule frame with internal ribs.
+        Vector2[] hull =
+        [
+            new(222, 240), new(252, 201), new(332, 193), new(440, 197), new(520, 211),
+            new(580, 240), new(520, 269), new(440, 283), new(332, 287), new(252, 279)
+        ];
+        s.Polyline(hull, 2.2f, Ink.Alpha(cyan, 230), true);
+        Span<Vector2> innerHull = stackalloc Vector2[hull.Length];
+        for (var i = 0; i < hull.Length; i++) innerHull[i] = new Vector2(400 + (hull[i].X - 400) * .945f, 240 + (hull[i].Y - 240) * .90f);
+        s.Polyline(innerHull, 1f, Ink.Alpha(steel, 72), true);
+        s.DashedLine(226, 240, 578, 240, 10, 6, 1f, Ink.Alpha(steel, 62));
+        for (var x = 262; x <= 510; x += 34)
+        {
+            var half = 26f + 10f * MathF.Sin((x - 222f) / 358f * MathF.PI);
+            s.Line(x, 240 - half, x, 240 + half, 1f, Ink.Alpha(steel, 58));
+        }
+        // Cockpit wedge and engine blocks.
+        s.FillRect(510, 226, 44, 28, new Color(16, 44, 60, 230));
+        s.FrameRect(510, 226, 44, 28, 1.4f, Ink.Alpha(cyan, 215));
+        s.Line(514, 240, 550, 240, 1f, Ink.Alpha(cyan, 95));
+        for (var engine = 0; engine < 3; engine++)
+        {
+            var ey = 219 + engine * 18;
+            s.FillRect(204, ey, 24, 13, new Color(24, 22, 18, 240));
+            s.FrameRect(204, ey, 24, 13, 1.2f, Ink.Alpha(amber, 205));
+        }
+        s.Glow(208, 240, 54, amber, .16f);
+
+        // Cargo bays with live segmented fill bars.
+        var fills = new[] { .74f, .46f, .88f };
+        for (var bay = 0; bay < 3; bay++)
+        {
+            var bx = 296 + bay * 62;
+            s.FillRect(bx, 206, 52, 68, new Color(10, 22, 35, 236));
+            s.FrameRect(bx, 206, 52, 68, 1.3f, Ink.Alpha(cyan, 175));
+            s.FrameRect(bx + 4, 210, 44, 10, 1f, Ink.Alpha(steel, 86));
+            var fill = fills[bay];
+            var tint = bay == 1 ? mint : amber;
+            const int cells = 5;
+            for (var cell = 0; cell < cells; cell++)
+            {
+                var cellFill = Math.Clamp(fill * cells - cell, 0f, 1f);
+                var cy = 264 - cell * 9;
+                s.FillRect(bx + 6, cy, 40, 6, Ink.Alpha(steel, 34));
+                if (cellFill > 0f) s.FillRect(bx + 6, cy, 40 * cellFill, 6, Ink.Alpha(tint, 200));
+            }
+            s.Line(bx + 6, 224, bx + 46, 224, 1f, Ink.Alpha(steel, 68));
+            s.Disc(bx + 46, 258 - (int)(fill * 45), 2.5f, Ink.Alpha(tint, 240));
+        }
+
+        // Thermal telemetry nodes around the hull.
+        ThermalNode(s, new(268, 146), new(330, 205), 15f, cyan, .48f);
+        ThermalNode(s, new(424, 142), new(424, 198), 15f, amber, .72f);
+        ThermalNode(s, new(572, 166), new(528, 220), 13f, mint, .36f);
+        ThermalNode(s, new(366, 330), new(360, 278), 13f, amber, .63f);
+        ThermalNode(s, new(534, 322), new(500, 270), 12f, cyan, .55f);
+        DimensionLine(s, new(222, 332), new(580, 332), Ink.Alpha(steel, 130));
+        s.Line(210, 198, 210, 282, 1f, Ink.Alpha(steel, 100));
+        s.Line(205, 198, 215, 198, 1f, Ink.Alpha(steel, 100));
+        s.Line(205, 282, 215, 282, 1f, Ink.Alpha(steel, 100));
+
+        // Right telemetry column: stacked gauges and a cargo sparkline.
+        s.FillRect(694, 86, 80, 306, new Color(8, 17, 29, 214));
+        s.FrameRect(694, 86, 80, 306, 1.2f, Ink.Alpha(steel, 105));
+        SchematicPips(s, 704, 100, 4, 12f, cyan);
+        for (var gauge = 0; gauge < 3; gauge++)
+        {
+            var gx = 708 + gauge * 20;
+            var gy = 126;
+            var gh = 158f;
+            s.FrameRect(gx, gy, 12, gh, 1f, Ink.Alpha(steel, 115));
+            var tint = gauge == 1 ? mint : amber;
+            var fill = fills[gauge];
+            const int blocks = 10;
+            for (var block = 0; block < blocks; block++)
+            {
+                var lit = block < (int)MathF.Round(fill * blocks);
+                s.FillRect(gx + 2, gy + gh - 4 - block * 15.2f, 8, 12, Ink.Alpha(lit ? tint : steel, lit ? 208 : 32));
+            }
+        }
+        // Sparkline lake.
+        s.FillRect(704, 308, 60, 52, new Color(7, 14, 24, 235));
+        s.FrameRect(704, 308, 60, 52, 1f, Ink.Alpha(steel, 100));
+        Span<Vector2> trace = stackalloc Vector2[21];
+        for (var i = 0; i < trace.Length; i++)
+        {
+            var t = i / (trace.Length - 1f);
+            trace[i] = new Vector2(710 + t * 48, 342 - MathF.Sin(t * 7.5f) * 10 - MathF.Sin(t * 17f) * 3.5f);
+        }
+        s.Polyline(trace, 1.4f, Ink.Alpha(cyan, 205));
+        s.Line(710, 342, 758, 342, 1f, Ink.Alpha(steel, 70));
+
+        // Left ornament: bay index ticks and callout bars.
+        for (var i = 0; i < 7; i++)
+        {
+            var y = 104 + i * 36;
+            s.Line(38, y, 48, y, 1.5f, Ink.Alpha(steel, 150));
+            s.FillRect(54, y - 1.5f, 26 + (i % 3) * 10, 3, Ink.Alpha(i % 4 == 1 ? amber : cyan, 115));
+        }
+        // Small hanger crane silhouettes on the upper corners for depth.
+        s.Line(52, 68, 92, 68, 1.4f, Ink.Alpha(steel, 95));
+        s.Line(72, 68, 72, 84, 1.2f, Ink.Alpha(steel, 95));
+        s.Line(66, 84, 78, 84, 1.2f, Ink.Alpha(amber, 150));
+        s.Line(744, 68, 772, 68, 1.4f, Ink.Alpha(steel, 95));
+        s.Line(758, 68, 758, 82, 1.2f, Ink.Alpha(steel, 95));
+        return s.Upload(device, new Color(7, 13, 24), new Color(10, 20, 34));
+    }
+
+    private static Texture2D BlueprintMiningPlate(GraphicsDevice device)
+    {
+        var s = new Sketch(BlueprintWidth, BlueprintHeight);
+        BlueprintFrame(s, SchematicMint);
+        var cyan = SchematicCyan;
+        var amber = SchematicAmber;
+        var mint = SchematicMint;
+        var steel = SchematicSteel;
+
+        // Topographic massifs: nested perturbed contours suggest surveyed relief around the corridor.
+        void Relief(float cx, float cy, float rx, float ry, float phase, float wobble, float scaleX, float scaleY)
+        {
+            const float Tau = MathF.Tau;
+            ReadOnlySpan<float> levels = [1f, .82f, .66f, .51f, .38f, .27f, .17f];
+            Span<Vector2> loop = stackalloc Vector2[73];
+            for (var level = 0; level < levels.Length; level++)
+            {
+                var scale = levels[level];
+                for (var i = 0; i <= 72; i++)
+                {
+                    var angle = i * Tau / 72f;
+                    var mod = 1f + wobble * scale * (
+                        MathF.Sin(angle * 3f + phase + level * .45f) * .55f +
+                        MathF.Sin(angle * 5f - phase * .7f + level * .30f) * .30f +
+                        MathF.Cos(angle * 7f + phase * 1.3f) * .15f);
+                    loop[i] = new Vector2(cx + MathF.Cos(angle) * rx * scaleX * scale * mod,
+                        cy + MathF.Sin(angle) * ry * scaleY * scale * mod);
+                }
+                var tint = level == 0 ? Ink.Alpha(cyan, 108) : level == 3 ? Ink.Alpha(mint, 86) : Ink.Alpha(steel, 84 - level * 7);
+                s.Polyline(loop, level == 0 ? 1.4f : 1f, tint);
+            }
+        }
+        Relief(156, 158, 94, 76, .4f, .20f, 1f, 1f);
+        Relief(648, 300, 108, 86, 1.9f, .18f, 1f, 1f);
+        Relief(632, 100, 68, 54, 3.1f, .22f, 1f, 1f);
+        Relief(178, 352, 80, 58, 4.7f, .20f, 1f, 1f);
+
+        // Corridor ribbon: control path sampled into offset geological contour bands and a dashed route.
+        const int Samples = 48;
+        Span<Vector2> path = stackalloc Vector2[Samples + 1];
+        for (var i = 0; i <= Samples; i++)
+        {
+            var t = i / (float)Samples;
+            path[i] = new Vector2(52 + 700 * t, 342 - 206 * t + MathF.Sin(t * 4.1f) * 34f + MathF.Sin(t * 9.3f + .6f) * 9f);
+        }
+        Span<Vector2> leftEdge = stackalloc Vector2[Samples + 1];
+        Span<Vector2> rightEdge = stackalloc Vector2[Samples + 1];
+        Span<Vector2> innerLeft = stackalloc Vector2[Samples + 1];
+        Span<Vector2> innerRight = stackalloc Vector2[Samples + 1];
+        for (var i = 0; i <= Samples; i++)
+        {
+            var prev = path[Math.Max(0, i - 1)];
+            var next = path[Math.Min(Samples, i + 1)];
+            var tangent = next - prev;
+            var len = tangent.Length();
+            var normal = len > 1e-4f ? new Vector2(-tangent.Y / len, tangent.X / len) : new Vector2(0, 1);
+            leftEdge[i] = path[i] + normal * 40f;
+            rightEdge[i] = path[i] - normal * 40f;
+            innerLeft[i] = path[i] + normal * 26f;
+            innerRight[i] = path[i] - normal * 26f;
+        }
+        s.Polyline(leftEdge, 1.5f, Ink.Alpha(cyan, 146));
+        s.Polyline(rightEdge, 1.5f, Ink.Alpha(cyan, 146));
+        s.Polyline(innerLeft, 1f, Ink.Alpha(steel, 76));
+        s.Polyline(innerRight, 1f, Ink.Alpha(steel, 76));
+        for (var i = 2; i < Samples; i += 5)
+        {
+            s.Line(leftEdge[i], rightEdge[i], 1f, Ink.Alpha(steel, 62));
+            s.Line(leftEdge[i] + new Vector2(0, 4), rightEdge[i] + new Vector2(0, 4), 1f, Ink.Alpha(steel, 32));
+        }
+        for (var i = 0; i < Samples; i++)
+            s.DashedLine(path[i].X, path[i].Y, path[i + 1].X, path[i + 1].Y, 11f, 7f, 1.6f, Ink.Alpha(amber, 200), i * 3f);
+
+        // Ore seams cross the corridor as short bright contour veins.
+        Span<Vector2> seamA = stackalloc Vector2[7];
+        Span<Vector2> seamB = stackalloc Vector2[7];
+        for (var i = 0; i < 7; i++)
+        {
+            var t = i / 6f;
+            seamA[i] = new Vector2(258 + t * 54, 212 + t * 68 + MathF.Sin(t * 5f) * 8f);
+            seamB[i] = new Vector2(486 + t * 58, 142 + t * 70 + MathF.Sin(t * 4.4f) * 9f);
+        }
+        s.Polyline(seamA, 1.8f, Ink.Alpha(mint, 195));
+        s.Polyline(seamB, 1.8f, Ink.Alpha(amber, 180));
+
+        // Bore target with cell survey grid, resonant fault line and seismograph preview.
+        var target = new Vector2(418, 226);
+        s.FillRect(target.X - 52, target.Y - 52, 104, 104, new Color(8, 18, 27, 132));
+        s.FrameRect(target.X - 52, target.Y - 52, 104, 104, 1.3f, Ink.Alpha(cyan, 175));
+        for (var i = 1; i < 5; i++)
+        {
+            var offset = -52 + i * 20.8f;
+            s.Line(target.X + offset, target.Y - 52, target.X + offset, target.Y + 52, 1f, Ink.Alpha(steel, 42));
+            s.Line(target.X - 52, target.Y + offset, target.X + 52, target.Y + offset, 1f, Ink.Alpha(steel, 42));
+        }
+        Span<Vector2> fault = stackalloc Vector2[9];
+        for (var i = 0; i < fault.Length; i++)
+        {
+            var t = i / (fault.Length - 1f);
+            fault[i] = new Vector2(target.X - 50 + t * 100, target.Y - 46 + t * 92 + MathF.Sin(t * 24f) * 7f);
+        }
+        s.Polyline(fault, 2f, Ink.Alpha(amber, 235));
+        s.Ring(target.X, target.Y, 43f, 2f, Ink.Alpha(cyan, 205));
+        s.Ring(target.X, target.Y, 29f, 1.4f, Ink.Alpha(mint, 150));
+        s.Ring(target.X, target.Y, 15f, 1.2f, Ink.Alpha(amber, 190));
+        s.Arc(target.X, target.Y, 50f, -.9f, 1.25f, 2.2f, Ink.Alpha(amber, 170), 40);
+        s.Arc(target.X, target.Y, 50f, MathF.PI - .35f, 1.25f, 2.2f, Ink.Alpha(amber, 170), 40);
+        s.Line(target.X - 62, target.Y, target.X + 62, target.Y, 1f, Ink.Alpha(cyan, 95));
+        s.Line(target.X, target.Y - 62, target.X, target.Y + 62, 1f, Ink.Alpha(cyan, 95));
+        s.DashedLine(target.X - 44, target.Y - 44, target.X + 44, target.Y + 44, 8, 6, 1f, Ink.Alpha(cyan, 105));
+        s.Glow(target.X, target.Y, 80, mint, .13f);
+        s.Glow(target.X, target.Y, 46, amber, .10f);
+
+        // Right-top inset: seismograph strip and grade markers.
+        s.FillRect(596, 52, 170, 92, new Color(7, 15, 25, 226));
+        s.FrameRect(596, 52, 170, 92, 1.2f, Ink.Alpha(steel, 110));
+        SchematicPips(s, 606, 64, 4, 11f, mint);
+        Span<Vector2> wave = stackalloc Vector2[34];
+        for (var i = 0; i < wave.Length; i++)
+        {
+            var t = i / (wave.Length - 1f);
+            var envelope = MathF.Exp(-MathF.Pow((t - .48f) * 3.2f, 2f));
+            wave[i] = new Vector2(608 + t * 146, 104 - MathF.Sin(t * 38f) * envelope * 18f);
+        }
+        s.Polyline(wave, 1.5f, Ink.Alpha(cyan, 215));
+        s.Line(608, 104, 754, 104, 1f, Ink.Alpha(steel, 62));
+        for (var i = 0; i < 4; i++) s.FillRect(610 + i * 17, 128, 11, 5, Ink.Alpha(i == 2 ? amber : mint, 175));
+
+        // Bottom-left survey legend and depth scale.
+        s.FillRect(38, 382, 236, 42, new Color(7, 15, 25, 218));
+        s.FrameRect(38, 382, 236, 42, 1f, Ink.Alpha(steel, 105));
+        for (var i = 0; i < 6; i++)
+        {
+            s.Line(52 + i * 36, 392, 62 + i * 36, 392, 2f, Ink.Alpha(i == 4 ? amber : cyan, 175));
+            s.FillRect(52 + i * 36, 402, 18 + (i % 3) * 4, 3, Ink.Alpha(steel, 126));
+            s.FillRect(52 + i * 36, 410, 24 - (i % 2) * 7, 3, Ink.Alpha(steel, 84));
+        }
+        // Scale bar.
+        s.Line(612, 412, 750, 412, 1.4f, Ink.Alpha(steel, 145));
+        for (var i = 0; i <= 6; i++)
+        {
+            var x = 612 + i * 23;
+            s.Line(x, 406, x, 418, 1f, Ink.Alpha(steel, 142));
+        }
+        s.FillRect(612, 412, 69, 4, Ink.Alpha(mint, 155));
+        return s.Upload(device, new Color(7, 15, 23), new Color(9, 21, 32));
+    }
+
+    private static Texture2D BlueprintWakePlate(GraphicsDevice device)
+    {
+        var s = new Sketch(BlueprintWidth, BlueprintHeight);
+        BlueprintFrame(s, SchematicCyan, grid: false);
+        var cyan = SchematicCyan;
+        var amber = SchematicAmber;
+        var mint = SchematicMint;
+        var steel = SchematicSteel;
+
+        // Sparse far-sky grid: thin polar axes plus a scatter of stars.
+        var hub = new Vector2(398, 232);
+        s.DashedLine(30, hub.Y, 770, hub.Y, 12, 8, 1f, Ink.Alpha(steel, 55));
+        s.DashedLine(hub.X, 42, hub.X, 438, 12, 8, 1f, Ink.Alpha(steel, 55));
+        for (var i = 0; i < 12; i++)
+        {
+            var angle = i * MathF.Tau / 12f + .12f;
+            var inner = hub + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 28f;
+            var outer = hub + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 520f;
+            s.Line(inner, outer, 1f, Ink.Alpha(steel, i % 3 == 0 ? 38 : 20));
+        }
+        for (var ring = 0; ring < 5; ring++)
+        {
+            var radius = 68f + ring * 58f;
+            s.Ring(hub.X, hub.Y, radius, ring == 2 ? 1.4f : 1f, Ink.Alpha(ring == 2 ? cyan : steel, ring == 2 ? 86 : 46));
+        }
+        // Radar sweep wedge and compass ticks.
+        Span<Vector2> wedge = stackalloc Vector2[18];
+        for (var i = 0; i <= 16; i++)
+        {
+            var angle = .22f + i * .048f;
+            wedge[i] = hub + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 295f;
+        }
+        var origin = new Vector2(hub.X, hub.Y);
+        for (var i = 0; i < wedge.Length - 1; i++) s.Line(i == 0 ? origin : wedge[i], wedge[i + 1], 1.1f, Ink.Alpha(cyan, 78 - i * 3));
+        s.Line(origin, wedge[^1], 1f, Ink.Alpha(cyan, 34));
+        s.Glow(hub.X, hub.Y, 120, cyan, .12f);
+
+        // Stars from deterministic hashed cells.
+        for (var cy = 0; cy < 18; cy++)
+        for (var cx = 0; cx < 32; cx++)
+        {
+            var bits = Bits(cx, cy, 0x57A2);
+            if ((bits & 0xFF) > 46) continue;
+            var sx = 24 + (cx + ((bits >> 8) & 0xFF) * (1f / 255f)) * 23.4f;
+            var sy = 26 + (cy + ((bits >> 16) & 0xFF) * (1f / 255f)) * 22.2f;
+            var mag = ((bits >> 24) & 0xFF) * (1f / 255f);
+            var size = mag > .82f ? 1.8f : mag > .55f ? 1.2f : .8f;
+            var star = mag > .75f ? amber : mag > .35f ? cyan : steel;
+            s.Disc(sx, sy, size, Ink.Alpha(star, 70 + (int)(mag * 140)));
+            if (mag > .86f) s.Glow(sx, sy, 12f, star, .25f);
+        }
+
+        // Planet and orbital track in the upper left.
+        var planet = new Vector2(126, 112);
+        s.Disc(planet.X, planet.Y, 34f, new Color(16, 30, 48, 240));
+        s.Ring(planet.X, planet.Y, 34f, 1.6f, Ink.Alpha(mint, 185));
+        s.Arc(planet.X, planet.Y, 27f, -.3f, 2.1f, 1.2f, Ink.Alpha(steel, 96));
+        s.Ellipse(planet.X, planet.Y, 66f, 24f, 1f, Ink.Alpha(steel, 68));
+        s.DashedLine(planet.X + 34, planet.Y - 12, 250, 60, 8, 7, 1f, Ink.Alpha(steel, 68));
+
+        // Sector cluster: hex cells connected by dashed lane corridors; primary route bright.
+        Vector2[] nodes =
+        [
+            new(116, 328), new(206, 286), new(292, 306), new(388, 226), new(474, 246),
+            new(560, 188), new(650, 158), new(692, 252), new(512, 344), new(336, 168)
+        ];
+        Span<Vector2> hex = stackalloc Vector2[7];
+        for (var i = 0; i < nodes.Length; i++)
+        {
+            var node = nodes[i];
+            var radius = i is 3 or 5 ? 29f : 23f;
+            for (var k = 0; k <= 6; k++)
+            {
+                var angle = k * MathF.Tau / 6f + MathF.PI / 6f;
+                hex[k] = node + new Vector2(MathF.Cos(angle) * radius, MathF.Sin(angle) * radius * .86f);
+            }
+            var outline = i is 3 or 5 ? Ink.Alpha(amber, 175) : Ink.Alpha(cyan, 128);
+            s.Polyline(hex, i is 3 or 5 ? 1.6f : 1.2f, outline);
+            s.Disc(node.X, node.Y, i is 3 or 5 ? 5f : 3.4f, Ink.Alpha(i is 3 or 5 ? amber : cyan, 225));
+            s.Ring(node.X, node.Y, radius + 6f, 1f, Ink.Alpha(steel, 64));
+            if (i is 3 or 5)
+            {
+                s.Ring(node.X, node.Y, radius + 13f, 1.2f, Ink.Alpha(amber, 112));
+                s.Glow(node.X, node.Y, 64f, amber, .16f);
+            }
+        }
+        // Primary corridor chain.
+        for (var i = 1; i < 8; i++)
+        {
+            var a = nodes[i - 1];
+            var b = nodes[i];
+            s.DashedLine(a.X, a.Y, b.X, b.Y, 11f, 7f, 1.7f, Ink.Alpha(cyan, 196), i * 5f);
+        }
+        // Secondary routes.
+        s.DashedLine(nodes[4].X, nodes[4].Y, nodes[8].X, nodes[8].Y, 7f, 7f, 1.1f, Ink.Alpha(steel, 120));
+        s.DashedLine(nodes[3].X, nodes[3].Y, nodes[9].X, nodes[9].Y, 7f, 7f, 1.1f, Ink.Alpha(steel, 120));
+        s.DashedLine(nodes[9].X, nodes[9].Y, nodes[1].X, nodes[1].Y, 7f, 7f, 1.1f, Ink.Alpha(mint, 125));
+        s.DashedLine(nodes[6].X, nodes[6].Y, nodes[7].X, nodes[7].Y, 7f, 7f, 1.1f, Ink.Alpha(steel, 120));
+
+        // Lane beacons along the main corridor with pulsing rings.
+        for (var i = 1; i < 8; i++)
+        {
+            var a = nodes[i - 1];
+            var b = nodes[i];
+            for (var bead = 1; bead <= 2; bead++)
+            {
+                var t = bead / 3f;
+                var p = Vector2.Lerp(a, b, t);
+                s.Disc(p.X, p.Y, 1.8f, Ink.Alpha(amber, 195));
+                s.Ring(p.X, p.Y, 5f + bead * 2f, 1f, Ink.Alpha(amber, 105));
+            }
+        }
+        // Inset legend: relay beacon key and route ticks.
+        s.FillRect(592, 358, 176, 64, new Color(7, 14, 25, 224));
+        s.FrameRect(592, 358, 176, 64, 1.2f, Ink.Alpha(steel, 105));
+        SchematicPips(s, 604, 370, 4, 11f, cyan);
+        for (var i = 0; i < 3; i++)
+        {
+            var y = 388 + i * 10;
+            s.DashedLine(606, y, 638, y, 8, 4, 1.3f, Ink.Alpha(i == 0 ? cyan : i == 1 ? amber : steel, 175), i * 3f);
+            s.FillRect(646, y - 2, 46 + i * 12, 3, Ink.Alpha(steel, 130));
+            s.FillRect(700, y - 2, 26, 3, Ink.Alpha(steel, 76));
+        }
+        // Bottom-left bearing ticks.
+        for (var i = 0; i < 9; i++)
+        {
+            var angle = MathF.PI * (0.04f + i * .115f);
+            var inner = new Vector2(96, 420) + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 26f;
+            var outer = new Vector2(96, 420) + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (i % 2 == 0 ? 50f : 42f);
+            s.Line(inner, outer, 1.2f, Ink.Alpha(steel, 120));
+        }
+        s.Arc(96, 420, 32f, -MathF.PI * .15f, MathF.PI * .75f, 1.2f, Ink.Alpha(cyan, 120), 30);
+        return s.Upload(device, new Color(6, 11, 21), new Color(10, 19, 34));
+    }
+
+    private static Texture2D NebulaTile(GraphicsDevice device)
+    {
+        const int Seed = 0x9EBA;
+        return BakeRaw(device, NebulaWidth, NebulaHeight, (x, y) =>
+        {
+            var u = x / (NebulaWidth - 1f);
+            var v = y / (NebulaHeight - 1f);
+            var ex = (u - .5f) * 2f;          // -1..1 across the 2:1 plate
+            var ey = (v - .5f) * 2f;          // -1..1 across the short axis
+            var radial = MathF.Sqrt(ex * ex + ey * ey);
+            // Irregular low-frequency boundary plus a hard edge guarantee: every border texel stays transparent.
+            var breakup = Fractal(ex * 1.15f + 3.3f, ey * 1.15f - 1.7f, Seed + 313, 3) - .5f;
+            var maskShape = radial + breakup * .32f;
+            var mask = (1f - Smooth((maskShape - .44f) / .52f)) * (1f - Smooth((radial - .84f) / .16f));
+            if (!(mask > 0f)) return Color.Transparent;
+            // Physical isotropic coordinates: half-width equals full height in pixels on the 2:1 plate.
+            var ax = ex * 1.55f;
+            var ay = ey * .775f;
+            var wx = Fractal(ax * 1.7f + 4.1f, ay * 1.7f - 2.3f, Seed + 11, 3) - .5f;
+            var wy = Fractal(ax * 1.7f - 7.7f, ay * 1.7f + 5.9f, Seed + 29, 3) - .5f;
+            var dust = Fractal(ax * 2.7f + wx * 1.35f, ay * 2.7f + wy * 1.35f, Seed, 5);
+            var wisp = MathF.Exp(-MathF.Pow((Fractal(ax * 3.0f + wx * 1.8f + 5f, ay * 3.0f + wy * 1.8f - 3f, Seed + 131, 4) - .48f) / .20f, 2f));
+            var lane = Smooth((Fractal(ax * 3.4f - wy * 1.6f + 13.1f, ay * 3.4f + wx * 1.6f, Seed + 97, 4) - .53f) / .16f);
+            var ridgeA = 1f - MathF.Abs(2f * Fractal(ax * 4.6f + wx * 2.2f + 17f, ay * 4.6f + wy * 2.2f - 3f, Seed + 53, 4) - 1f);
+            ridgeA = ridgeA * ridgeA * ridgeA;
+            var ridgeB = 1f - MathF.Abs(2f * Fractal(ax * 6.4f - wy * 2.4f - 9f, ay * 6.4f + wx * 2.4f + 4f, Seed + 71, 3) - 1f);
+            ridgeB = ridgeB * ridgeB * ridgeB * ridgeB;
+            var density = (dust * dust * .72f + wisp * .46f + ridgeA * .46f + ridgeB * .24f) * (1f - .58f * lane) * mask;
+            if (!(density > .012f)) return Color.Transparent;
+            var a = Math.Clamp(density * .82f, 0f, .68f);
+            var hue = Fractal(ax * 1.4f + 2f, ay * 1.4f + 6f, Seed + 201, 2);
+            var warm = Smooth((hue - .36f) / .28f);
+            var r = .90f + .06f * warm;
+            var g = .92f + .05f * warm;
+            var b = 1f - .06f * warm;
+            return new Color(
+                (byte)Math.Clamp((int)MathF.Floor(Math.Clamp(r, 0f, 1f) * 255f + .5f), 0, 255),
+                (byte)Math.Clamp((int)MathF.Floor(Math.Clamp(g, 0f, 1f) * 255f + .5f), 0, 255),
+                (byte)Math.Clamp((int)MathF.Floor(Math.Clamp(b, 0f, 1f) * 255f + .5f), 0, 255),
+                (byte)Math.Clamp((int)MathF.Floor(a * 255f + .5f), 0, 255));
+        });
+    }
+
     private static int Wrap(int value, int count)
     {
         var m = value % count;
@@ -1618,10 +2662,11 @@ internal sealed class Procedural : IDisposable
         foreach (var texture in engineeringHulls) texture?.Dispose();
         foreach (var texture in stations) texture?.Dispose();
         colonyBerth?.Dispose();
-        hangar?.Dispose();
-        mining?.Dispose();
-        wake?.Dispose();
-        exchange?.Dispose();
+        homeStation?.Dispose();
+        blueprintHangar?.Dispose();
+        blueprintMining?.Dispose();
+        blueprintWake?.Dispose();
+        nebula?.Dispose();
         foreach (var texture in facilities) texture?.Dispose();
         foreach (var texture in rocks) texture?.Dispose();
         foreach (var texture in worlds) texture?.Dispose();

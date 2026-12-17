@@ -485,12 +485,18 @@ internal sealed partial class FarClaimGame
         {
             var status = port is { Owner: Banner.Freehold } && port.Has(Facility.Relay) ?
                 "PLEDGED RELAYS DISCONNECTED" : "PLEDGED RELAY LOST";
-            Label(status, 1036, 353, Ink.Amber);
+            DrawTrimmed(status, 1036, 353, 190, 14, Ink.Amber);
         }
         else DrawClaimStatusLine(sector, idx, validIdx, port);
+        var activeOrders = ActiveAtlasLimitOrders();
+        Control(new(1234, 342, 149, 27), "PROBES / ORDERS", ToggleAtlasDesk, true, atlasDeskOpen,
+            ControlStyle.Tab, Mark.Scanner,
+            visible: activeOrders > 0 ? $"PROBES / ORDERS · {activeOrders}" : "PROBES / ORDERS");
         draw.Rect(1035, 384, 349, 1, Ink.Line);
 
-        if (layer == ChartLayer.Markets && port is not null && port.Has(Facility.Exchange))
+        if (atlasDeskOpen)
+            DrawAtlasDesk(sector, idx, validIdx, port);
+        else if (layer == ChartLayer.Markets && port is not null && port.Has(Facility.Exchange))
             DrawInspectorMarkets(sector, idx, validIdx);
         else if (layer == ChartLayer.Routes)
         {
@@ -610,6 +616,8 @@ internal sealed partial class FarClaimGame
         else if (layer == ChartLayer.Claims && campaign.PostedSurveyAt(id) is { } bulletin)
             DrawTrimmed($"ASSAY BULLETIN · {Catalog.Sector(bulletin.Site).Name} / {ShortMaterial(bulletin.Trace)}",
                 1036, 826, 347, 12, Ink.Mint);
+        else if (port is { Owner: not Banner.Freehold } ceasefireBanner)
+            DrawInspectorCeasefire(ceasefireBanner.Owner);
     }
 
     private void DrawMarketArbitrageLanes()
@@ -1053,7 +1061,7 @@ internal sealed partial class FarClaimGame
             w.Append("s BUFFER");
             color = Ink.Mint;
         }
-        draw.Text(w.Span, 1036, 353, 15, color);
+        DrawTrimmed(w.Span, 1036, 353, 190, 14, color);
     }
 
     private void DrawInspectorMarkets(Sector sector, int idx, bool validIdx)
@@ -1389,7 +1397,7 @@ internal sealed partial class FarClaimGame
         w = new AtlasBoard.SpanWriter(buf);
         w.Append("HOLD ");
         w.Append(holds);
-        w.Append("/30 ECONOMY TICKS");
+        w.Append("/180S FINAL HOLD");
         draw.Right(w.Span, 1383, 648, 12, Ink.Dim);
 
         if (layer == ChartLayer.Routes && port is not null && NeedsRelaySupply(port))

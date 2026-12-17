@@ -13,6 +13,7 @@ public sealed partial class Campaign
         StepStrategicDiplomacyAndMarkets();
         StepLifts();
         StepEndgameCrisisAndMegastructures();
+        StepCorridorCrises();
     }
 
     private ActionResult ExecuteExtension(Command command) => command switch
@@ -57,13 +58,12 @@ public sealed partial class Campaign
         ResolveAnomaly anom => WorkAnomaly(anom),
         ResearchBlueprint bp => AdvanceBlueprintResearch(bp),
         ActivateRelicTriumph relic => TriggerRelicTriumph(relic),
-        FileClaimWarrant warrant => SubmitClaimWarrant(warrant),
         EnforceStatusQuo peace => ForceStatusQuoPeace(peace),
+        Ceasefire ceasefire => ProposeCeasefire(ceasefire),
         OfferVassalage vassal => EstablishVassalage(vassal),
         TriggerCommercialFlip flip => AttemptCommercialFlip(flip),
         PlaceLimitOrder limit => RegisterLimitOrder(limit),
-        PostCollateralCourier courier => CreateCollateralCourier(courier),
-        ResolveCollateralCourier settle => SettleCollateralCourier(settle),
+        ChooseCharterReward reward => SettleCharterReward(reward),
         StartLift lift => ScheduleLift(lift),
         OpenLift cmd => FractureLift(cmd.Sector),
         PressOre cmd => UsePress(cmd),
@@ -75,7 +75,7 @@ public sealed partial class Campaign
         SetCrisisApproach approach => ChangeCrisisApproach(approach),
         CounterCrisisSector purge => PurgeCrisisSector(purge),
         AdvanceMegastructure mega => BuildMegastructureStage(mega),
-        RatifyVictoryTrack victory => ClaimVictoryTrack(victory),
+        RespondToCrisis response => ResolveCorridorCrisis(response),
         DropBookmark bookmark => AddTacticalBookmark(bookmark),
         _ => ActionResult.Reject("Unknown instruction.")
     };

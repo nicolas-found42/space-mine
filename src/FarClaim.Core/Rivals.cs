@@ -4,10 +4,12 @@ public sealed partial class Campaign
 {
     private void RunRivals(long clock)
     {
+        if (State.RivalPlannerTick == State.Tick) return;
+        State.RivalPlannerTick = State.Tick;
         foreach (var banner in Catalog.Banners)
         {
             if (banner == Banner.Freehold) continue;
-            if (clock % 24 != (int)banner * 8 % 24) continue;
+            if (clock % 12 != (int)banner * 4 % 12) continue;
             if (clock > 180) ManageRivalWithdrawals(banner);
             var faction = Of(banner);
             var yard = RivalYard(banner);
@@ -28,7 +30,8 @@ public sealed partial class Campaign
                 if (ship.Order.Duty == Duty.Found) founders++;
             }
             var relay = Catalog.Station(Facility.Relay);
-            if (clock > 34 && founders == 0 && faction.Credits >= relay.Price &&
+            var friction = BorderFriction(banner);
+            if (clock > 34 && faction.Credits >= relay.Price &&
                 QueueFounding(banner, home, port, relay.Cost + new Load(Cells: 3)))
                 founders++;
             if (clock > 180 && faction.Credits >= 1300)
@@ -42,7 +45,7 @@ public sealed partial class Campaign
             }
             var available = faction.Credits - (founders == 0 ? 0 : relay.Price);
 
-            if (owned < 13 && available > 760 && port.Build is null && At(home).HostileSeconds == 0)
+            if (owned < 13 && available > 760 - (int)Math.Min(180f, friction * 12f) && port.Build is null && At(home).HostileSeconds == 0)
             {
                 var type = miners < 2 ? Hull.Miner : transport < 2 ? Hull.Hauler :
                     guards < 3 ? Hull.Escort : faction.Credits > 2400 && port.Level >= 2 ? Hull.Frigate : Hull.Miner;
@@ -120,10 +123,11 @@ public sealed partial class Campaign
 
         Sector? target = null;
         var score = int.MinValue;
+        var friction = BorderFriction(banner);
         foreach (var sector in State.Sectors)
         {
             if (sector.Port is not null || sector.HostileSeconds > 0 || reserved[sector.Id.Value] ||
-                !FindLane(home, sector.Id, banner, false, out _, out var hops) || hops > Math.Min(3, founder.Fuel)) continue;
+                !FindLane(home, sector.Id, banner, false, out _, out var hops) || hops > founder.Fuel) continue;
             var spec = Catalog.Sector(sector.Id);
             var value = 30 - hops * 8 + (banner switch
             {
@@ -132,6 +136,19 @@ public sealed partial class Campaign
                 Banner.Vesper when spec.Ore == Material.Ice => 15,
                 _ => 0
             });
+            // Rivals contest neutral anchors pressed against Freehold claims, especially when border friction is high.
+            if (sector.Controller == Banner.Freehold) value += 12;
+            foreach (var neighbor in Catalog.Neighbors(sector.Id))
+            {
+                if (!Valid(neighbor)) continue;
+                var other = At(neighbor);
+                if (other.Controller == Banner.Freehold || other.Port?.Owner == Banner.Freehold)
+                {
+                    value += 6;
+                    break;
+                }
+            }
+            if (friction >= 3f) value += 4;
             if (value <= score) continue;
             target = sector;
             score = value;
@@ -211,7 +228,7 @@ public sealed partial class Campaign
             if (sector.Port is not { } port || port.Owner == banner || !Hostile(banner, port.Owner) ||
                 !FindLane(home, sector.Id, banner, true, out _, out var hops) || hops > 4) continue;
             var score = 85 - hops * (banner == Banner.Cinder ? 10 : 18) + (port.Has(Facility.Battery) ? -35 : 9) +
-                (port.Has(Facility.Shipyard) ? 18 : 0);
+                (port.Has(Facility.Shipyard) ? 18 : 0) + (int)Math.Min(20f, BorderFriction(banner) * 2f);
             if (score <= value) continue;
             value = score;
             target = sector.Id;

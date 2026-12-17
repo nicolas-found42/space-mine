@@ -9,19 +9,24 @@ internal sealed partial class FarClaimGame
     [
         ("FLIGHT", [
             (["W", "UP"], "Thrust · release to coast"), (["A", "D", "LEFT", "RIGHT"], "Rotate the hull"),
-            (["SPACE", "S", "DOWN"], "Brake and settle for docking"), (["SHIFT"], "Turn toward cursor while held"),
+            (["SPACE", "S", "DOWN"], "Brake and settle for docking"),
+            (["MOUSE"], "Cursor aim is active over flight by default"),
+            (["SHIFT"], "Hold to aim with cursor when steering is off"),
+            (["L"], "Cycle flight assist (coast / free / course)"),
             (["E", "B"], "Dock or release / cycle power")]),
         ("MINING & COMBAT", [
-            (["Q", "H"], "Survey / skim an ice cloud"), (["R", "LMB"], "Cut a seam · fly near debris to collect"),
-            (["F", "RMB"], "Fire on hostile craft"), (["Z", "K"], "Precision-cut / operate the fitted plant"),
-            (["G", "Y", "T"], "Tender / drone cut / strip with loss"),
-            (["X", "SPACE"], "Pulse core · hold both to steady")]),
+            (["Q", "H"], "Survey / skim an ice cloud"), (["R", "LMB"], "Quick-cut with the selected mode"),
+            (["F", "RMB"], "Fire on hostile craft"),
+            (["Z", "T"], "Precision trace / strip cut with loss"),
+            (["X", "SPACE"], "Core pulse · hold both to steady"), (["RMB HOLD"], "Open quick-cut radial mode wheel"),
+            (["G", "Y", "K"], "Tender / drone cut / operate fitted plant")]),
         ("NAVIGATION & COMMAND", [
             (["C", "J"], "Lock gate / jump in range"), (["WHEEL", "TAB"], "Zoom / open sector atlas"),
             (["P"], "Pause in Atlas / resume"),
-            (["V", "F6"], "Mining / command"),
+            (["V"], "Mining operations"),
             (["F1", "F2", "F3", "F4"], "Pilot / fleet / charters / station"),
-            (["F5", "F8", "F10"], "Save / restore / handbook"), (["ESC", "ENTER"], "Back / activate focused control")])
+            (["F5", "F8", "F10"], "Save / restore / handbook"),
+            (["ESC"], "Settings · back to previous deck"), (["ENTER"], "Activate focused control")])
     ];
 
     private bool advancedHelm;
@@ -52,27 +57,30 @@ internal sealed partial class FarClaimGame
 
     private void DrawHelp()
     {
-        Heading("Pilot handbook", "Campaign paused. Atlas keeps time paused across the command decks.");
+        Heading("Pilot handbook", "Campaign paused. Esc opens Settings · F10 returns to the handbook.");
         Control(new(1005, 133, 388, 47), "TOGGLE FLIGHT GUIDE", () => advancedHelm = !advancedHelm,
             style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: "O",
             visible: advancedHelm ? "BASIC CONTROLS" : "ADVANCED FLIGHT");
         if (WideHandbook)
         {
-            Surface(new(38, 212, 512, 430), Cyan);
-            Surface(new(562, 212, 394, 430), Cyan);
-            DrawHandbookGroup(0, 55, 235, 476, wide: true);
-            DrawHandbookGroup(1, 55, 411, 476, wide: true);
-            DrawHandbookGroup(2, 578, 235, 361, wide: true);
-            DrawFlightSettings(new(967, 212, 438, 430), compact: true);
+            Surface(new(38, 212, 438, 430), Cyan);
+            Surface(new(490, 212, 438, 430), Cyan);
+            Surface(new(942, 212, 438, 430), Cyan);
+            DrawHandbookGroup(0, 58, 236, 398, wide: true);
+            DrawHandbookGroup(1, 510, 236, 398, wide: true);
+            DrawHandbookGroup(2, 962, 236, 398, wide: true);
         }
         else
         {
-            Surface(new(38, 218, 775, 583), Cyan);
-            var row = 232;
-            for (var i = 0; i < Handbook.Length; i++)
-                row = DrawHandbookGroup(i, 65, row, 716, wide: false);
-            DrawFlightSettings(new(830, 218, 574, 583), compact: false);
+            Surface(new(38, 218, 1364, 583), Cyan);
+            DrawHandbookGroup(0, 65, 236, 398, wide: true);
+            DrawHandbookGroup(1, 512, 236, 398, wide: true);
+            DrawHandbookGroup(2, 960, 236, 398, wide: true);
         }
+        var footer = advancedHelm
+            ? "Advanced flight guide · O switches back to the basic control table · F10 closes the handbook."
+            : "Gamepad: left stick thrust/strafe · right stick aim · LT cut · RT fire · A berth · B jump · X scan · Settings [Esc] rebinds keys.";
+        draw.Text(Trim(footer, 960, 13), 42, WideHandbook ? 644 : 812, 13, Ink.Dim);
     }
 
     private int DrawHandbookGroup(int index, int left, int row, int width, bool wide)
@@ -105,61 +113,5 @@ internal sealed partial class FarClaimGame
             row += wide ? 30 : 25;
         }
         return row + 8;
-    }
-
-    private void DrawFlightSettings(Rectangle box, bool compact)
-    {
-        Surface(box, Ink.Amber);
-        var left = box.X + (compact ? 18 : 27);
-        var right = box.Right - (compact ? 18 : 28);
-        var width = right - left;
-        var top = box.Y + (compact ? 65 : 87);
-        var step = compact ? 42 : 62;
-        var height = compact ? 32 : 45;
-        draw.Head("Flight settings", left, box.Y + 23, 36, Ink.Text);
-        Control(new(left, top, width, height), "REDUCED MOTION", () => reducedMotion = !reducedMotion,
-            selected: reducedMotion, style: ControlStyle.Toggle, visible: reducedMotion ? "REDUCED MOTION ON" : "REDUCED MOTION OFF");
-        Control(new(left, top + step, width, height), "CURSOR STEERING", () => mouseSteering = !mouseSteering,
-            selected: mouseSteering, style: ControlStyle.Toggle, visible: mouseSteering ? "CURSOR STEERING ON" : "CURSOR STEERING OFF");
-        Control(new(left, top + step * 2, width, height), "SOUND", () => muted = !muted,
-            selected: !muted, style: ControlStyle.Toggle, glyph: Mark.Radio, visible: muted ? "SOUND MUTED" : "SOUND ON");
-        var sliderWidth = (width - 15) / 2;
-        var mixer = top + step * 3;
-        DrawMixSlider(new(left, mixer, sliderWidth, 43), "DRIVE", audio.DriveLevel, value => audio.DriveLevel = value);
-        DrawMixSlider(new(right - sliderWidth, mixer, sliderWidth, 43), "AMBIENCE", audio.BedLevel, value => audio.BedLevel = value);
-        const string navigation = "Arrows move · Enter activates · PgDn jumps to button";
-        var navigationSize = compact ? 11 : 13;
-        if (probeDirectory is not null && draw.Mono.Measure(navigation, navigationSize) > width)
-            throw new InvalidOperationException("The handbook navigation guide does not fit beneath the mixer.");
-        draw.Text(navigation, left, mixer + (compact ? 51 : 62), navigationSize, Ink.Text);
-        DrawTrimmed("Shift + Left/Right adjusts the focused level.", left, mixer + (compact ? 71 : 87), width, 14, Ink.Dim);
-        var storage = saveProtection switch
-        {
-            SaveProtection.Unreadable => "F5 REPLACES THE UNREADABLE SAVE",
-            SaveProtection.NewerVersion => "CAMPAIGN NEEDS A NEWER BUILD",
-            _ => $"NEXT GENERATION IN {Math.Max(0, 90 - autosave):0} s · F5 SAVES NOW"
-        };
-        var safe = saveProtection == SaveProtection.None;
-        var accent = safe ? Ink.Mint : Ink.Red;
-        var card = mixer + (compact ? 98 : 129);
-        Surface(new(left, card, width, compact ? 65 : 77), accent);
-        Section(safe ? "AUTO SAVE READY" : "AUTO SAVE PROTECTED", left + 15, card + 13, accent, safe ? Mark.Check : Mark.Warning);
-        DrawTrimmed(storage, left + 39, card + 40, width - 61, 13, Ink.Dim);
-        Control(new(left, box.Bottom - (compact ? 52 : 84), width, compact ? 37 : 45), "BACK TO PILOT [ESC]", () => Navigate(Deck.Cockpit),
-            style: ControlStyle.Primary, glyph: Mark.Pilot);
-    }
-
-    private void DrawMixSlider(Rectangle box, string label, float level, Action<float> set)
-    {
-        Control(box, label, () =>
-        {
-            if (pointerActivation)
-                set(Math.Clamp((cursor.X - box.X - 12) / (box.Width - 22), 0, 1));
-            else
-                set(level >= 1 ? .55f : level > 0 ? 0 : 1);
-        }, visible: "");
-        draw.Text(label, box.X + 12, box.Y + 6, 13, Ink.Dim);
-        draw.Right($"{level:P0}", box.Right - 12, box.Y + 6, 13, Cyan);
-        Segments(box.X + 12, box.Y + 28, box.Width - 22, 6, level, Cyan, 20);
     }
 }

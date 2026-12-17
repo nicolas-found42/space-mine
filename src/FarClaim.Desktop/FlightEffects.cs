@@ -229,10 +229,13 @@ internal sealed class FlightEffects
         {
             var reveal = Math.Min(Reveal(beam.From, 12), Reveal(beam.To, 25));
             if (reveal <= 0f) continue;
-            draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)(35 * reveal)), 13);
-            draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)(215 * reveal)), 2.5f);
-            draw.Line(beam.From, beam.To, Ink.Alpha(Color.White, (int)(132 * reveal)), 1);
-            draw.Glow(beam.To, 45, Ink.Alpha(beam.Color, (int)(65 * reveal)));
+            // Selective bloom stack: wide soft wings, mid halo, hot core, white incandescence and emitter spill.
+            draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)(24 * reveal)), 22);
+            draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)(48 * reveal)), 13);
+            draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)(220 * reveal)), 3);
+            draw.AaLine(beam.From, beam.To, Ink.Alpha(Color.White, (int)(140 * reveal)), 1);
+            draw.Bloom(beam.From, 34, Ink.Alpha(beam.Color, (int)(110 * reveal)), .85f);
+            draw.Bloom(beam.To, 62, Ink.Alpha(Ink.Mix(beam.Color, Color.White, .25f), (int)(165 * reveal)), 1f);
         }
         foreach (var mark in hits)
         {
@@ -245,16 +248,22 @@ internal sealed class FlightEffects
             if (mark.Impact is ImpactOutcome.Shield or ImpactOutcome.ShieldBreak)
             {
                 var spread = mark.Impact == ImpactOutcome.ShieldBreak ? 1.48f : .72f;
-                draw.Arc(mark.Center, radius, mark.Angle - spread, spread * 2, color, 2.5f, 15);
                 if (mark.Impact == ImpactOutcome.ShieldBreak)
-                    draw.Arc(mark.Center, radius + 5, mark.Angle - .56f, 1.12f, color, 2f, 12);
+                {
+                    // Shield-break arcs carry the bloom budget: a wide broken halo plus a hot inner fracture arc.
+                    draw.Arc(mark.Center, radius + 8, mark.Angle - spread, spread * 2, Ink.Fade(color, .32f), 6.5f, 22);
+                    draw.Bloom(mark.Center, radius * 2.6f, Ink.Alpha(mark.Tint, (int)(190 * reveal * fade)), 1.15f);
+                    draw.AaArc(mark.Center, radius, mark.Angle - spread, spread * 2, color, 2.8f, 18);
+                    draw.AaArc(mark.Center, radius + 5, mark.Angle - .56f, 1.12f, Ink.Mix(color, Color.White, .25f), 2.2f, 14);
+                }
+                else draw.AaArc(mark.Center, radius, mark.Angle - spread, spread * 2, color, 2.6f, 17);
             }
             else
             {
                 var outwards = new Vector2(MathF.Cos(mark.Angle), MathF.Sin(mark.Angle));
                 var across = new Vector2(-outwards.Y, outwards.X);
                 var contact = mark.Center + outwards * mark.Radius;
-                draw.Line(contact - across * 6 - outwards * 2, contact + across * 6 + outwards * 2, color, 2.2f);
+                draw.AaLine(contact - across * 6 - outwards * 2, contact + across * 6 + outwards * 2, color, 2.4f);
             }
         }
         var shown = 0;
@@ -273,15 +282,241 @@ internal sealed class FlightEffects
             if (ring)
                 draw.Circle(item.Position, item.Size * (1 - fraction) + 14, Ink.Alpha(item.Color, alpha), 2, 48);
             else if (item.Size >= 26)
-                draw.Glow(item.Position, item.Size * (1.35f - fraction * 0.35f), Ink.Alpha(item.Color, alpha));
+                draw.Bloom(item.Position, item.Size * (1.35f - fraction * 0.35f), Ink.Alpha(item.Color, alpha), .9f);
             else
             {
                 // Struck sparks are incandescent: white-hot when new, cooling to the material's own colour.
                 var heat = item.Kind == NoticeKind.Shot ? 0f : fraction * fraction * SparkWhite;
                 var color = Ink.Alpha(heat > 0f ? Color.Lerp(item.Color, Color.White, heat) : item.Color, alpha);
                 draw.Line(item.Position, item.Position - item.Velocity * Shutter, color, Math.Min(3, item.Size * fraction));
-                if (item.Size > 4) draw.Glow(item.Position, item.Size * 3, Ink.Alpha(color, color.A / 2));
+                if (item.Size > 4)
+                {
+                    // Layered engine-plume bloom, still budgeted to the existing shot particles.
+                    draw.Glow(item.Position, item.Size * 5.2f, Ink.Fade(color, 0.32f));
+                    draw.Glow(item.Position, item.Size * 2.8f, Ink.Fade(color, 0.58f));
+                }
+                else if (item.Size > 2.5f)
+                    draw.Glow(item.Position, item.Size * 3, Ink.Alpha(color, color.A / 2));
             }
         }
+    }
+
+    // Projection-aware reveal shared by the public world-space helpers below.
+    private static float RevealProjected(Vector2 point, Matrix projection, Rectangle safe, float radius, float zoom)
+    {
+        var screen = Vector2.Transform(point, projection);
+        var margin = radius * zoom;
+        var room = Math.Min(Math.Min(screen.X - margin - safe.Left, safe.Right - screen.X - margin),
+            Math.Min(screen.Y - margin - safe.Top, safe.Bottom - screen.Y - margin));
+        return room >= EdgeFade ? 1f : room > 0f ? room / EdgeFade : 0f; // NaN fails both tests
+    }
+
+    /// <summary>
+    /// Draws a blackbody (1800 K -> 400 K) ember gradient along one cut face. Pass 0..1 heat values;
+    /// heat cools across the span, and the wide underlay plus hot-point bloom are skipped when reduced.
+    /// </summary>
+    public void DrawRockEmberScars(Drawing draw, Vector2 a, Vector2 b, float heatFrom, float heatTo, float width = 1f, bool reduced = false) =>
+        DrawEmberSpan(draw, a, b, heatFrom, heatTo, width, 1f, reduced);
+
+    /// <summary>Draws a polyline of cut-face scars whose heat cools from the first vertex toward the last.</summary>
+    public void DrawRockEmberScars(Drawing draw, ReadOnlySpan<Vector2> points, float heat, float width = 1f, bool reduced = false)
+    {
+        if (points.Length < 2) return;
+        var total = points.Length - 1;
+        for (var i = 1; i < points.Length; i++)
+        {
+            var t0 = (i - 1) / (float)total;
+            var t1 = i / (float)total;
+            DrawEmberSpan(draw, points[i - 1], points[i], heat * (1f - .72f * t0), heat * (1f - .72f * t1), width, 1f, reduced);
+        }
+    }
+
+    /// <summary>World-space ember scars with edge-safe reveal computed from <paramref name="projection"/>.</summary>
+    public void DrawRockEmberScars(Drawing draw, Matrix projection, Rectangle safe, ReadOnlySpan<Vector2> points, float heat, float width = 1f, bool reduced = false)
+    {
+        if (points.Length < 2) return;
+        var zoom = projection.M11;
+        var total = points.Length - 1;
+        for (var i = 1; i < points.Length; i++)
+        {
+            var midpoint = (points[i - 1] + points[i]) * .5f;
+            var reveal = RevealProjected(midpoint, projection, safe, 14, zoom);
+            if (reveal <= 0f) continue;
+            var t0 = (i - 1) / (float)total;
+            var t1 = i / (float)total;
+            DrawEmberSpan(draw, points[i - 1], points[i], heat * (1f - .72f * t0), heat * (1f - .72f * t1), width, reveal, reduced);
+        }
+    }
+
+    private static void DrawEmberSpan(Drawing draw, Vector2 a, Vector2 b, float heatA, float heatB, float width, float opacity, bool reduced)
+    {
+        if (!(opacity > 0f) || !float.IsFinite(opacity)) return;
+        if (!float.IsFinite(heatA)) heatA = 0f;
+        if (!float.IsFinite(heatB)) heatB = heatA;
+        heatA = Math.Clamp(heatA, 0f, 1f);
+        heatB = Math.Clamp(heatB, 0f, 1f);
+        if (!(width > 0f) || !float.IsFinite(width)) width = 1f;
+        draw.EmberScar(a, b, heatA, heatB, width, opacity, reduced ? 3 : 8);
+        if (reduced || opacity < .15f) return;
+        var hot = Vector2.Lerp(a, b, .16f);
+        var color = Drawing.Blackbody(400f + 1400f * MathF.Max(heatA, heatB));
+        draw.Bloom(hot, MathF.Max(14f, width * 15f), Ink.Alpha(color, (int)Math.Clamp(170f * opacity, 0f, 255f)),
+            .55f + .35f * MathF.Max(heatA, heatB));
+    }
+
+    /// <summary>
+    /// Core-resonance fault-line preview: a pulsing seismograph trace running along supplied grid-cell points,
+    /// with per-cell target rings and a compact oscilloscope glyph. <paramref name="pulse"/> is any increasing phase.
+    /// </summary>
+    public void DrawFaultTelegraph(Drawing draw, ReadOnlySpan<Vector2> points, float pulse, bool reduced = false) =>
+        DrawFaultTelegraph(draw, points, pulse, reduced, 1f);
+
+    /// <summary>World-space fault telegraph with edge-safe reveal from <paramref name="projection"/>.</summary>
+    public void DrawFaultTelegraph(Drawing draw, Matrix projection, Rectangle safe, ReadOnlySpan<Vector2> points, float pulse, bool reduced = false)
+    {
+        if (points.Length == 0) return;
+        var zoom = projection.M11;
+        var reveal = 1f;
+        for (var i = 0; i < points.Length; i++)
+            reveal = Math.Min(reveal, RevealProjected(points[i], projection, safe, 22, zoom));
+        if (reveal <= 0f) return;
+        DrawFaultTelegraph(draw, points, pulse, reduced, reveal);
+    }
+
+    private void DrawFaultTelegraph(Drawing draw, ReadOnlySpan<Vector2> points, float pulse, bool reduced, float opacity)
+    {
+        if (points.Length == 0 || !(opacity > 0f) || !float.IsFinite(opacity)) return;
+        var phase = float.IsFinite(pulse) ? pulse - MathF.Floor(pulse) : .5f;
+        if (reduced) phase = .5f;
+        var tint = Ink.Mix(Ink.Amber, Ink.Red, .32f);
+        var seismic = Ink.Mix(Ink.Cyan, Ink.Mint, .28f);
+
+        // Cell spacing sets every gauge radius so the telegraph fits any grid pitch or zoom.
+        var unit = 8f;
+        if (points.Length > 1)
+        {
+            var best = float.MaxValue;
+            for (var i = 1; i < points.Length; i++)
+            {
+                var gap = Vector2.Distance(points[i - 1], points[i]);
+                if (gap > 1e-4f && gap < best) best = gap;
+            }
+            if (best < float.MaxValue && float.IsFinite(best)) unit = Math.Clamp(best, 2f, 24f);
+        }
+        var count = Math.Min(points.Length, 64);
+
+        // Crack spine: bloomed fault segments with a white-hot core and a pulsing seismograph trace.
+        if (count > 1)
+        {
+            for (var i = 1; i < count; i++)
+            {
+                var a = points[i - 1];
+                var b = points[i];
+                var pulseWave = reduced ? 1f : .78f + .22f * MathF.Sin((phase + i * .13f) * MathF.Tau);
+                var alpha = (int)Math.Clamp(205f * opacity * pulseWave, 0f, 255f);
+                draw.BloomLine(a, b, Ink.Alpha(tint, alpha), 2.1f, 5.5f, .9f);
+                draw.AaLine(a, b, Ink.Alpha(Color.White, (int)(alpha * .45f)), .9f);
+            }
+            Span<Vector2> wave = stackalloc Vector2[(count - 1) * 4 + 1];
+            var cursor = 0;
+            for (var i = 1; i < count; i++)
+            {
+                var a = points[i - 1];
+                var b = points[i];
+                var span = b - a;
+                var len = span.Length();
+                var normal = len > 1e-4f ? new Vector2(-span.Y / len, span.X / len) : new Vector2(0, 1);
+                var amplitude = MathF.Min(unit * .42f, len * .16f);
+                for (var step = i == 1 ? 0 : 1; step <= 4; step++)
+                {
+                    var t = step / 4f;
+                    var along = (i - 1 + t) / (count - 1f);
+                    var envelope = MathF.Abs(MathF.Sin(along * MathF.PI));
+                    var oscillation = MathF.Sin((along * 9.5f + phase * 2.1f) * MathF.Tau) * amplitude * (.35f + .65f * envelope);
+                    wave[cursor++] = Vector2.Lerp(a, b, t) + normal * oscillation;
+                }
+            }
+            if (cursor > 1) draw.AaPolyline(wave[..cursor], Ink.Alpha(seismic, (int)Math.Clamp(120f * opacity, 0f, 255f)), 1.1f);
+        }
+
+        // Per-cell survey brackets/rings.
+        for (var i = 0; i < count; i++)
+        {
+            var p = points[i];
+            var ringScale = reduced ? .60f : .34f + .58f * phase;
+            var pulseAlpha = 1f;
+            if (!reduced) pulseAlpha = .64f + .36f * MathF.Sin((phase + i * .08f) * MathF.Tau);
+            draw.AaCircle(p, unit * (.42f + .42f * ringScale), Ink.Alpha(tint, (int)Math.Clamp(200f * opacity * pulseAlpha, 0f, 255f)), 1.4f, 18);
+            draw.AaCircle(p, unit * .23f, Ink.Alpha(tint, (int)Math.Clamp(130f * opacity, 0f, 255f)), 1.1f, 12);
+            draw.Line(p - new Vector2(unit * .52f, 0), p + new Vector2(unit * .52f, 0), Ink.Alpha(tint, (int)Math.Clamp(92f * opacity, 0f, 255f)), 1f);
+            draw.Line(p - new Vector2(0, unit * .52f), p + new Vector2(0, unit * .52f), Ink.Alpha(tint, (int)Math.Clamp(92f * opacity, 0f, 255f)), 1f);
+            draw.Bloom(p, unit * 1.9f, Ink.Alpha(Ink.Mix(tint, Color.White, .2f),
+                (int)Math.Clamp(120f * opacity * pulseAlpha, 0f, 255f)), reduced ? .65f : .8f);
+        }
+
+        // Compact oscilloscope glyph offset from the fault midpoint.
+        var anchor = points[count / 2];
+        var axis = new Vector2(1, 0);
+        if (count > 1)
+        {
+            var delta = points[count - 1] - points[0];
+            if (delta.LengthSquared() > 1e-4f) axis = Vector2.Normalize(delta);
+        }
+        var perpendicular = new Vector2(-axis.Y, axis.X);
+        var scopeCenter = anchor - perpendicular * unit * 1.9f;
+        var halfWidth = MathF.Min(unit * 5.4f, 120f);
+        var scopeAmp = MathF.Min(unit * .55f, 14f);
+        Span<Vector2> scope = stackalloc Vector2[25];
+        for (var i = 0; i < scope.Length; i++)
+        {
+            var t = i / (scope.Length - 1f);
+            var local = (t - .5f) * 2f;
+            var envelope = MathF.Exp(-local * local * 2.4f);
+            var value = MathF.Sin((t * 6.5f + phase * 1.35f) * MathF.Tau) * envelope;
+            scope[i] = scopeCenter + axis * (local * halfWidth) + perpendicular * (value * scopeAmp);
+        }
+        draw.AaPolyline(scope, Ink.Alpha(seismic, (int)Math.Clamp(170f * opacity, 0f, 255f)), 1.2f);
+        draw.Line(scopeCenter - axis * halfWidth, scopeCenter + axis * halfWidth, Ink.Alpha(seismic, (int)Math.Clamp(50f * opacity, 0f, 255f)), 1f);
+    }
+
+    // Alias matching the plan's wording so either caller name resolves.
+    public void DrawCoreFaultTelegraph(Drawing draw, ReadOnlySpan<Vector2> points, float pulse, bool reduced = false) =>
+        DrawFaultTelegraph(draw, points, pulse, reduced);
+
+    public void DrawCoreFaultTelegraph(Drawing draw, Matrix projection, Rectangle safe, ReadOnlySpan<Vector2> points, float pulse, bool reduced = false) =>
+        DrawFaultTelegraph(draw, projection, safe, points, pulse, reduced);
+
+    /// <summary>Selective bloom beacon for relay nodes, lane gates and other high-energy emitters.</summary>
+    public void DrawRelayBeacon(Drawing draw, Vector2 point, float size, Color tint, float pulse = .5f, bool reduced = false) =>
+        DrawBeacon(draw, point, size, tint, 1f, pulse, reduced);
+
+    /// <summary>World-space relay beacon with edge-safe reveal from <paramref name="projection"/>.</summary>
+    public void DrawRelayBeacon(Drawing draw, Matrix projection, Rectangle safe, Vector2 point, float size, Color tint, float pulse = .5f, bool reduced = false)
+    {
+        var reveal = RevealProjected(point, projection, safe, size * 2f, projection.M11);
+        if (reveal <= 0f) return;
+        DrawBeacon(draw, point, size, tint, reveal, pulse, reduced);
+    }
+
+    private static void DrawBeacon(Drawing draw, Vector2 point, float size, Color tint, float opacity, float pulse, bool reduced)
+    {
+        if (!(size > 0f) || !float.IsFinite(size)) size = 12f;
+        var phase = float.IsFinite(pulse) ? pulse - MathF.Floor(pulse) : .5f;
+        if (reduced) phase = .5f;
+        var sparkle = reduced ? 1f : .75f + .25f * MathF.Sin(phase * MathF.Tau);
+        var alpha = Math.Clamp(opacity, 0f, 1f);
+        draw.Bloom(point, size * 2.2f, Ink.Alpha(tint, (int)Math.Clamp(150f * sparkle * alpha, 0f, 255f)), 1.05f);
+        draw.Glow(point, size * .9f, Ink.Alpha(Ink.Mix(tint, Color.White, .55f), (int)Math.Clamp(210f * sparkle * alpha, 0f, 255f)));
+        draw.AaLine(point - new Vector2(size * .8f, 0), point + new Vector2(size * .8f, 0),
+            Ink.Alpha(tint, (int)Math.Clamp(175f * alpha, 0f, 255f)), 1.3f);
+        draw.AaLine(point - new Vector2(0, size * .8f), point + new Vector2(0, size * .8f),
+            Ink.Alpha(tint, (int)Math.Clamp(175f * alpha, 0f, 255f)), 1.3f);
+        draw.AaCircle(point, size * .28f, Ink.Alpha(Ink.Mix(tint, Color.White, .35f), (int)Math.Clamp(220f * alpha, 0f, 255f)), 1.4f, 12);
+        if (!reduced)
+        {
+            var ring = size * (.9f + 1.4f * phase);
+            draw.AaCircle(point, ring, Ink.Alpha(tint, (int)Math.Clamp(150f * (1f - phase) * alpha, 0f, 255f)), 1.2f, 20);
+        }
+        else draw.AaCircle(point, size * 1.1f, Ink.Alpha(tint, (int)Math.Clamp(120f * alpha, 0f, 255f)), 1f, 20);
     }
 }

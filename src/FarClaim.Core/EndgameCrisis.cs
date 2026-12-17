@@ -3,7 +3,6 @@ namespace FarClaim.Core;
 public enum CrisisKind { None, RogueSwarm, FluxStorm }
 public enum SituationApproach { Contain, Overcharge, Evacuate }
 public enum MegastructureKind { JumpGatePair, DeepCoreStripper, GrandDrydock }
-public enum VictoryTrack { LogisticsHegemony, TradeAlliance, ConquestHegemony, FrontierPrestige }
 
 public sealed class MegastructureProject
 {
@@ -23,16 +22,7 @@ public sealed class EndgameState
     public List<int> AffectedSectors { get; set; } = [];
     public bool CrisisDefeated { get; set; }
     public List<MegastructureProject> Megastructures { get; set; } = [];
-    public VictoryTrack? AchievedVictory { get; set; }
 }
-
-public readonly record struct VictoryAssessment(
-    int PrestigePercent,
-    bool LogisticsReady,
-    bool TradeAllianceReady,
-    bool ConquestReady,
-    bool PrestigeReady,
-    VictoryTrack? AchievedTrack);
 
 public sealed partial class Campaign
 {
@@ -53,52 +43,12 @@ public sealed partial class Campaign
         return false;
     }
 
-    public VictoryAssessment EvaluateVictoryTracks()
-    {
-        var claims = 0;
-        var ownedPorts = 0;
-        foreach (var s in State.Sectors)
-        {
-            if (s.Port is { Owner: Banner.Freehold } p)
-            {
-                ownedPorts++;
-                if (p.Has(Facility.Relay) && p.SupplySeconds > 0) claims++;
-            }
-        }
-
-        var tradePacts = 0;
-        foreach (var r in State.Diplomacy)
-            if ((r.A == Banner.Freehold || r.B == Banner.Freehold) && r.Status == Relation.Trade)
-                tradePacts++;
-        var vassals = State.Strategic?.VassalTributePercent.Count ?? 0;
-
-        var survivingUnalliedRivals = 0;
-        foreach (var b in Catalog.Banners)
-        {
-            if (b == Banner.Freehold) continue;
-            var isVassal = State.Strategic?.VassalTributePercent.ContainsKey((int)b) == true;
-            var hasPorts = State.Sectors.Any(s => s.Port?.Owner == b);
-            if (hasPorts && !isVassal) survivingUnalliedRivals++;
-        }
-
-        var completedMegas = State.Endgame?.Megastructures.Count(m => m.Complete) ?? 0;
-        var relics = State.Exploration?.Relics.Count ?? 0;
-        var crisisDefeated = State.Endgame?.CrisisDefeated == true;
-        var fleetCount = State.Ships.Count(s => s.Alive && s.Banner == Banner.Freehold);
-
-        var prestige = Math.Min(100,
-            claims * 10 + completedMegas * 25 + relics * 15 + (crisisDefeated ? 35 : 0) + vassals * 15 + Math.Min(15, fleetCount * 3));
-
-        var logisticsReady = State.Progress.Won;
-        var tradeReady = tradePacts >= 3 && State.Progress.TradeProfit >= 2000 && State.Progress.Delivered >= 200;
-        var conquestReady = ownedPorts >= 9 || survivingUnalliedRivals == 0;
-        var prestigeReady = prestige >= 100;
-
-        return new(prestige, logisticsReady, tradeReady, conquestReady, prestigeReady, State.Endgame?.AchievedVictory);
-    }
+    private const string OpenSectorLockedMessage = "Ratify the Seven-Claim Charter to unlock Open Sector megaprojects and crises.";
 
     private ActionResult StartCrisis(TriggerCrisis cmd)
     {
+        if (!State.Progress.Won)
+            return ActionResult.Reject(OpenSectorLockedMessage);
         if (cmd.Kind == CrisisKind.None)
             return ActionResult.Reject("Select an active crisis type.");
         if (!Valid(cmd.Epicenter))
@@ -117,6 +67,8 @@ public sealed partial class Campaign
 
     private ActionResult ChangeCrisisApproach(SetCrisisApproach cmd)
     {
+        if (!State.Progress.Won)
+            return ActionResult.Reject(OpenSectorLockedMessage);
         var eg = Endgame;
         if (eg.Crisis == CrisisKind.None || eg.CrisisDefeated)
             return ActionResult.Reject("No active crisis situation.");
@@ -126,6 +78,8 @@ public sealed partial class Campaign
 
     private ActionResult PurgeCrisisSector(CounterCrisisSector cmd)
     {
+        if (!State.Progress.Won)
+            return ActionResult.Reject(OpenSectorLockedMessage);
         var eg = Endgame;
         if (eg.Crisis == CrisisKind.None || !eg.AffectedSectors.Contains(cmd.Sector.Value))
             return ActionResult.Reject("Selected sector is not affected by the crisis.");
@@ -149,6 +103,8 @@ public sealed partial class Campaign
 
     private ActionResult BuildMegastructureStage(AdvanceMegastructure cmd)
     {
+        if (!State.Progress.Won)
+            return ActionResult.Reject(OpenSectorLockedMessage);
         if (!Valid(cmd.Sector) || At(cmd.Sector).Port is not { Owner: Banner.Freehold } port)
             return ActionResult.Reject("Select an owned Freehold sector for megastructure construction.");
         if (cmd.Kind == MegastructureKind.JumpGatePair && (cmd.LinkedSector is not { } dst || !Valid(dst) || dst == cmd.Sector || At(dst).Port is not { Owner: Banner.Freehold }))
@@ -180,28 +136,9 @@ public sealed partial class Campaign
             : ActionResult.Accept($"Advanced {cmd.Kind} at {Catalog.Sector(cmd.Sector).Name} to Stage {project.Stage}/3.");
     }
 
-    private ActionResult ClaimVictoryTrack(RatifyVictoryTrack cmd)
-    {
-        var eval = EvaluateVictoryTracks();
-        var ready = cmd.Track switch
-        {
-            VictoryTrack.LogisticsHegemony => eval.LogisticsReady,
-            VictoryTrack.TradeAlliance => eval.TradeAllianceReady,
-            VictoryTrack.ConquestHegemony => eval.ConquestReady,
-            VictoryTrack.FrontierPrestige => eval.PrestigeReady,
-            _ => false
-        };
-        if (!ready)
-            return ActionResult.Reject($"Victory track {cmd.Track} requirements are not yet met (Prestige {eval.PrestigePercent}%).");
-
-        Endgame.AchievedVictory = cmd.Track;
-        State.Progress.Won = true;
-        Report($"CHARTER RATIFIED: {cmd.Track} victory achieved!", NoticeKind.Claim);
-        return ActionResult.Accept($"Ratified {cmd.Track} victory!");
-    }
-
     internal void StepEndgameCrisisAndMegastructures()
     {
+        if (!State.Progress.Won) return;
         if (State.Endgame is null) return;
         var eg = State.Endgame;
         var secTick = State.Tick / TicksPerSecond;

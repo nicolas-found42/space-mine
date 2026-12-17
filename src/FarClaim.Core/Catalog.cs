@@ -318,7 +318,7 @@ public static class Catalog
         new(Slot.Core, "Rail dynamo", 95, 10, 0, 0, 54, "54 power capacity"),
         new(Slot.Core, "Brazier core", 310, 24, 0, 4, 82, "82 power, runs warm"),
         new(Slot.Core, "Flux spindle", 655, 21, 0, -3, 110, "110 power, active cooling"),
-        new(Slot.Scanner, "Echo transponder", 90, 3, 3, 1, 510, "510 survey radius"),
+        new(Slot.Scanner, "Echo transponder", 90, 3, 3, 1, 900, "900 survey radius"),
         new(Slot.Scanner, "Far-field array", 250, 7, 10, 3, 1080, "1080 survey radius"),
         new(Slot.Shield, "Film shield", 120, 8, 5, 5, 30, "30 points of shielding"),
         new(Slot.Shield, "Bulwark ring", 360, 17, 15, 9, 83, "83 points of shielding"),
@@ -369,11 +369,11 @@ public static class Catalog
     private static readonly SectorSpec[] SectorList =
     [
         new("Needle's Wake", "NW", Biome.Cinders, new(0.18f, 0.61f), Material.Ore, Material.Ice, "Iron and ice caught in the wake of a burnt moon."),
-        new("Glass Orchard", "GO", Biome.Shards, new(0.31f, 0.38f), Material.Silica, Material.Relics, "Brittle silicate spires surround an old observatory."),
+        new("Glass Orchard", "GO", Biome.Shards, new(0.31f, 0.38f), Material.Silica, Material.Ore, "Brittle silicate spires surround an old observatory."),
         new("Rime Cut", "RC", Biome.Veil, new(0.38f, 0.78f), Material.Ice, Material.Ore, "Cold fog hides deep shelves of process ice."),
         new("Copper Reach", "CR", Biome.Cinders, new(0.48f, 0.53f), Material.Ore, Material.Silica, "A hot belt and the crossroads of the inner charter."),
-        new("Morrow Sound", "MS", Biome.Gas, new(0.43f, 0.16f), Material.Ice, Material.Relics, "A broad gas shadow along a surveyed trade corridor."),
-        new("The Sinter", "TS", Biome.Cinders, new(0.64f, 0.72f), Material.Ore, Material.Relics, "Red clinker and wreck metal from a failed crossing."),
+        new("Morrow Sound", "MS", Biome.Gas, new(0.43f, 0.16f), Material.Ice, Material.Silica, "A broad gas shadow along a surveyed trade corridor."),
+        new("The Sinter", "TS", Biome.Cinders, new(0.64f, 0.72f), Material.Ore, Material.Silica, "Red clinker and wreck metal from a failed crossing."),
         new("Lacuna", "LA", Biome.Dark, new(0.63f, 0.35f), Material.Relics, Material.Silica, "A dark gap littered with intact survey instruments."),
         new("Anchor Deep", "AD", Biome.Veil, new(0.77f, 0.57f), Material.Ice, Material.Ore, "Slow ice reefs with long sightlines to the lanes."),
         new("Kiln Meridian", "KM", Biome.Gas, new(0.80f, 0.20f), Material.Ore, Material.Silica, "Old industrial space along the Compact's patrol route."),

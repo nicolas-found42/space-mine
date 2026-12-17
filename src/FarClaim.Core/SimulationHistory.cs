@@ -1,6 +1,6 @@
 namespace FarClaim.Core;
 
-public sealed class PortProcessing
+public sealed partial class PortProcessing
 {
     public List<StockSample> StockHistory { get; set; } = [];
     public long LastOperateClock = long.MinValue;

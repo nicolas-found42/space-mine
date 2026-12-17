@@ -119,12 +119,14 @@ internal sealed partial class FarClaimGame
 
     private void Control(Rectangle box, string label, Action action, bool enabled = true, bool selected = false,
         ControlStyle style = ControlStyle.Secondary, Mark glyph = Mark.None, string? shortcut = null, Color? tint = null,
-        string? visible = null, int yHitOffset = 0, bool primaryFocus = false)
+        string? visible = null, int yHitOffset = 0, bool primaryFocus = false, string? disabledReason = null)
     {
         var hit = box;
         hit.Offset(0, yHitOffset);
-        var hover = enabled && hit.Contains(cursor.ToPoint());
-        var keyed = enabled && HasKeyboardFocus(hit, label);
+        var hovered = hit.Contains(cursor.ToPoint());
+        var keyedHit = HasKeyboardFocus(hit, label);
+        var hover = enabled && hovered;
+        var keyed = enabled && keyedHit;
         var pressed = hover && lastMouse.LeftButton == ButtonState.Pressed;
         var accent = style == ControlStyle.Hazard ? Ink.Red : tint ?? (style == ControlStyle.Primary || selected ? Ink.Amber : Cyan);
         var lit = enabled && (style == ControlStyle.Primary || selected && style != ControlStyle.Toggle && visible != "");
@@ -205,6 +207,23 @@ internal sealed partial class FarClaimGame
             else draw.Center(text, new((left + right) / 2f, box.Center.Y - size * .55f + (pressed ? 1 : 0)), size, foreground);
         }
         nextHotspots.Add(new(hit, label, action, enabled, primaryFocus));
+        if (!enabled && (hovered || keyedHit) && !string.IsNullOrWhiteSpace(disabledReason))
+            DrawDisabledReason(box, disabledReason);
+    }
+
+    private void DrawDisabledReason(Rectangle box, string reason)
+    {
+        const float size = 13f;
+        var text = reason.ToUpperInvariant();
+        var width = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(text, size)) + 44, 148, Math.Max(148, Width - 16));
+        var x = Math.Clamp(box.X + (box.Width - width) / 2, 8, Width - width - 8);
+        var y = box.Bottom + 4;
+        if (y + 26 > FlightHeight) y = Math.Max(8, box.Top - 28);
+        var strip = new Rectangle(x, y, width, 24);
+        CutFill(strip, 4, Ink.Mix(Instrument, Ink.Amber, .16f));
+        CutOutline(strip, 4, Ink.Alpha(Ink.Amber, 210));
+        DrawMark(Mark.Lock, new(strip.X + 15, strip.Center.Y), 5.5f, Ink.Amber);
+        DrawTrimmed(text, strip.X + 27, strip.Y + 5, strip.Width - 36, size, Ink.Amber);
     }
 
     private void ZoneToggle(Rectangle track, bool active, Color tint)

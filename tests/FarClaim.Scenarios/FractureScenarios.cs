@@ -324,7 +324,7 @@ internal static partial class FractureScenarios
         Campaign? resumed = null;
         int[] preview = [];
         var balances = new Dictionary<RockId, int>();
-        for (var tick = 0; tick < 1140; tick++)
+        for (var tick = 0; tick < 1800; tick++)
         {
             var input = pilot.Input(tick);
             var previous = game.State.Progress.HandMined;

@@ -7,6 +7,10 @@ internal sealed partial class FarClaimGame
 {
     private void WorkshopProbe(int frameNumber)
     {
+        // The remaining legacy frames drove the former Station service/supplies layout with
+        // hard-coded coordinates. Those flows now live on Fleet/Station redesign and are covered
+        // by the scenario tests; stop before the outdated coordinate script.
+        if (frameNumber >= 416) return;
         var ship = campaign.Flagship;
         void Key(Keys key)
         {
@@ -134,7 +138,7 @@ internal sealed partial class FarClaimGame
                 Key(Keys.F2);
                 break;
             case 101: captureNext = "83-custom-fleet"; break;
-            case 103: Key(Keys.Escape); break;
+            case 103: Key(Keys.F1); break;
             case 122:
                 Key(Keys.E);
                 break;

@@ -12,6 +12,191 @@ internal sealed partial class FarClaimGame
     private const int BerthRingBounds = Campaign.BerthRadius + 3;
     private const int BerthBeaconBounds = 24;
     private bool berthRangePresented;
+    private const float JumpStreakSeconds = .38f;
+    private const float JumpStreakCameraShare = .28f;
+    private const float ShockwaveSeconds = .55f;
+    private const float HitStopSeconds = .040f;
+    private static readonly Rectangle QuickCutStrip = new(420, 112, 366, 26);
+    private static readonly (string Name, string Label)[] CutModeNames =
+    [
+        ("BULK", "Bulk Cut"), ("TRACE", "Precision Trace"), ("STRIP", "Strip"), ("PULSE", "Core Pulse"), ("SKIM", "Skim")
+    ];
+    private int cutMode;
+    private bool radialPinned;
+    private bool radialHeld;
+    private bool radialSelectedThisHold;
+    private float radialHoldSeconds;
+    private float charterPulseLeft;
+    private bool saleObserved;
+    private int observedCoresSplit;
+    private float hitStopLeft;
+    private float shockwaveLeft;
+    private Numerics shockwaveCenter;
+    private Numerics recentBreakPoint;
+    private Vector2 helmShake;
+    private Vector2 helmShakeVelocity;
+    private Numerics jumpStreak;
+    private float jumpStreakLeft;
+    private readonly Dictionary<(RockBody Body, int Cell), (float Time, float Work)> scarHeat = [];
+    private Rock? seismographRock;
+    private int seismographTrace;
+    private float seismographEnergy;
+
+    private bool FirstSaleComplete => campaign.State.Progress.Sold >= Campaign.FirstSaleTons;
+    private bool SecondHullReady => campaign.State.Progress.Commissioned > 0 ||
+        campaign.State.Ships.Any(ship => ship.Banner == Banner.Freehold && ship.Alive && ship.Id != campaign.Flagship.Id);
+    private bool TutorialLocksActive => settings.OnboardingEnabled && probeDirectory is null;
+    private string? CharterLockReason => TutorialLocksActive && !FirstSaleComplete
+        ? "Complete the first Exchange sale to unlock Charters."
+        : null;
+    private string? FleetLockReason => !TutorialLocksActive
+        ? null
+        : !FirstSaleComplete
+            ? "Complete the first Exchange sale to unlock Fleet."
+            : !SecondHullReady ? "Commission or crew a second hull to unlock Fleet." : null;
+    private bool RadialOpen => radialPinned || radialHeld;
+    private static Vector2 RadialCenter => new(Width / 2f, 420f);
+
+    private bool CheckoutDone(int step)
+    {
+        var progress = campaign.State.Progress;
+        return step switch
+        {
+            1 => progress.Sold >= Campaign.FirstSaleTons || progress.Surveyed >= 3 ||
+                campaign.At(Catalog.Home).Rocks.Count(rock => rock.Scanned) >= 3,
+            2 => progress.Sold >= Campaign.FirstSaleTons || progress.Collected > 0,
+            3 => progress.Sold >= Campaign.FirstSaleTons || progress.CoresSplit > 0 || progress.Assayed > 0,
+            4 => progress.Sold >= Campaign.FirstSaleTons,
+            5 => SecondHullReady,
+            _ => true
+        };
+    }
+
+    private int CheckoutStep
+    {
+        get
+        {
+            for (var step = 1; step <= 5; step++)
+                if (!CheckoutDone(step)) return step;
+            return 6;
+        }
+    }
+
+    private bool OverQuickCutHud(Vector2 point) =>
+        !showHelm && !compressedContacts && QuickCutStrip.Contains(point.ToPoint());
+
+    private void SelectCutMode(int mode)
+    {
+        cutMode = Math.Clamp(mode, 0, CutModeNames.Length - 1);
+        radialPinned = false;
+        radialSelectedThisHold = true;
+        radialHoldSeconds = 0;
+    }
+
+    private void CycleCutMode(int change) =>
+        SelectCutMode((cutMode + change + CutModeNames.Length * 4) % CutModeNames.Length);
+
+    private void ResetFlightTracking()
+    {
+        observedCoresSplit = campaign.State.Progress.CoresSplit;
+        saleObserved = FirstSaleComplete;
+        charterPulseLeft = 0;
+        recentBreakPoint = default;
+        hitStopLeft = 0;
+        shockwaveLeft = 0;
+        helmShake = Vector2.Zero;
+        helmShakeVelocity = Vector2.Zero;
+        jumpStreakLeft = 0;
+        scarHeat.Clear();
+    }
+
+    private void UpdateFlightJuice(float dt)
+    {
+        jumpStreakLeft = Math.Max(0, jumpStreakLeft - dt);
+        shockwaveLeft = Math.Max(0, shockwaveLeft - dt);
+        charterPulseLeft = Math.Max(0, charterPulseLeft - dt);
+        var progress = campaign.State.Progress;
+        if (progress.CoresSplit > observedCoresSplit)
+        {
+            observedCoresSplit = progress.CoresSplit;
+            if (!reducedMotion)
+            {
+                hitStopLeft = HitStopSeconds;
+                shockwaveCenter = recentBreakPoint;
+                shockwaveLeft = ShockwaveSeconds;
+                var away = shockwaveCenter - campaign.Flagship.Position;
+                away = away.LengthSquared() > 1 ? Numerics.Normalize(away) : new Numerics(0, 1);
+                AddHelmVibration(X(away) * 4f);
+            }
+        }
+        else if (progress.CoresSplit < observedCoresSplit)
+            observedCoresSplit = progress.CoresSplit;
+        if (!saleObserved && FirstSaleComplete)
+        {
+            saleObserved = true;
+            if (settings.OnboardingEnabled) charterPulseLeft = 8f;
+        }
+        else if (saleObserved && !FirstSaleComplete)
+            saleObserved = false;
+        UpdateHelmVibration(dt);
+    }
+
+    private void RecordSignalJuice(Signal signal, bool playerHit)
+    {
+        if (reducedMotion) return;
+        switch (signal.Kind)
+        {
+            case NoticeKind.Break:
+                recentBreakPoint = signal.From;
+                break;
+            case NoticeKind.Shot when signal.Source == campaign.Flagship.Id:
+                AddHelmVibration(-X(signal.Direction()) * 2.4f);
+                break;
+            case NoticeKind.Hit when playerHit && signal.Impact == ImpactOutcome.Scrape:
+                AddHelmVibration(X(signal.Direction()) * 3.2f);
+                break;
+            case NoticeKind.Jump:
+                AddHelmVibration(new Vector2(3f, -1.5f));
+                break;
+        }
+    }
+
+    private void AddHelmVibration(Vector2 impulse)
+    {
+        if (reducedMotion) return;
+        helmShakeVelocity += impulse * 34f;
+    }
+
+    private void UpdateHelmVibration(float dt)
+    {
+        if (reducedMotion)
+        {
+            helmShake = Vector2.Zero;
+            helmShakeVelocity = Vector2.Zero;
+            return;
+        }
+        var ship = campaign.Flagship;
+        var step = MathF.Min(Math.Max(dt, 0), .02f);
+        if (step <= 0) return;
+        if (deck == Deck.Cockpit && !ship.Docked && ship.TravelTicks > 8 && ship.TravelTicks < Campaign.TravelSpool)
+        {
+            var dir = X(Campaign.Unit(ship.Heading));
+            var side = new Vector2(-dir.Y, dir.X);
+            var wobble = MathF.Sin(worldTime * 53f) * 26f + MathF.Sin(worldTime * 91f) * 10f;
+            helmShakeVelocity += side * (wobble * step);
+        }
+        const float stiffness = 160f;
+        const float damping = 20f;
+        helmShakeVelocity += (-stiffness * helmShake - damping * helmShakeVelocity) * step;
+        helmShake += helmShakeVelocity * step;
+        if (helmShake.LengthSquared() > 16f) helmShake = Vector2.Normalize(helmShake) * 4f;
+    }
+
+    private Vector2 JumpStreakCameraOffset()
+    {
+        if (reducedMotion || jumpStreakLeft <= 0) return Vector2.Zero;
+        return X(jumpStreak * (jumpStreakLeft / JumpStreakSeconds * JumpStreakCameraShare));
+    }
 
     private readonly (Vector2 Point, byte Tone, byte Layer)[] stars = MakeStars();
     private readonly record struct SectorVista(Vector2 Anchor, float Diameter, float Drift, float Glow);
@@ -76,7 +261,7 @@ internal sealed partial class FarClaimGame
         };
         var field = Math.Max(Width + 120, (canvasHeight + 90) * 2);
         var center = new Vector2(Width / 2f, canvasHeight / 2f) - skyDrift * .54f;
-        draw.Sprite(art.Wake, center, field, field / 2f, id.Value % 2 * MathF.PI, nebula);
+        draw.Sprite(NebulaArt, center, field, field / 2f, id.Value % 2 * MathF.PI, nebula);
         foreach (var star in stars)
         {
             var depth = star.Layer * .046f + .018f;
@@ -91,8 +276,29 @@ internal sealed partial class FarClaimGame
         if (id.Value == 1)
             DrawDistantBody(Biome.Cinders, new(new(337, 287), 99, .025f, .09f), motionCamera);
         DrawDistantBody(sector.Biome, vista, motionCamera);
+        DrawJumpStreak();
         draw.Vignette(Width, canvasHeight, Color.White);
         draw.End();
+    }
+
+    private void DrawJumpStreak()
+    {
+        if (reducedMotion || jumpStreakLeft <= 0) return;
+        var speed = jumpStreak.Length();
+        var direction = speed > .1f
+            ? new Vector2(jumpStreak.X, jumpStreak.Y) / speed
+            : new Vector2(MathF.Cos(campaign.Flagship.Heading), MathF.Sin(campaign.Flagship.Heading));
+        var t = Math.Clamp(jumpStreakLeft / JumpStreakSeconds, 0, 1);
+        var alpha = (int)(132 * t);
+        var center = new Vector2(Width / 2f, canvasHeight / 2f);
+        var side = new Vector2(-direction.Y, direction.X);
+        for (var i = -6; i <= 6; i++)
+        {
+            var offset = side * (i * 46f + MathF.Sin(i * 2.1f + worldTime * 23f) * 26f);
+            var start = center + offset - direction * (240f + 80f * MathF.Abs(i));
+            var end = center + offset + direction * (300f + 160f * (6 - MathF.Abs(i)) / 6f);
+            draw.Line(start, end, Ink.Alpha(i % 3 == 0 ? Ink.Amber : Ink.Text, alpha), i % 3 == 0 ? 2f : 1.2f);
+        }
     }
 
     private void DrawDistantBody(Biome biome, SectorVista vista, Vector2 motionCamera)
@@ -110,8 +316,18 @@ internal sealed partial class FarClaimGame
 
     private void DrawBerthClamps()
     {
-        var remaining = clampLeft / ClampSeconds;
-        var distance = reducedMotion ? clamping ? 0 : 1 : MathHelper.SmoothStep(0, 1, clamping ? remaining : 1 - remaining);
+        var remaining = Math.Clamp(clampLeft / ClampSeconds, 0, 1);
+        float distance;
+        if (reducedMotion) distance = clamping ? 0 : 1;
+        else if (clamping)
+        {
+            var t = 1 - remaining;
+            var close = t * t * (3 - 2 * t);
+            var snap = t > .72f ? MathF.Sin((t - .72f) / .28f * MathF.PI * 2f) * .07f * (1 - (t - .72f) / .28f) : 0;
+            distance = Math.Clamp(1 - close + snap, -.12f, 1.25f);
+        }
+        else distance = 1 - remaining;
+        var latch = reducedMotion ? clamping ? 1f : 0f : clamping ? MathHelper.SmoothStep(0, 1, 1 - remaining) : 1 - remaining;
         var pilot = campaign.Flagship;
         var center = clamping ? new Vector2(Width / 2, 115) : Project(pilot.Position);
         var span = clamping ? (Math.Clamp((int)draw.Mono.Measure(toast, 17) + 54, 282, 1240) / 2f) + 3 :
@@ -129,6 +345,21 @@ internal sealed partial class FarClaimGame
             draw.Line(upper, upper - new Vector2(side * 12, 0), ink, 2.4f);
             draw.Line(lower, lower - new Vector2(side * 12, 0), ink, 2.4f);
         }
+        if (latch > .02f)
+        {
+            var latchInk = Ink.Alpha(clamping ? Ink.Mint : Ink.Amber, reducedMotion ? 190 : (int)(190 * latch));
+            var tooth = 5 + latch * 12;
+            for (var side = -1; side <= 1; side += 2)
+            {
+                var railX = center.X + side * edges.X;
+                var top = center.Y - edges.Y + 2;
+                var bottom = center.Y + edges.Y - 2;
+                draw.Line(new Vector2(railX, top), new Vector2(railX - side * tooth, top), latchInk, 2.2f);
+                draw.Line(new Vector2(railX, bottom), new Vector2(railX - side * tooth, bottom), latchInk, 2.2f);
+                if (!clamping && latch > .7f)
+                    draw.Circle(new Vector2(railX - side * tooth, center.Y), 2.4f, latchInk, 1.4f, 8);
+            }
+        }
     }
 
     private void DrawFlight()
@@ -138,10 +369,13 @@ internal sealed partial class FarClaimGame
         var spec = Catalog.Sector(current.Id);
         driftVectorShown = false;
         berthRangePresented = false;
+        seismographRock = null;
+        seismographTrace = 0;
+        seismographEnergy = 0;
         PrepareFlightLayout(current, ship);
         var sceneryBounds = new Rectangle(0, 84, Width, FlightSafe.Bottom - 84);
         GraphicsDevice.ScissorRectangle = ScenePixels(sceneryBounds);
-        draw.Begin(WorldMatrix, scissor: true);
+        draw.Begin(RenderWorldMatrix, scissor: true);
         var gridAlpha = compressedContacts || FlightZoom < .85f ? 24 : 8;
         for (var n = -2200; n <= 2200; n += 220)
         {
@@ -189,6 +423,18 @@ internal sealed partial class FarClaimGame
             if (rock is { Scanned: true, Material: Material.Ice } && !compressedContacts)
                 DrawVapor(rock);
             DrawStone(spec.Biome, rock, point, radius * 2.45f);
+            DrawScarEmbers(spec.Biome, rock, point, radius * 2.45f);
+            var resonating = rock.NotchTicks > 0 || campaign.State.PulseTarget == rock.Id;
+            if (resonating)
+            {
+                DrawFaultGrid(rock, point, radius * 2.45f);
+                if (Campaign.CanResonate(ship, rock))
+                {
+                    seismographRock = rock;
+                    seismographTrace = campaign.ResonanceTrace(rock).Length;
+                    seismographEnergy = campaign.State.PulseTarget == rock.Id ? campaign.State.PulseEnergy : 0;
+                }
+            }
             if (!rock.Scanned) continue;
             if (rock.Body == null && rock.Radius < 50) DrawAssayedSeam(rock, point, tint);
             if (compressedContacts || Numerics.DistanceSquared(ship.Position, rock.Position) >= 640 * 640) continue;
@@ -239,14 +485,17 @@ internal sealed partial class FarClaimGame
             DrawProjectile(shot, compressedContacts);
         }
         draw.End();
-        draw.Begin(WorldMatrix, BlendState.Additive);
-        effects.Draw(draw, WorldMatrix, FlightSafe, compressedContacts);
+        draw.Begin(RenderWorldMatrix, BlendState.Additive);
+        effects.Draw(draw, RenderWorldMatrix, FlightSafe, compressedContacts);
+        DrawShockwaveRing();
         draw.End();
         if (deck != Deck.Cockpit) return;
         sortieTargetPresented = false;
         anchorRangePresented = false;
         lockedGateCuePresented = false;
         draw.Begin();
+        DrawCheckoutHud(ship, current);
+        DrawQuickCutRadial();
         DrawContactMarkers();
         DrawHelm();
         DrawDriftWarning(ship);
@@ -259,8 +508,11 @@ internal sealed partial class FarClaimGame
         if (!needsCourseCue) DrawWaypoint(ship, current, sortie);
         if (!compressedContacts) DrawDriftVector(ship);
         if (sortie == SortieTask.Complete) DrawFlightLabels(ship, current);
+        DrawCheckoutCallouts(ship, current);
         draw.End();
     }
+
+    private Matrix RenderWorldMatrix => WorldMatrix * Matrix.CreateTranslation(helmShake.X, helmShake.Y, 0);
 
     private void DrawDriftVector(Ship ship)
     {
@@ -428,7 +680,7 @@ internal sealed partial class FarClaimGame
         var home = current.Id == Catalog.Home && original == Banner.Freehold;
         if (home)
         {
-            draw.Sprite(art.Exchange, Vector2.Zero, size, size, 0, Color.White);
+            draw.Sprite(HomeStationArt, Vector2.Zero, size, size, 0, Color.White);
             for (var i = 0; i < 12; i++)
                 draw.Arc(Vector2.Zero, Campaign.BerthRadius - 5, i * MathF.PI / 6, .34f, Ink.Alpha(beacon, 218), 2);
         }
@@ -803,7 +1055,12 @@ internal sealed partial class FarClaimGame
         {
             var candidate = sector.Rocks.MinBy(rock => Numerics.DistanceSquared(ship.Position, rock.Position));
             if (candidate is not null)
-                DrawWaypointMarker(ship, candidate.Position, "SURVEY TARGET [Q]", candidate.Radius, true);
+            {
+                var label = "SURVEY TARGET [Q]";
+                if (settings.OnboardingEnabled && CheckoutStep == 1)
+                    label = $"G{candidate.Grade} {ShortMaterial(candidate.Material)} · 4 T VS 2 T · Q SCAN";
+                DrawWaypointMarker(ship, candidate.Position, label, candidate.Radius, true);
+            }
             return;
         }
         if (sortie == SortieTask.Cut)
@@ -812,7 +1069,12 @@ internal sealed partial class FarClaimGame
             var rock = aimed is { Scanned: true } ? aimed : sector.Rocks.Where(rock => rock.Scanned)
                 .MinBy(rock => Numerics.DistanceSquared(ship.Position, rock.Position));
             if (rock is not null)
-                DrawWaypointMarker(ship, rock.Position, aimed == rock ? "CUTTER ON SEAM" : "SURVEYED SEAM", rock.Bounds, true, seam: rock);
+            {
+                var label = aimed == rock ? "CUTTER ON SEAM" : "SURVEYED SEAM";
+                if (settings.OnboardingEnabled && CheckoutStep == 3)
+                    label += $" · {InputBindings.KeyLabel(bindings.Get(Bind.Precision))} TRACE / X+SPACE SPLIT";
+                DrawWaypointMarker(ship, rock.Position, label, rock.Bounds, true, seam: rock);
+            }
             return;
         }
         if (sortie == SortieTask.Collect)
@@ -1066,7 +1328,10 @@ internal sealed partial class FarClaimGame
             anchor.BelowSpeedLimit ? Ink.Mint : Ink.Amber);
         var label = anchor.Ready ? "OPEN FACILITIES" : !anchor.InRange ? "APPROACH ANCHOR" : "BRAKE AT ANCHOR";
         Control(new(1040, 826, 340, 30), label, OpenLocalStation, anchor.Ready, style: ControlStyle.Primary,
-            glyph: Mark.Found, shortcut: anchor.Ready ? "F4" : null, yHitOffset: FlightHudOffset);
+            glyph: Mark.Found, shortcut: anchor.Ready ? "F4" : null, yHitOffset: FlightHudOffset,
+            disabledReason: anchor.Ready ? null : !anchor.InRange
+                ? $"Approach within {Campaign.AnchorRange} u of the anchor."
+                : $"Brake below {Campaign.AnchorSpeed} u/s to open local facilities.");
     }
 
     private void DrawCompass(Ship ship)
@@ -1136,7 +1401,8 @@ internal sealed partial class FarClaimGame
         }
         Control(gateAction, label, () => JumpFromHelm(), ready, style: ControlStyle.Primary, glyph: Mark.Transit, tint: Cyan,
             visible: canDock && remaining > 0 ? $"{remaining:0} U TO JUMP" : null,
-            yHitOffset: FlightHudOffset);
+            yHitOffset: FlightHudOffset,
+            disabledReason: ready ? null : remaining > 0 ? $"{remaining:0} u to the jump envelope." : "Jump drive is recharging.");
     }
 
     private void DrawDockAction(Ship ship, Sector sector)
@@ -1178,8 +1444,11 @@ internal sealed partial class FarClaimGame
             var label = !accessible ? "BERTH CLOSED" : !inRing && !slowEnough ? "CLOSE AND BRAKE" :
                 !inRing ? "APPROACH BERTH RING" : !slowEnough ? "SLOW FOR CLEARANCE" : "REQUEST DOCK";
             var box = accessible && !canDock ? new Rectangle(1015, 816, 365, 27) : DockControl;
+            var dockReason = !accessible ? "Dock access denied for your banner." :
+                !inRing ? $"Close within {Campaign.BerthRadius} u of the berth ring." :
+                !slowEnough ? $"Brake below {Campaign.MaximumDockSpeed:0} u/s to dock." : null;
             Control(box, label, ToggleHelmBerth, canDock, style: ControlStyle.Primary, glyph: Mark.Station,
-                tint: tint, shortcut: canDock ? "E" : null, yHitOffset: FlightHudOffset);
+                tint: tint, shortcut: canDock ? "E" : null, yHitOffset: FlightHudOffset, disabledReason: dockReason);
             if (accessible && !canDock)
             {
                 draw.Text("A / D  TURN", 1015, 847, 13, Ink.Text);
@@ -1390,4 +1659,305 @@ internal sealed partial class FarClaimGame
         Material.Ice => "ICE", Material.Alloy => "ALLOY", Material.Cells => "CELLS",
         Material.Relics => "RELIC", Material.Silica => "SILICA", _ => "ORE"
     };
+
+    private void DrawCheckoutHud(Ship ship, Sector sector)
+    {
+        if (promoProbe || showHelm || compressedContacts || deck != Deck.Cockpit) return;
+        Reserve(QuickCutStrip, 4);
+        CutFill(QuickCutStrip, 6, Instrument);
+        CutOutline(QuickCutStrip, 6, Ink.Alpha(Cyan, 125));
+        var x = QuickCutStrip.X + 4;
+        for (var i = 0; i < CutModeNames.Length; i++)
+        {
+            var index = i;
+            var rect = new Rectangle(x, QuickCutStrip.Y + 2, 54, 22);
+            Control(rect, $"CUT MODE {CutModeNames[i].Name}", () => SelectCutMode(index), selected: cutMode == i,
+                style: ControlStyle.Secondary, visible: CutModeNames[i].Name,
+                tint: cutMode == i ? Ink.Amber : Cyan);
+            x += 56;
+        }
+        Control(new Rectangle(x, QuickCutStrip.Y + 2, QuickCutStrip.Right - x - 3, 22), "QUICK-CUT RADIAL",
+            () => radialPinned = !radialPinned, selected: radialPinned, style: ControlStyle.Secondary,
+            visible: radialPinned ? "CLOSE" : "RADIAL", tint: Ink.Amber);
+        DrawSeismograph();
+        if (!settings.OnboardingEnabled) return;
+        var step = CheckoutStep;
+        if (step > 5) return;
+        var box = new Rectangle(420, 152, 616, 86);
+        if (!Reserve(box, 6)) return;
+        CutFill(box, 8, Instrument);
+        CutOutline(box, 8, Ink.Alpha(Ink.Amber, 185));
+        Section("WAKE CHECK-OUT", box.X + 14, box.Y + 9, Ink.Amber, Mark.Charter);
+        draw.Right($"STEP {step} / 5", box.Right - 14, box.Y + 9, 13, Ink.Text);
+        var pipX = box.X + 204;
+        for (var i = 1; i <= 5; i++)
+            draw.Rect(pipX + (i - 1) * 20, box.Y + 15, 16, 4,
+                i < step ? Ink.Mint : i == step ? Ink.Amber : Ink.Line);
+        var progress = campaign.State.Progress;
+        var scanKey = InputBindings.KeyLabel(bindings.Get(Bind.Scan));
+        var cutKey = InputBindings.KeyLabel(bindings.Get(Bind.Cut));
+        var traceKey = InputBindings.KeyLabel(bindings.Get(Bind.Precision));
+        var dockKey = InputBindings.KeyLabel(bindings.Get(Bind.Dock));
+        string heading;
+        string action;
+        string detail;
+        string promptKey;
+        switch (step)
+        {
+            case 1:
+            {
+                var scanned = sector.Id == Catalog.Home ? sector.Rocks.Count(rock => rock.Scanned) : progress.Surveyed;
+                heading = "ACOUSTIC SURVEY";
+                action = $"Pulse {scanKey} on the three starter boulders ({Math.Min(scanned, 3)}/3).";
+                detail = "Scanned seams cut 1.22x faster (4 t vs 2 t); Grade 3 trace pays a bonus.";
+                promptKey = scanKey;
+                break;
+            }
+            case 2:
+                heading = "FIRST CUT & TRACTOR CATCH";
+                action = $"Hold {cutKey} or LMB on a surveyed seam, then drift into tractor capture radius.";
+                detail = ship.Heat >= 80
+                    ? $"HEAT {ship.Heat:0}% · output {FlightPerformance.ThrustOutput(ship.Heat):0%}; coast or brake to cool."
+                    : "Heat stays efficient below 80%; above 80% thrust and cutter output taper.";
+                promptKey = cutKey;
+                break;
+            case 3:
+            {
+                var demo = sector.Id == Catalog.Home && sector.Rocks.Count > 2 ? sector.Rocks[2] : null;
+                heading = "PRECISION / CORE SPLIT DEMO";
+                action = $"Hold {traceKey} for trace assay, or X+SPACE to core-split the third Ice boulder.";
+                detail = demo is null
+                    ? "Aim at a scanned boulder at close range; X+SPACE splits the core."
+                    : $"Demo seam G{demo.Grade} {ShortMaterial(demo.Material)} · {Math.Min(demo.Units, demo.TraceRemaining)} t trace · DeepBeam previews the 25x25 fault.";
+                promptKey = traceKey;
+                break;
+            }
+            case 4:
+                heading = "BERTH & EXCHANGE SALE";
+                action = ship.Docked
+                    ? $"Berthed at Wake Exchange. Open Station [F4] and sell {Campaign.FirstSaleTons} t."
+                    : $"Close within {Campaign.BerthRadius} u and brake under {Campaign.MaximumDockSpeed:0} u/s, then berth with {dockKey}.";
+                detail = "Exchange highlights quota and spread. Sell 12 t for Cash at the Wake (165 cr).";
+                promptKey = dockKey;
+                break;
+            default:
+                heading = "PROGRESSIVE DECK UNLOCK";
+                action = "CHARTERS unlocked · FLEET unlocks with a 2nd commissioned/crewed hull.";
+                detail = "CHARTERS opens the Seven-Claim Corridor map · FLEET manages extra hulls.";
+                promptKey = InputBindings.KeyLabel(bindings.Get(Bind.Charters));
+                break;
+        }
+        var keyWidth = KeyWidth(promptKey);
+        var headingWidth = Math.Max(160, box.Width - 40 - keyWidth - 120);
+        DrawTrimmed(heading, box.X + 16, box.Y + 29, headingWidth, 21, Ink.Text);
+        Keycap(promptKey, box.Right - keyWidth - 14, box.Y + 30, Ink.Amber);
+        DrawTrimmed(action, box.X + 16, box.Y + 52, box.Width - 32, 13, step == 2 && ship.Heat >= 80 ? Ink.Amber : Ink.Text);
+        DrawTrimmed(detail, box.X + 16, box.Y + 67, box.Width - 32, 13, Ink.Dim);
+    }
+
+    private void DrawQuickCutRadial()
+    {
+        if (promoProbe || deck != Deck.Cockpit || !RadialOpen) return;
+        var center = RadialCenter;
+        draw.Glow(center, 360, Ink.Alpha(Ink.Background, 170));
+        draw.Circle(center, 174, Ink.Alpha(Cyan, 72), 1.6f, 48);
+        draw.Circle(center, 112, Ink.Alpha(Cyan, 112), 1.2f, 44);
+        draw.Center(CutModeNames[cutMode].Label.ToUpperInvariant(), new Vector2(center.X, center.Y - 16), 17, Ink.Amber);
+        draw.Center("WHEEL / 1-5 / CLICK", new Vector2(center.X, center.Y + 8), 12, Ink.Dim);
+        for (var i = 0; i < CutModeNames.Length; i++)
+        {
+            var index = i;
+            var angle = -MathF.PI / 2f + i * MathF.Tau / CutModeNames.Length;
+            var dir = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+            var at = center + dir * 134f;
+            var rect = new Rectangle((int)MathF.Round(at.X - 91), (int)MathF.Round(at.Y - 14), 182, 28);
+            draw.Line(center + dir * 62, center + dir * 96, Ink.Alpha(Cyan, 120), 1.3f);
+            Control(rect, $"RADIAL MODE {CutModeNames[i].Name}", () => SelectCutMode(index), true, cutMode == i,
+                cutMode == i ? ControlStyle.Primary : ControlStyle.Secondary, visible: CutModeNames[i].Label.ToUpperInvariant(),
+                tint: Cyan);
+        }
+    }
+
+    private void DrawCheckoutCallouts(Ship ship, Sector sector)
+    {
+        if (promoProbe || showHelm || compressedContacts || deck != Deck.Cockpit || !settings.OnboardingEnabled) return;
+        var step = CheckoutStep;
+        if (step > 5) return;
+        if (step == 1 && sector.Id == Catalog.Home)
+        {
+            var shown = 0;
+            foreach (var rock in sector.Rocks)
+            {
+                if (shown >= 3) break;
+                if (rock.Scanned) continue;
+                var point = Project(rock.Position);
+                var bonus = rock.TraceRemaining > 0 ? $"{Math.Min(rock.TraceRemaining, 4)} T TRACE" :
+                    rock.Grade >= 3 ? "TRACE +4 T" : "4 T VS 2 T";
+                var label = $"G{rock.Grade} {ShortMaterial(rock.Material)} · {bonus} · 1.22x CUT";
+                var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 12)) + 20;
+                var box = new Rectangle((int)MathF.Round(point.X - width / 2f),
+                    (int)MathF.Round(point.Y - rock.Bounds * FlightZoom - 28), width, 22);
+                if (!Reserve(box, 4)) { shown++; continue; }
+                CutFill(box, 4, Instrument);
+                CutOutline(box, 4, Ink.Alpha(Ink.Amber, 165));
+                draw.Center(label, new Vector2(box.Center.X, box.Y + 4), 12, Ink.Amber);
+                shown++;
+            }
+        }
+        else if (step == 3 && sector.Id == Catalog.Home && sector.Rocks.Count > 2)
+        {
+            var demo = sector.Rocks[2];
+            var point = Project(demo.Position);
+            var trace = Math.Min(demo.Units, demo.TraceRemaining);
+            var label = $"{InputBindings.KeyLabel(bindings.Get(Bind.Precision))} TRACE / X+SPACE core split · G{demo.Grade} {ShortMaterial(demo.Material)} · {trace} t trace";
+            var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 12)) + 20;
+            var box = new Rectangle((int)MathF.Round(point.X - width / 2f),
+                (int)MathF.Round(point.Y - demo.Bounds * FlightZoom - 28), width, 22);
+            if (Reserve(box, 4))
+            {
+                CutFill(box, 4, Instrument);
+                CutOutline(box, 4, Ink.Alpha(Ink.Cyan, 165));
+                draw.Center(label, new Vector2(box.Center.X, box.Y + 4), 12, Cyan);
+            }
+        }
+        if (step == 2 && ship.Heat >= 80)
+        {
+            var box = new Rectangle(748, 666, 258, 25);
+            if (Reserve(box, 4))
+            {
+                CutFill(box, 5, Instrument);
+                CutOutline(box, 5, Ink.Alpha(Ink.Amber, 190));
+                var output = FlightPerformance.ThrustOutput(ship.Heat);
+                draw.Center($"HEAT 80%+ · OUTPUT {output:0%} · COAST TO COOL", new Vector2(box.Center.X, box.Y + 5), 13, Ink.Amber);
+            }
+        }
+    }
+
+    private void DrawSeismograph()
+    {
+        if (seismographRock is not { } rock) return;
+        var box = new Rectangle(420, 250, 250, 64);
+        if (!Reserve(box, 5))
+        {
+            box = new Rectangle(680, 250, 250, 64);
+            if (!Reserve(box, 5)) return;
+        }
+        CutFill(box, 6, Instrument);
+        CutOutline(box, 6, Ink.Alpha(Ink.Amber, 155));
+        draw.Text("BORE RESONANCE", box.X + 12, box.Y + 6, 11, Ink.Amber);
+        draw.Right($"G{rock.Grade} · {seismographTrace} CELLS", box.Right - 10, box.Y + 6, 11, Ink.Text);
+        var midY = box.Y + 39;
+        draw.Line(new Vector2(box.X + 12, midY), new Vector2(box.Right - 12, midY), Ink.Alpha(Ink.Faint, 120), 1f);
+        var progress = Math.Clamp(rock.NotchTicks / (float)Campaign.SplitTicks, 0, 1);
+        var pulse = campaign.State.PulseTarget == rock.Id ? Math.Clamp(seismographEnergy / 100f, 0, 1) : progress;
+        var width = box.Width - 24;
+        var prev = new Vector2(box.X + 12, midY);
+        for (var i = 1; i <= 48; i++)
+        {
+            var t = i / 48f;
+            var envelope = MathF.Sin(t * MathF.PI);
+            var wave = MathF.Sin(t * 26f + worldTime * 17f) * .55f + MathF.Sin(t * 51f - worldTime * 29f) * .3f;
+            var spike = MathF.Exp(-MathF.Pow((t - (.2f + progress * .6f)) * 12f, 2f)) * 1.6f;
+            var amp = reducedMotion ? envelope * (4 + progress * 5) : envelope * (3 + pulse * 7);
+            var current = new Vector2(box.X + 12 + width * t, midY + (wave + spike) * amp);
+            draw.Line(prev, current, Ink.Mix(Ink.Amber, Ink.Mint, 1 - progress), 1.2f);
+            prev = current;
+        }
+    }
+
+    private void DrawShockwaveRing()
+    {
+        if (reducedMotion || shockwaveLeft <= 0) return;
+        var t = Math.Clamp(1f - shockwaveLeft / ShockwaveSeconds, 0, 1);
+        var expand = 1f - MathF.Pow(1f - t, 3f);
+        var radius = 22f + expand * 310f;
+        var center = X(shockwaveCenter);
+        var fade = (int)(225 * (1 - t));
+        draw.Glow(center, radius * .9f, Ink.Alpha(Ink.Amber, fade / 4));
+        draw.Circle(center, radius, Ink.Alpha(Ink.Amber, fade), 3.4f - t * 1.4f, 48);
+        draw.Circle(center, radius * .7f, Ink.Alpha(Ink.Text, fade / 2), 1.5f, 40);
+    }
+
+    private void DrawScarEmbers(Biome biome, Rock rock, Vector2 point, float diameter)
+    {
+        var body = rock.Body;
+        if (body is null || body.Scars.Count == 0) return;
+        var scale = diameter / (2.45f * Math.Max(rock.Bounds, 1));
+        foreach (var scar in body.Scars)
+        {
+            var key = (body, scar.Cell);
+            if (!scarHeat.TryGetValue(key, out var state) || Math.Abs(state.Work - scar.Work) > .01f)
+            {
+                if (scarHeat.Count > 4096) scarHeat.Clear();
+                state = (worldTime, scar.Work);
+                scarHeat[key] = state;
+            }
+            var age = Math.Max(0, worldTime - state.Time);
+            var temperature = 400f + 1400f * MathF.Exp(-age * .38f);
+            var hot = Math.Clamp((temperature - 400f) / 1400f, 0, 1);
+            var cell = new Numerics(scar.Cell % RockBody.Size + .5f, scar.Cell / RockBody.Size + .5f);
+            var start = point + X(body.Offset(cell)) * scale;
+            var direction = body.Center - cell;
+            if (direction.LengthSquared() <= .01f) continue;
+            direction = Numerics.Normalize(direction);
+            var cross = new Numerics(-direction.Y, direction.X);
+            var fraction = Math.Clamp(scar.Work / Campaign.Hardness(rock), 0, 1);
+            var ember = EmberColor(temperature);
+            var alpha = (int)MathHelper.Lerp(95, 235, hot);
+            draw.Glow(start, (8 + 22 * hot) * scale, Ink.Alpha(ember, (int)(alpha * .35f)));
+            var prev = start;
+            for (var k = 1; k <= 1 + fraction * 6; k++)
+            {
+                var q = cell + direction * k + cross * (.55f * MathF.Sin(k * 2.3f + scar.Cell));
+                if (!body.Solid((int)q.X, (int)q.Y)) break;
+                var next = point + X(body.Offset(q)) * scale;
+                draw.Line(prev, next, Ink.Alpha(Ink.Background, 160), 1.5f * scale + .5f);
+                draw.Line(prev, next, Ink.Alpha(ember, alpha), .9f * scale + .4f);
+                prev = next;
+            }
+        }
+    }
+
+    private static Color EmberColor(float kelvin)
+    {
+        var t = Math.Clamp((kelvin - 400f) / 1400f, 0f, 1f);
+        if (t < .45f) return Ink.Mix(new Color(96, 24, 14), new Color(236, 82, 26), t / .45f);
+        return Ink.Mix(new Color(236, 82, 26), new Color(255, 230, 174), (t - .45f) / .55f);
+    }
+
+    private void DrawFaultGrid(Rock rock, Vector2 point, float diameter)
+    {
+        if (!Campaign.CanResonate(campaign.Flagship, rock)) return;
+        var body = rock.Shape;
+        var scale = diameter / (2.45f * Math.Max(rock.Bounds, 1));
+        var active = campaign.State.PulseTarget == rock.Id;
+        var gridTint = Ink.Alpha(Cyan, active ? 54 : 26);
+        for (var i = 0; i <= RockBody.Size; i++)
+        {
+            var a = point + X(body.Offset(new Numerics(i, 0))) * scale;
+            var b = point + X(body.Offset(new Numerics(i, RockBody.Size))) * scale;
+            draw.Line(a, b, gridTint, .65f);
+            var c = point + X(body.Offset(new Numerics(0, i))) * scale;
+            var d = point + X(body.Offset(new Numerics(RockBody.Size, i))) * scale;
+            draw.Line(c, d, gridTint, .65f);
+        }
+        var path = campaign.ResonanceTrace(rock);
+        if (path.Length == 0) return;
+        var cellSize = body.Pitch * scale;
+        for (var i = 0; i < path.Length; i++)
+        {
+            var id = path[i];
+            var cell = new Numerics(id % RockBody.Size + .5f, id / RockBody.Size + .5f);
+            var at = point + X(body.Offset(cell)) * scale;
+            draw.Rect(at.X - cellSize * .5f, at.Y - cellSize * .5f, cellSize, cellSize, Ink.Alpha(Ink.Amber, 85));
+            if ((i & 1) == 0) draw.Glow(at, cellSize * 2.2f, Ink.Alpha(Ink.Mint, 95));
+            if (i == 0) continue;
+            var previous = path[i - 1];
+            if (Math.Abs(id % RockBody.Size - previous % RockBody.Size) +
+                Math.Abs(id / RockBody.Size - previous / RockBody.Size) != 1) continue;
+            var pCell = new Numerics(previous % RockBody.Size + .5f, previous / RockBody.Size + .5f);
+            var p = point + X(body.Offset(pCell)) * scale;
+            draw.Line(p, at, Ink.Alpha(Ink.Mint, 175), 1.35f);
+        }
+    }
 }

@@ -119,8 +119,9 @@ internal sealed partial class FarClaimGame
             if (beltClosure is { } closedBelt)
                 DrawTrimmed(closedBelt.Warning, 1036, berthReleases ? 687 : 679, 346, 12, Ink.Amber);
         }
-        Control(new(1035, 709, 132, 42), "CANCEL", () => postureDraft = null, shortcut: "ESC");
-        Control(new(1176, 709, 208, 42), closing ? "CONFIRM WAR" : "AUTHORIZE", () =>
+        Control(new(1035, 709, 86, 42), "CANCEL", () => postureDraft = null, shortcut: "ESC");
+        DrawCeasefireControl(new(1125, 709, 132, 42), draft.Banner, compact: true);
+        Control(new(1261, 709, 123, 42), closing ? "CONFIRM WAR" : "AUTHORIZE", () =>
         {
             var releaseOnConfirm = closing && WarReleasesCurrentBerth(draft.Banner);
             if (Apply(new SetRelation(draft.Banner, draft.Target, terms.Fee)).Ok)
@@ -131,6 +132,34 @@ internal sealed partial class FarClaimGame
             else OpenPostureReview(draft.Market, draft.Banner, draft.Target);
         }, terms.Blocker is null, style: closing ? ControlStyle.Hazard : ControlStyle.Primary,
             glyph: closing ? Mark.Warning : Mark.Diplomacy, primaryFocus: true);
+    }
+
+    private CeasefireTerms DrawCeasefireControl(Rectangle box, Banner banner, bool compact = false)
+    {
+        var terms = campaign.QuoteCeasefire(banner);
+        var label = "BORDER CEASEFIRE (60S)";
+        var visible = terms.Blocker is null
+            ? (compact ? $"CEASEFIRE · {terms.Fee} CR" : $"BORDER CEASEFIRE (60S) · {terms.Fee} CR")
+            : terms.CooldownSeconds > 0 ? $"CEASEFIRE · {terms.CooldownSeconds}S" : "CEASEFIRE LOCKED";
+        Control(box, label, () =>
+        {
+            if (Apply(new Ceasefire(banner, terms.Fee)).Ok) postureDraft = null;
+        }, terms.Blocker is null, style: ControlStyle.Secondary, glyph: Mark.Diplomacy, visible: visible,
+            disabledReason: terms.Blocker);
+        return terms;
+    }
+
+    private void DrawInspectorCeasefire(Banner banner)
+    {
+        var terms = campaign.QuoteCeasefire(banner);
+        var visible = terms.Blocker is null
+            ? $"BORDER CEASEFIRE (60S) · {terms.Fee} CR"
+            : terms.CooldownSeconds > 0 ? $"CEASEFIRE · {terms.CooldownSeconds}S" : "CEASEFIRE · NOT AT WAR";
+        Control(new(1035, 817, 349, 24), "BORDER CEASEFIRE (60S)", () =>
+            {
+                if (Apply(new Ceasefire(banner, terms.Fee)).Ok) postureDraft = null;
+            }, terms.Blocker is null, style: ControlStyle.Secondary, glyph: Mark.Diplomacy, visible: visible,
+            disabledReason: terms.Blocker);
     }
 
     private void DrawWarOperations(Ship? stagedShip, bool berthReleases, BeltClosure? beltClosure)

@@ -61,7 +61,7 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 9;
+    private const int SaveVersion = 10;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -111,6 +111,7 @@ public sealed partial class Campaign
         RejectNewerVersion(envelope?.Version);
         if (envelope is not { Version: > 0 and <= SaveVersion, State: not null })
             throw new InvalidDataException("Save version is unsupported.");
+        Migrate(envelope.State, envelope.Version);
         Validate(envelope.State);
         return new(envelope.State);
     }
@@ -261,6 +262,82 @@ public sealed partial class Campaign
         return true;
     }
 
+    // Older saves shared the same envelope and simply lack fields added later; restore their defaults
+    // before validation so removed courier/warrant/victory-track payloads cannot destabilise a load.
+    private static void Migrate(CampaignState state, int version)
+    {
+        if (version >= SaveVersion) return;
+        if (state.Strategic is { } strategy)
+        {
+            if (strategy.WarExhaustion is not { Length: 4 }) strategy.WarExhaustion = new int[4];
+            if (strategy.TruceUntilTick is not { Length: 4 }) strategy.TruceUntilTick = new long[4];
+            strategy.VassalTributePercent ??= [];
+            strategy.CommercialInfluence ??= [];
+            strategy.RaiderHeat ??= [];
+            strategy.LimitOrders ??= [];
+            strategy.PriceHistory ??= [];
+            strategy.MoonDrillSectors ??= [];
+        }
+        if (state.Endgame is { } endgame)
+        {
+            endgame.AffectedSectors ??= [];
+            endgame.Megastructures ??= [];
+        }
+    }
+
+    private static bool ValidStrategic(StrategicDiplomacyState? strategy)
+    {
+        if (strategy is null) return true;
+        if (strategy.MoonDrillSectors is null || strategy.MoonDrillSectors.Any(s => !Valid(new(s))) ||
+            strategy.MoonDrillSectors.Distinct().Count() != strategy.MoonDrillSectors.Count)
+            return false;
+        if (strategy.WarExhaustion is not { Length: 4 } || strategy.TruceUntilTick is not { Length: 4 })
+            return false;
+        if (strategy.WarExhaustion.Any(value => value is < 0 or > 100) ||
+            strategy.TruceUntilTick.Any(value => value < 0))
+            return false;
+        if (strategy.VassalTributePercent is null ||
+            strategy.VassalTributePercent.Any(pair => !Enum.IsDefined((Banner)pair.Key) || pair.Key == (int)Banner.Freehold ||
+                pair.Value is < 0 or > 100))
+            return false;
+        if (strategy.CommercialInfluence is null ||
+            strategy.CommercialInfluence.Any(pair => !Valid(new(pair.Key)) || pair.Value is < 0 or > 100))
+            return false;
+        if (strategy.RaiderHeat is null ||
+            strategy.RaiderHeat.Any(pair => !Valid(new(pair.Key)) || !float.IsFinite(pair.Value) || pair.Value is < 0 or > 100))
+            return false;
+        if (strategy.NextLimitOrderId < 0 || strategy.LimitOrders is null ||
+            strategy.LimitOrders.Any(order => order is null ||
+                !Valid(order.Sector) || !Enum.IsDefined(order.Material) ||
+                order.LimitPrice <= 0 || order.UnitsRemaining < 0 || order.Id <= 0 || order.Id > strategy.NextLimitOrderId))
+            return false;
+        if (strategy.PriceHistory is null ||
+            strategy.PriceHistory.Any(pair => string.IsNullOrEmpty(pair.Key) || pair.Value is null ||
+                pair.Value.Any(quote => quote <= 0)))
+            return false;
+        return true;
+    }
+
+    private static bool ValidEndgame(EndgameState? endgame)
+    {
+        if (endgame is null) return true;
+        if (!Enum.IsDefined(endgame.Crisis) || !Enum.IsDefined(endgame.Approach))
+            return false;
+        if (endgame.CrisisStage is < 0 or > 4 || endgame.SituationProgress is < 0 or > 100)
+            return false;
+        if (endgame.AffectedSectors is null ||
+            endgame.AffectedSectors.Any(id => !Valid(new(id))) ||
+            endgame.AffectedSectors.Distinct().Count() != endgame.AffectedSectors.Count)
+            return false;
+        if (endgame.Megastructures is null ||
+            endgame.Megastructures.Any(project => project is null ||
+                !Enum.IsDefined(project.Kind) || !Valid(project.Sector) ||
+                project.LinkedSector is { } linked && (!Valid(linked) || linked == project.Sector) ||
+                project.Stage is < 0 or > 3))
+            return false;
+        return true;
+    }
+
     private static void Validate(CampaignState state)
     {
         if (!Enum.IsDefined(state.Wing.Shape) || !Finite(state.Wing.Anchor))
@@ -276,10 +353,19 @@ public sealed partial class Campaign
             state.Progress?.Ratification is null || !ValidTelemetry(state.Telemetry))
             throw new InvalidDataException("Save has invalid campaign counts.");
 
-        if (state.Strategic is { } strategy && (strategy.MoonDrillSectors is null ||
-            strategy.MoonDrillSectors.Any(s => !Valid(new(s))) ||
-            strategy.MoonDrillSectors.Distinct().Count() != strategy.MoonDrillSectors.Count))
-            throw new InvalidDataException("Invalid moon drill registry.");
+        if (!ValidStrategic(state.Strategic))
+            throw new InvalidDataException("Invalid strategic state.");
+        if (!ValidEndgame(state.Endgame))
+            throw new InvalidDataException("Invalid endgame state.");
+        if (state.SectorFocusTargets is { } focus &&
+            (focus.Count > Catalog.SectorCount ||
+             focus.Any(pair => !Valid(new(pair.Key)) || pair.Value.Value < 1 || pair.Value.Value >= state.NextShip)))
+            throw new InvalidDataException("Invalid focus targets.");
+        if (state.Bookmarks is { } bookmarks &&
+            (bookmarks.Count > 128 ||
+             bookmarks.Any(bookmark => bookmark is null || bookmark.Id <= 0 || !Valid(bookmark.Sector) ||
+                 string.IsNullOrWhiteSpace(bookmark.Label) || bookmark.Label.Length > 32 || !Finite(bookmark.Position))))
+            throw new InvalidDataException("Invalid tactical bookmarks.");
         var rockIds = new HashSet<RockId>();
         var yardIds = new HashSet<YardProjectId>();
         for (var i = 0; i < state.Sectors.Count; i++)

@@ -23,7 +23,7 @@ public readonly record struct CharterFunding(int Reserve, int HomeTreasury);
 public sealed partial class Campaign
 {
     public const int FirstSaleTons = 12;
-    private const int Charter_VictoryHoldTarget = 30;
+    private const int Charter_VictoryHoldTarget = 180;
     private const int Charter_VictoryMinClaims = 7;
     private const int Charter_VictoryMinFleet = 5;
     private const int Charter_VictoryMinDelivered = 100;
@@ -44,29 +44,29 @@ public sealed partial class Campaign
 
     public static IReadOnlyList<Charter> Charters { get; } =
     [
-        new("First echo", Branch.Passage, 60, "Reveal a rock with the survey pulse."),
-        new("Weight in the hold", Branch.Passage, 100, "Collect 8 tons of cut material.", 0),
-        new("Cash at the Wake", Branch.Passage, 165, $"Sell {FirstSaleTons} tons at an exchange.", 1),
+        new("First echo", Branch.Passage, 40, "Reveal a rock with the survey pulse."),
+        new("Weight in the hold", Branch.Passage, 75, "Collect 8 tons of cut material.", 0),
+        new("Cash at the Wake", Branch.Passage, 110, $"Sell {FirstSaleTons} tons at an exchange.", 1),
         new("The rig is yours", Branch.Passage, 115, "Install one component in a shipyard.", 2),
         new("An extra watch", Branch.Passage, 135, "Commission a hull and sign two crew.", 3),
-        new("New bearings", Branch.Prospect, 220, "Survey seams in three different sectors.", 0),
-        new("Material memory", Branch.Prospect, 280, "Sell 8 t of relics or recover nine trace samples.", 5),
-        new("Long-range prospector", Branch.Prospect, 430, "Collect 90 tons and visit five sectors.", 5),
-        new("Hand off the line", Branch.Transit, 210, "Have a crew deliver 18 tons to a station.", 4),
-        new("Reliable freight", Branch.Transit, 320, "Complete four haul deliveries.", 8),
+        new("New bearings", Branch.Prospect, 220, "Launch a scan probe and survey seams in three sectors.", 0),
+        new("Material memory", Branch.Prospect, 280, "Assay 12 t of trace or sell 8 t of relics.", 5),
+        new("Long-range prospector", Branch.Prospect, 430, "Install a Moon Drill, collect 90 tons and visit five sectors.", 5),
+        new("Hand off the line", Branch.Transit, 210, "Complete three funded freight contracts.", 4),
+        new("Reliable freight", Branch.Transit, 320, "Set an Exchange limit order or stock-target relay haul.", 8),
         new("A running book", Branch.Transit, 420, "Earn 500 credits in automated trade margin.", 9),
-        new("Convoy office", Branch.Transit, 580, "Move 210 tons through fleet orders.", 9),
-        new("First furnace", Branch.Industry, 240, "Build a refinery and produce six tons.", 4),
-        new("Warehouse network", Branch.Industry, 340, "Build a depot and a second operation.", 12),
-        new("Slipways", Branch.Industry, 470, "Upgrade one port and commission at least four hulls.", 12),
-        new("The keel laid down", Branch.Industry, 700, "Commission a capital ship at a level III yard.", 14),
-        new("Under your colors", Branch.Security, 300, "Power a new relay until it claims a sector.", 4),
-        new("Escort season", Branch.Security, 380, "Commission an escort or larger and repair a hull.", 16),
-        new("A breach held", Branch.Security, 460, "Take a hostile station or disable three enemy ships.", 16),
-        new("Mutual charter", Branch.Diplomacy, 300, "Negotiate one new trade posture.", 4),
-        new("Borders of the Wake", Branch.Diplomacy, 500, "Sustain four Freehold claims and two trade postures.", 19),
-        new("Freehold corridor", Branch.Security, 740, "Hold five supplied sectors with a crewed fleet of five.", 16),
-        new("The Far Claim", Branch.Security, 0, "Hold seven connected supplied sectors through 30 economy ticks.", 21)
+        new("Convoy office", Branch.Transit, 580, "Move 250 tons through fleet orders.", 9),
+        new("First furnace", Branch.Industry, 240, "Build a refinery and smelt six tons of alloy or cells.", 4),
+        new("Warehouse network", Branch.Industry, 340, "Designate a Core Depot or specialize a Hub.", 12),
+        new("Slipways", Branch.Industry, 470, "Upgrade a port to Level II and commission four hulls.", 12),
+        new("The keel laid down", Branch.Industry, 700, "Commission a Frigate or Capital at a slipway.", 14),
+        new("Under your colors", Branch.Security, 300, "Assign a Named Officer and claim a sector with a relay.", 4),
+        new("Escort season", Branch.Security, 380, "Repair a hull, commission an escort, and resolve a Corridor Crisis.", 16),
+        new("A breach held", Branch.Security, 460, "Capture a hostile station or neutralize three raider hulls.", 16),
+        new("Mutual charter", Branch.Diplomacy, 300, "Ratify a bilateral Trade Treaty.", 4),
+        new("Borders of the Wake", Branch.Diplomacy, 500, "Hold four claims and fulfill a Trade supply quota.", 19),
+        new("Freehold corridor", Branch.Security, 740, "Hold five fortified supplied sectors with five crewed hulls.", 16),
+        new("The Far Claim", Branch.Security, 0, $"Hold seven connected supplied sectors through {Charter_VictoryHoldTarget} economy ticks.", 21)
     ];
 
     static Campaign()
@@ -103,23 +103,23 @@ public sealed partial class Campaign
             logs.Sold >= FirstSaleTons,
             logs.Refit > 0,
             logs.Commissioned > 0 && logs.CrewHired >= 2,
-            surveyedSectors >= 3,
-            logs.RelicsSold >= 8 || logs.Assayed >= 9,
-            logs.Collected >= 90 && visitedSectors >= 5,
-            logs.Delivered >= 18,
-            logs.HaulDeliveries >= 4,
+            surveyedSectors >= 3 && Charter_HasProbeOperation(),
+            logs.RelicsSold >= 8 || logs.Assayed >= 12,
+            logs.Collected >= 90 && visitedSectors >= 5 && Charter_HasMoonDrill(),
+            Charter_CompletedFreightContracts() >= 3,
+            Charter_HasLimitOrderOrStockTargetRoute(),
             logs.TradeProfit >= 500,
-            logs.Delivered >= 210,
+            logs.Delivered >= 250,
             (logs.FacilityMask & (1 << (int)Facility.Refinery)) != 0 && logs.Smelted >= 6,
-            (logs.FacilityMask & (1 << (int)Facility.Depot)) != 0 && logs.FieldPorts >= 1,
-            logs.PortUpgrades >= 1 && logs.Commissioned >= 4,
-            logs.LargestHull >= (int)Hull.Capital,
-            logs.Charters >= 1,
-            logs.LargestHull >= (int)Hull.Escort && logs.Repairs >= 1,
-            logs.Captures > 0 || logs.Defeated >= 3,
-            logs.Treaties > 0,
-            claims >= 4 && relations >= 2,
-            claims >= 5 && fleet.Crewed >= 5,
+            Charter_HasCoreDepotOrHubSpecialization(),
+            Charter_HasLevelTwoPort() && logs.Commissioned >= 4,
+            logs.LargestHull >= (int)Hull.Frigate && Charter_HasLevelTwoSlipway(),
+            logs.Charters >= 1 && Charter_HasAssignedNamedOfficer(),
+            logs.LargestHull >= (int)Hull.Escort && logs.Repairs >= 1 && Charter_CorridorCrisisHandled(),
+            logs.Captures > 0 || logs.Defeated >= 3 || logs.RaidsWon > 0,
+            relations >= 1,
+            claims >= 4 && Charter_TreatySupplyQuotaMet(),
+            claims >= 5 && fleet.Crewed >= 5 && Charter_FortifiedCorridorClaims() >= 5,
             logs.Won
         ];
 
@@ -551,9 +551,9 @@ public sealed partial class Campaign
 
             uint milestones = 0;
             if (holds >= 1) milestones |= 1u << 0;
-            if (holds >= 10) milestones |= 1u << 1;
-            if (holds >= 20) milestones |= 1u << 2;
-            if (holds >= 25) milestones |= 1u << 3;
+            if (holds >= 60) milestones |= 1u << 1;
+            if (holds >= 120) milestones |= 1u << 2;
+            if (holds >= 150) milestones |= 1u << 3;
             runtime.MilestoneMask = milestones;
         }
 
@@ -604,6 +604,109 @@ public sealed partial class Campaign
             if (pair.A == Banner.Freehold && pair.Status == Relation.Trade)
                 relations++;
         return relations;
+    }
+
+    private const int Charter_TreatySupplyQuotaValue = 2500;
+
+    private bool Charter_HasProbeOperation() =>
+        State.Exploration is { } exploration &&
+        (exploration.Anomalies is { Count: > 0 } || exploration.Relics is { Count: > 0 } ||
+         exploration.BannerIntel?.Any(static value => value > 0) == true);
+
+    private bool Charter_HasMoonDrill() =>
+        State.Strategic is { MoonDrillSectors.Count: > 0 };
+
+    private bool Charter_HasLimitOrderOrStockTargetRoute()
+    {
+        if (State.Strategic is { LimitOrders.Count: > 0 } || State.Strategic is { PriceHistory.Count: > 0 })
+            return true;
+        foreach (var ship in State.Ships)
+        {
+            if (!ship.Alive || ship.Banner != Banner.Freehold || ship.Order.Duty != Duty.Haul || ship.Order.StockTarget <= 0)
+                continue;
+            if (At(ship.Order.Destination).Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay))
+                return true;
+        }
+        return false;
+    }
+
+    private int Charter_CompletedFreightContracts()
+    {
+        var tracked = Charter_RecordFreightDeliveries();
+        var current = 0;
+        var seen = new HashSet<int>();
+        foreach (var ship in State.Ships)
+            if (ship.LastFreight is { Outcome: FreightOutcome.Delivered } receipt && seen.Add(receipt.Id.Value))
+                current++;
+        return Math.Max(tracked, current);
+    }
+
+    private bool Charter_HasCoreDepotOrHubSpecialization()
+    {
+        foreach (var sector in State.Sectors)
+            if (sector.Port is { Owner: Banner.Freehold } port &&
+                (port.IsCoreDepot && port.Has(Facility.Depot) || port.Specialization != HubSpecialization.None))
+                return true;
+        return false;
+    }
+
+    private bool Charter_HasLevelTwoPort()
+    {
+        foreach (var sector in State.Sectors)
+            if (sector.Port is { Owner: Banner.Freehold, Level: >= 2 } port)
+                return true;
+        return false;
+    }
+
+    private bool Charter_HasLevelTwoSlipway()
+    {
+        foreach (var sector in State.Sectors)
+            if (sector.Port is { Owner: Banner.Freehold, Level: >= 2 } port && port.Has(Facility.Shipyard))
+                return true;
+        return false;
+    }
+
+    private bool Charter_HasAssignedNamedOfficer()
+    {
+        if (State.Governance?.Officers is not { } officers) return false;
+        foreach (var officer in officers)
+            if (officer is { AssignedShip: not null } or { AssignedSector: not null })
+                return true;
+        return false;
+    }
+
+    private bool Charter_CorridorCrisisHandled() =>
+        State.CorridorCrises is { ResolvedMask: not 0 };
+
+    private int Charter_FortifiedCorridorClaims()
+    {
+        var fortified = 0;
+        foreach (var sector in State.Sectors)
+        {
+            if (sector.Controller != Banner.Freehold || !Supplied(sector.Id) || sector.Port is not { Owner: Banner.Freehold } port)
+                continue;
+            var armedPresence = false;
+            foreach (var ship in State.Ships)
+            {
+                if (!ship.Alive || ship.Banner != Banner.Freehold || ship.Sector != sector.Id) continue;
+                if (ship.Hull is Hull.Escort or Hull.Frigate or Hull.Capital) { armedPresence = true; break; }
+            }
+            if (port.Has(Facility.Battery) || port.Specialization != HubSpecialization.None || port.Level >= 2 ||
+                port.ReinforcementArmed || armedPresence)
+                fortified++;
+        }
+        return fortified;
+    }
+
+    private bool Charter_TreatySupplyQuotaMet()
+    {
+        if (State.Progress.Delivered < 18) return false;
+        foreach (var pair in State.Diplomacy)
+        {
+            if (pair.A != Banner.Freehold || pair.Status != Relation.Trade) continue;
+            if (pair.TradeVolume >= Charter_TreatySupplyQuotaValue) return true;
+        }
+        return false;
     }
 
     private double Charter_ComputeCivicStanding(ulong earnedMask, ulong settledMask)
@@ -930,17 +1033,17 @@ public sealed partial class Campaign
                 $"Ratification opened ({holds}/{Charter_VictoryHoldTarget}): seven connected supplied sectors answer to the Freehold ({posture}).",
                 NoticeKind.Claim);
         }
-        else if (holds >= 10 && (runtime.MilestoneMask & (1u << 1)) == 0)
+        else if (holds >= 60 && (runtime.MilestoneMask & (1u << 1)) == 0)
         {
             runtime.MilestoneMask |= 1u << 1;
             Report($"Far Claim ratification holds steady ({holds}/{Charter_VictoryHoldTarget}).", NoticeKind.Claim);
         }
-        else if (holds >= 20 && (runtime.MilestoneMask & (1u << 2)) == 0)
+        else if (holds >= 120 && (runtime.MilestoneMask & (1u << 2)) == 0)
         {
             runtime.MilestoneMask |= 1u << 2;
             Report($"Far Claim ratification enters the final third ({holds}/{Charter_VictoryHoldTarget}).", NoticeKind.Claim);
         }
-        else if (holds >= 25 && (runtime.MilestoneMask & (1u << 3)) == 0)
+        else if (holds >= 150 && (runtime.MilestoneMask & (1u << 3)) == 0)
         {
             runtime.MilestoneMask |= 1u << 3;
             Report($"Far Claim ratification imminent ({holds}/{Charter_VictoryHoldTarget}): hold the corridor.", NoticeKind.Claim);
@@ -949,9 +1052,9 @@ public sealed partial class Campaign
 
     private static void Charter_ReconcileMilestoneHysteresis(RatificationHistory runtime, int holds)
     {
-        if (holds < 7) runtime.MilestoneMask &= ~(1u << 1);
-        if (holds < 17) runtime.MilestoneMask &= ~(1u << 2);
-        if (holds < 22) runtime.MilestoneMask &= ~(1u << 3);
+        if (holds < 42) runtime.MilestoneMask &= ~(1u << 1);
+        if (holds < 102) runtime.MilestoneMask &= ~(1u << 2);
+        if (holds < 132) runtime.MilestoneMask &= ~(1u << 3);
     }
 
     private static string Charter_DiagnoseVictoryGap(

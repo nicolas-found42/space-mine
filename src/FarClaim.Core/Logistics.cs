@@ -35,6 +35,7 @@ public sealed partial class Campaign
         foreach (var ship in State.Ships)
             if (ship.Alive && ship.Id != State.Flagship && !priorityPacketShips.Contains(ship.Id))
                 RunOrder(ship, clock);
+        AccrueDutyCrewPay();
         foreach (var ships in sectorFleets) ships.Clear();
         foreach (var ship in State.Ships)
             if (ship.Alive && ship.TransitSeconds == 0)
@@ -77,6 +78,7 @@ public sealed partial class Campaign
             ship.Status = "Reassigned. Cargo retained for delivery.";
         }
         SetStandingOrder(ship, order);
+        ship.CrewUnpaid = false;
         ship.ProspectingSector = null;
         ship.OutboundWatch = false;
         ship.WatchSeconds = 0;
@@ -88,6 +90,8 @@ public sealed partial class Campaign
     {
         if (ship.Order == order) return;
         ship.Order = order;
+        ship.CrewUnpaid = false;
+        ship.UnpaidOrder = null;
         ship.Assault = null;
     }
 
@@ -245,7 +249,8 @@ public sealed partial class Campaign
         {
             case Duty.Standby:
                 ship.Voyage = Voyage.Idle;
-                ship.Status = ship.Cargo.Total == 0 ? "Standing by" : $"Standing by with {ship.Cargo.Total} t";
+                ship.Status = ship.CrewUnpaid ? "Crew unpaid · standing down at berth" :
+                    ship.Cargo.Total == 0 ? "Standing by" : $"Standing by with {ship.Cargo.Total} t";
                 break;
             case Duty.Mine:
                 MineOrder(ship, clock);
@@ -588,19 +593,30 @@ public sealed partial class Campaign
         Of(ship.Banner).Credits += shipment.Payout;
         Of(ship.Banner).Shipped += shipment.Units;
         ship.Deliveries++;
+        var haulDuty = ship.Order.Duty == Duty.Haul;
         if (ship.Order.Duty == Duty.Mine && ship.Cargo.Total == 0) ship.ProspectingSector = null;
         ship.TonsDelivered += shipment.Units;
         var margin = shipment.Payout - shipment.BuyCost;
         ship.LifetimeMargin += margin;
-        ship.Voyage = Voyage.Delivering;
-        ship.Status = $"Unloaded {shipment.Units} t of {MaterialName(shipment.Material)}";
         if (ship.Banner == Banner.Freehold)
         {
             State.Progress.Delivered += shipment.Units;
-            if (ship.Order.Duty == Duty.Haul) State.Progress.HaulDeliveries++;
+            if (haulDuty) State.Progress.HaulDeliveries++;
             if (shipment.Sale) State.Progress.TradeProfit += margin;
-            if (ship.Deliveries is 1 or 5 or 15) Report($"{ship.Name}: {ship.Status}.", NoticeKind.Trade);
         }
+        var paidCrew = ChargeDeliveryCrewPay(ship);
+        if (paidCrew)
+        {
+            ship.Voyage = Voyage.Delivering;
+            ship.Status = $"Unloaded {shipment.Units} t of {MaterialName(shipment.Material)}";
+        }
+        else
+        {
+            ship.Voyage = Voyage.Idle;
+            ship.Status = $"Unloaded {shipment.Units} t · crew unpaid · standing down";
+        }
+        if (ship.Banner == Banner.Freehold && ship.Deliveries is 1 or 5 or 15)
+            Report($"{ship.Name}: {ship.Status}.", NoticeKind.Trade);
     }
 
     private void SalvageOrder(Ship ship)

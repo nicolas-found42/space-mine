@@ -1,4 +1,5 @@
 using FarClaim.Core;
+using System.Numerics;
 
 namespace FarClaim.Scenarios;
 
@@ -17,6 +18,7 @@ internal static class MiningScenarios
         game.StepStrategicDiplomacyAndMarkets();
         Check.That(game.AvailableCapacity(sector, false) == 0 && port.Stock.Total == port.WarehouseCapacity - 12,
             "Moon drill must fill the last free ton without stealing inbound space.");
+        game.State.Progress.Won = true;
         game.Endgame.Megastructures.Add(new() { Sector = sector, Kind = MegastructureKind.DeepCoreStripper, Stage = 3 });
         game.StepEndgameCrisisAndMegastructures();
         Check.World(game);
@@ -323,8 +325,11 @@ internal static class MiningScenarios
         pilot.Command(new WorkDeposit(at, face.Id, TapAction.Survey));
         if (game.Local.Deposit!.Nest) pilot.Command(new WorkDeposit(at, face.Id, TapAction.Preserve));
         pilot.Command(new WorkDeposit(at, face.Id, TapAction.Careful));
-        pilot.Tick(140, pulse);
-        pilot.ConfirmResume(140, pulse, "first core split");
+        var approach = face.Position - pilot.Ship.Position;
+        var standoff = approach.LengthSquared() > 1f ? Vector2.Normalize(approach) : Vector2.UnitX;
+        pilot.FlyTo(face.Position - standoff * (face.Radius + 95), 16);
+        pilot.Tick(170, pulse);
+        pilot.ConfirmResume(170, pulse, "first core split");
         Check.That(game.State.Progress.CoresSplit == 1, "Starter cutter could not split its first surveyed face.");
         pilot.Tick(80, new() { Strip = true, Aim = face.Position, Brake = true });
         pilot.FlyTo(game.Local.Flotsam.First().Position, 25);

@@ -102,8 +102,8 @@ internal static class ShipDesignScenarios
         Check.That(fast.Flagship.Velocity.X > stock.Flagship.Velocity.X && fast.Flagship.Heat > stock.Flagship.Heat &&
             fast.Flagship.TurnSpeed > stock.Flagship.TurnSpeed, "Sprint and precision steering did not affect flight.");
         Check.That(stock.Local.Flotsam[0].Velocity.X == 0 && fast.Local.Flotsam[0].Velocity.X < 0, "Tractor radius ignored.");
-        Check.That(!Fly(default, 600).Local.Rocks[0].Scanned &&
-            Fly(new ShipTuning { Scan = SurveyBand.Deep }, 600).Local.Rocks[0].Scanned, "Deep scan missed.");
+        Check.That(!Fly(default, 1000).Local.Rocks[0].Scanned &&
+            Fly(new ShipTuning { Scan = SurveyBand.Deep }, 1000).Local.Rocks[0].Scanned, "Deep scan missed.");
         Check.That(Fly(default, 350).Local.Rocks[0].Fracture == 0 &&
             Fly(new ShipTuning { Cutter = Optics.Longwave }, 350).Local.Rocks[0].Fracture > 0, "Longwave missed.");
         Check.That(Fly(new ShipTuning { Cutter = Optics.Assay }, trace: true).Local.Rocks[0].Fracture >

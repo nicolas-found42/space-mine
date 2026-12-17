@@ -460,12 +460,16 @@ public sealed partial class Campaign
         var gun = Catalog.Part(ship.Fit.Gun);
         var hullSpec = Catalog.Ship(ship.Hull);
         var profile = Bolts(ship.Fit.Gun);
+        // Gun overheat is a direct 1.45x output multiplier on projectile damage; a burned-out
+        // gun yields 0 and suppresses the shot. Beam/drive/shield slots apply their own multipliers.
+        var output = OverheatOutputMultiplier(ship, Slot.Gun);
+        if (output <= 0f) return;
         var heatLoad = MathF.Max(0f, (ship.Heat - TacticalRuntime.ThermalLagStart) / (100f - TacticalRuntime.ThermalLagStart));
         ship.FireCooldown = (int)MathF.Round(profile.Cooldown * (1f + TacticalRuntime.MaxThermalCooldownPenalty * heatLoad));
         ship.Heat = Math.Min(100f, ship.Heat + gun.Heat * 0.39f);
 
         var rounds = ship.Fit.Gun == Module.Scattergun ? 3 : 1;
-        var baseDamage = gun.Rating + hullSpec.GunScale / rounds;
+        var baseDamage = Math.Max(1, (int)MathF.Round((gun.Rating + hullSpec.GunScale / rounds) * output));
         var radius = ShipRadius(ship);
         var fired = 0;
 
@@ -597,7 +601,8 @@ public sealed partial class Campaign
                 else hit.Velocity += TacticalRuntime.NormalizeOrZero(relVel) * knockback;
 
                 var shieldBefore = hit.Shield;
-                Damage(hit, effectiveDamage, impactPoint, shot.Banner, shot.Owner);
+                Damage(hit, effectiveDamage, impactPoint, shot.Banner, shot.Owner,
+                    type: WeaponDamageType(shot.Emitter));
                 if (shot.Emitter == Module.ShieldLeech) Siphon(Find(shot.Owner), hit, shieldBefore);
                 sector.LastBattle = State.Tick;
                 if (State.Shots.Count == 0) return;
@@ -612,14 +617,18 @@ public sealed partial class Campaign
     }
 
     private void Damage(Ship ship, int amount, Vector2 impact, Banner attacker, ShipId? source = null,
-        ImpactOutcome contact = ImpactOutcome.None, bool allowEscort = true)
+        ImpactOutcome contact = ImpactOutcome.None, bool allowEscort = true, DamageType type = DamageType.Kinetic)
     {
         if (!ship.Alive || amount <= 0) return;
         if (allowEscort && IsWard(ship) && Hostile(ship.Banner, attacker)) amount -= ShareWardHit(ship, amount, attacker, source);
+        var shieldMultiplier = DamageMultiplier(type, true);
+        var hullMultiplier = DamageMultiplier(type, false);
         var previousShield = ship.Shield;
-        var shield = Math.Min(previousShield, amount);
+        var shieldDamage = Math.Max(1, (int)MathF.Round(amount * shieldMultiplier));
+        var shield = Math.Min(previousShield, shieldDamage);
         ship.Shield = previousShield - shield;
-        var spillover = amount - shield;
+        // Shield points are post-multiplier: carry only the raw remainder past a broken shield.
+        var spillover = previousShield >= shieldDamage ? 0f : amount - previousShield / shieldMultiplier;
 
         int delay;
         if (previousShield > 0 && ship.Shield == 0)
@@ -651,7 +660,7 @@ public sealed partial class Campaign
             };
             var integrity = TacticalRuntime.HullRatio(ship);
             var effectiveArmor = baseArmor * (0.35f + 0.65f * integrity);
-            hullDamage = Math.Max(1, (int)MathF.Round(spillover * (1f - effectiveArmor)));
+            hullDamage = Math.Max(1, (int)MathF.Round(spillover * hullMultiplier * (1f - effectiveArmor)));
             ship.HitPoints = Math.Max(0, ship.HitPoints - hullDamage);
             if (ship.Withdrawal is { Phase: WithdrawalPhase.Spooling, Extended: false } escaping)
                 ship.Withdrawal = escaping with { ReadyAt = escaping.ReadyAt + TicksPerSecond, Extended = true };
@@ -827,12 +836,12 @@ public sealed partial class Campaign
 
             var rawDamage = (Firepower(a) * 0.26f) * weaponScale * matchupScale * (0.65f + 0.35f * attackerRatio) * screenDamping * crowding;
             var damage = Math.Max(2, (int)MathF.Round(rawDamage));
-            pendingStrikes.Add(new(victim, damage, a));
+            pendingStrikes.Add(new(victim, damage, a, WeaponDamageType(a.Fit.Gun)));
 
             if (!Protects(victim, sector.Id) && (clock + victim.Id.Value) % 3 == 0)
             {
                 var defensive = Math.Max(1, (int)MathF.Round(Firepower(victim) * 0.11f * (0.65f + 0.35f * TacticalRuntime.HullRatio(victim))));
-                pendingStrikes.Add(new(a, defensive, victim));
+                pendingStrikes.Add(new(a, defensive, victim, WeaponDamageType(victim.Fit.Gun)));
             }
         }
 
@@ -842,7 +851,8 @@ public sealed partial class Campaign
             if (!strike.Target.Alive) continue;
             struckShips.Add(strike.Target.Id.Value);
             var shieldBefore = strike.Target.Shield;
-            Damage(strike.Target, strike.Damage, strike.Target.Position, strike.Attacker.Banner);
+            Damage(strike.Target, strike.Damage, strike.Target.Position, strike.Attacker.Banner,
+                type: strike.Type);
             if (strike.Attacker.Fit.Gun == Module.ShieldLeech)
                 Siphon(strike.Attacker, strike.Target, shieldBefore);
         }
@@ -946,12 +956,14 @@ public sealed partial class Campaign
             public readonly Ship Target;
             public readonly int Damage;
             public readonly Ship Attacker;
+            public readonly DamageType Type;
 
-            public PendingStrike(Ship target, int damage, Ship attacker)
+            public PendingStrike(Ship target, int damage, Ship attacker, DamageType type)
             {
                 Target = target;
                 Damage = damage;
                 Attacker = attacker;
+                Type = type;
             }
         }
 

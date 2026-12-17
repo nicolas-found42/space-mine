@@ -10,22 +10,8 @@ public sealed class ExchangeLimitOrder
     public int UnitsRemaining { get; set; }
 }
 
-public sealed class CollateralCourier
-{
-    public int Id { get; set; }
-    public SectorId Origin { get; set; }
-    public SectorId Destination { get; set; }
-    public Material Material { get; set; }
-    public int Units { get; set; }
-    public int Reward { get; set; }
-    public int Collateral { get; set; }
-    public bool Completed { get; set; }
-    public bool Forfeited { get; set; }
-}
-
 public sealed class StrategicDiplomacyState
 {
-    public List<int> ClaimedSectors { get; set; } = [];
     public int[] WarExhaustion { get; set; } = new int[4];
     public long[] TruceUntilTick { get; set; } = new long[4];
     public Dictionary<int, int> VassalTributePercent { get; set; } = [];
@@ -34,14 +20,11 @@ public sealed class StrategicDiplomacyState
     public int NextLimitOrderId { get; set; }
     public List<ExchangeLimitOrder> LimitOrders { get; set; } = [];
     public Dictionary<string, List<int>> PriceHistory { get; set; } = [];
-    public int NextCourierId { get; set; }
-    public List<CollateralCourier> Couriers { get; set; } = [];
     public List<int> MoonDrillSectors { get; set; } = [];
 }
 
 public sealed partial class Campaign
 {
-    public const int ClaimWarrantCost = 120;
     public const long StatusQuoTruceTicks = 180L * TicksPerSecond;
     public const int MoonDrillCost = 320;
 
@@ -58,24 +41,6 @@ public sealed partial class Campaign
 
     public int GetCommercialInfluence(SectorId sector) =>
         State.Strategic is not null && State.Strategic.CommercialInfluence.TryGetValue(sector.Value, out var inf) ? inf : 0;
-
-    private ActionResult SubmitClaimWarrant(FileClaimWarrant cmd)
-    {
-        if (!Valid(cmd.Sector))
-            return ActionResult.Reject("Select a valid sector to claim.");
-        var sec = At(cmd.Sector);
-        if (sec.Port is { Owner: Banner.Freehold })
-            return ActionResult.Reject("Freehold already controls that sector.");
-        if (Credits < ClaimWarrantCost)
-            return ActionResult.Reject($"Claim Warrant requires {ClaimWarrantCost} cr.");
-
-        var strat = Strategic;
-        if (strat.ClaimedSectors.Contains(cmd.Sector.Value))
-            return ActionResult.Reject("A Claim Warrant is already filed on that sector.");
-        Of(Banner.Freehold).Credits -= ClaimWarrantCost;
-        strat.ClaimedSectors.Add(cmd.Sector.Value);
-        return ActionResult.Accept($"Filed formal Claim Warrant on {Catalog.Sector(cmd.Sector).Name}.");
-    }
 
     private Relations? FindFreeholdRelation(Banner target) =>
         State.Diplomacy.Find(r => (r.A == Banner.Freehold && r.B == target) || (r.A == target && r.B == Banner.Freehold));
@@ -154,52 +119,6 @@ public sealed partial class Campaign
         };
         strat.LimitOrders.Add(order);
         return ActionResult.Accept($"Placed standing {(cmd.IsBuy ? "BUY" : "SELL")} limit order for {cmd.Units} t {cmd.Material} @ {cmd.LimitPrice} cr.");
-    }
-
-    private ActionResult CreateCollateralCourier(PostCollateralCourier cmd)
-    {
-        if (!Valid(cmd.Origin) || !Valid(cmd.Destination) || cmd.Origin == cmd.Destination)
-            return ActionResult.Reject("Select distinct origin and destination sectors.");
-        if (cmd.Units < 1 || cmd.Reward < 10 || cmd.Collateral < 10)
-            return ActionResult.Reject("Courier units, reward, and collateral must be positive.");
-        if (Credits < cmd.Reward + cmd.Collateral)
-            return ActionResult.Reject($"Need {cmd.Reward + cmd.Collateral:N0} cr to escrow reward and collateral.");
-
-        Of(Banner.Freehold).Credits -= cmd.Reward + cmd.Collateral;
-        var strat = Strategic;
-        var courier = new CollateralCourier
-        {
-            Id = ++strat.NextCourierId,
-            Origin = cmd.Origin,
-            Destination = cmd.Destination,
-            Material = cmd.Material,
-            Units = cmd.Units,
-            Reward = cmd.Reward,
-            Collateral = cmd.Collateral
-        };
-        strat.Couriers.Add(courier);
-        return ActionResult.Accept($"Posted collateralized courier #{courier.Id} ({cmd.Units} t {cmd.Material}, {cmd.Collateral:N0} cr escrow).");
-    }
-
-    private ActionResult SettleCollateralCourier(ResolveCollateralCourier cmd)
-    {
-        var strat = Strategic;
-        var courier = strat.Couriers.Find(c => c.Id == cmd.CourierId && !c.Completed && !c.Forfeited);
-        if (courier is null) return ActionResult.Reject("Active collateral courier not found.");
-        if (cmd.Delivered)
-        {
-            courier.Completed = true;
-            Of(Banner.Freehold).Credits += courier.Collateral + courier.Reward;
-            if (At(courier.Destination).Port is { Owner: Banner.Freehold } dst)
-                dst.Stock = dst.Stock.Add(courier.Material, courier.Units);
-            return ActionResult.Accept($"Courier #{courier.Id} delivered; escrow {courier.Collateral:N0} cr + reward {courier.Reward:N0} cr released.");
-        }
-        else
-        {
-            courier.Forfeited = true;
-            Of(Banner.Freehold).Credits += courier.Reward; // Collateral forfeited on failure.
-            return ActionResult.Accept($"Courier #{courier.Id} failed; {courier.Collateral:N0} cr collateral forfeited.");
-        }
     }
 
     private ActionResult BuildMoonDrill(InstallMoonDrill cmd)

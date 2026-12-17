@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 namespace FarClaim.Core;
 
 public readonly record struct PostureTerms(int Fee, int Rebate, int CooldownSeconds, string? Blocker);
+public readonly record struct CeasefireTerms(int Fee, int CooldownSeconds, string? Blocker);
 public readonly record struct PostureRouteImpact(ShipId Ship, OrderRoutePreview Before, OrderRoutePreview After,
     bool LosesPort, bool ReleasesBooking);
 public sealed record PostureReview(PostureTerms Terms, Quote CurrentMarket, Quote ProposedMarket,
@@ -36,9 +37,60 @@ public sealed partial class Campaign
         var due = (int)Math.Round(fee * (1.0 - discount));
         var remaining = pair.ChangedAt > 0 ? Math.Max(0, pair.ChangedAt + 30L * TicksPerSecond - State.Tick) : 0;
         var cooldown = (int)Math.Ceiling(remaining / (double)TicksPerSecond);
-        var blocker = cooldown > 0 ? $"Envoys need {cooldown}s between changes." :
+        var truceRemaining = State.Strategic is { TruceUntilTick: { Length: > 0 } truce } && (int)banner < truce.Length
+            ? Math.Max(0, truce[(int)banner] - State.Tick)
+            : 0;
+        var truceSeconds = (int)Math.Ceiling(truceRemaining / (double)TicksPerSecond);
+        var blocker = status == Relation.War && truceSeconds > 0 ? $"Border ceasefire holds for {truceSeconds}s." :
+            cooldown > 0 ? $"Envoys need {cooldown}s between changes." :
             Credits < due ? $"Envoys need {due:N0} cr (have {Credits:N0} cr)." : null;
         return new(due, fee - due, cooldown, blocker);
+    }
+
+    public CeasefireTerms QuoteCeasefire(Banner banner)
+    {
+        if (banner == Banner.Freehold || !Enum.IsDefined(banner))
+            return new(0, 0, "Select a foreign banner.");
+        var pair = State.Diplomacy.Find(item =>
+            (item.A == Banner.Freehold && item.B == banner) || (item.A == banner && item.B == Banner.Freehold));
+        if (pair is null) return new(0, 0, "No diplomatic channel exists for that banner.");
+        var truceRemaining = State.Strategic is { TruceUntilTick: { Length: > 0 } truce } && (int)banner < truce.Length
+            ? Math.Max(0, truce[(int)banner] - State.Tick)
+            : 0;
+        var cooldown = (int)Math.Ceiling(truceRemaining / (double)TicksPerSecond);
+        if (pair.Status != Relation.War)
+            return new(CeasefireFee, cooldown, cooldown > 0
+                ? $"A border ceasefire with {Catalog.Faction(banner).Name} is already in force ({cooldown}s)."
+                : $"Freehold is not at war with {Catalog.Faction(banner).Name}.");
+        if (Credits < CeasefireFee)
+            return new(CeasefireFee, cooldown, $"Border ceasefire needs {CeasefireFee:N0} cr (have {Credits:N0} cr).");
+        return new(CeasefireFee, cooldown, null);
+    }
+
+    private ActionResult ProposeCeasefire(Ceasefire cmd)
+    {
+        if (cmd.Target == Banner.Freehold || !Enum.IsDefined(cmd.Target))
+            return ActionResult.Reject("Select a foreign banner.");
+        var terms = QuoteCeasefire(cmd.Target);
+        if (terms.Blocker is { } blocker) return ActionResult.Reject(blocker);
+        if (cmd.AcceptedFee is { } accepted && accepted != terms.Fee)
+            return ActionResult.Reject("The ceasefire fee changed. Review the new terms.");
+        if (Credits < terms.Fee)
+            return ActionResult.Reject($"Border ceasefire needs {terms.Fee:N0} cr (have {Credits:N0} cr).");
+        var pair = State.Diplomacy.Find(item =>
+            (item.A == Banner.Freehold && item.B == cmd.Target) || (item.A == cmd.Target && item.B == Banner.Freehold));
+        if (pair is null) return ActionResult.Reject("No diplomatic channel exists for that banner.");
+
+        Of(Banner.Freehold).Credits -= terms.Fee;
+        Of(cmd.Target).Credits += terms.Fee;
+        pair.Status = Relation.Neutral;
+        pair.ChangedAt = State.Tick;
+        var strat = Strategic;
+        if (strat.WarExhaustion.Length > (int)cmd.Target) strat.WarExhaustion[(int)cmd.Target] = 0;
+        if (strat.TruceUntilTick.Length > (int)cmd.Target)
+            strat.TruceUntilTick[(int)cmd.Target] = State.Tick + CeasefireTruceSeconds * (long)TicksPerSecond;
+        return ActionResult.Accept(
+            $"Border Ceasefire signed with {Catalog.Faction(cmd.Target).Name} — {CeasefireTruceSeconds}s truce ({terms.Fee} cr).");
     }
 
     public PostureReview ReviewPosture(Banner banner, Relation status, SectorId market, Material material)

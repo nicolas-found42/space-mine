@@ -29,8 +29,8 @@ internal sealed partial class FarClaimGame
         draw.Line(seal + new Vector2(-22, 16), seal + new Vector2(23, -17), Ink.Amber, 1);
         Glyph(Banner.Freehold, seal, 12, Ink.Amber);
         draw.Head("FAR CLAIM", 87, 14, 28, Ink.Text);
-        Control(new(210, 12, 112, 37), "COMMAND F6", () => Navigate(Deck.Command), selected: deck == Deck.Command,
-            style: ControlStyle.Tab, shortcut: "F6", visible: "COMMAND");
+        Control(new(210, 12, 112, 37), "SETTINGS ESC", OpenSettings, selected: deck == Deck.Settings,
+            style: ControlStyle.Tab, glyph: Mark.Menu, shortcut: "ESC", visible: "SETTINGS");
         draw.Rect(89, 60, 5, 5, Ink.Mint);
         draw.Text(Trim($"{sector.Mark} · {sector.Name.ToUpperInvariant()}", 214, 13), 101, 55, 13, Ink.Dim);
         var log = campaign.State.Progress;
@@ -38,11 +38,27 @@ internal sealed partial class FarClaimGame
         foreach (var item in CommandTabs)
         {
             var current = item.Deck;
+            var lockedReason = current switch
+            {
+                Deck.Fleet => FleetLockReason,
+                Deck.Charter => CharterLockReason,
+                _ => null
+            };
+            var locked = lockedReason is not null;
             Control(new(x, 22, item.Width, 39), $"{item.Label} {item.Key}", () =>
             {
                 if (current == Deck.Station) OpenLocalStation();
                 else Navigate(current);
-            }, true, deck == current, ControlStyle.Tab, item.Icon, shortcut: item.Key, visible: item.Label);
+            }, !locked, deck == current, ControlStyle.Tab, item.Icon, shortcut: item.Key, visible: item.Label,
+                disabledReason: lockedReason);
+            if (!locked && current == Deck.Charter && charterPulseLeft > 0 && settings.OnboardingEnabled)
+            {
+                var pulse = (MathF.Sin(worldTime * 7.4f) + 1f) * .5f;
+                var pulseBox = new Rectangle(x, 22, item.Width, 39);
+                draw.Glow(new Vector2(pulseBox.Center.X, pulseBox.Center.Y), 96 + pulse * 42,
+                    Ink.Alpha(Ink.Amber, (int)(34 + pulse * 88)));
+                CutOutline(pulseBox, 7, Ink.Alpha(Ink.Amber, (int)(70 + pulse * 150)), 1.4f + pulse * .8f);
+            }
             var signal = current switch
             {
                 Deck.Charter when (log.Earned & ~log.Settled) != 0 => Ink.Amber,
@@ -80,7 +96,7 @@ internal sealed partial class FarClaimGame
             DrawRibbonCredits(creditDelta, creditLeft, 1329, 47, 13, creditDelta > 0 ? Ink.Mint : Ink.Red, showSign: true);
         Control(new(1350, 22, 58, 40), "F10", () => Navigate(Deck.Help), true, deck == Deck.Help,
             ControlStyle.Tab, shortcut: "F10", visible: "");
-        draw.Center("MENU", new(1379, 65), 12, Ink.Dim);
+        draw.Center("HELP", new(1379, 65), 12, Ink.Dim);
         DrawCommandAlert();
     }
 
@@ -230,13 +246,12 @@ internal sealed partial class FarClaimGame
     {
         var scene = deck switch
         {
-            Deck.Fleet or Deck.Station => art.Hangar,
-            Deck.Charter => art.Mining,
-            Deck.Command when commandTab == CommandTab.Mining => art.Mining,
-            _ => art.Wake
+            Deck.Fleet or Deck.Station => BlueprintHangarArt,
+            Deck.Charter => BlueprintMiningArt,
+            Deck.Command when commandTab == CommandTab.Mining => BlueprintMiningArt,
+            _ => BlueprintWakeArt
         };
         var area = new Rectangle(0, 84, Width, canvasHeight - 84);
-        if (deck == Deck.Charter || deck == Deck.Command && commandTab == CommandTab.Mining) Illustration(art.Wake, area, 148);
         Illustration(scene, area, reducedMotion ? 164 : (int)MathHelper.SmoothStep(110, 164, deckBlend));
         draw.HorizGradRect(area, Ink.Alpha(Ink.Background, 237), Ink.Alpha(Ink.Background, 52));
         draw.GradRect(0, 84, Width, 137, Ink.Alpha(Ink.Background, 130), Ink.Alpha(Ink.Background, 44));
@@ -248,6 +263,7 @@ internal sealed partial class FarClaimGame
             case Deck.Charter: DrawCharters(); break;
             case Deck.Command: DrawCommandDeck(); break;
             case Deck.Help: DrawHelp(); break;
+            case Deck.Settings: DrawSettings(); break;
             case Deck.Recovery: DrawRecovery(); break;
         }
     }
@@ -308,11 +324,13 @@ internal sealed partial class FarClaimGame
 
     private void RectPanel(Rectangle rect) => Surface(rect);
 
-    private void Button(Rectangle box, string label, Action action, bool enabled = true, bool selected = false) =>
-        Control(box, label, action, enabled, selected);
+    private void Button(Rectangle box, string label, Action action, bool enabled = true, bool selected = false,
+        Mark glyph = Mark.None, string? disabledReason = null) =>
+        Control(box, label, action, enabled, selected, glyph: glyph, disabledReason: disabledReason);
 
-    private void TabButton(Rectangle box, string label, Action action, bool enabled, bool selected) =>
-        Control(box, label, action, enabled, selected, ControlStyle.Tab);
+    private void TabButton(Rectangle box, string label, Action action, bool enabled, bool selected,
+        string? disabledReason = null) =>
+        Control(box, label, action, enabled, selected, ControlStyle.Tab, disabledReason: disabledReason);
 
     private void Heading(string title, string caption)
     {

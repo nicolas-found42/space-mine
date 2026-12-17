@@ -287,15 +287,22 @@ internal static class FeatureGapScenarios
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 6000;
 
-        // 1. Claim Warrant + War Exhaustion forced Status Quo truce.
+        // 1. War Exhaustion forced Status Quo truce.
         var foreignSector = game.State.Sectors.First(s => s.Port is { Owner: Banner.Meridian });
-        Check.That(game.Execute(new FileClaimWarrant(foreignSector.Id)).Ok, "Claim warrant failed.");
         Check.That(game.Execute(new SetRelation(Banner.Meridian, Relation.War)).Ok, "War declaration failed.");
         game.Strategic.WarExhaustion[(int)Banner.Meridian] = 100;
         Check.That(game.Execute(new EnforceStatusQuo(Banner.Meridian)).Ok && game.Between(Banner.Freehold, Banner.Meridian) == Relation.Neutral,
             "EnforceStatusQuo did not restore Neutral posture with truce.");
 
-        // 2. Vassal pact + Commercial Influence peaceful flip.
+        // 2. Border Ceasefire: 150 cr / 60 s truce ends war without exhaustion.
+        Check.That(game.Execute(new SetRelation(Banner.Cinder, Relation.War)).Ok, "Cinder war declaration failed.");
+        var ceasefire = game.QuoteCeasefire(Banner.Cinder);
+        Check.That(ceasefire.Blocker is null && ceasefire.Fee == 150, $"Border Ceasefire terms wrong: {ceasefire.Blocker ?? ceasefire.Fee.ToString()}.");
+        Check.That(game.Execute(new Ceasefire(Banner.Cinder, ceasefire.Fee)).Ok &&
+                   game.Between(Banner.Freehold, Banner.Cinder) == Relation.Neutral,
+            "Border Ceasefire did not restore Neutral posture.");
+
+        // 3. Vassal pact + Commercial Influence peaceful flip.
         game.Strategic.WarExhaustion[(int)Banner.Vesper] = 85;
         Check.That(game.Execute(new OfferVassalage(Banner.Vesper, 15)).Ok && game.Strategic.VassalTributePercent[(int)Banner.Vesper] == 15,
             "OfferVassalage failed.");
@@ -303,16 +310,11 @@ internal static class FeatureGapScenarios
         Check.That(game.Execute(new TriggerCommercialFlip(foreignSector.Id)).Ok && foreignSector.Port!.Owner == Banner.Freehold,
             "Commercial flip did not peacefully transfer foreign port.");
 
-        // 3. Standing Limit Order + Price History + Collateralized Courier + Moon Drill.
+        // 4. Standing Limit Order + Price History + Moon Drill.
         var homeQuote = game.Market(Catalog.Home, Material.Ore);
         Check.That(game.Execute(new PlaceLimitOrder(Catalog.Home, Material.Ore, IsBuy: true, LimitPrice: homeQuote.Ask + 5, Units: 5)).Ok,
             "PlaceLimitOrder failed.");
         Check.That(game.Execute(new InstallMoonDrill(Catalog.Home)).Ok, "InstallMoonDrill failed.");
-        var creditsPreCourier = game.Credits;
-        Check.That(game.Execute(new PostCollateralCourier(Catalog.Home, foreignSector.Id, Material.Alloy, 4, Reward: 80, Collateral: 200)).Ok,
-            "PostCollateralCourier failed.");
-        Check.That(game.Execute(new ResolveCollateralCourier(1, Delivered: false)).Ok && game.Credits == creditsPreCourier - 200,
-            $"Failed courier did not forfeit exact collateral ({game.Credits} vs {creditsPreCourier - 200}).");
 
         var oreBefore = game.At(Catalog.Home).Port!.Stock.Ore;
         Check.Tick(game, 6 * Campaign.TicksPerSecond);
@@ -328,9 +330,17 @@ internal static class FeatureGapScenarios
         home.Stock = home.Stock + new Load(Alloy: 200, Cells: 120);
         game.Of(Banner.Freehold).Credits = 10000;
 
-        // 1. Multi-stage Megastructure (JumpGatePair + DeepCoreStripper).
+        // Endgame crisis and megastructures are post-Charter Open Sector content.
         var neighbor = Catalog.Neighbors(Catalog.Home)[0];
         game.At(neighbor).Port = new Port { Owner = Banner.Freehold, Facilities = Facilities.Relay | Facilities.Depot, Level = 1, Integrity = 220, SupplySeconds = 30 };
+        Check.That(!game.Execute(new AdvanceMegastructure(MegastructureKind.JumpGatePair, Catalog.Home, neighbor)).Ok,
+            "Megastructure should be gated before Charter ratification.");
+        Check.That(!game.Execute(new TriggerCrisis(CrisisKind.FluxStorm, neighbor)).Ok,
+            "Endgame crisis should be gated before Charter ratification.");
+
+        game.State.Progress.Won = true;
+
+        // 1. Multi-stage Megastructure (JumpGatePair + DeepCoreStripper).
         for (var stage = 0; stage < 3; stage++)
             Check.That(game.Execute(new AdvanceMegastructure(MegastructureKind.JumpGatePair, Catalog.Home, neighbor)).Ok, $"JumpGate stage {stage + 1} failed.");
         Check.That(game.HasJumpGateLink(Catalog.Home, neighbor), "Completed JumpGatePair did not link sectors.");
@@ -352,13 +362,6 @@ internal static class FeatureGapScenarios
         };
         game.State.Ships.Add(defender);
         Check.That(game.Execute(new CounterCrisisSector(neighbor)).Ok && game.Endgame.CrisisDefeated, "Crisis purge did not defeat single-sector crisis.");
-
-        // 3. Multi-metric Frontier Prestige Victory ratification (2 Megas = 50 + Crisis = 35 + 2 claims = 20 => 100%).
-        var eval = game.EvaluateVictoryTracks();
-        Check.That(eval.PrestigeReady && eval.PrestigePercent == 100, $"Prestige should be 100% (got {eval.PrestigePercent}%).");
-        Check.That(game.Execute(new RatifyVictoryTrack(VictoryTrack.FrontierPrestige)).Ok && game.State.Progress.Won &&
-                   game.Endgame.AchievedVictory == VictoryTrack.FrontierPrestige,
-            "RatifyVictoryTrack failed for FrontierPrestige.");
     }
 
     public static void GalaxyConfigAndTelemetry()

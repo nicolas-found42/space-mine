@@ -39,7 +39,15 @@ internal sealed class AtlasFont : IDisposable
     private readonly float baselineOffset;
     private readonly float tabAdvance;
     private readonly Glyph fallback;
+    private float uiScale = 1f;
     private bool disposed;
+
+    /// <summary>Global font scale driven by <see cref="Drawing.UiScale"/>; scales metrics and glyph quads together.</summary>
+    public float UiScale
+    {
+        get => uiScale;
+        set => uiScale = float.IsFinite(value) && value > 0f ? Math.Clamp(value, 0.25f, 4f) : 1f;
+    }
 
     public AtlasFont(GraphicsDevice device, string name)
     {
@@ -95,7 +103,7 @@ internal sealed class AtlasFont : IDisposable
     }
 
     /// <summary>Baseline-to-baseline distance used for '\n' at the given size.</summary>
-    public float LineHeight(float size) => IsDrawableSize(size) ? size * LineSpacing : 0f;
+    public float LineHeight(float size) => IsDrawableSize(size) ? size * uiScale * LineSpacing : 0f;
 
     public float Measure(string text, float size) => Measure(text.AsSpan(), size);
 
@@ -116,7 +124,7 @@ internal sealed class AtlasFont : IDisposable
             width += Advance(character);
         }
         if (width > widest) widest = width;
-        return widest * size / nativeSize;
+        return widest * (size * uiScale) / nativeSize;
     }
 
     /// <summary>Width of the widest line and the total height of all lines.</summary>
@@ -126,7 +134,7 @@ internal sealed class AtlasFont : IDisposable
         var breaks = 0;
         foreach (var character in text)
             if (character == '\n') breaks++;
-        return new Vector2(Measure(text, size), size * (1f + breaks * LineSpacing));
+        return new Vector2(Measure(text, size), size * uiScale * (1f + breaks * LineSpacing));
     }
 
     /// <summary>
@@ -137,7 +145,7 @@ internal sealed class AtlasFont : IDisposable
     {
         if (text.IsEmpty || !IsDrawableSize(size) || !(maxWidth > 0f)) return 0;
         // Compare in native atlas units so the loop does no per-glyph scaling.
-        var budget = maxWidth * nativeSize / size;
+        var budget = maxWidth * nativeSize / (size * uiScale);
         var width = 0f;
         for (var i = 0; i < text.Length; i++)
         {
@@ -163,10 +171,11 @@ internal sealed class AtlasFont : IDisposable
     {
         if (disposed || text.IsEmpty || !IsDrawableSize(size)) return;
         if (!float.IsFinite(position.X) || !float.IsFinite(position.Y)) return;
-        var scale = size / nativeSize;
+        var scaled = size * uiScale;
+        var scale = scaled / nativeSize;
         var x = position.X;
         var baseline = position.Y + baselineOffset * scale;
-        var lineAdvance = size * LineSpacing;
+        var lineAdvance = scaled * LineSpacing;
         foreach (var character in text)
         {
             if (character < ' ')
@@ -363,6 +372,17 @@ internal sealed class Drawing : IDisposable
 
     public int RasterScale { get; set; } = 1;
 
+    /// <summary>Font-only UI scale (1f default). Scales glyph metrics and drawing consistently through both atlases.</summary>
+    public float UiScale
+    {
+        get => Mono.UiScale;
+        set
+        {
+            Mono.UiScale = value;
+            Display.UiScale = value;
+        }
+    }
+
     public void Begin(Matrix? transform = null, BlendState? blend = null, bool scissor = false)
     {
         // Camera and HUD translations stay in logical units. Scale only the final raster.
@@ -530,6 +550,146 @@ internal sealed class Drawing : IDisposable
     }
 
     public void Glow(Vector2 point, float size, Color tint) => Sprite(GlowTexture, point, size, size, 0, tint);
+
+    /// <summary>
+    /// Sub-pixel softened line: a crisp core plus one low-alpha shoulder quad either side so rotated
+    /// brackets, radar ticks and vector glyphs do not stair-step at high window scales.
+    /// </summary>
+    public void AaLine(Vector2 a, Vector2 b, Color color, float width = 1f)
+    {
+        var dx = b.X - a.X;
+        var dy = b.Y - a.Y;
+        var lengthSquared = dx * dx + dy * dy;
+        if (!(lengthSquared > 0f) || float.IsInfinity(lengthSquared) || !(width > 0f) || float.IsInfinity(width)) return;
+        if (!float.IsFinite(a.X) || !float.IsFinite(a.Y) || !float.IsFinite(b.X) || !float.IsFinite(b.Y)) return;
+        var length = MathF.Sqrt(lengthSquared);
+        var nx = -dy / length;
+        var ny = dx / length;
+        var shoulder = width * 0.5f + 0.35f;
+        var edge = Ink.Alpha(color, (int)(color.A * (width > 1.5f ? 0.22f : 0.34f)));
+        Line(a + new Vector2(nx * shoulder, ny * shoulder), b + new Vector2(nx * shoulder, ny * shoulder), edge, 1f);
+        Line(a - new Vector2(nx * shoulder, ny * shoulder), b - new Vector2(nx * shoulder, ny * shoulder), edge, 1f);
+        Line(a, b, color, width);
+    }
+
+    public void AaPolyline(ReadOnlySpan<Vector2> points, Color color, float width = 1f, bool closed = false)
+    {
+        if (points.Length < 2) return;
+        for (var i = 1; i < points.Length; i++) AaLine(points[i - 1], points[i], color, width);
+        if (closed && points.Length > 2) AaLine(points[^1], points[0], color, width);
+    }
+
+    public void AaArc(Vector2 center, float radius, float start, float sweep, Color color, float width = 1f, int segments = 48)
+    {
+        if (segments < 1 || !(radius > 0f) || float.IsInfinity(radius) || !(width > 0f) || float.IsInfinity(width)) return;
+        if (!float.IsFinite(center.X) || !float.IsFinite(center.Y) || !float.IsFinite(start) || !float.IsFinite(sweep) || sweep == 0f) return;
+        Arc(center, radius, start, sweep, Ink.Fade(color, 0.26f), width + 1.4f, segments);
+        Arc(center, radius, start, sweep, color, width, segments);
+    }
+
+    public void AaCircle(Vector2 center, float radius, Color color, float width = 1f, int segments = 48) =>
+        AaArc(center, radius, 0f, MathF.Tau, color, width, segments);
+
+    public void AaRect(float x, float y, float width, float height, Color color, float thickness = 1f)
+    {
+        if (!(width > 0f) || !(height > 0f) || !float.IsFinite(width) || !float.IsFinite(height)) return;
+        AaLine(new(x, y), new(x + width, y), color, thickness);
+        AaLine(new(x + width, y), new(x + width, y + height), color, thickness);
+        AaLine(new(x + width, y + height), new(x, y + height), color, thickness);
+        AaLine(new(x, y + height), new(x, y), color, thickness);
+    }
+
+    public void AaRect(Rectangle rect, Color color, float thickness = 1f) =>
+        AaRect(rect.X, rect.Y, rect.Width, rect.Height, color, thickness);
+
+    /// <summary>Crisp sub-pixel registration brackets around <paramref name="rect"/>.</summary>
+    public void AaBrackets(Rectangle rect, Color color, float arm = 9f, float thickness = 1.5f)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0 || !(arm > 0f) || !(thickness > 0f)) return;
+        var a = MathF.Min(arm, MathF.Min(rect.Width * 0.5f, rect.Height * 0.5f));
+        AaLine(new(rect.Left, rect.Top), new(rect.Left + a, rect.Top), color, thickness);
+        AaLine(new(rect.Left, rect.Top), new(rect.Left, rect.Top + a), color, thickness);
+        AaLine(new(rect.Right, rect.Top), new(rect.Right - a, rect.Top), color, thickness);
+        AaLine(new(rect.Right, rect.Top), new(rect.Right, rect.Top + a), color, thickness);
+        AaLine(new(rect.Left, rect.Bottom), new(rect.Left + a, rect.Bottom), color, thickness);
+        AaLine(new(rect.Left, rect.Bottom), new(rect.Left, rect.Bottom - a), color, thickness);
+        AaLine(new(rect.Right, rect.Bottom), new(rect.Right - a, rect.Bottom), color, thickness);
+        AaLine(new(rect.Right, rect.Bottom), new(rect.Right, rect.Bottom - a), color, thickness);
+    }
+
+    /// <summary>
+    /// Selective emitter bloom: three additive-style radial glow layers local to the emitter. UI text is never
+    /// touched because the helper only draws sprites at the supplied point.
+    /// </summary>
+    public void Bloom(Vector2 point, float size, Color tint, float intensity = 1f)
+    {
+        if (!(size > 0f) || !float.IsFinite(size) || !(intensity > 0f) || !float.IsFinite(intensity)) return;
+        if (!float.IsFinite(point.X) || !float.IsFinite(point.Y)) return;
+        Glow(point, size * 1.9f, Ink.Alpha(tint, (int)Math.Clamp(tint.A * 0.16f * intensity, 0f, 255f)));
+        Glow(point, size * 1.15f, Ink.Alpha(tint, (int)Math.Clamp(tint.A * 0.28f * intensity, 0f, 255f)));
+        Glow(point, size * 0.58f, Ink.Alpha(Ink.Mix(tint, Color.White, 0.35f),
+            (int)Math.Clamp(tint.A * 0.42f * intensity, 0f, 255f)));
+    }
+
+    /// <summary>Layered emissive line: soft wide bloom wings, mid halo, AA core. Works in alpha or additive batches.</summary>
+    public void BloomLine(Vector2 a, Vector2 b, Color tint, float width = 2f, float spread = 8f, float intensity = 1f)
+    {
+        if (!(width > 0f) || !float.IsFinite(width) || !(spread >= 0f) || !float.IsFinite(spread)) return;
+        if (!(intensity > 0f) || !float.IsFinite(intensity)) return;
+        if (!float.IsFinite(a.X) || !float.IsFinite(a.Y) || !float.IsFinite(b.X) || !float.IsFinite(b.Y)) return;
+        Line(a, b, Ink.Fade(tint, 0.14f * intensity), width + spread * 2f);
+        Line(a, b, Ink.Fade(tint, 0.26f * intensity), width + spread);
+        AaLine(a, b, tint, width);
+    }
+
+    /// <summary>Approximate blackbody colour for 400 K (deep ember red) to 1800 K (white-hot).</summary>
+    public static Color Blackbody(float kelvin)
+    {
+        if (!float.IsFinite(kelvin)) kelvin = 400f;
+        var t = Math.Clamp((kelvin - 400f) / 1400f, 0f, 1f);
+        var deep = new Color(92, 12, 4);
+        var ember = new Color(178, 38, 10);
+        var orange = new Color(255, 86, 24);
+        var hot = new Color(255, 160, 60);
+        var white = new Color(255, 228, 170);
+        if (t < 0.25f) return Ink.Mix(deep, ember, t / 0.25f);
+        if (t < 0.5f) return Ink.Mix(ember, orange, (t - 0.25f) / 0.25f);
+        if (t < 0.75f) return Ink.Mix(orange, hot, (t - 0.5f) / 0.25f);
+        return Ink.Mix(hot, white, (t - 0.75f) / 0.25f);
+    }
+
+    /// <summary>Thermal scar with one heat value cooling across the span.</summary>
+    public void EmberScar(Vector2 a, Vector2 b, float heat, float width = 1f, int segments = 8) =>
+        EmberScar(a, b, heat, heat * 0.35f, width, 1f, segments);
+
+    /// <summary>
+    /// Cut-face ember gradient: heatA/heatB in [0, 1] map 400 K..1800 K along the span, layered with a wide
+    /// soft bloom underlay and a hot core. Usable from normal or additive batches.
+    /// </summary>
+    public void EmberScar(Vector2 a, Vector2 b, float heatA, float heatB, float width, float opacity = 1f, int segments = 8)
+    {
+        if (!float.IsFinite(a.X) || !float.IsFinite(a.Y) || !float.IsFinite(b.X) || !float.IsFinite(b.Y)) return;
+        if (!(width > 0f) || !float.IsFinite(width) || !(opacity > 0f) || float.IsInfinity(opacity)) return;
+        if (!float.IsFinite(heatA)) heatA = 0f;
+        if (!float.IsFinite(heatB)) heatB = heatA;
+        if (!float.IsFinite(heatA) || !float.IsFinite(heatB)) return;
+        heatA = Math.Clamp(heatA, 0f, 1f);
+        heatB = Math.Clamp(heatB, 0f, 1f);
+        var count = Math.Clamp(segments, 1, 64);
+        var previous = a;
+        for (var i = 1; i <= count; i++)
+        {
+            var t = i / (float)count;
+            var point = Vector2.Lerp(a, b, t);
+            var t0 = (i - 1) / (float)count;
+            var heat = heatA + (heatB - heatA) * ((t0 + t) * 0.5f);
+            var color = Blackbody(400f + 1400f * heat);
+            Line(previous, point, Ink.Fade(color, 0.18f * opacity), width * 2.6f + 1.5f);
+            Line(previous, point, Ink.Alpha(Ink.Mix(color, Color.White, heat * heat * 0.42f), (int)MathF.Round(235f * Math.Clamp(opacity, 0f, 1f))),
+                MathF.Max(0.55f, width * (0.55f + 0.65f * heat)));
+            previous = point;
+        }
+    }
 
     /// <summary>Vertical linear gradient from <paramref name="top"/> to <paramref name="bottom"/>.</summary>
     public void GradRect(float x, float y, float width, float height, Color top, Color bottom)
@@ -752,32 +912,116 @@ internal sealed class Drawing : IDisposable
 
 internal static class Ink
 {
-    public static readonly Color Background = new(7, 12, 22);
-    public static readonly Color Panel = new(13, 23, 36, 244);
-    public static readonly Color PanelTop = new(17, 30, 46, 246);
-    public static readonly Color PanelBottom = new(9, 16, 27, 248);
-    public static readonly Color CardTop = new(21, 36, 53, 242);
-    public static readonly Color CardBottom = new(13, 23, 35, 246);
-    public static readonly Color Inset = new(8, 14, 23, 245);
-    public static readonly Color Raised = new(20, 34, 49);
-    public static readonly Color Border = new(55, 72, 88);
-    public static readonly Color BorderBright = new(82, 108, 132);
-    public static readonly Color Bevel = new(142, 178, 210, 48);
-    public static readonly Color Shadow = new(2, 5, 10, 155);
-    public static readonly Color Line = new(40, 58, 74);
-    public static readonly Color Text = new(236, 235, 217);
-    public static readonly Color Dim = new(164, 183, 193);
-    public static readonly Color Faint = new(113, 140, 158);
-    public static readonly Color Amber = new(251, 198, 104);
-    public static readonly Color Mint = new(114, 219, 185);
-    public static readonly Color Red = new(255, 131, 104);
-    public static readonly Color Cyan = new(104, 208, 240);
-    public static readonly Color AmberFillTop = new(72, 54, 30);
-    public static readonly Color AmberFillBottom = new(42, 31, 18);
-    public static readonly Color CyanFillTop = new(32, 56, 78);
-    public static readonly Color CyanFillBottom = new(19, 35, 51);
-    public static readonly Color BtnFillTop = new(23, 39, 57);
-    public static readonly Color BtnFillBottom = new(14, 25, 38);
+    private static int colorblindMode;
+
+    // Mutable backing properties: SetColorblindMode swaps semantic accent hues (and their derived fills) while the
+    // structural dark surfaces, text and alpha helpers stay stable.
+    public static Color Background { get; private set; } = new(7, 12, 22);
+    public static Color Panel { get; private set; } = new(13, 23, 36, 244);
+    public static Color PanelTop { get; private set; } = new(17, 30, 46, 246);
+    public static Color PanelBottom { get; private set; } = new(9, 16, 27, 248);
+    public static Color CardTop { get; private set; } = new(21, 36, 53, 242);
+    public static Color CardBottom { get; private set; } = new(13, 23, 35, 246);
+    public static Color Inset { get; private set; } = new(8, 14, 23, 245);
+    public static Color Raised { get; private set; } = new(20, 34, 49);
+    public static Color Border { get; private set; } = new(55, 72, 88);
+    public static Color BorderBright { get; private set; } = new(82, 108, 132);
+    public static Color Bevel { get; private set; } = new(142, 178, 210, 48);
+    public static Color Shadow { get; private set; } = new(2, 5, 10, 155);
+    public static Color Line { get; private set; } = new(40, 58, 74);
+    public static Color Text { get; private set; } = new(236, 235, 217);
+    public static Color Dim { get; private set; } = new(164, 183, 193);
+    public static Color Faint { get; private set; } = new(113, 140, 158);
+    public static Color Amber { get; private set; } = new(251, 198, 104);
+    public static Color Mint { get; private set; } = new(114, 219, 185);
+    public static Color Red { get; private set; } = new(255, 131, 104);
+    public static Color Cyan { get; private set; } = new(104, 208, 240);
+    public static Color AmberFillTop { get; private set; } = new(72, 54, 30);
+    public static Color AmberFillBottom { get; private set; } = new(42, 31, 18);
+    public static Color CyanFillTop { get; private set; } = new(32, 56, 78);
+    public static Color CyanFillBottom { get; private set; } = new(19, 35, 51);
+    public static Color BtnFillTop { get; private set; } = new(23, 39, 57);
+    public static Color BtnFillBottom { get; private set; } = new(14, 25, 38);
+
+    public static int ColorblindMode => colorblindMode;
+
+    /// <summary>
+    /// 0 default, 1 deuteranopia, 2 protanopia, 3 tritanopia. Out-of-range values fall back to default.
+    /// </summary>
+    public static void SetColorblindMode(int mode)
+    {
+        if (mode is < 0 or > 3) mode = 0;
+        colorblindMode = mode;
+
+        // Structural surfaces remain constant so legibility and layout contrast hold across palettes.
+        Background = new(7, 12, 22);
+        Panel = new(13, 23, 36, 244);
+        PanelTop = new(17, 30, 46, 246);
+        PanelBottom = new(9, 16, 27, 248);
+        CardTop = new(21, 36, 53, 242);
+        CardBottom = new(13, 23, 35, 246);
+        Inset = new(8, 14, 23, 245);
+        Raised = new(20, 34, 49);
+        Border = new(55, 72, 88);
+        BorderBright = new(82, 108, 132);
+        Bevel = new(142, 178, 210, 48);
+        Shadow = new(2, 5, 10, 155);
+        Line = new(40, 58, 74);
+        Text = new(236, 235, 217);
+        Dim = new(164, 183, 193);
+        Faint = new(113, 140, 158);
+        BtnFillTop = new(23, 39, 57);
+        BtnFillBottom = new(14, 25, 38);
+
+        if (mode == 0)
+        {
+            Amber = new(251, 198, 104);
+            Mint = new(114, 219, 185);
+            Red = new(255, 131, 104);
+            Cyan = new(104, 208, 240);
+            AmberFillTop = new(72, 54, 30);
+            AmberFillBottom = new(42, 31, 18);
+            CyanFillTop = new(32, 56, 78);
+            CyanFillBottom = new(19, 35, 51);
+            return;
+        }
+
+        Color amber, mint, red, cyan;
+        switch (mode)
+        {
+            case 1: // deuteranopia: separate warning/success/danger with yellow, teal-blue and vermillion-orange
+                amber = new(246, 208, 72);
+                mint = new(76, 198, 186);
+                red = new(255, 132, 58);
+                cyan = new(120, 186, 255);
+                break;
+            case 2: // protanopia: brighter warm accents plus aqua/sky blue for non-danger signals
+                amber = new(248, 212, 82);
+                mint = new(90, 206, 200);
+                red = new(255, 148, 78);
+                cyan = new(128, 204, 255);
+                break;
+            default: // tritanopia: avoid blue-yellow confusion with orange, green, pink and teal
+                amber = new(255, 170, 78);
+                mint = new(112, 222, 148);
+                red = new(255, 100, 156);
+                cyan = new(96, 214, 218);
+                break;
+        }
+        Amber = amber;
+        Mint = mint;
+        Red = red;
+        Cyan = cyan;
+        AmberFillTop = Scale(amber, 0.288f);
+        AmberFillBottom = Scale(amber, 0.168f);
+        CyanFillTop = Scale(cyan, 0.305f);
+        CyanFillBottom = Scale(cyan, 0.200f);
+    }
+
+    private static Color Scale(Color color, float factor) => new(
+        (int)Math.Clamp(MathF.Round(color.R * factor), 0f, 255f),
+        (int)Math.Clamp(MathF.Round(color.G * factor), 0f, 255f),
+        (int)Math.Clamp(MathF.Round(color.B * factor), 0f, 255f));
 
     public static Color Alpha(Color color, int a) => new(color.R, color.G, color.B, (byte)Math.Clamp(a, 0, 255));
 

@@ -76,7 +76,7 @@ public sealed partial class Campaign
             // A resonator can drive a secondary crack into a large aggregate.
             // Ordinary cutters still lift a cap or shear along the two anchors.
             var resonate = CanResonate(ship, rock);
-            ReleaseCut(ship, sector, hit, tons, trace, 0, resonate ? ResonatorWidth : across ? .32f : 4.5f, resonate);
+            ReleaseCut(ship, sector, hit, tons, trace, 0, resonate ? ResonatorWidth : across ? .32f : 4.5f, resonate, coreSplit: true);
             State.Progress.CoresSplit++;
             ClearPulse();
             if (rock.Units > 0)
@@ -123,19 +123,40 @@ public sealed partial class Campaign
         State.PulseTarget = null;
     }
 
-    private void ReleaseCut(Ship ship, Sector sector, RockHit hit, int tons, int trace, int residue, float width, bool resonate = false)
+    private void ReleaseCut(Ship ship, Sector sector, RockHit hit, int tons, int trace, int residue, float width,
+        bool resonate = false, bool precision = false, bool coreSplit = false)
     {
         var rock = hit.Rock;
+        var spec = Catalog.Sector(sector.Id);
         rock.TraceRemaining -= trace;
-        State.Progress.HandMined += tons;
-        State.Progress.Residue += residue;
-        State.Progress.Assayed += trace;
+        // Relics (primary or trace) are gated behind a scanned Grade 3-4 face worked by a
+        // precision assay, vein sieve, or two-anchor core split. Any other cut still removes
+        // the rock mass, but the relic share is lost as waste instead of paying out.
+        var allowRelics = rock.Scanned && rock.Grade >= 3 && (precision || coreSplit);
+        var paidTrace = trace;
+        var ore = tons - trace;
+        var wasted = 0;
+        if (!allowRelics)
+        {
+            if (paidTrace > 0 && spec.Trace == Material.Relics)
+            {
+                wasted += paidTrace;
+                paidTrace = 0;
+            }
+            if (ore > 0 && rock.Material == Material.Relics)
+            {
+                wasted += ore;
+                ore = 0;
+            }
+        }
+        State.Progress.HandMined += paidTrace + ore;
+        State.Progress.Residue += residue + wasted;
+        State.Progress.Assayed += paidTrace;
         var velocity = -hit.Axis * (ship.Fit.Beam == Module.DeepBeam ? 53 : 24) + Unit(Range(6284) / 1000f) * 5;
         var chunk = Excavate(sector, hit, tons + residue, width, velocity, resonate);
-        var harvested = trace > 0 ? Catalog.Sector(sector.Id).Trace : rock.Material;
-        if (trace > 0) AddDebris(sector, chunk.Position, chunk.Body.Velocity, harvested, trace,
-            tons == trace ? chunk.Body : null);
-        var ore = tons - trace;
+        var harvested = paidTrace > 0 ? spec.Trace : rock.Material;
+        if (paidTrace > 0) AddDebris(sector, chunk.Position, chunk.Body.Velocity, spec.Trace, paidTrace,
+            ore == 0 ? chunk.Body : null);
         if (resonate && ore > 1)
         {
             var cells = chunk.Body.Count;

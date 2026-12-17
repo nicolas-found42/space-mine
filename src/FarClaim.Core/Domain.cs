@@ -661,13 +661,10 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(ResolveAnomaly), "ResolveAnomaly")]
 [JsonDerivedType(typeof(ResearchBlueprint), "ResearchBlueprint")]
 [JsonDerivedType(typeof(ActivateRelicTriumph), "ActivateRelicTriumph")]
-[JsonDerivedType(typeof(FileClaimWarrant), "FileClaimWarrant")]
 [JsonDerivedType(typeof(EnforceStatusQuo), "EnforceStatusQuo")]
 [JsonDerivedType(typeof(OfferVassalage), "OfferVassalage")]
 [JsonDerivedType(typeof(TriggerCommercialFlip), "TriggerCommercialFlip")]
 [JsonDerivedType(typeof(PlaceLimitOrder), "PlaceLimitOrder")]
-[JsonDerivedType(typeof(PostCollateralCourier), "PostCollateralCourier")]
-[JsonDerivedType(typeof(ResolveCollateralCourier), "ResolveCollateralCourier")]
 [JsonDerivedType(typeof(StartLift), "StartLift")]
 [JsonDerivedType(typeof(OpenLift), "OpenLift")]
 [JsonDerivedType(typeof(PressOre), "PressOre")]
@@ -679,7 +676,9 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(SetCrisisApproach), "SetCrisisApproach")]
 [JsonDerivedType(typeof(CounterCrisisSector), "CounterCrisisSector")]
 [JsonDerivedType(typeof(AdvanceMegastructure), "AdvanceMegastructure")]
-[JsonDerivedType(typeof(RatifyVictoryTrack), "RatifyVictoryTrack")]
+[JsonDerivedType(typeof(Ceasefire), "Ceasefire")]
+[JsonDerivedType(typeof(ChooseCharterReward), "ChooseCharterReward")]
+[JsonDerivedType(typeof(RespondToCrisis), "RespondToCrisis")]
 [JsonDerivedType(typeof(DropBookmark), "DropBookmark")]
 public abstract record Command
 {
@@ -717,6 +716,13 @@ public sealed record ClaimContract : Command;
 public sealed record FileRatification : Command;
 public enum AwardUse { Cash, SurveyArray, SpotFreight }
 public sealed record FileCharter(int Award, AwardUse Use, WakeAwardTerms Terms) : Command;
+public sealed record ChooseCharterReward(int Award, CharterRewardKind Choice, int ExpectedCash = -1) : Command
+{
+    public override ActionResult ValidateShape() =>
+        Award < 0 ? ActionResult.Reject("Charter reward award index is out of range.")
+        : !Enum.IsDefined(Choice) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(CharterRewardKind), (int)Choice))
+        : WellFormed;
+}
 public sealed record Equip(ShipId Ship, Module Module) : Command
 {
     public override ActionResult ValidateShape() =>
@@ -827,8 +833,12 @@ public sealed record ActivateRelicTriumph(RelicKind Relic) : Command
     public override ActionResult ValidateShape() =>
         !Enum.IsDefined(Relic) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(RelicKind), (int)Relic)) : WellFormed;
 }
-public sealed record FileClaimWarrant(SectorId Sector) : Command;
 public sealed record EnforceStatusQuo(Banner Target) : Command
+{
+    public override ActionResult ValidateShape() =>
+        !DomainGuard.IsDefined(Target) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Banner), (int)Target)) : WellFormed;
+}
+public sealed record Ceasefire(Banner Target, int? AcceptedFee = null) : Command
 {
     public override ActionResult ValidateShape() =>
         !DomainGuard.IsDefined(Target) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Banner), (int)Target)) : WellFormed;
@@ -844,12 +854,6 @@ public sealed record PlaceLimitOrder(SectorId Sector, Material Material, bool Is
     public override ActionResult ValidateShape() =>
         !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material)) : WellFormed;
 }
-public sealed record PostCollateralCourier(SectorId Origin, SectorId Destination, Material Material, int Units, int Reward, int Collateral) : Command
-{
-    public override ActionResult ValidateShape() =>
-        !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material)) : WellFormed;
-}
-public sealed record ResolveCollateralCourier(int CourierId, bool Delivered) : Command;
 public sealed record InstallMoonDrill(SectorId Sector) : Command;
 public sealed record TriggerCrisis(CrisisKind Kind, SectorId Epicenter) : Command
 {
@@ -867,10 +871,10 @@ public sealed record AdvanceMegastructure(MegastructureKind Kind, SectorId Secto
     public override ActionResult ValidateShape() =>
         !Enum.IsDefined(Kind) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(MegastructureKind), (int)Kind)) : WellFormed;
 }
-public sealed record RatifyVictoryTrack(VictoryTrack Track) : Command
+public sealed record RespondToCrisis(CorridorCrisisResponse Response, SectorId? Sector = null, int? AcceptedCost = null) : Command
 {
     public override ActionResult ValidateShape() =>
-        !Enum.IsDefined(Track) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(VictoryTrack), (int)Track)) : WellFormed;
+        !Enum.IsDefined(Response) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(CorridorCrisisResponse), (int)Response)) : WellFormed;
 }
 public sealed record DropBookmark(SectorId Sector, string Label, Vector2 Position) : Command;
 public sealed record Assign(ShipId Ship, Order Order) : Command

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace FarClaim.Core;
 
-public sealed class CampaignState
+public sealed partial class CampaignState
 {
     private List<Sector> sectors = [];
     private List<Ship> ships = [];
@@ -265,7 +265,7 @@ public sealed class Flotsam
     public int TicksLeft { get; set; }
 }
 
-public sealed class Ship
+public sealed partial class Ship
 {
     private string name = "";
     private Vector2 position;

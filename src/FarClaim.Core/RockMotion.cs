@@ -34,7 +34,8 @@ public sealed partial class Campaign
                 if (!Touch(a.Position, a.Body, b, out var normal, out var depth, out var point)) continue;
                 var massA = RockMass(a);
                 var massB = RockMass(b);
-                ExchangeImpulse(a.Body, a.Position, massA, b.Body!, b.Position, massB, normal, point);
+                var restitution = (RockCollisionRestitution(a.Material) + RockCollisionRestitution(b.Material)) * 0.5f;
+                ExchangeImpulse(a.Body, a.Position, massA, b.Body!, b.Position, massB, normal, point, restitution);
                 a.Position += normal * depth * (massB / (massA + massB));
                 b.Position -= normal * depth * (massA / (massA + massB));
             }
@@ -65,8 +66,15 @@ public sealed partial class Campaign
         return true;
     }
 
+    private static float RockCollisionRestitution(Material material) => material switch
+    {
+        Material.Alloy or Material.Ore => 0.60f,
+        Material.Ice => 0.42f,
+        _ => 0.52f
+    };
+
     private static void ExchangeImpulse(RockBody a, Vector2 posA, float massA, RockBody b, Vector2 posB,
-        float massB, Vector2 normal, Vector2 point)
+        float massB, Vector2 normal, Vector2 point, float restitution)
     {
         var armA = point - posA;
         var armB = point - posB;
@@ -75,7 +83,7 @@ public sealed partial class Campaign
         var leverA = Vector2.Dot(armA, RockBody.Perp(normal));
         var leverB = Vector2.Dot(armB, RockBody.Perp(normal));
         var inverse = (1 + leverA * leverA / a.Inertia) / massA + (1 + leverB * leverB / b.Inertia) / massB;
-        var impulse = normal * (1.36f * closing / inverse);
+        var impulse = normal * (restitution * closing / inverse);
         a.Push(impulse, armA, massA);
         b.Push(-impulse, armB, massB);
     }
@@ -94,7 +102,7 @@ public sealed partial class Campaign
             {
                 if (!Touch(item.Position, piece, rock, out var n, out var depth, out var point)) continue;
                 ExchangeImpulse(piece, item.Position, item.Units * Density(item.Material), rock.Body!, rock.Position,
-                    RockMass(rock), n, point);
+                    RockMass(rock), n, point, RockCollisionRestitution(rock.Material));
                 item.Position += n * depth;
                 item.Velocity = piece.Velocity;
             }

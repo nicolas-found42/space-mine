@@ -296,7 +296,7 @@ internal sealed class Pilot(int seed, bool recordProof = false)
         Check.That(Ship.Sector == at, $"Autopilot missed destination. In {Ship.Sector}, wanted {at}, after {jumps} jumps of at most {Catalog.SectorCount}.");
     }
 
-    public void Mine(Rock rock, int quantity)
+    public void Mine(Rock rock, int quantity, bool assay = false)
     {
         Check.That(quantity > 0, $"No ore collected at {rock.Position}. Asked for {quantity}; a mining order needs a positive quantity.");
         Undock();
@@ -312,7 +312,7 @@ internal sealed class Pilot(int seed, bool recordProof = false)
         var batches = 0;
         for (; batches < FlightLaw.MiningBatches && Ship.Cargo.Total - initial < quantity && Ship.Cargo.Total < Ship.Capacity; batches++)
         {
-            Tick(FlightLaw.MiningBatchTicks, new(0, 0, true, batches == 0, true, false, rock.Position));
+            Tick(FlightLaw.MiningBatchTicks, new(0, 0, true, batches == 0, !assay, false, rock.Position, Assay: assay));
             if (!Game.Local.Rocks.Contains(rock) && Game.Local.Flotsam.Count == 0) break;
         }
         Check.That(Ship.Cargo.Total > initial,

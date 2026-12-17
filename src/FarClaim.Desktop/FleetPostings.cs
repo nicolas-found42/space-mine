@@ -26,7 +26,7 @@ internal sealed partial class FarClaimGame
                 posting.SampleAboard && !posting.Filed ? "DELIVER THE ASSAY SAMPLE" : null;
             if (blocker is not null) Section(blocker, 490, 514, Ink.Amber, Mark.Lock);
             Control(new(490, 545, 354, 42), "CLOSE POSTING AND RESUME", () => Apply(new EndPosting(ship.Id)),
-                blocker is null, style: ControlStyle.Primary, glyph: Mark.Transit);
+                blocker is null, style: ControlStyle.Primary, glyph: Mark.Transit, disabledReason: blocker);
             return;
         }
         if (ship.LastPosting is { } receipt)

@@ -11,13 +11,233 @@ internal sealed partial class FarClaimGame
     private static readonly Duty[] DraftDuties = [Duty.Mine, Duty.Haul, Duty.Patrol, Duty.Escort, Duty.Assault];
     private RouteDraft? routeDraft;
     private OrderRoutePreview routePreview;
+    private bool atlasDeskOpen;
+    private bool atlasDeskOrders;
+    private Material atlasLimitMaterial = Material.Ore;
+    private bool atlasLimitBuy = true;
+    private int atlasLimitPrice = 1;
+    private int atlasLimitUnits = 5;
+    private SectorId atlasLimitSector = new(-1);
 
     private void ChooseAtlasLayer(ChartLayer next)
     {
         if (next != ChartLayer.Routes) CancelRouteDraft();
         postureDraft = null;
         occupiedClaimReview = null;
+        atlasDeskOpen = false;
         layer = next;
+    }
+
+    private int ActiveAtlasLimitOrders()
+    {
+        var orders = campaign.State.Strategic?.LimitOrders;
+        if (orders is null) return 0;
+        var active = 0;
+        for (var i = 0; i < orders.Count; i++)
+            if (orders[i].UnitsRemaining > 0) active++;
+        return active;
+    }
+
+    private void ToggleAtlasDesk()
+    {
+        atlasDeskOpen = !atlasDeskOpen;
+        if (atlasDeskOpen) SyncAtlasDeskSector(selectedSector);
+    }
+
+    private void ResetAtlasLimitTicket()
+    {
+        atlasDeskOpen = true;
+        atlasDeskOrders = true;
+        atlasLimitSector = selectedSector;
+        atlasLimitMaterial = commodity;
+        atlasLimitBuy = true;
+        atlasLimitUnits = 5;
+        SyncAtlasLimitPrice();
+    }
+
+    private void SyncAtlasDeskSector(SectorId sector)
+    {
+        if (atlasLimitSector == sector) return;
+        atlasLimitSector = sector;
+        SyncAtlasLimitPrice();
+    }
+
+    private void SyncAtlasLimitPrice()
+    {
+        if (!Campaign.Valid(atlasLimitSector)) return;
+        var quote = campaign.Market(atlasLimitSector, atlasLimitMaterial);
+        atlasLimitPrice = Math.Max(1, atlasLimitBuy ? quote.Ask : quote.Bid);
+    }
+
+    private void AdjustAtlasLimitPrice(int delta) =>
+        atlasLimitPrice = Math.Clamp(atlasLimitPrice + delta, 1, 999_999);
+
+    private void AdjustAtlasLimitUnits(int delta) =>
+        atlasLimitUnits = Math.Clamp(atlasLimitUnits + delta, 1, 200);
+
+    private void DrawAtlasDesk(Sector sector, int idx, bool validIdx, Port? port)
+    {
+        Control(new(1035, 390, 171, 28), "PROBES & INTEL", () =>
+        {
+            atlasDeskOrders = false;
+            SyncAtlasDeskSector(sector.Id);
+        }, true, !atlasDeskOrders, ControlStyle.Tab, Mark.Scanner);
+        Control(new(1212, 390, 172, 28), "LIMIT ORDERS", ResetAtlasLimitTicket,
+            true, atlasDeskOrders, ControlStyle.Tab, Mark.Exchange);
+        if (atlasDeskOrders)
+            DrawAtlasLimitOrderTicket(sector);
+        else
+            DrawAtlasIntelPanel(sector, idx, validIdx, port);
+    }
+
+    private void DrawAtlasIntelPanel(Sector sector, int idx, bool validIdx, Port? port)
+    {
+        var exp = campaign.Exploration;
+        Section("PROBES & INTEL", 1036, 422, Cyan, Mark.Scanner);
+        var foreign = port?.Owner ?? sector.Controller;
+        if (foreign is { } owner && owner != Banner.Freehold)
+            draw.Right($"INTEL {campaign.GetIntelTier(owner)} · {campaign.GetBannerIntel(owner)}",
+                1383, 423, 12, AtlasBoard.BannerColor(owner));
+
+        Control(new(1036, 444, 347, 30), $"LAUNCH SCAN PROBE · {Campaign.ProbeCostCredits} CR",
+            () => Apply(new LaunchScanProbe(sector.Id)), true, style: ControlStyle.Primary,
+            glyph: Mark.Scanner, tint: campaign.Credits >= Campaign.ProbeCostCredits ? null : Ink.Amber);
+
+        var anomaly = exp.Anomalies.Find(a => !a.Resolved && a.Sector == sector.Id);
+        var y = 478;
+        if (anomaly is not null)
+        {
+            draw.Text($"{anomaly.Kind} · EXCAVATION {anomaly.StagesDone}/{anomaly.StagesTotal}", 1036, y, 13, Ink.Text);
+            var hasShip = campaign.State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold && s.Sector == sector.Id);
+            draw.Right(hasShip ? "SITE CREWED" : "NO SHIP HERE", 1383, y + 1, 11, hasShip ? Ink.Mint : Ink.Amber);
+            Button(new(1036, y + 17, 113, 24), "SALVAGE",
+                () => Apply(new ResolveAnomaly(anomaly.Id, AnomalyChoice.SalvageMaterials)));
+            Button(new(1154, y + 17, 113, 24), "DATA",
+                () => Apply(new ResolveAnomaly(anomaly.Id, AnomalyChoice.ExtractData)));
+            Button(new(1272, y + 17, 111, 24), "RELIC",
+                () => Apply(new ResolveAnomaly(anomaly.Id, AnomalyChoice.StabilizeRelic)));
+            y += 45;
+        }
+        else
+        {
+            draw.Text("NO ACTIVE ANOMALY SIGNAL", 1036, y, 12, Ink.Dim);
+            y += 18;
+        }
+
+        var deepY = Math.Max(y + 4, 496);
+        Section("DEEP SURVEY", 1036, deepY, Cyan, Mark.Found);
+        var homeRelay = port is { Owner: Banner.Freehold } home && home.Has(Facility.Relay);
+        var tap = sector.Deposit;
+        if (tap is not null)
+        {
+            draw.Text($"BORE #{tap.Anchor.Value} · {tap.Remaining} T {ShortMaterial(tap.Feed)} · BIN {tap.Stored}/{Deposit.BinSize}",
+                1036, deepY + 20, 12, Ink.Text);
+            if (tap.Nest)
+            {
+                Control(new(1036, deepY + 40, 170, 28), "PROTECT NEST",
+                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Preserve)), homeRelay,
+                    glyph: Mark.None, disabledReason: "Requires a Freehold relay in this sector.");
+                Control(new(1212, deepY + 40, 171, 28), "CLEAR NEST",
+                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Clear)), homeRelay,
+                    glyph: Mark.None, disabledReason: "Requires a Freehold relay in this sector.");
+            }
+            else
+            {
+                var ready = homeRelay && tap.Remaining > 0;
+                var reason = !homeRelay ? "Requires a Freehold relay in this sector." : "The bore is spent.";
+                Control(new(1036, deepY + 38, 113, 24), "CAREFUL",
+                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Careful)),
+                    ready, tap.Mode == TapMode.Careful, ControlStyle.Tab, disabledReason: reason);
+                Control(new(1153, deepY + 38, 112, 24), "RUSH",
+                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Rush)),
+                    ready, tap.Mode == TapMode.Rush, ControlStyle.Tab, disabledReason: reason);
+                Control(new(1269, deepY + 38, 114, 24), "STOP",
+                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Stop)),
+                    ready, tap.Mode == TapMode.Idle, ControlStyle.Tab, disabledReason: reason);
+                var room = campaign.AvailableCapacity(sector.Id, false);
+                var drainBlock = !homeRelay ? "Requires a Freehold relay in this sector." :
+                    tap.Stored == 0 ? "Bore bin is empty." : "No depot space for the drain.";
+                Control(new(1036, deepY + 64, 347, 24), $"DRAIN TO DEPOT · {room} T FREE",
+                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Collect)),
+                    homeRelay && tap.Stored > 0 && room > 0, disabledReason: drainBlock);
+            }
+        }
+        else
+        {
+            var marked = sector.Rocks.Find(r => r.Priority && r.Scanned && !r.Bored);
+            var status = !homeRelay ? "REQUIRES A FREEHOLD RELAY IN THIS SECTOR" :
+                marked is null ? "MARK A SCANNED SEAM IN MINING (V)" :
+                $"SEAM #{marked.Id.Value} · {marked.Grade}G · {marked.Units} T {ShortMaterial(marked.Material)}";
+            draw.Text(status, 1036, deepY + 20, 12, homeRelay && marked is not null ? Ink.Mint : Ink.Amber);
+            draw.Text("SURVEY CONSUMES 1 ALLOY + 1 CELL", 1036, deepY + 36, 12, Ink.Dim);
+            var boreBlock = !homeRelay ? "Requires a Freehold relay in this sector." : "Mark a scanned seam in Mining (V).";
+            Control(new(1036, deepY + 58, 347, 28), "BORE MARKED SEAM",
+                () => Apply(new WorkDeposit(sector.Id, marked?.Id ?? default, TapAction.Survey)),
+                homeRelay && marked is not null, glyph: Mark.Found, disabledReason: boreBlock);
+        }
+    }
+
+    private void DrawAtlasLimitOrderTicket(Sector sector)
+    {
+        SyncAtlasDeskSector(sector.Id);
+        var orders = campaign.State.Strategic?.LimitOrders;
+        var totalActive = 0;
+        ExchangeLimitOrder? latest = null;
+        if (orders is not null)
+            for (var i = 0; i < orders.Count; i++)
+            {
+                var order = orders[i];
+                if (order.UnitsRemaining <= 0) continue;
+                totalActive++;
+                if (latest is null || order.Sector == sector.Id) latest = order;
+            }
+
+        var quote = campaign.Market(sector.Id, atlasLimitMaterial);
+        draw.Text($"{ShortMaterial(atlasLimitMaterial)} · ASK {quote.Ask} / BID {quote.Bid}", 1036, 423, 13, Ink.Text);
+        draw.Right($"{totalActive} ACTIVE", 1383, 423, 13, totalActive > 0 ? Ink.Mint : Ink.Dim);
+        var nextMaterial = Catalog.Materials[((int)atlasLimitMaterial + 1) % Catalog.Materials.Length];
+        Control(new(1036, 442, 347, 26), $"MATERIAL · {ShortMaterial(atlasLimitMaterial)}", () =>
+        {
+            atlasLimitMaterial = nextMaterial;
+            SyncAtlasLimitPrice();
+        }, glyph: CommodityMarks[(int)atlasLimitMaterial], tint: Procedural.Materials[(int)atlasLimitMaterial]);
+
+        Control(new(1036, 472, 170, 26), "BUY", () =>
+        {
+            atlasLimitBuy = true;
+            SyncAtlasLimitPrice();
+        }, true, atlasLimitBuy, ControlStyle.Tab);
+        Control(new(1213, 472, 170, 26), "SELL", () =>
+        {
+            atlasLimitBuy = false;
+            SyncAtlasLimitPrice();
+        }, true, !atlasLimitBuy, ControlStyle.Tab);
+
+        Button(new(1036, 502, 56, 26), "-10", () => AdjustAtlasLimitPrice(-10));
+        Button(new(1096, 502, 44, 26), "-1", () => AdjustAtlasLimitPrice(-1));
+        draw.Center($"LIMIT {atlasLimitPrice} CR", new(1206, 508), 14, Ink.Text);
+        Button(new(1272, 502, 44, 26), "+1", () => AdjustAtlasLimitPrice(1));
+        Button(new(1320, 502, 56, 26), "+10", () => AdjustAtlasLimitPrice(10));
+
+        Button(new(1036, 532, 56, 26), "-5", () => AdjustAtlasLimitUnits(-5));
+        Button(new(1096, 532, 44, 26), "-1", () => AdjustAtlasLimitUnits(-1));
+        draw.Center($"UNITS {atlasLimitUnits} T", new(1206, 538), 14, Ink.Text);
+        Button(new(1272, 532, 44, 26), "+1", () => AdjustAtlasLimitUnits(1));
+        Button(new(1320, 532, 56, 26), "+5", () => AdjustAtlasLimitUnits(5));
+
+        var exchange = sector.Port is { } port && port.Has(Facility.Exchange);
+        var side = atlasLimitBuy ? "BUY" : "SELL";
+        Control(new(1036, 562, 347, 30), $"PLACE {side} LIMIT · {atlasLimitUnits} T @ {atlasLimitPrice} CR",
+            () => Apply(new PlaceLimitOrder(sector.Id, atlasLimitMaterial, atlasLimitBuy, atlasLimitPrice, atlasLimitUnits)),
+            exchange, style: ControlStyle.Primary, glyph: Mark.Exchange,
+            disabledReason: "Requires an Exchange in this sector.");
+
+        var status = !exchange ? "REQUIRES AN EXCHANGE IN THIS SECTOR" :
+            latest is null ? "NO ACTIVE LIMIT ORDERS" :
+            $"#{latest.Id} {(latest.IsBuy ? "BUY" : "SELL")} {latest.UnitsRemaining}T {ShortMaterial(latest.Material)} @ {latest.LimitPrice}" +
+                (totalActive > 1 ? $" · +{totalActive - 1} MORE" : "");
+        var tone = !exchange ? Ink.Amber : latest is not null ? Ink.Mint : Ink.Dim;
+        DrawTrimmed(status, 1036, 598, 347, 12, tone);
     }
 
     private void SelectChartSector(SectorId at)
@@ -29,6 +249,7 @@ internal sealed partial class FarClaimGame
             occupiedClaimReview = null;
         }
         selectedSector = at;
+        if (atlasDeskOpen) SyncAtlasDeskSector(at);
         if (routeDraft is not { } draft) return;
         var order = draft.Field == RouteField.Origin
             ? draft.Order with { Source = at }

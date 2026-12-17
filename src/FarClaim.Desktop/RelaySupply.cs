@@ -199,6 +199,7 @@ internal sealed partial class FarClaimGame
                 return;
             }
             TransmitRouteDraft(draft);
-        }, canSend, style: ControlStyle.Primary, primaryFocus: true);
+        }, canSend, style: ControlStyle.Primary, primaryFocus: true,
+            disabledReason: canSend ? null : "PLAN CHANGED · CANCEL TO REVIEW");
     }
 }

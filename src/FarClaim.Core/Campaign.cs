@@ -355,20 +355,81 @@ public sealed partial class Campaign
         for (var i = 0; i < 3; i++)
         {
             var rock = starter.Rocks[i];
-            rock.Position = new(269 + i * 109, 173 + i * 70);
             rock.Material = i == 2 ? Material.Ice : Material.Ore;
             rock.Units = 20;
-            rock.Radius = 30 + i * 3;
-            rock.Grade = 2;
-            rock.TraceRemaining = 0;
+            rock.Radius = StarterRadius(i);
+            rock.Grade = i == 2 ? 3 : 2;
+            rock.TraceRemaining = i == 2 ? 3 : 0;
+            rock.Position = game.StarterBeltPlacement(starter, i, rock.Radius);
         }
+        var traced = starter.Rocks[2];
+        var fractured = RockBody.Whole(traced);
+        // Gentle outward drift keeps the demo boulder clear of its two neighbours.
+        fractured.Velocity = Unit(-32f * (MathF.Tau / 360f)) * 0.8f;
+        var hardness = Hardness(traced);
+        var cells = RockBody.Cells(fractured.Rows).ToArray();
+        var axis = new Vector2(0.94f, -0.34f);
+        var chosenScars = new HashSet<int>();
+        for (var step = 0; step < 5; step++)
+        {
+            var target = fractured.Center + axis * ((step - 2) * 2.6f);
+            var cell = cells.MinBy(id => Vector2.DistanceSquared(RockBody.Cell(id), target));
+            if (!chosenScars.Add(cell)) continue;
+            fractured.Scars.Add(new RockBody.Scar(cell, hardness * (0.28f + step * 0.145f)));
+        }
+        traced.Body = fractured;
+        traced.Fracture = fractured.Scars.Count == 0 ? 0f : fractured.Scars.Max(scar => scar.Work);
         foreach (var sector in game.State.Sectors) GrowOutcrop(sector);
         game.SeedFleet(Banner.Meridian, new(8), new(4), new(6));
         game.SeedFleet(Banner.Cinder, new(5), new(7), new(3));
         game.SeedFleet(Banner.Vesper, new(9), new(11), new(7));
         game.InitializeTelemetry();
-        game.Report("Wake Exchange to Tin Finch. Scan the belt on your bow.", NoticeKind.Info);
+        game.Report("Wake Check-Out: survey the three starter rocks (Q), then cut, tractor and berth at the Exchange.", NoticeKind.Info);
         return game;
+    }
+
+    private static readonly Vector2 StarterBeltDrift = new(-4f, 3f);
+    private static readonly Vector2 StarterDriftVelocity = new(-3.2f, 2.4f);
+
+    private static Vector2 StarterBeltPosition(int index)
+    {
+        var (degrees, range) = index switch
+        {
+            0 => (-58f, 665f),
+            1 => (-45f, 745f),
+            _ => (-32f, 815f)
+        };
+        return Unit(degrees * (MathF.Tau / 360f)) * range;
+    }
+
+    private static int StarterRadius(int index) => 30 + index * 3;
+
+    // Choose a clear berth on the 650-900 u introductory arc without disturbing the seeded belt.
+    private Vector2 StarterBeltPlacement(Sector sector, int index, int radius)
+    {
+        var preferredAngle = index switch { 0 => -58f, 1 => -45f, _ => -32f };
+        var preferredRange = index switch { 0 => 665f, 1 => 745f, _ => 815f };
+        var gates = SectorTopology.NeighborGates[sector.Id.Value];
+        for (var step = 0; step < 36; step++)
+        {
+            var offset = ((step & 1) == 0 ? 1 : -1) * ((step + 1) / 2) * 3f;
+            var range = preferredRange + ((step / 6) % 3 - 1) * 24f;
+            var angle = (preferredAngle + offset) * (MathF.Tau / 360f);
+            var candidate = Unit(angle) * range;
+            var clear = Vector2.Distance(candidate, FlagshipSpawnPosition) > radius + 110f &&
+                Vector2.Distance(candidate, Vector2.Zero) > BerthRadius + radius + 190f;
+            for (var g = 0; g < gates.Length && clear; g++)
+                if (Vector2.Distance(candidate, gates[g]) < JumpRadius + radius + 60f) clear = false;
+            for (var i = 0; i < 3 && clear; i++)
+            {
+                if (i == index) continue;
+                if (i < index) clear = Vector2.Distance(candidate, sector.Rocks[i].Position) > radius + sector.Rocks[i].Radius + 150f;
+            }
+            for (var i = 3; i < sector.Rocks.Count && clear; i++)
+                if (Vector2.Distance(candidate, sector.Rocks[i].Position) < radius + sector.Rocks[i].Bounds + 70f) clear = false;
+            if (clear) return candidate;
+        }
+        return StarterBeltPosition(index) + StarterBeltDrift * ((index - 1) * 3.5f);
     }
 
     private void SeedFleet(Banner banner, SectorId home, SectorId mine, SectorId patrol)

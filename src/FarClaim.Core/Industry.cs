@@ -78,7 +78,8 @@ public sealed partial class Campaign
         if (port is not null && !port.Has(facility) && carrier is null && ship.Sector == at && !ship.Docked)
         {
             var spec = Catalog.Station(facility);
-            if (Of(Banner.Freehold).Credits >= Math.Max(0, spec.Price) &&
+            var price = Math.Max(0, spec.AdjustedBuildPrice(Catalog.CountFacilities(port.Facilities)));
+            if (Of(Banner.Freehold).Credits >= price &&
                 !port.Stock.Covers(spec.Cost) &&
                 (port.Stock + ship.Cargo).Covers(spec.Cost))
             {
@@ -113,7 +114,8 @@ public sealed partial class Campaign
             return ActionResult.Reject("Station hull is disabled; repair before installing new facilities.");
 
         var treasury = Of(owner);
-        var price = Math.Max(0, spec.Price);
+        // Hub congestion pricing: each existing facility raises the next installation's price.
+        var price = Math.Max(0, spec.AdjustedBuildPrice(port is null ? 0 : Catalog.CountFacilities(port.Facilities)));
         var warehouse = port?.Stock ?? default;
         var hold = carrier?.Cargo ?? default;
 
@@ -293,6 +295,7 @@ public sealed partial class Campaign
         var relayOnline = port.Has(Facility.Relay) && port.SupplySeconds > 0 && port.Integrity > 0;
 
         UpdateCivicConfidence(sectorState, level, hullRatio, underFire, relayOnline, dt);
+        OperateFacilityUpkeep(port, portState, level, dt);
         OperateShipyardMaintenance(port, portState, dt);
         OperateRefinery(port, portState, level, hullRatio, underFire, relayOnline, dt);
         OperateExchange(sector, port, portState, sectorState, level, underFire, dt);
@@ -309,6 +312,7 @@ public sealed partial class Campaign
         }
 
         state.MaintenanceWork = Math.Min(2f, state.MaintenanceWork + (dt / 20f));
+        var upkeepFactor = UpkeepOutputFactor(port, state, Facility.Shipyard);
         while (state.MaintenanceWork >= 1f)
         {
             state.MaintenanceWork -= 1f;
@@ -317,8 +321,8 @@ public sealed partial class Campaign
                 port.Stock = port.Stock.Add(Material.Cells, -1).Add(Material.Silica, -1);
                 RecordDepotUse(port, new(Silica: 1, Cells: 1));
                 port.MaintenancePaid++;
-                state.DrydockReadiness = Math.Min(1f, state.DrydockReadiness + 0.35f);
-                state.IndustrialWear = Math.Max(0f, state.IndustrialWear - 0.12f);
+                state.DrydockReadiness = Math.Min(1f, state.DrydockReadiness + 0.35f * upkeepFactor);
+                state.IndustrialWear = Math.Max(0f, state.IndustrialWear - 0.12f * upkeepFactor);
             }
             else
             {
@@ -389,7 +393,8 @@ public sealed partial class Campaign
         var combatEff = underFire ? 0.68f : 1f;
         // Single active line redirects unused bus power for +25% throughput.
         var focusBoost = activeLines == 1 ? 1.25f : 1f;
-        var baseRate = 0.25f * level * hullEff * thermalEff * wearEff * gridEff * combatEff * focusBoost;
+        var upkeepFactor = UpkeepOutputFactor(port, state, Facility.Refinery);
+        var baseRate = 0.25f * level * hullEff * thermalEff * wearEff * gridEff * combatEff * focusBoost * upkeepFactor;
 
         var smeltedThisStep = 0;
         if (canSmeltAlloy)
@@ -532,7 +537,8 @@ public sealed partial class Campaign
 
         var speedFactor = (1f + 0.12f * (level - 1) + 0.35f * state.DrydockReadiness)
                           * (underFire ? 0.50f : 1f)
-                          * (port.Integrity <= 0 ? 0.40f : 1f);
+                          * (port.Integrity <= 0 ? 0.40f : 1f)
+                          * UpkeepOutputFactor(port, state, Facility.Shipyard);
         state.RepairWork = Math.Min(2f, state.RepairWork + (dt / 9f) * speedFactor);
 
         while (state.RepairWork >= 1f && port.Integrity < port.MaximumIntegrity)

@@ -36,8 +36,8 @@ internal sealed partial class FarClaimGame
             for (var side = -1; side <= 1; side += 2)
             {
                 var midpoint = center + forward * x + across * (.112f * side);
-                draw.Line(midpoint - forward * .075f, midpoint + forward * .075f, Ink.Background, size * .057f);
-                draw.Line(midpoint - forward * .065f, midpoint + forward * .065f, tint, size * .036f);
+                draw.AaLine(midpoint - forward * .075f, midpoint + forward * .075f, Ink.Background, size * .057f);
+                draw.AaLine(midpoint - forward * .065f, midpoint + forward * .065f, tint, size * .036f);
             }
         }
         Plate(frame.Bow, .19f);

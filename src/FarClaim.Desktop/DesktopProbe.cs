@@ -778,7 +778,12 @@ internal sealed partial class FarClaimGame
             case 1223:
                 focus = -1;
                 ReadInput(0, default, default, true);
-                ReadInput(0, new KeyboardState(Keys.Down), default, true);
+                for (var step = 0; step < hotspots.Count &&
+                    (focus < 0 || !hotspots[focus].Rect.Contains(new Point(244, 327))); step++)
+                {
+                    ReadInput(0, new KeyboardState(Keys.Down), default, true);
+                    ReadInput(0, default, default, true);
+                }
                 if (focus < 0 || !hotspots[focus].Rect.Contains(new Point(244, 327)))
                     throw new InvalidOperationException("Keyboard navigation could not reach the first Fleet registry row.");
                 ReadInput(0, new KeyboardState(Keys.Enter), default, true);
@@ -819,23 +824,24 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Help);
                 break;
             case 1318: captureNext = "66a-flight-handbook"; break;
-            case 1319:
-                focus = hotspots.FindIndex(item => item.Label == "DRIVE");
-                if (focus < 0) throw new InvalidOperationException("The handbook could not focus its Drive control.");
+            case 1319: Navigate(Deck.Settings); break;
+            case 1321:
+                focus = hotspots.FindIndex(item => item.Label == "MASTER");
+                if (focus < 0) throw new InvalidOperationException("Settings could not focus its Master mixer control.");
                 ReadInput(0, default, default, true);
                 ReadInput(0, new KeyboardState(Keys.Right), default, true);
-                if (focus < 0 || hotspots[focus].Label != "AMBIENCE")
+                if (focus < 0 || hotspots[focus].Label != "EFFECTS")
                     throw new InvalidOperationException("Right did not move across matching controls in the same row.");
-                var beforeMix = audio.BedLevel;
+                var beforeMix = settings.EffectsLevel;
                 ReadInput(0, default, default, true);
                 ReadInput(0, new KeyboardState(Keys.LeftShift, Keys.Left), default, true);
-                if (focus < 0 || hotspots[focus].Label != "AMBIENCE" || Math.Abs(audio.BedLevel - (beforeMix - .05f)) > .001f)
+                if (focus < 0 || hotspots[focus].Label != "EFFECTS" || Math.Abs(settings.EffectsLevel - (beforeMix - .05f)) > .001f)
                     throw new InvalidOperationException("Shift+Left did not adjust the selected level while keeping focus.");
                 var slider = hotspots[focus].Rect;
                 ProbeClick(slider.Center.X, slider.Center.Y);
-                if (audio.BedLevel is < .48f or > .52f)
+                if (settings.EffectsLevel is < .48f or > .52f)
                     throw new InvalidOperationException("The pointer did not set the mixer position.");
-                Console.WriteLine("Fleet retained focus across reflow. Right moved from Drive to Ambience, Shift+Left reduced Ambience by five points, and the pointer set its position.");
+                Console.WriteLine("Fleet retained focus across reflow. Right moved from Master to Effects, Shift+Left reduced Effects by five points, and the pointer set its position.");
                 campaign.State.Progress.Won = true;
                 campaign.State.Progress.Earned |= 1;
                 campaign.State.Progress.CampaignHolds = 30;
@@ -2145,57 +2151,20 @@ internal sealed partial class FarClaimGame
                 captureNext = "140-assault-target-receipt";
                 break;
             case 1740:
-                Console.WriteLine("The manual Fleet assault receipt named Glass Orchard only and retained the paused tick, credits, and Trade.");
                 campaign = Campaign.New();
                 selectedShip = campaign.Flagship.Id;
                 selectedSector = Catalog.Home;
                 campaign.Of(Banner.Freehold).Credits = Math.Max(campaign.Credits, 4000);
-                ProbeClick(255, 35); // COMMAND F6 top-bar button
+                commandTab = CommandTab.Mining;
+                Navigate(Deck.Command);
                 break;
             case 1744:
-                if (deck != Deck.Command)
-                    throw new InvalidOperationException("Clicking COMMAND F6 did not navigate to the Command deck.");
-                ProbeClick(200, 328); // AUTO-RESUME WITHDRAWALS toggle
-                ProbeClick(200, 372); // CREATE PATROL SQUADRON
-                captureNext = "71-command-tactics";
+                if (deck != Deck.Command || hotspots.All(item => item.Label != "MINING   V"))
+                    throw new InvalidOperationException("V did not open the consolidated Command Mining operations deck.");
+                captureNext = "71-command-mining";
                 break;
             case 1748:
-                if (!campaign.State.AutoResumeWithdrawals || (campaign.State.Squadrons?.Count ?? 0) == 0)
-                    throw new InvalidOperationException("Command Tactics buttons did not update AutoResume or create a Squadron.");
-                ProbeClick(290, 222); // HUBS & OFFICERS tab
-                break;
-            case 1752:
-                ProbeClick(600, 328); // RECRUIT CAPTAIN
-                captureNext = "72-command-hubs-officers";
-                break;
-            case 1756:
-                if (campaign.Governance.Officers.Count == 0)
-                    throw new InvalidOperationException("Command Hubs & Officers button did not recruit an officer.");
-                ProbeClick(470, 222); // EXPLORE & INTEL tab
-                break;
-            case 1760:
-                ProbeClick(200, 328); // LAUNCH SCAN PROBE
-                captureNext = "73-command-explore-intel";
-                break;
-            case 1764:
-                if (campaign.Exploration.Anomalies.Count == 0)
-                    throw new InvalidOperationException("Command Explore & Intel button did not launch a scan probe.");
-                ProbeClick(650, 222); // DIPLOMACY & MKT tab
-                break;
-            case 1768:
-                captureNext = "74-command-diplomacy-market";
-                break;
-            case 1772:
-                ProbeClick(840, 222); // ENDGAME & GALAXY tab
-                break;
-            case 1776:
-                ProbeClick(800, 358); // DROP BOOKMARK HERE
-                captureNext = "75-command-endgame-galaxy";
-                break;
-            case 1780:
-                if ((campaign.State.Bookmarks?.Count ?? 0) == 0)
-                    throw new InvalidOperationException("Command Endgame & Galaxy button did not drop a tactical bookmark.");
-                Console.WriteLine("The first five Command tabs rendered and executed live clicks across Features 1-10.");
+                Console.WriteLine("The Command F6 deck now serves consolidated Mining operations; officers, squadrons, heat, hubs and crisis controls live on Fleet and Station. F6 routes to Atlas.");
                 PrepareHandlingView();
                 toastSeconds = 0;
                 campaign.Of(Banner.Freehold).Credits = 6000;

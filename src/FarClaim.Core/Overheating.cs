@@ -16,6 +16,13 @@ public sealed partial class Campaign
         _ => DamageType.Kinetic
     };
 
+    public static string DamageTag(Module gun) => WeaponDamageType(gun) switch
+    {
+        DamageType.Em => "EM",
+        DamageType.Thermal => "THM",
+        _ => "KIN"
+    };
+
     public static float DamageMultiplier(DamageType type, bool hittingShields) => (type, hittingShields) switch
     {
         (DamageType.Em, true) => 1.30f,
@@ -122,7 +129,7 @@ public sealed partial class Campaign
             {
                 ship.OverheatMask = (byte)(ship.OverheatMask & ~bit);
                 if (ship.Banner == Banner.Freehold)
-                    Report($"{ship.Name} {(Slot)s} burned out from overheating — apply Repair Paste or dock.", NoticeKind.Alert);
+                    Report($"{ship.Name} {(Slot)s} burned out from overheating — repair at a shipyard or apply Repair Paste.", NoticeKind.Alert);
             }
         }
     }

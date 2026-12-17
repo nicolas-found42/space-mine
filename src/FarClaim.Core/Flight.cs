@@ -290,7 +290,11 @@ public sealed partial class Campaign
         if (State.Tick % 3 == 0) Emit(NoticeKind.Beam, origin, hit.Point, ship.Banner, hit.Rock.Material, emitter: tool);
         var rock = hit.Rock;
         strip &= rock.Scanned && !assay;
-        var precision = (assay || tool == Module.VeinSieve && !strip) && rock.Scanned && rock.TraceRemaining > 0;
+        // A scanned Grade 3-4 relic face can be worked by a precision tool even when its
+        // trace reserve is spent; lower grades and unscanned faces remain bulk cuts.
+        var relicSeam = rock.Scanned && rock.Grade >= 3 && rock.Material == Material.Relics;
+        var precision = (assay || tool == Module.VeinSieve && !strip) && rock.Scanned &&
+            (rock.TraceRemaining > 0 || relicSeam);
         FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * (precision ? 1.31f : strip ? 1.45f : 1) * output);
         var standoff = hit.Distance;
         var flux = beam.Rating * ship.Fit.Cutting(precision) * OverheatOutputMultiplier(ship, Slot.Beam) * output * FlightDynamics.BeamFocus(standoff, reach);
@@ -309,7 +313,7 @@ public sealed partial class Campaign
             Module.DeepBeam => .09f, Module.SplitBeam => 2.8f, Module.ForkCutter => .52f,
             Module.HaulBeam => 2.2f, Module.VeinSieve => .76f, _ => 1.85f
         };
-        ReleaseCut(ship, sector, hit, tons, trace, strip ? Math.Min(3, rock.Units - tons) : 0, width);
+        ReleaseCut(ship, sector, hit, tons, trace, strip ? Math.Min(3, rock.Units - tons) : 0, width, precision: precision);
     }
 
     private RockHit? CutterContact(float across = 0)

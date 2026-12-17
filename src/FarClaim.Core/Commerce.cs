@@ -11,7 +11,7 @@ public readonly record struct StockPosition(int OnHand, int Private, int PublicI
 }
 public readonly record struct Quote(int Bid, int Ask);
 public readonly record struct RefitOffer(Fitting Plan, int NetCost, string? Blocker);
-public readonly record struct RepairOffer(int Price, int Alloy, string? Blocker);
+public readonly record struct RepairOffer(int Price, int Alloy, string? Blocker, int WearCost = 0);
 public enum BuyerStatus { NoExchange, Closed, CapacityCommitted, Unfunded, Open }
 public readonly record struct BuyerQuote(int Bid, int Intake, int RivalInbound, Banner? LeadingRival,
     int ExecutableUnits, int ExecutableValue, BuyerStatus Status);
@@ -496,8 +496,15 @@ public sealed partial class Campaign
     public int MarketIntake(SectorId at, Material material)
     {
         if (!Valid(at) || At(at).Port is not { } port) return 0;
+
+        // Level-I exchanges gate relic demand at 4 t until upgraded or covered by a
+        // Freehold trade treaty with the owning banner. Freehold-owned level-I
+        // exchanges keep the gate so early home-market relic dumping is throttled.
+        var relicGate = material == Material.Relics && port.Level < 2 &&
+            (port.Owner == Banner.Freehold || Between(Banner.Freehold, port.Owner) != Relation.Trade);
+        var quota = relicGate ? Math.Min(port.MarketQuota, LevelOneRelicQuota) : port.MarketQuota;
         return Math.Min(AvailableCapacity(at, market: true),
-            Math.Max(0, port.MarketQuota - port.MarketStock[material] - Inventory(at, material).PublicInbound - FreightHeldAt(at, true, material)));
+            Math.Max(0, quota - port.MarketStock[material] - Inventory(at, material).PublicInbound - FreightHeldAt(at, true, material)));
     }
 
     private int ReservedFunds(SectorId at)
@@ -900,7 +907,8 @@ public sealed partial class Campaign
     {
         if (!CanServiceAtYard(ship)) return new(0, 0, "Return to an available service yard.");
         var damage = (double)(ship.MaximumHull - ship.HitPoints);
-        if (damage <= 0.0)
+        var wearCost = ModuleOverhaulCost(ship);
+        if (damage <= 0.0 && wearCost <= 0)
             return new(0, 0, "Hull is already sound.");
 
         var port = At(ship.Sector).Port!;
@@ -921,14 +929,17 @@ public sealed partial class Campaign
                 ? 1.0 - Math.Min(0.05, (alloyRatio - 1.0) * 0.05)
                 : 1.0;
 
-        var rawPrice = Math.Ceiling(damage * BaseRepairRate * yardFactor * materialFactor);
-        var price = (int)Math.Clamp(rawPrice, 1.0, int.MaxValue);
-        var parts = ship.Withdrawal is not null || port.Owner != ship.Banner ? (int)Math.Ceiling(damage / 38) : 0;
+        var hullPrice = damage > 0.0
+            ? (int)Math.Clamp(Math.Ceiling(damage * BaseRepairRate * yardFactor * materialFactor), 1.0, int.MaxValue)
+            : 0;
+        var price = (int)Math.Clamp((long)hullPrice + wearCost, 1L, int.MaxValue);
+        var parts = damage > 0.0 && (ship.Withdrawal is not null || port.Owner != ship.Banner)
+            ? (int)Math.Ceiling(damage / 38) : 0;
         var blocker = Of(ship.Banner).Credits < price ? $"Repairs need {price:N0} cr." : port.Stock.Alloy < parts ?
             port.Owner == ship.Banner ? $"Deposit {parts - port.Stock.Alloy} t more alloy at the yard." : "The host yard is short of repair alloy." :
             (long)port.Funds + price > int.MaxValue ?
             "The yard treasury is full." : null;
-        return new(price, parts, blocker);
+        return new(price, parts, blocker, wearCost);
     }
 
     private ActionResult RepairVessel(Ship ship, int? expectedCost = null, int? expectedAlloy = null)
@@ -944,6 +955,7 @@ public sealed partial class Campaign
         port.Stock = port.Stock.Add(Material.Alloy, -quote.Alloy);
         RecordStockFlow(port, Material.Alloy, StockPool.Depot, -quote.Alloy);
         ship.HitPoints = ship.MaximumHull;
+        if (ship.ModuleWear is { } wear) Array.Clear(wear);
         if (ship.Banner == Banner.Freehold) State.Progress.Repairs++;
 
         // Major hull repairs pull modestly on local Alloy demand.
