@@ -745,6 +745,7 @@ public sealed partial class Campaign
         ship.TonsDelivered += shipment.Units;
         var margin = shipment.Payout - shipment.BuyCost;
         ship.LifetimeMargin += margin;
+        RecordRouteDelivery(ship, shipment.Origin, shipment.Destination, shipment.Units, margin);
         if (ship.Banner == Banner.Freehold)
         {
             State.Progress.Delivered += shipment.Units;

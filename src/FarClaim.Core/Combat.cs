@@ -735,6 +735,7 @@ public sealed partial class Campaign
         var sector = At(ship.Sector);
         if (ship.Id == State.Flagship && TowedCargo is { } tow) tow.Towed = false;
         ReleaseCaptain(ship.Id);
+        RecordRouteLoss(ship);
         if (ship.Freight is { } freight) ReleaseFreight(ship, freight, FreightOutcome.VesselLost);
         ClosePosting(ship, PostingOutcome.Lost);
         TrackProofDischarge(ship, ship.Sector, Material.Cells, ship.Cargo.Cells, intoDepot: false);

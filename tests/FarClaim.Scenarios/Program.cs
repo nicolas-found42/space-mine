@@ -119,7 +119,8 @@ var scenarios = new (string Name, Action Run)[]
     ("opt-in flagship tow keeps fit and cargo, loaner as fallback", FleetOrdersScenarios.FlagshipTowKeepsFitAndCargo),
     ("miner bulk pick leaves high-grade rock intact", FleetOrdersScenarios.MinerPickBulkLeavesHighGradeIntact),
     ("refine and return haul brings back only its own product", FleetOrdersScenarios.RefineAndReturnHaul),
-    ("weighted routes avoid queues, tolls and threat", FleetOrdersScenarios.WeightedRoutesAvoidQueuesTollsAndThreat)
+    ("weighted routes avoid queues, tolls and threat", FleetOrdersScenarios.WeightedRoutesAvoidQueuesTollsAndThreat),
+    ("route records track deliveries, losses and margin", FleetOrdersScenarios.RouteRecordsTrackDeliveriesLossesAndMargin)
 };
 try
 {

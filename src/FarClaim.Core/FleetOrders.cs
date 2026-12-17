@@ -31,5 +31,6 @@ public sealed partial class Campaign
         ValidateEscortPostings(state);
         ValidateMiningPicks(state);
         ValidateRefineOrders(state);
+        ValidateRouteRecords(state);
     }
 }

@@ -758,4 +758,65 @@ internal static class FleetOrdersScenarios
             "A safe route entered a hostile sector.");
         Check.World(game);
     }
+
+    public static void RouteRecordsTrackDeliveriesLossesAndMargin()
+    {
+        Check.That(!System.Text.Encoding.UTF8.GetString(Campaign.New().Serialize()).Contains("RouteRecords", StringComparison.Ordinal),
+            "A new campaign wrote route records.");
+        var (game, hauler, home, depot, at) = RefineFixture();
+        depot.Facilities = Facilities.Depot;
+        home.Stock = new(Ore: 60, Alloy: 40, Cells: 90);
+        Check.Give(game, new Assign(hauler.Id, new(Duty.Haul, Catalog.Home, at, Material.Cells)));
+        for (var second = 0; second < 600 && hauler.Deliveries < 2; second++) Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(game.RouteRecordOf(Catalog.Home, at) is { Deliveries: 2, Losses: 0, Margin: 0 } record &&
+            record.Tons == hauler.TonsDelivered && record.Tons > 0 && game.RouteRecordOf(at, Catalog.Home) is null,
+            "Two depot deliveries were not recorded on their route.");
+
+        // Exchange settlement adds the sale margin to the same route.
+        depot.Facilities = Facilities.Depot | Facilities.Exchange;
+        home.Stock = home.Stock.Add(Material.Cells, 40);
+        Check.Give(game, new Assign(hauler.Id, new(Duty.Haul, Catalog.Home, at, Material.Cells, SettleAtExchange: true)));
+        for (var second = 0; second < 600 && hauler.Deliveries < 3; second++) Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(game.RouteRecordOf(Catalog.Home, at) is { Deliveries: 3, Margin: > 0 } sold && sold.Margin == hauler.LifetimeMargin,
+            $"An exchange sale did not add its margin to the route ({game.RouteRecordOf(Catalog.Home, at)?.Margin} vs {hauler.LifetimeMargin}, " +
+            $"{hauler.Deliveries} deliveries, {hauler.Status}).");
+        Check.Give(game, new Assign(hauler.Id, Order.StandbyAt(Catalog.Home)));
+
+        // A hull lost with a booked shipment counts as a lost run on that route.
+        Check.Give(game, new SetRelation(Banner.Cinder, Relation.War));
+        var enemy = game.State.Ships.First(item => item.Banner == Banner.Cinder);
+        Check.Give(game, new Commission(Hull.Hauler, Catalog.Home));
+        var victim = game.State.Ships[^1];
+        victim.Sector = victim.Next = game.Flagship.Sector;
+        victim.Position = new(350, 0);
+        victim.Velocity = default;
+        victim.Order = Order.StandbyAt(victim.Sector);
+        victim.Cargo = new(Cells: 7);
+        victim.Shipment = new Shipment(Catalog.Home, at, Banner.Freehold, Material.Cells, 7, 0, 0, game.State.Tick / Campaign.TicksPerSecond, false);
+        victim.HitPoints = 4;
+        victim.Shield = 0;
+        game.State.Shots.Add(new() { Owner = enemy.Id, Banner = enemy.Banner, Position = victim.Position - new Vector2(53, 0),
+            Damage = 30, TicksLeft = 30, Velocity = new(5500, 0) });
+        for (var tick = 0; tick < 20 && victim.Alive; tick++) Check.Tick(game, 1);
+        Check.That(!victim.Alive && game.RouteRecordOf(Catalog.Home, at) is { Deliveries: 3, Losses: 1, LostTons: 7, LossPercent: 25 },
+            $"A lost shipment was not recorded as a lost run ({game.RouteRecordOf(Catalog.Home, at)?.Losses}).");
+        Check.That(game.RouteRecordsAt(at) is [{ Source.Value: 0 }] && game.RouteRecordsAt(new SectorId(5)).Count == 0,
+            "Route records were not listed for the sectors they touch.");
+
+        // The record survives a save; tampered records are refused.
+        var copy = Campaign.Deserialize(game.Serialize());
+        Check.That(copy.RouteRecordOf(Catalog.Home, at) is { Deliveries: 3, Losses: 1, LostTons: 7 } saved &&
+            saved.Tons == game.RouteRecordOf(Catalog.Home, at)!.Tons && saved.Margin == hauler.LifetimeMargin, "The route record changed across a save.");
+        var records = game.State.RouteRecords!;
+        records.Add(new RouteRecord { Source = Catalog.Home, Destination = at, Deliveries = 1 });
+        RefuseLoad(game, "A save with a duplicate route record loaded.");
+        records.RemoveAt(records.Count - 1);
+        records[0].Losses = -1;
+        RefuseLoad(game, "A save with a negative route loss count loaded.");
+        records[0].Losses = 1;
+        records.Add(new RouteRecord { Source = at, Destination = at });
+        RefuseLoad(game, "A save with a route to itself loaded.");
+        records.RemoveAt(records.Count - 1);
+        Check.World(game);
+    }
 }

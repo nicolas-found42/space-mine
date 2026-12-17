@@ -33,6 +33,23 @@ internal sealed partial class FarClaimGame
         toastSeconds = 0;
     }
 
+    private void PrepareRouteRecordProbe()
+    {
+        campaign = Campaign.New();
+        campaign.State.RouteRecords =
+        [
+            new() { Source = new(1), Destination = new(3), Deliveries = 3, Tons = 72, Margin = -45 },
+            new() { Source = Catalog.Home, Destination = new(1), Deliveries = 9, Tons = 216, Margin = 1840, Losses = 3, LostTons = 72 },
+            new() { Source = new(2), Destination = new(5), Deliveries = 4, Tons = 96, Margin = 300 }
+        ];
+        routeRecordOpen = false;
+        atlasDeskOpen = false;
+        Navigate(Deck.Atlas);
+        SelectChartSector(new(1));
+        ChooseAtlasLayer(ChartLayer.Routes);
+        toastSeconds = 0;
+    }
+
     private void PrepareRefineProbe()
     {
         campaign = Campaign.New();
@@ -303,6 +320,26 @@ internal sealed partial class FarClaimGame
                 break;
             case 99:
                 Console.WriteLine("Refine return passed: the toggle stayed off without a refinery, then transmitted a refine-and-return haul.");
+                PrepareRouteRecordProbe();
+                break;
+            case 100:
+                if (routeRecordOpen || !hotspots.Any(item => item.Label == "ROUTE RECORD" && item.Enabled && item.Rect.Bottom <= 751) ||
+                    !hotspots.Any(item => item.Label == "PLOT FLEET ORDER" && item.Enabled))
+                    throw new InvalidOperationException("The Routes inspector did not offer the route record beside the fleet order.");
+                click("ROUTE RECORD");
+                break;
+            case 101:
+                if (!routeRecordOpen || campaign.RouteRecordsAt(new(1)) is not [{ Deliveries: 9, LossPercent: 25 }, { Deliveries: 3, Losses: 0 }])
+                    throw new InvalidOperationException("ROUTE RECORD did not open the sector's routes, busiest first.");
+                captureNext = "169-route-record";
+                break;
+            case 102:
+                click("ROUTE RECORD");
+                break;
+            case 103:
+                if (routeRecordOpen || layer != ChartLayer.Routes)
+                    throw new InvalidOperationException("ROUTE RECORD did not return to the traffic view.");
+                Console.WriteLine("Route record passed: the Routes inspector listed runs, loss rate and margin per route, then returned to traffic.");
                 Console.WriteLine("Fleet order probes passed.");
                 Exit();
                 break;
