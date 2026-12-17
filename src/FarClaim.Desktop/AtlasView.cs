@@ -208,7 +208,7 @@ internal sealed partial class FarClaimGame
         if (layer == ChartLayer.Routes) DrawLaneRiskPatterns();
         if (layer == ChartLayer.Routes && routeDraft is null) DrawFreightContractLines(navPhase);
         if (layer == ChartLayer.Routes)
-            draw.Text("LANE WIDTH · FULFILLED T / 60s · ○ RESERVED · ● LOADED · HATCH RAID RISK", 64, 790, 11, Ink.Dim);
+            draw.Text("LANE WIDTH · FULFILLED T / 60s · RING RESERVED · DOT LOADED · HATCH RAID RISK", 64, 773, 11, Ink.Dim);
         // Physical raider flotillas are visible on the chart with their size and
         // whether they are in transit, so a player can intercept or screen them.
         if (campaign.RaiderFleets is { Count: > 0 } raiders && layer is ChartLayer.Claims or ChartLayer.Routes)
