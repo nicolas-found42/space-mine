@@ -36,6 +36,7 @@ var scenarios = new (string Name, Action Run)[]
     ("mining pressure, cargo and traffic occlusion", FractureScenarios.Interception),
     ("full belt impact conservation across repeated reloads", FractureScenarios.Stress),
     ("first ore through automated delivery", Opening),
+    ("seeded lanes through first automated delivery", SeededOpening),
     ("opening award funds distinct legal sorties and settles once", WakeAwardRoutes),
     ("earned charters use uncommitted Home funds after civilian exhaustion", CharterFundingRecovery),
     ("mining facilities respect depot reservations", MiningScenarios.DepotRoom),
@@ -420,6 +421,18 @@ static void WakeAwardRoutes()
     Check.That(!changed.Execute(new FileCharter(Campaign.WakeAward, AwardUse.SpotFreight, freight.Terms)).Ok &&
         changed.Credits == prior && changed.QuoteWakeAward(AwardUse.Cash).Blocker is null,
         "A stale freight offer prevented a later cash filing.");
+}
+
+static void SeededOpening()
+{
+    foreach (var seed in new[] { 41702, 41703, 41704 })
+    {
+        var pilot = new Pilot(seed, chart: Campaign.GenerateChart(seed, 10, 1, generated: true)) { PlayerCommands = true };
+        FlyOpening(pilot);
+        var game = pilot.Game;
+        Check.That(game.Network.Generated && game.State.Progress is { Sold: >= 12, Commissioned: 1, Delivered: > 0 } &&
+            Campaign.Deserialize(game.Serialize()).Digest() == game.Digest(), $"Seeded opening stalled or lost progress at {seed}.");
+    }
 }
 
 static void Opening()

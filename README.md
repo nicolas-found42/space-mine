@@ -14,6 +14,10 @@ If the SDK lives in `~/.dotnet` and your shell cannot find it, use `~/.dotnet/do
 
 An empty save opens **Chart a new campaign**. Choose a seed, 9–12 charted systems, up to two transit-only deadspace sectors, and a core security radius. The preview keeps the starting ports and a connected path through at least seven claimable systems. Adjust ore richness, rival fleets, aggression and crisis strength. Peaceful sandbox disables war and crises. Ironman disables in-flight restore. Launch starts the campaign and saves it. Existing saves continue directly.
 
+**Lanes** starts on Classic. Switch to Seeded to preview a new network for your seed. **Practice** opens one-minute flight, mining and combat drills with separate scores for this session. You can also start them from Settings during a campaign. **Data Mods** lets you select a [local pack of modules, hull variants and commodity prices](docs/implementation/data-mods.md) for a separate save slot on the next launch.
+
+For a demo, append `-- --demo` to the launch command or build the desktop project with `-p:FarClaimDemo=true`. The demo uses a separate slot and ends after the five Passage charters or 90 minutes of campaign time, whichever comes first.
+
 ## First sortie
 
 | Control | Action |
@@ -42,7 +46,7 @@ In **Fleet**, cycle the order mode to make a hauler deliver an exact quantity on
 
 **F10 → Outfit & First Crew Order** follows your first sale through fitting, assignment and the crew's first delivery receipt. For controller users, the handbook includes the button map. In Settings, open **Controller** in the bindings section and select two flight actions to swap their buttons. The stick switch exchanges aim and thrust. Deck navigation stays fixed. When entering a name, use the D-pad to choose a character, X to add, Y to erase, A to accept or B to cancel. Settings has input, audio, text scale, contrast, motion and flash options.
 
-On macOS, enable **VoiceOver** in the game under **Settings → Audio Mixer**, or press **Control + Shift + F9** from any deck. With system VoiceOver already running, Far Claim announces the deck, focused control and its unavailable reason, and important action and flight feedback. Use the game's arrow keys or controller focus controls, and Enter or A to select. **Control + Shift + F10** reads your current sector, speed or berth, hull, shields, heat, cargo, credits and gate lock on demand.
+On macOS, enable **VoiceOver** in the game under **Settings → Audio Mixer**, or press **Control + Shift + F9** from any deck. System VoiceOver can navigate and press the current deck’s controls. With announcements enabled, Far Claim announces the deck, focused control and its unavailable reason, and important action and flight feedback. Use the game's arrow keys or controller focus controls, and Enter or A to select. **Control + Shift + F10** reads your current sector, speed or berth, hull, shields, heat, cargo, credits and gate lock on demand.
 
 The opening **Wake Check-Out** is a five-step guided contract: scan the three starter boulders, cut and tractor the first chunk, demonstrate precision/core splitting on the Grade-3 ice boulder, berth and sell at the Exchange, then unlock the Fleet and Charter decks progressively. It can be turned off in Settings. Key bindings live in `bindings.json` under `FarClaim` in Local Application Data and can be remapped in-game with conflict checks; a twin-stick gamepad is also supported.
 
@@ -61,6 +65,10 @@ Dock at a port with an intact shipyard and open **F4 → Fittings**. Choose **Be
 | Stasis orb | **F** slows a ship, spinning rock or loose cargo on contact. Use it to settle a drifting fragment without removing ore. Ships can accelerate again immediately. |
 | Shield leech | **F** restores half the shield points actually taken from another ship, up to your shield capacity. Hull damage gives no charge. |
 
+In **Fittings → Power Order**, rank the systems that should stay on when the capacitor runs down. In the ship designer, occupied cells determine the hull’s clearance through cuts. An eligible service mount can carry an auxiliary gun with its own aim and cooldown. **Library → Manage → Copy Text** copies a share code. Paste it through **Import** or browse designs in **Blueprint Exchange**, a local folder of published designs.
+
+To capture a disabled hostile ship, bring a flagship with at least two crew within 240 units. Choose **Board** when at least two seconds of subsystem failure remain. Maintain contact for two seconds to transfer one crew member to the prize.
+
 Cargo mass affects acceleration and turning, and rising heat gradually reduces thrust. Outfitting shows braking time and compares cool-thrust performance at the current load.
 
 Earned charter awards can be filed from the charter office, choosing between a cash grant and a tangible branch reward (blueprint, named officer, probe pack, or hub license). Cash at the Wake can fund an outfitting appointment or a first freight load. Configure a crewed second ship with Mine and select its work sector, commodity, and receiving port. Enable nearby prospecting if crews should seek another reachable belt when the assigned source dries up. Freehold depots supply construction and production, and public exchanges settle commodity sales for credits. The Atlas shows booked and anticipated arrivals, forecasts shortages, and lets you plot standing orders, place limit orders, launch probes, and review diplomatic costs before committing.
@@ -73,6 +81,8 @@ Place a relay from a physical construction kit near the center of an unoccupied 
 
 Use **Tactics** in flight to pause for orders. **F2 → Fleet Command** opens officers, wings, thermal control, stances, support roles, drones, company policies and depot tenders. **F4 → Fittings → Ship Designer** includes ghost fitting, hull layout and the blueprint library. **F4 → Facilities** sets the depot priority. In the Atlas, open a foreign embassy for probes, bonds, treaties, warrants and border aims. Check the report age before acting on a remote price.
 
+The Exchange ledger shows civic funds. A crewed fleet ship working away from Freehold ports uses one of its four field stores every 90 seconds. A shortage slows work and travel. Return to a Freehold port with depot cells to restock. In Atlas diplomacy, a border objective gives you 180 seconds to earn a truce. Withdrawal costs two standing and expiry costs five.
+
 The app saves in the current user's Local Application Data directory under `FarClaim`. It retains the previous valid generation alongside the primary save, plus the newest 3 numbered generations (`campaign.save.json.g<n>`), each stamped with its tick and digest. Loading takes the newest generation that still matches its digest; Settings → Save History lists them and restores an older one, which saves on under a new number. New saves use version 11. The reader accepts version 10. Keep a separate copy of the entire old slot before upgrading if you need to return to the previous build. Manual save acknowledges the completed snapshot's tick.
 
 ## Run checks
@@ -81,6 +91,8 @@ The app saves in the current user's Local Application Data directory under `FarC
 dotnet build -c Release
 dotnet run --project tests/FarClaim.Scenarios -c Release
 ```
+
+Run `dotnet run --project tests/FarClaim.Scenarios -c Release -- --soak 32` to check 32 seeds across eight simulated minutes each, including a save and resume halfway through.
 
 Run `scripts/verify_research.sh` for the six production and trade campaigns on seeds 41702–41704, their hidden desktop replays, both opening choices, the expedition controls, rendering, audio and asset checks. It creates a fresh evidence directory and runs audio through the null driver. See the [research implementation index](docs/implementation/) for coverage and test boundaries.
 

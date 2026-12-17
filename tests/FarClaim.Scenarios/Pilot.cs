@@ -23,7 +23,7 @@ using System.Numerics;
 
 namespace FarClaim.Scenarios;
 
-internal sealed partial class Pilot(int seed, bool recordProof = false)
+internal sealed partial class Pilot(int seed, bool recordProof = false, CampaignConfig? chart = null)
 {
     private static class FlightLaw
     {
@@ -125,7 +125,7 @@ internal sealed partial class Pilot(int seed, bool recordProof = false)
 
     public bool PlayerCommands { get; set; }
 
-    public Campaign Game { get; } = Campaign.New(seed);
+    public Campaign Game { get; } = chart == null ? Campaign.New(seed) : Campaign.NewConfigured(chart);
     public List<ReplaySegment> Segments { get; } = [];
     public Ship Ship => Game.Flagship;
 
