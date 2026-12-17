@@ -65,6 +65,9 @@ internal sealed partial class FarClaimGame
                 ship.Heading = Campaign.Angle(hunter.Position - ship.Position) + .03f;
                 if (campaign.AssessGimbal(ship) is not { } held || held.Target != hunter.Id)
                     throw new InvalidOperationException("The flagship's gun did not lock the hostile ahead inside its gimbal cone.");
+                // A gun mount knocked offline for five seconds, as a heavy hit leaves it.
+                ship.Fault = Subsystem.Gun;
+                ship.FaultTicks = 5 * Campaign.TicksPerSecond;
                 captureNext = "148-combat-skirmish";
                 break;
             case 53:
@@ -74,8 +77,11 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The cockpit did not draw the gimbal cone and lead pip for a locked hostile.");
                 if (!flakPresented)
                     throw new InvalidOperationException("The flight view did not draw the point-defence burst.");
+                if (presentedFault != "GUN OFFLINE 5S")
+                    throw new InvalidOperationException($"The cockpit fault readout showed '{presentedFault}' for a gun offline 5 s.");
                 Console.WriteLine("Combat probe: a hostile escort boosted to close and its plume reached the flight view; " +
-                    "the gimbal cone and lead pip marked the locked hull; the flak rig engaged a bolt on screen.");
+                    "the gimbal cone and lead pip marked the locked hull; the flak rig engaged a bolt on screen; " +
+                    "the cockpit read out the offline gun mount.");
                 break;
         }
     }

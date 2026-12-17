@@ -10,12 +10,29 @@ internal sealed partial class FarClaimGame
     private bool hostileBoostPresented;
     private bool gimbalLeadPresented;
     private bool flakPresented;
+    private string? presentedFault;
 
     private void ResetCombatPresentation()
     {
         hostileBoostPresented = false;
         gimbalLeadPresented = false;
         flakPresented = false;
+        presentedFault = null;
+    }
+
+    // Under the shield gauge: a red strip with a countdown while a subsystem is offline, an amber one while it
+    // runs degraded and needs a port.
+    private void DrawFaultReadout(Ship ship)
+    {
+        var offline = ship.FaultTicks > 0;
+        var name = ship.Fault.ToString().ToUpperInvariant();
+        var text = offline ? $"{name} OFFLINE {(ship.FaultTicks + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond}S"
+            : $"{name} DEGRADED · PORT";
+        var strip = new Rectangle(503, 841, 209, 23);
+        CutFill(strip, 5, offline ? Ink.Red : Ink.Amber);
+        DrawMark(Mark.Warning, new(517, 852), 7, Ink.Background);
+        draw.Text(text, 534, 845, 14, Ink.Background);
+        presentedFault = text;
     }
 
     // Point-defence bursts from the last fifth of a second: a bright tracer to the bolt and a starburst where it

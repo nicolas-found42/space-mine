@@ -14,7 +14,8 @@ public sealed partial class Campaign
     // The player's current gimbal lock, or null when no hostile lead point is inside the gun's cone and range.
     public GimbalLock? AssessGimbal(Ship ship)
     {
-        if (!ship.Alive || ship.Docked || ship.TransitSeconds != 0 || Catalog.Gimbal(ship.Fit.Gun) <= 0f) return null;
+        if (!ship.Alive || ship.Docked || ship.TransitSeconds != 0 || Catalog.Gimbal(ship.Fit.Gun) <= 0f ||
+            SubsystemOffline(ship, Subsystem.Sensors)) return null;
         GimbalLock? best = null;
         if (ship.Banner == Banner.Freehold && GetFocusTarget(ship.Sector) is { } focus && Find(focus) is { } focused &&
             Lock(ship, focused, ship.Fit.Gun) is { } preferred)

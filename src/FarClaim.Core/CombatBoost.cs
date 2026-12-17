@@ -25,7 +25,8 @@ public sealed partial class Campaign
         if (!pursuing && !fleeing || ship.Heat >= AiBoostHeatCeiling) return false;
         // A pursuer keeps half its shield for the fight it is closing on; a fleeing hull may spend it all.
         if (pursuing && ship.Shield < ship.MaximumShield * AiPursuitShieldReserve) return false;
-        if (Suspended(ship) == HeatGuard.Drive || IsModuleBurnedOut(ship, Slot.Drive)) return false;
+        if (Suspended(ship) == HeatGuard.Drive || IsModuleBurnedOut(ship, Slot.Drive) || SubsystemOffline(ship, Subsystem.Drive))
+            return false;
         var burstCost = BoostShieldPerSecond * StepTime;
         if (ship.Shield < burstCost) return false;
         if (desiredVelocity.LengthSquared() < 1f) return false;

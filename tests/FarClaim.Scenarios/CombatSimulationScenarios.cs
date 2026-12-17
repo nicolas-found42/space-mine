@@ -268,4 +268,119 @@ internal static class CombatSimulationScenarios
         catch (InvalidDataException) { rejected = true; }
         Check.That(rejected, "A point defence recharge beyond its range was accepted.");
     }
+
+    public static void SubsystemDamage()
+    {
+        Ship Undock(Campaign game)
+        {
+            var player = game.Flagship;
+            player.Docked = false;
+            player.Position = new(0, 600);
+            player.Velocity = default;
+            player.Heading = 0;
+            player.Heat = 0;
+            return player;
+        }
+
+        // Heavy unshielded hits roll for a fault; light ones never do.
+        (int Hits, Subsystem Fault, bool Lasting, string? Notice) Pound(int damage, float hull)
+        {
+            var game = Arena();
+            var player = Undock(game);
+            for (var hit = 1; hit <= 30; hit++)
+            {
+                player.Position = new(0, 600);
+                player.Velocity = default;
+                player.Shield = 0;
+                player.ShieldDelay = 1000;
+                player.HitPoints = player.MaximumHull * hull;
+                game.State.Shots.Add(new()
+                {
+                    Owner = new(9000), Emitter = Module.Coilgun, Banner = Banner.Cinder, Position = new(-120, 600),
+                    Velocity = new(670, 0), Damage = damage, TicksLeft = 54
+                });
+                Check.Tick(game, 12);
+                if (player.Fault != Subsystem.None)
+                    return (hit, player.Fault, player.FaultLasting, game.State.Log.Count > 0 ? game.State.Log[0].Text : null);
+            }
+            return (0, Subsystem.None, false, null);
+        }
+        var light = Pound(4, .9f);
+        var heavy = Pound(14, .9f);
+        var critical = Pound(14, .3f);
+        Console.WriteLine($"  subsystem: heavy hit #{heavy.Hits} took the {heavy.Fault} offline; critical hit #{critical.Hits} " +
+            $"left the {critical.Fault} {(critical.Lasting ? "degraded" : "sound")}; notice '{heavy.Notice}'");
+        Check.That(light.Hits == 0, "A light hit knocked a subsystem offline.");
+        Check.That(heavy.Hits > 0 && !heavy.Lasting && heavy.Notice?.Contains("knocked offline") == true,
+            "Heavy hull hits never knocked a subsystem offline with a notice.");
+        Check.That(critical.Hits > 0 && critical.Lasting && critical.Notice?.Contains("repaired at a port") == true,
+            "A hit below 35% hull did not leave the subsystem degraded until a port repair.");
+
+        // Each subsystem's effect, against an otherwise identical sound hull.
+        Campaign Faulted(Subsystem system, int ticks, bool lasting = false)
+        {
+            var game = Arena();
+            var player = Undock(game);
+            player.Fault = system;
+            player.FaultTicks = ticks;
+            player.FaultLasting = lasting;
+            return game;
+        }
+        var thrust = new FlightInput(0, 1, false, false, false, false);
+        var sound = Faulted(Subsystem.None, 0);
+        var lame = Faulted(Subsystem.Drive, 300);
+        Check.Tick(sound, 60, thrust);
+        Check.Tick(lame, 60, thrust);
+        Check.That(lame.Flagship.Velocity.Length() < sound.Flagship.Velocity.Length() * .5f,
+            "An offline drive still delivered full thrust.");
+        var noBoost = Faulted(Subsystem.Drive, 300);
+        noBoost.Step(thrust with { Boost = true });
+        Check.That(!noBoost.Flagship.DriveOutput.Boosting, "An offline drive still boosted.");
+
+        var fire = new FlightInput(0, 0, false, false, false, true);
+        var jammed = Faulted(Subsystem.Gun, 300);
+        Check.Tick(jammed, 30, fire);
+        Check.That(jammed.State.Shots.Count == 0, "An offline gun mount still fired.");
+        var worn = Faulted(Subsystem.Gun, 0, lasting: true);
+        var clean = Faulted(Subsystem.None, 0);
+        worn.Step(fire);
+        clean.Step(fire);
+        Check.That(worn.State.Shots.Count > 0 && worn.Flagship.FireCooldown > clean.Flagship.FireCooldown,
+            "A degraded gun mount did not fire more slowly.");
+
+        var dark = Faulted(Subsystem.Shield, 300);
+        var lit = Faulted(Subsystem.None, 0);
+        foreach (var game in new[] { dark, lit })
+        {
+            game.Flagship.Shield = 0;
+            game.Flagship.ShieldDelay = 0;
+            Check.Tick(game, 60);
+        }
+        Check.That(dark.Flagship.Shield == 0 && lit.Flagship.Shield > 0, "An offline shield emitter still recharged.");
+
+        var blind = Faulted(Subsystem.Sensors, 300);
+        Spawn(blind, Banner.Cinder, Hull.Frigate, new(400, 600), Duty.Standby, MathF.PI);
+        Check.That(blind.AssessGimbal(blind.Flagship) is null, "Blind sensors still held a gimbal lock.");
+
+        // A sound outage clears when it runs out; a lasting one stays degraded, survives a save, and a port clears it.
+        var brief = Faulted(Subsystem.Drive, 30);
+        Check.Tick(brief, 30);
+        Check.That(brief.Flagship.Fault == Subsystem.None, "A short outage outlived its timer.");
+        var scarred = Faulted(Subsystem.Shield, 30, lasting: true);
+        Check.Tick(scarred, 30);
+        var reopened = Campaign.Deserialize(scarred.Serialize());
+        var kept = reopened.Flagship;
+        Check.That(kept is { Fault: Subsystem.Shield, FaultTicks: 0, FaultLasting: true } &&
+            Campaign.SubsystemOutput(kept, Subsystem.Shield) is > .7f and < .8f, "A degraded subsystem did not survive a save.");
+        Check.Park(reopened, Catalog.Home);
+        Check.That(reopened.QuoteRepair(kept).Blocker is null, "A degraded subsystem could not be quoted for repair.");
+        Check.Give(reopened, new Repair(kept.Id));
+        Check.That(kept.Fault == Subsystem.None && !kept.FaultLasting, "A port repair left the subsystem degraded.");
+        var corrupt = Faulted(Subsystem.None, 0);
+        corrupt.Flagship.FaultTicks = 40;
+        var rejected = false;
+        try { Campaign.Deserialize(corrupt.Serialize()); }
+        catch (InvalidDataException) { rejected = true; }
+        Check.That(rejected, "A fault timer with no subsystem was accepted.");
+    }
 }

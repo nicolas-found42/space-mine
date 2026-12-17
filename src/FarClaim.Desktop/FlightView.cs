@@ -1364,7 +1364,8 @@ internal sealed partial class FarClaimGame
             draw.Text($"THRUST LIMITED  {output:0%}", 781, 845, 14, Ink.Background);
         }
 
-        if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
+        if (ship.Fault != Subsystem.None) DrawFaultReadout(ship);
+        else if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
             draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
 
         if (campaign.State.PulseTarget == null && campaign.NearbyCloud() is { } cloud &&

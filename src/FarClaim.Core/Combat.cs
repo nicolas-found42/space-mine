@@ -13,8 +13,9 @@
 // retreats when shields break at low HP, and avoids stacking; ArcLance fires past 630u and Scattergun holds fire
 // past 290u; high heat adds slight fire cooldown/dispersion; recoil/knockback nudges ships; off-screen battles
 // respect escort screens without list-order bias; RecoverFlagship picks safest Exchange port and clears delays.
-// Left out (requires other files): persistent per-ship morale/target locks on Ship, ammo pools, subsystem hits,
-// and physical port-battery projectiles (ShipId type is external so batteries emit NoticeKind.Shot locally).
+// Subsystem hits live in Subsystems.cs. Left out (requires other files): persistent per-ship morale/target locks
+// on Ship, ammo pools, and physical port-battery projectiles (ShipId type is external so batteries emit
+// NoticeKind.Shot locally).
 using System.Numerics;
 
 namespace FarClaim.Core;
@@ -199,6 +200,7 @@ public sealed partial class Campaign
         grid.Clear();
         foreach (var ship in State.Ships)
         {
+            if (ship.Fault != Subsystem.None) TickFault(ship);
             if (!ship.Alive || ship.Sector != sector.Id || ship.TransitSeconds != 0) continue;
             active.Add(ship);
             grid.Add(ship);
@@ -218,8 +220,10 @@ public sealed partial class Campaign
 
             var hullRatio = TacticalRuntime.HullRatio(ship);
             var mass = TacticalRuntime.EffectiveMass(ship);
-            var maxSpeed = TacticalRuntime.MaxSpeed(ship, mass, hullRatio) * EffectiveSpeedMultiplier(ship);
-            var sensorRange = TacticalRuntime.SensorRange(ship);
+            var maxSpeed = TacticalRuntime.MaxSpeed(ship, mass, hullRatio) * EffectiveSpeedMultiplier(ship) *
+                SubsystemOutput(ship, Subsystem.Drive);
+            // Blind sensors still see half as far: the hull keeps its own eyes and the sector's comms chatter.
+            var sensorRange = TacticalRuntime.SensorRange(ship) * MathF.Max(.5f, SubsystemOutput(ship, Subsystem.Sensors));
             var weapon = TacticalRuntime.GetWeaponEnvelope(ship.Fit.Gun, dt, ShipRadius(ship));
 
             grid.GatherInRange(ship.Position, sensorRange, nearby);
@@ -493,9 +497,10 @@ public sealed partial class Campaign
         // Gun overheat is a direct 1.45x output multiplier on projectile damage; a burned-out
         // gun yields 0 and suppresses the shot. Beam/drive/shield slots apply their own multipliers.
         var output = OverheatOutputMultiplier(ship, Slot.Gun);
-        if (output <= 0f) return;
+        var mount = SubsystemOutput(ship, Subsystem.Gun);
+        if (output <= 0f || mount <= 0f) return;
         var heatLoad = MathF.Max(0f, (ship.Heat - TacticalRuntime.ThermalLagStart) / (100f - TacticalRuntime.ThermalLagStart));
-        ship.FireCooldown = (int)MathF.Round(profile.Cooldown * (1f + TacticalRuntime.MaxThermalCooldownPenalty * heatLoad));
+        ship.FireCooldown = (int)MathF.Round(profile.Cooldown * (1f + TacticalRuntime.MaxThermalCooldownPenalty * heatLoad) / mount);
         ship.Heat = Math.Min(100f, ship.Heat + gun.Heat * 0.39f);
 
         var rounds = ship.Fit.Gun == Module.Scattergun ? 3 : 1;
@@ -671,8 +676,10 @@ public sealed partial class Campaign
                 else hit.Velocity += TacticalRuntime.NormalizeOrZero(relVel) * knockback;
 
                 var shieldBefore = hit.Shield;
+                var hullBefore = hit.HitPoints;
                 Damage(hit, effectiveDamage, impactPoint, shot.Banner, shot.Owner,
                     type: WeaponDamageType(shot.Emitter));
+                StrikeSubsystem(hit, hullBefore - hit.HitPoints);
                 if (shot.Emitter == Module.ShieldLeech) Siphon(Find(shot.Owner), hit, shieldBefore);
                 sector.LastBattle = State.Tick;
                 if (State.Shots.Count == 0) return;
@@ -837,6 +844,7 @@ public sealed partial class Campaign
         State.RefitUndo?.RemoveAll(entry => entry.Ship == ship.Id);
         ship.ModuleWear = null;
         ship.OverheatMask = 0;
+        ClearFault(ship);
         ship.HitPoints = ship.MaximumHull;
         ship.Shield = ship.MaximumShield;
         State.Wing = default;

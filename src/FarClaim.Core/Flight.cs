@@ -102,7 +102,7 @@ public sealed partial class Campaign
         ship.TravelTicks = input.Travel && highPower ? Math.Min(TravelSpool, ship.TravelTicks + 1) : 0;
         var cruising = ship.TravelTicks == TravelSpool;
         const float burstCost = BoostShieldPerSecond * StepTime;
-        var boost = input.Boost && highPower && !cruising && ship.Shield >= burstCost;
+        var boost = input.Boost && highPower && !cruising && ship.Shield >= burstCost && !SubsystemOffline(ship, Subsystem.Drive);
         if (boost)
         {
             ship.Shield -= burstCost;
@@ -223,7 +223,8 @@ public sealed partial class Campaign
                 var charge = FlightDynamics.ShieldTrickle +
                     FlightDynamics.ShieldSurge * (1 - Math.Max(0, shield / maximum));
                 var rate = (ship.Docked ? 16 : 5.6f) * charge * FlightDynamics.Efficiency(heat);
-                var gain = Math.Min(maximum - shield, rate * ship.Fit.Tune.Recharge() * ship.Fit.Rigs.Recharge() * OverheatOutputMultiplier(ship, Slot.Shield) * StepTime);
+                var gain = Math.Min(maximum - shield, rate * ship.Fit.Tune.Recharge() * ship.Fit.Rigs.Recharge() *
+                    OverheatOutputMultiplier(ship, Slot.Shield) * SubsystemOutput(ship, Subsystem.Shield) * StepTime);
                 ship.Shield = Math.Min(ship.MaximumShield, shield + gain);
                 heat = FlightDynamics.BoundHeat(heat + gain * FlightDynamics.ShieldHeatPerPoint);
             }
