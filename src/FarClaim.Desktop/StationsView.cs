@@ -571,7 +571,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(YardWorkers(work), 1035, 476, 346, 14, work.ToolsRunning ? Ink.Mint : Ink.Amber);
             var status = work.ToolsRunning
                 ? $"{yard.WorkPerSecond} WORK/S · ABOUT {(int)Math.Ceiling((double)(project.WorkTarget - project.Work) / yard.WorkPerSecond)} S LEFT"
-                : YardSupplyHint(work);
+                : YardSupplyHint(at, work);
             DrawTrimmed(status, 1035, 498, 346, 13, Ink.Dim);
             if (waiting && project.Buyer == Banner.Freehold)
             {
@@ -582,7 +582,7 @@ internal sealed partial class FarClaimGame
             }
             else if (!waiting)
             {
-                DrawTrimmed(work.UpkeepLimited ? YardSupplyHint(work) : "MATERIALS COMMITTED TO THE HULL",
+                DrawTrimmed(work.UpkeepLimited ? YardSupplyHint(at, work) : "MATERIALS COMMITTED TO THE HULL",
                     1035, 526, 346, 13, work.UpkeepLimited ? Ink.Amber : Ink.Dim);
                 if (project.Buyer == Banner.Freehold && project.ExtraCopies > 0)
                     Button(new(1035, 622, 346, 41), $"CANCEL {project.ExtraCopies} UNSTARTED", () => Apply(new CancelHull(at, project.Id)));

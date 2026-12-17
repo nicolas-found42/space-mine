@@ -275,7 +275,81 @@ internal sealed partial class FarClaimGame
             case 66:
                 Console.WriteLine("Routes layer draws signed contracts with load, deadline and ETA, and a blocker when stalled.");
                 break;
-            case 67:
+            case 70:
+            {
+                campaign = Campaign.New();
+                campaign.Of(Banner.Freehold).Credits = 5000;
+                var port = campaign.At(Catalog.Home).Port!;
+                port.Stock = default;
+                port.MarketStock = default;
+                if (!Apply(new QueueHull(Hull.Hauler, Catalog.Home)).Ok || port.Build is null)
+                    throw new InvalidOperationException("The readout probe could not queue a yard hull.");
+                Navigate(Deck.Atlas);
+                ChooseAtlasLayer(ChartLayer.Claims);
+                selectedSector = Catalog.Home;
+                break;
+            }
+            case 72:
+            {
+                Expect("NEEDS", "The yard hint did not name its missing inputs.");
+                Expect("ALLOY · NONE INBOUND", "A starved yard did not say that nothing is inbound.");
+                var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+                var hauler = AddProbeShip(Hull.Hauler);
+                hauler.Sector = hauler.Next = neighbor;
+                hauler.Cargo = new(Alloy: 6);
+                hauler.Shipment = new(neighbor, Catalog.Home, Banner.Freehold, Material.Alloy, 6, 0, 0,
+                    campaign.State.Tick / Campaign.TicksPerSecond);
+                break;
+            }
+            case 74:
+            {
+                var eta = campaign.ForecastSupply(Catalog.Home, Material.Alloy, StockPool.Depot).ArrivalSeconds;
+                Expect($"ALLOY · +6 T ETA {eta}S", "A yard waiting on alloy did not show the booked inbound and its ETA.");
+                captureNext = "170-yard-inbound";
+                break;
+            }
+            case 75:
+            {
+                campaign = Campaign.New();
+                campaign.Of(Banner.Freehold).Credits = 4200;
+                var destination = new SectorId(1);
+                campaign.At(destination).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay };
+                var hauler = AddProbeShip(Hull.Hauler);
+                if (!Apply(new Assign(hauler.Id, new(Duty.Haul, Catalog.Home, destination, Material.Cells))).Ok)
+                    throw new InvalidOperationException("Could not assign the origin stock readout fixture.");
+                campaign.Local.Port!.Stock = default;
+                campaign.Local.Port.MarketStock = new(Cells: 16);
+                for (var tick = 0; tick < Campaign.TicksPerSecond * 2 && !hauler.Status.StartsWith(OriginStockStatus, StringComparison.Ordinal); tick++)
+                    campaign.Step();
+                if (!hauler.Status.StartsWith(OriginStockStatus, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"The readout hauler did not wait on origin stock: {hauler.Status}");
+                probeReadoutShip = hauler.Id;
+                SelectShip(hauler);
+                Navigate(Deck.Fleet);
+                break;
+            }
+            case 77:
+            {
+                Expect("depot stock 0 t · reserve 10 t · none inbound", "A hauler waiting on origin stock did not say nothing is inbound.");
+                var supplier = AddProbeShip(Hull.Hauler);
+                var neighbor = Catalog.Neighbors(Catalog.Home)[1];
+                supplier.Sector = supplier.Next = neighbor;
+                supplier.Cargo = new(Cells: 5);
+                supplier.Shipment = new(neighbor, Catalog.Home, Banner.Freehold, Material.Cells, 5, 0, 0,
+                    campaign.State.Tick / Campaign.TicksPerSecond);
+                break;
+            }
+            case 79:
+            {
+                var eta = campaign.ForecastSupply(Catalog.Home, Material.Cells, StockPool.Depot).ArrivalSeconds;
+                Expect($"+5 t ETA {eta}s", "A hauler waiting on origin stock did not show the inbound lot and ETA.");
+                captureNext = "171-fleet-origin-inbound";
+                break;
+            }
+            case 80:
+                Console.WriteLine("Yard and fleet waits name the inbound tonnage and ETA, or say nothing is inbound.");
+                break;
+            case 81:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();

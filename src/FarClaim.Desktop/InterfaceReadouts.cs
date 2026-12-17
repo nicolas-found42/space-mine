@@ -169,4 +169,15 @@ internal sealed partial class FarClaimGame
                 10, tint);
         }
     }
+
+    // What is already booked toward a stock that a ship or yard is waiting on, so a player can tell a
+    // wait that will clear by itself from one that needs a new supply order.
+    private string InboundSuffix(SectorId at, Material material, StockPool pool, bool sentence = false)
+    {
+        var forecast = campaign.ForecastSupply(at, material, pool);
+        var text = forecast.Inbound <= 0 ? " · NONE INBOUND" : forecast.ArrivalSeconds is { } eta
+            ? $" · +{forecast.Inbound} T ETA {eta}S" : $" · +{forecast.Inbound} T INBOUND";
+        // Fleet status lines are sentence case; keep the ETA acronym upright there.
+        return sentence ? text.ToLowerInvariant().Replace("eta ", "ETA ", StringComparison.Ordinal) : text;
+    }
 }
