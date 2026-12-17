@@ -151,7 +151,7 @@ internal sealed partial class FarClaimGame
             }
             else OpenPostureReview(draft.Market, draft.Banner, draft.Target);
         }, terms.Blocker is null, style: closing ? ControlStyle.Hazard : ControlStyle.Primary,
-            glyph: closing ? Mark.Warning : Mark.Diplomacy, primaryFocus: true);
+            glyph: closing ? Mark.Warning : Mark.Diplomacy, primaryFocus: true, disabledReason: terms.Blocker);
     }
 
     private CeasefireTerms DrawCeasefireControl(Rectangle box, Banner banner, bool compact = false)
@@ -206,7 +206,8 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(status, 1036, 446, 346, 12, Ink.Dim);
         }
         Control(new(1035, 473, 349, 34), $"LAUNCH INTEL PROBE · {campaign.ScanProbePrice} CR",
-            () => Apply(new LaunchScanProbe(draft.Market)), campaign.Credits >= campaign.ScanProbePrice, glyph: Mark.Scanner);
+            () => Apply(new LaunchScanProbe(draft.Market)), campaign.Credits >= campaign.ScanProbePrice, glyph: Mark.Scanner,
+            disabledReason: $"NEED {campaign.ScanProbePrice} CR");
 
         if (relation == Relation.War)
         {

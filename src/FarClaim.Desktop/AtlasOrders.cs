@@ -428,9 +428,11 @@ internal sealed partial class FarClaimGame
                     var limit = mode == OrderMode.DeliverOnce
                         ? Math.Min(Math.Max(1, ship?.Capacity ?? 1), OrderAutonomy.MaximumTons) : OrderAutonomy.MaximumTons;
                     var floor = mode == OrderMode.DeliverOnce ? 1 : 0;
-                    Button(new(1236, 570, 36, 30), "-", () => AdjustAtlasRouteTons(draft, -1), order.Autonomy.Tons > floor);
+                    Button(new(1236, 570, 36, 30), "-", () => AdjustAtlasRouteTons(draft, -1), order.Autonomy.Tons > floor,
+                        disabledReason: "AT THE MINIMUM QUANTITY");
                     draw.Center($"{order.Autonomy.Tons} T", new(1306, 585), 12, Cyan);
-                    Button(new(1338, 570, 46, 30), "+", () => AdjustAtlasRouteTons(draft, 1), order.Autonomy.Tons < limit);
+                    Button(new(1338, 570, 46, 30), "+", () => AdjustAtlasRouteTons(draft, 1), order.Autonomy.Tons < limit,
+                        disabledReason: "AT THE MAXIMUM QUANTITY");
                 }
             }
         }

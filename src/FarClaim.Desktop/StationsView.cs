@@ -143,7 +143,9 @@ internal sealed partial class FarClaimGame
             var index = fittingPreview is { } selected ? Array.IndexOf(options, selected) : -1;
             fittingPreview = options[(index + 1) % options.Length];
             SelectSlot(slot, fittingPreview);
-        }, usable, glyph: Mark.Core);
+        }, usable, glyph: Mark.Core,
+            disabledReason: !Catalog.Ship(ship.Hull).SupportsSlot(slot) ? "THIS HULL HAS NO SUCH SOCKET" :
+                "NO OTHER MODULE FOR THIS SOCKET");
         if (fittingPreview is not null)
             Control(new(1112, 518, 270, 31), "CLEAR COMPARISON", () => fittingPreview = null);
     }
@@ -218,7 +220,8 @@ internal sealed partial class FarClaimGame
                 () =>
                 {
                     if (Apply(new PressOre(feed, true)).Ok) commodity = feed;
-                }, shortfall <= 0, glyph: CommodityMarks[(int)feed]);
+                }, shortfall <= 0, glyph: CommodityMarks[(int)feed],
+                disabledReason: shortfall > 0 ? $"FREE {shortfall} T OF HOLD SPACE TO UNPACK" : null);
         }
         var reserved = ship.Freight is { Phase: FreightPhase.Loaded } freight && freight.Terms.Material == commodity ? freight.Terms.Units : 0;
         var movable = Math.Max(0, ship.Cargo[commodity] - reserved);
@@ -259,19 +262,28 @@ internal sealed partial class FarClaimGame
         Control(new(64, 736, 174, 37), "BUY", () => Apply(new Exchange(commodity, buyQuantity)),
             buyBlocker is null && buyQuantity > 0, style: primary == "BUY" ? ControlStyle.Primary : ControlStyle.Secondary,
             visible: buyBlocker is not null ? "BUY LOCKED" : maxMarketLot ? $"BUY {buyQuantity}T {buy}CR" : $"BUY {buy} CR",
-            primaryFocus: primary == "BUY");
+            primaryFocus: primary == "BUY",
+            disabledReason: buyBlocker ?? (buyQuantity <= 0 ? "SELECT A LOT TO BUY" : null));
+        var sellBlocker = !docked ? "DOCK HERE TO TRADE" : !market ? "EXCHANGE OFFLINE" :
+            sellQuantity <= 0 ? "SELECT A LOT TO SELL" : movable < sellQuantity ? $"HOLD HAS {movable} T AVAILABLE" :
+            buyer.ExecutableUnits < sellQuantity ? "BUYER CANNOT TAKE THIS LOT" : "TRADE TREASURY LIMIT";
         Control(new(247, 736, 174, 37), "SELL", () => Apply(new Exchange(commodity, -sellQuantity)), canSell,
-            visible: !canSell ? "SELL LOCKED" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : $"SELL {sale} CR");
+            visible: !canSell ? "SELL LOCKED" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : $"SELL {sale} CR",
+            disabledReason: sellBlocker);
         Control(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()),
             canSellHold, style: primary == "SELL HOLD" ? ControlStyle.Primary : ControlStyle.Secondary, glyph: Mark.Depot,
-            primaryFocus: primary == "SELL HOLD");
+            primaryFocus: primary == "SELL HOLD",
+            disabledReason: !docked ? "DOCK HERE TO TRADE" : !market ? "EXCHANGE OFFLINE" : "NO UNRESERVED CARGO TO SELL");
         Control(new(617, 736, 166, 37), "STORE", () => Apply(new Store(commodity, -storeQuantity)),
             canStore, style: primary == "STORE" ? ControlStyle.Primary : ControlStyle.Secondary,
-            visible: maxMarketLot ? $"STORE {storeQuantity} T" : null, primaryFocus: primary == "STORE");
+            visible: maxMarketLot ? $"STORE {storeQuantity} T" : null, primaryFocus: primary == "STORE",
+            disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : storeQuantity <= 0 ? "SELECT A LOT TO STORE" :
+                depotRoom < storeQuantity ? "DEPOT SPACE INSUFFICIENT" : "HOLD HAS NOTHING TO STORE");
         Control(new(792, 736, 168, 37), "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
             canWithdraw, style: primary == "WITHDRAW" ? ControlStyle.Primary : ControlStyle.Secondary,
             visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW",
-            disabledReason: ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : null);
+            disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : withdrawQuantity <= 0 ? "NO UNRESERVED STOCK AVAILABLE" :
+                ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : null);
         var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T / {buy} CR" : $"BUY · {buyBlocker}";
         var salePreview = canSell
             ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT" : $"SELL LOT · {sellQuantity} T / {sale} CR"
@@ -442,7 +454,8 @@ internal sealed partial class FarClaimGame
             var status = online ? "ONLINE" : installed ? "OFFLINE" : blocker ?? "BUILD";
             Control(new(783, y + 3, 183, 39), status, () => Apply(new Construct(sector.Id, item)),
                 canBuild, installed, style: deployRelay ? ControlStyle.Primary : ControlStyle.Secondary,
-                glyph: FacilityMarks[(int)item], tint: tint, primaryFocus: deployRelay);
+                glyph: FacilityMarks[(int)item], tint: tint, primaryFocus: deployRelay,
+                disabledReason: installed ? "ALREADY INSTALLED" : blocker);
             y += 71;
         }
         if (port is { } existing)
@@ -455,7 +468,8 @@ internal sealed partial class FarClaimGame
                 Label($"{cost.Alloy} ALLOY + {cost.Cells} CELLS · {Campaign.UpgradePrice(existing.Level)} CR · +110 T STORAGE",
                     96, 793, Ink.Dim);
             Control(new(783, 766, 183, 46), "EXPAND PORT", () => Apply(new Upgrade(sector.Id)),
-                existing.Owner == Banner.Freehold && existing.Level < 3, style: ControlStyle.Primary);
+                existing.Owner == Banner.Freehold && existing.Level < 3, style: ControlStyle.Primary,
+                disabledReason: existing.Owner != Banner.Freehold ? "FREEHOLD STATION REQUIRED" : "STATION AT MAXIMUM LEVEL");
         }
         else Label("The build uses its cells. Store extra cells in the new depot to power the relay.", 63, 780, Ink.Amber);
     }
@@ -944,7 +958,8 @@ internal sealed partial class FarClaimGame
                 ? "NEED A SECOND FREEHOLD PORT" : megaBlocker;
         Control(new(1035, 499, 346, 31), link is { } paired ? $"PAIRED PORT · {Catalog.Sector(paired).Name}" : "SELECT PAIRED PORT",
             () => megaprojectGateSelection = endpoints[(Array.IndexOf(endpoints, link!.Value) + 1) % endpoints.Length],
-            gate is null && endpoints.Length > 1, glyph: Mark.Atlas);
+            gate is null && endpoints.Length > 1, glyph: Mark.Atlas,
+            disabledReason: gate is not null ? "JUMP GATE ALREADY BUILT" : "NEED A SECOND FREEHOLD PORT");
         Control(new(1035, 536, 346, 31), $"JUMP GATE PAIR · {gate?.Stage ?? 0}/3",
             () => Apply(new AdvanceMegastructure(MegastructureKind.JumpGatePair, sector.Id, link)),
             gateBlocker is null, glyph: Mark.Transit, disabledReason: gateBlocker);

@@ -28,7 +28,7 @@ internal sealed partial class FarClaimGame
         {
             var index = Array.FindIndex(fleet, item => item.Id == ship.Id);
             freightCarrier = fleet[(index + 1) % fleet.Length].Id;
-        }, fleet.Length > 1);
+        }, fleet.Length > 1, disabledReason: "NO OTHER CARRIER AVAILABLE");
         draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(414, 322), 36, 36, 0, Color.White);
         Label($"HOLD {ship.Cargo.Total}/{ship.Capacity} T", 444, 309);
         Segments(444, 331, 137, 6, ship.Cargo.Total / (float)ship.Capacity, Cyan, 10);
@@ -92,7 +92,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(blocker, 101, 641, 836, 14, Ink.Amber);
         }
         Control(new(64, 671, 338, 42), "SIGN FREIGHT CONTRACT", () => Apply(new SignFreight(ship.Id, first)),
-            blocker is null, style: ControlStyle.Primary, glyph: Mark.Charter);
+            blocker is null, style: ControlStyle.Primary, glyph: Mark.Charter, disabledReason: blocker);
         if (blocker is not null && ship.Id == campaign.Flagship.Id && supplier != first.Supplier)
             Control(new(421, 671, 286, 42), "LOCATE SUPPLIER", () =>
             {
@@ -137,7 +137,8 @@ internal sealed partial class FarClaimGame
             {
                 if (loaded) Apply(new DeliverFreight(contract.Id));
                 else Apply(new LoadFreight(contract.Id));
-            }, atBerth, atBerth);
+            }, atBerth, atBerth,
+                disabledReason: atBerth ? null : $"DOCK AT {at.Name.ToUpperInvariant()} TO {(loaded ? "DELIVER" : "LOAD")} THE LOT");
         }
         if (terms.Collateral > 0)
             DrawTrimmed($"{terms.Collateral} CR BOND HELD · " + (loaded ? "FORFEITED ON CANCEL OR DEFAULT" : "REFUNDED IF RELEASED BEFORE PICKUP"),
