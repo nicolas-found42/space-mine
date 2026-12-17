@@ -99,9 +99,9 @@ internal sealed partial class FarClaimGame
             draw.Right($"INTEL {campaign.GetIntelTier(owner)} · {campaign.GetBannerIntel(owner)}",
                 1383, 423, 12, AtlasBoard.BannerColor(owner));
 
-        Control(new(1036, 444, 347, 30), $"LAUNCH SCAN PROBE · {campaign.ScanProbePrice} CR",
+        Control(new(1036, 444, 347, 30), $"LAUNCH SCAN PROBE · {ProbeCost()}",
             () => Apply(new LaunchScanProbe(sector.Id)), true, style: ControlStyle.Primary,
-            glyph: Mark.Scanner, tint: campaign.Credits >= campaign.ScanProbePrice ? null : Ink.Amber);
+            glyph: Mark.Scanner, tint: campaign.CanLaunchScanProbe ? null : Ink.Amber);
 
         var anomaly = exp?.Anomalies.Find(a => !a.Resolved && a.Sector == sector.Id);
         var y = 478;

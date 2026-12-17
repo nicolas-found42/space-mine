@@ -425,12 +425,13 @@ internal sealed partial class FarClaimGame
             }
             if (item == Facility.Refinery)
             {
-                draw.Text("2 ORE → 1 ALLOY  /  2 ICE → 1 CELL", 534, y + 34, 12, tint);
+                DrawTrimmed("ORE→ALLOY · ICE→CELL · SILICA→KIT", 534, y + 34, 240, 12, tint);
                 if (installed && port is { Integrity: > 0 })
                 {
                     var alloy = port.Stock.Ore < 2 ? "NEED ORE" : $"ALLOY {port.Processing.AlloyWork:P0}";
                     var cells = port.Stock.Ice < 2 ? "NEED ICE" : $"CELLS {port.Processing.CellsWork:P0}";
-                    DrawTrimmed($"{alloy} · {cells}", 534, y + 6, 240, 12,
+                    var kits = port.Owner == Banner.Freehold ? $" · {SensorKitStatus(port)}" : "";
+                    DrawTrimmed($"{alloy} · {cells}{kits}", 534, y + 6, 240, 12,
                         port.Stock.Ore < 2 || port.Stock.Ice < 2 ? Ink.Amber : Ink.Mint);
                 }
             }

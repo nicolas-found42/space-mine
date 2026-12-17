@@ -324,6 +324,7 @@ public sealed partial class Campaign
         OperateFacilityUpkeep(sector.Id, port, portState, level, dt);
         OperateShipyardMaintenance(sector.Id, port, portState, dt);
         OperateRefinery(sector.Id, port, portState, level, hullRatio, underFire, relayOnline, dt);
+        OperateSensorLine(sector.Id, port, portState, level, underFire, dt);
         OperateExchange(sector, port, portState, sectorState, level, underFire, dt);
         OperateHullRepairs(port, portState, level, underFire, dt);
         OperateYardBuild(sector, port, dt);

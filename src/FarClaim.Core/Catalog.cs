@@ -1424,6 +1424,13 @@ public static class Catalog
         return false;
     }
 
+    // Station refineries owned by the Freehold also assemble sensor kits: 2 Silica + 1 Cell each,
+    // one per 30 s at level I, stocked up to six per port. Each kit launches one scan probe.
+    public const int SensorKitSilica = 2;
+    public const int SensorKitCells = 1;
+    public const int SensorKitCap = 6;
+    public const int SensorKitSeconds = 30;
+
     // Closed-loop refining conservation: ConsumedInput + RemainingInput == clampedInput,
     // and ProducedOutput * recipe.InputUnits == ConsumedInput * recipe.OutputUnits.
     public static RefiningResult RefineExact(Material input, int availableUnits, int maxBatches = int.MaxValue)

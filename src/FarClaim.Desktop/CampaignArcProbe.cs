@@ -154,7 +154,38 @@ internal sealed partial class FarClaimGame
             case 82:
                 if (postureDraft is not { Embassy: true, Banner: Banner.Vesper })
                     throw new InvalidOperationException("The Atlas did not open the Vesper embassy.");
+                if (hotspots.Find(item => item.Label == $"LAUNCH INTEL PROBE · {campaign.ScanProbePrice} CR") is null)
+                    throw new InvalidOperationException("The embassy probe button did not quote credits with no sensor kit.");
                 captureNext = "176-embassy-standing";
+                break;
+            case 83:
+                var refinery = campaign.At(Catalog.Home).Port!;
+                refinery.Facilities |= Facilities.Refinery;
+                refinery.Stock = refinery.Stock with { Silica = 30, Cells = 30 };
+                for (var tick = 0; tick < 31 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                if (refinery.Processing.SensorKits != 1)
+                    throw new InvalidOperationException("The Home refinery did not assemble a sensor kit.");
+                selectedSector = Catalog.Home;
+                service = ServicePage.Facilities;
+                toastSeconds = 0;
+                Navigate(Deck.Station);
+                break;
+            case 84:
+                captureNext = "177-refinery-sensor-kits";
+                break;
+            case 85:
+                selectedSector = campaign.State.Sectors.First(sector => sector.Port?.Owner == Banner.Vesper).Id;
+                Navigate(Deck.Atlas);
+                OpenEmbassy(selectedSector, Banner.Vesper);
+                break;
+            case 86:
+                if (hotspots.Find(item => item.Label == "LAUNCH INTEL PROBE · 1 SENSOR KIT") is not { Enabled: true } launch)
+                    throw new InvalidOperationException("The embassy probe button did not offer the stocked sensor kit: " + string.Join(" | ", hotspots.Select(item => item.Label)) + $" deck={deck} kits={campaign.SensorKitsStocked}");
+                var credits = campaign.Credits;
+                launch.Activate();
+                if (campaign.Credits != credits || campaign.SensorKitsStocked != 0)
+                    throw new InvalidOperationException("Launching the probe did not spend the sensor kit instead of credits.");
+                Console.WriteLine("Home refinery assembled a sensor kit and the embassy probe spent it instead of credits.");
                 break;
             default:
                 Exit();

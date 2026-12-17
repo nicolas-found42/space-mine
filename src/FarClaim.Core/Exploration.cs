@@ -92,13 +92,20 @@ public sealed partial class Campaign
     {
         if (!Charted(cmd.Sector))
             return ActionResult.Reject("Select a valid sector to probe.");
-        if (Credits < ScanProbePrice)
-            return ActionResult.Reject($"Probe launch requires {ScanProbePrice} cr.");
+        var package = SensorKitSource();
+        if (package is null && Credits < ScanProbePrice)
+            return ActionResult.Reject($"Probe launch requires {ScanProbePrice} cr or a refined sensor kit.");
 
-        Of(Banner.Freehold).Credits -= ScanProbePrice;
-        RecordEconomy(EconomyEntryKind.Services, cmd.Sector, Banner.Freehold, EconomyAccount.Faction,
-            EconomyAccount.Consumed, ScanProbePrice);
+        if (package?.Port is { } source)
+            source.Processing.SensorKits--;
+        else
+        {
+            Of(Banner.Freehold).Credits -= ScanProbePrice;
+            RecordEconomy(EconomyEntryKind.Services, cmd.Sector, Banner.Freehold, EconomyAccount.Faction,
+                EconomyAccount.Consumed, ScanProbePrice);
+        }
         var exp = Exploration;
+        var supplied = package is null ? "" : $" Sensor kit from {Catalog.Sector(package.Id).Name}.";
 
         // Boost intel on whichever foreign banner controls or holds a port in this sector.
         var sec = At(cmd.Sector);
@@ -109,7 +116,7 @@ public sealed partial class Campaign
         // Reveal a deterministic anomaly if none exists yet for this sector.
         var existing = exp.Anomalies.Find(a => a.Sector == cmd.Sector && !a.Resolved);
         if (existing is not null)
-            return ActionResult.Accept($"Probe updated telemetry in {Catalog.Sector(cmd.Sector).Name} (existing {existing.Kind} signal tracked).");
+            return ActionResult.Accept($"Probe updated telemetry in {Catalog.Sector(cmd.Sector).Name} (existing {existing.Kind} signal tracked).{supplied}");
 
         var kind = (AnomalyKind)((cmd.Sector.Value + State.Seed) & 3);
         var stages = kind == AnomalyKind.PrecursorVault ? 3 : 1;
@@ -121,7 +128,7 @@ public sealed partial class Campaign
             StagesTotal = stages
         };
         exp.Anomalies.Add(anomaly);
-        return ActionResult.Accept($"Scan probe triangulated {kind} ({stages}-stage site) in {Catalog.Sector(cmd.Sector).Name}.");
+        return ActionResult.Accept($"Scan probe triangulated {kind} ({stages}-stage site) in {Catalog.Sector(cmd.Sector).Name}.{supplied}");
     }
 
     private ActionResult WorkAnomaly(ResolveAnomaly cmd)

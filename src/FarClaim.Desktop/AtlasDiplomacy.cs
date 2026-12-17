@@ -208,8 +208,8 @@ internal sealed partial class FarClaimGame
                 : founding.Blocker ?? "No frontier project reported";
             DrawTrimmed(status, 1036, 446, 346, 12, Ink.Dim);
         }
-        Control(new(1035, 473, 349, 34), $"LAUNCH INTEL PROBE · {campaign.ScanProbePrice} CR",
-            () => Apply(new LaunchScanProbe(draft.Market)), campaign.Credits >= campaign.ScanProbePrice, glyph: Mark.Scanner,
+        Control(new(1035, 473, 349, 34), $"LAUNCH INTEL PROBE · {ProbeCost()}",
+            () => Apply(new LaunchScanProbe(draft.Market)), campaign.CanLaunchScanProbe, glyph: Mark.Scanner,
             disabledReason: $"NEED {campaign.ScanProbePrice} CR");
 
         if (relation == Relation.War)

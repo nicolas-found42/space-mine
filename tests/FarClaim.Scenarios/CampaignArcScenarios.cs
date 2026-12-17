@@ -335,5 +335,62 @@ internal static class CampaignArcScenarios
         Check.Give(game, new ClaimContract());
         Check.That(!game.Execute(new ClaimContract()).Ok && claims.Count == 3, "Quick filing paid an award twice.");
     }
-}
 
+    public static void SensorKits()
+    {
+        var game = Campaign.New();
+        var home = game.At(Catalog.Home).Port!;
+        home.Facilities |= Facilities.Refinery;
+        home.Stock = home.Stock with { Silica = 1 };
+        Check.Tick(game, 40 * Campaign.TicksPerSecond);
+        Check.That(home.Processing.SensorKits == 0 && game.SensorKitsStocked == 0,
+            "The refinery assembled a sensor kit without two Silica.");
+
+        home.Stock = home.Stock with { Silica = 40, Cells = 40 };
+        var audit = game.AuditEconomy();
+        Check.Tick(game, 61 * Campaign.TicksPerSecond);
+        var kits = home.Processing.SensorKits;
+        var after = game.AuditEconomy();
+        Check.That(kits == 2 && game.SensorKitsStocked == 2,
+            $"A level-I Freehold refinery made {kits} sensor kits in 61 s instead of 2.");
+        Check.That(after.WorldCredits - after.ExpectedCredits == audit.WorldCredits - audit.ExpectedCredits,
+            "Assembling sensor kits moved credits.");
+
+        var credits = game.Credits;
+        var target = game.State.Sectors.First(sector => sector.Id != Catalog.Home && game.Charted(sector.Id)).Id;
+        var launched = game.Execute(new LaunchScanProbe(target));
+        Check.That(launched.Ok && launched.Message.Contains("Sensor kit", StringComparison.Ordinal) &&
+            game.Credits == credits && home.Processing.SensorKits == kits - 1,
+            $"A stocked sensor kit did not pay for the scan probe: {launched.Message}");
+
+        var restored = Campaign.Deserialize(game.Serialize());
+        Check.That(restored.State.Sectors[Catalog.Home.Value].Port!.Processing.SensorKits == kits - 1,
+            "Sensor kits did not survive a save.");
+
+        home.Processing.SensorKits = Catalog.SensorKitCap;
+        Check.Tick(game, 40 * Campaign.TicksPerSecond);
+        Check.That(home.Processing.SensorKits == Catalog.SensorKitCap, "The refinery stocked kits past the cap.");
+
+        home.Processing.SensorKits = 0;
+        home.Stock = home.Stock with { Silica = 0 };
+        game.Of(Banner.Freehold).Credits = 10;
+        Check.That(!game.Execute(new LaunchScanProbe(target)).Ok && game.Credits == 10,
+            "A scan probe launched with no kit and no credits.");
+
+        var rival = game.State.Sectors.First(sector => sector.Port is { Owner: not Banner.Freehold }).Port!;
+        rival.Facilities |= Facilities.Refinery;
+        rival.Stock = rival.Stock with { Silica = 40, Cells = 40 };
+        Check.Tick(game, 61 * Campaign.TicksPerSecond);
+        Check.That(rival.Processing.SensorKits == 0, "A rival refinery assembled Freehold sensor kits.");
+        home.Processing.SensorKits = Catalog.SensorKitCap + 1;
+        Check.That(!SaveRoundTrips(game), "A save with more sensor kits than the cap passed validation.");
+        home.Processing.SensorKits = 0;
+        Check.World(game);
+    }
+
+    private static bool SaveRoundTrips(Campaign game)
+    {
+        try { Campaign.Deserialize(game.Serialize()); return true; }
+        catch (InvalidDataException) { return false; }
+    }
+}
