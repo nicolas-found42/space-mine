@@ -116,4 +116,23 @@ internal sealed partial class FarClaimGame
     }
 
     private const int RefineryBatch = 2;
+
+    // A rival's frontier founding as a headline (phase, site, time until a deferred decision is
+    // retried) and the blocker on its own line, so neither is trimmed away.
+    internal static (string Headline, string? Blocker) DescribeRivalFounding(FoundingReadiness founding, long tick)
+    {
+        var deferred = founding.RetryAt > tick && founding.Project is null or { Phase: FoundingPhase.Cancelled };
+        var retry = deferred ? $" · RETRY IN {(founding.RetryAt - tick + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond}S" : "";
+        var blocker = founding.Blocker is { Length: > 0 } reason ? reason.ToUpperInvariant() : null;
+        if (founding.Project is not { } project)
+            return deferred ? ($"FOUNDING DEFERRED{retry}", blocker) : (blocker ?? "NO FRONTIER PROJECT REPORTED", null);
+        var phase = project.Phase switch
+        {
+            FoundingPhase.Reserved => "FOUNDING RESERVED",
+            FoundingPhase.Commissioning => "COMMISSIONING",
+            FoundingPhase.Claimed => "CLAIMED",
+            _ => "CANCELLED"
+        };
+        return ($"{phase} · {Catalog.Sector(project.Site).Name.ToUpperInvariant()}{retry}", blocker);
+    }
 }

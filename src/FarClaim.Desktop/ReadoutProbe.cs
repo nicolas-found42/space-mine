@@ -186,7 +186,50 @@ internal sealed partial class FarClaimGame
             case 43:
                 Console.WriteLine("Refinery rows show available, reserved, inbound and the 2 t batch need per input.");
                 break;
-            case 44:
+            case 50:
+            {
+                campaign = Campaign.New();
+                var market = ProbeRivalMarket(out var banner);
+                campaign.State.Exploration ??= new();
+                campaign.State.Exploration.BannerIntel[(int)banner] = 40;
+                Navigate(Deck.Atlas);
+                selectedSector = market;
+                OpenEmbassy(market, banner);
+                break;
+            }
+            case 52:
+                Expect($"FRONTIER PLANS · NEED INTEL {Campaign.FoundingIntel}/100", "Low intel did not name the founding intel threshold.");
+                ProbeRivalMarket(out var lowBanner);
+                campaign.State.Exploration!.BannerIntel[(int)lowBanner] = 70;
+                campaign.Strategic.FoundingDecisions[lowBanner] =
+                    new(null, "No legal anchor in reach", campaign.State.Tick + 12L * Campaign.TicksPerSecond);
+                break;
+            case 54:
+                Expect("FOUNDING DEFERRED · RETRY IN 12S", "A deferred rival founding did not show its retry time.");
+                Expect("NO LEGAL ANCHOR IN REACH", "A deferred rival founding did not show its blocker.");
+                captureNext = "166-embassy-founding-retry";
+                break;
+            case 55:
+            {
+                ProbeRivalMarket(out var banner);
+                var site = Catalog.Neighbors(Catalog.Home)[0];
+                campaign.Strategic.FoundingProjects.Add(new FrontierFounding
+                {
+                    Id = 1, Banner = banner, Yard = Catalog.Home, Site = site, Founder = new(1),
+                    Phase = FoundingPhase.Commissioning, ChangedAt = campaign.State.Tick, Blocker = "The relay requires Flux Cells"
+                });
+                break;
+            }
+            case 57:
+                // An active project hides the stale retry; its own phase and blocker lead.
+                Expect($"COMMISSIONING · {Catalog.Sector(Catalog.Neighbors(Catalog.Home)[0]).Name.ToUpperInvariant()}",
+                    "An active rival founding did not show its phase and site.");
+                Expect("THE RELAY REQUIRES FLUX CELLS", "An active rival founding did not show its blocker.");
+                captureNext = "167-embassy-founding-active";
+                if (Shown("RETRY IN")) throw new InvalidOperationException("An active founding still showed a retry time.");
+                Console.WriteLine("Embassy founding readout shows the intel gate, a deferred retry time and an active phase with its blocker.");
+                break;
+            case 58:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
@@ -196,6 +239,17 @@ internal sealed partial class FarClaimGame
     }
 
     private ShipId probeReadoutShip;
+
+    private SectorId ProbeRivalMarket(out Banner banner)
+    {
+        foreach (var sector in campaign.State.Sectors)
+            if (sector.Port is { Owner: not Banner.Freehold and var owner } && owner == Banner.Meridian)
+            {
+                banner = owner;
+                return sector.Id;
+            }
+        throw new InvalidOperationException("The readout probe found no Meridian market.");
+    }
 
     private Ship AddProbeShip(Hull hull)
     {
@@ -216,6 +270,9 @@ internal sealed partial class FarClaimGame
 
     private void Expect(string fragment, string failure)
     {
-        if (!Shown(fragment)) throw new InvalidOperationException($"{failure} Missing: \"{fragment}\".");
+        if (Shown(fragment)) return;
+        var lead = fragment.Split(' ')[0];
+        var near = draw.TextLog?.Where(text => text.Contains(lead, StringComparison.Ordinal)).Take(6) ?? [];
+        throw new InvalidOperationException($"{failure} Missing: \"{fragment}\". Drawn: {string.Join(" | ", near)}");
     }
 }

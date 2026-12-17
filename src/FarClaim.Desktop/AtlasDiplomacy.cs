@@ -200,11 +200,12 @@ internal sealed partial class FarClaimGame
         DrawTrimmed($"{fleet} · {funds}", 1036, 423, 346, 12, Ink.Dim);
         if (dossier.Founding is { } founding)
         {
-            var status = founding.Project is { } project
-                ? $"{Catalog.Sector(project.Site).Name} · {founding.Blocker ?? project.Phase.ToString()}"
-                : founding.Blocker ?? "No frontier project reported";
-            DrawTrimmed(status, 1036, 446, 346, 12, Ink.Dim);
+            var (headline, blocker) = DescribeRivalFounding(founding, campaign.State.Tick);
+            DrawTrimmed(headline, 1036, 440, 346, 11,
+                founding.Project is { Phase: FoundingPhase.Reserved or FoundingPhase.Commissioning } ? Ink.Amber : Ink.Dim);
+            if (blocker is not null) DrawTrimmed(blocker, 1036, 455, 346, 11, Ink.Dim);
         }
+        else DrawTrimmed($"FRONTIER PLANS · NEED INTEL {Campaign.FoundingIntel}/100", 1036, 446, 346, 12, Ink.Faint);
         Control(new(1035, 473, 349, 34), $"LAUNCH INTEL PROBE · {campaign.ScanProbePrice} CR",
             () => Apply(new LaunchScanProbe(draft.Market)), campaign.Credits >= campaign.ScanProbePrice, glyph: Mark.Scanner,
             disabledReason: $"NEED {campaign.ScanProbePrice} CR");
