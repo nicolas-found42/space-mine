@@ -112,7 +112,8 @@ var scenarios = new (string Name, Action Run)[]
     ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry),
     ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run),
     ("rock openings: passage, recess, tight tunnel and sealed pocket by ship clearance", OpeningScenarios.Run),
-    ("rock cohesion field: separate from outline, shared by remnants, weak material cut first", CohesionScenarios.Run)
+    ("rock cohesion field: separate from outline, shared by remnants, weak material cut first", CohesionScenarios.Run),
+    ("unlock graph: valid catalog, acyclic prerequisites, opening reaches every hull and facility, bootstrap deadlock reported", UnlockGraphScenarios.Run)
 };
 try
 {
