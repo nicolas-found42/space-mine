@@ -342,6 +342,7 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Route record passed: the Routes inspector listed runs, loss rate and margin per route, then returned to traffic.");
                 Console.WriteLine("Fleet order probes passed.");
                 break;
+            case >= 104: PlatformProbe(frame - 104); break;
         }
     }
 

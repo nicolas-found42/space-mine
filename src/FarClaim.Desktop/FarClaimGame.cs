@@ -256,6 +256,7 @@ internal sealed partial class FarClaimGame : Game
     protected override void Update(GameTime gameTime)
     {
         FitViewport();
+        ApplyAccessibilityPress();
         PumpSavePublisher();
         var elapsed = gameTime.ElapsedGameTime.TotalSeconds;
         var dt = Math.Clamp((float)elapsed, 0, 0.1f);
@@ -1303,6 +1304,8 @@ internal sealed partial class FarClaimGame : Game
         voiceOverAnnouncements = null;
         voiceOverSink?.Dispose();
         voiceOverSink = null;
+        accessibilityTree?.Dispose();
+        accessibilityTree = null;
         audio.Dispose();
         effects.Clear();
         draw.Dispose();
@@ -1443,6 +1446,7 @@ internal sealed partial class FarClaimGame : Game
         hotspots.Clear();
         hotspots.AddRange(nextHotspots);
         AnnounceVoiceOverContext();
+        RefreshAccessibilityTree();
         GraphicsDevice.SetRenderTarget(null);
         draw.RasterScale = 1;
         if (captureNext is { } name && probeDirectory is not null)
