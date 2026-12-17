@@ -476,7 +476,7 @@ public sealed partial class Campaign
             return true;
         }
 
-        foreach (var lane in Catalog.Lanes)
+        foreach (var lane in Network.Lanes)
         {
             if (At(lane.A).Controller == Banner.Freehold && At(lane.B).Controller == Banner.Freehold)
             {
@@ -485,7 +485,7 @@ public sealed partial class Campaign
                 return true;
             }
         }
-        foreach (var lane in Catalog.Lanes)
+        foreach (var lane in Network.Lanes)
         {
             if (At(lane.A).Controller == Banner.Freehold || At(lane.B).Controller == Banner.Freehold ||
                 At(lane.A).Port?.Owner == Banner.Freehold || At(lane.B).Port?.Owner == Banner.Freehold)
@@ -518,7 +518,7 @@ public sealed partial class Campaign
             if (sector.Controller != Banner.Freehold) continue;
             if (sector.Port is not { Owner: Banner.Freehold } port || !port.Has(Facility.Relay) || port.Integrity <= 0) continue;
             if (sector.Id == Catalog.Home) continue;
-            var hops = SectorTopology.HopDistance(Catalog.Home, sector.Id);
+            var hops = Network.HopDistance(Catalog.Home, sector.Id);
             if (hops > bestHops || hops == bestHops && port.SupplySeconds < bestSupply ||
                 hops == bestHops && port.SupplySeconds == bestSupply && sector.Id.Value < best)
             {
@@ -564,7 +564,7 @@ public sealed partial class Campaign
         foreach (var sector in State.Sectors)
         {
             if (sector.Controller != banner && sector.Port?.Owner != banner) continue;
-            foreach (var neighbor in Catalog.Neighbors(sector.Id))
+            foreach (var neighbor in Network.Neighbors(sector.Id))
             {
                 if (!Valid(neighbor)) continue;
                 var other = At(neighbor);

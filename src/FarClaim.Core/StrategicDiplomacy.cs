@@ -285,7 +285,7 @@ public sealed partial class Campaign
         {
             if (sector.Port is not { Owner: not Banner.Freehold } foreign || Hostile(Banner.Freehold, foreign.Owner)) continue;
             var adjacentFreehold = 0;
-            foreach (var n in Catalog.Neighbors(sector.Id))
+            foreach (var n in Network.Neighbors(sector.Id))
                 if (At(n).Port is { Owner: Banner.Freehold } np)
                     adjacentFreehold += np.Specialization == HubSpecialization.Sensor ? 12 : 5;
             if (adjacentFreehold > 0)

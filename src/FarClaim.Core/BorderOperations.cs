@@ -147,7 +147,7 @@ public sealed partial class Campaign
     public SectorId? FindBorderScreenPort(SectorId foreignPort)
     {
         if (!Valid(foreignPort)) return null;
-        foreach (var site in Catalog.Neighbors(foreignPort))
+        foreach (var site in Network.Neighbors(foreignPort))
             if (At(site).Port?.Owner == Banner.Freehold) return site;
         return null;
     }
@@ -162,7 +162,7 @@ public sealed partial class Campaign
         var port = At(command.Port).Port;
         var validPort = command.Kind == BorderAimKind.RelayOffline
             ? port?.Owner == command.Rival && port.Has(Facility.Relay)
-            : port?.Owner == Banner.Freehold && Catalog.Neighbors(command.Port).ToArray().Any(site =>
+            : port?.Owner == Banner.Freehold && Network.Neighbors(command.Port).ToArray().Any(site =>
                 At(site).Port?.Owner == command.Rival);
         if (!validPort) return ActionResult.Reject("Choose a rival relay or an owned port on that rival's frontier.");
         Strategic.BorderAims.Add(command.Rival, new(command.Rival, command.Port, command.Kind, 0, State.Tick));

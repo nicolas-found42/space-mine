@@ -158,7 +158,7 @@ public sealed partial class Campaign
             value += shortage / 4;
             // Favor neutral anchors where the rival can extend its current frontier.
             if (sector.Controller == Banner.Freehold) value += 12;
-            foreach (var neighbor in Catalog.Neighbors(sector.Id))
+            foreach (var neighbor in Network.Neighbors(sector.Id))
             {
                 if (!Valid(neighbor)) continue;
                 var other = At(neighbor);

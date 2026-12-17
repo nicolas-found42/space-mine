@@ -545,7 +545,7 @@ public sealed partial class Campaign
     {
         var ship = Flagship;
         var fastGate = HasJumpGateLink(ship.Sector, destination);
-        if (!fastGate && !Connected(ship.Sector, destination))
+        if (!fastGate && !Linked(ship.Sector, destination))
             return ActionResult.Reject("This drive needs a neighboring lane or an operational jump gate pair.");
         if (ship.Docked) return ActionResult.Reject("Reach the selected jump marker first. Clamps are still secure.");
         if (TowedCargo != null) return ActionResult.Reject("Offload or release the tow before jumping.");
