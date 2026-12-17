@@ -61,6 +61,15 @@ internal sealed partial class FarClaimGame
         glyphHulls.Clear();
     }
 
+    // The probe sets projected sizes rather than zooms, so compact and reduced viewports
+    // test the same 16 and 19 px thresholds.
+    private float HullGlyphZoom(float pixels)
+    {
+        var rig = campaign.State.Ships.First(ship => ship.Name.StartsWith("Distant ", StringComparison.Ordinal));
+        var hud = Math.Clamp(1 + FlightHudOffset / 730f, .6f, 1f);
+        return pixels / (Campaign.ShipRadius(rig) * 2.7f * ProjectedScale * hud);
+    }
+
     private void VerifyHullGlyphs(int expected, string stage)
     {
         var distant = campaign.State.Ships.Where(ship => ship.Name.StartsWith("Distant ", StringComparison.Ordinal)).ToList();

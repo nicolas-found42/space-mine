@@ -288,20 +288,20 @@ internal sealed partial class FarClaimGame
             case 124: captureLayer = CaptureLayer.Scene; break;
             case 126:
                 StageDistantHulls();
-                zoom = desiredZoom = .32f; // 17.3 px: inside the band, so the art stays
+                zoom = desiredZoom = HullGlyphZoom(17.3f); // inside the band, so the art stays
                 break;
             case 128:
                 VerifyHullGlyphs(0, "Entering the band from above");
-                zoom = desiredZoom = .25f; // 13.5 px: below the handoff
+                zoom = desiredZoom = HullGlyphZoom(13.5f); // below the handoff
                 break;
             case 130:
                 VerifyHullGlyphs(4, "Below 16 px");
                 captureNext = "131-distant-banner-glyphs";
                 break;
-            case 131: zoom = desiredZoom = .32f; break;
+            case 131: zoom = desiredZoom = HullGlyphZoom(17.3f); break;
             case 133:
                 VerifyHullGlyphs(4, "Back inside the band");
-                zoom = desiredZoom = .37f; // 20 px: above the exit
+                zoom = desiredZoom = HullGlyphZoom(20); // above the exit
                 break;
             case 135:
                 VerifyHullGlyphs(0, "Above 19 px");
