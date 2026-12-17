@@ -35,6 +35,8 @@ internal static class DataModScenarios
             var hold = Catalog.ModulesForSlot(Slot.Hold)[^1];
             Check.That(Catalog.Part(hold).Name == "Light frame", "New hold missing from refit options.");
             Check.Give(game, new Equip(game.Flagship.Id, hold));
+            var code = new Blueprint(1, "Custom", game.Flagship.Hull, game.Flagship.Fit, default, default).ShareCode();
+            Check.That(Blueprint.Import(code).Fit.Hold == hold, "Modded blueprint lost the selected module.");
             game.Save(path);
             Check.That(Campaign.Open(path).Campaign.Flagship.Fit.Hold == hold, "Saved hold lost its ID.");
             try { Campaign.Deserialize(ordinary); throw new InvalidOperationException("Adopted unmodified save."); }
@@ -42,6 +44,8 @@ internal static class DataModScenarios
             foreach (var mod in new DataPack?[] { Read(Json.Replace("110", "115")), null })
             {
                 Catalog.SetDataPack(mod);
+                try { Blueprint.Import(code); throw new InvalidOperationException("Accepted a mismatched module."); }
+                catch (InvalidDataException) { }
                 try { Campaign.Open(path); throw new InvalidOperationException("Loaded without matching data mod."); }
                 catch (DataPackMismatchException e) when (e.Message.Contains("long-haul")) { }
                 try { Campaign.New().Save(path); throw new InvalidOperationException("Overwrote incompatible slot."); }

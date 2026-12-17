@@ -51,6 +51,14 @@ internal static class WorkshopExpansionScenarios
 
         var listing = new BlueprintListing(1, "Ore Cartographers", new(1, "Screen Pattern", ship.Hull, dual, default, default));
         var imported = BlueprintListing.Import(listing.Export());
+        var code = imported.Plan.ShareCode();
+        Check.That(Blueprint.Import(code) == imported.Plan, "Blueprint clipboard code lost a fitted part.");
+        foreach (var invalid in new[] { "FC1-?", code[..^8], BlueprintCode.Encode("{}"),
+                     BlueprintCode.Encode(imported.Plan.Export().Replace("Scattergun", "MissingGun")) })
+        {
+            try { Blueprint.Import(invalid); throw new InvalidOperationException("Accepted invalid clipboard code."); }
+            catch (InvalidDataException) { }
+        }
         Check.That(imported == listing && imported.BuildPrice() == Campaign.DesignPrice(ship.Hull, dual),
             "A shared listing lost its layout, identity or build price.");
         Check.Give(game, new SaveFitDoctrine(imported.Plan.Name, imported.Plan.Hull, imported.Plan.Fit));
