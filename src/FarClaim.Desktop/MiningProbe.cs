@@ -279,6 +279,13 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException($"The funded build site did not show half its frame with full pods: {drawnBuildSite}.");
                 Console.WriteLine("The yard build site showed 10/20 alloy, empty cell and silica pods, then full pods and half the cradle once funded.");
                 break;
+            case 121: CaptureVista(new(3), "129-copper-reach-landmarks"); break;
+            case 122:
+                captureLayer = CaptureLayer.Scene;
+                VerifyLandmarks();
+                break;
+            case 123: CaptureVista(new(0), "130-needles-wake-landmarks"); break;
+            case 124: captureLayer = CaptureLayer.Scene; break;
         }
     }
 }

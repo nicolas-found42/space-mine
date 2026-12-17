@@ -307,9 +307,8 @@ internal sealed partial class FarClaimGame
             draw.Rect(x, y, side, side, clr);
             if (showStarHalos && star.Layer == 3 && star.Tone > 166) draw.Glow(new(x, y), 10, Ink.Alpha(clr, 36));
         }
-        if (id.Value == 1)
-            DrawDistantBody(Biome.Cinders, new(new(337, 287), 99, .025f, .09f), motionCamera);
         DrawDistantBody(sector.Biome, vista, motionCamera);
+        DrawLandmarks(id, motionCamera);
         if (laneRevealLeft > 0 && !reducedMotion && !settings.LowFlash)
             draw.Rect(0, 0, Width, canvasHeight, Ink.Alpha(Ink.Background,
                 (int)(114 * MathHelper.SmoothStep(0, 1, laneRevealLeft / LaneRevealSeconds))));
@@ -344,16 +343,22 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private void DrawDistantBody(Biome biome, SectorVista vista, Vector2 motionCamera)
+    private Vector2 DistantBodyPoint(SectorVista vista, Vector2 motionCamera)
     {
         var margin = vista.Diameter * .5f + 10;
         var anchor = new Vector2(vista.Anchor.X, vista.Anchor.Y * FlightHeight / Height);
-        var at = Vector2.Clamp(anchor - motionCamera * vista.Drift,
+        return Vector2.Clamp(anchor - motionCamera * vista.Drift,
             new(FlightSafe.Left + margin, FlightSafe.Top + margin),
             new(FlightSafe.Right - margin, FlightSafe.Bottom - margin));
+    }
+
+    private Vector2 DrawDistantBody(Biome biome, SectorVista vista, Vector2 motionCamera)
+    {
+        var at = DistantBodyPoint(vista, motionCamera);
         var haloScale = settings.LowFlash || settings.FieldLegibility ? .42f : Math.Clamp(zoom, .42f, 1f);
         draw.Glow(at, vista.Diameter * 1.30f, Ink.Alpha(Procedural.Biomes[(int)biome], (int)(vista.Glow * 110 * haloScale)));
         draw.Sprite(art.Planet(biome), at, vista.Diameter, vista.Diameter, 0, Color.White);
+        return at;
     }
 
     private static float Loop(float point, float cycle) => point - MathF.Floor(point / cycle) * cycle;
