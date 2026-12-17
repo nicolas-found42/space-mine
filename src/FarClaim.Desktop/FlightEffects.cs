@@ -9,6 +9,7 @@ internal sealed class FlightEffects
     {
         public Vector2 Position;
         public Vector2 Velocity;
+        public float? ScanHeading;
         public Color Color;
         public float Life;
         public float Total;
@@ -34,10 +35,10 @@ internal sealed class FlightEffects
     public int ActiveParticles => count;
     public int DrawnParticles { get; private set; }
     private readonly Random random = new(71917);
-    private readonly List<(Vector2 From, Vector2 To, Color Color, float Left)> beams = new(BeamLimit);
+    private readonly List<(Vector2 From, Vector2 To, Color Color, float Left, bool Soft)> beams = new(BeamLimit);
     private const int HitLimit = 24;
     private readonly record struct HitMark(Vector2 Center, float Radius, float Angle, Color Tint, ImpactOutcome Impact,
-        float Left, float Duration, bool Player);
+        float Left, float Duration, bool Player, bool Soft);
     private readonly List<HitMark> hits = new(HitLimit);
     private float frameSeconds;
 
@@ -45,8 +46,8 @@ internal sealed class FlightEffects
     {
         Module.ForkCutter or Module.PrismDriver => Ink.Amber,
         Module.VeinSieve => Ink.Mint,
-        Module.HaulBeam or Module.StasisOrb => new Color(90, 190, 255),
-        Module.ShieldLeech => new Color(255, 112, 195),
+        Module.HaulBeam or Module.StasisOrb => Ink.ColorblindMode == 0 ? new(90, 190, 255) : Ink.Cyan,
+        Module.ShieldLeech => Ink.ColorblindMode == 0 ? new(255, 112, 195) : Procedural.Materials[(int)Material.Relics],
         _ => fallback
     };
 
@@ -61,7 +62,7 @@ internal sealed class FlightEffects
         switch (signal.Kind)
         {
             case NoticeKind.Beam:
-                if (beams.Count < BeamLimit) beams.Add((from, to, ToolColor(signal.Emitter, material), BeamSeconds));
+                if (beams.Count < BeamLimit) beams.Add((from, to, ToolColor(signal.Emitter, material), BeamSeconds, reduced));
                 // Ablated material leaves the face the beam strikes, back toward the emitter.
                 Burst(to, material, reduced ? 1 : 3, 58, 0.35f, 4, NoticeKind.Beam, from - to, Hemisphere);
                 break;
@@ -70,13 +71,13 @@ internal sealed class FlightEffects
                 break;
             case NoticeKind.Break:
                 Burst(from, material, reduced ? 3 : 10, 93, 0.42f, 2.4f, NoticeKind.Break, Vector2.Zero, MathF.Tau);
-                Add(from, Vector2.Zero, material, 0.15f, 32, NoticeKind.Break);
+                if (!reduced) Add(from, Vector2.Zero, material, 0.15f, 32, NoticeKind.Break);
                 break;
             case NoticeKind.Collect:
-                Burst(to, material, 7, 37, 0.27f, 4, NoticeKind.Collect, Vector2.Zero, MathF.Tau);
+                Burst(to, material, reduced ? 3 : 7, 37, 0.27f, 4, NoticeKind.Collect, Vector2.Zero, MathF.Tau);
                 break;
             case NoticeKind.Scan:
-                Add(from, Vector2.Zero, tint, 0.85f, to.X, NoticeKind.Scan);
+                Add(from, Vector2.Zero, tint, 0.85f, to.X, NoticeKind.Scan, scanHeading: signal.ScanHeading);
                 break;
             case NoticeKind.Claim:
                 Add(from, Vector2.Zero, tint, 0.7f, 210, NoticeKind.Scan);
@@ -87,16 +88,12 @@ internal sealed class FlightEffects
     private void ReceiveHit(ImpactOutcome outcome, Vector2 from, Vector2 center, Color tint, bool reduced, bool player)
     {
         var normal = from - center;
-        if (outcome == ImpactOutcome.Scrape)
-        {
-            Burst(from, new(226, 179, 130), reduced ? 2 : 5, 74, .21f, 4, NoticeKind.Hit, normal, Hemisphere);
-            return;
-        }
-
         var shield = outcome is ImpactOutcome.Shield or ImpactOutcome.ShieldBreak;
-        var color = shield ? new Color(115, 211, 246) : Ink.Mix(tint, new Color(255, 173, 94), .42f);
-        Burst(from, color, reduced ? 3 : shield ? 7 : 10, shield ? 63 : 113, shield ? .27f : .46f,
-            shield ? 4 : 6, NoticeKind.Hit, normal, Hemisphere);
+        var scrape = outcome == ImpactOutcome.Scrape;
+        var color = shield ? Ink.Cyan : Ink.Mix(tint, Ink.Amber, .42f);
+        var sparks = scrape ? 5 : shield ? 7 : 10;
+        Burst(from, color, reduced ? Math.Min(2, sparks) : sparks, scrape ? 74 : shield ? 63 : 113,
+            scrape ? .21f : shield ? .27f : .46f, shield || scrape ? 4 : 6, NoticeKind.Hit, normal, Hemisphere);
 
         if (hits.Count >= HitLimit - (player ? 0 : 5))
         {
@@ -106,8 +103,8 @@ internal sealed class FlightEffects
         }
         var length = Math.Clamp(normal.Length(), 8, 46);
         var angle = normal.LengthSquared() > 1 ? MathF.Atan2(normal.Y, normal.X) : -.75f;
-        var life = reduced ? .13f : shield ? .25f : .32f;
-        hits.Add(new(center, length, angle, color, outcome, life, life, player));
+        var life = scrape ? .21f : shield ? .25f : .32f;
+        hits.Add(new(center, length, angle, color, outcome, life, life, player, reduced));
     }
 
     public void Exhaust(Vector2 at, Vector2 heading, Color tint, float power)
@@ -150,7 +147,7 @@ internal sealed class FlightEffects
         }
     }
 
-    private void Add(Vector2 point, Vector2 velocity, Color color, float lifetime, float size, NoticeKind kind, float age = 0f)
+    private void Add(Vector2 point, Vector2 velocity, Color color, float lifetime, float size, NoticeKind kind, float age = 0f, float? scanHeading = null)
     {
         if (!(lifetime > age) || !float.IsFinite(lifetime) || !float.IsFinite(size)) return;
         if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(velocity.X) || !float.IsFinite(velocity.Y)) return;
@@ -171,7 +168,7 @@ internal sealed class FlightEffects
             replace = (index + 1) % pool.Length;
         }
         pool[index] = new() { Position = point, Velocity = velocity, Color = color, Life = lifetime - age, Total = lifetime,
-            Size = size, Kind = kind };
+            Size = size, Kind = kind, ScanHeading = scanHeading };
     }
 
     public void Update(float dt)
@@ -212,6 +209,23 @@ internal sealed class FlightEffects
         }
     }
 
+    public bool HasEmissiveSources => beams.Count != 0 || hits.Count != 0;
+
+    public void DrawEmission(Drawing draw, Matrix projection, Rectangle safe)
+    {
+        foreach (var beam in beams)
+        {
+            if (beam.Soft || !safe.Contains(Vector2.Transform(beam.To, projection).ToPoint())) continue;
+            draw.Glow(beam.To, 26, Ink.Alpha(beam.Color, 115));
+        }
+        foreach (var hit in hits)
+        {
+            if (hit.Soft || !hit.Player || hit.Impact is ImpactOutcome.Scrape or ImpactOutcome.None ||
+                !safe.Contains(Vector2.Transform(hit.Center, projection).ToPoint())) continue;
+            draw.Glow(hit.Center, hit.Radius * 1.8f, Ink.Alpha(hit.Tint, (int)(84 * hit.Left / hit.Duration)));
+        }
+    }
+
     public void Draw(Drawing draw, Matrix projection, Rectangle safe, bool sparse)
     {
         var zoom = projection.M11;
@@ -230,9 +244,10 @@ internal sealed class FlightEffects
             var reveal = Math.Min(Reveal(beam.From, 12), Reveal(beam.To, 25));
             if (reveal <= 0f) continue;
             // Selective bloom stack: wide soft wings, mid halo, hot core, white incandescence and emitter spill.
+            draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)((beam.Soft ? 168 : 220) * reveal)), 3);
+            if (beam.Soft) continue;
             draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)(24 * reveal)), 22);
             draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)(48 * reveal)), 13);
-            draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)(220 * reveal)), 3);
             draw.AaLine(beam.From, beam.To, Ink.Alpha(Color.White, (int)(140 * reveal)), 1);
             draw.Bloom(beam.From, 34, Ink.Alpha(beam.Color, (int)(110 * reveal)), .85f);
             draw.Bloom(beam.To, 62, Ink.Alpha(Ink.Mix(beam.Color, Color.White, .25f), (int)(165 * reveal)), 1f);
@@ -252,7 +267,7 @@ internal sealed class FlightEffects
                 {
                     // Shield-break arcs carry the bloom budget: a wide broken halo plus a hot inner fracture arc.
                     draw.Arc(mark.Center, radius + 8, mark.Angle - spread, spread * 2, Ink.Fade(color, .32f), 6.5f, 22);
-                    draw.Bloom(mark.Center, radius * 2.6f, Ink.Alpha(mark.Tint, (int)(190 * reveal * fade)), 1.15f);
+                    if (!mark.Soft) draw.Bloom(mark.Center, radius * 2.6f, Ink.Alpha(mark.Tint, (int)(190 * reveal * fade)), 1.15f);
                     draw.AaArc(mark.Center, radius, mark.Angle - spread, spread * 2, color, 2.8f, 18);
                     draw.AaArc(mark.Center, radius + 5, mark.Angle - .56f, 1.12f, Ink.Mix(color, Color.White, .25f), 2.2f, 14);
                 }
@@ -263,7 +278,14 @@ internal sealed class FlightEffects
                 var outwards = new Vector2(MathF.Cos(mark.Angle), MathF.Sin(mark.Angle));
                 var across = new Vector2(-outwards.Y, outwards.X);
                 var contact = mark.Center + outwards * mark.Radius;
-                draw.AaLine(contact - across * 6 - outwards * 2, contact + across * 6 + outwards * 2, color, 2.4f);
+                if (mark.Impact == ImpactOutcome.Scrape)
+                    draw.AaLine(contact - across * 7, contact + across * 7, color, 1.8f);
+                else
+                {
+                    var vertex = contact + outwards * 4;
+                    draw.AaLine(contact - across * 7 - outwards * 3, vertex, color, 2.4f);
+                    draw.AaLine(vertex, contact + across * 7 - outwards * 3, color, 2.4f);
+                }
             }
         }
         var shown = 0;
@@ -279,7 +301,19 @@ internal sealed class FlightEffects
             DrawnParticles++;
             var fraction = item.Total > 0f ? Math.Clamp(item.Life / item.Total, 0f, 1f) : 0f;
             var alpha = (int)(fraction * reveal * (item.Kind == NoticeKind.Shot ? 80 : 155));
-            if (ring)
+            if (ring && item.ScanHeading is { } heading)
+            {
+                var radius = item.Size * (1 - fraction) + 14;
+                var start = heading - Campaign.ScanHalfAngle;
+                draw.Arc(item.Position, radius, start, 2 * Campaign.ScanHalfAngle, Ink.Alpha(item.Color, alpha), 2, 32);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var angle = heading + side * Campaign.ScanHalfAngle;
+                    var end = item.Position + radius * new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+                    draw.Line(item.Position, end, Ink.Alpha(item.Color, alpha / 2), 1);
+                }
+            }
+            else if (ring)
                 draw.Circle(item.Position, item.Size * (1 - fraction) + 14, Ink.Alpha(item.Color, alpha), 2, 48);
             else if (item.Size >= 26)
                 draw.Bloom(item.Position, item.Size * (1.35f - fraction * 0.35f), Ink.Alpha(item.Color, alpha), .9f);

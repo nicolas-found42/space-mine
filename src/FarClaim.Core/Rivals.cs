@@ -8,9 +8,10 @@ public sealed partial class Campaign
         State.RivalPlannerTick = State.Tick;
         foreach (var banner in Catalog.Banners)
         {
-            if (banner == Banner.Freehold) continue;
+            if (banner == Banner.Freehold || (int)banner > (State.Config?.RivalCount ?? 3)) continue;
             if (clock % 12 != (int)banner * 4 % 12) continue;
             if (clock > 180) ManageRivalWithdrawals(banner);
+            ReviewRivalWar(banner, clock);
             var faction = Of(banner);
             var yard = RivalYard(banner);
             if (yard is null) continue;
@@ -19,7 +20,6 @@ public sealed partial class Campaign
             var miners = 0;
             var guards = 0;
             var transport = 0;
-            var founders = 0;
             foreach (var ship in State.Ships)
             {
                 if (!ship.Alive || ship.Banner != banner) continue;
@@ -27,13 +27,11 @@ public sealed partial class Campaign
                 if (ship.Order.Duty == Duty.Mine) miners++;
                 if (ship.Order.Duty is Duty.Assault or Duty.Patrol or Duty.Escort) guards++;
                 if (ship.Order.Duty == Duty.Haul) transport++;
-                if (ship.Order.Duty == Duty.Found) founders++;
             }
             var relay = Catalog.Station(Facility.Relay);
             var friction = BorderFriction(banner);
-            if (clock > 34 && faction.Credits >= relay.Price &&
-                QueueFounding(banner, home, port, relay.Cost + new Load(Cells: 3)))
-                founders++;
+            if (clock > 34)
+                QueueFounding(banner, home, port, relay.Cost + new Load(Cells: 3));
             if (clock > 180 && faction.Credits >= 1300)
             {
                 var carrier = State.Ships.Find(ship => ship is { Alive: true, Hull: Hull.Hauler, Voyage: Voyage.Waiting,
@@ -43,7 +41,7 @@ public sealed partial class Campaign
                     (offer.Material == Material.Alloy || At(offer.Destination).Port?.SupplySeconds <= 2)) is { Units: > 0 } offer)
                     SignFreightContract(banner, carrier.Id, offer);
             }
-            var available = faction.Credits - (founders == 0 ? 0 : relay.Price);
+            var available = faction.Credits;
 
             if (owned < 13 && available > 760 - (int)Math.Min(180f, friction * 12f) && port.Build is null && At(home).HostileSeconds == 0)
             {
@@ -53,10 +51,10 @@ public sealed partial class Campaign
                 if (available >= spec.Price && port.Stock.Covers(spec.Materials)) QueueYardHull(banner, type, home);
             }
 
-            available = faction.Credits - (founders == 0 ? 0 : relay.Price);
+            available = faction.Credits;
             if (port.Level < 2 && available >= 1800 && port.Stock.Covers(new(Alloy: 23, Cells: 16)))
                 ExpandPort(port);
-            available = faction.Credits - (founders == 0 ? 0 : relay.Price);
+            available = faction.Credits;
             if (!port.Has(Facility.Battery) && available >= 1600 && port.Stock.Covers(new(Alloy: 16, Cells: 10)))
                 Build(banner, home, Facility.Battery);
 
@@ -109,12 +107,27 @@ public sealed partial class Campaign
 
     private bool QueueFounding(Banner banner, SectorId home, Port port, Load kit)
     {
-        // Keep working stock at the yard for repairs and the next relay recharge.
-        if (!port.Stock.Covers(kit + new Load(Alloy: 8, Cells: 3))) return false;
-        var founder = State.Ships.Find(ship => ship.Alive && ship.Banner == banner && ship.Sector == home &&
+        var previous = Strategic.FoundingProjects.Find(project => project.Banner == banner);
+        if (previous is { Phase: FoundingPhase.Reserved or FoundingPhase.Commissioning } or { ReturningKit: true }) return false;
+        if (State.Ships.Any(ship => ship.Alive && ship.Banner == banner && ship.Order.Duty == Duty.Found)) return false;
+        var price = Catalog.Station(Facility.Relay).Price;
+        var faction = Of(banner);
+        if (faction.Credits < price + RivalFoundingCreditReserve(banner) ||
+            !port.Stock.Covers(kit + RivalFoundingReserve(banner)))
+        {
+            DeferFounding(banner, "Yard cannot fund a kit while preserving working reserves");
+            return false;
+        }
+        var founder = State.Ships.Where(ship => ship.Alive && ship.Banner == banner && ship.Sector == home &&
             ship.TransitSeconds == 0 && ship.Cargo.Total == 0 && ship.Shipment is null && ship.Freight is null && ship.Fuel > 0 &&
-            ship.Capacity >= kit.Total && ship.Hull is Hull.Hauler or Hull.Miner && ship.Order.Duty != Duty.Found);
-        if (founder is null) return false;
+            ship.Withdrawal is null && ship.Posting is null && ship.Crew >= ship.RequiredCrew &&
+            ship.Capacity >= kit.Total && ship.Hull is Hull.Hauler or Hull.Miner)
+            .OrderByDescending(ship => ship.Fuel).ThenBy(ship => ship.Id.Value).FirstOrDefault();
+        if (founder is null)
+        {
+            DeferFounding(banner, "No ready founder at the yard");
+            return false;
+        }
         Span<bool> reserved = stackalloc bool[Catalog.SectorCount];
         reserved.Clear();
         foreach (var ship in State.Ships)
@@ -126,7 +139,7 @@ public sealed partial class Campaign
         var friction = BorderFriction(banner);
         foreach (var sector in State.Sectors)
         {
-            if (sector.Port is not null || sector.HostileSeconds > 0 || reserved[sector.Id.Value] ||
+            if (sector.Port is not null || sector.HostileSeconds > 0 || !Charted(sector.Id) || IsDeadspace(sector.Id) || reserved[sector.Id.Value] ||
                 !FindLane(home, sector.Id, banner, false, out _, out var hops) || hops > founder.Fuel) continue;
             var spec = Catalog.Sector(sector.Id);
             var value = 30 - hops * 8 + (banner switch
@@ -136,7 +149,10 @@ public sealed partial class Campaign
                 Banner.Vesper when spec.Ore == Material.Ice => 15,
                 _ => 0
             });
-            // Rivals contest neutral anchors pressed against Freehold claims, especially when border friction is high.
+            var shortage = spec.Ore == Material.Ice ? Math.Max(0, 24 - port.Stock.Ice) :
+                Math.Max(0, 43 - port.Stock.Ore);
+            value += shortage / 4;
+            // Favor neutral anchors where the rival can extend its current frontier.
             if (sector.Controller == Banner.Freehold) value += 12;
             foreach (var neighbor in Catalog.Neighbors(sector.Id))
             {
@@ -149,13 +165,28 @@ public sealed partial class Campaign
                 }
             }
             if (friction >= 3f) value += 4;
-            if (value <= score) continue;
+            if (value < score || value == score && target is not null && target.Id.Value < sector.Id.Value) continue;
             target = sector;
             score = value;
         }
-        if (target is null) return false;
+        if (target is null)
+        {
+            DeferFounding(banner, "No unoccupied anchor within founder range");
+            return false;
+        }
         port.Stock -= kit;
+        foreach (var material in Catalog.Materials)
+            if (kit[material] > 0) RecordStockFlow(port, material, StockPool.Depot, -kit[material]);
+        faction.Credits -= price;
         founder.Cargo = kit;
+        if (previous is not null) Strategic.FoundingProjects.Remove(previous);
+        Strategic.FoundingProjects.Add(new()
+        {
+            Id = ++Strategic.NextFoundingProject, Banner = banner, Yard = home, Site = target.Id,
+            Founder = founder.Id, Kit = kit, HeldCredits = price, ChangedAt = State.Tick,
+            Blocker = "Founder is en route"
+        });
+        Strategic.FoundingDecisions.Remove(banner);
         SetStandingOrder(founder, new(Duty.Found, target.Id, home));
         founder.Status = "Carrying a frontier construction kit";
         return true;
@@ -219,6 +250,21 @@ public sealed partial class Campaign
             if (ship.Id.Value < first.Value) first = ship.Id;
         }
         if (armed > 1 && first == guard.Id) return new(Duty.Patrol, home, home);
+
+        if (State.Strategic is { ClaimWarrants.Count: > 0 } strategy)
+        {
+            ClaimWarrant? closest = null;
+            var nearest = int.MaxValue;
+            foreach (var warrant in strategy.ClaimWarrants.Values)
+            {
+                if (warrant.Respondent != banner || warrant.ExpiresAt <= State.Tick ||
+                    !FindLane(guard.Sector, warrant.Sector, banner, true, out _, out var hops) || hops > guard.Fuel ||
+                    hops > nearest || hops == nearest && closest is not null && warrant.Sector.Value >= closest.Sector.Value) continue;
+                closest = warrant;
+                nearest = hops;
+            }
+            if (closest is not null) return new(Duty.Patrol, closest.Sector, closest.Sector);
+        }
 
         var target = home;
         var value = 0;

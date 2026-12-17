@@ -10,7 +10,7 @@ public sealed class ExchangeLimitOrder
     public int UnitsRemaining { get; set; }
 }
 
-public sealed class StrategicDiplomacyState
+public sealed partial class StrategicDiplomacyState
 {
     public int[] WarExhaustion { get; set; } = new int[4];
     public long[] TruceUntilTick { get; set; } = new long[4];
@@ -55,14 +55,22 @@ public sealed partial class Campaign
         if (strat.WarExhaustion[(int)cmd.Target] < 100)
             return ActionResult.Reject($"{Catalog.Faction(cmd.Target).Name} War Exhaustion must reach 100% (currently {strat.WarExhaustion[(int)cmd.Target]}%).");
 
-        if (FindFreeholdRelation(cmd.Target) is { } pair)
+        ConcludeStatusQuo(cmd.Target);
+        return ActionResult.Accept($"Enforced Status Quo peace with {Catalog.Faction(cmd.Target).Name} (180s truce).");
+    }
+
+    private void ConcludeStatusQuo(Banner rival)
+    {
+        if (FindFreeholdRelation(rival) is { } pair)
         {
             pair.Status = Relation.Neutral;
             pair.ChangedAt = State.Tick;
         }
-        strat.WarExhaustion[(int)cmd.Target] = 0;
-        strat.TruceUntilTick[(int)cmd.Target] = State.Tick + StatusQuoTruceTicks;
-        return ActionResult.Accept($"Enforced Status Quo peace with {Catalog.Faction(cmd.Target).Name} (180s truce).");
+        var strategy = Strategic;
+        strategy.WarExhaustion[(int)rival] = 0;
+        strategy.TruceUntilTick[(int)rival] = State.Tick + StatusQuoTruceTicks;
+        strategy.WarWarnings.Remove(rival);
+        strategy.BorderAims.Remove(rival);
     }
 
     private ActionResult EstablishVassalage(OfferVassalage cmd)
@@ -72,6 +80,7 @@ public sealed partial class Campaign
         if (cmd.TributePercent < 10 || cmd.TributePercent > 25)
             return ActionResult.Reject("Tribute must be between 10% and 25%.");
         var strat = Strategic;
+        if (strat.VassalTributePercent.ContainsKey((int)cmd.Target)) return ActionResult.Reject("A subcontractor pact is already active.");
         var exhausted = strat.WarExhaustion[(int)cmd.Target] >= 80;
         var trading = Between(Banner.Freehold, cmd.Target) == Relation.Trade;
         if (!exhausted && !trading)
@@ -83,31 +92,37 @@ public sealed partial class Campaign
             pair.ChangedAt = State.Tick;
         }
         strat.VassalTributePercent[(int)cmd.Target] = cmd.TributePercent;
+        strat.WarExhaustion[(int)cmd.Target] = 0;
+        strat.TruceUntilTick[(int)cmd.Target] = State.Tick + StatusQuoTruceTicks;
         return ActionResult.Accept($"{Catalog.Faction(cmd.Target).Name} signed a Subcontractor Vassal pact ({cmd.TributePercent}% tribute).");
     }
 
     private ActionResult AttemptCommercialFlip(TriggerCommercialFlip cmd)
     {
-        if (!Valid(cmd.Sector) || At(cmd.Sector).Port is not { } port || port.Owner == Banner.Freehold)
+        if (!Valid(cmd.Sector) || IsDeadspace(cmd.Sector) || At(cmd.Sector).Port is not { } port || port.Owner == Banner.Freehold)
             return ActionResult.Reject("Select a foreign outpost.");
         var inf = GetCommercialInfluence(cmd.Sector);
         if (inf < 100)
             return ActionResult.Reject($"Commercial Influence must reach 100 to flip {Catalog.Sector(cmd.Sector).Name} (currently {inf}/100).");
 
-        port.Owner = Banner.Freehold;
-        At(cmd.Sector).Controller = Banner.Freehold;
+        if (Hostile(Banner.Freehold, port.Owner) || At(cmd.Sector).HostileSeconds > 0)
+            return ActionResult.Reject("Active hostilities prevent the port acquisition.");
+        Capture(At(cmd.Sector), port, Banner.Freehold, commercial: true);
         Strategic.CommercialInfluence[cmd.Sector.Value] = 0;
         return ActionResult.Accept($"{Catalog.Sector(cmd.Sector).Name} peacefully flipped to Freehold via Commercial Influence!");
     }
 
     private ActionResult RegisterLimitOrder(PlaceLimitOrder cmd)
     {
-        if (!Valid(cmd.Sector) || At(cmd.Sector).Port is not { } port || !port.Has(Facility.Exchange))
-            return ActionResult.Reject("Select a sector with an Exchange.");
-        if (cmd.Units < 1 || cmd.Units > 200 || cmd.LimitPrice < 1)
-            return ActionResult.Reject("Limit order units (1..200) and price (>0) must be positive.");
+        if (!Valid(cmd.Sector) || At(cmd.Sector).Port is not { Owner: Banner.Freehold, Integrity: > 0 } port ||
+            !port.Has(Facility.Exchange))
+            return ActionResult.Reject("Select a working Freehold exchange. Limit orders settle against its depot.");
+        if (!Enum.IsDefined(cmd.Material) || cmd.Units < 1 || cmd.Units > 200 || cmd.LimitPrice < 1)
+            return ActionResult.Reject("Select a material and enter 1–200 t at a positive limit price.");
 
         var strat = Strategic;
+        if (strat.LimitOrders.Count >= 64 || strat.NextLimitOrderId == int.MaxValue)
+            return ActionResult.Reject("The limit order registry is full.");
         var order = new ExchangeLimitOrder
         {
             Id = ++strat.NextLimitOrderId,
@@ -139,96 +154,131 @@ public sealed partial class Campaign
 
     internal void StepStrategicDiplomacyAndMarkets()
     {
-        if (State.Strategic is null) return;
-        var strat = State.Strategic;
-        StepRaiderHeat(strat);
+        var strat = Strategic;
+        StepClaimWarrants(strat);
+        StepBorderOperations();
+        StepLaneRaiders(strat);
         StepLimitOrders(strat);
         if ((State.Tick / TicksPerSecond) % 5 == 0)
+        {
+            StepWarExhaustion(strat);
             StepPassiveDiplomacyAndDrills(strat);
+        }
     }
 
-    private void StepRaiderHeat(StrategicDiplomacyState strat)
+    private ActionResult CancelStandingLimitOrder(CancelLimitOrder command)
     {
-        foreach (var sector in State.Sectors)
-        {
-            var haulers = 0;
-            var patrols = 0;
-            foreach (var ship in State.Ships)
-            {
-                if (!ship.Alive || ship.Sector != sector.Id) continue;
-                if (ship.Order.Duty == Duty.Haul) haulers++;
-                if (ship.Order.Duty is Duty.Patrol or Duty.Escort) patrols++;
-            }
-            var hasBattery = sector.Port?.Has(Facility.Battery) == true;
-            var cur = strat.RaiderHeat.TryGetValue(sector.Id.Value, out var h) ? h : 0f;
-            var delta = haulers * 2.5f - patrols * 8f - (hasBattery ? 5f : 0f);
-            var next = Math.Clamp(cur + delta, 0f, 100f);
-            if (next > 0f || cur > 0f) strat.RaiderHeat[sector.Id.Value] = next;
-        }
+        var removed = State.Strategic?.LimitOrders.RemoveAll(order => order.Id == command.Id) ?? 0;
+        return removed > 0 ? ActionResult.Accept($"Cancelled limit order {command.Id}. Filled lots remain in the depot.")
+            : ActionResult.Reject("That limit order is no longer standing.");
+    }
+
+    public int PreviewLimitFill(ExchangeLimitOrder order)
+    {
+        if (!Valid(order.Sector) || At(order.Sector).Port is not { Owner: Banner.Freehold, Integrity: > 0 } port ||
+            !port.Has(Facility.Exchange) || At(order.Sector).HostileSeconds > 0 || IsCorridorContested(order.Sector))
+            return 0;
+        return EvaluateLimitFill(order, port).FilledUnits;
+    }
+
+    private TradeEvaluation EvaluateLimitFill(ExchangeLimitOrder order, Port port)
+    {
+        var at = order.Sector;
+        var material = order.Material;
+        var room = order.IsBuy
+            ? Math.Min(port.MarketStock[material], AvailableCapacity(at, market: false))
+            : Math.Min(Math.Max(0, port.Stock[material] - ExchangeReserve(port, material, underFire: false)),
+                MarketIntake(at, material));
+        var limit = Math.Min(room, order.UnitsRemaining);
+        if (limit <= 0) return default;
+        var context = BuildContext(at, port, material, Banner.Freehold);
+        var budget = order.IsBuy
+            ? Math.Min(Credits, int.MaxValue - port.Funds)
+            : Math.Min(context.FreeFunds, int.MaxValue - Credits);
+        return EvaluateOrder(context, limit, order.IsBuy, order.LimitPrice, budget);
     }
 
     private void StepLimitOrders(StrategicDiplomacyState strat)
     {
-        for (var i = strat.LimitOrders.Count - 1; i >= 0; i--)
+        // Orders contend in registration order. Each unit is checked at the
+        // current marginal quote, including earlier units in this fill.
+        foreach (var order in strat.LimitOrders)
         {
-            var lo = strat.LimitOrders[i];
-            if (lo.UnitsRemaining <= 0) { strat.LimitOrders.RemoveAt(i); continue; }
-            var quote = Market(lo.Sector, lo.Material);
-            var key = $"{lo.Sector.Value}:{(int)lo.Material}";
-            if (!strat.PriceHistory.TryGetValue(key, out var hist))
+            var at = order.Sector;
+            if (At(at).Port is not { Owner: Banner.Freehold, Integrity: > 0 } port || !port.Has(Facility.Exchange) ||
+                At(at).HostileSeconds > 0 || IsCorridorContested(at)) continue;
+            var material = order.Material;
+            var fill = EvaluateLimitFill(order, port);
+            if (fill.FilledUnits == 0) continue;
+            var units = fill.FilledUnits;
+            var price = (int)fill.TotalValue;
+            var debit = order.IsBuy ? price : -price;
+            var stock = order.IsBuy ? units : -units;
+            Of(Banner.Freehold).Credits -= debit;
+            port.Funds += debit;
+            port.MarketStock = port.MarketStock.Add(material, -stock);
+            var staged = 0;
+            if (order.IsBuy && port.Build is { Phase: YardPhase.AwaitingFunding, Buyer: Banner.Freehold } build)
             {
-                hist = [];
-                strat.PriceHistory[key] = hist;
+                staged = Math.Min(units, Math.Max(0, build.Materials[material] - build.StagedInputs[material] - DepotSpendable(port, material, PortSupplyPriority.Industry)));
+                if (staged > 0)
+                {
+                    port.Build = build with { StagedInputs = build.StagedInputs.Add(material, staged) };
+                    RecordEconomy(EconomyEntryKind.YardFunding, at, Banner.Freehold, EconomyAccount.Exchange,
+                        EconomyAccount.YardReserve, material: material, units: staged);
+                }
             }
-            hist.Add(quote.Ask);
-            if (hist.Count > 30) hist.RemoveAt(0);
+            port.Stock = port.Stock.Add(material, stock - staged);
+            port.MarketVolume += units;
+            SetFlow(at, material, fill.FinalFlow);
+            RecordStockFlow(port, material, StockPool.Exchange, -stock);
+            RecordStockFlow(port, material, StockPool.Depot, stock - staged);
+            RecordEconomy(EconomyEntryKind.SpotTrade, at, Banner.Freehold, EconomyAccount.Faction, EconomyAccount.Exchange, debit);
+            RecordEconomy(EconomyEntryKind.SpotTrade, at, Banner.Freehold, order.IsBuy ? EconomyAccount.Exchange : EconomyAccount.Depot,
+                order.IsBuy ? EconomyAccount.Depot : EconomyAccount.Exchange, material: material, units: units - staged);
+            order.UnitsRemaining -= units;
+        }
+        strat.LimitOrders.RemoveAll(order => order.UnitsRemaining <= 0);
 
-            if (At(lo.Sector).Port is not { } port) continue;
-            if (lo.IsBuy && quote.Ask <= lo.LimitPrice && port.MarketStock[lo.Material] > 0 && Credits >= quote.Ask)
+        if (State.Tick % (6L * TicksPerSecond) != 0) return;
+        foreach (var sector in State.Sectors)
+        {
+            if (sector.Port is not { Integrity: > 0 } port || !port.Has(Facility.Exchange) ||
+                (State.Progress.VisitedMask & (1 << sector.Id.Value)) == 0) continue;
+            foreach (var material in Catalog.Materials)
             {
-                var qty = Math.Min(lo.UnitsRemaining, Math.Min(port.MarketStock[lo.Material], Credits / Math.Max(1, quote.Ask)));
-                if (qty > 0)
-                {
-                    Of(Banner.Freehold).Credits -= qty * quote.Ask;
-                    port.Funds += qty * quote.Ask;
-                    port.MarketStock = port.MarketStock.Add(lo.Material, -qty);
-                    port.Stock = port.Stock.Add(lo.Material, qty);
-                    lo.UnitsRemaining -= qty;
-                }
-            }
-            else if (!lo.IsBuy && quote.Bid >= lo.LimitPrice && port.Owner == Banner.Freehold && port.Stock[lo.Material] > 0)
-            {
-                var qty = Math.Min(lo.UnitsRemaining, port.Stock[lo.Material]);
-                if (qty > 0)
-                {
-                    port.Stock = port.Stock.Add(lo.Material, -qty);
-                    Of(Banner.Freehold).Credits += qty * quote.Bid;
-                    lo.UnitsRemaining -= qty;
-                }
+                var key = $"{sector.Id.Value}:{(int)material}";
+                if (!strat.PriceHistory.TryGetValue(key, out var history)) strat.PriceHistory[key] = history = [];
+                history.Add(Market(sector.Id, material).Ask);
+                if (history.Count > 30) history.RemoveRange(0, history.Count - 30);
             }
         }
     }
 
     private void StepPassiveDiplomacyAndDrills(StrategicDiplomacyState strat)
     {
-        foreach (var sid in strat.MoonDrillSectors)
-        {
-            var s = new SectorId(sid);
-            if (!ControlsDrill(s) || At(s).Lift != null) continue;
-            var p = At(s).Port!;
-            var units = Math.Min(3, AvailableCapacity(s, false));
-            if (units == 0) continue;
-            var ore = Catalog.Sector(s).Ore;
-            p.Stock = p.Stock.Add(ore, units);
-            RecordStockFlow(p, ore, StockPool.Depot, units);
-        }
+        StepPassiveDrills(strat);
 
-        foreach (var (_, pct) in strat.VassalTributePercent)
-            if (pct > 0) Of(Banner.Freehold).Credits += Math.Max(15, pct * 2);
+        foreach (var banner in Catalog.Banners)
+        {
+            if (!strat.VassalTributePercent.TryGetValue((int)banner, out var pct) || pct <= 0) continue;
+            if (Hostile(Banner.Freehold, banner))
+            {
+                strat.VassalTributePercent.Remove((int)banner);
+                continue;
+            }
+
+            var rival = Of(banner);
+            var home = Of(Banner.Freehold);
+            var installment = Math.Min(Math.Max(0, (rival.Credits - 550) / 20) * pct / 100,
+                int.MaxValue - home.Credits);
+            rival.Credits -= installment;
+            home.Credits += installment;
+        }
 
         foreach (var sector in State.Sectors)
         {
-            if (sector.Port is not { Owner: not Banner.Freehold }) continue;
+            if (sector.Port is not { Owner: not Banner.Freehold } foreign || Hostile(Banner.Freehold, foreign.Owner)) continue;
             var adjacentFreehold = 0;
             foreach (var n in Catalog.Neighbors(sector.Id))
                 if (At(n).Port is { Owner: Banner.Freehold } np)

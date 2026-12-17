@@ -92,14 +92,19 @@ public sealed partial class Campaign
         // Allocate whole tons once. The largest island keeps the claim, ID and work order.
         var cellsLeft = original.Count - cut.Count;
         var correction = original.Velocity * (remaining + amount) - cut.Velocity * amount;
+        var traceLeft = Math.Min(remaining, rock.TraceRemaining);
         for (var i = islands.Count - 1; i >= 0; i--)
         {
             var body = islands[i];
             var position = center + original.Offset(body.Center);
             var units = i == 0 ? remaining :
                 Math.Min(remaining - 1, (int)MathF.Round(remaining * (body.Count / (float)cellsLeft)));
+            var traceShare = i == 0 ? Math.Min(units, traceLeft) :
+                Math.Clamp((int)MathF.Round(traceLeft * (units / (float)remaining)),
+                    Math.Max(0, traceLeft - (remaining - units)), Math.Min(units, traceLeft));
             cellsLeft -= body.Count;
             remaining -= units;
+            traceLeft -= traceShare;
             if (units == 0) continue; // Sub-ton dust has no recoverable payload.
             if (i != 0)
             {
@@ -126,6 +131,7 @@ public sealed partial class Campaign
                 sector.Rocks.Add(fragment);
             }
             fragment.Units = units;
+            fragment.TraceRemaining = traceShare;
             fragment.Body = body;
             fragment.Position = position;
             fragment.Radius = Math.Max(1, (int)MathF.Round(body.Pitch * MathF.Sqrt(body.Count / MathF.PI)));

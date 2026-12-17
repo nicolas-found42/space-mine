@@ -14,6 +14,10 @@ public sealed partial class Campaign
         return 4;
     }
 
+    public int PressableTons(Material feed) => feed is Material.Ore or Material.Silica or Material.Ice
+        ? Math.Min(UncommittedCargo(Flagship, feed), Math.Max(0, PressLimit() - Flagship.Packed[feed]))
+        : 0;
+
     private ActionResult UsePress(PressOre cmd)
     {
         var ship = Flagship;
@@ -21,22 +25,23 @@ public sealed partial class Campaign
             return ActionResult.Reject("Press ferric ore, silica or ice.");
         if (cmd.Unpack)
         {
-            if (ship.Packed[cmd.Feed] == 0) return ActionResult.Reject("Select the sealed pallet.");
+            var packed = ship.Packed[cmd.Feed];
+            if (packed == 0) return ActionResult.Reject("Select a sealed pallet.");
             var free = ship.Capacity - ship.Cargo.Total;
-            if (free < ship.Packed.Total) return ActionResult.Reject($"Free {ship.Packed.Total - free} t in the hold first.");
-            ship.Cargo += ship.Packed;
-            ship.Packed = default;
-            return ActionResult.Accept("Seal released. Cargo ready for trade.");
+            if (free < packed) return ActionResult.Reject($"Free {packed - free} t in the hold first.");
+            ship.Cargo = ship.Cargo.Add(cmd.Feed, packed);
+            ship.Packed = ship.Packed.Add(cmd.Feed, -packed);
+            return ActionResult.Accept($"Unpacked {packed} t {MaterialName(cmd.Feed)} into the hold.");
         }
-        if (ship.Packed.Total != 0) return ActionResult.Reject("Unpack the existing pallet first.");
         if (ship.Shipment != null) return ActionResult.Reject("Settle the active shipment first.");
         if (ship.Heat > 88) return ActionResult.Reject("Cool below 89% to run the press.");
-        var amount = Math.Min(UncommittedCargo(ship, cmd.Feed), PressLimit());
+        if (ship.Packed[cmd.Feed] >= PressLimit()) return ActionResult.Reject("This material's pallet is full.");
+        var amount = PressableTons(cmd.Feed);
         if (amount == 0) return ActionResult.Reject($"No loose {MaterialName(cmd.Feed)} aboard.");
         ship.Packed = ship.Packed.Add(cmd.Feed, amount);
         ship.Cargo = ship.Cargo.Add(cmd.Feed, -amount);
         ship.Heat += 12;
-        return ActionResult.Accept($"Sealed {amount} t on the outer rail. Unpack in Mining (V) before sale.");
+        return ActionResult.Accept($"Compressed {amount} t {MaterialName(cmd.Feed)} onto the outer rail. Unpack before sale.");
     }
 
     private ActionResult RecoverFuel()

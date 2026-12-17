@@ -1,0 +1,256 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    private bool fleetOutlinerExpanded;
+    private bool flightTacticsExpanded;
+    private bool confirmDoctrineReset;
+    private int fleetOfficerOffset;
+    private int focusCandidateOffset;
+    private OperatingPolicy draftPolicy;
+    private ExecutiveDirective draftDirective;
+
+    private void DrawFleetCommandOverlay()
+    {
+        var paused = campaign.State.TacticalPaused;
+        if (deck == Deck.Cockpit || paused)
+        {
+            var label = paused ? "RESUME TACTICS" : "TACTICS";
+            Control(new(686, 63, 126, 20), label, () =>
+            {
+                if (paused) Apply(new SetTacticalPause(false));
+                else flightTacticsExpanded = !flightTacticsExpanded;
+                fleetOutlinerExpanded = false;
+            }, true, paused || flightTacticsExpanded, ControlStyle.Tab, Mark.Battery);
+        }
+        Control(new(820, 63, 124, 20), "OUTLINER", () =>
+        {
+            fleetOutlinerExpanded = !fleetOutlinerExpanded;
+            flightTacticsExpanded = false;
+        }, true, fleetOutlinerExpanded, ControlStyle.Tab, Mark.Fleet);
+
+        if (flightTacticsExpanded && deck == Deck.Cockpit)
+        {
+            var panel = new Rectangle(959, CommandAlertBottom, 443, 228);
+            nextHotspots.RemoveAll(hotspot => panel.Intersects(hotspot.Rect));
+            RectPanel(panel);
+            DrawTacticalFocus(campaign.Flagship.Sector, 971, panel.Y + 12, 419);
+            Control(new(971, panel.Bottom - 46, 419, 34), "OPEN FLEET TACTICS", () =>
+            {
+                flightTacticsExpanded = false;
+                fleetAux = FleetAux.Tactics;
+                Navigate(Deck.Fleet);
+            }, FleetLockReason is null, glyph: Mark.Fleet, disabledReason: FleetLockReason);
+        }
+        else if (fleetOutlinerExpanded) DrawFleetCommandOutliner();
+    }
+
+    private void DrawFleetCommandOutliner()
+    {
+        var snap = campaign.GetOutlinerSnapshot();
+        var panel = new Rectangle(1010, CommandAlertBottom, 392, 474);
+        nextHotspots.RemoveAll(hotspot => panel.Intersects(hotspot.Rect));
+        RectPanel(panel);
+        Section("FLEET OUTLINER", panel.X + 12, panel.Y + 12, Ink.Text, Mark.Fleet);
+        var y = panel.Y + 42;
+        const int x = 1022;
+        const int width = 368;
+        foreach (var wing in snap.Squadrons.OrderBy(wing => wing.ActiveMembers >= wing.TargetCount).Take(2))
+        {
+            Control(new(x, y, width, 27), $"{wing.Name} · {wing.ActiveMembers}/{wing.TargetCount} (+{wing.Queued} queued)",
+                () => { fleetAux = FleetAux.Squadrons; Navigate(Deck.Fleet); fleetOutlinerExpanded = false; },
+                FleetLockReason is null, glyph: Mark.Fleet, disabledReason: FleetLockReason);
+            y += 31;
+        }
+        foreach (var entry in snap.Ships.OrderByDescending(ship => ship.NeedsAttention)
+            .ThenByDescending(ship => ship.Duty == Duty.Haul).Take(4))
+        {
+            var attention = entry.NeedsAttention ? Ink.Amber : Ink.Dim;
+            Control(new(x, y, width, 27), $"{entry.Name} · {entry.Duty} · {Catalog.Sector(entry.Sector).Mark}", () =>
+            {
+                if (campaign.Find(entry.Id) is not { Alive: true } ship) return;
+                Navigate(Deck.Fleet);
+                fleetFilter = FleetFilter.All;
+                fleetOffset = Math.Max(0, Array.IndexOf(OwnedFleet(), ship));
+                SelectShip(ship);
+                fleetOutlinerExpanded = false;
+            }, FleetLockReason is null, glyph: Mark.Fleet, tint: attention, disabledReason: FleetLockReason);
+            DrawTrimmed(entry.Status, x + 14, y + 28, width - 24, 11, attention);
+            y += 43;
+        }
+        foreach (var relay in snap.Relays.OrderByDescending(relay => relay.Critical).Take(2))
+        {
+            Control(new(x, y, width, 27), $"{relay.Name} · {relay.SupplySeconds}s reserve · {relay.IntegrityPercent}% hull", () =>
+            {
+                ChooseAtlasLayer(ChartLayer.Claims);
+                SelectChartSector(relay.Sector);
+                Navigate(Deck.Atlas);
+                if (stackedAtlas && !atlasDossier) SetAtlasDossier(true);
+                fleetOutlinerExpanded = false;
+            }, true, glyph: Mark.Relay, tint: relay.Critical ? Ink.Amber : Ink.Mint);
+            y += 31;
+        }
+        if (campaign.State.TenderGroups?.FindIndex(group => group.Voyage is not null) is >= 0 and var movingIndex)
+        {
+            var tender = campaign.State.TenderGroups[movingIndex];
+            var status = campaign.DepotTenderStatus(tender, tender.Voyage!);
+            Control(new(x, y, width, 27), $"{tender.Name} · {status}", () =>
+            {
+                tenderIndex = movingIndex;
+                tenderRouteIndex = 0;
+                fleetAux = FleetAux.Tenders;
+                Navigate(Deck.Fleet);
+                fleetOutlinerExpanded = false;
+            }, FleetLockReason is null, glyph: Mark.Depot, disabledReason: FleetLockReason);
+            y += 31;
+        }
+        foreach (var alert in snap.Alerts.Take(2))
+        {
+            DrawTrimmed(alert, x, y, width, 12, Ink.Amber);
+            y += 21;
+        }
+    }
+
+    private void DrawFleetTactics(Ship ship)
+    {
+        var sector = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
+        DrawTrimmed($"{ship.Name} · {Catalog.Sector(sector).Name}", 489, 527, 880, 16, Ink.Text);
+        Control(new(489, 552, 282, 36), $"STANCE · {HumanName(ship.Doctrine)}", () =>
+            Apply(new SetShipDoctrine(ship.Id, NextEnum(ship.Doctrine), ship.Role, ship.Drones)), glyph: Mark.Patrol);
+        Control(new(783, 552, 282, 36), $"ROLE · {HumanName(ship.Role)}", () =>
+            Apply(new SetShipDoctrine(ship.Id, ship.Doctrine, NextEnum(ship.Role), ship.Drones)), glyph: Mark.Fleet);
+        Control(new(1077, 552, 292, 36), $"DRONES · {HumanName(ship.Drones)}", () =>
+            Apply(new SetShipDoctrine(ship.Id, ship.Doctrine, ship.Role, NextEnum(ship.Drones))), glyph: Mark.Core);
+        var roleEffect = ship.Role switch
+        {
+            FleetRole.EwarWebber => "Webber slows nearby hostiles to 60% speed.",
+            FleetRole.EwarJammer => "Jammer disperses local shots and cuts remote attack strength.",
+            FleetRole.RepairTender => "Tender repairs the ward or the most damaged nearby ally.",
+            FleetRole.DroneCarrier => "Choose a drone mission. Select None to recall drones.",
+            _ => "The stance changes which hostiles crew weapons prioritize."
+        };
+        DrawTrimmed(roleEffect, 489, 595, 880, 13, Ink.Dim);
+        DrawTacticalFocus(sector, 489, 620, 880);
+        if (ship.Id == campaign.State.Flagship && campaign.FindWithdrawalYard(ship) is { } yard)
+        {
+            if (yard == sector)
+            {
+                Control(new(489, 755, 435, 32), ship.Docked ? "OPEN REPAIR YARD" : "RETURN TO HELM FOR DOCKING", () =>
+                {
+                    if (ship.Docked) OpenLocalStation();
+                    else Navigate(Deck.Cockpit);
+                }, glyph: Mark.Yard);
+            }
+            else if (campaign.FindLane(sector, yard, ship.Banner, false, out var first, out var hops))
+            {
+                Control(new(489, 755, 540, 32), $"PLOT REPAIR YARD · {Catalog.Sector(yard).Mark} · {hops} HOPS", () =>
+                {
+                    Navigate(Deck.Cockpit);
+                    LockLane(first);
+                }, true, glyph: Mark.Yard);
+            }
+        }
+    }
+
+    private void DrawTacticalFocus(SectorId sector, int x, int y, int width)
+    {
+        var enemies = campaign.State.Ships.Where(ship => ship is { Alive: true, Docked: false, TransitSeconds: 0 } &&
+            ship.Sector == sector && campaign.Between(Banner.Freehold, ship.Banner) == Relation.War)
+            .OrderBy(ship => ship.Id.Value).ToArray();
+        var focus = campaign.GetFocusTarget(sector);
+        var paused = campaign.State.TacticalPaused;
+        var focusName = focus is { } target ? campaign.Find(target)?.Name : null;
+        DrawTrimmed($"{Catalog.Sector(sector).Name} · Focus fire: {focusName ?? "none"}",
+            x, y, width, 14, focusName is null ? Ink.Dim : Ink.Amber);
+        Control(new(x, y + 25, width / 2 - 4, 34), paused ? "RESUME SIMULATION" : "PAUSE FOR ORDERS",
+            () => Apply(new SetTacticalPause(!paused)), true, paused, ControlStyle.Toggle);
+        Control(new(x + width / 2 + 4, y + 25, width / 2 - 4, 34), "CLEAR FOCUS",
+            () => Apply(new SetFocusTarget(sector, null)), focus is not null);
+        if (enemies.Length == 0)
+        {
+            DrawTrimmed("No hostile targets in this sector.", x, y + 72, width, 13, Ink.Dim);
+            return;
+        }
+
+        var candidate = enemies[Math.Clamp(focusCandidateOffset, 0, enemies.Length - 1)];
+        Control(new(x, y + 66, width - 102, 34), $"FOCUS · {candidate.Name}",
+            () => Apply(new SetFocusTarget(sector, candidate.Id)), true, focus == candidate.Id, glyph: Mark.Battery);
+        Control(new(x + width - 94, y + 66, 94, 34), "NEXT", () =>
+            focusCandidateOffset = (Array.IndexOf(enemies, candidate) + 1) % enemies.Length, enemies.Length > 1);
+    }
+
+    private void DrawCompanyDoctrine(Ship ship)
+    {
+        var gov = campaign.State.Governance ?? new CompanyGovernance();
+        var branchNames = new[] { "EXTRACTION", "LOGISTICS", "SECURITY", "DIPLOMACY" };
+        var effects = new[] { "+10% crew cut per rank", "−8% lane travel per rank", "+6% weapon damage per rank",
+            "−4% envoy fee per rank · +1 authority/5s" };
+        DrawTrimmed($"{gov.OperationalData} DATA · {gov.RespecDebt} DEBT · {gov.CharterAuthority} AUTHORITY",
+            489, 521, 880, 15, Ink.Text);
+        for (var i = 0; i < branchNames.Length; i++)
+        {
+            var branch = (DoctrineBranch)i;
+            var rank = campaign.GetDoctrineRank(branch);
+            var cost = 100 * (rank + 1);
+            var blocker = rank == Campaign.MaxDoctrineRank ? "MAXIMUM RANK" :
+                gov.RespecDebt > 0 ? "CLEAR RESPEC DEBT" :
+                gov.OperationalData < cost ? $"NEED {cost} DATA" : null;
+            var x = 489 + i * 222;
+            Control(new(x, 547, 213, 38), $"{branchNames[i]} {rank}/{Campaign.MaxDoctrineRank}",
+                () => Apply(new UnlockDoctrineRank(branch)), blocker is null, glyph: Mark.Charter,
+                disabledReason: blocker, visible: blocker is null ? $"{branchNames[i]} +1 · {cost} DATA" : null);
+            DrawTrimmed(effects[i], x, 591, 213, 11, Ink.Dim);
+        }
+        Control(new(489, 616, 435, 33), confirmDoctrineReset ? "CONFIRM RESET · HALF COST BECOMES DEBT" : "RESPEC DOCTRINES",
+            () =>
+            {
+                if (confirmDoctrineReset) Apply(new RespecDoctrines());
+                confirmDoctrineReset = !confirmDoctrineReset;
+            }, gov.DoctrineRanks.Any(rank => rank > 0), confirmDoctrineReset, ControlStyle.Tab, Mark.Charter);
+        var autoRepair = gov.FlagshipAutoRepair;
+        Control(new(932, 616, 437, 33), autoRepair ? "PAID FLAGSHIP YARD REPAIR · ON" : "PAID FLAGSHIP YARD REPAIR · OFF",
+            () => Apply(new SetFlagshipAutoRepair(!autoRepair)), true, autoRepair, ControlStyle.Toggle, Mark.Yard);
+        Control(new(489, 662, 410, 32), $"DRAFT POLICY · {HumanName(draftPolicy)}", () => draftPolicy = NextEnum(draftPolicy));
+        Control(new(909, 662, 460, 32), $"ADOPT POLICY · CURRENT {HumanName(gov.Policy)}",
+            () => Apply(new SetOperatingPolicy(draftPolicy)), gov.Policy != draftPolicy, glyph: Mark.Charter);
+        var policyEffect = draftPolicy switch
+        {
+            OperatingPolicy.QuotaOverdrive => "+25% crew cut, +15% hull damage taken.",
+            OperatingPolicy.HullConservation => "−20% hull damage taken.",
+            OperatingPolicy.HazardPay => "15 cr per crew pay cycle, +2 officer loyalty every 5 s.",
+            OperatingPolicy.LeanMargins => "9 cr per crew pay cycle, −2 officer loyalty every 5 s.",
+            _ => "Standard extraction, wages and hull damage."
+        };
+        DrawTrimmed(policyEffect, 489, 701, 880, 13, Ink.Dim);
+
+        var sector = ship.Sector;
+        var port = campaign.At(sector).Port;
+        var directiveBlocker = gov.CharterAuthority < Campaign.DirectiveAuthorityCost ? "INSUFFICIENT AUTHORITY" : draftDirective switch
+        {
+            ExecutiveDirective.EmergencyOverclock when port is not { Owner: Banner.Freehold, Build.Phase: YardPhase.Building }
+                => "NEED AN ACTIVE FREEHOLD BUILD",
+            ExecutiveDirective.RequisitionConvoy when port is not { Owner: Banner.Freehold } => "NEED A FREEHOLD PORT",
+            _ => null
+        };
+        Control(new(489, 725, 410, 32), $"DIRECTIVE · {HumanName(draftDirective)}", () => draftDirective = NextEnum(draftDirective));
+        Control(new(909, 725, 460, 32), $"ISSUE TO {Catalog.Sector(sector).Mark} · {Campaign.DirectiveAuthorityCost} AUTHORITY",
+            () => Apply(new IssueDirective(draftDirective, sector)), directiveBlocker is null, glyph: Mark.Charter, disabledReason: directiveBlocker);
+        var directiveEffect = draftDirective switch
+        {
+            ExecutiveDirective.EmergencyOverclock => "+40 shipyard work. Station chief loses 5 loyalty.",
+            ExecutiveDirective.RequisitionConvoy => "Deliver 12 alloy and 6 cells to the Freehold depot.",
+            _ => "Survey the sector and reveal its resource seams."
+        };
+        DrawTrimmed(directiveEffect, 489, 768, 880, 13, Ink.Dim);
+    }
+
+    private static string HumanName<T>(T value) where T : Enum
+    {
+        var name = value.ToString();
+        return string.Concat(name.Select((letter, index) => index > 0 && char.IsUpper(letter) ? $" {letter}" : letter.ToString()))
+            .ToUpperInvariant();
+    }
+}

@@ -1,19 +1,25 @@
 namespace FarClaim.Core;
 
-public sealed record SupplyYard(SectorId Yard, Hull Hull, int Copies, Load ExpectedShortage, int ExpectedPrice) : Command;
+public sealed record SupplyYard(SectorId Yard, Hull Hull, int Copies, Load ExpectedShortage, int ExpectedPrice) : Command
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Fitting? Design { get; init; }
+}
 public readonly record struct YardSupply(Load Required, Load Missing, int Price, string? Blocker);
 
 public sealed partial class Campaign
 {
-    public YardSupply QuoteSupply(SectorId yard, Hull hull, int copies) =>
-        PriceSupply(yard, hull, copies, out _, out _);
+    public YardSupply QuoteSupply(SectorId yard, Hull hull, int copies, Fitting? design = null) =>
+        PriceSupply(yard, hull, copies, design, out _, out _);
 
-    private YardSupply PriceSupply(SectorId yard, Hull hull, int copies, out double alloyFlow, out double cellFlow)
+    private YardSupply PriceSupply(SectorId yard, Hull hull, int copies, Fitting? design, out double alloyFlow, out double cellFlow)
     {
         alloyFlow = cellFlow = 0;
         if (!Valid(yard) || At(yard).Port is not { } port || !Enum.IsDefined(hull) || copies is < 1 or > 10)
             return new(default, default, 0, "Select a yard and 1 to 10 hulls.");
-        var required = Catalog.Ship(hull).Materials.Scale(copies, 1);
+        if (design is { } fit && WorkshopBlocker(hull, fit) is { } reason)
+            return new(default, default, 0, reason);
+        var required = QuoteBatchInputs(hull, design, copies);
         var missing = new Load(Alloy: Math.Max(0, required.Alloy - port.Stock.Alloy),
             Cells: Math.Max(0, required.Cells - port.Stock.Cells));
         if (missing.Total == 0) return new(required, missing, 0, "The depot has the full batch.");
@@ -43,7 +49,7 @@ public sealed partial class Campaign
 
     private ActionResult PurchaseSupply(SupplyYard cmd)
     {
-        var plan = PriceSupply(cmd.Yard, cmd.Hull, cmd.Copies, out var alloy, out var cells);
+        var plan = PriceSupply(cmd.Yard, cmd.Hull, cmd.Copies, cmd.Design, out var alloy, out var cells);
         if (plan.Blocker != null) return ActionResult.Reject(plan.Blocker);
         if (plan.Price != cmd.ExpectedPrice || plan.Missing != cmd.ExpectedShortage)
             return ActionResult.Reject("Stock or prices changed. Review the batch again.");

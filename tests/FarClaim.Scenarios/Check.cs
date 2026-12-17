@@ -28,9 +28,11 @@ internal static class Check
     }
 
     public static long Money(Campaign game) =>
+        (game.State.Strategic?.FoundingProjects.Sum(project => (long)project.HeldCredits) ?? 0) +
+        (game.State.Strategic?.PassageBonds.Values.Sum(bond => (long)bond.HeldCredits) ?? 0) +
         game.State.Factions.Sum(faction => (long)faction.Credits) +
         game.State.Sectors.Sum(sector => (long)sector.CivilianSpend + (sector.Port?.Funds ?? 0)) +
-        game.State.Ships.Sum(ship => ship.Freight is { } contract ? (long)contract.Terms.Payout +
+        game.State.Ships.Sum(ship => ship.Freight is { } contract ? (long)contract.Terms.Payout + contract.Terms.Collateral +
             (contract.Phase == FreightPhase.AwaitingPickup ? contract.Terms.Purchase : 0) : 0);
 
     public static void World(Campaign game)

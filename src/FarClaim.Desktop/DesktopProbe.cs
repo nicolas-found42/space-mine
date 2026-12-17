@@ -23,7 +23,7 @@ internal sealed partial class FarClaimGame
     private bool berthCuePresented;
     private enum CaptureLayer { Scene, Sky, Hulls }
     private CaptureLayer captureLayer;
-    private SectorId? openFrontierOrder;
+    private bool checkedMidgameRestore;
     private Banner probeEnvoy;
     private Point probeOriginalClient;
     private int probeEnvoyBalance;
@@ -41,6 +41,7 @@ internal sealed partial class FarClaimGame
         {
             if (promoProbe) RunPromoFrame();
             else if (driveProbe) PlayProbe();
+            else if (expeditionCapture) ExpeditionProbe(++probeFrame);
             else if (helmCapture) HelmProbe(++probeFrame);
             else CaptureProbe();
         }
@@ -274,7 +275,10 @@ internal sealed partial class FarClaimGame
                 captureNext = "31-named-ward";
                 break;
             case 453: ProbeClick(740, 42); break;
-            case 473: ProbeClick(1184, 719); break;
+            case 473:
+                var battery = hotspots.Single(item => item.Label.StartsWith("BATTERY ·", StringComparison.Ordinal));
+                ProbeClick(battery.Rect.Center.X, battery.Rect.Center.Y);
+                break;
             case 475:
                 if (campaign.AssessBattery(Catalog.Home).Policy != BatteryPolicy.HoldForAssaults)
                     throw new InvalidOperationException("Battery policy control did not authorize the defensive hold mode.");
@@ -825,6 +829,14 @@ internal sealed partial class FarClaimGame
                 break;
             case 1318: captureNext = "66a-flight-handbook"; break;
             case 1319: Navigate(Deck.Settings); break;
+            case 1320:
+                if (CompactWorkspace)
+                {
+                    var audioPage = hotspots.Single(item => item.Label == "SETTINGS AUDIO PAGE").Rect.Center;
+                    ReadInput(0, default, ProbePointer(audioPage.X, audioPage.Y, 0), true);
+                    ReadInput(0, default, ProbePointer(audioPage.X, audioPage.Y, 0, ButtonState.Pressed), true);
+                }
+                break;
             case 1321:
                 focus = hotspots.FindIndex(item => item.Label == "MASTER");
                 if (focus < 0) throw new InvalidOperationException("Settings could not focus its Master mixer control.");
@@ -844,7 +856,8 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Fleet retained focus across reflow. Right moved from Master to Effects, Shift+Left reduced Effects by five points, and the pointer set its position.");
                 campaign.State.Progress.Won = true;
                 campaign.State.Progress.Earned |= 1;
-                campaign.State.Progress.CampaignHolds = 30;
+                campaign.State.Progress.CampaignHolds = campaign.QuoteRatification(campaign.State.RatificationPath).HoldSeconds;
+                campaign.State.Progress.Earned |= 1UL << Campaign.RatificationAward;
                 campaign.State.Progress.CorridorProof = new(new(CorridorEvidence.ReserveEndurance, new(5), new(8)),
                     FirstRecharged: true, SecondRecharged: true);
                 branch = Branch.Security;
@@ -2164,7 +2177,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "71-command-mining";
                 break;
             case 1748:
-                Console.WriteLine("The Command F6 deck now serves consolidated Mining operations; officers, squadrons, heat, hubs and crisis controls live on Fleet and Station. F6 routes to Atlas.");
+                Console.WriteLine("V opens Mining and Field Instruments; officers, squadrons, heat, hubs and crisis controls live on Fleet and Station. F6 routes to Atlas.");
                 PrepareHandlingView();
                 toastSeconds = 0;
                 campaign.Of(Banner.Freehold).Credits = 6000;
@@ -2448,6 +2461,12 @@ internal sealed partial class FarClaimGame
     {
         captureLayer = CaptureLayer.Scene;
         campaign = Campaign.New();
+        campaign.At(Catalog.Home).Port!.SupplySeconds = 18;
+        foreach (var id in new[] { 1, 3, 6 })
+            campaign.At(new(id)).Port = new()
+            {
+                Owner = Banner.Freehold, Facilities = Facilities.Relay, SupplySeconds = 18
+            };
         campaign.Flagship.Position = new(0, 95);
         campaign.Flagship.Docked = true;
         campaign.Of(Banner.Freehold).Credits = 4500;
@@ -2657,18 +2676,20 @@ internal sealed partial class FarClaimGame
             campaign = Campaign.New(replay.Seed);
             camera = X(campaign.Flagship.Position);
         }
-        if (openFrontierOrder is { } frontier)
+        if (!openingProbe && !checkedMidgameRestore && campaign.State.Tick >= 18000 && marker is null)
         {
-            var freighter = campaign.State.Ships.FirstOrDefault(ship => ship.Alive &&
-                ship.Id != campaign.Flagship.Id && IsRelayFreighter(ship, frontier));
-            if (freighter is null) throw new InvalidDataException("The atlas has no assigned frontier freighter.");
-            ProbeClick(1205, 455);
-            if (deck != Deck.Fleet || selectedShip != freighter.Id)
-                throw new InvalidDataException("The atlas did not open the frontier freighter's standing order.");
-            openFrontierOrder = null;
-            deckBlend = 1;
-            captureNext = $"20a-frontier-hauler-{frontier.Value}";
-            Console.WriteLine($"Opened {freighter.Name}'s supply order from the atlas.");
+            // Exercise actual keyboard bindings, including the asynchronous publisher, in this replay's isolated slot.
+            var before = campaign;
+            var expected = campaign.Digest();
+            ReadInput(0, new KeyboardState(bindings.Get(Bind.Save)), default, true);
+            ReadInput(0, default, default, true);
+            DrainSavePublisher();
+            ReadInput(0, new KeyboardState(bindings.Get(Bind.Restore)), default, true);
+            ReadInput(0, default, default, true);
+            if (ReferenceEquals(before, campaign) || campaign.Digest() != expected)
+                throw new InvalidDataException($"Midgame UI save and restore failed at tick {before.State.Tick}.");
+            checkedMidgameRestore = true;
+            Console.WriteLine($"Midgame UI save and restore matched at tick {campaign.State.Tick}.");
             return;
         }
         if (marker is not null)
@@ -2684,7 +2705,12 @@ internal sealed partial class FarClaimGame
                 markerWarmup--;
                 return;
             }
-            if (routeMarker) openFrontierOrder = selectedSector;
+            if (routeMarker)
+            {
+                if (campaign.Flagship.Cargo.Cells < 3 || campaign.Flagship.Sector != Catalog.Home)
+                    throw new InvalidDataException("No loaded replacement cells for the interrupted relay.");
+                Console.WriteLine($"Atlas routes opened with a loaded flagship for relay {selectedSector.Value}.");
+            }
             if (!routeMarker && marker.StartsWith("20-claim-", StringComparison.Ordinal))
             {
                 var expectedLink = marker.StartsWith("20-claim-restored-", StringComparison.Ordinal) ||
@@ -2766,7 +2792,9 @@ internal sealed partial class FarClaimGame
         }
         else
         {
-            if (!campaign.State.Progress.Won) throw new InvalidDataException("Replay did not complete the campaign.");
+            var recoveryOnly = replay.Segments.LastOrDefault()?.Capture?.StartsWith("20-claim-stable-", StringComparison.Ordinal) == true;
+            if (!campaign.State.Progress.Won || !checkedMidgameRestore || !recoveryOnly && !confirmedHelmHit)
+                throw new InvalidDataException("Replay missing ratification, midgame restore or its final recovery or combat proof.");
             Console.WriteLine($"Desktop replay matched {digest} after {campaign.State.Tick} ticks and won.");
         }
         PrintRenderSamples();
@@ -2776,22 +2804,54 @@ internal sealed partial class FarClaimGame
 
     private void ReplayOpeningAction(Command command)
     {
-        // Coordinates are in the same logical canvas used for live pointer hit testing.
-        (int X, int Y)[] clicks = command switch
+        (int X, int Y) FindControl(string label)
         {
-            Dock => [(DockAction.Center.X, DockAction.Center.Y)],
-            TradeHold => [(740, 41), (780, 161), (519, 753)],
-            ClaimContract => [(871, 41), (195, 785)],
-            FileCharter filing => [(871, 41), (550 + (int)filing.Use * 331, 763)],
-            Equip { Module: Module.Torch } => [(740, 41), (1300, 161), (878, 552)],
-            Commission { Hull: Hull.Miner } => [(740, 41), (1120, 161), (874, 411)],
-            Recruit => [(612, 41), (910, 697)],
-            Assign => [(612, 41), (623, 697)],
-            _ => throw new InvalidDataException($"Unexpected opening action {command}.")
-        };
-        var click = clicks[openingClick++];
-        ProbeClick(click.X, click.Y);
-        if (openingClick < clicks.Length) return;
+            var target = hotspots.FirstOrDefault(item => item.Enabled && item.Label == label) ??
+                throw new InvalidDataException($"Opening {command} needs {label} in {deck}: {string.Join(", ", hotspots.Select(h => h.Label))}");
+            return (target.Rect.Center.X, target.Rect.Center.Y);
+        }
+        (int X, int Y) AwardControl(ChooseCharterReward reward)
+        {
+            var charter = Campaign.Charters[reward.Award];
+            return openingClick switch
+            {
+                0 => (871, 41),
+                1 => FindControl(charter.Branch.ToString().ToUpperInvariant()),
+                2 => FindControl($"REWARD OPTIONS · {charter.Name}"),
+                _ => FindControl(reward.Award == Campaign.WakeAward ? "TAKE CASH" :
+                    campaign.QuoteCharterRewards(reward.Award).Single(grant => grant.Kind == reward.Choice).Label)
+            };
+        }
+        if (command is ChooseCharterReward or FileCharter)
+        {
+            var action = command is ChooseCharterReward reward ? AwardControl(reward) : openingClick switch
+            {
+                0 => (X: 871, Y: 41),
+                1 => FindControl("PASSAGE"),
+                2 => FindControl($"REWARD OPTIONS · {Campaign.Charters[Campaign.WakeAward].Name}"),
+                _ => FindControl("FIT FAR-FIELD ARRAY")
+            };
+            ProbeClick(action.X, action.Y);
+            if (++openingClick < 4) return;
+        }
+        else
+        {
+            // Coordinates are in the same logical canvas used for live pointer hit testing.
+            (int X, int Y)[] clicks = command switch
+            {
+                Dock => [(DockAction.Center.X, DockAction.Center.Y)],
+                TradeHold => [(740, 41), (780, 161), (519, 753)],
+                ClaimContract => [(871, 41), (195, 785)],
+                Equip { Module: Module.Torch } => [(740, 41), (1300, 161), (878, 552)],
+                QueueHull { Hull: Hull.Miner } => [(740, 41), (1120, 161), (874, 411)],
+                Recruit => [(612, 41), (910, 697)],
+                Assign => [(612, 41), (623, 697)],
+                _ => throw new InvalidDataException($"Unexpected opening action {command}.")
+            };
+            var click = clicks[openingClick++];
+            ProbeClick(click.X, click.Y);
+            if (openingClick < clicks.Length) return;
+        }
         openingClick = 0;
         openingActions++;
         segmentIndex++;

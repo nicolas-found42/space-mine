@@ -44,7 +44,7 @@ public sealed partial class Campaign
         var current = Catalog.DefaultFit(hull);
         var biome = at is { } sid && Valid(sid) ? Catalog.Sector(sid).Biome : Biome.Veil;
         var curProfile = Catalog.EvaluateShip(hull, current, 0, biome);
-        if (!proposed.IsCoherent())
+        if (!proposed.IsCoherent() || !proposed.Frame.Valid())
             return new(hull, current, proposed, curProfile, curProfile, 0, 0, DesignBlocker(hull, proposed));
         var propProfile = Catalog.EvaluateShip(hull, proposed, 0, biome);
         var (netCost, changed) = DesignDelta(current, proposed);
@@ -55,20 +55,17 @@ public sealed partial class Campaign
     public GhostFitPreview SimulateFit(ShipId shipId, Fitting proposed)
     {
         if (Find(shipId) is not { Alive: true, Banner: Banner.Freehold } ship)
-            return SimulateHullFit(Hull.Rig, proposed);
+            return SimulateHullFit(Hull.Rig, proposed) with { Blocker = "Select a living Freehold ship." };
 
         var biome = Valid(ship.Sector) ? Catalog.Sector(ship.Sector).Biome : Biome.Veil;
-        var curProfile = Catalog.EvaluateShip(ship.Hull, ship.Fit, ship.Cargo.Total, biome);
-        if (!proposed.IsCoherent())
+        var cargo = ship.Cargo.Total + ship.Packed.Total;
+        var curProfile = Catalog.EvaluateShip(ship.Hull, ship.Fit, cargo, biome);
+        if (!proposed.IsCoherent() || !proposed.Frame.Valid())
             return new(ship.Hull, ship.Fit, proposed, curProfile, curProfile, 0, 0, DesignBlocker(ship.Hull, proposed));
-        var propProfile = Catalog.EvaluateShip(ship.Hull, proposed, ship.Cargo.Total, biome);
+        var propProfile = Catalog.EvaluateShip(ship.Hull, proposed, cargo, biome);
         var (netCost, changed) = DesignDelta(ship.Fit, proposed);
 
-        var blocker = WorkshopBlocker(ship.Hull, proposed);
-        if (blocker is null && ship.Cargo.Total > Catalog.CargoCapacity(ship.Hull, proposed))
-            blocker = "Unload cargo before reducing hold capacity.";
-        if (blocker is null && netCost > Credits)
-            blocker = $"Design needs {netCost:N0} cr (have {Credits:N0} cr).";
+        var blocker = QuoteDesign(new(ship.Sector, ship.Hull, proposed, [ship.Id])).Blocker;
 
         return new(ship.Hull, ship.Fit, proposed, curProfile, propProfile, netCost, changed, blocker);
     }
@@ -101,6 +98,7 @@ public sealed partial class Campaign
     public static string? DesignBlocker(Hull hull, Fitting fit)
     {
         if (!Enum.IsDefined(hull)) return "Choose a valid hull.";
+        if (fit.Frame.LayoutBlocker(hull, fit.HasPlant()) is { } layoutIssue) return layoutIssue;
         if (!fit.Frame.Valid()) return "Unknown frame material.";
         if (!fit.CargoGear.Valid()) return "Unknown cargo settings.";
         if (!fit.Rigs.Valid()) return "Choose different kits for the two utility mounts.";

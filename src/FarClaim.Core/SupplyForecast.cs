@@ -23,6 +23,8 @@ public sealed partial class Campaign
 
     private static int ExchangeReserve(Port port, Material material, bool underFire)
     {
+        if (port.Processing.SupplyPriority.HasValue)
+            return PolicyReserve(port, material, PortSupplyPriority.Market);
         var yard = port.Has(Facility.Shipyard) ? 4 : 0;
         var war = underFire ? 10 : 0;
         var reserve = material switch
@@ -32,7 +34,7 @@ public sealed partial class Campaign
             Material.Silica => 33 + yard,
             _ => 33
         };
-        return port.Build is { Phase: YardPhase.AwaitingFunding } build ? Math.Max(reserve, build.Materials[material]) : reserve;
+        return port.Build is { Phase: YardPhase.AwaitingFunding } build ? Math.Max(reserve, build.Materials[material] - build.StagedInputs[material]) : reserve;
     }
 
     private void RecordStockFlow(Port port, Material material, StockPool pool, int amount)
@@ -65,7 +67,9 @@ public sealed partial class Campaign
         var sector = At(destination);
         var exchange = pool == StockPool.Exchange;
         var current = (exchange ? port.MarketStock : port.Stock)[material];
-        var protectedStock = exchange ? 0 : Math.Min(current, ExchangeReserve(port, material, sector.HostileSeconds > 0));
+        var protectedStock = exchange ? 0 : Math.Min(current, port.Processing.SupplyPriority is { } selected
+            ? PolicyReserve(port, material, selected == PortSupplyPriority.Market ? PortSupplyPriority.Industry : PortSupplyPriority.Market)
+            : ExchangeReserve(port, material, sector.HostileSeconds > 0));
         var seconds = State.Tick / TicksPerSecond;
         var oldest = seconds / StockBucketSeconds - StockBucketCount + 1;
         var delivered = 0;
@@ -106,7 +110,7 @@ public sealed partial class Campaign
             : current == 0 && relayCharge > 0 ? relayCharge : null;
         var demandSeconds = Math.Max(0, (arrival ?? 15) - relayCharge);
         var projected = (int)Math.Min(int.MaxValue, Math.Ceiling((double)consumed * demandSeconds / window));
-        var need = !exchange && port.Build is { Phase: YardPhase.AwaitingFunding } project ? project.Materials[material] : 0;
+        var need = !exchange && port.Build is { Phase: YardPhase.AwaitingFunding } project ? project.Materials[material] - project.StagedInputs[material] : 0;
         var shortfall = (int)Math.Max(0, Math.Min(int.MaxValue, (long)projected + need - current));
         var condition = shortfall > 0 ? SupplyCondition.Shortfall
             : inbound > 0 && arrival is null ? SupplyCondition.Delayed

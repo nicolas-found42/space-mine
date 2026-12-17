@@ -609,6 +609,8 @@ public sealed partial class Campaign
         var jitter = 0.88f + NextUnitFloat() * 0.24f;
         var rawUnits = (11f + 22f * volumeFactor) * densityFactor * gradeMultiplier * jitter;
         var units = Math.Clamp((int)MathF.Round(rawUnits), 12, 48);
+        if (generated && State.Config is { } config)
+            units = Math.Max(1, (int)MathF.Round(units * config.AsteroidRichness));
 
         var traceRemaining = 0;
         if (kind != spec.Trace)
@@ -763,7 +765,7 @@ public sealed partial class Campaign
     }
 
     private void Emit(NoticeKind kind, Vector2 from, Vector2 to, Banner banner, Material material = Material.Ore,
-        ShipId? source = null, ImpactOutcome impact = ImpactOutcome.None, ShipId? subject = null, Module? emitter = null)
+        ShipId? source = null, ImpactOutcome impact = ImpactOutcome.None, ShipId? subject = null, Module? emitter = null, float? scanHeading = null)
     {
         if (!CampaignCoreIsFinite(from) || !CampaignCoreIsFinite(to)) return;
 
@@ -798,7 +800,7 @@ public sealed partial class Campaign
             if (!isAlert && count >= InfoSignalQuota)
                 return;
 
-            signals.Add(new Signal(kind, from, to, banner, material) { Source = source, Subject = subject, Impact = impact, Emitter = emitter });
+            signals.Add(new Signal(kind, from, to, banner, material) { Source = source, Subject = subject, Impact = impact, Emitter = emitter, ScanHeading = scanHeading });
             if (synced)
             {
                 signalPriority[count] = isAlert ? (byte)1 : (byte)0;
@@ -816,7 +818,7 @@ public sealed partial class Campaign
             for (var i = 0; i < MaxSignals; i++)
             {
                 if (signalPriority[i] != 0) continue;
-                signals[i] = new Signal(kind, from, to, banner, material) { Source = source, Subject = subject, Impact = impact, Emitter = emitter };
+                signals[i] = new Signal(kind, from, to, banner, material) { Source = source, Subject = subject, Impact = impact, Emitter = emitter, ScanHeading = scanHeading };
                 signalPriority[i] = 1;
                 signalFrom[i] = from;
                 signalTo[i] = to;
@@ -829,6 +831,7 @@ public sealed partial class Campaign
     public void Step(FlightInput input = default)
     {
         EnsureTelemetryInitialized();
+        if (State.TacticalPaused) return;
         State.Tick++;
         var ship = Flagship;
         SanitizeShipPosition(ship);
@@ -926,7 +929,9 @@ public sealed partial class Campaign
 
         switch (command)
         {
-            case Jump jump when !Valid(jump.Destination) || jump.Destination.Value >= State.Sectors.Count:
+            case Assign order when !Charted(order.Order.Source) || !Charted(order.Order.Destination):
+                return ActionResult.Reject("Standing orders require charted sectors.");
+            case Jump jump when !Charted(jump.Destination) || jump.Destination.Value >= State.Sectors.Count:
                 return ActionResult.Reject("Uncharted destination sector.");
             case Exchange trade when !Enum.IsDefined(trade.Material):
                 return ActionResult.Reject("Unknown trade material.");
@@ -942,8 +947,12 @@ public sealed partial class Campaign
                 return ActionResult.Reject("Unknown vessel hull class.");
             case Commission when State.Ships.Count >= MaximumShips:
                 return ActionResult.Reject("Fleet registry is at maximum capacity.");
-            case Construct construct when !Valid(construct.At) || construct.At.Value >= State.Sectors.Count:
+            case Construct construct when !Charted(construct.At) || construct.At.Value >= State.Sectors.Count:
                 return ActionResult.Reject("Invalid construction sector.");
+            case Construct construct when IsDeadspace(construct.At):
+                return ActionResult.Reject("Deadspace cannot support a permanent station.");
+            case SetRelation { Relation: Relation.War } when State.Config?.PeacefulSandbox == true:
+                return ActionResult.Reject("War is disabled in this peaceful campaign.");
             case Construct construct when (int)construct.Facility == 0:
                 return ActionResult.Reject("No facility specified for construction.");
             case Upgrade upgrade when !Valid(upgrade.At) || upgrade.At.Value >= State.Sectors.Count:

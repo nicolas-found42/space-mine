@@ -7,7 +7,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private enum Reference { None, Berth, Gate, Seam, Cloud, Wing, Cargo }
+    private enum Reference { None, Berth, Gate, Seam, Cloud, Wing, Cargo, Bookmark }
     private Reference reference;
     private Maneuver maneuver;
     private Rock? helmRock;
@@ -37,6 +37,8 @@ internal sealed partial class FarClaimGame
         var ship = campaign.Flagship;
         return reference switch
         {
+            Reference.Bookmark when chartFix is { } mark && mark.Sector == ship.Sector &&
+                campaign.State.Bookmarks?.Contains(mark) == true => new(mark.Position, default, 20),
             Reference.Berth when campaign.Accessible(ship.Banner, ship.Sector) => new(default, default, 95),
             Reference.Gate when LockedGate(ship) is { } gate => new(gate, default, 70),
             Reference.Seam when helmRock != null && sector.Rocks.Contains(helmRock) =>
@@ -60,7 +62,7 @@ internal sealed partial class FarClaimGame
             var formation = Press(Keys.OemOpenBrackets) ? NextEnum(wing.Shape) : wing.Shape;
             if (Apply(new FormWing(formation, wing.Wide ^ Press(Keys.OemCloseBrackets))).Ok) showHelm = true;
         }
-        if (Press(Keys.O))
+        if (Press(bindings.Get(Bind.HelpGuide)))
         {
             if (showHelm) ReleaseHelm();
             else showHelm = true;
@@ -98,7 +100,7 @@ internal sealed partial class FarClaimGame
             }
             if (ResolveFix() == null)
             {
-                Toast(next == Reference.Cloud ? "Survey ice with Q to track a cloud." : $"No local {next.ToString().ToLowerInvariant()} to track.", false);
+                Toast(next == Reference.Cloud ? $"Survey ice with {(controllerActive ? "X" : Shortcut(Bind.Scan))} to track a cloud." : $"No local {next.ToString().ToLowerInvariant()} to track.", false);
                 reference = Reference.None;
             }
         }
@@ -190,11 +192,12 @@ internal sealed partial class FarClaimGame
         var tint = stream.Surge ? Ink.Red : Cyan;
         var direction = stream.North ? "EAST" : "WEST";
         var phase = stream.Surge ? "HOT" : "OPEN";
-        var detail = fresh ? $"CENTER {phase} · {stream.Seconds:0.0} S" : "Q CHECK CENTER";
+        var scan = controllerActive ? "X" : Shortcut(Bind.Scan);
+        var detail = fresh ? $"CENTER {phase} · {stream.Seconds:0.0} S" : $"{scan} CHECK CENTER";
         var box = new Rectangle(48, FlightSafe.Bottom - 42, 384, 31);
         if (!Reserve(box, 4)) return;
         CutFill(box, 6, Instrument);
-        draw.Text($"STREAM {direction} {strength,4:0%}   {detail}", box.Left + 12, box.Top + 7, 14, tint);
+        DrawTrimmed($"STREAM {direction} {strength,4:0%} · {detail}", box.Left + 12, box.Top + 7, box.Width - 22, 14, tint);
     }
 
     private void DrawDriftWarning(Ship ship)
@@ -202,18 +205,20 @@ internal sealed partial class FarClaimGame
         if (ship.Docked || ship.Velocity.LengthSquared() < 8 * 8) return;
         var track = campaign.PredictDrift();
         var danger = track.Contact != null;
-        if (!danger && !showHelm && ship.TravelTicks == 0 && !ship.DriveOutput.Boosting) return;
+        if (!danger && !showHelm && ship.TravelTicks == 0 && !ship.DriveOutput.Boosting && !settings.FieldLegibility) return;
+        var brake = controllerActive ? "LB" : Shortcut(Bind.Brake);
         var text = danger
-            ? $"ROCK {track.Distance:0} U   {track.ImpactIn:0.0} S   " + (track.Distance <= track.BrakeDistance ? "DIVERT" : "SPACE BRAKE")
-            : $"SPACE STOP {track.BrakeDistance:0} U    REVERSE ~{track.ReverseDistance:0} U";
+            ? $"ROCK {track.Distance:0} U   {track.ImpactIn:0.0} S   " + (track.Distance <= track.BrakeDistance ? "DIVERT" : brake + " BRAKE")
+            : $"{brake} STOP {track.BrakeDistance:0} U    REVERSE ~{track.ReverseDistance:0} U";
         var tint = danger ? track.ImpactIn <= 1 ? Ink.Red : Ink.Amber : Cyan;
         var y = (showHelm ? HelmBounds.Bottom : CommandAlertBottom) + 12;
-        var box = new Rectangle(539, y, 362, 31);
+        var width = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(text, 14)) + 24, 362, 550);
+        var box = new Rectangle((Width - width) / 2, y, width, 31);
         if (FlightSafe.Contains(box))
         {
             Protect(box, 6);
             CutFill(box, 6, Instrument);
-            CutOutline(box, 6, Ink.Alpha(tint, 123));
+            CutOutline(box, 6, Ink.Alpha(tint, settings.FieldLegibility ? 244 : 123), settings.FieldLegibility ? 2 : 1);
             draw.Center(text, new(box.Center.X, y + 7), 14, tint);
         }
         var axis = Vector2.Normalize(X(ship.Velocity));
@@ -247,20 +252,23 @@ internal sealed partial class FarClaimGame
         {
             draw.Head("Recovering drift", left, y, 30, Cyan);
             draw.Text($"Cargo aboard · returning to {inboundDrift.Length():0} u/s", left, y + 40, 15, Ink.Text);
-            draw.Text("Steer to cancel    O release", left, y + 68, 15, Ink.Amber);
+            draw.Text($"Steer to cancel    {Shortcut(Bind.HelpGuide)} release", left, y + 68, 15, Ink.Amber);
             return;
         }
         if (ResolveFix() is not { } fix)
         {
             draw.Text("FLIGHT COMPUTER     1 BERTH   2 GATE   3 SEAM   4 ICE   5 SHIP   6 CARGO", left, y, 14, Cyan);
-            draw.Text("U reverse    , . slide    L coast / free / course    BACK turn & stop", left, y + 23, 14, Ink.Text);
-            draw.Text("N boost · uses shield    I charge travel · wide turns    SPACE brake", left, y + 46, 14, Ink.Text);
-            draw.Text("Select a reference above · repeat to cycle · O closes", left, y + 69, 14, Ink.Amber);
+            DrawTrimmed($"{Shortcut(Bind.Reverse)} reverse · {Shortcut(Bind.StrafeLeft)} / {Shortcut(Bind.StrafeRight)} slide · {Shortcut(Bind.FlightAssist)} assist · {Shortcut(Bind.Retro)} stop",
+                left, y + 23, box.Width - 32, 14, Ink.Text);
+            DrawTrimmed($"{Shortcut(Bind.Boost)} shield boost · {Shortcut(Bind.Travel)} travel · {Shortcut(Bind.Brake)} brake",
+                left, y + 46, box.Width - 32, 14, Ink.Text);
+            draw.Text($"Select a reference · repeat to cycle · {Shortcut(Bind.HelpGuide)} closes", left, y + 69, 14, Ink.Amber);
             return;
         }
         var motion = campaign.MotionAt(fix, HoldRange);
         var name = reference switch
         {
+            Reference.Bookmark => chartFix!.Label,
             Reference.Wing => leader!.Name,
             Reference.Gate => Catalog.Sector(selectedJump).Name,
             Reference.Seam or Reference.Cloud => $"{reference} {helmRock!.Id.Value}",
@@ -279,7 +287,7 @@ internal sealed partial class FarClaimGame
         var range = Math.Max(HoldRange, fix.Clearance);
         var hint = reference == Reference.Cargo && maneuver == Maneuver.Approach
             ? "Recover drift after pickup" : $"Turn limit {motion.TurnSpeed:0} u/s at {range:0} u";
-        draw.Text($"{hint}    Steer to cancel    O release", left, y + 48, 14, Ink.Amber);
+        DrawTrimmed($"{hint} · steer to cancel · {Shortcut(Bind.HelpGuide)} release", left, y + 48, box.Width - 32, 14, Ink.Amber);
         var at = Project(fix.Position);
         var pin = Vector2.Clamp(at, new(FlightSafe.Left + 12, FlightSafe.Top + 12), new(FlightSafe.Right - 12, FlightSafe.Bottom - 12));
         if (!box.Contains(pin.ToPoint()) && !pilotHit.Contains(pin.ToPoint()))

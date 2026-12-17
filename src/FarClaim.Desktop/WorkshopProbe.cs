@@ -66,7 +66,7 @@ internal sealed partial class FarClaimGame
                     Key(Keys.Down);
                     visited.Add(focus);
                 }
-                if (visited.Count != hotspots.Count(h => h.Enabled))
+                if (visited.Count != hotspots.Count(h => h.Focusable))
                     throw new InvalidOperationException("Fittings keyboard traversal skipped a control.");
                 ProbeClick(530, 439);
                 break;

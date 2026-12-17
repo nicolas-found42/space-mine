@@ -61,7 +61,7 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 10;
+    private const int SaveVersion = 11;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -266,7 +266,9 @@ public sealed partial class Campaign
     // before validation so removed courier/warrant/victory-track payloads cannot destabilise a load.
     private static void Migrate(CampaignState state, int version)
     {
-        if (version >= SaveVersion) return;
+        // v11 fields are additive. Keep v10 validation strict and prevent older readers
+        // from publishing over campaign configuration, contracts or new loadouts.
+        if (version >= 10) return;
         if (state.Strategic is { } strategy)
         {
             if (strategy.WarExhaustion is not { Length: 4 }) strategy.WarExhaustion = new int[4];
@@ -285,9 +287,10 @@ public sealed partial class Campaign
         }
     }
 
-    private static bool ValidStrategic(StrategicDiplomacyState? strategy)
+    private static bool ValidStrategic(StrategicDiplomacyState? strategy, long tick)
     {
         if (strategy is null) return true;
+        if (!strategy.HasValidFrontierState(tick)) return false;
         if (strategy.MoonDrillSectors is null || strategy.MoonDrillSectors.Any(s => !Valid(new(s))) ||
             strategy.MoonDrillSectors.Distinct().Count() != strategy.MoonDrillSectors.Count)
             return false;
@@ -353,7 +356,11 @@ public sealed partial class Campaign
             state.Progress?.Ratification is null || !ValidTelemetry(state.Telemetry))
             throw new InvalidDataException("Save has invalid campaign counts.");
 
-        if (!ValidStrategic(state.Strategic))
+        ValidateGovernance(state);
+        ValidateDepotTenders(state);
+        if (!ValidCareerState(state) || !IsValidEconomyLedger(state) || !ValidExpedition(state))
+            throw new InvalidDataException("Invalid campaign progress, transactions or exploration data.");
+        if (!ValidStrategic(state.Strategic, state.Tick))
             throw new InvalidDataException("Invalid strategic state.");
         if (!ValidEndgame(state.Endgame))
             throw new InvalidDataException("Invalid endgame state.");
@@ -364,7 +371,8 @@ public sealed partial class Campaign
         if (state.Bookmarks is { } bookmarks &&
             (bookmarks.Count > 128 ||
              bookmarks.Any(bookmark => bookmark is null || bookmark.Id <= 0 || !Valid(bookmark.Sector) ||
-                 string.IsNullOrWhiteSpace(bookmark.Label) || bookmark.Label.Length > 32 || !Finite(bookmark.Position))))
+                 string.IsNullOrWhiteSpace(bookmark.Label) || bookmark.Label.Length > 32 || !Finite(bookmark.Position)) ||
+             bookmarks.Select(bookmark => bookmark.Id).Distinct().Count() != bookmarks.Count))
             throw new InvalidDataException("Invalid tactical bookmarks.");
         var rockIds = new HashSet<RockId>();
         var yardIds = new HashSet<YardProjectId>();
@@ -372,6 +380,7 @@ public sealed partial class Campaign
         {
             var sector = state.Sectors[i];
             if (sector is null || sector.Id.Value != i || sector.Controller is { } banner && !Enum.IsDefined(banner) ||
+                sector.DrillSurfaceStock is < 0 or > DrillBinCapacity ||
                 sector.CivilianSpend < 0 || sector.ControlSeconds is < 0 or > Campaign.MaximumClaimStrength || sector.HostileSeconds is < 0 or > 30 ||
                 sector.Jurisdiction is null || sector.TradePressure is not { Count: <= 6 } || !ValidPressure(sector.LaborPressure, 2, state.Tick) ||
                 sector.Rocks is not { Count: <= MaximumRocks } || sector.Flotsam is not { Count: <= MaximumDebris })
@@ -395,7 +404,13 @@ public sealed partial class Campaign
                 !Enum.IsDefined(build.Hull) || !Enum.IsDefined(build.Phase) || build.Price <= 0 || !Nonnegative(build.Materials) ||
                 build.ExtraCopies is < 0 or > 9 || build.ExtraCopies > 0 && build.Design is null ||
                 build.Design is { } plan && (DesignBlocker(build.Hull, plan) is not null ||
-                    build.Price != DesignPrice(build.Hull, plan) || build.Materials != Catalog.Ship(build.Hull).Materials) ||
+                    build.Price != DesignPrice(build.Hull, plan)) ||
+                build.BlueprintME is < 0 or > 10 || build.BlueprintTE is < 0 or > 20 ||
+                build.ReservedCopyRuns < 0 || build.ReservedCopyRuns > build.ExtraCopies + 1 ||
+                build.ReservedCopyRuns > 0 && (build.Buyer != Banner.Freehold || build.BlueprintME != CopyMaterialEfficiency ||
+                    build.BlueprintTE != CopyTimeEfficiency || state.Exploration?.Blueprints.Any(b => b.Hull == build.Hull) != true) ||
+                build.Materials != HullInputs(build.Hull, build.Design, build.BlueprintME) ||
+                build.WorkTarget != HullWork(build.Hull, build.Design, build.BlueprintTE) ||
                 build.WorkTarget is < 1 or > 1000 || build.Work < 0 || build.Work > build.WorkTarget ||
                 (build.Phase == YardPhase.AwaitingFunding && build.Work != 0) ||
                 (build.Phase == YardPhase.ReadyToLaunch && build.Work != build.WorkTarget)))
@@ -454,6 +469,10 @@ public sealed partial class Campaign
                 !Enum.IsDefined(ship.Banner) || !Enum.IsDefined(ship.Hull) || !Enum.IsDefined(ship.Order.Duty) ||
                 !Enum.IsDefined(ship.Order.Material) || ship.Order.StockTarget is < 0 or > 250 ||
                 ship.Order.StockTarget > 0 && ship.Order.Duty != Duty.Haul || !Enum.IsDefined(ship.Voyage) || !Valid(ship.Sector) ||
+                ship.ToolsChangeTick < 0 || ship.ToolsChangeTick > state.Tick ||
+                ship.WagesPaid < 0 || ship.CrewPaySeconds is < 0 or >= CrewPayIntervalSeconds ||
+                ship.UnpaidOrder is { } unpaid && (!ship.CrewUnpaid || !Valid(unpaid.Source) || !Valid(unpaid.Destination) ||
+                    !Enum.IsDefined(unpaid.Duty) || !Enum.IsDefined(unpaid.Material) || unpaid.StockTarget is < 0 or > 250) ||
                 ship.WardReadyTick < 0 || ship.Order.Ward is { } ward &&
                 (ship.Order.Duty != Duty.Escort || ward == ship.Id || ward.Value < 1 || ward.Value >= state.NextShip) ||
                 ship.Assault is { } siege && (ship.Order.Duty != Duty.Assault || !Valid(siege.Target) ||
@@ -490,18 +509,20 @@ public sealed partial class Campaign
                 throw new InvalidDataException("Save has invalid tuning or module wear.");
             if (ship.Packed != default && (ship.Id != state.Flagship || !Nonnegative(ship.Packed) ||
                 ship.Packed.Ore > 8 || ship.Packed.Ice > 8 || ship.Packed.Silica > 8 ||
-                ship.Packed.Alloy != 0 || ship.Packed.Cells != 0 || ship.Packed.Relics != 0 ||
-                Math.Max(ship.Packed.Ore, Math.Max(ship.Packed.Ice, ship.Packed.Silica)) != ship.Packed.Total))
+                ship.Packed.Alloy != 0 || ship.Packed.Cells != 0 || ship.Packed.Relics != 0))
                 throw new InvalidDataException("Invalid compressed cargo.");
             if (ship.Cargo.Total > ship.Capacity || ship.HitPoints > ship.MaximumHull || ship.Shield < 0 ||
                 ship.Shield > ship.MaximumShield || ship.Heat is < 0 or > 100)
                 throw new InvalidDataException("Save has an invalid ship capacity.");
             if (ship.Shipment is { } shipment && (!Valid(shipment.Origin) || !Valid(shipment.Destination) ||
+                shipment.FuelHops is < 0 or > ShipmentExpirySeconds || shipment.WaitingSeconds is < 0 or > ShipmentExpirySeconds + 1 ||
                 !Enum.IsDefined(shipment.Receiver) || !Enum.IsDefined(shipment.Material) || shipment.Units <= 0 ||
                 ship.Cargo[shipment.Material] < shipment.Units || shipment.BuyCost < 0 || shipment.Payout < 0))
                 throw new InvalidDataException("Save has an invalid shipment.");
             if (ship.Id == state.Flagship && ship.Alive && ship.Banner == Banner.Freehold) flagship = true;
         }
+        if (state.Sectors.SelectMany(s => s.Flotsam).Count(item => item.Towed) > 1)
+            throw new InvalidDataException("Multiple cargo tethers.");
         if (state.Exploration?.VaneSource is { } source && !Valid(source))
             throw new InvalidDataException("Unknown salvage origin.");
         foreach (var squad in state.Squadrons ?? [])
@@ -515,7 +536,8 @@ public sealed partial class Campaign
                 DesignBlocker(design.Hull, design.Fit) is not null)
                 throw new InvalidDataException("Save has an invalid ship design.");
         var undoShips = new HashSet<ShipId>();
-        var maxSwap = Catalog.Modules.Sum(module => Catalog.Part(module).Price);
+        var maxSwap = Catalog.Modules.Sum(module => Catalog.Part(module).Price) + 8 * 35 +
+            Catalog.ModulesForSlot(Slot.Gun).ToArray().Max(module => Catalog.Part(module).Price);
         foreach (var undo in state.RefitUndo ?? [])
             if (undo is null || !undoShips.Add(undo.Ship) || !Valid(undo.Yard) ||
                 undo.Ship.Value < 1 || undo.Ship.Value >= state.NextShip || !undo.PreviousFit.IsCoherent() ||

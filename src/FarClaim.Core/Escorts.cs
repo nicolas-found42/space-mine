@@ -13,7 +13,8 @@ public sealed partial class Campaign
     private static bool CanEscort(Ship ship) => ship.Alive && ship.Withdrawal is null && ship.Crew >= ship.RequiredCrew &&
         ship.Hull is Hull.Escort or Hull.Frigate or Hull.Capital;
 
-    private bool IsWard(Ship ship) => ship.Id == State.Flagship || ship.Hull == Hull.Hauler || ship.Order.Duty == Duty.Haul;
+    private bool IsWard(Ship ship) => ship.Id == State.Flagship || ship.Hull == Hull.Hauler || ship.Order.Duty == Duty.Haul ||
+        ship.Freight is { Phase: FreightPhase.Loaded };
 
     private bool CanWard(Ship escort, Ship? ward) => ward is { Alive: true } && ward.Banner == escort.Banner &&
         escort.Id != ward.Id && IsWard(ward);

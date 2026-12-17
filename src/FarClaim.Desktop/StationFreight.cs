@@ -7,11 +7,17 @@ internal sealed partial class FarClaimGame
 {
     private bool freightBoard;
     private int freightOfferIndex;
+    private bool incomingRelief;
     private ShipId? freightCarrier;
 
     private void DrawFreightBoard(SectorId supplier, bool docked)
     {
-        draw.Head("Freight office", 59, 245, 35, Ink.Text);
+        draw.Head(incomingRelief ? "Breach runs" : "Freight office", 59, 245, 35, Ink.Text);
+        Button(new(535, 247, 205, 39), incomingRelief ? "OUTBOUND OFFERS" : "INCOMING RELIEF", () =>
+        {
+            incomingRelief = !incomingRelief;
+            freightOfferIndex = 0;
+        });
         Button(new(753, 247, 205, 39), "RETURN TO EXCHANGE", () => freightBoard = false);
         var fleet = OwnedFleet();
         var carrier = campaign.Find(freightCarrier ?? campaign.Flagship.Id);
@@ -37,7 +43,8 @@ internal sealed partial class FarClaimGame
             return;
         }
         var receipt = ship.LastFreight;
-        var offers = campaign.ListFreight(Banner.Freehold, supplier).ToArray();
+        var offers = (incomingRelief ? campaign.ListBreachFreight(supplier)
+            .OrderBy(offer => offer.Seconds).ThenBy(offer => offer.Purchase) : campaign.ListFreight(Banner.Freehold, supplier)).ToArray();
         if (offers.Length == 0 && receipt is { Outcome: FreightOutcome.Delivered } delivered)
         {
             draw.Head("Delivery receipt", 63, 378, 32, Ink.Text);
@@ -52,31 +59,47 @@ internal sealed partial class FarClaimGame
             Surface(new(63, 378, 895, 309), Ink.Amber, grid: true);
             DrawMark(Mark.Charter, new(510, 485), 46, Ink.Amber);
             draw.Center("NO FUNDED REQUESTS", new(510, 557), 23, Ink.Text);
-            draw.Center("Depot requests appear here when funded.", new(510, 597), 15, Ink.Dim);
+            draw.Center(incomingRelief ? "A blocked standing haul and a funded alternate supplier are required."
+                : "Depot requests appear here when funded.", new(510, 597), 15, Ink.Dim);
             if (receipt is not null) Label($"LAST CONTRACT {receipt.Id.Value} · {receipt.Outcome.ToString().ToUpperInvariant()}", 64, 737, Ink.Dim);
             return;
         }
         var index = freightOfferIndex % offers.Length;
         var first = offers[index];
         var origin = Catalog.Sector(first.Supplier);
-        draw.Head("Bill of lading", 63, 378, 32, Ink.Text);
+        var relief = first.RelievesShip is { } stalledId ? campaign.Find(stalledId) : null;
+        draw.Head(relief is null ? "Bill of lading" : "Breach run manifest", 63, 378, 32, Ink.Text);
         DrawManifestRoute(first, 425);
         DrawFreightTerms(first, 526);
         var spot = campaign.Market(first.Supplier, first.Material);
-        DrawTrimmed($"{origin.Name.ToUpperInvariant()} SPOT ASK {spot.Ask} CR/T · {first.Seconds}s DELIVERY WINDOW AFTER PICKUP",
+        var bond = first.Collateral > 0 ? $" · {first.Collateral:N0} CR REFUNDABLE BOND" : "";
+        DrawTrimmed($"{origin.Name.ToUpperInvariant()} SPOT ASK {spot.Ask} CR/T · {first.Seconds}s DELIVERY WINDOW{bond}",
             64, 594, 891, 13, Ink.Dim);
         if (offers.Length > 1)
             Button(new(754, 382, 202, 38), $"NEXT OFFER {index + 1}/{offers.Length}", () => freightOfferIndex = (index + 1) % offers.Length);
+        if (relief is not null)
+        {
+            var estimate = campaign.FreightDeliveryEstimate(ship, first);
+            DrawTrimmed($"{relief.Name} STANDING HAUL BLOCKED · " +
+                (estimate is { } seconds ? $"{ship.Name} RELIEF ETA ~{seconds}s" : "RELIEF ETA UNAVAILABLE"),
+                64, 614, 891, 13, Ink.Amber);
+        }
         var blocker = campaign.FreightCarrierBlocker(ship, first);
         if (blocker is not null)
         {
-            CutFill(new(64, 623, 894, 34), 5, Ink.Mix(Instrument, Ink.Amber, .17f));
-            DrawMark(Mark.Warning, new(82, 640), 8, Ink.Amber);
-            DrawTrimmed(blocker, 101, 630, 836, 15, Ink.Amber);
+            CutFill(new(64, 635, 894, 28), 5, Ink.Mix(Instrument, Ink.Amber, .17f));
+            DrawMark(Mark.Warning, new(82, 649), 8, Ink.Amber);
+            DrawTrimmed(blocker, 101, 641, 836, 14, Ink.Amber);
         }
         Control(new(64, 671, 338, 42), "SIGN FREIGHT CONTRACT", () => Apply(new SignFreight(ship.Id, first)),
             blocker is null, style: ControlStyle.Primary, glyph: Mark.Charter);
-        if (blocker is not null && ship.Id != campaign.Flagship.Id)
+        if (blocker is not null && ship.Id == campaign.Flagship.Id && supplier != first.Supplier)
+            Control(new(421, 671, 286, 42), "LOCATE SUPPLIER", () =>
+            {
+                selectedSector = first.Supplier;
+                Navigate(Deck.Atlas);
+            }, glyph: Mark.Transit);
+        else if (blocker is not null && ship.Id != campaign.Flagship.Id)
             Control(new(421, 671, 286, 42), "OPEN CARRIER IN FLEET", () => { SelectShip(ship); Navigate(Deck.Fleet); },
                 glyph: blocker.Contains("fuel", StringComparison.OrdinalIgnoreCase) ? Mark.Cells : Mark.Fleet,
                 visible: blocker.Contains("fuel", StringComparison.OrdinalIgnoreCase) ? "OPEN FLEET TO REFUEL" : null);
@@ -116,6 +139,9 @@ internal sealed partial class FarClaimGame
                 else Apply(new LoadFreight(contract.Id));
             }, atBerth, atBerth);
         }
+        if (terms.Collateral > 0)
+            DrawTrimmed($"{terms.Collateral} CR BOND HELD · " + (loaded ? "FORFEITED ON CANCEL OR DEFAULT" : "REFUNDED IF RELEASED BEFORE PICKUP"),
+                64, 639, 890, 13, Ink.Amber);
         Control(new(425, 671, 238, 42), "RELEASE CONTRACT", () => Apply(new CancelFreight(ship.Id, contract.Id)),
             style: ControlStyle.Hazard, glyph: Mark.Warning);
     }
@@ -156,6 +182,8 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(ship.Name, 1036, 433, 347, 16, Ink.Text);
         DrawTrimmed($"{Catalog.Sector(terms.Supplier).Name} → {Catalog.Sector(terms.Destination).Name}", 1036, 462, 347, 14, Ink.Dim);
         Label($"{terms.Units} T {ShortMaterial(terms.Material)} · {terms.Payout:N0} CR", 1036, 490, Ink.Mint);
+        if (ship.Id != campaign.Flagship.Id)
+            DrawTrimmed($"THEN RESUME {ship.Order.Duty}", 1036, 508, 347, 12, Ink.Dim);
         var status = ship.Id == campaign.Flagship.Id ? freight.Phase == FreightPhase.Loaded ? "DELIVER FROM THE FREIGHT OFFICE" :
             "LOAD FROM THE FREIGHT OFFICE" : ship.Status;
         DrawTrimmed(status, 1036, 526, 347, 13, ship.Voyage == Voyage.Waiting ? Ink.Amber : Ink.Dim);

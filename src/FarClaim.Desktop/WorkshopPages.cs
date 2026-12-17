@@ -80,6 +80,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawDesigns()
     {
+        if (blueprintLab) { DrawBlueprintLab(); return; }
         if (sharing) { DrawExchangeFiles(); return; }
         if (editing is { } id && campaign.FindDoctrine(id) is { } selected) { DrawPackage(selected); return; }
         var stock = Catalog.DefaultFit(mockup.Hull);
@@ -99,7 +100,7 @@ internal sealed partial class FarClaimGame
         var list = (campaign.State.FitDoctrines ?? []).Where(MatchesDesign).ToList();
         var count = list.Count;
         libraryPage = Math.Clamp(libraryPage, 0, Math.Max(0, (count - 1) / 5));
-        Label($"SAVED   /   {count}", 62, 418, Ink.Amber);
+        Button(new(62, 406, 152, 35), "BLUEPRINT LAB", () => blueprintLab = true);
         Button(new(225, 406, 166, 35), hullOnly ? "THIS HULL" : "ALL HULLS", () => { hullOnly = !hullOnly; libraryPage = 0; }, true, hullOnly);
         Button(new(401, 406, 176, 35), filter?.ToString().ToUpperInvariant() ?? "ALL TAGS", CycleFilter);
         Button(new(587, 406, 220, 35), search.Length == 0 ? "SEARCH" : Trim(search, 185, 15), () => BeginName(Naming.Search));
@@ -156,11 +157,11 @@ internal sealed partial class FarClaimGame
         draw.Head("New construction", 62, 537, 29, Ink.Text);
         Button(new(706, 532, 258, 39), "BATCH SUPPLIES", () => orderView = OrderView.Plan, port != null);
         var price = Campaign.DesignPrice(hull, Draft);
-        var materials = Catalog.Ship(hull).Materials;
+        var materials = campaign.QuoteHullInputs(hull, Draft);
         Label($"Each   {price:N0} cr   /   {materials.Alloy} t alloy   /   {materials.Cells} t cells   ·   funded one hull at a time", 62, 584);
         var yard = port is not null && port.Has(Facility.Shipyard) && (port.Owner == Banner.Freehold ||
             campaign.IsHostedYard(selectedSector) && campaign.Flagship.Docked && campaign.Flagship.Sector == selectedSector);
-        var issue = problem ?? (!yard ? "Select your yard or dock at a host yard." : port!.Build != null ? "Berth occupied." :
+        var issue = problem ?? (!yard ? "Select your yard or dock at a host yard." : port!.Build is { } project ? DescribeWorkshopBuild(project) :
             hull == Hull.Frigate && port.Level < 2 || hull == Hull.Capital && port.Level < 3 ? "Upgrade the yard first." : null);
         Button(new(62, 616, 62, 41), "-", () => copies--, copies > 1);
         Label(copies == 1 ? "1 SHIP" : $"{copies} SHIPS", 145, 629, Ink.Text);

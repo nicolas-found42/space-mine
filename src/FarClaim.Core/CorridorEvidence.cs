@@ -9,6 +9,34 @@ public sealed partial class Campaign
 {
     private const int ProofLot = 2;
 
+    public IReadOnlyList<SectorId> CorridorProofRelays()
+    {
+        var eligible = CorridorWitnessSectors();
+        if (System.Numerics.BitOperations.PopCount(eligible) < 6) return Array.Empty<SectorId>();
+        return State.Sectors.Where(s => (eligible & (1u << s.Id.Value)) != 0).Select(s => s.Id).ToArray();
+    }
+
+    public IReadOnlyList<SectorId> CorridorProofRoute(CorridorOffer offer)
+    {
+        if (!ProofEndpointsInCorridor(offer) || offer.First == offer.Second) return Array.Empty<SectorId>();
+        var component = CorridorWitnessSectors();
+        var predecessor = new Dictionary<SectorId, SectorId> { [offer.First] = offer.First };
+        var pending = new Queue<SectorId>();
+        pending.Enqueue(offer.First);
+        while (pending.TryDequeue(out var at) && !predecessor.ContainsKey(offer.Second))
+        {
+            foreach (var neighbor in Catalog.Neighbors(at))
+                if ((component & (1u << neighbor.Value)) != 0 && predecessor.TryAdd(neighbor, at))
+                    pending.Enqueue(neighbor);
+        }
+        if (!predecessor.ContainsKey(offer.Second)) return Array.Empty<SectorId>();
+        var route = new List<SectorId>();
+        for (var at = offer.Second; at != offer.First; at = predecessor[at]) route.Add(at);
+        route.Add(offer.First);
+        route.Reverse();
+        return route;
+    }
+
     public CorridorOffer? QuoteCorridorProof(CorridorEvidence mode)
     {
         if (!Enum.IsDefined(mode)) return null;
@@ -41,8 +69,8 @@ public sealed partial class Campaign
     {
         var remaining = 0u;
         foreach (var sector in State.Sectors)
-            if (sector.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay) &&
-                (!fullySupplied || sector.Controller == Banner.Freehold && sector.HostileSeconds == 0 && port.SupplySeconds > 0))
+            if (sector.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay) && port.Integrity > 0 &&
+                (!fullySupplied || sector.Controller == Banner.Freehold && !IsCorridorContested(sector.Id) && port.SupplySeconds > 0))
                 remaining |= 1u << sector.Id.Value;
         var best = 0u;
         while (remaining != 0)
@@ -71,8 +99,10 @@ public sealed partial class Campaign
         var progress = State.Progress;
         if (!CanPledgeCorridorProof())
             return ActionResult.Reject("The pledge is fixed while the corridor hold continues.");
-        if (QuoteCorridorProof(command.Mode) is not { } current || current.First != command.First || current.Second != command.Second)
-            return ActionResult.Reject("Hold six connected relay ports and review the current proof endpoints.");
+        var current = new CorridorOffer(command.Mode, command.First, command.Second);
+        if (!Enum.IsDefined(command.Mode) || command.First == command.Second ||
+            QuoteCorridorProof(command.Mode) is null || !ProofEndpointsInCorridor(current))
+            return ActionResult.Reject("Choose two distinct live Freehold relays in the largest corridor of at least six relay ports.");
         progress.CorridorProof = new(current);
         progress.RequiresCorridorProof = true;
         return ActionResult.Accept(command.Mode == CorridorEvidence.FrontierDelivery ?

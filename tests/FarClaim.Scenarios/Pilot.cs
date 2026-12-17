@@ -23,7 +23,7 @@ using System.Numerics;
 
 namespace FarClaim.Scenarios;
 
-internal sealed class Pilot(int seed, bool recordProof = false)
+internal sealed partial class Pilot(int seed, bool recordProof = false)
 {
     private static class FlightLaw
     {
@@ -123,6 +123,8 @@ internal sealed class Pilot(int seed, bool recordProof = false)
     private readonly BrakeModel brakeModel = new();
     private readonly List<ulong>? proof = recordProof ? [] : null;
 
+    public bool PlayerCommands { get; set; }
+
     public Campaign Game { get; } = Campaign.New(seed);
     public List<ReplaySegment> Segments { get; } = [];
     public Ship Ship => Game.Flagship;
@@ -130,21 +132,48 @@ internal sealed class Pilot(int seed, bool recordProof = false)
     public void Command(Command command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        Check.Give(Game, command);
+        var result = TryCommand(command);
+        Check.That(result.Ok, $"{command}: {result.Message}");
+    }
+
+    public ActionResult TryCommand(Command command)
+    {
+        var result = Game.Execute(command);
         Segments.Add(new(0, default, [command]));
+        ObserveRoute();
+        return result;
+    }
+
+    public ActionResult TryAvailable(Command command)
+    {
+        var estimate = Campaign.Deserialize(Game.Serialize()).Execute(command);
+        return estimate.Ok ? TryCommand(command) : estimate;
     }
 
     public void Tick(int count, FlightInput input = default, Action<Signal>? observe = null)
     {
         if (count == 0) return;
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count), count, "A replay cannot run backwards; tick counts must not be negative.");
-        if (proof is null) Check.Tick(Game, count, input, observe);
+        var total = count;
+        if (MeasureRoute)
+        {
+            while (count > 0)
+            {
+                var step = Math.Min(count, Campaign.TicksPerSecond - (int)(Game.State.Tick % Campaign.TicksPerSecond));
+                Check.Tick(Game, step, input, observe);
+                count -= step;
+                ObserveRoute();
+            }
+            count = total;
+        }
+        else if (proof is null) Check.Tick(Game, count, input, observe);
         else
             for (var tick = 0; tick < count; tick++)
             {
                 Check.Tick(Game, 1, input, observe);
                 proof.Add(Game.ReplayHash());
             }
+        ObserveRoute();
         if (Segments.Count > 0 && Segments[^1] is { Commands.Length: 0, Capture: null } previous && previous.Input == input &&
             previous.Ticks <= int.MaxValue - count)
             Segments[^1] = previous with { Ticks = previous.Ticks + count };
@@ -179,6 +208,7 @@ internal sealed class Pilot(int seed, bool recordProof = false)
 
     public void Mark(string caption)
     {
+        RecordRouteMarker(caption);
         Segments.Add(new(0, default, [], caption));
         Console.WriteLine($"  {Game.State.Tick / FlightLaw.TicksPerSecond,7:0.0}s  {caption,-28} {Game.Credits,6}c  fleet={Game.State.Ships.Count(ship => ship.Banner == Banner.Freehold)}");
     }
@@ -296,7 +326,7 @@ internal sealed class Pilot(int seed, bool recordProof = false)
         Check.That(Ship.Sector == at, $"Autopilot missed destination. In {Ship.Sector}, wanted {at}, after {jumps} jumps of at most {Catalog.SectorCount}.");
     }
 
-    public void Mine(Rock rock, int quantity, bool assay = false)
+    public void Mine(Rock rock, int quantity, bool assay = false, Material? material = null)
     {
         Check.That(quantity > 0, $"No ore collected at {rock.Position}. Asked for {quantity}; a mining order needs a positive quantity.");
         Undock();
@@ -308,14 +338,16 @@ internal sealed class Pilot(int seed, bool recordProof = false)
             var ahead = direction.LengthSquared() < 100 ? Vector2.UnitX : Vector2.Normalize(direction);
             FlyTo(rock.Position - ahead * reach, FlightLaw.MiningArrival);
         }
-        var initial = Ship.Cargo.Total;
+        int Held() => material is { } kind ? Ship.Cargo[kind] : Ship.Cargo.Total;
+        var initial = Held();
         var batches = 0;
-        for (; batches < FlightLaw.MiningBatches && Ship.Cargo.Total - initial < quantity && Ship.Cargo.Total < Ship.Capacity; batches++)
+        for (; batches < FlightLaw.MiningBatches && Held() - initial < quantity && Ship.Cargo.Total < Ship.Capacity; batches++)
         {
             Tick(FlightLaw.MiningBatchTicks, new(0, 0, true, batches == 0, !assay, false, rock.Position, Assay: assay));
             if (!Game.Local.Rocks.Contains(rock) && Game.Local.Flotsam.Count == 0) break;
         }
-        Check.That(Ship.Cargo.Total > initial,
+        if (material is not null) return;
+        Check.That(Held() > initial,
             $"No ore collected at {rock.Position}. Hold {Ship.Cargo.Total}/{Ship.Capacity}, wanted {quantity}, after {batches} bursts of {FlightLaw.MiningBatchTicks} ticks.");
     }
 
@@ -325,9 +357,17 @@ internal sealed class Pilot(int seed, bool recordProof = false)
         {
             var owed = Game.State.Progress.Earned & ~Game.State.Progress.Settled;
             Check.That(filed < FlightLaw.MaxClaims, $"Contract filing did not finish: {owed} still unsettled after {filed} claims.");
-            var before = Game.Digest();
-            Command(new ClaimContract());
-            Check.That((Game.State.Progress.Earned & ~Game.State.Progress.Settled) != owed || Game.Digest() != before,
+            if (PlayerCommands)
+            {
+                var award = BitOperations.TrailingZeroCount(owed);
+                var offers = Game.QuoteCharterRewards(award);
+                var available = offers.Where(offer => offer.Blocker is null).OrderByDescending(offer => offer.Cash).ToArray();
+                if (available.Length == 0) return;
+                var offer = available[0];
+                Command(new ChooseCharterReward(award, offer.Kind, offer.Cash));
+            }
+            else Command(new ClaimContract());
+            Check.That((Game.State.Progress.Earned & ~Game.State.Progress.Settled) != owed,
                 $"Contract filing stalled: claim {filed + 1} changed nothing and {owed} is still unsettled.");
         }
     }

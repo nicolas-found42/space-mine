@@ -50,6 +50,7 @@ public sealed partial class Campaign
     {
         var ship = Flagship;
         var gear = ship.Fit.CargoGear;
+        if (cut && ship.ToolsStowed) return ActionResult.Reject("Deploy the tools before launching a cutter.");
         if (cut && gear.Bay != LaunchBay.Collector) return ActionResult.Reject("Fit a collector in Parts / Cargo to mine remotely.");
         if (gear.Bay == LaunchBay.Empty) return ActionResult.Reject("Fit a pod or collector under Parts / Cargo.");
         if (State.Tender != null) return ActionResult.Reject("A tender is already in flight.");
@@ -89,7 +90,7 @@ public sealed partial class Campaign
             }
             else
             {
-                var sample = Local.Flotsam.Where(f => f.Units > 0 && gear.Intake(ship, f.Material) > 0 &&
+                var sample = Local.Flotsam.Where(f => !f.Towed && f.Units > 0 && gear.Intake(ship, f.Material) > 0 &&
                     Vector2.DistanceSquared(ship.Position, f.Position) <= range * range)
                     .OrderByDescending(f => f.Material == gear.Priority).ThenByDescending(f => f.Units).FirstOrDefault();
                 if (sample == null) return ActionResult.Reject($"No eligible debris within {range} u. Check intake and space.");

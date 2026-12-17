@@ -11,6 +11,14 @@ public sealed partial class Campaign
 
     private void UpdateEconomy()
     {
+        // Normal creation appends ascending IDs. Restored or fixture registries
+        // can differ, so make scarce stock and concurrent siege ties canonical.
+        for (var index = 1; index < State.Ships.Count; index++)
+        {
+            if (State.Ships[index - 1].Id.Value <= State.Ships[index].Id.Value) continue;
+            State.Ships.Sort(static (left, right) => left.Id.Value.CompareTo(right.Id.Value));
+            break;
+        }
         var clock = State.Tick / TicksPerSecond;
         if (State.LatestFreightId != 0)
             foreach (var ship in State.Ships) ExpireFreight(ship);
@@ -18,7 +26,7 @@ public sealed partial class Campaign
         {
             OperatePort(sector, clock);
             StepDeposit(sector);
-            if (clock % 9 == sector.Id.Value % 9 && sector.Rocks.Count < MaximumRocks - (sector.Lift?.Pieces ?? 0)) AddRock(sector, generated: true);
+            if (Charted(sector.Id) && clock % 9 == sector.Id.Value % 9 && sector.Rocks.Count < MaximumRocks - (sector.Lift?.Pieces ?? 0)) AddRock(sector, generated: true);
             if (sector.Id != Flagship.Sector)
             {
                 foreach (var flotsam in sector.Flotsam) flotsam.TicksLeft -= TicksPerSecond;
@@ -45,7 +53,8 @@ public sealed partial class Campaign
             ResolveConflict(sector, sectorFleets[sector.Id.Value], clock);
             ResolveClaim(sector, clock);
         }
-        if (clock % 8 == 0) RunRivals(clock);
+        StepFrontierFounding();
+        if (clock % 4 == 0) RunRivals(clock);
         State.Ships.RemoveAll(static ship => !ship.Alive);
         EvaluateVictory();
     }
@@ -99,11 +108,12 @@ public sealed partial class Campaign
         FindLane(from, target, banner, dangerous, Span<SectorId>.Empty, out first, out hops);
 
     private bool FindLane(SectorId from, SectorId target, Banner banner, bool dangerous,
-        Span<SectorId> path, out SectorId first, out int hops, ProposedPosture? proposal = null)
+        Span<SectorId> path, out SectorId first, out int hops, ProposedPosture? proposal = null,
+        bool coveredDeparture = false)
     {
         first = from;
         hops = 0;
-        if (!Valid(from) || !Valid(target)) return false;
+        if (!Charted(from) || !Charted(target)) return false;
         if (from == target) return true;
         Span<int> previous = stackalloc int[Catalog.SectorCount];
         previous.Fill(-1);
@@ -117,9 +127,9 @@ public sealed partial class Campaign
             foreach (var lane in Catalog.Lanes)
             {
                 var neighbor = lane.A == current ? lane.B : lane.B == current ? lane.A : new SectorId(-1);
-                if (!Valid(neighbor) || previous[neighbor.Value] >= 0) continue;
+                if (!Charted(neighbor) || previous[neighbor.Value] >= 0) continue;
                 var sector = At(neighbor);
-                if (!dangerous && (sector.Controller is { } controller && RelationFor(banner, controller, proposal) == Relation.War ||
+                if (!dangerous && !(coveredDeparture && current == from) && (sector.Controller is { } controller && RelationFor(banner, controller, proposal) == Relation.War ||
                     sector.Port is { } port && RelationFor(banner, port.Owner, proposal) == Relation.War ||
                     sector.HostileSeconds > 0 && sector.Controller != banner) && !Screened(banner, neighbor)) continue;
                 previous[neighbor.Value] = current.Value;
@@ -165,29 +175,42 @@ public sealed partial class Campaign
         return ActionResult.Accept($"Transferred one flux cell to {ship.Name} / 12 lane hops.");
     }
 
-    private bool Move(Ship ship, SectorId destination, bool dangerous = false)
+    private bool Move(Ship ship, SectorId destination, bool dangerous = false, bool coveredDeparture = false)
     {
         if (ship.Sector == destination) return true;
-        if (!FindLane(ship.Sector, destination, ship.Banner, dangerous, out var hop, out _))
+        if (!FindLane(ship.Sector, destination, ship.Banner, dangerous, Span<SectorId>.Empty, out var hop, out _,
+            coveredDeparture: coveredDeparture))
         {
-            Wait(ship, "No safe lane · escort or reroute");
+            WaitForBookedRoute(ship, "No safe lane · escort or reroute");
             return false;
         }
         if (ship.Fuel == 0)
         {
-            Wait(ship, "Out of fuel · deliver a flux cell");
+            WaitForBookedRoute(ship, "Out of fuel · deliver a flux cell");
             return false;
         }
+        var duty = ship.Banner == Banner.Freehold && ship.Payload > 0 ? MeridianTransitDuty(ship.Sector, hop) : 0;
+        if (duty > Credits)
+        {
+            WaitForBookedRoute(ship, $"Meridian customs · need {duty} cr, screen or reroute the lane");
+            return false;
+        }
+        CollectMeridianTransitDuty(duty);
         ship.Fuel--;
+        if (ship.Shipment is { RecordSoloRun: true } shipment)
+            ship.Shipment = shipment with { FuelHops = shipment.FuelHops + 1 };
         ship.Next = hop;
-        ship.TransitSeconds = LaneTravelSeconds(ship);
+        var laneSeconds = LaneTravelSeconds(ship);
+        var limping = ship.Withdrawal is not null && IsLoadedConvoy(ship) && ship.HitPoints < .9f * ship.MaximumHull;
+        ship.TransitSeconds = limping ? laneSeconds + (laneSeconds + 1) / 2 : laneSeconds;
         ship.Voyage = Voyage.InLane;
-        ship.Status = $"In lane to {Catalog.Sector(hop).Name}";
+        ship.Status = $"{(limping ? "Limping" : "In lane")} to {Catalog.Sector(hop).Name}" + (duty > 0 ? $" · {duty} cr Meridian dues" : "");
         return false;
     }
 
-    private static int LaneTravelSeconds(Ship ship) =>
-        Math.Clamp(9 - (int)(Catalog.Part(ship.Fit.Drive).Rating * ship.Fit.Tune.Thrust()) / 65 + ship.Cargo.Total / 29, 4, 10);
+    private int LaneTravelSeconds(Ship ship) =>
+        CompanyTransitTime(ship, Math.Clamp(9 - (int)(Catalog.Part(ship.Fit.Drive).Rating * ship.Fit.Tune.Thrust()) / 65 +
+            ship.Cargo.Total / 29, 4, 10));
 
     private static void Wait(Ship ship, string status)
     {
@@ -205,14 +228,16 @@ public sealed partial class Campaign
             ship.Position = Gate(ship.Sector, from) * 0.9f;
             ship.ActiveTicks = 0;
             ship.Velocity = default;
+            WitnessBorderArrival(ship, from);
         }
-        if (ship.Fuel <= RefuelAt(ship) && At(ship.Sector).Port is { } fuelPort && Accessible(ship.Banner, ship.Sector) && fuelPort.Stock.Cells > 0)
+        if (ship.Fuel <= RefuelAt(ship) && At(ship.Sector).Port is { } fuelPort && Accessible(ship.Banner, ship.Sector) &&
+            (fuelPort.Owner == ship.Banner ? fuelPort.Stock.Cells : fuelPort.MarketStock.Cells) > 0)
         {
             if (fuelPort.Owner == ship.Banner)
             {
                 fuelPort.Stock = fuelPort.Stock.Add(Material.Cells, -1);
                 RecordStockFlow(fuelPort, Material.Cells, StockPool.Depot, -1);
-                ship.Fuel += 12;
+                ship.Fuel = Math.Min(24, ship.Fuel + FuelHopsPerCell(ship, ship.Sector));
             }
             else if (ExchangeAt(ship, ship.Sector, Material.Cells, 1).Ok)
             {
@@ -245,6 +270,12 @@ public sealed partial class Campaign
             Carry(ship, shipment, clock);
             return;
         }
+        if (SuspendedCaptainDuty(ship) is { } certificate)
+        {
+            Wait(ship, $"Standing order waits for {certificate} certification");
+            return;
+        }
+        if (ship.Order.Duty == Duty.Mine && ship.Cargo.Total > 0 && ContinueReturningKit(ship, clock)) return;
         switch (ship.Order.Duty)
         {
             case Duty.Standby:
@@ -345,7 +376,7 @@ public sealed partial class Campaign
             return;
         }
         var amount = sampling ? 1 : Math.Min(Math.Min(rock.Units, ship.Capacity - ship.Cargo.Total),
-            CrewCut(ship));
+            CompanyCrewCut(ship));
         var material = sampling ? ship.Order.Material : rock.Material;
         ship.Cargo = ship.Cargo.Add(material, amount);
         if (sampling) rock.TraceRemaining--;
@@ -462,7 +493,11 @@ public sealed partial class Campaign
         }
         if (!Move(ship, from)) return;
         var sourceLoad = source.Owner == ship.Banner ? source.Stock : source.MarketStock;
-        var stockFloor = source.Owner == ship.Banner ? material is Material.Alloy or Material.Cells ? 10 : 4 : 0;
+        var stockFloor = 0;
+        if (source.Owner == ship.Banner)
+            stockFloor = source.Processing.SupplyPriority.HasValue
+                ? source.Stock[material] - DepotSpendable(source, material, PortSupplyPriority.Market)
+                : material is Material.Alloy or Material.Cells ? 10 : 4;
         var holdRoom = ship.Capacity - ship.Cargo.Total;
         var originStock = sourceLoad[material];
         var amount = Math.Min(Math.Min(holdRoom, Math.Max(0, originStock - stockFloor)), remaining);
@@ -496,6 +531,7 @@ public sealed partial class Campaign
         if (source.Owner == ship.Banner)
         {
             source.Stock = source.Stock.Add(material, -amount);
+            RecordStockFlow(source, material, StockPool.Depot, -amount);
             ship.Cargo = ship.Cargo.Add(material, amount);
             TrackProofPickup(ship, from, material, amount);
         }
@@ -553,7 +589,10 @@ public sealed partial class Campaign
         var sale = receiver.Owner != ship.Banner || ship.Order.SettleAtExchange;
         var payout = sale ? MarketCost(to, receiver, material, amount, false, ship.Banner) : 0;
         if (sale && (!receiver.Has(Facility.Exchange) || payout > FreeFunds(to))) return false;
-        ship.Shipment = new(from, to, receiver.Owner, material, amount, buyCost, payout, clock, sale);
+        ship.Shipment = new Shipment(from, to, receiver.Owner, material, amount, buyCost, payout, clock, sale)
+        {
+            RecordSoloRun = WantsSoloRunReceipt(ship)
+        };
         return true;
     }
 
@@ -591,6 +630,15 @@ public sealed partial class Campaign
         target.Funds -= shipment.Payout;
         target.MarketVolume += shipment.Payout == 0 ? 0 : shipment.Units;
         Of(ship.Banner).Credits += shipment.Payout;
+        RecordEconomy(EconomyEntryKind.SpotTrade, shipment.Destination, ship.Banner, EconomyAccount.Exchange,
+            EconomyAccount.Faction, shipment.Payout, ship: ship.Id);
+        RecordEconomy(shipment.Sale ? EconomyEntryKind.SpotTrade : EconomyEntryKind.DepotTransfer,
+            shipment.Destination, ship.Banner, EconomyAccount.Vessel,
+            shipment.Sale ? EconomyAccount.Exchange : EconomyAccount.Depot,
+            material: shipment.Material, units: shipment.Units, ship: ship.Id);
+        RecordFirstAutonomousDelivery(ship, shipment.Destination);
+        RecordSoloRunShipment(ship, shipment, clock);
+        RecordCharterSquadronDelivery(ship, shipment.Units);
         Of(ship.Banner).Shipped += shipment.Units;
         ship.Deliveries++;
         var haulDuty = ship.Order.Duty == Duty.Haul;
@@ -601,6 +649,8 @@ public sealed partial class Campaign
         if (ship.Banner == Banner.Freehold)
         {
             State.Progress.Delivered += shipment.Units;
+            CreditCaptainDelivery(ship, ship.Order.Duty, shipment.Destination, shipment.Units);
+            AwardOperationalData(Math.Clamp(shipment.Units / 8, 1, 8));
             if (haulDuty) State.Progress.HaulDeliveries++;
             if (shipment.Sale) State.Progress.TradeProfit += margin;
         }
@@ -621,24 +671,26 @@ public sealed partial class Campaign
 
     private void SalvageOrder(Ship ship)
     {
-        if (ship.Cargo.Total >= ship.Capacity * 2 / 3 || ship.Cargo.Total > 0 && At(ship.Order.Source).Flotsam.Count == 0)
+        if (ship.Cargo.Total >= ship.Capacity * 2 / 3 ||
+            ship.Cargo.Total > 0 && !At(ship.Order.Source).Flotsam.Any(static item => !item.Towed))
         {
             DepositMine(ship, State.Tick / TicksPerSecond);
             return;
         }
         if (!Move(ship, ship.Order.Source)) return;
         var debris = At(ship.Sector).Flotsam;
-        if (debris.Count == 0)
+        var item = debris.Find(static cargo => !cargo.Towed);
+        if (item == null)
         {
             Wait(ship, "No salvage in the sector");
             return;
         }
-        var item = debris[0];
         var amount = Math.Min(item.Units, ship.Capacity - ship.Cargo.Total);
         ship.Cargo = ship.Cargo.Add(item.Material, amount);
+        if (amount > 0 && ship.Banner == Banner.Freehold) RecordFirstCareerSalvage(ship.Sector);
         item.Units -= amount;
         if (item.Units > 0) item.Body = null;
-        if (item.Units == 0) debris.RemoveAt(0);
+        if (item.Units == 0) debris.Remove(item);
         ship.Voyage = Voyage.Working;
         ship.Status = "Recovering drift cargo";
     }
@@ -646,11 +698,10 @@ public sealed partial class Campaign
     private void FoundOrder(Ship ship, long clock)
     {
         var at = ship.Order.Source;
+        if (FinishFrontierFounding(ship, at, clock)) return;
         if (At(at).Port is not null)
         {
-            var home = ship.Order.Destination;
-            SetStandingOrder(ship, new(Duty.Mine, home, home, Catalog.Sector(home).Ore));
-            if (ship.Cargo.Total > 0) DepositMine(ship, clock);
+            ReturnFounder(ship, clock);
             return;
         }
         if (!Move(ship, at)) return;
@@ -664,7 +715,6 @@ public sealed partial class Campaign
         var cells = Math.Min(3, ship.Cargo.Cells);
         ship.Cargo = ship.Cargo.Add(Material.Cells, -cells);
         port.Stock = port.Stock.Add(Material.Cells, cells);
-        if (ship.Banner != Banner.Freehold) Of(ship.Banner).Expansion++;
         SetStandingOrder(ship, new(Duty.Mine, at, ship.Order.Destination, Catalog.Sector(at).Ore));
         ship.Status = "Frontier relay founded";
     }

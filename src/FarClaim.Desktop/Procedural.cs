@@ -4,7 +4,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace FarClaim.Desktop;
 
-internal sealed class Procedural : IDisposable
+internal sealed partial class Procedural : IDisposable
 {
     public const int EngineeringTextureSize = 384;
     private const int HullTextureSize = 320;
@@ -32,7 +32,7 @@ internal sealed class Procedural : IDisposable
     private readonly Texture2D?[,] engineeringHulls = new Texture2D[BannerSlots, HullSlots];
     private readonly GraphicsDevice device;
     private readonly Texture2D[] stations = new Texture2D[BannerSlots];
-    private readonly Texture2D colonyBerth;
+    private Texture2D? colonyBerth;
     private Texture2D? homeStation;
     private Texture2D? blueprintHangar;
     private Texture2D? blueprintMining;
@@ -58,11 +58,6 @@ internal sealed class Procedural : IDisposable
     private readonly Texture2D[] worlds = new Texture2D[BiomeSlots];
     private readonly Texture2D[] skies = new Texture2D[BiomeSlots];
     private bool disposed;
-    public static readonly Color[] Banners = [new(245, 190, 91), new(110, 216, 210), new(245, 97, 82), new(189, 152, 243)];
-    public static readonly Color[] Materials = [new(245, 176, 95), new(220, 152, 196), new(109, 211, 244),
-        new(202, 219, 226), new(128, 232, 165), new(223, 173, 252)];
-    public static readonly Color[] Biomes = [new(153, 77, 66), new(60, 113, 159), new(110, 71, 142),
-        new(67, 126, 117), new(64, 70, 120)];
 
     public Procedural(GraphicsDevice graphics)
     {
@@ -96,10 +91,7 @@ internal sealed class Procedural : IDisposable
                     facilities[b, i] = FacilityTile(graphics, (Banner)b, (Facility)i);
             }
             for (var slot = 0; slot < BiomeSlots; slot++) BuildBiome(graphics, (Biome)slot, slot);
-            var charterGold = Banners[(int)Banner.Freehold];
-            var colony = new Tile(384, 217, surfaceSheen: .31f, weathering: .64f);
-            ColonyBerth(colony, charterGold);
-            colonyBerth = colony.Upload(graphics);
+            colonyBerth = BuildColonyBerth();
         }
         catch
         {
@@ -116,7 +108,12 @@ internal sealed class Procedural : IDisposable
     }
 
     // Lookups wrap instead of throwing: negative rock serials and out-of-range enum values from old saves stay valid.
-    public Texture2D Ship(Banner banner, Hull hull) => ships[Wrap((int)banner, BannerSlots), Wrap((int)hull, HullSlots)];
+    public Texture2D Ship(Banner banner, Hull hull)
+    {
+        var b = Wrap((int)banner, BannerSlots);
+        var h = Wrap((int)hull, HullSlots);
+        return ships[b, h] ??= ShipTile(device, (Banner)b, (Hull)h);
+    }
     public Texture2D EngineeringHull(Banner banner, Hull hull)
     {
         var b = Wrap((int)banner, BannerSlots);
@@ -124,18 +121,44 @@ internal sealed class Procedural : IDisposable
         return engineeringHulls[b, h] ??= ShipTile(device, (Banner)b, (Hull)h, engineering: true);
     }
 
-    public Texture2D Station(Banner banner, bool home) =>
-        banner == Banner.Freehold && !home ? colonyBerth : stations[Wrap((int)banner, BannerSlots)];
-    public Texture2D PortModule(Banner banner, Facility facility) =>
-        facilities[Wrap((int)banner, BannerSlots), Wrap((int)facility, FacilitySlots)];
+    private Texture2D BuildColonyBerth()
+    {
+        var colony = new Tile(384, 217, surfaceSheen: .31f, weathering: .64f);
+        ColonyBerth(colony, Banners[(int)Banner.Freehold]);
+        return colony.Upload(device);
+    }
+
+    public Texture2D Station(Banner banner, bool home)
+    {
+        if (banner == Banner.Freehold && !home)
+            return colonyBerth ??= BuildColonyBerth();
+        var b = Wrap((int)banner, BannerSlots);
+        return stations[b] ??= StationTile(device, (Banner)b);
+    }
+
+    public Texture2D PortModule(Banner banner, Facility facility)
+    {
+        var b = Wrap((int)banner, BannerSlots);
+        var f = Wrap((int)facility, FacilitySlots);
+        return facilities[b, f] ??= FacilityTile(device, (Banner)b, (Facility)f);
+    }
     public Texture2D Rock(Biome biome, int serial)
     {
         var slot = Wrap((int)biome, BiomeSlots);
         var variant = Wrap(serial, RockVariants);
         return rocks[slot, variant] ??= RockTile(device, (Biome)slot, variant);
     }
-    public Texture2D Sky(Biome biome) => skies[Wrap((int)biome, BiomeSlots)];
-    public Texture2D Planet(Biome biome) => worlds[Wrap((int)biome, BiomeSlots)];
+    public Texture2D Sky(Biome biome)
+    {
+        var b = Wrap((int)biome, BiomeSlots);
+        return skies[b] ??= SkyTile(device, (Biome)b);
+    }
+
+    public Texture2D Planet(Biome biome)
+    {
+        var b = Wrap((int)biome, BiomeSlots);
+        return worlds[b] ??= PlanetTile(device, (Biome)b);
+    }
 
     public static Texture2D Texture(GraphicsDevice device, int width, int height, Func<int, int, Color> paint)
     {
@@ -413,6 +436,20 @@ internal sealed class Procedural : IDisposable
             }
         }
 
+        public DirectionalRim Rim()
+        {
+            const int outputSize = 96;
+            var coverage = new byte[outputSize * outputSize];
+            for (var y = 0; y < outputSize; y++)
+            for (var x = 0; x < outputSize; x++)
+            {
+                var sourceX = (2 * x + 1) * size / (2 * outputSize);
+                var sourceY = (2 * y + 1) * size / (2 * outputSize);
+                coverage[y * outputSize + x] = (byte)(255 * Math.Clamp(alpha[sourceY * size + sourceX], 0f, 1f));
+            }
+            return new(outputSize, coverage);
+        }
+
         public Texture2D Upload(GraphicsDevice device)
         {
             var pixels = new Color[size * size];
@@ -540,7 +577,11 @@ internal sealed class Procedural : IDisposable
             (.96f,-.20f),(.91f,.30f),(.55f,.45f),(.55f,.57f),(.10f,.57f),(.10f,.69f),(-.72f,.69f),(-.90f,.48f)]
     ];
 
-    private static Texture2D ShipTile(GraphicsDevice device, Banner banner, Hull hull, Livery scheme = default, bool engineering = false)
+    private readonly Dictionary<Texture2D, DirectionalRim> shipRims = [];
+
+    public DirectionalRim HullRim(Texture2D hull) => shipRims[hull];
+
+    private Texture2D ShipTile(GraphicsDevice device, Banner banner, Hull hull, Livery scheme = default, bool engineering = false)
     {
         var tile = new Tile(engineering ? EngineeringTextureSize : HullTextureSize, (int)banner * 31 + (int)hull * 7 + 5,
             surfaceSheen: engineering ? .28f : .07f, weathering: engineering ? .53f : .09f);
@@ -650,7 +691,9 @@ internal sealed class Procedural : IDisposable
             Panel(-.65f, -.054f, .13f, .016f, steel);
             Panel(-.65f, .038f, .13f, .016f, steel);
         }
-        return tile.Upload(device);
+        var texture = tile.Upload(device);
+        if (!engineering) shipRims.Add(texture, tile.Rim());
+        return texture;
     }
 
     private static void DrawFreeholdDeck(Tile tile, Hull hull, Color shell, Color recess, Color paint)
@@ -1003,9 +1046,29 @@ internal sealed class Procedural : IDisposable
         var dark = new Color(18, 28, 42);
         var rail = Ink.Mix(steel, new Color(161, 181, 186), .42f);
         var marker = Ink.Mix(tint, Ink.Text, .43f);
-        tile.Plate(-.88f,-.135f,.82f,.27f,steel);
-        tile.Plate(-.85f,-.067f,.63f,.128f,dark);
-        tile.Plate(-.78f,-.019f,.57f,.041f,rail);
+        // Every facility carries the original frame's joint, even after a different banner takes ownership.
+        switch (frame)
+        {
+            case Banner.Meridian:
+                tile.Plate(-.94f, -.19f, .93f, .38f, steel);
+                tile.Plate(-.89f, -.09f, .21f, .18f, dark);
+                tile.Plate(-.61f, -.024f, .45f, .048f, rail);
+                break;
+            case Banner.Cinder:
+                tile.Polygon(steel, (-.94f,-.29f), (-.13f,-.13f), (.04f,0), (-.13f,.13f), (-.94f,.29f), (-.76f,0));
+                tile.Polygon(rail, (-.80f,-.19f), (-.35f,-.10f), (-.67f,-.10f));
+                break;
+            case Banner.Vesper:
+                tile.Polygon(steel, (-.88f,-.35f), (-.56f,-.28f), (-.14f,-.11f), (.01f,0), (-.14f,.11f),
+                    (-.56f,.28f), (-.88f,.35f), (-.59f,.15f), (-.43f,0), (-.59f,-.15f));
+                tile.Plate(-.59f,-.029f,.42f,.058f,rail);
+                break;
+            default:
+                tile.Plate(-.90f,-.20f,.83f,.13f,steel);
+                tile.Plate(-.90f,.07f,.83f,.13f,steel);
+                tile.Plate(-.58f,-.14f,.13f,.28f,rail);
+                break;
+        }
         switch (facility)
         {
             case Facility.Exchange:
@@ -1189,12 +1252,13 @@ internal sealed class Procedural : IDisposable
 
     private static Texture2D SkyTile(GraphicsDevice device, Biome biome)
     {
-        const int Width = 500;
-        const int Height = 310;
-        const int StarCell = 9;
+        const int Width = 768;
+        const int Height = 476;
+        const int StarCell = 14;
         var slot = (int)biome;
         var bias = slot * 1727 + 199;
         var tone = Biomes[Wrap(slot, Biomes.Length)];
+        var landmarkTone = Lin.From(tone);
         float toneR = tone.R, toneG = tone.G, toneB = tone.B;
         // A channel-rotated companion stands in for a second emission line, so each nebula is two-toned yet
         // still dominated by its biome hue.
@@ -1207,8 +1271,8 @@ internal sealed class Procedural : IDisposable
         var amber = new Lin(1f, .84f, .66f);
         return Bake(device, Width, Height, (x, y) =>
         {
-            var u = x / 499f;
-            var v = y / 309f;
+            var u = x / (Width - 1f);
+            var v = y / (Height - 1f);
             var ax = u * (Width / (float)Height); // aspect-corrected so structures stay isotropic
 
             // Domain warp folds the gas into filaments instead of the old axis-aligned blobs.
@@ -1255,6 +1319,12 @@ internal sealed class Procedural : IDisposable
                 color += core * (light * light * light * .22f); // dense knots bleach toward white
             }
 
+            // Both ends of the Wake–Orchard lane look onto the same ash crescent. The angular
+            // Orchard band is local, so the smaller crescent reads behind it on arrival.
+            var landmark = LandmarkLight(biome, u, v, wx, wy);
+            color += landmarkTone * (landmark * .055f);
+            light += landmark * .07f;
+
             // Stars: one candidate per grid cell, power-law magnitudes, dimmed behind dense gas.
             var gx = x / StarCell;
             var gy = y / StarCell;
@@ -1281,6 +1351,24 @@ internal sealed class Procedural : IDisposable
             }
             return Encode(color, 1f, x, y);
         });
+    }
+
+    private static float LandmarkLight(Biome biome, float u, float v, float wx, float wy)
+    {
+        var brokenAsh = Math.Max(CloudBand(u - .27f, .16f), .74f * CloudBand(u - .47f, .13f));
+        var ash = MathF.Abs(u - .32f);
+        return biome switch
+        {
+            Biome.Cinders => brokenAsh * CloudBand(v - .81f + ash * ash * .82f + wy * .018f, .022f),
+            Biome.Shards => .55f * brokenAsh * CloudBand(v - .81f + ash * .31f + wy * .014f, .014f) +
+                .74f * CloudBand(v - .78f + u * .69f + wx * .02f, .028f) *
+                    Math.Max(CloudBand(u - .30f, .11f), CloudBand(u - .72f, .10f)),
+            Biome.Veil => CloudBand(v - .28f + (u - .5f) * .16f, .023f) *
+                (CloudBand(u - .20f, .18f) + CloudBand(u - .78f, .14f)),
+            Biome.Gas => .64f * (CloudBand(v - .25f - ash * ash * .52f, .07f) +
+                CloudBand(v - .77f + ash * ash * .86f, .07f)),
+            _ => .25f * CloudBand(v - .68f + wx * .1f, .10f) * CloudBand(u - .27f, .14f)
+        };
     }
 
     private static float CloudBand(float distance, float width)
@@ -2656,6 +2744,13 @@ internal sealed class Procedural : IDisposable
     {
         if (disposed) return; // idempotent, and safe on a partially built instance
         disposed = true;
+        ClearTextures();
+    }
+
+    private void ClearTextures()
+    {
+        foreach (var rim in shipRims.Values) rim.Dispose();
+        shipRims.Clear();
         foreach (var texture in painted.Values) texture.Dispose();
         painted.Clear();
         foreach (var texture in ships) texture?.Dispose();
@@ -2671,5 +2766,13 @@ internal sealed class Procedural : IDisposable
         foreach (var texture in rocks) texture?.Dispose();
         foreach (var texture in worlds) texture?.Dispose();
         foreach (var texture in skies) texture?.Dispose();
+        Array.Clear(ships);
+        Array.Clear(engineeringHulls);
+        Array.Clear(stations);
+        Array.Clear(facilities);
+        Array.Clear(rocks);
+        Array.Clear(worlds);
+        Array.Clear(skies);
+        colonyBerth = homeStation = blueprintHangar = blueprintMining = blueprintWake = nebula = null;
     }
 }

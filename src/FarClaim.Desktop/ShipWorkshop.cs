@@ -6,10 +6,10 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private enum Bench { Parts, Tuning, Livery, Library, Orders, Trial, Crew, Rigs }
-    private enum Naming { Ship, Design, Rename, Package, Search }
+    private enum Bench { Parts, Tuning, Livery, Library, Orders, Trial, Crew, Rigs, Ghost }
+    private enum Naming { Ship, Design, Rename, Package, Search, Publisher }
     private Bench bench;
-    private bool cargoPage, framePage, handlingStats;
+    private bool cargoPage, framePage, handlingStats, layoutPage;
     private Ship? workshopShip;
     private readonly Ship mockup = new() { Banner = Banner.Freehold };
     private Fitting Draft { get => mockup.Fit; set => ChangeDraft(mockup.Hull, value); }
@@ -45,7 +45,7 @@ internal sealed partial class FarClaimGame
         if (workshopShip == ship) return;
         paletteOrder = null;
         workshopShip = ship;
-        detailing = cargoPage = framePage = handlingStats = false;
+        detailing = cargoPage = framePage = handlingStats = layoutPage = ghostDoctrine = false;
         if (portraitConsole) FitViewport();
         ResetLibrary();
         excluded.Clear();
@@ -102,6 +102,10 @@ internal sealed partial class FarClaimGame
             {
                 if (Apply(new CatalogDesign(id, lettering, entry.Tag)).Ok) naming = null;
             }
+            else if (naming == Naming.Publisher && editing is { } listingId && campaign.FindDoctrine(listingId) is { } listing)
+            {
+                if (PublishBlueprint(listing, lettering.Trim())) naming = null;
+            }
             else if (naming == Naming.Package && editing is { } source && campaign.FindDoctrine(source) is { } origin)
             {
                 if (Apply(new SaveFitDoctrine(lettering, origin.Hull, origin.Fit, origin.Tag, selection)).Ok)
@@ -123,9 +127,10 @@ internal sealed partial class FarClaimGame
     {
         paletteOrder = null;
         deleting = null;
-        cargoPage = framePage = false;
+        cargoPage = framePage = layoutPage = false;
+        ghostDoctrine = false;
         editing = null;
-        sharing = false;
+        sharing = blueprintLab = communityListings = false;
         orderView = OrderView.Summary;
         bench = page;
     }
@@ -136,7 +141,7 @@ internal sealed partial class FarClaimGame
         var current = ship.Hull == hull ? ship.Fit : Catalog.DefaultFit(hull);
         mockup.Cargo = ship.Hull == hull ? ship.Cargo : default;
         var x = 60;
-        foreach (var page in Enum.GetValues<Bench>())
+        foreach (var page in Enum.GetValues<Bench>().Where(page => page != Bench.Ghost))
         {
             Button(new(x, 242, 94, 40), page.ToString().ToUpperInvariant(), () => ShowBench(page), true, page == bench);
             x += 101;
@@ -161,6 +166,7 @@ internal sealed partial class FarClaimGame
                 Naming.Rename => "Rename saved design",
                 Naming.Package => "Save selected parts",
                 Naming.Search => "Search design names",
+                Naming.Publisher => "Publish blueprint under author name",
                 _ => "Save new design"
             }, 62, 400, 36, Ink.Text);
             Label(field == Naming.Ship ? "SHIP NAME   /   22 CHARACTERS" : "DESIGN NAME   /   32 CHARACTERS", 64, 465);
@@ -177,8 +183,10 @@ internal sealed partial class FarClaimGame
             case Bench.Rigs: DrawRigs(); break;
             case Bench.Crew: DrawCrewPlan(); break;
             case Bench.Trial: DrawTrial(current); break;
+            case Bench.Ghost: DrawGhostFit(ship); break;
             case Bench.Parts:
                 if (cargoPage) DrawCargoGear(ship);
+                else if (layoutPage) DrawHullLayout();
                 else if (framePage) DrawFrame();
                 else DrawDraftParts(current);
                 break;
@@ -297,8 +305,10 @@ internal sealed partial class FarClaimGame
             Catalog.Draw(Draft) > Catalog.CoreCapacity(Draft));
         Row("HOLD T", $"{Catalog.CargoCapacity(hull, current)}", $"{mockup.Capacity}", mockup.Cargo.Total > mockup.Capacity);
         if (naming == null)
-            Button(new(1035, 730, 342, 35), handlingStats ? "SHOW MINING STATS" : "SHOW HANDLING STATS",
+            Button(new(1035, 729, 172, 35), handlingStats ? "MINING STATS" : "HANDLING STATS",
                 () => handlingStats = !handlingStats);
+        if (naming == null)
+            Button(new(1214, 729, 163, 35), "GHOST FITTING", () => ShowBench(Bench.Ghost), true, bench == Bench.Ghost);
         if (handlingStats)
         {
             Row("LOADED T", $"{before.LoadedMass:0.#}", $"{after.LoadedMass:0.#}");

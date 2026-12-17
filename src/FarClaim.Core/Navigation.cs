@@ -16,7 +16,7 @@ public sealed partial class Campaign
         return Suspended(ship) == HeatGuard.Drive ? rating * .25f : rating;
     }
 
-    private float Authority => DriveRating(Flagship) * 128 / FlightDynamics.Mass(Flagship) *
+    private float Authority => DriveRating(Flagship) * 128 / ManeuveringMass(Flagship) *
         FlightDynamics.Efficiency(Flagship.Heat);
 
     public FlightFix CloudFix(Rock rock)

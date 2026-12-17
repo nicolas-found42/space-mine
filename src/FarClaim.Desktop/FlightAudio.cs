@@ -26,9 +26,11 @@ internal sealed class FlightAudio : IDisposable
 
     private readonly Dictionary<NoticeKind, SoundEffect> cues = [];
     private readonly Dictionary<NoticeKind, SoundEffect> occludedCues = [];
+    private readonly Dictionary<ImpactOutcome, (BuiltAudio Normal, BuiltAudio Occluded)> impactCues = [];
+    private SoundEffect? holdFullSound;
     private readonly Dictionary<NoticeKind, AudioBufferInfo> cueFormats = [];
     private readonly Dictionary<NoticeKind, AudioBufferInfo> occludedCueFormats = [];
-    private readonly Dictionary<NoticeKind, float> last = [];
+    private readonly Dictionary<(NoticeKind Kind, ImpactOutcome Impact), float> last = [];
     private readonly Dictionary<NoticeKind, int> serials = [];
     private readonly List<(SoundEffectInstance Instance, bool Critical)> voices = new(ForegroundLimit);
     private SoundEffect? driveSound, bedSound, driveOccludedSound, bedOccludedSound, brakeSound, brakeOccludedSound;
@@ -40,6 +42,7 @@ internal sealed class FlightAudio : IDisposable
     private float masterLevel = 1, effectsLevel = 1, driveLevel = 1, bedLevel = 1, musicLevel = 1, uiLevel = 1;
     private bool braking, unavailable, hullOccluded;
     private NoticeKind lastCueKind;
+    private ImpactOutcome lastImpactCue;
     private bool lastCueOccluded;
     private float lastCuePan;
 
@@ -72,6 +75,14 @@ internal sealed class FlightAudio : IDisposable
             Create(NoticeKind.Trade, 0.21f, 550, 1.36f, 0.01f);
             Create(NoticeKind.Claim, 0.53f, 217, 1.11f, 0.01f);
             Create(NoticeKind.Shot, 0.075f, 222, 0.38f, 0.34f);
+            CreateImpact(ImpactOutcome.Scrape, .09f, 185, .62f, .93f);
+            CreateImpact(ImpactOutcome.Shield, .24f, 670, .76f, .025f);
+            CreateImpact(ImpactOutcome.ShieldBreak, .29f, 480, .38f, .23f, doubleClack: true);
+            CreateImpact(ImpactOutcome.Hull, .16f, 122, .49f, .64f);
+            var holdFull = MakeCue(8123, .25f, 328, .62f, .025f, true);
+            holdFullSound = holdFull.Normal.Sound;
+            cuePeak = Math.Max(cuePeak, holdFull.Normal.Info.Peak);
+            holdFull.Occluded.Sound.Dispose();
             var brake = MakeCue(5191, .19f, 72, .48f, .9f, false);
             brakeSound = brake.Normal.Sound;
             brakeOccludedSound = brake.Occluded.Sound;
@@ -108,6 +119,20 @@ internal sealed class FlightAudio : IDisposable
         cueFormats.Add(kind, built.Normal.Info);
         occludedCueFormats.Add(kind, built.Occluded.Info);
         cuePeak = Math.Max(built.Normal.Info.Peak, cuePeak);
+    }
+
+    private void CreateImpact(ImpactOutcome impact, float length, float pitch, float end, float grain,
+        bool doubleClack = false)
+    {
+        var pair = MakeCue(6200 + (int)impact, length, pitch, end, grain, doubleClack);
+        impactCues.Add(impact, pair);
+        cuePeak = Math.Max(cuePeak, pair.Normal.Info.Peak);
+    }
+
+    public void PlayHoldFull(bool muted)
+    {
+        if (muted || unavailable || holdFullSound is null || MasterLevel * EffectsLevel <= 0f) return;
+        PlayVoice(holdFullSound, MaxCueGain * MasterLevel * EffectsLevel, 0f, 0f, true);
     }
 
     private static (BuiltAudio Normal, BuiltAudio Occluded) MakeCue(int seed, float length, float pitch, float end,
@@ -214,6 +239,16 @@ internal sealed class FlightAudio : IDisposable
     public void SetMood(AmbientMood mood, float danger = 0f, float industry = 0f) =>
         ambient?.SetMood(mood, danger, industry);
 
+    internal void SetEnvironment(float danger, float industry, bool deepCut, bool insideHull)
+    {
+        var mood = danger >= .55f ? AmbientMood.HostileAlert
+            : deepCut ? AmbientMood.HighHeatDeepCut
+            : industry >= .66f ? AmbientMood.IndustrialPort
+            : AmbientMood.CalmBelt;
+        SetMood(mood, danger, industry);
+        SetHullOcclusion(insideHull);
+    }
+
     public void SetHullOcclusion(bool occluded)
     {
         if (unavailable || hullOccluded == occluded) return;
@@ -263,19 +298,20 @@ internal sealed class FlightAudio : IDisposable
         };
         var critical = playerHit && signal.Impact is ImpactOutcome.Hull or ImpactOutcome.ShieldBreak;
         Play(signal.Kind, time, muted, gain * attenuation, pitch, pan, critical,
-            spatial && (occluded || hullOccluded));
+            spatial && (occluded || hullOccluded), signal.Impact);
     }
 
     public void Play(NoticeKind kind, float time, bool muted, float gain = 1f, float pitch = 0f, float pan = 0f,
-        bool critical = false, bool occluded = false)
+        bool critical = false, bool occluded = false, ImpactOutcome impact = ImpactOutcome.None)
     {
         if (muted || unavailable || !cues.TryGetValue(kind, out var sound)) return;
         var cooldown = kind == NoticeKind.Beam ? BeamCooldown : CueCooldown;
         // A clock that ran backwards (or is not a number) cannot hold a cue muted.
+        var cooldownKey = (kind, kind == NoticeKind.Hit ? impact : ImpactOutcome.None);
         if (kind is not (NoticeKind.Dock or NoticeKind.Undock or NoticeKind.Jump) &&
-            last.TryGetValue(kind, out var prior) && time >= prior && time - prior < cooldown)
+            last.TryGetValue(cooldownKey, out var prior) && time >= prior && time - prior < cooldown)
             return;
-        last[kind] = time;
+        last[cooldownKey] = time;
         var serial = serials.GetValueOrDefault(kind);
         serials[kind] = serial == int.MaxValue ? 0 : serial + 1;
         critical |= kind is NoticeKind.Dock or NoticeKind.Undock or NoticeKind.Jump or NoticeKind.Alert;
@@ -283,12 +319,18 @@ internal sealed class FlightAudio : IDisposable
         var detune = (Scatter(kind, serial) - 0.5f) * 2f * DetuneOctaves;
         var useOccluded = occluded && occludedCues.ContainsKey(kind);
         var playSound = useOccluded ? occludedCues[kind] : sound;
+        lastImpactCue = ImpactOutcome.None;
+        if (kind == NoticeKind.Hit && impactCues.TryGetValue(impact, out var pair))
+        {
+            playSound = (useOccluded ? pair.Occluded : pair.Normal).Sound;
+            lastImpactCue = impact;
+        }
         lastCueKind = kind;
         lastCueOccluded = useOccluded;
         lastCuePan = Math.Clamp(pan, -1f, 1f);
         var ui = IsUiCue(kind) ? uiLevel : 1f;
         var volume = level * gain * masterLevel * effectsLevel * ui;
-        PlayVoice(playSound, volume, detune + pitch, pan, critical);
+        if (volume > 0f) PlayVoice(playSound, volume, detune + pitch, pan, critical);
     }
 
     private static bool IsUiCue(NoticeKind kind) =>
@@ -302,8 +344,13 @@ internal sealed class FlightAudio : IDisposable
             if (!critical && (voices.Count >= ForegroundLimit || voices.Count(voice => !voice.Critical) >= ForegroundLimit - 1)) return;
             if (voices.Count == ForegroundLimit)
             {
-                var victim = voices.FindIndex(voice => !voice.Critical);
-                DropVoice(victim < 0 ? 0 : victim);
+                var victim = 0;
+                for (var i = 1; i < voices.Count; i++)
+                    if (voices[victim].Critical && !voices[i].Critical ||
+                        voices[victim].Critical == voices[i].Critical &&
+                        voices[i].Instance.Volume < voices[victim].Instance.Volume)
+                        victim = i;
+                DropVoice(victim);
             }
             var voice = sound.CreateInstance();
             voices.Add((voice, critical));
@@ -333,17 +380,17 @@ internal sealed class FlightAudio : IDisposable
             }
             ReclaimVoices();
             var wantsBrake = inHelm && applied.Brake > .1f;
-            if (wantsBrake && !braking && brakeSound is { } release)
+            if (wantsBrake && !braking && (hullOccluded ? brakeOccludedSound : brakeSound) is { } release)
                 PlayVoice(release, MaxBrakeGain * DriveLevel * MasterLevel * applied.Brake, .04f, 0, false);
             braking = wantsBrake;
             duckLeft = Math.Max(0, duckLeft - seconds);
             var targetDrive = inHelm ? Math.Max(applied.Thrust, Math.Max(applied.Reverse, Math.Abs(applied.Strafe))) : 0;
-            driveEnvelope += (targetDrive - driveEnvelope) * (1 - MathF.Exp(-seconds * (targetDrive > driveEnvelope ? 19 : 11)));
-            var targetBed = inHelm ? duckLeft > 0 ? .24f : 1f : 0;
+            driveEnvelope += (targetDrive - driveEnvelope) * (1 - MathF.Exp(-seconds * (targetDrive > driveEnvelope ? 19 : 1 / 0.12f)));
+            var targetBed = (inHelm ? 1f : hullOccluded ? .42f : 0f) * (duckLeft > 0 ? .24f : 1f);
             bedEnvelope += (targetBed - bedEnvelope) * (1 - MathF.Exp(-seconds * (duckLeft > 0 ? 23 : 7)));
             SetLoop(drive, MaxDriveGain * MasterLevel * DriveLevel * driveEnvelope, -.33f + driveEnvelope * .83f);
-            SetLoop(bed, MaxBedGain * MasterLevel * EffectsLevel * BedLevel * bedEnvelope, 0);
-            ambient?.Update(seconds, Math.Clamp(MasterLevel * MusicLevel, 0f, 1f), false);
+            SetLoop(bed, MaxBedGain * MasterLevel * BedLevel * bedEnvelope, 0);
+            ambient?.Update(seconds, MasterLevel * MusicLevel * (duckLeft > 0 ? .58f : 1f), false);
         }
         catch (Exception error) when (error is NoAudioHardwareException or InvalidOperationException)
         {
@@ -517,6 +564,29 @@ internal sealed class FlightAudio : IDisposable
             }
             System.Threading.Thread.Sleep(38);
         }
+        foreach (var (outcome, pair) in audio.impactCues)
+        {
+            audio.Silence();
+            audio.Play(new Signal(NoticeKind.Hit, default, default, Banner.Freehold) { Impact = outcome },
+                default, 0f, false, true, occluded: true);
+            if (!pair.Normal.Info.Is48kStereo || !pair.Occluded.Info.Is48kStereo ||
+                audio.lastImpactCue != outcome || !audio.lastCueOccluded ||
+                audio.voices.Count != 1 || audio.voices[0].Instance.State != SoundState.Playing)
+            {
+                Console.Error.WriteLine($"Impact outcome {outcome} did not start its filtered voice.");
+                return 1;
+            }
+        }
+        audio.Silence();
+        audio.PlayHoldFull(muted: true);
+        if (audio.voices.Count != 0) return 1;
+        audio.PlayHoldFull(muted: false);
+        if (audio.voices.Count != 1 || audio.voices[0].Instance.State != SoundState.Playing)
+        {
+            Console.Error.WriteLine("Hold full did not play independently of collection.");
+            return 1;
+        }
+        audio.Silence();
         var applied = new DriveSample(1, 0);
         void Advance(float seconds, int steps, bool inHelm = true)
         {
@@ -539,7 +609,13 @@ internal sealed class FlightAudio : IDisposable
         };
         foreach (var (mood, danger, industry) in moodCases)
         {
-            audio.SetMood(mood, danger, industry);
+            audio.SetEnvironment(danger, industry, mood == AmbientMood.HighHeatDeepCut,
+                mood == AmbientMood.IndustrialPort);
+            if (audio.HullOccluded != (mood == AmbientMood.IndustrialPort))
+            {
+                Console.Error.WriteLine($"Environment {mood} selected the wrong hull mix.");
+                return 1;
+            }
             Advance(.4f, 8);
             if (audio.ambient.DominantTarget != mood || audio.ambient.WeightOf(mood) <= HighestWeight(mood) ||
                 audio.ambient.StemState(mood) != SoundState.Playing || audio.ambient.WeightSum > 1.001f)
@@ -698,7 +774,7 @@ internal sealed class FlightAudio : IDisposable
             return 1;
         }
         audio.Silence();
-        Console.WriteLine($"Started all 13 cues and 13 hull-occluded variants at 48 kHz stereo; four generative ambient stems crossfade across moods; listener-relative panning, occlusion loop swaps, five regular foreground slots plus one critical slot, two persistent loops, granular mix controls, and immediate mute/resume verified. Conservative peak budget {20 * Math.Log10(sampleBound):0.0} dBFS before device output ({sampleBound:F3} linear).");
+        Console.WriteLine($"Started all 13 base cues and 13 hull-occluded variants, four distinct impact cues and the hold-full cue at 48 kHz stereo; four generative ambient stems crossfade across moods; listener-relative panning, occlusion loop swaps, five regular foreground slots plus one critical slot, two persistent loops, granular mix controls, and immediate mute/resume verified. Conservative peak budget {20 * Math.Log10(sampleBound):0.0} dBFS before device output ({sampleBound:F3} linear).");
         return 0;
     }
 
@@ -717,6 +793,13 @@ internal sealed class FlightAudio : IDisposable
         brakeOccludedSound?.Dispose();
         foreach (var cue in cues.Values) cue.Dispose();
         foreach (var cue in occludedCues.Values) cue.Dispose();
+        foreach (var pair in impactCues.Values)
+        {
+            pair.Normal.Sound.Dispose();
+            pair.Occluded.Sound.Dispose();
+        }
+        impactCues.Clear();
+        holdFullSound?.Dispose();
         cues.Clear();
         occludedCues.Clear();
         cueFormats.Clear();

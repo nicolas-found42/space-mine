@@ -14,6 +14,7 @@ public sealed partial class Campaign
     {
         if (!Valid(cmd.At) || At(cmd.At).Port is not { Owner: Banner.Freehold } port || !port.Has(Facility.Relay))
             return ActionResult.Reject("Select an owned Freehold sector with an active Relay.");
+        if (!Enum.IsDefined(cmd.Spec)) return ActionResult.Reject("Select a listed hub specialization.");
         if (port.Specialization == cmd.Spec)
             return ActionResult.Reject($"{Catalog.Sector(cmd.At).Name} already has the {cmd.Spec} specialization.");
 
@@ -21,9 +22,16 @@ public sealed partial class Campaign
         {
             if (Credits < HubSpecCredits || port.Stock.Alloy < HubSpecAlloy)
                 return ActionResult.Reject($"Specialization needs {HubSpecCredits} cr and {HubSpecAlloy} Alloy at the hub.");
+            if ((long)port.Funds + HubSpecCredits > int.MaxValue)
+                return ActionResult.Reject("The port treasury cannot receive the specialization fee.");
             Of(Banner.Freehold).Credits -= HubSpecCredits;
             port.Funds += HubSpecCredits;
             port.Stock = port.Stock.Add(Material.Alloy, -HubSpecAlloy);
+            RecordStockFlow(port, Material.Alloy, StockPool.Depot, -HubSpecAlloy);
+            RecordEconomy(EconomyEntryKind.StationConstruction, cmd.At, port.Owner, EconomyAccount.Faction,
+                EconomyAccount.Exchange, HubSpecCredits);
+            RecordEconomy(EconomyEntryKind.StationConstruction, cmd.At, port.Owner, EconomyAccount.Depot,
+                EconomyAccount.Consumed, material: Material.Alloy, units: HubSpecAlloy);
         }
 
         port.Specialization = cmd.Spec;
@@ -66,13 +74,13 @@ public sealed partial class Campaign
         {
             var cur = queue.Dequeue();
             var port = At(cur).Port;
-            if (port is { Owner: Banner.Freehold } && port.Specialization != HubSpecialization.None)
+            if (port is { Owner: Banner.Freehold } && port.Specialization != HubSpecialization.None && HasUncontestedSupply(cur))
                 specialized++;
 
             foreach (var next in Catalog.Neighbors(cur))
             {
                 if (!visited.Add(next.Value)) continue;
-                if (At(next).Port is { Owner: Banner.Freehold } np && np.Has(Facility.Relay))
+                if (At(next).Port is { Owner: Banner.Freehold } && HasUncontestedSupply(next))
                     queue.Enqueue(next);
             }
         }
@@ -96,7 +104,8 @@ public sealed partial class Campaign
                 if (port.ReinforcedSeconds == 0 && port.Owner == Banner.Freehold)
                     Report($"{Catalog.Sector(sector.Id).Name} reinforcement window expired — station is vulnerable.", NoticeKind.Alert);
             }
-            if (port.Owner == Banner.Freehold && port.IsCoreDepot && port.Has(Facility.Depot))
+            if (port.Owner == Banner.Freehold && port.IsCoreDepot && port.Has(Facility.Depot) &&
+                port.Integrity > 0 && sector.HostileSeconds == 0 && !IsCorridorContested(sector.Id))
             {
                 cores ??= [];
                 cores.Add(sector.Id);
@@ -107,7 +116,8 @@ public sealed partial class Campaign
 
         foreach (var sector in State.Sectors)
         {
-            if (sector.Port is not { Owner: Banner.Freehold, IsCoreDepot: false } port || !port.Has(Facility.Relay)) continue;
+            if (sector.Port is not { Owner: Banner.Freehold, IsCoreDepot: false } port ||
+                !HasUncontestedSupply(sector.Id)) continue;
             SectorId? bestCore = null;
             var bestHops = int.MaxValue;
             foreach (var coreId in cores)
@@ -120,17 +130,27 @@ public sealed partial class Campaign
             }
             if (bestCore is null) continue;
             var corePort = At(bestCore.Value).Port!;
-            var room = Math.Max(0, corePort.WarehouseCapacity - corePort.Stock.Total);
+            var room = AvailableCapacity(bestCore.Value, market: false);
             if (room <= 0) continue;
 
             foreach (var mat in new[] { Material.Ore, Material.Ice, Material.Silica })
             {
-                var surplus = port.Stock[mat] - 20;
+                var reserve = port.Has(Facility.Refinery) && mat is (Material.Ore or Material.Ice) ? 24 : 20;
+                var surplus = Math.Min(port.Stock[mat] - reserve, DepotSpendable(port, mat, PortSupplyPriority.Market));
                 if (surplus <= 0) continue;
-                var move = Math.Min(2, Math.Min(surplus, room));
+                var throughput = port.Specialization == HubSpecialization.Logistics ||
+                    corePort.Specialization == HubSpecialization.Logistics ? 3 : 2;
+                var move = Math.Min(throughput, Math.Min(surplus, room));
                 if (move <= 0) break;
                 port.Stock = port.Stock.Add(mat, -move);
                 corePort.Stock = corePort.Stock.Add(mat, move);
+                RecordCharterFeederTransfer(move);
+                RecordStockFlow(port, mat, StockPool.Depot, -move);
+                RecordStockFlow(corePort, mat, StockPool.Depot, move);
+                RecordEconomy(EconomyEntryKind.FeederTransfer, sector.Id, port.Owner, EconomyAccount.Depot,
+                    EconomyAccount.Vessel, material: mat, units: move);
+                RecordEconomy(EconomyEntryKind.FeederTransfer, bestCore.Value, port.Owner, EconomyAccount.Vessel,
+                    EconomyAccount.Depot, material: mat, units: move);
                 room -= move;
                 if (room <= 0) break;
             }

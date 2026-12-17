@@ -10,19 +10,43 @@ public sealed partial class Campaign
     private const int SpoolDuration = 2 * TicksPerSecond;
     private const int GateApproachRadius = 174;
 
-    public SectorId? FindWithdrawalYard(Ship ship)
+    public SectorId? FindWithdrawalYard(Ship ship, SectorId? exclude = null)
+    {
+        var covered = HasWithdrawalCover(ship);
+        var safe = FindReachableWithdrawalYard(ship, exclude, covered);
+        return safe ?? (IsLoadedConvoy(ship) ? FindReachableWithdrawalYard(ship, exclude, covered: false, dangerous: true) : null);
+    }
+
+    private SectorId? FindReachableWithdrawalYard(Ship ship, SectorId? exclude, bool covered, bool dangerous = false)
     {
         SectorId? yard = null;
         var cost = int.MaxValue;
         var from = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
         foreach (var sector in State.Sectors)
         {
-            if (!IsRepairYard(sector.Id, ship.Banner) ||
-                !FindLane(from, sector.Id, ship.Banner, false, out _, out var hops) || hops >= cost) continue;
+            if (sector.Id == exclude || !IsRepairYard(sector.Id, ship.Banner) ||
+                !FindLane(from, sector.Id, ship.Banner, dangerous, Span<SectorId>.Empty, out _, out var hops,
+                    coveredDeparture: covered) || hops >= cost) continue;
             yard = sector.Id;
             cost = hops;
         }
         return yard;
+    }
+
+    private static bool IsLoadedConvoy(Ship ship) => ship.Cargo.Total > 0 &&
+        (ship.Order.Duty == Duty.Haul || ship.Freight is { Phase: FreightPhase.Loaded });
+
+    private bool HasWithdrawalCover(Ship ship) => IsLoadedConvoy(ship) && ship.TransitSeconds == 0 &&
+        State.Ships.Any(escort => escort.Order is { Duty: Duty.Escort, Ward: { } ward } && ward == ship.Id &&
+            escort.Fuel > 0 && escort.Shipment is null && escort.Freight is null && escort.Posting is null &&
+            AssessWard(escort).Condition is WardCondition.Ready or WardCondition.Recovering);
+
+    private void DivertDamagedConvoy(Ship ship)
+    {
+        if (ship.Id == State.Flagship || ship.Banner != Banner.Freehold || ship.Withdrawal is not null ||
+            ship.HitPoints > .35f * ship.MaximumHull || !IsLoadedConvoy(ship) ||
+            FindWithdrawalYard(ship) is not { } yard || !BeginWithdrawal(Banner.Freehold, ship.Id, yard).Ok) return;
+        Report($"{ship.Name} is limping toward {Catalog.Sector(yard).Name}. Cargo and standing order retained.", NoticeKind.Alert);
     }
 
     public bool IsHostedYard(SectorId at) => Valid(at) && At(at).Port is { Owner: not Banner.Freehold, Integrity: > 0 } port &&
@@ -121,10 +145,13 @@ public sealed partial class Campaign
             Wait(ship, ship.HitPoints < .9f * ship.MaximumHull ? "At repair yard · hull service needed" : "At repair yard · ready for duty");
             return;
         }
-        if (!FindLane(ship.Sector, plan.Yard, ship.Banner, false, out var hop, out _))
+        var covered = HasWithdrawalCover(ship);
+        if (!FindLane(ship.Sector, plan.Yard, ship.Banner, false, Span<SectorId>.Empty, out var hop, out _,
+            coveredDeparture: covered))
         {
             ship.Withdrawal = plan with { Phase = WithdrawalPhase.WaitingForLane };
-            Wait(ship, "Withdrawal waiting for a safe lane");
+            Wait(ship, IsLoadedConvoy(ship) ? "Withdrawal waiting for a safe lane · assign a nearby escort or reroute" :
+                "Withdrawal waiting for a safe lane");
             return;
         }
         if (ship.Fuel == 0)
@@ -153,7 +180,7 @@ public sealed partial class Campaign
             Wait(ship, $"Withdrawal spooling · {(int)Math.Ceiling((plan.ReadyAt - State.Tick) / (double)TicksPerSecond)}s");
             return;
         }
-        Move(ship, plan.Yard);
-        ship.Withdrawal = plan with { Phase = WithdrawalPhase.InLane };
+        Move(ship, plan.Yard, coveredDeparture: covered);
+        if (ship.TransitSeconds > 0) ship.Withdrawal = plan with { Phase = WithdrawalPhase.InLane };
     }
 }

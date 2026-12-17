@@ -7,7 +7,6 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     // These are the existing RunOrder and SupplyCrewShip limits, shown in lane hops.
-    private const int AutomaticFuelReserve = 10;
     private const int HopsPerFuelCell = 12;
     private const int CellTransferRange = 310;
     private const int OwnedBerthTransferRange = 410;
@@ -41,7 +40,7 @@ internal sealed partial class FarClaimGame
         if (!draft && ship.Order.Duty != Duty.Haul) return;
         var source = draft ? orderStart : ship.Order.Source;
         var destination = draft ? orderEnd : ship.Order.Destination;
-        if (HaulRoundTrip(ship.Banner, source, destination) is not { } hops) return;
+        var trip = HaulRoundTrip(ship.Banner, source, destination);
 
         var sameRoute = ship.Order.Duty == Duty.Haul && ship.Order.Source == source && ship.Order.Destination == destination;
         var heading = sameRoute ? "ACTIVE HAUL" : "DRAFT HAUL";
@@ -60,12 +59,15 @@ internal sealed partial class FarClaimGame
             cells = current.Stock.Cells;
         }
 
-        DrawTrimmed($"{heading} · {hops} HOPS ROUND TRIP · AUTO AT {AutomaticFuelReserve} OR LESS · +{HopsPerFuelCell} PER CELL",
-            489, 819, 565, 14, cells == 0 ? Ink.Amber : Cyan);
+        var tripReadout = trip is { } hops ? $"{hops} HOPS ROUND TRIP" : "ROUND TRIP UNAVAILABLE";
+        var reserve = campaign.RefuelAt(ship);
+        var cellYield = cells >= 0 ? campaign.FuelHopsPerCell(ship, depot) : HopsPerFuelCell;
+        DrawTrimmed($"{heading} · {tripReadout} · {ship.Fuel} IN TANK · AUTO ≤{reserve} · +{cellYield}/CELL",
+            489, 819, 565, 13, cells == 0 || trip is null || trip > ship.Fuel ? Ink.Amber : Cyan);
         if (cells >= 0)
             DrawFuelDepotAction(new(1065, 813, 268, 26), depot, cells);
         else
-            draw.Right("CHECK PORT CELL STOCK", 1333, 821, 13, Ink.Dim);
+            draw.Right("REFUEL AT AN ACCESSIBLE EXCHANGE", 1333, 821, 12, Ink.Dim);
     }
 
     private void DrawFuelDepotAction(Rectangle bounds, SectorId depot, int cells)

@@ -1,4 +1,5 @@
 using FarClaim.Core;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 
 namespace FarClaim.Desktop;
@@ -16,9 +17,34 @@ internal sealed partial class FarClaimGame
                 ReadInput(1d / Campaign.TicksPerSecond, new KeyboardState(keys), default, true);
         }
 
+        void Pad(Buttons buttons, Vector2 left = default, Vector2 right = default) =>
+            ReadInput(Campaign.StepTime, default, default, true, new GamePadState(left, right, 0, 0, buttons));
+
+        void Click(string label)
+        {
+            var button = hotspots.Single(item => item.Label == label && item.Enabled).Rect.Center;
+            ReadInput(0, default, ProbePointer(button.X, button.Y, 0), true);
+            ReadInput(0, default, ProbePointer(button.X, button.Y, 0, ButtonState.Pressed), true);
+        }
+
+        void CheckViewport(int width, int height, bool compact)
+        {
+            var size = GraphicsDevice.PresentationParameters;
+            if (size.BackBufferWidth != width || size.BackBufferHeight != height || CompactWorkspace != compact)
+                throw new InvalidOperationException($"Settings layout expected {width}×{height} and compact={compact}, observed " +
+                    $"{size.BackBufferWidth}×{size.BackBufferHeight} and compact={CompactWorkspace}.");
+            Console.WriteLine($"Settings presentation {size.BackBufferWidth}×{size.BackBufferHeight}; " +
+                $"client {Window.ClientBounds.Width}×{Window.ClientBounds.Height}; compact={compact}.");
+        }
+
         switch (frame)
         {
             case 1:
+                if (CompactWorkspace)
+                {
+                    ResizeProbeWindow(Width, Height);
+                    FitViewport();
+                }
                 campaign = Campaign.New();
                 SelectShip(campaign.Flagship);
                 Navigate(Deck.Cockpit);
@@ -203,6 +229,180 @@ internal sealed partial class FarClaimGame
                 captureNext = "139-guide";
                 break;
             case 31:
+                Pad(Buttons.Start);
+                if (deck != Deck.Settings || !controllerActive)
+                    throw new InvalidOperationException("Controller Menu did not open Settings.");
+                break;
+            case 32:
+                focus = hotspots.FindIndex(item => item.Label == "MASTER");
+                if (focus < 0) throw new InvalidOperationException("Master slider missing from Settings.");
+                Pad(0);
+                Pad(Buttons.DPadDown);
+                if (focus < 0 || hotspots[focus].Label != "THRUSTERS")
+                    throw new InvalidOperationException("Controller direction did not move to the next mixer row.");
+                Pad(0);
+                Pad(Buttons.DPadUp);
+                if (focus < 0 || hotspots[focus].Label != "MASTER")
+                    throw new InvalidOperationException("Controller direction could not return to Master.");
+                Pad(0);
+                var level = settings.MasterLevel;
+                Pad(Buttons.DPadLeft);
+                if (Math.Abs(level - settings.MasterLevel - .05f) > .001f || hotspots[focus].Label != "MASTER")
+                    throw new InvalidOperationException("Controller slider adjustment lost focus or changed by the wrong amount.");
+                Pad(0);
+                focus = hotspots.FindIndex(item => item.Label == "UI SCALE");
+                Pad(Buttons.A);
+                Pad(0);
+                Pad(Buttons.A);
+                if (settings.UiScalePercent != 130)
+                    throw new InvalidOperationException("Controller could not activate the enlarged UI setting.");
+                captureNext = "140-settings-scale-130";
+                break;
+            case 33:
+                var page = hotspots.FindIndex(item => item.Label == "KEY BINDING PAGE");
+                if (page < 0 || hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != 24)
+                    throw new InvalidOperationException("Large-text bindings did not reflow and paginate.");
+                focus = page;
+                Pad(0);
+                Pad(Buttons.A);
+                if (bindingPage != 1) throw new InvalidOperationException("Controller could not page scaled bindings.");
+                break;
+            case 34:
+                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != 16)
+                    throw new InvalidOperationException("Bindings were lost across pagination.");
+                Pad(0);
+                Pad(Buttons.B);
+                if (deck != Deck.Help) throw new InvalidOperationException("Controller Back did not return from Settings.");
+                Pad(0);
+                Pad(Buttons.B);
+                if (deck != Deck.Cockpit) throw new InvalidOperationException("Controller Back did not close the handbook.");
+                navCooldown = 0;
+                var previousMode = cutMode;
+                Pad(Buttons.DPadRight);
+                if (cutMode != (previousMode + 1) % CutModeNames.Length)
+                    throw new InvalidOperationException("Controller did not cycle cutter mode.");
+                Pad(0);
+                Pad(Buttons.DPadUp);
+                if (!laneLocked) throw new InvalidOperationException("Controller did not lock the local gate.");
+                Pad(0);
+                Pad(0, new Vector2(0, 1), new Vector2(1, 0));
+                if (campaign.Flagship.DriveOutput.Thrust <= 0)
+                    throw new InvalidOperationException("Controller aim and thrust did not reach the helm.");
+                var normalized = InputBindings.CreateDefault();
+                normalized.Set(Bind.Thrust, Keys.A);
+                normalized.Set(Bind.Dock, Keys.Enter);
+                normalized.Normalize();
+                if (normalized.Get(Bind.Thrust) != Keys.A || normalized.Get(Bind.Dock) != Keys.E ||
+                    InputBindings.Actions.Select(action => normalized.Get(action.Id)).Distinct().Count() != InputBindings.Actions.Length)
+                    throw new InvalidOperationException("Custom and corrupted bindings did not normalize to unique supported keys.");
+                Console.WriteLine("Controller navigated decks, adjusted audio, reflowed the 130% bindings table, and flew with analog thrust and aim.");
+                break;
+            case 35:
+                ResizeProbeWindow(1024, 640);
+                OpenSettings();
+                break;
+            case 36:
+                CheckViewport(1024, 640, compact: true);
+                if (hotspots.Single(item => item.Label == "UI SCALE").Rect.Height < 60 ||
+                    hotspots.Any(item => item.Label == "MASTER"))
+                    throw new InvalidOperationException("Compact Settings did not replace the overview with larger single-section controls.");
+                Click("SETTINGS AUDIO PAGE");
+                if (settingsPage != SettingsPage.Mixer)
+                    throw new InvalidOperationException("Mapped pointer could not select the mixer at 1024×640.");
+                captureNext = "141-settings-1024x640";
+                break;
+            case 37:
+                var oldLevel = settings.MasterLevel;
+                Click("MASTER");
+                if (Math.Abs(.5f - settings.MasterLevel) > .04f || settings.MasterLevel == oldLevel)
+                    throw new InvalidOperationException("Mapped pointer could not adjust the 1024×640 mixer.");
+                focus = hotspots.FindIndex(item => item.Label == "SETTINGS KEYBOARD PAGE");
+                Pad(0);
+                Pad(Buttons.A);
+                if (settingsPage != SettingsPage.Keyboard)
+                    throw new InvalidOperationException("Controller could not select bindings in compact Settings.");
+                ResizeProbeWindow(1280, 720);
+                break;
+            case 38:
+                CheckViewport(1280, 720, compact: true);
+                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != 16 ||
+                    hotspots.Where(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)).Any(item => item.Rect.Height < 45))
+                    throw new InvalidOperationException("Compact bindings lost the selected page or failed to enlarge hit targets.");
+                Click("KEY BINDING PAGE");
+                if (bindingPage != 0) throw new InvalidOperationException("Mapped pointer could not page bindings at 1280×720.");
+                captureNext = "142-settings-1280x720";
+                break;
+            case 39:
+                Navigate(Deck.Help);
+                handbookPage = HandbookPage.Controller;
+                break;
+            case 40:
+                Click("HANDBOOK SECTION 3");
+                if (handbookGroup != 2)
+                    throw new InvalidOperationException("Mapped pointer could not switch the compact handbook section.");
+                captureNext = "143-handbook-1280x720";
+                break;
+            case 41:
+                ResizeProbeWindow(1920, 1200);
+                OpenSettings();
+                break;
+            case 42:
+                CheckViewport(1920, 1200, compact: false);
+                if (hotspots.Any(item => item.Label == "SETTINGS AUDIO PAGE") || !hotspots.Any(item => item.Label == "MASTER"))
+                    throw new InvalidOperationException("Settings did not restore the wide overview.");
+                Click("UI SCALE");
+                if (settings.UiScalePercent != 100)
+                    throw new InvalidOperationException("Mapped pointer could not adjust the large-window UI scale.");
+                captureNext = "144-settings-1920x1200";
+                break;
+            case 43:
+                campaign.State.Config ??= new CampaignConfig();
+                campaign.State.Config.Ironman = true;
+                break;
+            case 44:
+                focus = hotspots.FindIndex(item => item.Label == "SAVE CAMPAIGN");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Right), default, true);
+                if (focus < 0 || hotspots[focus] is not { Enabled: false, Label: "LOAD CAMPAIGN", Focusable: true })
+                    throw new InvalidOperationException("Keyboard skipped a disabled control with a reason.");
+                var ironmanCampaign = campaign;
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (!ReferenceEquals(ironmanCampaign, campaign) || deck != Deck.Settings ||
+                    hotspots[focus].Label != "LOAD CAMPAIGN")
+                    throw new InvalidOperationException("Keyboard confirm activated a disabled control.");
+                captureNext = "145-keyboard-disabled-reason";
+                break;
+            case 45:
+                if (disabledHint is not { Reason: "Manual restore is disabled in Ironman." })
+                    throw new InvalidOperationException("The focused disabled control did not present its reason.");
+                Console.WriteLine("The keyboard revealed the Ironman restore reason and confirmed the action could not run.");
+                Navigate(Deck.Help);
+                handbookPage = HandbookPage.Checkout;
+                break;
+            case 46:
+                Click("FIRST ORDER GUIDE");
+                if (handbookPage != HandbookPage.FirstOrder)
+                    throw new InvalidOperationException("The Wake Check-Out handbook could not open the first order lesson.");
+                break;
+            case 47:
+                if (!hotspots.Any(item => item.Label == "FOLLOW FIRST ORDER STEP" && item.Enabled))
+                    throw new InvalidOperationException("The first order lesson did not provide a usable first step.");
+                var firstDelivery = new CareerLandmark(campaign.State.Tick, Catalog.Home, campaign.Flagship.Id);
+                campaign.State.CareerMilestones = new CareerMilestones(FirstAutonomousDelivery: firstDelivery);
+                campaign.State.EconomyLedger =
+                [
+                    new(firstDelivery.Tick, EconomyEntryKind.SpotTrade, Catalog.Home, Banner.Freehold,
+                        EconomyAccount.Vessel, EconomyAccount.Exchange, 0, Material.Ore, 12, campaign.Flagship.Id),
+                    new(firstDelivery.Tick, EconomyEntryKind.SpotTrade, Catalog.Home, Banner.Freehold,
+                        EconomyAccount.Vessel, EconomyAccount.Exchange, 0, Material.Ore, 99, new ShipId(int.MaxValue))
+                ];
+                var receipt = FirstOrderReceipt(firstDelivery, "Wake Exchange");
+                if (!receipt.Contains("standing order", StringComparison.Ordinal) || !receipt.Contains("12 t", StringComparison.Ordinal) ||
+                    receipt.Contains("99 t", StringComparison.Ordinal))
+                    throw new InvalidOperationException("The first delivery lesson selected an unrelated receipt.");
+                captureNext = "146-first-order-receipt";
+                break;
+            case 48:
                 Exit();
                 break;
         }

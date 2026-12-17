@@ -12,9 +12,13 @@ public sealed class CampaignConfig
     public int Seed { get; set; } = 41702;
     public float AsteroidRichness { get; set; } = 1.0f;
     public float RivalAggression { get; set; } = 1.0f;
+    public int SecurityRadius { get; set; } = 1;
+    public int RivalCount { get; set; } = 3;
+    public float CrisisStrength { get; set; } = 1f;
     public bool CrisisEnabled { get; set; } = true;
     public bool Ironman { get; set; }
     public bool PeacefulSandbox { get; set; }
+    public List<int> Uncharted { get; set; } = [];
     public List<int> DeadspaceSectors { get; set; } = [];
 }
 
@@ -29,7 +33,26 @@ public sealed partial class Campaign
     {
         ArgumentNullException.ThrowIfNull(config);
         var campaign = New(config.Seed);
-        campaign.State.Config = config;
+        if (!ValidConfig(config)) throw new ArgumentException("Invalid or disconnected campaign chart.", nameof(config));
+        campaign.State.Config = new()
+        {
+            Seed = config.Seed, AsteroidRichness = config.AsteroidRichness, RivalAggression = config.RivalAggression,
+            SecurityRadius = config.SecurityRadius, RivalCount = config.RivalCount, CrisisStrength = config.CrisisStrength,
+            CrisisEnabled = config.CrisisEnabled, Ironman = config.Ironman, PeacefulSandbox = config.PeacefulSandbox,
+            Uncharted = [.. config.Uncharted], DeadspaceSectors = [.. config.DeadspaceSectors]
+        };
+        // Inactive houses retain public ports and treaty access, but field no competing fleet.
+        if (config.RivalCount < 3)
+        {
+            campaign.State.Ships.RemoveAll(s => (int)s.Banner > config.RivalCount);
+            foreach (var pair in campaign.State.Diplomacy)
+                if ((int)pair.A > config.RivalCount || (int)pair.B > config.RivalCount) pair.Status = Relation.Neutral;
+            campaign.InitializeTelemetry();
+        }
+        foreach (var id in config.Uncharted) campaign.At(new(id)).Rocks.Clear();
+        foreach (var ship in campaign.State.Ships)
+            if (!campaign.Charted(ship.Order.Source) || !campaign.Charted(ship.Order.Destination))
+                ship.Order = ship.Order with { Source = ship.Sector, Destination = ship.Sector };
 
         var richness = Math.Clamp(config.AsteroidRichness, 0.5f, 2.0f);
         if (MathF.Abs(richness - 1f) > 0.01f)
@@ -56,14 +79,13 @@ public sealed partial class Campaign
     public SecurityTier GetSecurityTier(SectorId sector)
     {
         if (IsDeadspace(sector)) return SecurityTier.UnstableDrift;
-        if (!Valid(sector)) return SecurityTier.UnclaimedNull;
+        if (!Charted(sector)) return SecurityTier.UnclaimedNull;
+        var radius = State.Config?.SecurityRadius ?? 1;
         var hops = SectorTopology.HopDistance(Catalog.Home, sector);
-        return hops switch
-        {
-            <= 1 => SecurityTier.CharteredCore,
-            2 => SecurityTier.ContestedFrontier,
-            _ => SecurityTier.UnclaimedNull
-        };
+        if (State.Config?.Uncharted.Count > 0 &&
+            !FindLane(Catalog.Home, sector, Banner.Freehold, true, out _, out hops)) return SecurityTier.UnclaimedNull;
+        if (hops <= radius) return SecurityTier.CharteredCore;
+        return hops == radius + 1 ? SecurityTier.ContestedFrontier : SecurityTier.UnclaimedNull;
     }
 
     public IReadOnlyList<SideObjective> EvaluateSideObjectives()
@@ -101,14 +123,14 @@ public sealed partial class Campaign
 
     private ActionResult AddTacticalBookmark(DropBookmark cmd)
     {
-        if (!Valid(cmd.Sector))
-            return ActionResult.Reject("Select a valid sector for bookmark.");
+        if (!Charted(cmd.Sector) || !Finite(cmd.Position) || State.Bookmarks?.Count >= 128)
+            return ActionResult.Reject("Use a charted position and keep at most 128 saved fixes.");
         var label = (cmd.Label ?? "").Trim();
         if (label.Length == 0 || label.Length > 32)
             return ActionResult.Reject("Bookmark label must be 1 to 32 characters.");
 
         State.Bookmarks ??= [];
-        var id = State.Bookmarks.Count + 1;
+        var id = Enumerable.Range(1, 128).First(i => !State.Bookmarks.Any(b => b.Id == i));
         State.Bookmarks.Add(new TacticalBookmark(id, cmd.Sector, label, cmd.Position));
         return ActionResult.Accept($"Dropped tactical bookmark '{label}' in {Catalog.Sector(cmd.Sector).Name}.");
     }
@@ -125,7 +147,8 @@ public sealed partial class Campaign
             {
                 if (rock.Units <= 0) continue;
                 var dist = Vector2.Distance(ship.Position, rock.Position);
-                rows.Add(new($"Rock #{rock.Id.Value}", rock.Material.ToString(), dist, $"{rock.Units}t (G{rock.Grade})"));
+                rows.Add(new($"Rock #{rock.Id.Value}", rock.Scanned ? rock.Material.ToString() : "Unsurveyed", dist,
+                    rock.Scanned ? $"{rock.Units}t (G{rock.Grade})" : "Scan to identify"));
             }
         }
         else if (tab == OverviewTab.Combat)

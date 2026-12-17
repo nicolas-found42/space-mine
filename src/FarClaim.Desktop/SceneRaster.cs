@@ -34,6 +34,7 @@ internal sealed partial class FarClaimGame
 
         sceneScale = needsDensity && denseFrame is not null ? DenseSceneScale : 1;
         draw.RasterScale = sceneScale;
+        PrepareEmissiveBloom();
         GraphicsDevice.SetRenderTarget(SceneFrame);
     }
 

@@ -14,7 +14,7 @@ internal sealed partial class FarClaimGame
     {
         editing = deleting = null;
         filter = null;
-        hullOnly = sharing = false;
+        hullOnly = sharing = blueprintLab = communityListings = false;
         search = "";
         libraryPage = 0;
     }
@@ -78,7 +78,17 @@ internal sealed partial class FarClaimGame
         var delta = Campaign.DesignDelta(Draft, candidate);
         DrawTrimmed(selection == default ? "Select parts to make a set or overlay them on your current draft." :
             issue ?? $"{delta.ChangedSlots} socket changes · {PriceLabel(delta.NetCost)} · {Catalog.Draw(candidate)}/{Catalog.CoreCapacity(candidate)} power",
-            62, 623, 900, 15, issue == null ? Ink.Text : Ink.Amber);
+            62, 623, 623, 15, issue == null ? Ink.Text : Ink.Amber);
+        if (workshopShip is { } ship)
+        {
+            var doctrineFit = design.Parts != default ? design.Parts.Overlay(ship.Fit, design.Fit) : design.Fit;
+            var compatible = design.Parts != default || ship.Hull == design.Hull;
+            var quote = campaign.QuoteDesign(new(ship.Sector, ship.Hull, doctrineFit, [ship.Id]));
+            Button(new(693, 607, 272, 39), $"FIT SAVED · {PriceLabel(quote.NetCost)}", () =>
+            {
+                if (Apply(new ApplyFitDoctrine(ship.Id, design.Id)).Ok) ChangeDraft(ship.Hull, ship.Fit);
+            }, compatible && selectedSector == ship.Sector && quote.Blocker == null);
+        }
         Button(new(62, 661, 150, 39), "OVERLAY", () =>
         {
             if (Overlay(design.Fit, selection)) ShowBench(Bench.Parts);
@@ -86,7 +96,8 @@ internal sealed partial class FarClaimGame
         Button(new(222, 661, 151, 39), "SAVE SET", () => BeginName(Naming.Package), selection != default);
         Button(new(383, 661, 156, 39), "EXPORT FILE", () => ExportFile(design));
         Button(new(549, 661, 156, 39), "COPY TEXT", () => CopyPlan(design));
-        Button(new(715, 661, 250, 39), deleting == id ? "CONFIRM DELETE" : "DELETE DESIGN", () =>
+        Button(new(715, 661, 125, 39), "PUBLISH", () => BeginName(Naming.Publisher), design.Parts == default);
+        Button(new(851, 661, 114, 39), deleting == id ? "CONFIRM" : "DELETE", () =>
         {
             if (deleting != id) { deleting = id; return; }
             if (Apply(new DeleteDesign(id)).Ok) ShowBench(Bench.Library);

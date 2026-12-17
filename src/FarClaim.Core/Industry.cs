@@ -45,13 +45,20 @@ public sealed partial class Campaign
     public AnchorApproach? AssessAnchor(SectorId at)
     {
         var ship = Flagship;
-        if (!Valid(at) || ship.Sector != at || At(at).Port is not null ||
+        if (!Valid(at) || IsDeadspace(at) || ship.Sector != at || At(at).Port is not null ||
             !DomainGuard.IsFinite(ship.Position) || !DomainGuard.IsFinite(ship.Velocity)) return null;
         var distance = ship.Position.LengthSquared();
         var speed = ship.Velocity.LengthSquared();
         if (!float.IsFinite(distance) || !float.IsFinite(speed)) return null;
         return new((int)Math.Min(int.MaxValue, Math.Ceiling(Math.Sqrt(distance))), (int)Math.Min(int.MaxValue, Math.Ceiling(Math.Sqrt(speed))),
             distance <= AnchorRangeSq, speed <= AnchorSpeedSq);
+    }
+
+    public int FacilityBuildPrice(SectorId at, Facility facility)
+    {
+        if (!Valid(at) || !Enum.IsDefined(facility)) return 0;
+        var count = At(at).Port is { } port ? Catalog.CountFacilities(port.Facilities) : 0;
+        return Catalog.Station(facility).AdjustedBuildPrice(count);
     }
 
     private ActionResult BuildPlayer(SectorId at, Facility facility)
@@ -62,6 +69,7 @@ public sealed partial class Campaign
         var port = sector.Port;
         if (port is null)
         {
+            if (IsDeadspace(at)) return ActionResult.Reject("Deadspace drift cannot hold an orbital anchor.");
             if (ship.Sector != at)
                 return ActionResult.Reject("Carry the kit into the sector. Brake near the orbital anchor.");
             if (AssessAnchor(at) is not { } approach)
@@ -78,7 +86,7 @@ public sealed partial class Campaign
         if (port is not null && !port.Has(facility) && carrier is null && ship.Sector == at && !ship.Docked)
         {
             var spec = Catalog.Station(facility);
-            var price = Math.Max(0, spec.AdjustedBuildPrice(Catalog.CountFacilities(port.Facilities)));
+            var price = FacilityBuildPrice(at, facility);
             if (Of(Banner.Freehold).Credits >= price &&
                 !port.Stock.Covers(spec.Cost) &&
                 (port.Stock + ship.Cargo).Covers(spec.Cost))
@@ -105,6 +113,7 @@ public sealed partial class Campaign
         var sector = At(at);
         var port = sector.Port;
         var spec = Catalog.Station(facility);
+        if (port is null && IsDeadspace(at)) return ActionResult.Reject("Deadspace drift cannot hold an orbital anchor.");
 
         if (port is not null && port.Owner != owner)
             return ActionResult.Reject("The port belongs to another banner.");
@@ -115,7 +124,9 @@ public sealed partial class Campaign
 
         var treasury = Of(owner);
         // Hub congestion pricing: each existing facility raises the next installation's price.
-        var price = Math.Max(0, spec.AdjustedBuildPrice(port is null ? 0 : Catalog.CountFacilities(port.Facilities)));
+        var price = FacilityBuildPrice(at, facility);
+        if (port is not null && (long)port.Funds + price > int.MaxValue)
+            return ActionResult.Reject("The station treasury cannot receive the construction fee.");
         var warehouse = port?.Stock ?? default;
         var hold = carrier?.Cargo ?? default;
 
@@ -129,7 +140,8 @@ public sealed partial class Campaign
             foreach (var material in Catalog.Materials)
             {
                 var required = Math.Max(0, spec.Cost[material]);
-                var available = (long)Math.Max(0, warehouse[material]) + Math.Max(0, usable[material]);
+                var fromDepot = port is null ? 0 : DepotSpendable(port, material, PortSupplyPriority.Industry);
+                var available = (long)fromDepot + Math.Max(0, usable[material]);
                 if (available < required)
                 {
                     materialsCovered = false;
@@ -145,15 +157,22 @@ public sealed partial class Campaign
         {
             var required = Math.Max(0, spec.Cost[material]);
             if (required == 0) continue;
-            var availableStock = Math.Max(0, warehouse[material]);
+            var availableStock = port is null ? 0 : DepotSpendable(port, material, PortSupplyPriority.Industry);
             var fromStock = Math.Min(availableStock, required);
             var fromHold = required - fromStock;
             if (fromStock > 0)
             {
                 warehouse = warehouse.Add(material, -fromStock);
                 RecordStockFlow(port!, material, StockPool.Depot, -fromStock);
+                RecordEconomy(EconomyEntryKind.StationConstruction, at, owner, EconomyAccount.Depot,
+                    EconomyAccount.Consumed, material: material, units: fromStock);
             }
-            if (fromHold > 0) hold = hold.Add(material, -fromHold);
+            if (fromHold > 0)
+            {
+                hold = hold.Add(material, -fromHold);
+                RecordEconomy(EconomyEntryKind.StationConstruction, at, owner, EconomyAccount.Vessel,
+                    EconomyAccount.Consumed, material: material, units: fromHold, ship: carrier?.Id);
+            }
         }
 
         if (carrier is not null)
@@ -162,6 +181,7 @@ public sealed partial class Campaign
             carrier.Cargo = hold;
         }
         treasury.Credits -= price;
+        RecordEconomy(EconomyEntryKind.StationConstruction, at, owner, EconomyAccount.Faction, EconomyAccount.Exchange, price);
 
         var isNewPort = port is null;
         if (port is null)
@@ -295,15 +315,15 @@ public sealed partial class Campaign
         var relayOnline = port.Has(Facility.Relay) && port.SupplySeconds > 0 && port.Integrity > 0;
 
         UpdateCivicConfidence(sectorState, level, hullRatio, underFire, relayOnline, dt);
-        OperateFacilityUpkeep(port, portState, level, dt);
-        OperateShipyardMaintenance(port, portState, dt);
-        OperateRefinery(port, portState, level, hullRatio, underFire, relayOnline, dt);
+        OperateFacilityUpkeep(sector.Id, port, portState, level, dt);
+        OperateShipyardMaintenance(sector.Id, port, portState, dt);
+        OperateRefinery(sector.Id, port, portState, level, hullRatio, underFire, relayOnline, dt);
         OperateExchange(sector, port, portState, sectorState, level, underFire, dt);
         OperateHullRepairs(port, portState, level, underFire, dt);
         OperateYardBuild(sector, port, dt);
     }
 
-    private void OperateShipyardMaintenance(Port port, PortProcessing state, int dt)
+    private void OperateShipyardMaintenance(SectorId at, Port port, PortProcessing state, int dt)
     {
         if (!port.Has(Facility.Shipyard) || port.Integrity <= 0)
         {
@@ -316,10 +336,16 @@ public sealed partial class Campaign
         while (state.MaintenanceWork >= 1f)
         {
             state.MaintenanceWork -= 1f;
-            if (port.Stock.Cells > 3 && port.Stock.Silica > 1)
+            if (port.Stock.Cells > 3 && port.Stock.Silica > 1 &&
+                DepotSpendable(port, Material.Cells, PortSupplyPriority.Survival) > 0 &&
+                DepotSpendable(port, Material.Silica, PortSupplyPriority.Survival) > 0)
             {
                 port.Stock = port.Stock.Add(Material.Cells, -1).Add(Material.Silica, -1);
                 RecordDepotUse(port, new(Silica: 1, Cells: 1));
+                RecordEconomy(EconomyEntryKind.StationUpkeep, at, port.Owner, EconomyAccount.Depot,
+                    EconomyAccount.Consumed, material: Material.Cells, units: 1);
+                RecordEconomy(EconomyEntryKind.StationUpkeep, at, port.Owner, EconomyAccount.Depot,
+                    EconomyAccount.Consumed, material: Material.Silica, units: 1);
                 port.MaintenancePaid++;
                 state.DrydockReadiness = Math.Min(1f, state.DrydockReadiness + 0.35f * upkeepFactor);
                 state.IndustrialWear = Math.Max(0f, state.IndustrialWear - 0.12f * upkeepFactor);
@@ -332,6 +358,7 @@ public sealed partial class Campaign
     }
 
     private void OperateRefinery(
+        SectorId at,
         Port port,
         PortProcessing state,
         int level,
@@ -358,8 +385,8 @@ public sealed partial class Campaign
         var cap = ProductCap(port);
         var alloyStock = Math.Max(0, port.Stock[Material.Alloy]);
         var cellsStock = Math.Max(0, port.Stock[Material.Cells]);
-        var canSmeltAlloy = port.Stock[Material.Ore] >= 2 && alloyStock < cap;
-        var canSmeltCells = port.Stock[Material.Ice] >= 2 && cellsStock < cap;
+        var canSmeltAlloy = DepotSpendable(port, Material.Ore, PortSupplyPriority.Industry) >= 2 && alloyStock < cap;
+        var canSmeltCells = DepotSpendable(port, Material.Ice, PortSupplyPriority.Industry) >= 2 && cellsStock < cap;
         var activeLines = (canSmeltAlloy ? 1 : 0) + (canSmeltCells ? 1 : 0);
 
         // Smooth nonlinear degradation below 75% hull integrity; avoids abrupt binary cliff.
@@ -394,6 +421,9 @@ public sealed partial class Campaign
         // Single active line redirects unused bus power for +25% throughput.
         var focusBoost = activeLines == 1 ? 1.25f : 1f;
         var upkeepFactor = UpkeepOutputFactor(port, state, Facility.Refinery);
+        if (port.Owner == Banner.Freehold) upkeepFactor *= OfficerRefineryMultiplier(at);
+        if (relayOnline && !underFire && port.Specialization == HubSpecialization.Industrial && !IsCorridorContested(at))
+            upkeepFactor *= 1.15f;
         var baseRate = 0.25f * level * hullEff * thermalEff * wearEff * gridEff * combatEff * focusBoost * upkeepFactor;
 
         var smeltedThisStep = 0;
@@ -401,9 +431,9 @@ public sealed partial class Campaign
         {
             var backpressure = StorageBackpressure(alloyStock, cap);
             state.AlloyWork = Math.Min(2f, state.AlloyWork + baseRate * backpressure * dt);
-            while (state.AlloyWork >= 1f && port.Stock[Material.Ore] >= 2 && port.Stock[Material.Alloy] < cap)
+            while (state.AlloyWork >= 1f && DepotSpendable(port, Material.Ore, PortSupplyPriority.Industry) >= 2 && port.Stock[Material.Alloy] < cap)
             {
-                Refine(port, Material.Ore, 2, Material.Alloy);
+                Refine(at, port, Material.Ore, 2, Material.Alloy);
                 state.AlloyWork -= 1f;
                 smeltedThisStep++;
             }
@@ -417,9 +447,9 @@ public sealed partial class Campaign
         {
             var backpressure = StorageBackpressure(cellsStock, cap);
             state.CellsWork = Math.Min(2f, state.CellsWork + baseRate * backpressure * dt);
-            while (state.CellsWork >= 1f && port.Stock[Material.Ice] >= 2 && port.Stock[Material.Cells] < cap)
+            while (state.CellsWork >= 1f && DepotSpendable(port, Material.Ice, PortSupplyPriority.Industry) >= 2 && port.Stock[Material.Cells] < cap)
             {
-                Refine(port, Material.Ice, 2, Material.Cells);
+                Refine(at, port, Material.Ice, 2, Material.Cells);
                 state.CellsWork -= 1f;
                 smeltedThisStep++;
             }
@@ -543,7 +573,7 @@ public sealed partial class Campaign
 
         while (state.RepairWork >= 1f && port.Integrity < port.MaximumIntegrity)
         {
-            if (port.Stock.Alloy <= 0)
+            if (DepotSpendable(port, Material.Alloy, PortSupplyPriority.Survival) <= 0)
             {
                 state.RepairWork = 0.99f;
                 break;
@@ -570,13 +600,17 @@ public sealed partial class Campaign
         }
     }
 
-    private void Refine(Port port, Material raw, int quantity, Material product)
+    private void Refine(SectorId at, Port port, Material raw, int quantity, Material product)
     {
         if (quantity <= 0) return;
         var cap = ProductCap(port);
-        if (port.Stock[raw] < quantity || port.Stock[product] >= cap) return;
+        if (DepotSpendable(port, raw, PortSupplyPriority.Industry) < quantity || port.Stock[product] >= cap) return;
         port.Stock = port.Stock.Add(raw, -quantity).Add(product, 1);
         RecordStockFlow(port, raw, StockPool.Depot, -quantity);
+        RecordEconomy(EconomyEntryKind.FeedstockConsumed, at, port.Owner, EconomyAccount.Depot, EconomyAccount.Industry,
+            material: raw, units: quantity);
+        RecordEconomy(EconomyEntryKind.ProductMade, at, port.Owner, EconomyAccount.Industry, EconomyAccount.Depot,
+            material: product, units: 1);
         port.IndustrialCycles++;
         port.Processing.LastRefinedAt = State.Tick;
         if (port.Owner == Banner.Freehold) State.Progress.Smelted++;
@@ -595,7 +629,7 @@ public sealed partial class Campaign
         for (var q = maxQuantity; q >= 1; q--)
         {
             var cost = Cost(port, material, q, false);
-            if (cost > 0 && cost <= sector.CivilianSpend)
+            if (cost > 0 && cost <= sector.CivilianSpend && (long)port.Funds + cost <= int.MaxValue)
             {
                 quantity = q;
                 value = cost;
@@ -609,12 +643,16 @@ public sealed partial class Campaign
         port.Funds = SafeAdd(port.Funds, value);
         port.MarketStock = port.MarketStock.Add(material, -quantity);
         RecordStockFlow(port, material, StockPool.Exchange, -quantity);
+        RecordEconomy(EconomyEntryKind.CivilianDemand, sector.Id, port.Owner, EconomyAccount.Civilian, EconomyAccount.Exchange,
+            value);
+        RecordEconomy(EconomyEntryKind.CivilianDemand, sector.Id, port.Owner, EconomyAccount.Exchange, EconomyAccount.Consumed,
+            material: material, units: quantity);
     }
 
     public bool Supplied(SectorId id) =>
         Valid(id) && At(id).Port is { SupplySeconds: > 0, Integrity: > 0 } port && port.Has(Facility.Relay);
 
-    public bool HasUncontestedSupply(SectorId id) => Supplied(id) && At(id).HostileSeconds == 0;
+    public bool HasUncontestedSupply(SectorId id) => Supplied(id) && At(id).HostileSeconds == 0 && !IsCorridorContested(id);
 
     private void ResolveClaim(Sector sector, long clock)
     {
@@ -642,8 +680,15 @@ public sealed partial class Campaign
         var level = Math.Max(1, port.Level);
         var hullRatio = ComputeHullRatio(port);
 
+        var stressed = RelayStressActive(sector.Id);
         if (port.SupplySeconds > 0)
-            port.SupplySeconds = Math.Max(0, port.SupplySeconds - dt);
+        {
+            portState.RelayStressDrain = stressed ? portState.RelayStressDrain + 0.5f * dt : 0f;
+            var stressDrain = (int)portState.RelayStressDrain;
+            portState.RelayStressDrain -= stressDrain;
+            port.SupplySeconds = Math.Max(0, port.SupplySeconds - dt - stressDrain);
+        }
+        else portState.RelayStressDrain = 0f;
 
         // Damaged relays leak capacitor charge; healthy relays cycle cells on schedule or low-charge hysteresis.
         if (port.Integrity > 0)
@@ -668,7 +713,7 @@ public sealed partial class Campaign
 
             var scheduledCycle = PositiveMod(clock, 16) == PositiveMod(sector.Id.Value, 16) && port.SupplySeconds <= 6;
             var lowChargeTrigger = port.SupplySeconds <= 2 && portState.RelayRechargeCooldown == 0;
-            if (port.Stock.Cells > 0 && (scheduledCycle || lowChargeTrigger))
+            if (DepotSpendable(port, Material.Cells, PortSupplyPriority.Survival) > 0 && (scheduledCycle || lowChargeTrigger))
             {
                 port.Stock = port.Stock.Add(Material.Cells, -1);
                 WitnessRelayRecharge(sector, port);
@@ -677,7 +722,9 @@ public sealed partial class Campaign
                     ? 18 + Math.Min(2, level - 1)
                     : (int)MathF.Round(12f + 6f * (hullRatio / 0.60f));
                 port.SupplySeconds = Math.Max(port.SupplySeconds, chargeSeconds);
-                portState.RelayRechargeCooldown = 12;
+                RecordEconomy(EconomyEntryKind.FeedstockConsumed, sector.Id, port.Owner, EconomyAccount.Depot, EconomyAccount.Consumed,
+                    material: Material.Cells, units: 1);
+                portState.RelayRechargeCooldown = stressed ? 8 : 12;
             }
         }
         else
@@ -689,7 +736,7 @@ public sealed partial class Campaign
         if (clock < 16 && sector.Controller == port.Owner && port.Integrity > 0)
             port.SupplySeconds = Math.Max(4, port.SupplySeconds);
 
-        var contested = sector.HostileSeconds > 0;
+        var contested = sector.HostileSeconds > 0 || IsCorridorContested(sector.Id);
         var relayOnline = port.SupplySeconds > 0 && port.Integrity > 0;
 
         // Jamming pressure ramps under sustained hostile activity and clears with inertia afterward.

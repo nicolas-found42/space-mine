@@ -30,6 +30,7 @@ internal sealed partial class FarClaimGame
     {
         filePage = 0;
         sharing = true;
+        communityListings = false;
         try
         {
             blueprintFiles = Directory.Exists(BlueprintFolder) ? Directory.GetFiles(BlueprintFolder, "*.ship.json")
@@ -88,7 +89,9 @@ internal sealed partial class FarClaimGame
 
     private void DrawExchangeFiles()
     {
+        if (communityListings) { DrawCommunityListings(); return; }
         Label("IMPORT A DESIGN   /   ADDS A COPY TO THIS LIBRARY WITHOUT INSTALLING IT", 62, 364, Ink.Amber);
+        Button(new(733, 390, 232, 37), "BLUEPRINT EXCHANGE", OpenCommunityListings);
         Label("Place .ship.json files in Blueprints beside this campaign save.", 62, 402);
         if (blueprintFiles.Length == 0) Label("No files here yet. Paste blueprint text or refresh after copying a file.", 62, 490);
         for (var i = 0; i < 5 && filePage * 5 + i < blueprintFiles.Length; i++)

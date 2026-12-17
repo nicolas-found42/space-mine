@@ -8,6 +8,11 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private readonly bool benchmarkProbe;
+    private readonly bool hiddenBenchmark;
+    private readonly List<double> drawCalls = new(5000);
+    private readonly List<double> frameAllocations = new(5000);
+    private readonly List<double> textureSwitches = new(5000);
+    private long lastFrameAllocated = -1;
     private readonly List<double> frameIntervals = new(5000);
     private readonly List<double> updateTimes = new(5000);
     private readonly List<double> ordinaryTicks = new(3600);
@@ -74,7 +79,9 @@ internal sealed partial class FarClaimGame
         if (seconds < benchmarkSeconds || campaign.State.Tick < goal && seconds < benchmarkSeconds + 15) return;
 
         var settings = GraphicsDevice.PresentationParameters;
-        Console.WriteLine($"Visible DesktopGL benchmark {settings.BackBufferWidth}×{settings.BackBufferHeight}; VSync requested. " +
+        var displayMode = hiddenBenchmark ? "Hidden" : "Visible";
+        var presentMode = hiddenBenchmark ? "VSync disabled" : "VSync requested";
+        Console.WriteLine($"{displayMode} DesktopGL benchmark {settings.BackBufferWidth}×{settings.BackBufferHeight}; {presentMode}. " +
             $"Elapsed {seconds:0.00}s; {campaign.State.Tick}/{goal} ticks, {economyTicks.Count} strategic phases, " +
             $"discarded {flightClock.DiscardedSeconds * 1000:0.0} ms. Scene raster {sceneScale}×.");
         Console.WriteLine($"Initial 250 local + 70 remote; {campaign.State.Ships.Count} remain, " +
@@ -85,6 +92,12 @@ internal sealed partial class FarClaimGame
         WriteBenchmarkSeries("Draw-start interval", frameIntervals);
         WriteBenchmarkSeries("Update CPU", updateTimes);
         WriteBenchmarkSeries("Draw CPU", renderSamples);
+        WriteBenchmarkSeries("Draw calls", drawCalls, "calls");
+        WriteBenchmarkSeries("Texture switches", textureSwitches, "binds");
+        WriteBenchmarkSeries("Main-thread allocation per frame", frameAllocations, "bytes");
+        Console.WriteLine($"Budget comparison: {frameIntervals.Count(ms => ms > 1000d / 60):N0}/{frameIntervals.Count:N0} " +
+            $"draw-start intervals exceeded 16.67 ms; {drawCalls.Count(calls => calls > 32):N0}/{drawCalls.Count:N0} " +
+            "frames exceeded 32 draw calls. Draw-start intervals measure app submission cadence.");
         WriteBenchmarkSeries("Tactical step with no strategic phase", ordinaryTicks);
         WriteBenchmarkSeries("Tactical step with strategic phase", economyTicks);
         PrintFlightLayout();
@@ -114,6 +127,17 @@ internal sealed partial class FarClaimGame
         lastBenchmarkDraw = began;
     }
 
+    private void RecordPresentationMetrics()
+    {
+        if (benchmarkStarted == 0) return;
+        var metrics = GraphicsDevice.Metrics;
+        drawCalls.Add(metrics.DrawCount);
+        textureSwitches.Add(metrics.TextureCount);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        if (lastFrameAllocated >= 0) frameAllocations.Add(allocated - lastFrameAllocated);
+        lastFrameAllocated = allocated;
+    }
+
     private void RecordBenchmarkStep(long start)
     {
         if (benchmarkStarted == 0) return;
@@ -121,14 +145,14 @@ internal sealed partial class FarClaimGame
         values.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
     }
 
-    private void WriteBenchmarkSeries(string name, List<double> samples)
+    private void WriteBenchmarkSeries(string name, List<double> samples, string unit = "ms")
     {
         if (samples.Count == 0) return;
         File.WriteAllLines(Path.Combine(probeDirectory!, name.ToLowerInvariant().Replace(' ', '-') + ".csv"),
             samples.Select(sample => sample.ToString("F5", CultureInfo.InvariantCulture)));
         var sorted = samples.Order().ToArray();
         double At(double percentile) => sorted[(int)Math.Floor((sorted.Length - 1) * percentile)];
-        Console.WriteLine($"{name}: {sorted.Length:N0} samples, p50 {At(.5):0.00} ms / p95 {At(.95):0.00} ms / " +
-            $"p99 {At(.99):0.00} ms / max {sorted[^1]:0.00} ms.");
+        Console.WriteLine($"{name}: {sorted.Length:N0} samples, p50 {At(.5):0.00} {unit} / p95 {At(.95):0.00} {unit} / " +
+            $"p99 {At(.99):0.00} {unit} / max {sorted[^1]:0.00} {unit}.");
     }
 }

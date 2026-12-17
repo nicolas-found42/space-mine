@@ -5,6 +5,8 @@ namespace FarClaim.Core;
 public sealed record StartLift(SectorId Sector, bool Deep) : Command;
 public sealed record OpenLift(SectorId Sector) : Command;
 public sealed record MarkSeam(SectorId Sector, RockId Rock) : Command;
+public sealed record SetDrillSurfaceMode(SectorId Sector, bool Enabled) : Command;
+public sealed record CollectDrillStock(SectorId Sector) : Command;
 
 public sealed record MoonLift(long Started, bool Deep)
 {
@@ -18,10 +20,72 @@ public sealed record MoonLift(long Started, bool Deep)
 
 public sealed partial class Campaign
 {
+    public const int DrillBinCapacity = 12;
+    public const int DrillPickupRange = 135;
+
     public bool HasDrill(SectorId at) => State.Strategic?.MoonDrillSectors.Contains(at.Value) == true;
 
     private bool ControlsDrill(SectorId at) => Valid(at) && HasDrill(at) &&
         At(at).Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay);
+
+    public static Vector2 DrillWellhead(SectorId at) => Unit(at.Value * 2.4f + 1.1f) * 465;
+
+    public string? DrillPickupIssue(SectorId at)
+    {
+        if (!ControlsDrill(at)) return "Requires a Freehold moon drill.";
+        if (At(at).DrillSurfaceStock == 0) return "The surface bin is empty.";
+        var ship = Flagship;
+        if (!ship.Alive || ship.Docked || ship.Sector != at) return "Fly to the local wellhead.";
+        var toWellhead = DrillWellhead(at) - ship.Position;
+        var distance = toWellhead.Length();
+        if (distance > DrillPickupRange) return $"Approach wellhead · {distance:0} u away.";
+        if (ship.Velocity.LengthSquared() > MaximumDockSpeed * MaximumDockSpeed) return "Brake below 105 u/s.";
+        if (distance > 1 && CastRocks(At(at), ship.Position, toWellhead / distance, distance) != null)
+            return "Clear the line to the wellhead.";
+        if (ship.Fit.CargoGear.Intake(ship, Catalog.Sector(at).Ore) == 0) return "Free space in the hold or check its partition.";
+        return null;
+    }
+
+    private ActionResult ConfigureDrillSurface(SetDrillSurfaceMode cmd)
+    {
+        if (!ControlsDrill(cmd.Sector)) return ActionResult.Reject("Install a moon drill at a Freehold relay first.");
+        At(cmd.Sector).DrillSurfaceMode = cmd.Enabled;
+        return ActionResult.Accept(cmd.Enabled ? "Passive feed diverted to the surface bin." : "Passive feed routed to the depot.");
+    }
+
+    private ActionResult TakeDrillStock(SectorId at)
+    {
+        if (DrillPickupIssue(at) is { } issue) return ActionResult.Reject(issue);
+        var sector = At(at);
+        var ore = Catalog.Sector(at).Ore;
+        var tons = Math.Min(sector.DrillSurfaceStock, Flagship.Fit.CargoGear.Intake(Flagship, ore));
+        sector.DrillSurfaceStock -= tons;
+        Flagship.Cargo = Flagship.Cargo.Add(ore, tons);
+        State.Progress.Collected += tons;
+        Emit(NoticeKind.Collect, DrillWellhead(at), Flagship.Position, Flagship.Banner, ore);
+        return ActionResult.Accept($"Loaded {tons} t {MaterialName(ore)} from the surface bin.");
+    }
+
+    private void StepPassiveDrills(StrategicDiplomacyState strat)
+    {
+        foreach (var sid in strat.MoonDrillSectors)
+        {
+            var at = new SectorId(sid);
+            if (!ControlsDrill(at) || At(at).Lift != null) continue;
+            var sector = At(at);
+            if (sector.DrillSurfaceMode)
+            {
+                sector.DrillSurfaceStock = Math.Min(DrillBinCapacity, sector.DrillSurfaceStock + 3);
+                continue;
+            }
+            var units = Math.Min(3, AvailableCapacity(at, false));
+            if (units == 0) continue;
+            var ore = Catalog.Sector(at).Ore;
+            var port = sector.Port!;
+            port.Stock = port.Stock.Add(ore, units);
+            RecordStockFlow(port, ore, StockPool.Depot, units);
+        }
+    }
 
     private ActionResult ScheduleLift(StartLift cmd)
     {

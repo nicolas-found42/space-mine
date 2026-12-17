@@ -10,7 +10,8 @@ public readonly record struct TrialConditions(int Distance, TrialCut Cut, bool B
         : this(Distance, Trace ? TrialCut.Trace : TrialCut.Bulk, Burst, Loaded, Feed, Grade, Launch) { }
 }
 public readonly record struct TrialResult(int Mined, int Collected, int Trace, float PeakHeat, float Wear,
-    float Speed, float StopDistance, float Shield, int Delivered, int FuelUsed, int Loose, int Residue = 0);
+    float Speed, float StopDistance, float Shield, int Delivered, int FuelUsed, int Loose, int Residue = 0,
+    int TestRounds = 0, float VolleyHeat = 0);
 
 public sealed partial class Campaign
 {
@@ -92,6 +93,10 @@ public sealed partial class Campaign
         ship.Shield = ship.Heat = 0;
         ship.Velocity = default;
         for (var tick = 0; tick < 2 * TicksPerSecond; tick++) Advance(default);
-        return new(mined, collected, trace, heat, wear, speed, stopping, ship.Shield, ship.TonsDelivered, fuel - ship.Fuel, loose, sim.State.Progress.Residue);
+        var shield = ship.Shield;
+        ship.Heat = 0;
+        sim.Fire(ship);
+        return new(mined, collected, trace, heat, wear, speed, stopping, shield, ship.TonsDelivered, fuel - ship.Fuel,
+            loose, sim.State.Progress.Residue, sim.State.Shots.Count, ship.Heat);
     }
 }

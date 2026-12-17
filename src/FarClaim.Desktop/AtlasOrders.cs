@@ -65,7 +65,7 @@ internal sealed partial class FarClaimGame
     private void SyncAtlasLimitPrice()
     {
         if (!Campaign.Valid(atlasLimitSector)) return;
-        var quote = campaign.Market(atlasLimitSector, atlasLimitMaterial);
+        var quote = atlasBoard.Telemetry.Market(atlasLimitSector, atlasLimitMaterial).Quote;
         atlasLimitPrice = Math.Max(1, atlasLimitBuy ? quote.Ask : quote.Bid);
     }
 
@@ -92,18 +92,18 @@ internal sealed partial class FarClaimGame
 
     private void DrawAtlasIntelPanel(Sector sector, int idx, bool validIdx, Port? port)
     {
-        var exp = campaign.Exploration;
+        var exp = campaign.State.Exploration;
         Section("PROBES & INTEL", 1036, 422, Cyan, Mark.Scanner);
         var foreign = port?.Owner ?? sector.Controller;
         if (foreign is { } owner && owner != Banner.Freehold)
             draw.Right($"INTEL {campaign.GetIntelTier(owner)} · {campaign.GetBannerIntel(owner)}",
                 1383, 423, 12, AtlasBoard.BannerColor(owner));
 
-        Control(new(1036, 444, 347, 30), $"LAUNCH SCAN PROBE · {Campaign.ProbeCostCredits} CR",
+        Control(new(1036, 444, 347, 30), $"LAUNCH SCAN PROBE · {campaign.ScanProbePrice} CR",
             () => Apply(new LaunchScanProbe(sector.Id)), true, style: ControlStyle.Primary,
-            glyph: Mark.Scanner, tint: campaign.Credits >= Campaign.ProbeCostCredits ? null : Ink.Amber);
+            glyph: Mark.Scanner, tint: campaign.Credits >= campaign.ScanProbePrice ? null : Ink.Amber);
 
-        var anomaly = exp.Anomalies.Find(a => !a.Resolved && a.Sector == sector.Id);
+        var anomaly = exp?.Anomalies.Find(a => !a.Resolved && a.Sector == sector.Id);
         var y = 478;
         if (anomaly is not null)
         {
@@ -189,11 +189,13 @@ internal sealed partial class FarClaimGame
                 var order = orders[i];
                 if (order.UnitsRemaining <= 0) continue;
                 totalActive++;
-                if (latest is null || order.Sector == sector.Id) latest = order;
+                if (order.Sector == sector.Id) latest = order;
             }
 
-        var quote = campaign.Market(sector.Id, atlasLimitMaterial);
-        draw.Text($"{ShortMaterial(atlasLimitMaterial)} · ASK {quote.Ask} / BID {quote.Bid}", 1036, 423, 13, Ink.Text);
+        var bulletin = atlasBoard.Telemetry.Market(sector.Id, atlasLimitMaterial);
+        var quote = bulletin.Quote;
+        var terms = bulletin.Open ? $"ASK {quote.Ask} / BID {quote.Bid}{(bulletin.Reading.Live ? "" : " · LAST")}" : "NO QUOTE";
+        DrawTrimmed($"{ShortMaterial(atlasLimitMaterial)} · {terms}", 1036, 423, 280, 13, Ink.Text);
         draw.Right($"{totalActive} ACTIVE", 1383, 423, 13, totalActive > 0 ? Ink.Mint : Ink.Dim);
         var nextMaterial = Catalog.Materials[((int)atlasLimitMaterial + 1) % Catalog.Materials.Length];
         Control(new(1036, 442, 347, 26), $"MATERIAL · {ShortMaterial(atlasLimitMaterial)}", () =>
@@ -225,23 +227,32 @@ internal sealed partial class FarClaimGame
         Button(new(1272, 532, 44, 26), "+1", () => AdjustAtlasLimitUnits(1));
         Button(new(1320, 532, 56, 26), "+5", () => AdjustAtlasLimitUnits(5));
 
-        var exchange = sector.Port is { } port && port.Has(Facility.Exchange);
+        var exchange = sector.Port is { Owner: Banner.Freehold, Integrity: > 0 } port && port.Has(Facility.Exchange);
         var side = atlasLimitBuy ? "BUY" : "SELL";
         Control(new(1036, 562, 347, 30), $"PLACE {side} LIMIT · {atlasLimitUnits} T @ {atlasLimitPrice} CR",
             () => Apply(new PlaceLimitOrder(sector.Id, atlasLimitMaterial, atlasLimitBuy, atlasLimitPrice, atlasLimitUnits)),
             exchange, style: ControlStyle.Primary, glyph: Mark.Exchange,
-            disabledReason: "Requires an Exchange in this sector.");
+            disabledReason: "Requires a working Freehold exchange and depot.");
 
-        var status = !exchange ? "REQUIRES AN EXCHANGE IN THIS SECTOR" :
-            latest is null ? "NO ACTIVE LIMIT ORDERS" :
-            $"#{latest.Id} {(latest.IsBuy ? "BUY" : "SELL")} {latest.UnitsRemaining}T {ShortMaterial(latest.Material)} @ {latest.LimitPrice}" +
-                (totalActive > 1 ? $" · +{totalActive - 1} MORE" : "");
+        var status = !exchange ? "REQUIRES A WORKING FREEHOLD EXCHANGE" :
+            latest is null ? "NO ACTIVE LIMIT ORDERS IN THIS SECTOR" :
+            $"#{latest.Id} {(latest.IsBuy ? "BUY" : "SELL")} {latest.UnitsRemaining}T {ShortMaterial(latest.Material)} @ {latest.LimitPrice}";
         var tone = !exchange ? Ink.Amber : latest is not null ? Ink.Mint : Ink.Dim;
-        DrawTrimmed(status, 1036, 598, 347, 12, tone);
+        DrawTrimmed(status, 1036, 598, latest is null ? 347 : 239, 12, tone);
+        if (latest is { } active)
+            Control(new(1275, 594, 108, 24), "CANCEL LIMIT", () => Apply(new CancelLimitOrder(active.Id)),
+                style: ControlStyle.Hazard);
+        if (latest is { } standing)
+        {
+            var possible = campaign.PreviewLimitFill(standing);
+            DrawTrimmed(possible > 0 ? $"IF QUOTE HOLDS · UP TO {possible} T NEXT CYCLE" : "NO FILL AT CURRENT STOCK, FUNDS AND LIMIT",
+                1036, 622, 347, 12, possible > 0 ? Ink.Mint : Ink.Dim);
+        }
     }
 
     private void SelectChartSector(SectorId at)
     {
+        if (!campaign.Charted(at)) return;
         if (routeDraft is { RelaySupply: true }) return;
         if (selectedSector != at)
         {
@@ -354,10 +365,16 @@ internal sealed partial class FarClaimGame
             RouteCondition.MissingCrew => "RECRUIT THE REQUIRED CREW",
             _ => "SELECT TWO DIFFERENT PORTS TO HAUL"
         };
-        draw.Text(condition, 1036, 604, 14, routePreview.Condition == RouteCondition.Ready ? Ink.Mint : Ink.Amber);
+        var liveApproach = atlasBoard.Telemetry.IsLive(routePreview.Start) && atlasBoard.Telemetry.IsLive(order.Source) &&
+            atlasBoard.Telemetry.IsLive(order.Destination) && routePreview.Approach.All(atlasBoard.Telemetry.IsLive) &&
+            routePreview.Transfer.All(atlasBoard.Telemetry.IsLive);
+        if (!liveApproach && routePreview.Condition is not (RouteCondition.Invalid or RouteCondition.MissingCrew))
+            condition = "PLANNED ROUTE · TRAFFIC UNVERIFIED";
+        draw.Text(condition, 1036, 604, 14, liveApproach && routePreview.Condition == RouteCondition.Ready ? Ink.Mint : Ink.Amber);
         if (routePreview.CommittedHop is { } next)
             DrawTrimmed($"COMMITTED HOP · {Catalog.Sector(next).Name}", 1036, 628, 347, 14, Ink.Dim);
-        if (order.Duty == Duty.Haul && campaign.FindAlternateBuyer(draft.Ship, order) is { } buyer)
+        if (order.Duty == Duty.Haul && (ship?.Cargo[order.Material] > 0 || atlasBoard.Telemetry.IsLive(order.Source)) &&
+            campaign.FindAlternateBuyer(draft.Ship, order, atlasBoard.Telemetry.IsLive) is { } buyer)
         {
             if (ship?.Shipment is { Sale: true } booked)
                 Label($"CURRENT BOOKING {booked.Payout} CR", 1036, 649, Ink.Dim);

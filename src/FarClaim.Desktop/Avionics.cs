@@ -17,7 +17,7 @@ internal sealed partial class FarClaimGame
     }
 
     private static readonly Color Instrument = new(8, 14, 24, 234);
-    private static readonly Color Cyan = new(117, 211, 244);
+    private static Color Cyan => Ink.ColorblindMode == 0 ? new(117, 211, 244) : Ink.Cyan;
     private static readonly Mark[] CommodityMarks = [Mark.Ore, Mark.Silica, Mark.Ice, Mark.Alloy, Mark.Cells, Mark.Relics];
     private static readonly Mark[] FacilityMarks = [Mark.Exchange, Mark.Refinery, Mark.Depot, Mark.Yard, Mark.Battery, Mark.Relay];
     private static readonly Mark[] DutyMarks = [Mark.Standby, Mark.Mine, Mark.Haul, Mark.Patrol, Mark.Assault, Mark.Escort, Mark.Salvage, Mark.Found];
@@ -55,7 +55,7 @@ internal sealed partial class FarClaimGame
             Ink.Alpha(Ink.BorderBright, 60), Color.Transparent);
         var light = new Rectangle(box.X + 8, box.Y + 5, box.Width - 16, box.Height - 10);
         if (light.Width > 0 && light.Height > 0)
-            draw.Batch.Draw(draw.SurfaceLight, light, Ink.Mix(Color.White, tint ?? Cyan, .32f));
+            draw.SurfaceSheen(light, Ink.Mix(Color.White, tint ?? Cyan, .32f));
         CutOutline(box, 12, Ink.Mix(Ink.Border, tint ?? Ink.Dim, .22f));
         draw.Rect(box.X + 1, box.Y + 1, box.Width - 16, 2, Ink.Alpha(tint ?? Cyan, tint is null ? 49 : 180));
         draw.Line(new(box.Right - 20, box.Bottom), new(box.Right, box.Bottom), Ink.Alpha(tint ?? Cyan, 150), 2);
@@ -98,7 +98,8 @@ internal sealed partial class FarClaimGame
         CutFill(new(x, y, width, 22), 3, Ink.Background);
         CutOutline(new(x, y, width, 22), 3, Ink.Alpha(tint, 160));
         draw.Rect(x + 4, y + 19, width - 5, 2, Ink.Alpha(tint, 105));
-        draw.Center(key, new(x + width / 2f, y + 3), KeyTextSize, tint);
+        var size = Math.Min(KeyTextSize, 16 / draw.UiScale);
+        draw.Center(key, new(x + width / 2f, y + 10 - size * draw.UiScale / 2), size, tint);
     }
 
     private void Segments(float x, float y, float width, float height, float fraction, Color tint, int count = 12)
@@ -117,13 +118,15 @@ internal sealed partial class FarClaimGame
         if (fraction is { } fill) Segments(box.X, box.Bottom - 5, box.Width, 5, fill, tint, 10);
     }
 
+    private (Rectangle Box, string Reason)? disabledHint;
+
     private void Control(Rectangle box, string label, Action action, bool enabled = true, bool selected = false,
         ControlStyle style = ControlStyle.Secondary, Mark glyph = Mark.None, string? shortcut = null, Color? tint = null,
         string? visible = null, int yHitOffset = 0, bool primaryFocus = false, string? disabledReason = null)
     {
         var hit = box;
         hit.Offset(0, yHitOffset);
-        var hovered = hit.Contains(cursor.ToPoint());
+        var hovered = !controllerActive && hit.Contains(cursor.ToPoint());
         var keyedHit = HasKeyboardFocus(hit, label);
         var hover = enabled && hovered;
         var keyed = enabled && keyedHit;
@@ -134,7 +137,7 @@ internal sealed partial class FarClaimGame
         var fill = !enabled ? Ink.Inset : lit ? Ink.Mix(accent, pressed ? Ink.Background : Ink.Text,
             pressed ? .22f : hover ? .42f : .06f) : Ink.Mix(baseTone, accent,
             pressed ? .36f : selected ? .17f : hover || keyed ? .23f : style == ControlStyle.Hazard ? .15f : .04f);
-        var edge = !enabled ? Ink.Line : keyed ? Color.White : hover || selected || lit ? accent : Ink.Border;
+        var edge = keyedHit ? Color.White : !enabled ? Ink.Line : hover || selected || lit ? accent : Ink.Border;
         var foreground = !enabled ? Ink.Dim : lit ? Ink.Background :
             style == ControlStyle.Hazard || selected ? accent : Ink.Text;
         var keyTone = lit ? Ink.Text : foreground;
@@ -146,8 +149,8 @@ internal sealed partial class FarClaimGame
                 Ink.Alpha(lit ? Color.White : Cyan, pressed ? 0 : lit ? 68 : 23), Color.Transparent);
             draw.Rect(box.X + corner, box.Bottom - 3, box.Width - corner, 3, Ink.Alpha(Ink.Background, 85));
         }
-        CutOutline(box, corner, edge, keyed ? 2 : 1);
-        if (keyed)
+        CutOutline(box, corner, edge, keyedHit ? 2 : 1);
+        if (keyedHit)
         {
             var focus = box;
             focus.Inflate(-4, -4);
@@ -158,7 +161,7 @@ internal sealed partial class FarClaimGame
                 draw.Line(new(box.X + 4 + n * 4, box.Bottom - 9), new(box.X + 8 + n * 4, box.Bottom - 14), Ink.Alpha(accent, 150), 2);
 
         var text = visible ?? label;
-        if (enabled && primaryFocus) shortcut = keyed ? "ENTER" : "PGDN";
+        if (enabled && primaryFocus) shortcut = controllerActive ? keyed ? "A" : "RB" : keyed ? "ENTER" : "PGDN";
         if (shortcut is null && text.EndsWith(']') && text.LastIndexOf(" [", StringComparison.Ordinal) is var start && start >= 0)
         {
             shortcut = text[(start + 2)..^1];
@@ -189,41 +192,71 @@ internal sealed partial class FarClaimGame
         }
         if (style == ControlStyle.Tab && text.Length > 0)
         {
-            var size = Math.Min(22, 22 * (right - left) / Math.Max(1, draw.Display.Measure(text, 22)));
-            draw.Head(text, (left + right - draw.Display.Measure(text, size)) / 2, box.Center.Y - size * .57f, size, foreground);
+            var size = TextSizeInside(draw.Display, text, 22, right - left, box.Height - 4);
+            draw.Head(text, (left + right - draw.Display.Measure(text, size)) / 2, box.Center.Y - size * draw.UiScale * .57f, size, foreground);
         }
         else
         {
-            var size = style == ControlStyle.Primary ? 17 : 15;
-            var area = right - left;
-            if (draw.Mono.Measure(text, size) > area)
+            var preferred = style == ControlStyle.Primary ? 17 : 15;
+            var area = Math.Max(1, right - left);
+            var fontSize = TextSizeInside(draw.Mono, text, preferred, area, box.Height - 4);
+            if (fontSize * draw.UiScale < 12)
             {
-                var fitted = Math.Clamp(21 * area / Math.Max(1, draw.Display.Measure(text, 21)), 13, 21);
+                var fitted = Math.Max(12 / draw.UiScale, TextSizeInside(draw.Display, text, 21, area, box.Height - 4));
                 var end = draw.Display.Fit(text, fitted, area);
-                var caption = end == text.Length ? text : text[..Math.Max(0, end - 2)] + "..";
+                var caption = end == text.Length ? text : end >= 3 ? text[..(end - 2)] + ".." : "";
                 draw.Head(caption, (left + right - draw.Display.Measure(caption, fitted)) / 2,
-                    box.Center.Y - fitted * .57f, fitted, foreground);
+                    box.Center.Y - fitted * draw.UiScale * .57f, fitted, foreground);
             }
-            else draw.Center(text, new((left + right) / 2f, box.Center.Y - size * .55f + (pressed ? 1 : 0)), size, foreground);
+            else draw.Center(text, new((left + right) / 2f, box.Center.Y - fontSize * draw.UiScale * .55f + (pressed ? 1 : 0)),
+                fontSize, foreground);
         }
-        nextHotspots.Add(new(hit, label, action, enabled, primaryFocus));
+        nextHotspots.Add(new(hit, label, action, enabled, primaryFocus, DisabledReason: disabledReason));
         if (!enabled && (hovered || keyedHit) && !string.IsNullOrWhiteSpace(disabledReason))
-            DrawDisabledReason(box, disabledReason);
+            disabledHint = (hit, disabledReason);
     }
 
-    private void DrawDisabledReason(Rectangle box, string reason)
+    private float TextSizeInside(AtlasFont font, string text, float nominal, float width, float height) =>
+        Math.Max(1, Math.Min(Math.Min(nominal, height / draw.UiScale),
+            nominal * width / Math.Max(1, font.Measure(text, nominal))));
+
+    private void PresentDisabledReason(int width, int height)
     {
-        const float size = 13f;
-        var text = reason.ToUpperInvariant();
-        var width = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(text, size)) + 44, 148, Math.Max(148, Width - 16));
-        var x = Math.Clamp(box.X + (box.Width - width) / 2, 8, Width - width - 8);
-        var y = box.Bottom + 4;
-        if (y + 26 > FlightHeight) y = Math.Max(8, box.Top - 28);
-        var strip = new Rectangle(x, y, width, 24);
+        if (disabledHint is not { } hint || width < 100 || height < 80 ||
+            !hotspots.Any(item => item.Rect == hint.Box && item.DisabledReason == hint.Reason)) return;
+        var logical = hint.Box.Center.ToVector2();
+        Vector2 anchor;
+        if (stackedAtlas || AdaptiveConsole)
+            anchor = FocusPosition(logical);
+        else if (!MapPointBetween(logical, new(0, 0, Width, canvasHeight), viewport, out anchor)) return;
+
+        const int textHeight = 15;
+        var label = hint.Reason.ToUpperInvariant();
+        var maxWidth = width - 16;
+        var panelWidth = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(label, textHeight)) + 48,
+            Math.Min(148, maxWidth), maxWidth);
+        var lines = new List<string>();
+        var remaining = label.AsSpan();
+        while (!remaining.IsEmpty)
+        {
+            var fit = Math.Max(1, draw.Mono.Fit(remaining, textHeight, panelWidth - 48));
+            if (fit < remaining.Length && remaining[..fit].LastIndexOf(' ') is var space && space > 0) fit = space;
+            lines.Add(remaining[..fit].ToString());
+            remaining = remaining[fit..].TrimStart();
+        }
+        var pitch = (int)MathF.Ceiling(draw.Mono.LineHeight(textHeight));
+        var panelHeight = lines.Count * pitch + 12;
+        var x = Math.Clamp((int)anchor.X - panelWidth / 2, 8, width - panelWidth - 8);
+        var y = (int)anchor.Y + 22;
+        if (y + panelHeight > height - 6) y = Math.Max(6, (int)anchor.Y - 22 - panelHeight);
+        var strip = new Rectangle(x, y, panelWidth, panelHeight);
+        draw.Begin();
         CutFill(strip, 4, Ink.Mix(Instrument, Ink.Amber, .16f));
         CutOutline(strip, 4, Ink.Alpha(Ink.Amber, 210));
-        DrawMark(Mark.Lock, new(strip.X + 15, strip.Center.Y), 5.5f, Ink.Amber);
-        DrawTrimmed(text, strip.X + 27, strip.Y + 5, strip.Width - 36, size, Ink.Amber);
+        DrawMark(Mark.Lock, new(strip.X + 16, strip.Center.Y), 6, Ink.Amber);
+        for (var i = 0; i < lines.Count; i++)
+            draw.Text(lines[i], strip.X + 30, strip.Y + 6 + i * pitch, textHeight, Ink.Amber);
+        draw.End();
     }
 
     private void ZoneToggle(Rectangle track, bool active, Color tint)

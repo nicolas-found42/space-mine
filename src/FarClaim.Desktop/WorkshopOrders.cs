@@ -10,6 +10,18 @@ internal sealed partial class FarClaimGame
     private int rosterPage;
     private Slot serviceSlot;
 
+    private static string DescribeWorkshopBuild(YardProject project)
+    {
+        var milestone = project.Phase switch
+        {
+            YardPhase.AwaitingFunding => "Awaiting funds and materials",
+            YardPhase.ReadyToLaunch => "Ready to launch",
+            _ when project.Work * 3 < project.WorkTarget * 2 => "Assembling hull",
+            _ => "Outfitting and testing"
+        };
+        return $"{Catalog.Ship(project.Hull).Name} in berth · {milestone} · {project.Work}/{project.WorkTarget} work";
+    }
+
     private void BackToOrders() =>
         Button(new(737, 355, 227, 39), "BACK TO ORDERS", () => orderView = OrderView.Summary);
 
@@ -19,7 +31,7 @@ internal sealed partial class FarClaimGame
         var yard = selectedSector;
         var port = campaign.At(yard).Port;
         if (port == null) { BackToOrders(); return; }
-        var plan = campaign.QuoteSupply(yard, hull, copies);
+        var plan = campaign.QuoteSupply(yard, hull, copies, Draft);
         var price = Campaign.DesignPrice(hull, Draft) * copies;
         draw.Head($"Batch supplies   /   {copies} hulls", 62, 355, 29, Ink.Text);
         BackToOrders();
@@ -44,7 +56,7 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(problem ?? plan.Blocker ?? "The exchange can cover this shortage.", 62, 651, 557, 15,
             problem == null && plan.Blocker == null ? Ink.Mint : Ink.Amber);
         Button(new(635, 638, 329, 42), $"BUY SHORTAGE · {plan.Price:N0} CR",
-            () => Apply(new SupplyYard(yard, hull, copies, plan.Missing, plan.Price)), plan.Blocker == null && problem == null);
+            () => Apply(new SupplyYard(yard, hull, copies, plan.Missing, plan.Price) { Design = Draft }), plan.Blocker == null && problem == null);
     }
 
     private void DrawRoster(ShipId[] fleet)
