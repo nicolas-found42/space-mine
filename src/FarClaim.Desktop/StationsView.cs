@@ -158,7 +158,10 @@ internal sealed partial class FarClaimGame
             return;
         }
         draw.Head(docked && campaign.Flagship.Packed.Total > 0 ? "Exchange" : "Commodity exchange", 59, 245, 35, Ink.Text);
-        Button(new(753, 247, 205, 39), "FREIGHT CONTRACTS", () => { freightBoard = true; incomingRelief = false; freightOfferIndex = 0; });
+        var relief = ReliefWaitingAt(sector.Id);
+        Control(new(753, 247, 205, 39), "FREIGHT CONTRACTS", () => { freightBoard = true; incomingRelief = false; freightOfferIndex = 0; },
+            style: relief ? ControlStyle.Primary : ControlStyle.Secondary, glyph: relief ? Mark.Charter : Mark.None,
+            visible: relief ? "RELIEF HAUL" : null);
         if (sector.Port is not { } port)
         {
             Label("This anchor does not have an exchange.", 61, 310);

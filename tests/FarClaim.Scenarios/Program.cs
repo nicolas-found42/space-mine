@@ -113,7 +113,8 @@ var scenarios = new (string Name, Action Run)[]
     ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run),
     ("ratification opens an ending that can be closed once and survives a save", CampaignArcScenarios.Ending),
     ("ratification records score, grade and elapsed time from civic standing, pace and losses", CampaignArcScenarios.Score),
-    ("sustained insolvency without claims warns, then revokes the charter; Ironman revocation is final", CampaignArcScenarios.Revocation)
+    ("sustained insolvency without claims warns, then revokes the charter; Ironman revocation is final", CampaignArcScenarios.Revocation),
+    ("a ruined Freehold gets one sealed registry relief haul from its refuge berth", CampaignArcScenarios.Relief)
 };
 try
 {

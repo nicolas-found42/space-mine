@@ -17,6 +17,7 @@ public sealed partial class Campaign
         StepEndgameCrisisAndMegastructures();
         StepCorridorCrises();
         StepCharterSolvency();
+        StepReliefHaul();
     }
 
     private ActionResult ExecuteExtension(Command command) => command switch
@@ -81,6 +82,7 @@ public sealed partial class Campaign
         PlaceLimitOrder limit => RegisterLimitOrder(limit),
         ChooseCharterReward reward => SettleCharterReward(reward),
         AcknowledgeEnding ending => AcknowledgeCampaignEnding(ending),
+        AcceptRelief relief => AcceptReliefHaul(relief),
         StartLift lift => ScheduleLift(lift),
         OpenLift cmd => FractureLift(cmd.Sector),
         PressOre cmd => UsePress(cmd),

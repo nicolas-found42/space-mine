@@ -163,4 +163,59 @@ internal static class CampaignArcScenarios
         Check.That(recovered.State.InsolventSince == 0 && recovered.State.Revocation is null,
             "Restoring a supplied claim did not close the review.");
     }
+
+    public static void Relief()
+    {
+        var steady = Campaign.New();
+        steady.Of(Banner.Freehold).Credits = 10;
+        Check.Tick(steady, 5 * Campaign.TicksPerSecond);
+        Check.That(steady.State.Relief is null, "Relief was posted before any hull was lost.");
+
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        game.Of(Banner.Freehold).Losses = 1;
+        game.Of(Banner.Freehold).Credits = Campaign.ReliefCreditFloor;
+        Check.Tick(game, 3 * Campaign.TicksPerSecond);
+        Check.That(game.State.Relief is null, "Relief was posted at the credit floor.");
+        game.Of(Banner.Freehold).Credits = 12;
+        Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(game.State.Relief is { Phase: ReliefPhase.Posted } relief && relief.Refuge == Catalog.Home &&
+            relief.Pay == Campaign.ReliefPay(game.FindLane(relief.Refuge, relief.Destination, Banner.Freehold, false, out _, out var hops) ? hops : 0) &&
+            hops is >= 1 and <= 2 && Logged(game, "Registry relief: dock at"), "A ruined Freehold was not offered a relief haul at its refuge.");
+        var posted = game.State.Relief!;
+        var origin = game.AuditEconomy();
+
+        Check.That(!game.Execute(new AcceptRelief(posted.Posted + 1)).Ok, "A stale relief posting was accepted.");
+        Check.Park(game, posted.Destination);
+        Check.That(!game.Execute(new AcceptRelief(posted.Posted)).Ok, "Relief crates loaded away from the refuge berth.");
+        Check.Park(game, posted.Refuge);
+        var hold = game.Flagship.Cargo;
+        Check.Give(game, new AcceptRelief(posted.Posted));
+        Check.That(game.State.Relief is { Phase: ReliefPhase.Loaded } && game.Flagship.Cargo == hold && game.Credits == 12,
+            "Accepting relief changed the hold or balance instead of sealing the crates aboard.");
+        Check.That(!game.Execute(new AcceptRelief(posted.Posted)).Ok, "The relief haul was accepted twice.");
+
+        var reissued = Campaign.Deserialize(game.Serialize());
+        reissued.State.Progress.LastRecovery = new(reissued.State.Tick, "Wren", posted.Destination, posted.Refuge, 0);
+        Check.Tick(reissued, Campaign.TicksPerSecond);
+        Check.That(reissued.State.Relief is { Phase: ReliefPhase.Posted, Loaded: 0 } && Logged(reissued, "Relief crates lost"),
+            "Losing the flagship with relief aboard did not reissue the crates.");
+
+        Check.Park(game, posted.Destination);
+        Check.Tick(game, Campaign.TicksPerSecond);
+        var audit = game.AuditEconomy();
+        Check.That(game.State.Relief is { Phase: ReliefPhase.Paid } && game.Credits == 12 + posted.Pay &&
+            audit.WorldCredits - audit.ExpectedCredits == origin.WorldCredits - origin.ExpectedCredits &&
+            audit.CreditsSourced - origin.CreditsSourced == posted.Pay,
+            $"Delivering relief did not pay once from the registry: {game.Credits} cr, {audit.Failure}.");
+        game.Of(Banner.Freehold).Credits = 0;
+        Check.Tick(game, 3 * Campaign.TicksPerSecond);
+        Check.That(game.State.Relief is { Phase: ReliefPhase.Paid } paid && paid.Posted == posted.Posted && game.Credits == 0,
+            "A second ruin posted or paid another relief haul.");
+        var loaded = Campaign.Deserialize(game.Serialize());
+        Check.That(loaded.State.Relief == game.State.Relief, "The paid relief record did not survive a save.");
+        game.State.Relief = posted with { Pay = Campaign.MaximumReliefPay + 1 };
+        Check.That(!Loads(game), "A save with an out-of-range relief payout was accepted.");
+    }
 }
+

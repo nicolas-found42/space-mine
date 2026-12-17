@@ -104,6 +104,32 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Fly On did not close a standard revocation.");
                 Console.WriteLine("Charter review counted down in the cockpit; Ironman revocation stayed final; standard revocation flew on.");
                 break;
+            case 77:
+                campaign = Campaign.New();
+                campaign.Flagship.Docked = true;
+                campaign.Of(Banner.Freehold).Losses = 1;
+                campaign.Of(Banner.Freehold).Credits = 8;
+                for (var tick = 0; tick < 2 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                if (campaign.State.Relief is not { Phase: ReliefPhase.Posted, Refuge: var refuge } || refuge != Catalog.Home)
+                    throw new InvalidOperationException("A ruined Freehold was not offered a relief haul at its refuge.");
+                selectedSector = Catalog.Home;
+                freightBoard = false;
+                toastSeconds = 0;
+                service = ServicePage.Exchange;
+                Navigate(Deck.Station);
+                break;
+            case 78:
+                if (hotspots.Find(item => item.Label == "FREIGHT CONTRACTS") is not { Enabled: true })
+                    throw new InvalidOperationException("The exchange did not point to the relief haul.");
+                click("FREIGHT CONTRACTS");
+                captureNext = "174-relief-haul";
+                break;
+            case 79:
+                click("ACCEPT RELIEF HAUL");
+                if (campaign.State.Relief is not { Phase: ReliefPhase.Loaded })
+                    throw new InvalidOperationException("The freight office did not load the relief crates.");
+                Console.WriteLine("Relief haul surfaced at the refuge exchange and loaded from the freight office.");
+                break;
             default:
                 Exit();
                 break;
