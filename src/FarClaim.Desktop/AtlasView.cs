@@ -216,11 +216,16 @@ internal sealed partial class FarClaimGame
             foreach (var raider in raiders)
             {
                 var at = MapPoint(raider.Position);
-                var marker = at + new Vector2(22, -20);
+                // Beside the point with the label outside the cross, so a flotilla parked at a sector never
+                // covers its planet, the tag above it or the name below it; mirrored left near the plot edge.
+                var raiderLabel = $"RAIDER {raider.Hull}/{raider.MaximumHull}";
+                var labelWidth = draw.Mono.Measure(raiderLabel, 11);
+                var side = at.X + 24 + 13 + labelWidth < AtlasPlot.Right ? 1 : -1;
+                var marker = at + new Vector2(24 * side, -24);
                 draw.Circle(marker, 8f, Ink.Alpha(Ink.Red, 220), 1.7f, 12);
                 draw.Line(marker + new Vector2(-4, 0), marker + new Vector2(4, 0), Ink.Red, 1.7f);
                 draw.Line(marker + new Vector2(0, -4), marker + new Vector2(0, 4), Ink.Red, 1.7f);
-                DrawAtlasLabel($"RAIDER {raider.Hull}/{raider.MaximumHull}", marker + new Vector2(0, 14), 11, Ink.Red);
+                DrawAtlasLabel(raiderLabel, marker + new Vector2((13 + labelWidth / 2) * side, -7), 11, Ink.Red);
             }
         }
         foreach (var sector in campaign.State.Sectors)
@@ -399,8 +404,11 @@ internal sealed partial class FarClaimGame
     private void CheckAtlasMark(Rectangle bounds)
     {
         if (probeDirectory is null) return;
-        if (!AtlasPlot.Contains(bounds) || atlasForeground.Any(mark => mark.Intersects(bounds)))
-            throw new InvalidOperationException($"An atlas marker or label crossed another mark or the plot bounds: {bounds}.");
+        if (!AtlasPlot.Contains(bounds))
+            throw new InvalidOperationException($"An atlas marker or label left the plot bounds {AtlasPlot}: {bounds}.");
+        foreach (var mark in atlasForeground)
+            if (mark.Intersects(bounds))
+                throw new InvalidOperationException($"An atlas marker or label {bounds} crossed the mark at {mark}.");
         atlasForeground.Add(bounds);
     }
 
