@@ -691,4 +691,71 @@ internal static class FleetOrdersScenarios
         }
         catch (InvalidDataException) { }
     }
+
+    private static SectorId FirstHop(Campaign game, int from, int to, bool dangerous, out int hops)
+    {
+        Check.That(game.FindLane(new(from), new(to), Banner.Freehold, dangerous, out var first, out hops),
+            $"No route from {from} to {to}.");
+        return first;
+    }
+
+    public static void WeightedRoutesAvoidQueuesTollsAndThreat()
+    {
+        var game = Campaign.New();
+        game.State.NextRaiderSpawnTick = 100_000;
+        foreach (var sector in game.State.Sectors) sector.HostileSeconds = 0;
+
+        // With no queue, toll or threat, the cheapest route is a fewest-hops route, lower sector id first.
+        Check.That(FirstHop(game, 10, 7, false, out var hops) == new SectorId(5) && hops == 2 &&
+            FirstHop(game, 4, 3, false, out var tollHops) == new SectorId(1) && tollHops == 2 &&
+            FirstHop(game, 4, 7, true, out var threatHops) == new SectorId(6) && threatHops == 2,
+            "An open map did not keep the fewest-hops route and its stable tie-break.");
+        Check.That(game.RouteCost(new(4), new(3), Banner.Freehold, false) == 2 * Campaign.RouteHopSeconds,
+            "An open two-hop route did not cost two lane crossings.");
+
+        // A full narrow-lane window moves the departure onto the equally short open lane.
+        var interval = game.State.Tick / Campaign.TicksPerSecond / Campaign.LaneSlotIntervalSeconds;
+        game.State.LaneSlots = new() { [Campaign.LaneKey(new(5), new(10))] = new() { Interval = interval, Used = Campaign.NarrowLaneSlots } };
+        Check.That(game.LaneQueueDelaySeconds(new(10), new(5)) == Campaign.LaneSlotIntervalSeconds &&
+            FirstHop(game, 10, 7, false, out hops) == new SectorId(11) && hops == 2,
+            "A queued narrow lane did not send the route over the open lane.");
+        // Ships already queued on the other lane make it the slower one again.
+        for (var i = 0; i < 4; i++)
+            game.State.Ships.Add(new Ship
+            {
+                Id = new(game.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Hauler, Name = $"Queue {i}",
+                Sector = new(10), Next = new(10), HitPoints = 1, LaneWaitSeconds = 1 + i, LaneWaitKey = Campaign.LaneKey(new(10), new(11))
+            });
+        Check.Tick(game, 1);
+        Check.That(game.LaneQueueDelaySeconds(new(10), new(11)) == 2 * Campaign.LaneSlotIntervalSeconds &&
+            FirstHop(game, 10, 7, false, out hops) == new SectorId(5),
+            "Queued ships did not count toward the narrow-lane delay.");
+        game.State.Ships.RemoveAll(ship => ship.Name.StartsWith("Queue ", StringComparison.Ordinal));
+        game.State.LaneSlots = null;
+        Check.Tick(game, 1);
+
+        // A Meridian tariff on one crossing moves a Freehold route to the untaxed path of the same length.
+        game.State.CorridorCrises = new()
+        {
+            HasActive = true, ActiveKind = CorridorCrisisKind.MeridianTariffSqueeze, DeadlineTick = long.MaxValue,
+            TargetSectorA = 1, TargetSectorB = 3
+        };
+        Check.That(game.MeridianTransitDuty(new(1), new(3)) > 0 && FirstHop(game, 4, 3, false, out tollHops) == new SectorId(6) &&
+            tollHops == 2, "A tariffed crossing did not move the route to the untaxed lane.");
+        game.State.CorridorCrises = null;
+
+        // A hostile sector on a dangerous route is worth a longer detour; hops follow the chosen path.
+        game.At(new(6)).HostileSeconds = 30;
+        Check.That(FirstHop(game, 4, 7, true, out threatHops) == new SectorId(8) && threatHops == 3,
+            $"A dangerous route crossed live hostiles instead of the three-hop detour ({threatHops} hops).");
+        Check.That(game.RouteCost(new(4), new(7), Banner.Freehold, true) == 3 * Campaign.RouteHopSeconds,
+            "The detour cost did not match its three crossings.");
+        // A route that must end in the hostile sector still reaches it.
+        Check.That(FirstHop(game, 4, 6, true, out hops) == new SectorId(6) && hops == 1,
+            "A dangerous route could not enter its hostile destination.");
+        // Safe routes still refuse hostile sectors outright.
+        Check.That(!game.FindLane(new(4), new(6), Banner.Freehold, false, out _, out _),
+            "A safe route entered a hostile sector.");
+        Check.World(game);
+    }
 }

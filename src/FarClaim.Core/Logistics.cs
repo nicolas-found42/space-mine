@@ -159,25 +159,41 @@ public sealed partial class Campaign
         hops = 0;
         if (!Charted(from) || !Charted(target)) return false;
         if (from == target) return true;
+        // Dijkstra over weighted lane seconds (see WeightedRoutes.cs), guided by
+        // the fewest remaining hops at the cheapest hop cost, which never
+        // overestimates. Each step settles the open sector with the lowest
+        // estimate, lower sector id first on ties.
         Span<int> previous = stackalloc int[Catalog.SectorCount];
+        Span<int> cost = stackalloc int[Catalog.SectorCount];
+        Span<int> estimate = stackalloc int[Catalog.SectorCount];
+        Span<bool> settled = stackalloc bool[Catalog.SectorCount];
         previous.Fill(-1);
-        Span<SectorId> queue = stackalloc SectorId[Catalog.SectorCount];
-        queue[0] = from;
+        cost.Fill(int.MaxValue);
         previous[from.Value] = from.Value;
-        var end = 1;
-        for (var i = 0; i < end && previous[target.Value] < 0; i++)
+        cost[from.Value] = 0;
+        for (var i = 0; i < Catalog.SectorCount; i++)
+            estimate[i] = Math.Max(0, Catalog.HopDistance(new(i), target)) * RouteHopSeconds;
+        while (true)
         {
-            var current = queue[i];
+            var at = -1;
+            for (var i = 0; i < Catalog.SectorCount; i++)
+                if (!settled[i] && cost[i] != int.MaxValue &&
+                    (at < 0 || cost[i] + estimate[i] < cost[at] + estimate[at])) at = i;
+            if (at < 0 || at == target.Value) break;
+            settled[at] = true;
+            var current = new SectorId(at);
             foreach (var lane in Catalog.Lanes)
             {
                 var neighbor = lane.A == current ? lane.B : lane.B == current ? lane.A : new SectorId(-1);
-                if (!Charted(neighbor) || previous[neighbor.Value] >= 0) continue;
+                if (!Charted(neighbor) || settled[neighbor.Value]) continue;
                 var sector = At(neighbor);
                 if (!dangerous && !(coveredDeparture && current == from) && (sector.Controller is { } controller && RelationFor(banner, controller, proposal) == Relation.War ||
                     sector.Port is { } port && RelationFor(banner, port.Owner, proposal) == Relation.War ||
                     sector.HostileSeconds > 0 && sector.Controller != banner) && !Screened(banner, neighbor)) continue;
-                previous[neighbor.Value] = current.Value;
-                queue[end++] = neighbor;
+                var step = cost[at] + LaneStepCost(current, neighbor, banner, proposal);
+                if (step >= cost[neighbor.Value]) continue;
+                cost[neighbor.Value] = step;
+                previous[neighbor.Value] = at;
             }
         }
         if (previous[target.Value] < 0) return false;

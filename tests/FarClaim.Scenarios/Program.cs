@@ -118,7 +118,8 @@ var scenarios = new (string Name, Action Run)[]
     ("clone a squadron and queue its reinforcements", FleetOrdersScenarios.CloneSquadronQueuesReinforcements),
     ("opt-in flagship tow keeps fit and cargo, loaner as fallback", FleetOrdersScenarios.FlagshipTowKeepsFitAndCargo),
     ("miner bulk pick leaves high-grade rock intact", FleetOrdersScenarios.MinerPickBulkLeavesHighGradeIntact),
-    ("refine and return haul brings back only its own product", FleetOrdersScenarios.RefineAndReturnHaul)
+    ("refine and return haul brings back only its own product", FleetOrdersScenarios.RefineAndReturnHaul),
+    ("weighted routes avoid queues, tolls and threat", FleetOrdersScenarios.WeightedRoutesAvoidQueuesTollsAndThreat)
 };
 try
 {
