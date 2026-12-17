@@ -383,4 +383,59 @@ internal static class CombatSimulationScenarios
         catch (InvalidDataException) { rejected = true; }
         Check.That(rejected, "A fault timer with no subsystem was accepted.");
     }
+
+    public static void HullContact()
+    {
+        (Campaign Game, Ship Player, Ship Other) Meet(Banner banner, Vector2 offset, Vector2 velocity)
+        {
+            var game = Arena();
+            var player = game.Flagship;
+            player.Docked = false;
+            player.Position = new(0, 600);
+            player.Velocity = velocity;
+            player.Heading = 0;
+            var other = Spawn(game, banner, Hull.Frigate, player.Position + offset, Duty.Standby, MathF.PI);
+            // Hold the frigate's guns so only contact touches either hull.
+            other.FireCooldown = 120;
+            return (game, player, other);
+        }
+        float Health(Ship ship) => ship.HitPoints + ship.Shield;
+
+        // A 150 u/s ram into a hostile frigate bounces both hulls and scrapes both.
+        var (ram, rammer, struck) = Meet(Banner.Cinder, new(40, 0), new(150, 0));
+        var (rammerHealth, struckHealth) = (Health(rammer), Health(struck));
+        var scrapes = 0;
+        Check.Tick(ram, 2, observe: signal => scrapes += signal.Kind == NoticeKind.Hit && signal.Impact == ImpactOutcome.Scrape ? 1 : 0);
+        Console.WriteLine($"  hull contact: rammer {rammer.Velocity.X:0} u/s after, frigate {struck.Velocity.X:0} u/s, " +
+            $"health {rammerHealth:0}->{Health(rammer):0} and {struckHealth:0}->{Health(struck):0}");
+        Check.That(rammer.Velocity.X < 60 && struck.Velocity.X > 20, "A ram did not bounce the two hulls.");
+        Check.That(Health(rammer) < rammerHealth && Health(struck) < struckHealth && scrapes >= 2,
+            "A fast ram did not scrape both hulls.");
+
+        // Reopening mid-contact replays the same bounce.
+        var (replay, _, _) = Meet(Banner.Cinder, new(40, 0), new(150, 0));
+        replay.Step();
+        var reopened = Campaign.Deserialize(replay.Serialize());
+        replay.Step();
+        reopened.Step();
+        Check.That(reopened.Digest() == replay.Digest(), "Hull contact diverged after reopening.");
+
+        // A slow overlap springs apart without damage.
+        var (drift, drifter, neighbour) = Meet(Banner.Cinder, new(25, 0), default);
+        var neighbourHealth = Health(neighbour);
+        var drifterHealth = Health(drifter);
+        Check.Tick(drift, 30);
+        Check.That(Vector2.Distance(drifter.Position, neighbour.Position) > 35 &&
+            Health(drifter) == drifterHealth && Health(neighbour) == neighbourHealth,
+            "A slow overlap did not part softly.");
+
+        // One banner flies formation through itself, and a berthed hull is never shoved.
+        var (wing, lead, wingmate) = Meet(Banner.Freehold, new(25, 0), default);
+        Check.Tick(wing, 10);
+        Check.That(lead.Velocity == Vector2.Zero, "A same-banner hull shoved the flagship.");
+        var (berth, docked, visitor) = Meet(Banner.Cinder, new(25, 0), default);
+        docked.Docked = true;
+        Check.Tick(berth, 10);
+        Check.That(docked.Velocity == Vector2.Zero, "A docked flagship was shoved by contact.");
+    }
 }

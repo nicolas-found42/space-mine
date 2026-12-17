@@ -114,7 +114,8 @@ var scenarios = new (string Name, Action Run)[]
     ("AI hulls boost to pursue and flee at the player's shield and heat price", CombatSimulationScenarios.PursuitBoost),
     ("Gimballed guns lay bolts on the lead point of a locked target inside the cone", CombatSimulationScenarios.GimballedGuns),
     ("A point-defence rig downs some hostile bolts for heat and never friendly ones", CombatSimulationScenarios.PointDefence),
-    ("Heavy hull hits knock a subsystem offline, and critical ones leave it degraded until a port", CombatSimulationScenarios.SubsystemDamage)
+    ("Heavy hull hits knock a subsystem offline, and critical ones leave it degraded until a port", CombatSimulationScenarios.SubsystemDamage),
+    ("Hulls of different banners part softly, bounce and scrape on a fast ram", CombatSimulationScenarios.HullContact)
 };
 try
 {

@@ -474,6 +474,7 @@ public sealed partial class Campaign
         boltGrid.Clear();
         foreach (var ship in active) boltGrid.Add(ship);
         AdvanceShots(sector);
+        ResolveHullContacts();
     }
 
     private const int ShotLimit = 1024;
