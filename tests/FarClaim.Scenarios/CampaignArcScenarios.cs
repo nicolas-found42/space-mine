@@ -217,5 +217,45 @@ internal static class CampaignArcScenarios
         game.State.Relief = posted with { Pay = Campaign.MaximumReliefPay + 1 };
         Check.That(!Loads(game), "A save with an out-of-range relief payout was accepted.");
     }
+
+    // A funded neutral cells request two lanes out, with the flagship docked at the supplier.
+    static (Campaign Game, FreightTerms Terms) FreightFixture(bool relaxed)
+    {
+        var game = Campaign.NewConfigured(new CampaignConfig { RelaxedDeadlines = relaxed });
+        Check.Park(game, Catalog.Home);
+        var target = new SectorId(4);
+        game.At(target).Port = new Port { Owner = Banner.Vesper, Funds = 1200, Facilities = Facilities.Relay,
+            Integrity = 160, Stock = new(Cells: 10) };
+        game.Local.Port!.MarketStock = new(Cells: 15);
+        game.State.Progress.VisitedMask |= 1 << target.Value;
+        game.Of(Banner.Freehold).Credits = 4000;
+        var terms = game.QuoteFreight(Banner.Freehold, Catalog.Home, target, Material.Cells) ??
+            throw new InvalidOperationException("No funded freight fixture.");
+        return (game, terms);
+    }
+
+    public static void RelaxedDeadlines()
+    {
+        var (standard, normal) = FreightFixture(false);
+        var (relaxed, eased) = FreightFixture(true);
+        Check.That(!standard.RelaxedDeadlines && relaxed.RelaxedDeadlines && relaxed.State.Config!.RelaxedDeadlines,
+            "The launch option did not reach the campaign.");
+        Check.That(eased.Seconds == normal.Seconds * Campaign.RelaxedDeadlinePercent / 100 &&
+            eased with { Seconds = normal.Seconds } == normal,
+            $"Relaxed deadlines changed more than the delivery window: {normal} vs {eased}.");
+        Check.Give(standard, new SignFreight(standard.Flagship.Id, normal));
+        Check.Give(relaxed, new SignFreight(relaxed.Flagship.Id, eased));
+        var tick = standard.State.Tick;
+        Check.That(standard.Flagship.Freight!.Deadline - tick == normal.Seconds * (long)Campaign.TicksPerSecond &&
+            relaxed.Flagship.Freight!.Deadline - relaxed.State.Tick == eased.Seconds * (long)Campaign.TicksPerSecond,
+            "A signed contract did not carry its quoted delivery window.");
+        Check.That(standard.FreightPickupSeconds(2) == 34 && relaxed.FreightPickupSeconds(2) == 51,
+            "The pickup allowance did not scale with relaxed deadlines.");
+        var reopened = Campaign.Deserialize(relaxed.Serialize());
+        Check.That(reopened.RelaxedDeadlines && reopened.Flagship.Freight!.Deadline == relaxed.Flagship.Freight!.Deadline,
+            "Relaxed deadlines did not survive a save.");
+        Check.That(!System.Text.Encoding.UTF8.GetString(standard.Serialize()).Contains("RelaxedDeadlines", StringComparison.Ordinal),
+            "Standard saves now write the relaxed deadline option.");
+    }
 }
 

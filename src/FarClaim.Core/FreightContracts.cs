@@ -38,7 +38,7 @@ public sealed partial class Campaign
             ? units * (carrier == Banner.Freehold && State.Council?.BondedFreight == true ? 2 : 4)
             : 0;
         return new(source, destination, supplier.Owner, receiver.Owner, material, units, purchase, payout,
-            26 + hops * 17, collateral, relief?.Id);
+            FreightDeliverySeconds(hops), collateral, relief?.Id);
     }
 
     public IEnumerable<FreightTerms> ListFreight(Banner carrier, SectorId supplier)
@@ -116,7 +116,7 @@ public sealed partial class Campaign
         receiver.Funds -= terms.Payout;
         Of(carrier).Credits -= terms.Purchase + terms.Collateral;
         ship.Freight = new(new(++State.LatestFreightId), terms,
-            (State.Tick / TicksPerSecond + terms.Seconds + pickup * 17L + ship.TransitSeconds) * TicksPerSecond);
+            (State.Tick / TicksPerSecond + terms.Seconds + (long)FreightPickupSeconds(pickup) + ship.TransitSeconds) * TicksPerSecond);
         var id = ship.Freight.Id;
         RecordEconomy(EconomyEntryKind.FreightReservation, terms.Supplier, carrier, EconomyAccount.Exchange,
             EconomyAccount.Escrow, material: terms.Material, units: terms.Units, ship: ship.Id, freight: id);

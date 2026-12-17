@@ -129,6 +129,20 @@ internal sealed partial class FarClaimGame
                 if (campaign.State.Relief is not { Phase: ReliefPhase.Loaded })
                     throw new InvalidOperationException("The freight office did not load the relief crates.");
                 Console.WriteLine("Relief haul surfaced at the refuge exchange and loaded from the freight office.");
+                setup.RelaxedDeadlines = false;
+                Navigate(Deck.Setup);
+                break;
+            case 80:
+                if (hotspots.Find(item => item.Rect.Y == 255 + 8 * 52 && item.Label == "OFF") is not { } relaxed)
+                    throw new InvalidOperationException("The setup chart did not offer relaxed deadlines.");
+                relaxed.Activate();
+                if (!setup.RelaxedDeadlines || !PreviewConfig().RelaxedDeadlines)
+                    throw new InvalidOperationException("The relaxed deadline toggle did not reach the launch chart.");
+                captureNext = "175-setup-relaxed-deadlines";
+                break;
+            case 81:
+                setup.RelaxedDeadlines = false;
+                Console.WriteLine("Setup chart toggled relaxed deadlines into the launch config.");
                 break;
             default:
                 Exit();

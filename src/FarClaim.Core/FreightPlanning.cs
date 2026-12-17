@@ -64,7 +64,7 @@ public sealed partial class Campaign
             var eta = (hasPickup ? pickup : 0) * travel + delivery * travel;
             var net = terms.Payout - terms.Purchase;
             contract = new EscrowedFreightPlan(true, null, terms.Units, terms.Purchase, terms.Payout, net,
-                terms.Collateral, delivery, terms.Seconds, eta, eta <= terms.Seconds + (hasPickup ? pickup * 17 : 0));
+                terms.Collateral, delivery, terms.Seconds, eta, eta <= terms.Seconds + (hasPickup ? FreightPickupSeconds(pickup) : 0));
         }
         return new FreightPlan(origin, destination, material, spot, contract);
     }
