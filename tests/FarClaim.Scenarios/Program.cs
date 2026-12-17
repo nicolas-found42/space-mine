@@ -146,7 +146,9 @@ var scenarios = new (string Name, Action Run)[]
     ("rock cohesion field: separate from outline, shared by remnants, weak material cut first", CohesionScenarios.Run),
     ("unlock graph: valid catalog, acyclic prerequisites, opening reaches every hull and facility, bootstrap deadlock reported", UnlockGraphScenarios.Run),
     ("founding edges: exact affordability, reversed candidate order and saves before the decision and the spend", FoundingEdgeScenarios.Run),
-    ("convoy truth: shared headroom, save mid-transit, then fill, cut the lane or lose the carrier and resume", ConvoyTruthScenarios.Run)
+    ("convoy truth: shared headroom, save mid-transit, then fill, cut the lane or lose the carrier and resume", ConvoyTruthScenarios.Run),
+    ("save generations: five saves keep the newest three stamped generations, each round-trips, and restoring an older one saves as a new number", SaveGenerationScenarios.RotationAndRoundTrip),
+    ("save generations: a tampered or truncated newest generation falls back to the next readable one", SaveGenerationScenarios.CorruptNewestFallsBack)
 };
 try
 {
@@ -232,6 +234,7 @@ static void InspectPlaytestSave(string filename)
     var result = new
     {
         generation = loaded.Recovered ? "backup" : "primary",
+        generationNumber = loaded.Generation,
         seed = state.Seed,
         tick = state.Tick,
         stateSha256 = campaign.Digest(),
@@ -2703,13 +2706,15 @@ static void Persistence()
         game.Save(path);
         var after = game.Digest();
         Check.That(Campaign.Open(path).Campaign.Digest() == after, "Primary save diverged.");
+        // A damaged primary falls back to the newest numbered generation, which holds the same state.
         File.WriteAllText(path, "{truncated");
         var restore = Campaign.Open(path);
-        Check.That(restore.Recovered && restore.Campaign.Digest() == initial, "Backup recovery returned the wrong snapshot.");
+        Check.That(restore.Recovered && restore.Generation == 2 && restore.Campaign.Digest() == after,
+            "Generation recovery returned the wrong snapshot.");
         game.Save(path);
         Check.That(Campaign.Open(path).Campaign.Digest() == after, "Resave after corruption lost current state.");
         File.WriteAllText(path, "{truncated");
-        Check.That(Campaign.Open(path).Campaign.Digest() == initial, "Resave overwrote the last valid backup with corruption.");
+        Check.That(Campaign.Open(path + ".bak").Campaign.Digest() == initial, "Resave overwrote the last valid backup with corruption.");
         var issues = new[] { "{}", "[]", "{\"Version\":1,\"State\":{\"Tick\":-1}}", "null" };
         foreach (var fault in issues)
         {

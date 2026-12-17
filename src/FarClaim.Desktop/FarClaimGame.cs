@@ -223,7 +223,7 @@ internal sealed partial class FarClaimGame : Game
             {
                 var loaded = Campaign.Open(saveFile);
                 campaign = loaded.Campaign;
-                Toast(loaded.Recovered ? "Restored the previous campaign save." : "Campaign restored.", true);
+                Toast(RestoredMessage(loaded), true);
             }
             catch (NewerCampaignSaveException error)
             {
@@ -483,6 +483,7 @@ internal sealed partial class FarClaimGame : Game
         if (PressBind(Bind.Back))
         {
             if (whatsNewOpen) CloseWhatsNew(false);
+            else if (deck == Deck.Settings && saveHistory is not null) saveHistory = null;
             else if (deck == Deck.Settings) CloseSettings();
             else if (deck == Deck.Cockpit && radialPinned) radialPinned = false;
             else if (deck == Deck.Atlas && postureDraft is not null) postureDraft = null;
@@ -1235,7 +1236,10 @@ internal sealed partial class FarClaimGame : Game
         QueueVoiceOverStatus(message, urgent: !good);
     }
 
-    private void Restore()
+    private void Restore() => Restore(null);
+
+    // A generation number restores that numbered save (SaveHistoryView.cs); null loads the newest readable one.
+    private void Restore(long? generation)
     {
         if (campaign.IsIronman)
         {
@@ -1249,7 +1253,7 @@ internal sealed partial class FarClaimGame : Game
         }
         try
         {
-            var loaded = Campaign.Open(saveFile);
+            var loaded = generation is { } number ? Campaign.OpenSaveGeneration(saveFile, number) : Campaign.Open(saveFile);
             EndDesign();
             ReleaseHelm();
             waypoint = null;
@@ -1272,7 +1276,8 @@ internal sealed partial class FarClaimGame : Game
             lastSavedTick = campaign.State.Tick;
             campaignDirty = false;
             saveProtection = SaveProtection.None;
-            Toast(loaded.Recovered ? "Recovered the previous save." : "Campaign restored.", true);
+            saveHistory = null;
+            Toast(RestoredMessage(loaded), true);
             OpenPendingRecovery();
         }
         catch (NewerCampaignSaveException error)

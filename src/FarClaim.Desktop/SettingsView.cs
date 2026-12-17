@@ -95,6 +95,7 @@ internal sealed partial class FarClaimGame
 
     private void CloseSettings()
     {
+        saveHistory = null;
         rebindingAction = null;
         pendingPadSwap = null;
         bindingNotice = "";
@@ -302,6 +303,7 @@ internal sealed partial class FarClaimGame
         DrawDisplayAndComfort(leftBox);
         DrawAudioMixer(audioBox);
         DrawBindingsTable(new Rectangle(38, top + 314, 1364, 320));
+        DrawSaveHistory();
     }
 
     private void DrawCompactSettings()
@@ -328,6 +330,7 @@ internal sealed partial class FarClaimGame
                 DrawBindingsTable(box, spacious: true);
                 break;
         }
+        DrawSaveHistory();
     }
 
     private void DrawDisplayAndComfort(Rectangle box, bool spacious = false)
@@ -381,6 +384,9 @@ internal sealed partial class FarClaimGame
         row += rowStep;
         Control(new(left, row, half, height), "DISPLAY FILTER", CycleDisplayFilter, style: ControlStyle.Secondary,
             visible: DisplayFilterCaption, accessibleText: $"{DisplayFilterCaption}. Greyscale removes hue; high contrast deepens panels and lifts dim text.");
+        Control(new(left + half + 12, row, half, height), "SAVE HISTORY", OpenSaveHistory, !campaign.IsIronman,
+            disabledReason: "Ironman keeps a single campaign.", glyph: Mark.Menu, visible: "SAVE HISTORY",
+            accessibleText: $"Save history. The slot keeps the newest {Campaign.SaveGenerationsKept} save generations.");
         row += rowStep;
         Control(new(left, row, half, height), "SAVE CAMPAIGN", () => Save(announce: true),
             style: ControlStyle.Primary, glyph: Mark.Check, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Save)),
