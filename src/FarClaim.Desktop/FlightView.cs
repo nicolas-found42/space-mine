@@ -108,6 +108,7 @@ internal sealed partial class FarClaimGame
         helmShake = Vector2.Zero;
         helmShakeVelocity = Vector2.Zero;
         jumpStreakLeft = 0;
+        skyEaseLeft = 0;
         presentedDrive = default;
         presentedDriveShip = default;
         scarHeat.Clear();
@@ -116,6 +117,7 @@ internal sealed partial class FarClaimGame
     private void UpdateFlightJuice(float dt)
     {
         jumpStreakLeft = Math.Max(0, jumpStreakLeft - dt);
+        skyEaseLeft = Math.Max(0, skyEaseLeft - dt);
         UpdateDrivePresentation(dt);
         shockwaveLeft = Math.Max(0, shockwaveLeft - dt);
         charterPulseLeft = Math.Max(0, charterPulseLeft - dt);
@@ -178,6 +180,7 @@ internal sealed partial class FarClaimGame
                 break;
             case NoticeKind.Jump:
                 AddHelmVibration(new Vector2(3f, -1.5f));
+                skyEaseLeft = SkyEaseSeconds;
                 break;
         }
     }
@@ -225,6 +228,8 @@ internal sealed partial class FarClaimGame
     private DriveSample presentedDrive;
     private ShipId presentedDriveShip;
     private const float DriveReleaseTau = .04f;
+    private const float SkyEaseSeconds = .16f;
+    private float skyEaseLeft;
     private readonly record struct SectorVista(Vector2 Anchor, float Diameter, float Drift, float Glow);
     private readonly record struct HullSockets(Vector2 Scanner, Vector2 Tool, Vector2 Gun, Vector2 Cargo, Vector2 Engine);
     private static readonly Vector2 PlantSocket = new(-.105f, .151f);
@@ -306,6 +311,12 @@ internal sealed partial class FarClaimGame
         if (laneRevealLeft > 0 && !reducedMotion && !settings.LowFlash)
             draw.Rect(0, 0, Width, canvasHeight, Ink.Alpha(Ink.Background,
                 (int)(114 * MathHelper.SmoothStep(0, 1, laneRevealLeft / LaneRevealSeconds))));
+        if (skyEaseLeft > 0 && !reducedMotion)
+        {
+            var t = 1f - Math.Clamp(skyEaseLeft / SkyEaseSeconds, 0, 1);
+            draw.Rect(0, 0, Width, canvasHeight,
+                Ink.Alpha(Ink.Background, (int)MathF.Round(255f * (1f - MathHelper.SmoothStep(0, 1, t)))));
+        }
         DrawJumpStreak();
         draw.Vignette(Width, canvasHeight, Color.White);
         draw.End();
