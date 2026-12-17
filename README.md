@@ -73,7 +73,7 @@ Place a relay from a physical construction kit near the center of an unoccupied 
 
 Use **Tactics** in flight to pause for orders. **F2 → Fleet Command** opens officers, wings, thermal control, stances, support roles, drones, company policies and depot tenders. **F4 → Fittings → Ship Designer** includes ghost fitting, hull layout and the blueprint library. **F4 → Facilities** sets the depot priority. In the Atlas, open a foreign embassy for probes, bonds, treaties, warrants and border aims. Check the report age before acting on a remote price.
 
-The app saves in the current user's Local Application Data directory under `FarClaim`. It retains the previous valid generation alongside the primary save. New saves use version 11. The reader accepts version 10. Keep a separate copy of the entire old slot before upgrading if you need to return to the previous build. Manual save acknowledges the completed snapshot's tick.
+The app saves in the current user's Local Application Data directory under `FarClaim`. It retains the previous valid generation alongside the primary save, plus the newest 3 numbered generations (`campaign.save.json.g<n>`), each stamped with its tick and digest. Loading takes the newest generation that still matches its digest; Settings → Save History lists them and restores an older one, which saves on under a new number. New saves use version 11. The reader accepts version 10. Keep a separate copy of the entire old slot before upgrading if you need to return to the previous build. Manual save acknowledges the completed snapshot's tick.
 
 ## Run checks
 

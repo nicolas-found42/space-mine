@@ -480,7 +480,8 @@ internal sealed partial class FarClaimGame
                 ProbeMouseSteeringControls(Click);
                 captureNext = "154-input-options-mouse";
                 break;
-            // Fleet and wing orders run last, from frame 355.
+            // Fleet and wing orders run from frame 355; save history and the demo end screen run last, from 386.
+            case >= 386: PersistenceProbe(frame - 386, Click); break;
             case >= 355: FleetOrdersProbe(frame - 282, Click); break;
             case >= 351:
                 if (frame == 351)
