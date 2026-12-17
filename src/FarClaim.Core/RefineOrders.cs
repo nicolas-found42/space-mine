@@ -127,6 +127,7 @@ public sealed partial class Campaign
             refinery.Stock = refinery.Stock.Add(product, -ready);
             RecordStockFlow(refinery, product, StockPool.Depot, -ready);
             ship.Cargo = ship.Cargo.Add(product, ready);
+            ship.TripWagesPaid = false;
             TrackProofPickup(ship, to, product, ready);
             ship.RefineClaim = claim.Tons > ready ? claim with { Tons = claim.Tons - ready } : null;
             Carry(ship, ship.Shipment!, clock);
@@ -153,6 +154,7 @@ public sealed partial class Campaign
         depot.Stock = depot.Stock.Add(raw, -amount);
         RecordStockFlow(depot, raw, StockPool.Depot, -amount);
         ship.Cargo = ship.Cargo.Add(raw, amount);
+        ship.TripWagesPaid = false;
         TrackProofPickup(ship, from, raw, amount);
         ship.RefineClaim = new(to, product, Math.Min(MaximumRefineClaim, amount / 2));
         Carry(ship, ship.Shipment!, clock);
