@@ -103,6 +103,20 @@ public sealed partial class Campaign
         ];
     }
 
+    // Quick filing with a grant: settle the earliest earned award that offers this grant without a blocker.
+    private ActionResult SettleEarliestCharterGrant(CharterRewardKind choice)
+    {
+        if (!Enum.IsDefined(choice)) return ActionResult.Reject("Select a valid charter reward.");
+        AdvanceCharters();
+        for (var award = 0; award < Charters.Count; award++)
+        {
+            if (!CharterRewardSettled(award) && (State.Progress.Earned & (1UL << award)) != 0 &&
+                QuoteCharterRewards(award).Any(offer => offer.Kind == choice && offer.Blocker is null))
+                return SettleCharterReward(new ChooseCharterReward(award, choice));
+        }
+        return ActionResult.Reject("No earned charter award offers that grant.");
+    }
+
     private ActionResult SettleCharterReward(ChooseCharterReward cmd)
     {
         if (cmd.Award < 0 || cmd.Award >= Charters.Count)

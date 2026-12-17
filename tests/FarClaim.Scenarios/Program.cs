@@ -116,7 +116,8 @@ var scenarios = new (string Name, Action Run)[]
     ("sustained insolvency without claims warns, then revokes the charter; Ironman revocation is final", CampaignArcScenarios.Revocation),
     ("a ruined Freehold gets one sealed registry relief haul from its refuge berth", CampaignArcScenarios.Relief),
     ("relaxed deadlines give freight contracts half again as long, set at launch", CampaignArcScenarios.RelaxedDeadlines),
-    ("faction standing rises with deliveries and treaties, falls with war, and moves freight pay and access", CampaignArcScenarios.Standing)
+    ("faction standing rises with deliveries and treaties, falls with war, and moves freight pay and access", CampaignArcScenarios.Standing),
+    ("quick charter filing settles through the cash-or-grant reward office", CampaignArcScenarios.QuickFiling)
 };
 try
 {

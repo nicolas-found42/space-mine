@@ -308,5 +308,32 @@ internal static class CampaignArcScenarios
         treaty.State.Diplomacy.First(item => item.A != Banner.Freehold && item.B != Banner.Freehold).Standing = 5;
         Check.That(!Loads(treaty), "A save with standing between two rival houses was accepted.");
     }
+
+    public static void QuickFiling()
+    {
+        var game = Campaign.New();
+        game.State.Progress.Earned = 0b111;
+        var offers = game.QuoteCharterRewards(0);
+        var cash = offers.Single(offer => offer.Kind == CharterRewardKind.Cash);
+        var grant = game.QuoteCharterRewards(1).Single(offer => offer.Kind != CharterRewardKind.Cash);
+        var before = game.Credits;
+        var money = Check.Money(game);
+        Check.Give(game, new ClaimContract());
+        var claims = game.State.CharterRewards!.Claims;
+        Check.That(game.CharterRewardSettled(0) && game.Credits == before + cash.Cash && Check.Money(game) == money &&
+            claims.Count == 1 && claims[0] is { Award: 0, Kind: CharterRewardKind.Cash } record && record.Cash == cash.Cash,
+            "Quick filing did not settle the earliest award as a recorded cash choice.");
+
+        Check.Give(game, new ClaimContract(grant.Kind));
+        Check.That(game.CharterRewardSettled(1) && game.Credits == before + cash.Cash && claims.Count == 2 &&
+            claims[1].Award == 1 && claims[1].Kind == grant.Kind,
+            $"Quick filing with {grant.Kind} did not settle the earliest award offering that grant.");
+        Check.That(!game.Execute(new ClaimContract((CharterRewardKind)99)).Ok && !game.CharterRewardSettled(2),
+            "An unknown grant kind settled a charter.");
+        var replay = Campaign.Deserialize(game.Serialize());
+        Check.That(replay.State.CharterRewards!.Claims.Count == 2, "Quick-filed claims did not survive a save.");
+        Check.Give(game, new ClaimContract());
+        Check.That(!game.Execute(new ClaimContract()).Ok && claims.Count == 3, "Quick filing paid an award twice.");
+    }
 }
 

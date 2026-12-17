@@ -740,7 +740,8 @@ public sealed record Store(Material Material, int Amount) : Command
     public int Magnitude() => DomainGuard.Magnitude(Amount);
 }
 public sealed record TradeHold : Command;
-public sealed record ClaimContract : Command;
+// Files the earliest earned charter. Cash keeps the old quick-file behaviour; a grant kind files the earliest award offering it.
+public sealed record ClaimContract(CharterRewardKind Choice = CharterRewardKind.Cash) : Command;
 public sealed record FileRatification : Command;
 public enum AwardUse { Cash, SurveyArray, SpotFreight }
 public sealed record FileCharter(int Award, AwardUse Use, WakeAwardTerms Terms) : Command;

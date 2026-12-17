@@ -262,6 +262,11 @@ public sealed partial class Campaign
             return ActionResult.Reject("The charter office's finite reserve is depleted.");
         }
 
+        // Quick filing settles through the reward office so it records the same claim as choosing cash there.
+        // Ratification offers no cash and keeps the registry-only settlement below.
+        if (!finalOnly && selectedIndex != Charter_RatificationIndex)
+            return SettleCharterReward(new ChooseCharterReward(selectedIndex, CharterRewardKind.Cash));
+
         var charter = Charters[selectedIndex];
         var (baseReward, dividend, completesBranch) = CharterPayout(selectedIndex, validEarned, validSettled, reserveCredits);
         var selectedBit = 1UL << selectedIndex;
