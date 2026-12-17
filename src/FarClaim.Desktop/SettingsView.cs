@@ -96,6 +96,7 @@ internal sealed partial class FarClaimGame
     private void CloseSettings()
     {
         rebindingAction = null;
+        pendingPadSwap = null;
         bindingNotice = "";
         var back = settingsReturnDeck is Deck.Settings or Deck.Recovery ? Deck.Cockpit : settingsReturnDeck;
         Navigate(back);

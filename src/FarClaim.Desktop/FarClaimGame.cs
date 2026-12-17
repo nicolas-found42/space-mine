@@ -420,7 +420,9 @@ internal sealed partial class FarClaimGame : Game
             lastMouse = mouse;
             return;
         }
-        var controllerOwnsFrame = ReadControllerDeck(pad, previousPad, elapsed);
+        var padCapture = deck == Deck.Settings && pendingPadSwap is not null && pad.IsConnected;
+        if (padCapture) CaptureFlightButton(pendingPadSwap!.Value, pad, previousPad);
+        var controllerOwnsFrame = padCapture || ReadControllerDeck(pad, previousPad, elapsed);
         if (deck == Deck.Cockpit && PressBind(Bind.Power))
             Apply(new RoutePower(campaign.Flagship.Id, NextEnum(campaign.Flagship.Fit.Tune.Power)));
         if (PressBind(Bind.Pilot)) Navigate(Deck.Cockpit);

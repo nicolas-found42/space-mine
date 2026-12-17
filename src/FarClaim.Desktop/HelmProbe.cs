@@ -447,6 +447,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "147-controller-buttons";
                 break;
             case 51:
+                ProbeControllerCapture(Click);
                 Click("RESET FLIGHT BUTTONS");
                 if (bindings.SwapFlightSticks || FlightKey(Buttons.X) != "X") throw new InvalidOperationException("Flight button reset failed.");
                 CloseSettings();
