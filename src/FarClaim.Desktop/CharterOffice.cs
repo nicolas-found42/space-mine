@@ -102,7 +102,10 @@ internal sealed partial class FarClaimGame
                 else RedeemDisplayedCommission(next);
             }, canFile || next is not null,
             style: log.Won && !canFile ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Charter,
-            visible: action, primaryFocus: canFile || next is not null);
+            visible: action, primaryFocus: canFile || next is not null,
+            disabledReason: campaign.State.Revocation is not null ? "CHARTER REVOKED"
+                : !canRedeem ? "NO AWARD EARNED YET · DELIVER A CHARTER GOAL"
+                : "CHARTER FUNDS EXHAUSTED");
         if (canFile) Label("FILE WITH FRIGATE BLUEPRINT", 61, 813, Ink.Amber);
         else if (canRedeem)
         {
