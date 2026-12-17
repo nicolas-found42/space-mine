@@ -131,7 +131,17 @@ var scenarios = new (string Name, Action Run)[]
     ("the yard quotes crew cost and rested hands, matching what recruiting charges", CampaignArcScenarios.CrewQuote),
     ("Freehold yards store removed upgrade parts and fit them again before buying new", CampaignArcScenarios.SpareParts),
     ("a long-stripped belt renews one seam with a Scan notice and a natural ledger source", CampaignArcScenarios.RenewingDeposits),
-    ("ship breakup cue names the lost hull", ShipKillScenarios.Run)
+    ("ship breakup cue names the lost hull", ShipKillScenarios.Run),
+    ("wing quick orders: attack, cover, regroup and hold from the cockpit", FleetOrdersScenarios.WingQuickOrders),
+    ("hunt a named raider flotilla with a ship or a squadron", FleetOrdersScenarios.HuntNamedRaiderFlotilla),
+    ("escort posting: shield an unescorted hauler for a depot fee", FleetOrdersScenarios.EscortPosting),
+    ("postings offer a choice of the two best open postings", FleetOrdersScenarios.PostingChoiceOfTwo),
+    ("clone a squadron and queue its reinforcements", FleetOrdersScenarios.CloneSquadronQueuesReinforcements),
+    ("opt-in flagship tow keeps fit and cargo, loaner as fallback", FleetOrdersScenarios.FlagshipTowKeepsFitAndCargo),
+    ("miner bulk pick leaves high-grade rock intact", FleetOrdersScenarios.MinerPickBulkLeavesHighGradeIntact),
+    ("refine and return haul brings back only its own product", FleetOrdersScenarios.RefineAndReturnHaul),
+    ("weighted routes avoid queues, tolls and threat", FleetOrdersScenarios.WeightedRoutesAvoidQueuesTollsAndThreat),
+    ("route records track deliveries, losses and margin", FleetOrdersScenarios.RouteRecordsTrackDeliveriesLossesAndMargin)
 };
 try
 {

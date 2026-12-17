@@ -303,6 +303,8 @@ public sealed partial class Campaign
                 }
             }
 
+            enemy = ApplyWingOrder(ship, enemy, weapon.MaxFireRange);
+
             if (sector.Port is not null && ship.Order.Duty != Duty.Haul)
             {
                 var berthClear = BerthRadius * 1.25f + myRadius;
@@ -414,7 +416,7 @@ public sealed partial class Campaign
             }
             else
             {
-                var goal = TacticalRuntime.OutOfCombatGoal(this, sector, ship, escortWard);
+                var goal = WingOrderGoal(ship, flagship) ?? TacticalRuntime.OutOfCombatGoal(this, sector, ship, escortWard);
                 var toGoal = goal - ship.Position;
                 var goalDistSq = toGoal.LengthSquared();
                 if (goalDistSq > 16f)
@@ -429,6 +431,8 @@ public sealed partial class Campaign
                     desiredHeading = Angle(-ship.Position);
                 }
             }
+
+            if (enemy is not null && ship.Withdrawal is null) desiredVelocity = WingHoldVelocity(ship, flagship, desiredVelocity, maxSpeed);
 
             var rimThreshold = Radius - TacticalRuntime.RimMargin;
             var posLenSq = ship.Position.LengthSquared();
@@ -759,9 +763,11 @@ public sealed partial class Campaign
             return;
         }
 
+        if (ship.Id == State.Flagship && TowFlagshipToYard(ship)) return;
         var sector = At(ship.Sector);
         if (ship.Id == State.Flagship && TowedCargo is { } tow) tow.Towed = false;
         ReleaseCaptain(ship.Id);
+        RecordRouteLoss(ship);
         if (ship.Freight is { } freight) ReleaseFreight(ship, freight, FreightOutcome.VesselLost);
         ClosePosting(ship, PostingOutcome.Lost);
         TrackProofDischarge(ship, ship.Sector, Material.Cells, ship.Cargo.Cells, intoDepot: false);

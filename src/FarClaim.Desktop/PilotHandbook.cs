@@ -330,6 +330,8 @@ internal sealed partial class FarClaimGame
             orderMaterial = Material.Ore;
             sellFleetCargo = true;
             prospectNearby = false;
+            miningPick = MiningPick.Grade;
+            refineReturn = false;
         }
         Navigate(Deck.Fleet);
     }

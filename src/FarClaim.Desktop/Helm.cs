@@ -70,7 +70,7 @@ internal sealed partial class FarClaimGame
         }
         for (var i = 1; i <= Bind.HelmReferences.Length; i++)
         {
-            if (!Press(Bind.HelmReferences[i - 1])) continue;
+            if (!Press(Bind.HelmReferences[i - 1]) || CtrlHeld(keys)) continue;
             recoverTicks = 0;
             var next = (Reference)i;
             var cycle = reference == next;
@@ -246,8 +246,8 @@ internal sealed partial class FarClaimGame
             var wing = campaign.State.Wing;
             var strip = WingStrip;
             CutFill(strip, 6, Instrument);
-            var detail = $"[ {wing.Shape}   ] {wing.Spacing} u   {status.Ready}/{status.Total} ready   SHIFT J all   CTRL J ready";
-            draw.Text(detail.ToUpperInvariant(), strip.Left + 12, strip.Top + 7, 13, Ink.Amber);
+            var detail = $"[ {wing.Shape}   ] {wing.Spacing} u   {status.Ready}/{status.Total} ready   {WingOrderLabel()} {WingOrderHint}   SHIFT J all   CTRL J ready";
+            DrawTrimmed(detail.ToUpperInvariant(), strip.Left + 12, strip.Top + 7, strip.Width - 24, 13, Ink.Amber);
         }
         if (recoverTicks > 0)
         {

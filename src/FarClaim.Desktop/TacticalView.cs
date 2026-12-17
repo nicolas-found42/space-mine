@@ -249,6 +249,7 @@ internal sealed partial class FarClaimGame
             Protect(HelmBounds, 6);
             if (campaign.WingReadiness().Total > 0) Protect(WingStrip, 4);
         }
+        else if (WingOrderBadgeShown) Protect(WingStrip, 4);
         if (ShowCharterAward) Protect(CharterAction, 6);
         Protect(ContactSummary, 10);
         if (sector.Port is { } port)

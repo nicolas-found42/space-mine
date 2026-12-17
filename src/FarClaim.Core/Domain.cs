@@ -543,7 +543,9 @@ public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destina
     bool ProspectNearby = false, int StockTarget = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     ShipId? Ward = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] OrderAutonomy Autonomy = default)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] OrderAutonomy Autonomy = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] MiningPick Pick = MiningPick.Grade,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Refine = false)
 {
     public static Order StandbyAt(SectorId sector) => new(Duty.Standby, sector, sector);
 
@@ -564,6 +566,8 @@ public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destina
         !DomainGuard.IsDefined(Duty) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Duty), (int)Duty))
         : !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material))
         : Ward is not null && Duty != Duty.Escort ? ActionResult.Reject("Only an escort can name a ward.")
+        : !Campaign.IsDefinedPick(Pick) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Pick), (int)Pick))
+        : Campaign.RefineShapeBlocker(this) is { } refine ? ActionResult.Reject(refine)
         : !Autonomy.ValidFor(this) ? ActionResult.Reject("Autonomy mode or quantity does not match the standing order.")
         : ActionResult.Accept(string.Empty);
 }
@@ -709,6 +713,10 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(RemoveBookmark), "RemoveBookmark")]
 [JsonDerivedType(typeof(CancelLimitOrder), "CancelLimitOrder")]
 [JsonDerivedType(typeof(SetPortSupplyPriority), "SetPortSupplyPriority")]
+[JsonDerivedType(typeof(OrderWing), "OrderWing")]
+[JsonDerivedType(typeof(HuntRaiderFleet), "HuntRaiderFleet")]
+[JsonDerivedType(typeof(CloneSquadron), "CloneSquadron")]
+[JsonDerivedType(typeof(SetFlagshipTow), "SetFlagshipTow")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);

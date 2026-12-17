@@ -43,3 +43,7 @@ Settings > Keyboard > INPUT OPTIONS adds MOUSE STEERING MODE and MOUSE SENSITIVI
 ## Controller button capture
 
 Settings > Keyboard > CONTROLLER now binds by pressing. Selecting a flight row arms it, and the next controller press binds that button: face buttons, bumpers, the analog triggers past 22% travel, both stick clicks and the D-pad all qualify. While a row is armed, the pad does not navigate the deck, so A, B and the D-pad bind instead of moving focus. Start cancels and View is refused because both belong to the decks. The binding map stays a permutation of the 14 flight buttons, so a conflict is settled by moving the button's previous action to the freed button, and the panel names both moves. Selecting a second row with the mouse or keyboard still swaps the two rows, and RESET BUTTONS restores the defaults and unswaps the sticks. The helm probe binds Fire to R3, Berth to a half-pulled left trigger, and Brake to D-pad down with focus unchanged. It checks that View is refused, that Start cancels without leaving Settings, that no button is held by two actions, and that the profile round-trips.
+
+## Wing quick orders
+
+In flight, Control+1 to Control+4 order the flagship's wing to Attack, Cover, Regroup or Hold. On a controller, hold the brake shoulder (LB by default) and press the D-pad: up attacks, left covers, down regroups and right holds. The plain digits keep their helm references, and the plain D-pad keeps gate selection, assist and cutter modes. The helm probe drives both input paths and captures the HUD strip as 160.

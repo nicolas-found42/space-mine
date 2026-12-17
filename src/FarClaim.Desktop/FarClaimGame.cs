@@ -621,6 +621,7 @@ internal sealed partial class FarClaimGame : Game
                     else JumpFromHelm();
                 }
                 else if (FlightPressed(Buttons.Y)) OpenMiningOperations();
+                else if (ReadControllerWingOrder(FlightPressed, FlightDown(pad, Buttons.LeftShoulder))) { }
                 else if (FlightPressed(Buttons.DPadUp)) ChooseNearestGate();
                 else if (FlightPressed(Buttons.DPadDown)) ToggleFlightAssist();
                 else if (FlightPressed(Buttons.DPadLeft)) CycleCutMode(-1);
@@ -680,7 +681,7 @@ internal sealed partial class FarClaimGame : Game
         drifting = Down(Bind.Drift);
         var dash = PressBind(Bind.Dash);
         var vent = PressBind(Bind.Vent);
-        var helmReferencePressed = Array.Exists(Bind.HelmReferences, PressBind);
+        var helmReferencePressed = !CtrlHeld(keyboard) && Array.Exists(Bind.HelmReferences, PressBind);
         var cursorAim = !contactPicking && (!controllerActive || shiftHeld || mouseMine || mouseFire) && onCanvas && overFlight && !RadialOpen &&
             (mouseSteering ? true : shiftHeld) &&
             (reference == Reference.None && !helmReferencePressed || mouseMine || mouseFire || shiftHeld);
@@ -694,7 +695,11 @@ internal sealed partial class FarClaimGame : Game
                 fire, aim, assayInput, pulseInput, stripInput, skimInput, Math.Clamp(strafe, -1f, 1f), flightAssist,
                 boost, travel, retro, drifting, dash, vent)
             : new FlightInput(0, 0, true, false, false, false);
-        if (deck == Deck.Cockpit && navCooldown == 0 && !RadialOpen) ReadHelm(keyboard, controls);
+        if (deck == Deck.Cockpit && navCooldown == 0 && !RadialOpen)
+        {
+            ReadWingOrders(keyboard);
+            ReadHelm(keyboard, controls);
+        }
         if (deck != Deck.Help && deck != Deck.Settings && !planningPaused) RunTicks(elapsed, controls);
         lastKeyboard = keyboard;
         lastMouse = mouse;
@@ -895,6 +900,7 @@ internal sealed partial class FarClaimGame : Game
         {
             OpenPendingRecovery();
             OpenPendingEnding();
+            OpenTowedFlagship();
         }
     }
 
@@ -1320,6 +1326,8 @@ internal sealed partial class FarClaimGame : Game
         orderMaterial = ship.Order.Material;
         sellFleetCargo = ship.Order.SettleAtExchange;
         prospectNearby = ship.Order.ProspectNearby;
+        miningPick = ship.Order.Pick;
+        refineReturn = ship.Order.Refine;
         deliveryStockTarget = ship.Order.StockTarget;
         orderWard = ship.Order.Ward;
         draftOrderMode = ship.Order.Autonomy.Mode;

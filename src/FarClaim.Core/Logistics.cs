@@ -106,6 +106,8 @@ public sealed partial class Campaign
             return ActionResult.Reject("Set a haul stock target from 1 to 250 t, or choose bulk freight.");
         if (order.Duty == Duty.Found)
             return ActionResult.Reject("Deploy a frontier station from the flagship's construction hold.");
+        if (RefineRouteBlocker(ship.Banner, order) is { } refineBlocker)
+            return ActionResult.Reject(refineBlocker);
         if (order.Ward is { } ward && (order.Duty != Duty.Escort || !CanEscort(ship) || !CanWard(ship, Find(ward))))
             return ActionResult.Reject("Name a living Freehold freighter or flagship for a crewed armed escort.");
         if (ship.Order == order) return ActionResult.Reject("That standing order is already active.");
@@ -157,25 +159,41 @@ public sealed partial class Campaign
         hops = 0;
         if (!Charted(from) || !Charted(target)) return false;
         if (from == target) return true;
+        // Dijkstra over weighted lane seconds (see WeightedRoutes.cs), guided by
+        // the fewest remaining hops at the cheapest hop cost, which never
+        // overestimates. Each step settles the open sector with the lowest
+        // estimate, lower sector id first on ties.
         Span<int> previous = stackalloc int[Catalog.SectorCount];
+        Span<int> cost = stackalloc int[Catalog.SectorCount];
+        Span<int> estimate = stackalloc int[Catalog.SectorCount];
+        Span<bool> settled = stackalloc bool[Catalog.SectorCount];
         previous.Fill(-1);
-        Span<SectorId> queue = stackalloc SectorId[Catalog.SectorCount];
-        queue[0] = from;
+        cost.Fill(int.MaxValue);
         previous[from.Value] = from.Value;
-        var end = 1;
-        for (var i = 0; i < end && previous[target.Value] < 0; i++)
+        cost[from.Value] = 0;
+        for (var i = 0; i < Catalog.SectorCount; i++)
+            estimate[i] = Math.Max(0, Catalog.HopDistance(new(i), target)) * RouteHopSeconds;
+        while (true)
         {
-            var current = queue[i];
+            var at = -1;
+            for (var i = 0; i < Catalog.SectorCount; i++)
+                if (!settled[i] && cost[i] != int.MaxValue &&
+                    (at < 0 || cost[i] + estimate[i] < cost[at] + estimate[at])) at = i;
+            if (at < 0 || at == target.Value) break;
+            settled[at] = true;
+            var current = new SectorId(at);
             foreach (var lane in Catalog.Lanes)
             {
                 var neighbor = lane.A == current ? lane.B : lane.B == current ? lane.A : new SectorId(-1);
-                if (!Charted(neighbor) || previous[neighbor.Value] >= 0) continue;
+                if (!Charted(neighbor) || settled[neighbor.Value]) continue;
                 var sector = At(neighbor);
                 if (!dangerous && !(coveredDeparture && current == from) && (sector.Controller is { } controller && RelationFor(banner, controller, proposal) == Relation.War ||
                     sector.Port is { } port && RelationFor(banner, port.Owner, proposal) == Relation.War ||
                     sector.HostileSeconds > 0 && sector.Controller != banner) && !Screened(banner, neighbor)) continue;
-                previous[neighbor.Value] = current.Value;
-                queue[end++] = neighbor;
+                var step = cost[at] + LaneStepCost(current, neighbor, banner, proposal);
+                if (step >= cost[neighbor.Value]) continue;
+                cost[neighbor.Value] = step;
+                previous[neighbor.Value] = at;
             }
         }
         if (previous[target.Value] < 0) return false;
@@ -361,8 +379,9 @@ public sealed partial class Campaign
         var destination = ship.OutboundWatch ? ship.Order.Destination : ship.Order.Source;
         if (!Move(ship, destination, true)) return;
         ship.Voyage = Voyage.Working;
-        ship.Status = ship.Order.Duty == Duty.Escort ? $"Screening traffic at {Catalog.Sector(destination).Name}" :
-            $"On patrol at {Catalog.Sector(destination).Name}";
+        ship.Status = HuntStatus(ship, destination) ??
+            (ship.Order.Duty == Duty.Escort ? $"Screening traffic at {Catalog.Sector(destination).Name}" :
+            $"On patrol at {Catalog.Sector(destination).Name}");
         if (ship.Order.Source == ship.Order.Destination) return;
         if (++ship.WatchSeconds < 12) return;
         ship.WatchSeconds = 0;
@@ -441,6 +460,7 @@ public sealed partial class Campaign
 
     private Rock? MiningTarget(SectorId at, Ship ship)
     {
+        if (ship.Order.Pick == MiningPick.Bulk) return BulkMiningTarget(at, ship);
         Rock? richest = null;
         foreach (var rock in At(at).Rocks)
         {
@@ -514,6 +534,11 @@ public sealed partial class Campaign
 
     private void HaulOrder(Ship ship, long clock)
     {
+        if (ship.Order.Refine)
+        {
+            RefineOrder(ship, clock);
+            return;
+        }
         var from = ship.Order.Source;
         var exact = ship.Order.Autonomy.Mode == OrderMode.DeliverOnce ? ship.Order.Autonomy.Tons : 0;
         var to = ship.Order.Destination;
@@ -720,6 +745,7 @@ public sealed partial class Campaign
         ship.TonsDelivered += shipment.Units;
         var margin = shipment.Payout - shipment.BuyCost;
         ship.LifetimeMargin += margin;
+        RecordRouteDelivery(ship, shipment.Origin, shipment.Destination, shipment.Units, margin);
         if (ship.Banner == Banner.Freehold)
         {
             State.Progress.Delivered += shipment.Units;

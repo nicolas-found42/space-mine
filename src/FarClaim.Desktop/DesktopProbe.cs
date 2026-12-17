@@ -401,7 +401,7 @@ internal sealed partial class FarClaimGame
                 ProbeClick(1050, 261);
                 break;
             case 633: captureNext = "42-regional-posting-terms"; break;
-            case 635: ProbeClick(1212, 581); break;
+            case 635: ProbeClick(1212, 429); break;
             case 637:
                 if (campaign.Find(selectedShip) is not { Posting.Offer.Duty: PostingDuty.PacketCarrier })
                     throw new InvalidOperationException("Fleet did not commit the selected packet posting.");

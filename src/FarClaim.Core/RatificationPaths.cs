@@ -75,7 +75,7 @@ public sealed partial class Campaign
             return false;
 
         if (state.CharterRewards is { } rewards &&
-            (rewards.Claims is null || rewards.Claims.Count > Charters.Count || (rewards.CompletedPostingMask & ~3u) != 0 ||
+            (rewards.Claims is null || rewards.Claims.Count > Charters.Count || (rewards.CompletedPostingMask & ~7u) != 0 ||
              rewards.FeederTons is < 0 or > Charter_FeederThreshold ||
              rewards.SquadronTons is < 0 or > Charter_ConvoyThreshold ||
              rewards.DeliveredFreightIds is null || rewards.DeliveredFreightIds.Count > state.LatestFreightId ||

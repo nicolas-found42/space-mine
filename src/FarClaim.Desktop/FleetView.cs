@@ -81,10 +81,12 @@ internal sealed partial class FarClaimGame
     private Order FleetOrderDraft()
     {
         var mode = DraftModeForDuty;
+        var refine = DraftRefines;
         return new(orderDuty, orderStart, mode == OrderMode.MineUntilFull ? orderStart : orderEnd, orderMaterial,
-            mode == OrderMode.SellAboveReserve || mode != OrderMode.MineUntilFull && sellFleetCargo,
-            orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul && mode == OrderMode.Recurring ? deliveryStockTarget : 0,
-            orderDuty == Duty.Escort ? orderWard : null, new(mode, mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve ? draftOrderTons : 0));
+            !refine && (mode == OrderMode.SellAboveReserve || mode != OrderMode.MineUntilFull && sellFleetCargo),
+            orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul && mode == OrderMode.Recurring && !refine ? deliveryStockTarget : 0,
+            orderDuty == Duty.Escort ? orderWard : null, new(mode, mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve ? draftOrderTons : 0),
+            orderDuty == Duty.Mine ? miningPick : MiningPick.Grade, refine);
     }
 
     private void AdvanceFleetAutonomy(Ship ship)
@@ -491,12 +493,15 @@ internal sealed partial class FarClaimGame
             Control(new(775, 729, 132, 28), "DEPOT SETTLEMENT", () => sellFleetCargo = false,
                 canEditSettlement && !exchangeRequired, !willSell, ControlStyle.Tab, Mark.Depot, visible: "DEPOT",
                 disabledReason: exchangeRequired ? "FOREIGN BUYER NEEDS EXCHANGE SETTLEMENT" : settlementBlocker);
-            Control(new(914, 729, 132, 28), "EXCHANGE SETTLEMENT", () => sellFleetCargo = true,
+            Control(new(914, 729, 132, 28), "EXCHANGE SETTLEMENT", () => { sellFleetCargo = true; refineReturn = false; },
                 canEditSettlement, willSell, ControlStyle.Tab, Mark.Exchange, visible: "EXCHANGE",
                 disabledReason: settlementBlocker);
             if (orderDuty == Duty.Mine)
-                Button(new(1062, 729, 271, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
-                    () => prospectNearby = !prospectNearby, true, prospectNearby);
+            {
+                Control(new(1062, 729, 132, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
+                    () => prospectNearby = !prospectNearby, true, prospectNearby, visible: prospectNearby ? "PROSPECT" : "FIXED BELT");
+                DrawMiningPick();
+            }
             else if (mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve)
             {
                 var floor = mode == OrderMode.DeliverOnce ? 1 : 0;
@@ -509,9 +514,16 @@ internal sealed partial class FarClaimGame
                     draftOrderTons < limit, visible: "+", disabledReason: "AT THE MAXIMUM QUANTITY");
             }
             else if (orderDuty == Duty.Haul)
-                Control(new(1062, 729, 271, 28), "STOCK TARGET",
-                    () => deliveryStockTarget = deliveryStockTarget switch { 0 => 15, 15 => 30, 30 => 60, 60 => 90, _ => 0 },
-                    true, deliveryStockTarget > 0, visible: deliveryStockTarget > 0 ? $"DRAFT TARGET / {deliveryStockTarget} T" : "DRAFT TARGET / NONE");
+            {
+                Control(new(1062, 729, 132, 28), "STOCK TARGET",
+                    () =>
+                    {
+                        refineReturn = false;
+                        deliveryStockTarget = deliveryStockTarget switch { 0 => 15, 15 => 30, 30 => 60, 60 => 90, _ => 0 };
+                    },
+                    true, deliveryStockTarget > 0 && !DraftRefines, visible: deliveryStockTarget > 0 && !DraftRefines ? $"TARGET / {deliveryStockTarget} T" : "TARGET / NONE");
+                DrawRefineReturn();
+            }
         }
         var repairLabel = repair.Alloy > 0 ? $"REPAIR {repair.Price:N0} CR / {repair.Alloy} T ALLOY" :
             repair.Price > 0 ? $"REPAIR HULL / {repair.Price:N0} CR" : "REPAIR HULL";
@@ -828,6 +840,8 @@ internal sealed partial class FarClaimGame
         orderMaterial = order.Material;
         sellFleetCargo = order.SettleAtExchange;
         prospectNearby = order.ProspectNearby;
+        miningPick = order.Pick;
+        refineReturn = order.Refine;
         deliveryStockTarget = order.StockTarget;
         orderWard = order.Ward;
         draftOrderMode = order.Autonomy.Mode;
@@ -1007,8 +1021,10 @@ internal sealed partial class FarClaimGame
             var assignBlocker = ship.Id == campaign.State.Flagship ? "FLAGSHIP IS MANUAL" : null;
             Control(new(835, y, 244, 30), "ASSIGN SHIP", () => Apply(new AssignToSquadron(squad.Id, ship.Id)),
                 assignBlocker is null, glyph: Mark.Fleet, disabledReason: assignBlocker);
-            Control(new(1089, y, 280, 30), "REINFORCE", () => Apply(new ReinforceSquadron(squad.Id)),
+            Control(new(1089, y, 176, 30), "REINFORCE", () => Apply(new ReinforceSquadron(squad.Id)),
                 true, glyph: Mark.Yard);
+            Control(new(1273, y, 96, 30), "CLONE", () => Apply(new CloneSquadron(squad.Id)), true, glyph: Mark.Fleet,
+                accessibleText: $"Clone {squad.Name} and queue its hulls");
             y += 42;
         }
     }

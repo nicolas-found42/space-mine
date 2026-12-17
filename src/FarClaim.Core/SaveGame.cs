@@ -389,6 +389,7 @@ public sealed partial class Campaign
 
         ValidateGovernance(state);
         ValidateDepotTenders(state);
+        ValidateFleetOrders(state);
         if (!ValidCareerState(state) || !ValidCampaignArc(state) || !ValidRelief(state) || !ValidStanding(state) || !ValidSensorKits(state) || !ValidTollBatch(state) || !ValidSpareParts(state) || !ValidRenewingDeposits(state) || !IsValidEconomyLedger(state) || !ValidExpedition(state))
             throw new InvalidDataException("Invalid campaign progress, transactions or exploration data.");
         if (!ValidStrategic(state.Strategic, state.Tick))

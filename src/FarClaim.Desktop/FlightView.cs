@@ -559,6 +559,7 @@ internal sealed partial class FarClaimGame
         DrawQuickCutRadial();
         DrawContactMarkers();
         DrawHelm();
+        DrawWingOrder(ship);
         DrawDriftWarning(ship);
         DrawStreamReport(ship);
         var sortie = SortieTaskFor(ship, current);

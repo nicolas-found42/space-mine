@@ -605,7 +605,8 @@ internal sealed partial class FarClaimGame
         {
             var contractShip = campaign.State.Ships.FirstOrDefault(ship => ship is { Alive: true, Banner: Banner.Freehold, Freight: { } freight } &&
                 (freight.Terms.Supplier == id || freight.Terms.Destination == id));
-            if (contractShip?.Freight is { } freight) DrawFreightRoute(contractShip, freight);
+            if (routeRecordOpen) DrawRouteRecords(sector);
+            else if (contractShip?.Freight is { } freight) DrawFreightRoute(contractShip, freight);
             else if (port is { Owner: Banner.Freehold } && port.Has(Facility.Relay)) DrawSectorMovements(sector);
             else DrawInspectorRoutes(sector, idx, validIdx);
         }
@@ -659,7 +660,10 @@ internal sealed partial class FarClaimGame
         }
 
         if (layer == ChartLayer.Routes)
-            Button(new(1035, 709, 349, 42), "PLOT FLEET ORDER", OpenRouteDraft);
+        {
+            Button(new(1035, 709, 220, 42), "PLOT FLEET ORDER", OpenRouteDraft);
+            DrawRouteRecordToggle();
+        }
         else if (claimFrontierFull && !here)
         {
             Control(new(1035, 709, 220, 42), "REVIEW CLAIM OPTIONS", () => OpenOccupiedClaimReview(id),

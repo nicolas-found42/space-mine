@@ -36,7 +36,6 @@ internal sealed partial class FarClaimGame
                 captureNext = "157-settings-blueprint-plate";
                 break;
             case 76:
-                Exit();
                 break;
         }
     }

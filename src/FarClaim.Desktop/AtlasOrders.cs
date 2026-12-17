@@ -304,10 +304,11 @@ internal sealed partial class FarClaimGame
             mode == OrderMode.SellAboveReserve ? Math.Max(0, order.Autonomy.Tons) : 0;
         var settle = mode == OrderMode.SellAboveReserve ||
             (mode != OrderMode.MineUntilFull && duty is Duty.Haul or Duty.Mine or Duty.Salvage && order.SettleAtExchange);
-        var stockTarget = duty == Duty.Haul && mode == OrderMode.Recurring ? order.StockTarget : 0;
+        var refine = order.Refine && duty == Duty.Haul && mode == OrderMode.Recurring && Campaign.RefineProduct(order.Material) is not null;
+        var stockTarget = duty == Duty.Haul && mode == OrderMode.Recurring && !refine ? order.StockTarget : 0;
         return new(duty, order.Source, mode == OrderMode.MineUntilFull ? order.Source : order.Destination, order.Material,
-            settle, duty == Duty.Mine && order.ProspectNearby, stockTarget, duty == Duty.Escort ? order.Ward : null,
-            new(mode, tons));
+            settle && !refine, duty == Duty.Mine && order.ProspectNearby, stockTarget, duty == Duty.Escort ? order.Ward : null,
+            new(mode, tons), duty == Duty.Mine ? order.Pick : MiningPick.Grade, refine);
     }
 
     private void AdvanceAtlasAutonomy(RouteDraft draft, Ship? ship)

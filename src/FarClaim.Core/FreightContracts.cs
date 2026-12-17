@@ -205,6 +205,7 @@ public sealed partial class Campaign
         ship.Cargo = ship.Cargo.Add(terms.Material, -terms.Units);
         port.Stock = port.Stock.Add(terms.Material, terms.Units);
         RecordLaneFreight(terms.Supplier, terms.Destination, terms.Units, ship.Banner);
+        RecordRouteDelivery(ship, terms.Supplier, terms.Destination, terms.Units, terms.Payout);
         TrackProofDischarge(ship, at, terms.Material, terms.Units, intoDepot: true);
         RecordStockFlow(port, terms.Material, StockPool.Depot, terms.Units);
         Of(ship.Banner).Credits += terms.Payout + terms.Collateral;
