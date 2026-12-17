@@ -234,13 +234,16 @@ internal sealed partial class FarClaimGame
         orderStart = orderEnd = Catalog.Home;
     }
 
-    private void Illustration(Microsoft.Xna.Framework.Graphics.Texture2D image, Rectangle area, int opacity)
+    private void Illustration(Microsoft.Xna.Framework.Graphics.Texture2D image, Rectangle area, int opacity) =>
+        draw.Batch.Draw(image, area, IllustrationSource(image, area), Ink.Alpha(Color.White, opacity));
+
+    // Centre crop that covers `area`; proportional, so it holds for plates baked at any density.
+    private static Rectangle IllustrationSource(Microsoft.Xna.Framework.Graphics.Texture2D image, Rectangle area)
     {
         var scale = Math.Max(area.Width / (float)image.Width, area.Height / (float)image.Height);
         var w = Math.Min(image.Width, (int)MathF.Round(area.Width / scale));
         var h = Math.Min(image.Height, (int)MathF.Round(area.Height / scale));
-        var source = new Rectangle((image.Width - w) / 2, (image.Height - h) / 2, w, h);
-        draw.Batch.Draw(image, area, source, Ink.Alpha(Color.White, opacity));
+        return new((image.Width - w) / 2, (image.Height - h) / 2, w, h);
     }
 
     private void DrawDeck()
