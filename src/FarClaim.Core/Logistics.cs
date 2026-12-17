@@ -68,6 +68,7 @@ public sealed partial class Campaign
                 RunOrder(ship, clock);
             }
         AccrueDutyCrewPay();
+        AccrueFieldStores();
         foreach (var ships in sectorFleets) ships.Clear();
         foreach (var ship in State.Ships)
             if (ship.Alive && ship.TransitSeconds == 0)

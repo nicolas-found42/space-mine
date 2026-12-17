@@ -38,8 +38,32 @@ internal sealed partial class FarClaimGame
                 captureNext = "190-civic-account";
                 Console.WriteLine("The Home civic fund received upkeep and an officer fee and the exchange ledger names both.");
                 break;
-            default:
+            case 2:
+            {
                 exchangeLedgerOpen = false;
+                var empty = campaign.State.Sectors.First(sector => sector.Port is null && sector.Id != Catalog.Home);
+                var patrol = new Ship
+                {
+                    Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Escort, Name = "Far picket",
+                    Sector = empty.Id, Next = empty.Id, Fit = Catalog.Standard, Fuel = 12, Crew = Catalog.Ship(Hull.Escort).Crew,
+                    Order = new(Duty.Patrol, empty.Id, empty.Id), Voyage = Voyage.Working,
+                    StoresUsed = Campaign.FieldStoresCapacity - 1, StoresSeconds = Campaign.FieldStoresSecondsPerUnit - 2
+                };
+                patrol.HitPoints = patrol.MaximumHull;
+                campaign.State.Ships.Add(patrol);
+                for (var tick = 0; tick < 3 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                if (!campaign.ShortOfStores(patrol) || patrol.Order.Duty != Duty.Patrol)
+                    throw new InvalidOperationException("The picket did not run short of stores while keeping its patrol.");
+                SelectShip(patrol);
+                toastSeconds = 0;
+                Navigate(Deck.Fleet);
+                break;
+            }
+            case 3:
+                captureNext = "191-field-stores-short";
+                Console.WriteLine("A picket out of field stores kept its patrol and the Fleet stat column named the shortfall.");
+                break;
+            default:
                 Console.WriteLine("Economy and endgame probes passed.");
                 Exit();
                 break;

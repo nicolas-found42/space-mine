@@ -9,7 +9,8 @@ public enum EconomyEntryKind
     SpotTrade, DepotTransfer, FeedstockConsumed, ProductMade, CivilianDemand, StationUpkeep,
     CrewPay, StationConstruction, YardFunding, Refit, CrewRecruitment, VesselRepair,
     FreightReservation, FreightPickup, FreightDelivery, FreightRelease, FeederTransfer, WreckRecovery,
-    Combat, Construction, CharterReward, Destruction, Salvage, FactionActivity, Extraction, Services, SeamRenewal
+    Combat, Construction, CharterReward, Destruction, Salvage, FactionActivity, Extraction, Services, SeamRenewal,
+    FleetStores
 }
 
 // From/To describe the direction of positive amounts. Freight reservation and
