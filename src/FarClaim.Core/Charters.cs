@@ -866,7 +866,7 @@ public sealed partial class Campaign
         Span<ulong> adj = stackalloc ulong[64];
         adj.Clear();
 
-        foreach (var lane in Catalog.Lanes)
+        foreach (var lane in Network.Lanes)
         {
             var a = lane.A.Value;
             var b = lane.B.Value;
@@ -1006,7 +1006,7 @@ public sealed partial class Campaign
         }
 
         var best = 1;
-        foreach (var lane in Catalog.Lanes)
+        foreach (var lane in Network.Lanes)
         {
             if (!idToIndex.TryGetValue(lane.A.Value, out var ia) ||
                 !idToIndex.TryGetValue(lane.B.Value, out var ib))

@@ -127,122 +127,6 @@ public sealed partial class Campaign
 
         // Ticks; an identical message inside this window refreshes the newest log line instead of adding one.
         public const long DuplicateReportWindowTicks = 2 * TicksPerSecond;
-
-        // Lane hops from home to the farthest reachable sector (at least 1); the frontier gradient's full scale.
-        public static readonly int HomeEccentricity = FarthestHopsFromHome();
-
-        private static int FarthestHopsFromHome()
-        {
-            var farthest = 1;
-            for (var i = 0; i < SectorTopology.Count; i++)
-            {
-                var hops = SectorTopology.HopDistance(Catalog.Home, new SectorId(i));
-                if (hops > farthest) farthest = hops;
-            }
-            return farthest;
-        }
-    }
-
-    private static class SectorTopology
-    {
-        public static readonly int Count = Catalog.SectorCount;
-        public static readonly bool[] Adjacency;
-        public static readonly int[] Distances;
-        public static readonly SectorId[][] Neighbors;
-        public static readonly Vector2[][] NeighborGates;
-
-        static SectorTopology()
-        {
-            var count = Count;
-            Adjacency = new bool[count * count];
-            Distances = new int[count * count];
-            Neighbors = new SectorId[count][];
-            NeighborGates = new Vector2[count][];
-
-            for (var i = 0; i < Distances.Length; i++)
-                Distances[i] = -1;
-
-            var degrees = new int[count];
-            var lanes = Catalog.Lanes;
-            for (var i = 0; i < lanes.Length; i++)
-            {
-                var lane = lanes[i];
-                var a = lane.A.Value;
-                var b = lane.B.Value;
-                if ((uint)a >= (uint)count || (uint)b >= (uint)count || a == b)
-                    continue;
-                if (!Adjacency[a * count + b])
-                {
-                    Adjacency[a * count + b] = true;
-                    Adjacency[b * count + a] = true;
-                    degrees[a]++;
-                    degrees[b]++;
-                }
-            }
-
-            for (var i = 0; i < count; i++)
-            {
-                var deg = degrees[i];
-                var list = deg > 0 ? new SectorId[deg] : Array.Empty<SectorId>();
-                var gates = deg > 0 ? new Vector2[deg] : Array.Empty<Vector2>();
-                var cursor = 0;
-                var fromId = new SectorId(i);
-                var row = i * count;
-                for (var j = 0; j < count; j++)
-                {
-                    if (!Adjacency[row + j]) continue;
-                    var toId = new SectorId(j);
-                    list[cursor] = toId;
-                    gates[cursor] = ComputeGate(fromId, toId);
-                    cursor++;
-                }
-                Neighbors[i] = list;
-                NeighborGates[i] = gates;
-            }
-
-            // All-pairs shortest-path hop distances via fixed-buffer BFS.
-            var queue = new int[count];
-            for (var start = 0; start < count; start++)
-            {
-                var row = start * count;
-                Distances[row + start] = 0;
-                var head = 0;
-                var tail = 0;
-                queue[tail++] = start;
-                while (head < tail)
-                {
-                    var current = queue[head++];
-                    var nextDist = Distances[row + current] + 1;
-                    var adj = Neighbors[current];
-                    for (var n = 0; n < adj.Length; n++)
-                    {
-                        var next = adj[n].Value;
-                        if (Distances[row + next] >= 0) continue;
-                        Distances[row + next] = nextDist;
-                        queue[tail++] = next;
-                    }
-                }
-            }
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static bool AreConnected(SectorId a, SectorId b) =>
-            (uint)a.Value < (uint)Count && (uint)b.Value < (uint)Count && Adjacency[a.Value * Count + b.Value];
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static int HopDistance(SectorId a, SectorId b) =>
-            (uint)a.Value < (uint)Count && (uint)b.Value < (uint)Count ? Distances[a.Value * Count + b.Value] : -1;
-
-        public static Vector2 ComputeGate(SectorId from, SectorId to)
-        {
-            if ((uint)from.Value >= (uint)Count || (uint)to.Value >= (uint)Count)
-                return new(Radius - GateMargin, 0f);
-            var delta = Catalog.Sector(to).Map - Catalog.Sector(from).Map;
-            var lenSq = delta.LengthSquared();
-            if (!float.IsFinite(lenSq) || lenSq <= 1e-8f)
-                return new(Radius - GateMargin, 0f);
-            return delta * ((Radius - GateMargin) / MathF.Sqrt(lenSq));
-        }
     }
 
     public CampaignState State { get; }
@@ -319,6 +203,14 @@ public sealed partial class Campaign
             Seed = seed,
             Random = MixSeed(seed)
         });
+        game.Populate();
+        return game;
+    }
+
+    // Seeds belts, ports and fleets. The lane network must already be set: rocks keep clear of its gates.
+    private void Populate()
+    {
+        var game = this;
         game.State.Progress.RequiresCorridorProof = true;
         foreach (var banner in Catalog.Banners)
             game.State.Factions.Add(new() { Banner = banner, Credits = banner == Banner.Freehold ? 265 : 3500 });
@@ -379,14 +271,13 @@ public sealed partial class Campaign
         }
         traced.Body = fractured;
         traced.Fracture = fractured.Scars.Count == 0 ? 0f : fractured.Scars.Max(scar => scar.Work);
-        foreach (var sector in game.State.Sectors) GrowOutcrop(sector);
+        foreach (var sector in game.State.Sectors) game.GrowOutcrop(sector);
         game.SeedFleet(Banner.Meridian, new(8), new(4), new(6));
         game.SeedFleet(Banner.Cinder, new(5), new(7), new(3));
         game.SeedFleet(Banner.Vesper, new(9), new(11), new(7));
         game.InitializeTelemetry();
         game.State.EconomyOriginCredits = game.WorldCredits();
         game.Report("Wake Check-Out: survey the three starter rocks (Q), then cut, tractor and berth at the Exchange.", NoticeKind.Info);
-        return game;
     }
 
     private static readonly Vector2 StarterBeltDrift = new(-4f, 3f);
@@ -410,7 +301,7 @@ public sealed partial class Campaign
     {
         var preferredAngle = index switch { 0 => -58f, 1 => -45f, _ => -32f };
         var preferredRange = index switch { 0 => 665f, 1 => 745f, _ => 815f };
-        var gates = SectorTopology.NeighborGates[sector.Id.Value];
+        var gates = Network.GatesOf(sector.Id);
         for (var step = 0; step < 36; step++)
         {
             var offset = ((step & 1) == 0 ? 1 : -1) * ((step + 1) / 2) * 3f;
@@ -497,14 +388,14 @@ public sealed partial class Campaign
 
     // Select an existing vein with room on all sides, after placing the
     // introductory seams. This leaves the map's random stream unchanged.
-    private static void GrowOutcrop(Sector sector)
+    private void GrowOutcrop(Sector sector)
     {
         const int radius = 92;
         foreach (var candidate in sector.Rocks.AsEnumerable().Reverse())
         {
             if (candidate.Units < 30 || candidate.Position.Length() < 850 ||
                 candidate.Position.Length() > Radius - radius - 90) continue;
-            if (SectorTopology.NeighborGates[sector.Id.Value].Any(g =>
+            if (Network.GatesOf(sector.Id).Any(g =>
                 Vector2.Distance(g, candidate.Position) < JumpRadius + radius + 90)) continue;
             if (sector.Rocks.Any(other => other != candidate &&
                 Vector2.Distance(other.Position, candidate.Position) < radius + other.Radius + 95)) continue;
@@ -523,8 +414,8 @@ public sealed partial class Campaign
         var id = State.NextRock++;
 
         // Frontier depth enriches outer-sector veins; it is the share of the farthest lane distance from home.
-        var hops = SectorTopology.HopDistance(Catalog.Home, sector.Id);
-        var frontier = hops > 0 ? Math.Clamp(hops / (float)CampaignCoreTuning.HomeEccentricity, 0f, 1f) : 0f;
+        var hops = Network.HopDistance(Catalog.Home, sector.Id);
+        var frontier = hops > 0 ? Math.Clamp(hops / (float)Network.HomeEccentricity, 0f, 1f) : 0f;
 
         // Depletion is the missing share of an unmined belt's tonnage, read from saved rocks so a reload cannot alter it.
         var sectorIdx = sector.Id.Value;
@@ -660,7 +551,16 @@ public sealed partial class Campaign
         return (int)(((ulong)x * (ulong)(uint)exclusiveMaximum) >> 32);
     }
 
-    public static Vector2 Gate(SectorId from, SectorId to) => SectorTopology.ComputeGate(from, to);
+    public static Vector2 Gate(SectorId from, SectorId to)
+    {
+        if ((uint)from.Value >= Catalog.SectorCount || (uint)to.Value >= Catalog.SectorCount)
+            return new(Radius - GateMargin, 0f);
+        var delta = Catalog.Sector(to).Map - Catalog.Sector(from).Map;
+        var lenSq = delta.LengthSquared();
+        if (!float.IsFinite(lenSq) || lenSq <= 1e-8f)
+            return new(Radius - GateMargin, 0f);
+        return delta * ((Radius - GateMargin) / MathF.Sqrt(lenSq));
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector2 Unit(float angle)
@@ -685,7 +585,8 @@ public sealed partial class Campaign
     public static bool Valid(SectorId id) => id.Value is >= 0 and < Catalog.SectorCount;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool Connected(SectorId a, SectorId b) => SectorTopology.AreConnected(a, b);
+    // The classic chart's lanes; campaign code asks Linked, which follows a generated chart too.
+    public static bool Connected(SectorId a, SectorId b) => LaneNetwork.Classic.Connected(a, b);
 
     public Relation Between(Banner a, Banner b)
     {
@@ -1032,7 +933,7 @@ public sealed partial class Campaign
     {
         const int maxCandidates = 24;
         var rocks = sector.Rocks;
-        var gates = Valid(sector.Id) ? SectorTopology.NeighborGates[sector.Id.Value] : Array.Empty<Vector2>();
+        var gates = Network.GatesOf(sector.Id);
         var reserveStarter = !generated && sector.Id == Catalog.Home;
         var sectorPhase = sector.Id.Value * 1.17f;
 
@@ -1110,7 +1011,7 @@ public sealed partial class Campaign
         var sector = At(id);
         var rocks = sector.Rocks;
         var ships = State.Ships;
-        var gates = SectorTopology.NeighborGates[id.Value];
+        var gates = Network.GatesOf(id);
 
         var bestPos = Unit(baseAngle) * baseRadius;
         var bestMargin = float.NegativeInfinity;

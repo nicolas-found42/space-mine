@@ -77,7 +77,7 @@ public sealed partial class Campaign
             if (port is { Owner: Banner.Freehold } && port.Specialization != HubSpecialization.None && HasUncontestedSupply(cur))
                 specialized++;
 
-            foreach (var next in Catalog.Neighbors(cur))
+            foreach (var next in Network.Neighbors(cur))
             {
                 if (!visited.Add(next.Value)) continue;
                 if (At(next).Port is { Owner: Banner.Freehold } && HasUncontestedSupply(next))

@@ -25,7 +25,7 @@ public sealed partial class Campaign
         pending.Enqueue(offer.First);
         while (pending.TryDequeue(out var at) && !predecessor.ContainsKey(offer.Second))
         {
-            foreach (var neighbor in Catalog.Neighbors(at))
+            foreach (var neighbor in Network.Neighbors(at))
                 if ((component & (1u << neighbor.Value)) != 0 && predecessor.TryAdd(neighbor, at))
                     pending.Enqueue(neighbor);
         }
@@ -53,7 +53,7 @@ public sealed partial class Campaign
         for (var i = 0; i < count; i++)
         {
             var at = pending[i];
-            foreach (var lane in Catalog.Lanes)
+            foreach (var lane in Network.Lanes)
             {
                 var adjacent = lane.A == at ? lane.B : lane.B == at ? lane.A : new SectorId(-1);
                 if (!Valid(adjacent) || (eligible & (1u << adjacent.Value)) == 0 || depth[adjacent.Value] >= 0) continue;
@@ -80,7 +80,7 @@ public sealed partial class Campaign
             do
             {
                 scan = group;
-                foreach (var lane in Catalog.Lanes)
+                foreach (var lane in Network.Lanes)
                 {
                     var a = 1u << lane.A.Value;
                     var b = 1u << lane.B.Value;

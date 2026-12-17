@@ -173,7 +173,7 @@ public sealed partial class Campaign
         previous[from.Value] = from.Value;
         cost[from.Value] = 0;
         for (var i = 0; i < Catalog.SectorCount; i++)
-            estimate[i] = Math.Max(0, Catalog.HopDistance(new(i), target)) * RouteHopSeconds;
+            estimate[i] = Math.Max(0, Network.HopDistance(new(i), target)) * RouteHopSeconds;
         while (true)
         {
             var at = -1;
@@ -183,7 +183,7 @@ public sealed partial class Campaign
             if (at < 0 || at == target.Value) break;
             settled[at] = true;
             var current = new SectorId(at);
-            foreach (var lane in Catalog.Lanes)
+            foreach (var lane in Network.Lanes)
             {
                 var neighbor = lane.A == current ? lane.B : lane.B == current ? lane.A : new SectorId(-1);
                 if (!Charted(neighbor) || settled[neighbor.Value]) continue;

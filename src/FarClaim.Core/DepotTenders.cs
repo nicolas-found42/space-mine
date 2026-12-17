@@ -245,7 +245,7 @@ public sealed partial class Campaign
                 trip.Phase == DepotTenderPhase.Outbound && (trip.Units == 0 ||
                     group.History.Any(entry => entry.Order == trip.Order && entry.Event == DepotTenderEvent.Delivered)) ||
                 trip.Fuel is < 0 or > TenderServiceRadius * 2 ||
-                trip.Current != trip.Next && (!Connected(trip.Current, trip.Next) || trip.Arrives <= 0 || trip.Arrives - state.Tick < -TicksPerSecond ||
+                trip.Current != trip.Next && (!Linked(trip.Current, trip.Next) || trip.Arrives <= 0 || trip.Arrives - state.Tick < -TicksPerSecond ||
                     trip.Arrives - state.Tick > TenderHopTicks)))
                 throw new InvalidDataException("Invalid depot tender voyage.");
         }

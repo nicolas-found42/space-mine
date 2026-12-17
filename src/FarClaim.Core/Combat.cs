@@ -327,7 +327,7 @@ public sealed partial class Campaign
 
             if (ship.Withdrawal is { } withdrawal)
             {
-                if (withdrawal.Phase == WithdrawalPhase.Approach && Connected(ship.Sector, withdrawal.Hop))
+                if (withdrawal.Phase == WithdrawalPhase.Approach && Linked(ship.Sector, withdrawal.Hop))
                 {
                     var toGate = Gate(ship.Sector, withdrawal.Hop) - ship.Position;
                     var distance = toGate.Length();

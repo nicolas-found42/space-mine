@@ -85,7 +85,7 @@ public sealed partial class Campaign
         if (IsDeadspace(sector)) return SecurityTier.UnstableDrift;
         if (!Charted(sector)) return SecurityTier.UnclaimedNull;
         var radius = State.Config?.SecurityRadius ?? 1;
-        var hops = SectorTopology.HopDistance(Catalog.Home, sector);
+        var hops = Network.HopDistance(Catalog.Home, sector);
         if (State.Config?.Uncharted.Count > 0 &&
             !FindLane(Catalog.Home, sector, Banner.Freehold, true, out _, out hops)) return SecurityTier.UnclaimedNull;
         if (hops <= radius) return SecurityTier.CharteredCore;
