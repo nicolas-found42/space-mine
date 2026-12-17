@@ -206,7 +206,19 @@ internal static class DiplomacyScenarios
         var objective = new SetBorderAim(Banner.Vesper, relay.Id, BorderAimKind.RelayOffline);
         Check.Give(game, objective);
         Check.That(!game.Execute(new SettleBorderAim(Banner.Vesper)).Ok, "An unfulfilled war aim already settled.");
+        var beforeWithdrawal = game.StandingWith(Banner.Vesper);
+        var timed = Campaign.Deserialize(game.Serialize());
+        var timedAim = timed.GetBorderAim(Banner.Vesper)!;
+        Check.That(timedAim == game.GetBorderAim(Banner.Vesper), "The objective changed across save.");
+        // The last second alone cannot satisfy a 20-second shutdown.
+        timed.State.Tick = timedAim.StartedAt + (BorderAim.WindowSeconds - 1) * Campaign.TicksPerSecond;
+        Check.Tick(timed, Campaign.TicksPerSecond);
+        Check.That(timed.GetBorderAim(Banner.Vesper) == null &&
+            timed.StandingWith(Banner.Vesper) == beforeWithdrawal - BorderAim.FailurePenalty &&
+            timed.Between(Banner.Freehold, Banner.Vesper) == Relation.War, "Expired aim did not cost standing and keep the war open.");
         Check.Give(game, new WithdrawBorderAim(Banner.Vesper));
+        Check.That(game.StandingWith(Banner.Vesper) == beforeWithdrawal - BorderAim.WithdrawalPenalty,
+            "Withdrawal cost differed from the diplomacy panel.");
         Check.That(game.GetBorderAim(Banner.Vesper) is null && game.Between(Banner.Freehold, Banner.Vesper) == Relation.War,
             "Withdrawing the objective incorrectly settled the war.");
         Check.Give(game, objective);
