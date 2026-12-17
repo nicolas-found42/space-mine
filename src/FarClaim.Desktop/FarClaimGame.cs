@@ -1311,6 +1311,7 @@ internal sealed partial class FarClaimGame : Game
         RetireFragments();
         nextHotspots.Clear();
         disabledHint = null;
+        AdvanceHoverDwell();
         PrepareDossierFrame();
         BeginScene();
         GraphicsDevice.Clear(Ink.Background);

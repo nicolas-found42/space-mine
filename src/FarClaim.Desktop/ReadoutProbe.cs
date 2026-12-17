@@ -638,7 +638,38 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The ratification row linked away from its own proof page.");
                 Console.WriteLine("Charter requirement rows open the desk that works them, and only while open.");
                 break;
-            case 162:
+            case 165:
+                if (HoverDescription("TRANSMIT ORDER", "TRANSMIT ORDER") is not null ||
+                    HoverDescription("WARD", "WARD · Tin Finch") is not null ||
+                    HoverDescription("LESS", "-") != "LESS" || HoverDescription("SHIP · Probe Escort", "SHIP · Pro..") is null)
+                    throw new InvalidOperationException("Hover descriptions did not follow the hidden-name rule.");
+                campaign = Campaign.New();
+                branch = Branch.Passage;
+                Navigate(Deck.Charter);
+                break;
+            case 167:
+                cursor = hotspots.First(item => item.Label == "OPEN DESK · First echo").Rect.Center.ToVector2();
+                break;
+            case 170:
+                if (hoverHint is not { Text: "OPEN DESK · First echo" })
+                    throw new InvalidOperationException("Hovering a shortened control did not record its full name.");
+                if (hoverDwellFrames >= HoverHintDelayFrames)
+                    throw new InvalidOperationException("The hover description skipped its rest delay.");
+                break;
+            case 196:
+                if (hoverHint is not { Text: "OPEN DESK · First echo" } || hoverDwellFrames < HoverHintDelayFrames)
+                    throw new InvalidOperationException("A rested hover did not reach the description delay.");
+                captureNext = "178-hover-description";
+                break;
+            case 197:
+                cursor = cursorInitial;
+                break;
+            case 199:
+                if (hoverHint is not null || hoverDwellFrames != 0)
+                    throw new InvalidOperationException("Moving the pointer away did not clear the hover description.");
+                Console.WriteLine("Controls with a shortened caption show their full name after a short hover rest.");
+                break;
+            case 200:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
