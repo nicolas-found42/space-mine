@@ -323,6 +323,8 @@ public sealed partial class Ship
     public int DashCooldown { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int VentTicks { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int PointDefenceCooldown { get; set; }
     public int ShieldDelay { get; set; }
     public int ActiveTicks { get; set; }
     public Order Order { get; set; }

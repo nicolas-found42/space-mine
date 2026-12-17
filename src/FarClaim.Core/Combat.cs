@@ -603,9 +603,15 @@ public sealed partial class Campaign
 
     private void AdvanceShots(Sector sector)
     {
+        ArmPointDefence();
         for (var i = State.Shots.Count - 1; i >= 0; i--)
         {
             var shot = State.Shots[i];
+            if (pointDefence.Count > 0 && InterceptShot(shot, i))
+            {
+                State.Shots.RemoveAt(i);
+                continue;
+            }
             var next = shot.Position + shot.Velocity * StepTime;
             var found = boltGrid.TrySweepHit(
                     this,

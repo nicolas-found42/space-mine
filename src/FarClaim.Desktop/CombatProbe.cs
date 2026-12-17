@@ -50,6 +50,16 @@ internal sealed partial class FarClaimGame
                 Hold(10);
                 if (!hunter.DriveOutput.Boosting)
                     throw new InvalidOperationException("A hostile escort far outside its gun reach did not boost to close.");
+                // A hostile bolt from astern meets the flagship's flak rig.
+                ship.Fit = ship.Fit with { Rigs = new(RigKit.PointDefence, RigKit.Empty) };
+                campaign.State.Shots.Add(new()
+                {
+                    Owner = hunter.Id, Emitter = Module.Coilgun, Banner = Banner.Cinder, Position = ship.Position + new Numerics(260, 0),
+                    Velocity = new(-670, 0), Damage = 4, TicksLeft = 40
+                });
+                for (var tick = 0; tick < 20 && campaign.Flak.Count == 0; tick++) Hold(1);
+                if (campaign.Flak.Count == 0)
+                    throw new InvalidOperationException("The flagship's point-defence rig did not engage a closing hostile bolt.");
                 // Hold the hunter still and bring the nose onto it so the presentation check does not depend on its weave.
                 hunter.Velocity = default;
                 ship.Heading = Campaign.Angle(hunter.Position - ship.Position) + .03f;
@@ -62,8 +72,10 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The flight view did not draw the hostile boost plume.");
                 if (!gimbalLeadPresented)
                     throw new InvalidOperationException("The cockpit did not draw the gimbal cone and lead pip for a locked hostile.");
+                if (!flakPresented)
+                    throw new InvalidOperationException("The flight view did not draw the point-defence burst.");
                 Console.WriteLine("Combat probe: a hostile escort boosted to close and its plume reached the flight view; " +
-                    "the gimbal cone and lead pip marked the locked hull.");
+                    "the gimbal cone and lead pip marked the locked hull; the flak rig engaged a bolt on screen.");
                 break;
         }
     }

@@ -9,11 +9,37 @@ internal sealed partial class FarClaimGame
 {
     private bool hostileBoostPresented;
     private bool gimbalLeadPresented;
+    private bool flakPresented;
 
     private void ResetCombatPresentation()
     {
         hostileBoostPresented = false;
         gimbalLeadPresented = false;
+        flakPresented = false;
+    }
+
+    // Point-defence bursts from the last fifth of a second: a bright tracer to the bolt and a starburst where it
+    // was downed, a dim tracer where it was missed.
+    private void DrawFlak()
+    {
+        foreach (var burst in campaign.Flak)
+        {
+            var age = campaign.State.Tick - burst.Tick;
+            if (age is < 0 or > 12 || !ClearFlightBounds(burst.To, 40)) continue;
+            var fade = 1f - age / 13f;
+            var tint = Procedural.Banners[(int)burst.Banner];
+            var from = X(burst.From);
+            var to = X(burst.To);
+            draw.Line(from, to, Ink.Alpha(Ink.Mix(tint, Ink.Text, .5f), (int)((burst.Killed ? 210 : 110) * fade)), burst.Killed ? 1.8f : 1.1f);
+            if (burst.Killed)
+                for (var spoke = 0; spoke < 4; spoke++)
+                {
+                    var arm = Campaign.Unit(spoke * MathF.PI / 4 + burst.Tick);
+                    var reach = new Vector2(arm.X, arm.Y) * (6 + 10 * (1 - fade));
+                    draw.Line(to - reach, to + reach, Ink.Alpha(Ink.Amber, (int)(220 * fade)), 1.6f);
+                }
+            flakPresented = true;
+        }
     }
 
     // When a hostile's lead point sits inside the gun's gimbal cone, draw the cone's edges off the bow and a lead

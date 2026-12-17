@@ -532,6 +532,7 @@ internal sealed partial class FarClaimGame
             shotsDrawn++;
             DrawProjectile(shot, compressedContacts);
         }
+        DrawFlak();
         draw.End();
         DrawEmissiveBloom();
         draw.Begin(RenderWorldMatrix, BlendState.Additive);

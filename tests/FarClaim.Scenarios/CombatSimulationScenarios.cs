@@ -185,4 +185,87 @@ internal static class CombatSimulationScenarios
         Check.That(noseError > 1.5f * MathF.PI / 180f && MathF.Abs(aiShot - aiBearing) < .8f * MathF.PI / 180f,
             "The AI gimbal did not lay the bolt onto the target ahead of the nose.");
     }
+
+    public static void PointDefence()
+    {
+        // A stationary flagship takes one hostile coilgun bolt every 30 ticks from 420 u out, with and without
+        // the flak rig. 30 ticks outlasts the 24-tick recharge, so every bolt meets a ready rig.
+        (Campaign Game, Ship Player) Range(bool rig)
+        {
+            var game = Arena();
+            var player = game.Flagship;
+            player.Docked = false;
+            player.Position = new(0, 600);
+            player.Velocity = default;
+            player.Heat = 0;
+            if (rig) player.Fit = player.Fit with { Rigs = new(RigKit.PointDefence, RigKit.Empty) };
+            return (game, player);
+        }
+        void Volley(Campaign game, Ship player, Banner banner)
+        {
+            // Impacts knock the hull about and wear it down; re-centre and patch it so every bolt is a clean shot.
+            player.Position = new(0, 600);
+            player.Velocity = default;
+            player.HitPoints = Catalog.Ship(player.Hull).HullPoints;
+            var from = player.Position + new Vector2(-420, 30);
+            game.State.Shots.Add(new()
+            {
+                Owner = new(9000), Emitter = Module.Coilgun, Banner = banner, Position = from,
+                Velocity = Vector2.Normalize(player.Position - from) * 670, Damage = 9, TicksLeft = 54
+            });
+        }
+        (int Struck, int Downed, float Heat, string? Digest, string? Reopened) Run(bool rig, Banner banner = Banner.Cinder)
+        {
+            var (game, player) = Range(rig);
+            Campaign? reopened = null;
+            var struck = 0;
+            var downed = 0;
+            var peakHeat = 0f;
+            for (var tick = 0; tick < 30 * 24 + 40; tick++)
+            {
+                if (tick % 30 == 0 && tick < 30 * 24)
+                {
+                    Volley(game, player, banner);
+                    if (reopened is not null) Volley(reopened, reopened.Flagship, banner);
+                }
+                if (tick == 30 * 12 + 15) reopened = Campaign.Deserialize(game.Serialize());
+                game.Step();
+                reopened?.Step();
+                struck += game.Signals.Count(signal => signal.Kind == NoticeKind.Hit && signal.Subject == player.Id);
+                downed += game.Signals.Count(signal => signal.Kind == NoticeKind.Hit && signal.Impact == ImpactOutcome.Scrape &&
+                    signal.Subject is null);
+                peakHeat = MathF.Max(peakHeat, player.Heat);
+                game.ClearSignals();
+                reopened?.ClearSignals();
+            }
+            return (struck, downed, peakHeat, game.Digest(), reopened?.Digest());
+        }
+        var bare = Run(false);
+        var guarded = Run(true);
+        var friendly = Run(true, Banner.Freehold);
+        Console.WriteLine($"  point defence: {guarded.Downed}/24 bolts downed, {guarded.Struck} struck vs {bare.Struck} bare, " +
+            $"peak heat {guarded.Heat:0} vs {bare.Heat:0}");
+        Check.That(bare.Struck == 24 && bare.Downed == 0, "The unguarded range did not deliver every bolt.");
+        Check.That(guarded.Downed is >= 4 and <= 17 && guarded.Struck == 24 - guarded.Downed,
+            "Point defence did not thin the volley on its deterministic roll.");
+        Check.That(guarded.Heat > bare.Heat, "Flak bursts cost no heat.");
+        Check.That(friendly.Downed == 0, "Point defence fired on a friendly bolt.");
+        Check.That(guarded.Reopened == guarded.Digest, "Point defence diverged after reopening the campaign.");
+
+        // Docked hulls do not fire, and the saved recharge is range checked.
+        var (dock, berthed) = Range(true);
+        berthed.Docked = true;
+        Volley(dock, berthed, Banner.Cinder);
+        Check.Tick(dock, 20);
+        Check.That(dock.Flak.Count == 0, "A docked hull fired its point defence.");
+        var (stored, held) = Range(true);
+        held.PointDefenceCooldown = Campaign.PointDefenceRecharge;
+        Check.That(Campaign.Deserialize(stored.Serialize()).Flagship.PointDefenceCooldown == Campaign.PointDefenceRecharge,
+            "The point defence recharge was not saved.");
+        held.PointDefenceCooldown = Campaign.PointDefenceRecharge + 1;
+        var rejected = false;
+        try { Campaign.Deserialize(stored.Serialize()); }
+        catch (InvalidDataException) { rejected = true; }
+        Check.That(rejected, "A point defence recharge beyond its range was accepted.");
+    }
 }
