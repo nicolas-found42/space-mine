@@ -18,6 +18,29 @@ internal static class ResearchBriefScenarios
         ClaimSupplyGraceRetainsAndThenLosesClaim();
         RaiderFleetsSpawnTravelRaidAndFight();
         ExtendedChartMatrixAndEconomySoak();
+        RemoteFirepowerHonoursHeatOverheatAndWear();
+    }
+
+    private static void RemoteFirepowerHonoursHeatOverheatAndWear()
+    {
+        var ship = new Ship
+        {
+            Id = new(1), Banner = Banner.Freehold, Hull = Hull.Escort, Name = "Gun check",
+            Fit = Catalog.DefaultFit(Hull.Escort), Heat = 0f
+        };
+        var cool = Campaign.Firepower(ship);
+        Check.That(cool > 0f, "The escort fixture has no abstract gun power.");
+        ship.Heat = 100f;
+        var hot = Campaign.Firepower(ship);
+        Check.That(hot < cool, $"Remote firepower ignored high heat ({cool} → {hot}).");
+        ship.Heat = 0f;
+        ship.OverheatMask = (byte)(1 << (int)Slot.Gun);
+        var overheated = Campaign.Firepower(ship);
+        Check.That(overheated > cool * 1.4f, $"Remote firepower ignored active gun overheat ({cool} → {overheated}).");
+        ship.OverheatMask = 0;
+        ship.ModuleWear = new float[8];
+        ship.ModuleWear[(int)Slot.Gun] = 100f;
+        Check.That(Campaign.Firepower(ship) == 0f, "A burned-out gun still dealt remote firepower.");
     }
 
     private static void ExtendedChartMatrixAndEconomySoak()
