@@ -842,6 +842,7 @@ internal sealed partial class FarClaimGame : Game
     private void RunTicks(double elapsed, FlightInput input, int maxSteps = int.MaxValue)
     {
         if (campaign.State.TacticalPaused) return;
+        cutterHeld = input.Mine || input.Assay || input.Strip || input.Pulse || input.Skim;
         var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
         for (var i = 0; i < steps; i++)
         {

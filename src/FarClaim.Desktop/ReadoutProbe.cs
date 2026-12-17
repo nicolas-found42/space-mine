@@ -1,4 +1,5 @@
 using FarClaim.Core;
+using Microsoft.Xna.Framework.Input;
 
 namespace FarClaim.Desktop;
 
@@ -44,7 +45,72 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("A locked purchase still promised a negative balance.");
                 Expect("BUY · BUYING FUNDS 0 CR", "The locked purchase lost its funding blocker.");
                 break;
-            case 6:
+            case 10:
+            {
+                campaign = Campaign.New();
+                toastSeconds = 0;
+                SelectShip(campaign.Flagship);
+                Navigate(Deck.Cockpit);
+                flightClock.Reset();
+                laneLocked = false;
+                constructionAnchor = null;
+                var ship = campaign.Flagship;
+                ship.Position = new(600, 0);
+                ship.Heading = 0;
+                camera = X(ship.Position);
+                zoom = desiredZoom = 1;
+                campaign.Local.Rocks.Clear();
+                campaign.Local.Rocks.Add(new Rock
+                {
+                    Id = new(1), Position = new(1100, 0), Units = 44, Radius = 38, Grade = 3, Scanned = true
+                });
+                break;
+            }
+            case 12:
+                if (AssessMiningJob(campaign.Flagship, campaign.Local) is not (MiningJob.WaitingForRange, > 0 and var gap))
+                    throw new InvalidOperationException("A distant scanned rock did not read as waiting for range.");
+                Expect($"RANGE {gap} U", "The mining strip did not show the gap to cutter range.");
+                captureNext = "161-mining-wait-range";
+                break;
+            case 13:
+                campaign.Local.Rocks[0].Position = new(750, 0);
+                break;
+            case 15:
+                if (AssessMiningJob(campaign.Flagship, campaign.Local)?.Job != MiningJob.Ready || Shown("RANGE "))
+                    throw new InvalidOperationException("A rock in cutter reach did not read as ready to mine.");
+                Expect("READY TO MINE", "The mining strip lost its ready label.");
+                navCooldown = 0;
+                cutMode = 0;
+                SetPlanningPause(false);
+                for (var i = 0; i < 10; i++)
+                    ReadInput(1d / Campaign.TicksPerSecond, new KeyboardState(Keys.R), default, true);
+                break;
+            case 17:
+                if (AssessMiningJob(campaign.Flagship, campaign.Local)?.Job != MiningJob.Extracting)
+                    throw new InvalidOperationException("A held cutter on a rock did not read as extracting.");
+                captureNext = "162-mining-extracting";
+                break;
+            case 18:
+                // Releasing the cutter drops back to ready; a full hold overrides every other state.
+                navCooldown = 0;
+                ReadInput(1d / Campaign.TicksPerSecond, default, default, true);
+                if (AssessMiningJob(campaign.Flagship, campaign.Local)?.Job != MiningJob.Ready)
+                    throw new InvalidOperationException("A released cutter still read as extracting.");
+                campaign.Flagship.Cargo = new(Ore: campaign.Flagship.Capacity);
+                break;
+            case 20:
+                if (AssessMiningJob(campaign.Flagship, campaign.Local)?.Job != MiningJob.HoldFull)
+                    throw new InvalidOperationException("A full hold did not read as hold full.");
+                Expect("HOLD FULL", "The mining strip lost its hold-full label.");
+                captureNext = "163-mining-hold-full";
+                break;
+            case 21:
+                campaign.Flagship.Docked = true;
+                if (AssessMiningJob(campaign.Flagship, campaign.Local) is not null)
+                    throw new InvalidOperationException("A docked ship still showed the mining strip.");
+                Console.WriteLine("Mining strip read wait for range, ready, extracting and hold full; docked hides it.");
+                break;
+            case 22:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
