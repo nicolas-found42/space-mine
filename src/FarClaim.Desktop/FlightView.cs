@@ -312,9 +312,8 @@ internal sealed partial class FarClaimGame
             draw.Rect(x, y, side, side, clr);
             if (showStarHalos && star.Layer == 3 && star.Tone > 166) draw.Glow(new(x, y), 10, Ink.Alpha(clr, 36));
         }
-        if (id.Value == 1)
-            DrawDistantBody(Biome.Cinders, new(new(337, 287), 99, .025f, .09f), motionCamera);
         DrawDistantBody(sector.Biome, vista, motionCamera);
+        DrawLandmarks(id, motionCamera);
         if (laneRevealLeft > 0 && !reducedMotion && !settings.LowFlash)
             draw.Rect(0, 0, Width, canvasHeight, Ink.Alpha(Ink.Background,
                 (int)(114 * MathHelper.SmoothStep(0, 1, laneRevealLeft / LaneRevealSeconds))));
@@ -349,16 +348,22 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private void DrawDistantBody(Biome biome, SectorVista vista, Vector2 motionCamera)
+    private Vector2 DistantBodyPoint(SectorVista vista, Vector2 motionCamera)
     {
         var margin = vista.Diameter * .5f + 10;
         var anchor = new Vector2(vista.Anchor.X, vista.Anchor.Y * FlightHeight / Height);
-        var at = Vector2.Clamp(anchor - motionCamera * vista.Drift,
+        return Vector2.Clamp(anchor - motionCamera * vista.Drift,
             new(FlightSafe.Left + margin, FlightSafe.Top + margin),
             new(FlightSafe.Right - margin, FlightSafe.Bottom - margin));
+    }
+
+    private Vector2 DrawDistantBody(Biome biome, SectorVista vista, Vector2 motionCamera)
+    {
+        var at = DistantBodyPoint(vista, motionCamera);
         var haloScale = settings.LowFlash || settings.FieldLegibility ? .42f : Math.Clamp(zoom, .42f, 1f);
         draw.Glow(at, vista.Diameter * 1.30f, Ink.Alpha(Procedural.Biomes[(int)biome], (int)(vista.Glow * 110 * haloScale)));
         draw.Sprite(art.Planet(biome), at, vista.Diameter, vista.Diameter, 0, Color.White);
+        return at;
     }
 
     private static float Loop(float point, float cycle) => point - MathF.Floor(point / cycle) * cycle;
@@ -479,8 +484,10 @@ internal sealed partial class FarClaimGame
             var tint = rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint;
             if (rock is { Scanned: true, Material: Material.Ice } && !compressedContacts)
                 DrawVapor(rock);
-            DrawStone(spec.Biome, rock, point, radius * 2.45f);
+            DrawStone(spec.Biome, rock, point, radius * 2.45f, 1 / FlightZoom);
             DrawScarEmbers(spec.Biome, rock, point, radius * 2.45f);
+            if (rock.Body != null && !compressedContacts && Numerics.DistanceSquared(ship.Position, rock.Position) < 640 * 640)
+                DrawOpening(rock, current, point);
             var resonating = rock.NotchTicks > 0 || campaign.State.PulseTarget == rock.Id;
             if (resonating)
             {
@@ -516,7 +523,7 @@ internal sealed partial class FarClaimGame
             if (debris.Body is { } piece)
             {
                 draw.Glow(point, 2 * piece.Extent + 18, Ink.Alpha(color, 98));
-                DrawPiece(spec.Biome, debris.Material, point, piece, 1);
+                DrawPiece(spec.Biome, debris.Material, point, piece, 1, 1 / FlightZoom);
                 continue;
             }
             var upper = point + new Vector2(-1, -7);
@@ -766,6 +773,11 @@ internal sealed partial class FarClaimGame
                 campaign.State.Tick - port.Processing.LastRefinedAt < Campaign.TicksPerSecond)
                 draw.Glow(mount + axis * 12, 37, Ink.Alpha(Ink.Mint, 112));
         }
+        if (port.Build != null && port.Has(Facility.Shipyard))
+        {
+            var yardAngle = (int)Facility.Shipyard * MathF.PI / 3 + rotation;
+            DrawBuildSite(port, current, X(Campaign.Unit(yardAngle)), yardAngle, size, paint);
+        }
         if (current.HostileSeconds > 0)
             draw.Circle(Vector2.Zero, Campaign.BerthRadius + 29, Ink.Alpha(Ink.Red, 145), 2.6f, 24);
     }
@@ -890,10 +902,17 @@ internal sealed partial class FarClaimGame
         var aim = X(Campaign.Unit(ship.Heading));
         var tint = Procedural.Banners[(int)ship.Banner];
         var size = Campaign.ShipRadius(ship) * (player ? 3.55f : 2.7f);
+        if (!player && ShowsHullGlyph(ship, size))
+        {
+            DrawHullGlyph(ship, position, aim, tint);
+            return;
+        }
         if (!ship.Docked && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.56f))
             DrawDrive(ship, position, aim, size, Procedural.Pigment(ship.Fit.Paintwork.Trail, tint), player);
         DrawShipAssembly(ship, position, size, ship.Heading, player || !compressedContacts,
             sectorLight: player || !compressedContacts ? Catalog.Sector(ship.Sector).Biome : null);
+        if (player && ship is { Banner: Banner.Freehold, Hull: Hull.Rig } && !ship.Fit.Frame.Layout.Custom)
+            DrawWorkLamps(ship, position, size);
         if (ship.ShieldDelay > 164 && ship.Shield > 0 && (!compressedContacts || player))
             draw.Circle(position, size * .57f, Ink.Alpha(tint, (ship.ShieldDelay - 164) * 3), 2, 24);
         if (player)

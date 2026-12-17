@@ -59,7 +59,8 @@ internal static class MiningScenarios
             var resume = Campaign.Deserialize(game.Serialize());
             Check.Tick(resume, 40, pulse);
             Check.Tick(game, 40, pulse);
-            Check.That(game.Digest() == resume.Digest() && rock.Units == 20 - tons && rock.Radius < 30 &&
+            // The cohesion field can leave a one-ton island beside the remnant; count every remnant.
+            Check.That(game.Digest() == resume.Digest() && game.Local.Rocks.Sum(r => r.Units) == 20 - tons && rock.Radius < 30 &&
                 game.State.Progress.CoresSplit == 1 && game.State.Progress.Assayed == 2 &&
                 game.Local.Flotsam.Sum(x => x.Units) + game.Flagship.Cargo.Total == tons, "Core split diverged or leaked mass.");
             // Track each moving remnant rather than holding the cutter on the original centre.

@@ -347,7 +347,9 @@ internal static partial class FractureScenarios
             if (pilot.Split == 0) continue;
             if (tick == pilot.Split)
             {
-                Check.That(pilot.Parts.Length == 4 && pilot.Parts.Select(r => r.Id).Distinct().Count() == 4 &&
+                // The cohesion field (note 28) decides where the outcrop yields; seed 41731
+                // now separates three remnants instead of four. Each must still be cut on its own.
+                Check.That(pilot.Parts.Length >= 3 && pilot.Parts.Select(r => r.Id).Distinct().Count() == pilot.Parts.Length &&
                     pilot.Parts.All(r => r.Units > 0) && game.Local.Flotsam.Count(f => f.Body != null) > 1,
                     "Resonance failed to free independent bodies and chips.");
                 balances = pilot.Parts.ToDictionary(r => r.Id, r => r.Units);
@@ -378,7 +380,7 @@ internal static partial class FractureScenarios
             }
         }
         Check.That(between && clearance > 12 && game.Flagship.Position.X > pilot.Origin.X + 92 &&
-            pilot.Mined == 4 && game.Digest() == resumed?.Digest(), "Passage, remnant mining or reload diverged.");
+            pilot.Mined == pilot.Parts.Length && game.Digest() == resumed?.Digest(), "Passage, remnant mining or reload diverged.");
         Console.WriteLine($"  {total} t outcrop, {pilot.Mined} independent cuts, minimum hull clearance {clearance - 12:F1} u.");
     }
 
