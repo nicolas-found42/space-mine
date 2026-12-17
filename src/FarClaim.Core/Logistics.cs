@@ -257,6 +257,11 @@ public sealed partial class Campaign
             return false;
         }
         var gate = IsGateCrossing(ship.Sector, hop, ship.Banner);
+        if (gate && !TryPhaseFiveOrdinaryGateTraffic(ship, ship.Sector, hop, out var gateBlocker))
+        {
+            WaitForBookedRoute(ship, gateBlocker ?? "Gate crossing refused · no toll charged");
+            return false;
+        }
         var duty = !gate && ship.Banner == Banner.Freehold && ship.Payload > 0 ? MeridianTransitDuty(ship.Sector, hop) : 0;
         if (duty > Credits)
         {

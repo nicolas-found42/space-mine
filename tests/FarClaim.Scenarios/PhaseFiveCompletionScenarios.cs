@@ -819,6 +819,9 @@ internal static class PhaseFiveCompletionScenarios
             "Gate was not drained.");
         Check.That(game.PhaseFiveGateBlockade(new PhaseFiveGateBlockade(Catalog.Home, Neighbor, true)).Ok && gateRecord.Blockade,
             "Gate was not blockaded.");
+        Check.That(!game.TransportEdgesFrom(Catalog.Home, Banner.Freehold).Any(e => e.Kind == TransportEdgeKind.Gate) &&
+            !game.IsOperationalGateBetween(Catalog.Home, Neighbor),
+            "Blockaded gate remained available to ordinary routed traffic.");
         var afterCommitQuote = game.PhaseFiveGateQuote(Catalog.Home, Neighbor, Banner.Freehold, Material.Cells);
         Check.That(!afterCommitQuote.Available && afterCommitQuote.DetourAvailable &&
             afterCommitQuote.DetourSeconds == Campaign.RouteHopSeconds && afterCommitQuote.Blocker is not null,
@@ -842,8 +845,10 @@ internal static class PhaseFiveCompletionScenarios
         var repair = game.PhaseFiveGateRepair(new PhaseFiveGateRepair(Catalog.Home, Neighbor, IntegrityPoints: 20, ChargePoints: 50));
         Check.That(repair.Ok && gateRecord.IntegrityA == 100 && gateRecord.IntegrityB == 60 &&
             gateRecord.Charge == 50 && gateRecord.Repairs == 1, repair.Message);
-        Check.That(game.PhaseFiveGateQuote(Catalog.Home, Neighbor, Banner.Freehold, Material.Cells).Available,
-            "Repaired gate stayed unavailable.");
+        Check.That(game.PhaseFiveGateQuote(Catalog.Home, Neighbor, Banner.Freehold, Material.Cells).Available &&
+            game.TransportEdgesFrom(Catalog.Home, Banner.Freehold).Any(e => e.Kind == TransportEdgeKind.Gate) &&
+            game.IsOperationalGateBetween(Catalog.Home, Neighbor),
+            "Repaired gate stayed unavailable to ordinary routed traffic.");
         var uptimeBefore = gateRecord.UptimeSeconds;
         Advance(game, 2);
         Check.That(gateRecord.UptimeSeconds > uptimeBefore &&
@@ -861,6 +866,10 @@ internal static class PhaseFiveCompletionScenarios
             foreignQuote.RevenueToPartner == 1, $"Foreign access revenue split was wrong: {foreignQuote}.");
         var foreignWrongGoods = game.PhaseFiveGateQuote(Catalog.Home, Neighbor, Banner.Cinder, Material.Ore);
         Check.That(!foreignWrongGoods.Available, "Access contract covered goods outside its scope.");
+        var wrongGoodsShip = AddShip(game, Hull.Hauler, Catalog.Home, Banner.Cinder, cargo: 2);
+        Check.That(!game.TryPhaseFiveOrdinaryGateTraffic(wrongGoodsShip, Catalog.Home, Neighbor, out var wrongGoodsBlocker) &&
+            wrongGoodsBlocker is not null && game.Of(Banner.Cinder).Credits >= 0,
+            "Foreign ordinary gate traffic passed with cargo outside its access contract.");
         var foreignShip = AddShip(game, Hull.Hauler, Catalog.Home, Banner.Cinder);
         var cinderBefore = game.Of(Banner.Cinder).Credits;
         var ownerBefore = game.Of(Banner.Freehold).Credits;

@@ -232,6 +232,12 @@ public sealed partial class Campaign
                 continue;
             }
         }
+        while (list.Count > 64)
+        {
+            var closedIndex = list.FindIndex(o => o.Status is not (OpportunityStatus.Open or OpportunityStatus.Accepted));
+            if (closedIndex < 0) break;
+            list.RemoveAt(closedIndex);
+        }
         var activeCauses = list.Where(o => o.Status is OpportunityStatus.Open or OpportunityStatus.Accepted)
             .Select(o => o.CauseKey).ToHashSet(StringComparer.Ordinal);
         var episodes = State.OpportunityEpisodes ??= [];
@@ -385,7 +391,6 @@ public sealed partial class Campaign
         {
             if (list.Count > 64) return false;
             foreach (var item in list)
-            {
                 if (item is null || item.Id <= 0 || item.Id > state.NextOpportunityId || !ids.Add(item.Id) ||
                     !Valid(item.Sector) || !Enum.IsDefined(item.Material) || !Enum.IsDefined(item.Status) ||
                     item.Units is < 1 or > 100 || item.UnitsReserved is < 0 || item.UnitsFilled is < 0 ||
@@ -394,7 +399,6 @@ public sealed partial class Campaign
                     item.DeadlineTick < item.CreatedTick || item.ClosedTick < 0 || item.ClosedTick > state.Tick ||
                     item.Episode < 1 || item.Urgency < 0 || item.CauseKey.Length > 80 || item.Evidence.Length > 120)
                     return false;
-            }
         }
         if (state.OpportunityEpisodes is { } episodes &&
             (episodes.Count > 64 || episodes.Any(p => p.Key.Length > 80 || p.Value < 0))) return false;

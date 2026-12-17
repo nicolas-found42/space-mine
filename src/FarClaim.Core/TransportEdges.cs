@@ -20,12 +20,72 @@ public sealed partial class Campaign
         foreach (var project in endgame.Megastructures)
             if (project is { Kind: MegastructureKind.JumpGatePair, Complete: true, LinkedSector: { } linked } &&
                 (project.Sector == a && linked == b || project.Sector == b && linked == a))
-                return true;
+                return PhaseFiveGateRouteBlocker(a, b, Banner.Freehold) is null;
         return false;
     }
 
-    public bool IsGateCrossing(SectorId from, SectorId to, Banner banner) =>
-        banner == Banner.Freehold && IsOperationalGateBetween(from, to);
+    public string? PhaseFiveGateRouteBlocker(SectorId a, SectorId b, Banner banner, Material? cargo = null)
+    {
+        var gate = State.PhaseFive?.Gates?.Find(g => g.A == a && g.B == b || g.A == b && g.B == a);
+        if (gate is null) return null;
+        if (gate.Blockade) return "Gate is blockaded.";
+        if (gate.Charge <= 0) return "Gate is drained of charge.";
+        if (gate.IntegrityA <= 0 || gate.IntegrityB <= 0) return "A gate endpoint is damaged.";
+        if (banner != Banner.Freehold &&
+            gate.Access?.Any(c => c.Active && c.Partner == banner &&
+                (c.Covered is null || cargo is null || c.Covered == cargo)) != true)
+            return $"No access contract for {Catalog.Faction(banner).Name} covering {(cargo is { } m ? m.ToString() : "this cargo")}.";
+        return null;
+    }
+
+    public bool IsGateCrossing(SectorId from, SectorId to, Banner banner)
+    {
+        if (!IsOperationalGateBetween(from, to)) return false;
+        if (banner == Banner.Freehold) return PhaseFiveGateRouteBlocker(from, to, banner) is null;
+        var gate = State.PhaseFive?.Gates?.Find(g => g.A == from && g.B == to || g.A == to && g.B == from);
+        return gate?.Access?.Any(c => c.Active && c.Partner == banner) == true &&
+            PhaseFiveGateRouteBlocker(from, to, banner) is null;
+    }
+
+    // Ordinary routed traffic consumes the same single toll, charge and access terms as an explicit booking.
+    public bool TryPhaseFiveOrdinaryGateTraffic(Ship ship, SectorId from, SectorId to, out string? blocker)
+    {
+        blocker = null;
+        var gate = State.PhaseFive?.Gates?.Find(g => g.A == from && g.B == to || g.A == to && g.B == from);
+        if (gate is null) return true; // gates not yet transitioned to operator costs keep legacy behavior
+        Material? cargo = ship.Freight?.Terms.Material ??
+            (ship.Cargo.Ore > 0 ? Material.Ore : ship.Cargo.Cells > 0 ? Material.Cells :
+             ship.Cargo.Alloy > 0 ? Material.Alloy : ship.Cargo.Ice > 0 ? Material.Ice :
+             ship.Cargo.Relics > 0 ? Material.Relics : ship.Cargo.Silica > 0 ? Material.Silica : null);
+        blocker = PhaseFiveGateRouteBlocker(from, to, ship.Banner, cargo);
+        if (blocker is not null) return false;
+        var actor = ship.Banner;
+        if (Of(actor).Credits < gate.Toll)
+        {
+            blocker = $"Gate toll needs {gate.Toll} cr; crossing refused without charge.";
+            return false;
+        }
+        if (gate.Charge < 1)
+        {
+            blocker = "Gate is drained of charge.";
+            return false;
+        }
+        var partner = gate.Access?.Find(c => c.Active && c.Partner == actor);
+        var share = actor == Banner.Freehold ? 0 : (partner?.TollSharePercent ?? 0) * gate.Toll / 100;
+        Of(actor).Credits -= gate.Toll;
+        Of(Banner.Freehold).Credits = checked(Of(Banner.Freehold).Credits + gate.Toll - share);
+        if (share > 0 && actor != Banner.Freehold)
+            Of(actor).Credits = checked(Of(actor).Credits + share);
+        gate.Charge -= 1;
+        gate.LastSlotTick = State.Tick;
+        gate.CumulativeToll += gate.Toll;
+        gate.CumulativeTraffic += 1;
+        gate.OwnerRevenue += gate.Toll - share;
+        gate.ForeignRevenue += share;
+        if (actor != Banner.Freehold && partner is not null) partner.Used += 1;
+        (gate.History ??= []).Add($"t{State.Tick}: routed crossing {from.Value}-{to.Value} ship {ship.Id.Value} toll {gate.Toll} cr");
+        return true;
+    }
 
     public IEnumerable<TransportEdge> TransportEdgesFrom(SectorId from, Banner banner)
     {
