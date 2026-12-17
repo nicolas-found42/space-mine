@@ -2,8 +2,8 @@ using FarClaim.Core;
 
 namespace FarClaim.Desktop;
 
-// Helm-capture probe steps for ship and combat systems (research notes 18, 19 and 32). Runs after the fleet order
-// probe and ends the helm capture run.
+// Helm-capture probe steps for ship and combat systems (research notes 18, 19 and 32). Runs after the save history
+// probe.
 internal sealed partial class FarClaimGame
 {
     private void ShipSystemsProbe(int step, Action<string> click)
@@ -72,7 +72,6 @@ internal sealed partial class FarClaimGame
             case 8:
                 Console.WriteLine("Brownout passed: the cockpit warned while the capacitor drained, then the lowest-ranked scanner shut down.");
                 Console.WriteLine("Ship systems probes passed.");
-                Exit();
                 break;
         }
     }

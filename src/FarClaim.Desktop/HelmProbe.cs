@@ -480,6 +480,7 @@ internal sealed partial class FarClaimGame
                 ProbeMouseSteeringControls(Click);
                 captureNext = "154-input-options-mouse";
                 break;
+            case >= 403: PlatformProbe(frame - 403); break;
             case >= 394: ShipSystemsProbe(frame - 394, Click); break;
             case >= 390: PersistenceProbe(frame - 390, Click); break;
             case >= 386: EconomyEndgameProbe(frame - 386, Click); break;
