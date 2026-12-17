@@ -469,7 +469,7 @@ internal sealed partial class FarClaimGame
             var tint = rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint;
             if (rock is { Scanned: true, Material: Material.Ice } && !compressedContacts)
                 DrawVapor(rock);
-            DrawStone(spec.Biome, rock, point, radius * 2.45f);
+            DrawStone(spec.Biome, rock, point, radius * 2.45f, 1 / FlightZoom);
             DrawScarEmbers(spec.Biome, rock, point, radius * 2.45f);
             if (rock.Body != null && !compressedContacts && Numerics.DistanceSquared(ship.Position, rock.Position) < 640 * 640)
                 DrawOpening(rock, current, point);
@@ -508,7 +508,7 @@ internal sealed partial class FarClaimGame
             if (debris.Body is { } piece)
             {
                 draw.Glow(point, 2 * piece.Extent + 18, Ink.Alpha(color, 98));
-                DrawPiece(spec.Biome, debris.Material, point, piece, 1);
+                DrawPiece(spec.Biome, debris.Material, point, piece, 1, 1 / FlightZoom);
                 continue;
             }
             var upper = point + new Vector2(-1, -7);

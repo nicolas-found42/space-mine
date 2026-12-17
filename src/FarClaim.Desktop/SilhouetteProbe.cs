@@ -68,4 +68,47 @@ internal sealed partial class FarClaimGame
         texture.SaveAsPng(output, texture.Width, texture.Height);
         Console.WriteLine($"Rock rims differ by biome on {bodies.Count} bodies (at least {least} px between any two biomes) and stay within one cell of the collision mask.");
     }
+
+    // Checks that every cut piece in view traces to one closed loop that follows the baked
+    // edge with far fewer vertices than the pixel staircase, and that the helm drew it.
+    private void VerifyCutContours()
+    {
+        if (contourSegments == 0) throw new InvalidOperationException("No cut rock contour was drawn at close zoom.");
+        var biome = Catalog.Sector(campaign.Local.Id).Biome;
+        var report = new List<string>();
+        foreach (var rock in campaign.Local.Rocks.Where(r => r.Body != null))
+        {
+            var pixels = BakeFragment(rock.Body!, biome, rock.Material);
+            var opacity = pixels.Select(p => p.A).ToArray();
+            var loops = RockContour.Trace(opacity, FragmentBakeSize);
+            float Area(Vector2[] loop) => .5f * loop.Select((p, k) => p.X * loop[(k + 1) % loop.Length].Y - loop[(k + 1) % loop.Length].X * p.Y).Sum();
+            var outer = loops.Where(loop => Math.Abs(Area(loop)) > 4).ToArray();
+            if (outer.Length != 1)
+                throw new InvalidOperationException($"Rock {rock.Id.Value} traced to {outer.Length} contour loops.");
+            var steps = 0;
+            for (var y = 0; y < FragmentBakeSize; y++)
+            for (var x = 0; x + 1 < FragmentBakeSize; x++)
+                if (opacity[y * FragmentBakeSize + x] >= 128 != opacity[y * FragmentBakeSize + x + 1] >= 128) steps++;
+            for (var x = 0; x < FragmentBakeSize; x++)
+            for (var y = 0; y + 1 < FragmentBakeSize; y++)
+                if (opacity[y * FragmentBakeSize + x] >= 128 != opacity[(y + 1) * FragmentBakeSize + x] >= 128) steps++;
+            foreach (var vertex in outer[0])
+            {
+                int px = (int)MathF.Floor(vertex.X - .5f), py = (int)MathF.Floor(vertex.Y - .5f);
+                var straddles = false;
+                for (var dy = 0; dy <= 1; dy++)
+                for (var dx = 0; dx <= 1; dx++)
+                {
+                    int qx = px + dx, qy = py + dy;
+                    var inside = (uint)qx < FragmentBakeSize && (uint)qy < FragmentBakeSize && opacity[qy * FragmentBakeSize + qx] >= 128;
+                    straddles |= inside != ((uint)px < FragmentBakeSize && (uint)py < FragmentBakeSize && opacity[py * FragmentBakeSize + px] >= 128);
+                }
+                if (!straddles) throw new InvalidOperationException($"Rock {rock.Id.Value} contour left the baked edge at {vertex}.");
+            }
+            if (outer[0].Length * 2 > steps)
+                throw new InvalidOperationException($"Rock {rock.Id.Value} contour kept {outer[0].Length} vertices for {steps} edge steps.");
+            report.Add($"{outer[0].Length}/{steps}");
+        }
+        Console.WriteLine($"Cut rocks drew {contourSegments} contour segments; each traced one closed loop (vertices/edge steps {string.Join(", ", report)}).");
+    }
 }

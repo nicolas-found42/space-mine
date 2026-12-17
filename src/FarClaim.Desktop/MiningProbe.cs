@@ -263,6 +263,13 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("The helm marked a flyable gap between remnants, a recess that admits the hull and a slot too tight for it.");
                 break;
             case 106: CaptureBiomeSilhouettes("125-biome-silhouettes"); break;
+            case 108:
+                StageCutOpenings();
+                camera = X(new System.Numerics.Vector2(640, 120));
+                zoom = desiredZoom = 2.6f;
+                break;
+            case 110: captureNext = "126-cut-contour"; break;
+            case 111: VerifyCutContours(); break;
         }
     }
 }
