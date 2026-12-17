@@ -79,6 +79,7 @@ public sealed partial class Campaign
         SetPortSupplyPriority priority => SetSupplyPriority(priority),
         PlaceLimitOrder limit => RegisterLimitOrder(limit),
         ChooseCharterReward reward => SettleCharterReward(reward),
+        AcknowledgeEnding ending => AcknowledgeCampaignEnding(ending),
         StartLift lift => ScheduleLift(lift),
         OpenLift cmd => FractureLift(cmd.Sector),
         PressOre cmd => UsePress(cmd),

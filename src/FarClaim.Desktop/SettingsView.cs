@@ -81,7 +81,7 @@ internal sealed partial class FarClaimGame
 
     private void OpenSettings()
     {
-        if (deck is Deck.Settings or Deck.Recovery) return;
+        if (deck is Deck.Settings or Deck.Recovery or Deck.Ending) return;
         rebindingAction = null;
         bindingNotice = "";
         confirmResetKeys = false;

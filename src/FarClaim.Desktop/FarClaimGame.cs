@@ -17,7 +17,7 @@ namespace FarClaim.Desktop;
 
 internal enum ProbeMode { None, Capture, Campaign, Opening, Benchmark, Promo }
 internal enum SaveProtection { None, Unreadable, NewerVersion }
-internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Settings, Recovery, Setup }
+internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Settings, Recovery, Setup, Ending }
 internal enum ChartLayer { Claims, Routes, Markets, Production }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
 internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled, bool PrimaryFocus = false,
@@ -247,6 +247,7 @@ internal sealed partial class FarClaimGame : Game
         if (probeDirectory is null) campaign.CaptureSave();
         if (probeDirectory is not null) Directory.CreateDirectory(probeDirectory);
         OpenPendingRecovery();
+        OpenPendingEnding();
     }
 
     protected override void Update(GameTime gameTime)
@@ -380,6 +381,23 @@ internal sealed partial class FarClaimGame : Game
             if (direction.X != 0 || Press(Keys.Left) || Press(Keys.Right))
                 MoveFocusAcross(direction.X != 0 ? direction.X : Press(Keys.Right) ? 1 : -1);
             if (Press(Keys.Enter) || PadPressed(Buttons.A))
+            {
+                if (focus < 0 || focus >= hotspots.Count) FocusPrimaryAction();
+                ActivateFocused();
+            }
+            else if (onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released)
+                ActivateAt(cursor);
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (deck == Deck.Ending)
+        {
+            var direction = pad.IsConnected ? RepeatControllerDirection(pad, elapsed) : Point.Zero;
+            if (direction.X != 0 || Press(Keys.Left) || Press(Keys.Right))
+                MoveFocusAcross(direction.X != 0 ? direction.X : Press(Keys.Left) ? -1 : 1);
+            if (Press(Keys.Escape) || PadPressed(Buttons.B)) ContinueAfterEnding();
+            else if (Press(Keys.Enter) || PadPressed(Buttons.A))
             {
                 if (focus < 0 || focus >= hotspots.Count) FocusPrimaryAction();
                 ActivateFocused();
@@ -858,7 +876,11 @@ internal sealed partial class FarClaimGame : Game
             }
         }
         PresentSignals();
-        if (!benchmarkProbe) OpenPendingRecovery();
+        if (!benchmarkProbe)
+        {
+            OpenPendingRecovery();
+            OpenPendingEnding();
+        }
     }
 
     private void OpenPendingRecovery()
@@ -1334,7 +1356,7 @@ internal sealed partial class FarClaimGame : Game
             }
             else if (ShowCharterAward)
                 Control(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), style: ControlStyle.Primary, glyph: Mark.Charter);
-            if (!promoProbe && deck is not (Deck.Recovery or Deck.Setup))
+            if (!promoProbe && deck is not (Deck.Recovery or Deck.Setup or Deck.Ending))
             {
                 DrawTop();
                 DrawFleetCommandOverlay();
