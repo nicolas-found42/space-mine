@@ -23,7 +23,7 @@ internal sealed partial class FarClaimGame
     private static readonly Vector2 SkyCenter = new(720, 400);
     private static readonly Vector2 SkyReach = new(530, 255);
 
-    internal static List<LandmarkView> LandmarkViews(SectorId at)
+    internal List<LandmarkView> LandmarkViews(SectorId at)
     {
         var views = new List<LandmarkView>();
         var own = Vistas[at.Value];
@@ -32,7 +32,7 @@ internal sealed partial class FarClaimGame
         var from = Catalog.Sector(at).Map;
         foreach (var landmark in Landmarks)
         {
-            if (landmark.Host == at || !Catalog.Lanes.Any(lane => lane.A == at && lane.B == landmark.Host || lane.B == at && lane.A == landmark.Host))
+            if (landmark.Host == at || !campaign.Network.Lanes.Any(lane => lane.A == at && lane.B == landmark.Host || lane.B == at && lane.A == landmark.Host))
                 continue;
             var offset = Catalog.Sector(landmark.Host).Map - from;
             var distance = offset.Length();
@@ -106,7 +106,7 @@ internal sealed partial class FarClaimGame
         }
         foreach (var landmark in Landmarks)
         {
-            var neighbours = Catalog.Lanes.Count(lane => lane.A == landmark.Host || lane.B == landmark.Host);
+            var neighbours = campaign.Network.Lanes.Count(lane => lane.A == landmark.Host || lane.B == landmark.Host);
             if (seen[landmark.Name] != neighbours + 1)
                 throw new InvalidOperationException($"{landmark.Name} was seen from {seen[landmark.Name]} skies, expected {neighbours + 1}.");
         }

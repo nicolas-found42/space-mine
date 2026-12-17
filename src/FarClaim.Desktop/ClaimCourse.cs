@@ -36,7 +36,7 @@ internal sealed partial class FarClaimGame
 
     private SectorId? NeighboringHomeLink(SectorId sector)
     {
-        foreach (var lane in Catalog.Lanes)
+        foreach (var lane in campaign.Network.Lanes)
         {
             if (lane.A == sector && atlasBoard.CorridorReachable[lane.B.Value]) return lane.B;
             if (lane.B == sector && atlasBoard.CorridorReachable[lane.A.Value]) return lane.A;

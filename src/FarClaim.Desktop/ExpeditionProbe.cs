@@ -200,6 +200,21 @@ internal sealed partial class FarClaimGame
                 break;
             case 105:
                 Console.WriteLine("Changed stance, role, drones, paid repairs and depot priority, then funded all three Grand Drydock stages.");
+                Navigate(Deck.Setup);
+                break;
+            case 107:
+                Select("LANES   /   CLASSIC");
+                captureNext = "15-seeded-setup";
+                break;
+            case 109:
+                Select("LAUNCH EXPEDITION");
+                if (!campaign.Network.Generated || !campaign.Network.Reaches(campaign.State.Config!.Uncharted))
+                    throw new InvalidDataException("The expedition did not launch the previewed lane network.");
+                Navigate(Deck.Atlas);
+                captureNext = "16-seeded-atlas";
+                break;
+            case 111:
+                Console.WriteLine("Seeded expedition opened a connected Atlas.");
                 Exit();
                 break;
         }

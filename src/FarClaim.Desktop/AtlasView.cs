@@ -2025,15 +2025,15 @@ internal sealed partial class FarClaimGame
         public void Refresh(Campaign campaign, SectorId selectedSector, Material commodity, bool claims)
         {
             Telemetry.Refresh(campaign);
-            EnsureCapacity();
-            CaptureLanes();
+            EnsureCapacity(campaign.Network.Lanes.Length);
+            CaptureLanes(campaign.Network);
             ComputeNavigation(campaign, campaign.Flagship.Sector, selectedSector, claims && IsOpenClaimAnchor(campaign.At(selectedSector)));
             ComputeClaims(campaign);
             ComputeRoutes(campaign, selectedSector);
             ComputeMarkets(campaign, selectedSector, commodity);
         }
 
-        private void EnsureCapacity()
+        private void EnsureCapacity(int lc)
         {
             var sc = Math.Max(1, Catalog.SectorCount);
             if (SectorCount != sc)
@@ -2070,8 +2070,6 @@ internal sealed partial class FarClaimGame
                 PriceHeat = new float[sc];
             }
 
-            var lc = 0;
-            foreach (var _ in Catalog.Lanes) lc++;
             if (Lanes.Length < lc)
             {
                 Lanes = new LanePair[lc];
@@ -2083,10 +2081,10 @@ internal sealed partial class FarClaimGame
             LaneCount = lc;
         }
 
-        private void CaptureLanes()
+        private void CaptureLanes(LaneNetwork network)
         {
             var i = 0;
-            foreach (var lane in Catalog.Lanes)
+            foreach (var lane in network.Lanes)
             {
                 if (i < Lanes.Length) Lanes[i] = new(lane.A, lane.B);
                 i++;

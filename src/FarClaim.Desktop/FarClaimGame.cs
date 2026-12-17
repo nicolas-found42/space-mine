@@ -1152,7 +1152,7 @@ internal sealed partial class FarClaimGame : Game
 
     private SectorId FirstLane(SectorId at)
     {
-        foreach (var lane in Catalog.Lanes)
+        foreach (var lane in campaign.Network.Lanes)
         {
             if (!campaign.Charted(lane.A) || !campaign.Charted(lane.B)) continue;
             if (lane.A == at) return lane.B;

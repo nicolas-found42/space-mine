@@ -948,7 +948,7 @@ internal sealed partial class FarClaimGame
         Control(new(1035, 398, 346, 32), $"APPROACH: {eg.Approach} -> {nextApproach}",
             () => Apply(new SetCrisisApproach(nextApproach)), approachBlocker is null,
             glyph: Mark.Found, disabledReason: approachBlocker);
-        var affected = Catalog.Neighbors(sector.Id).ToArray()
+        var affected = campaign.Network.Neighbors(sector.Id).ToArray()
             .Where(neighbor => eg.AffectedSectors.Contains(neighbor.Value))
             .Select(neighbor => Catalog.Sector(neighbor).Name);
         var nearby = string.Join(" · ", affected);
@@ -961,7 +961,7 @@ internal sealed partial class FarClaimGame
             .Where(candidate => candidate.Id != sector.Id && campaign.Charted(candidate.Id) &&
                 candidate.Port is { Owner: Banner.Freehold, Integrity: > 0 } &&
                 campaign.MegastructureAt(MegastructureKind.JumpGatePair, candidate.Id)?.LinkedSector != sector.Id)
-            .OrderBy(candidate => Campaign.Connected(sector.Id, candidate.Id))
+            .OrderBy(candidate => campaign.Linked(sector.Id, candidate.Id))
             .ThenBy(candidate => candidate.Id.Value).Select(candidate => candidate.Id).ToArray();
         var link = gate?.LinkedSector ?? (megaprojectGateSelection is { } preferred && endpoints.Contains(preferred)
             ? preferred : endpoints.Length > 0 ? endpoints[0] : (SectorId?)null);

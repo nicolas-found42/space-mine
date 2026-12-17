@@ -459,7 +459,7 @@ internal sealed partial class FarClaimGame
         }
 
         var laneIndex = 0;
-        foreach (var lane in Catalog.Lanes)
+        foreach (var lane in campaign.Network.Lanes)
         {
             var pa = MapOf(lane.A);
             var pb = MapOf(lane.B);

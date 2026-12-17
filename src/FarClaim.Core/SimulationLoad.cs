@@ -25,7 +25,7 @@ public static class SimulationLoad
                 Level = 2, Funds = 2600, Stock = i % 2 == 0 ? new(Ore: 17, Ice: 66, Cells: 80) : new(Ore: 20, Ice: 29, Cells: 9),
                 MarketStock = new(Ore: 10, Ice: 6, Cells: 10), SupplySeconds = 16 };
         }
-        var routes = Network.Lanes.Where(lane => lane.A != Catalog.Home && lane.B != Catalog.Home).ToArray();
+        var routes = game.Network.Lanes.Where(lane => lane.A != Catalog.Home && lane.B != Catalog.Home).ToArray();
         for (var i = 0; i < 60; i++)
         {
             var lane = routes[i % routes.Length];
