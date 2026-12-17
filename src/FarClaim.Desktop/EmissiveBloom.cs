@@ -6,7 +6,34 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private EmissiveBloom? emissiveBloom;
-    private bool bloomChecked, bloomReady;
+    private bool bloomChecked, bloomReady, bloomProbed;
+    private static readonly string[] BloomModeNames = ["OFF", "SOFT", "SHADER"];
+
+    // FAR_CLAIM_BLOOM still wins so diagnostics can force a backend; otherwise Settings chooses it.
+    private static string? ForcedBloom =>
+        Environment.GetEnvironmentVariable("FAR_CLAIM_BLOOM") is { Length: > 0 } backend ? backend : null;
+
+    private string? BloomBackend => ForcedBloom ?? settings.BloomMode switch
+    {
+        1 => "post",
+        2 => "shader",
+        _ => null
+    };
+
+    private string BloomCaption => ForcedBloom is { } forced ? $"BLOOM · {forced.ToUpperInvariant()} (ENV)" :
+        settings.BloomMode != 0 && bloomChecked && emissiveBloom is null ? "BLOOM · UNAVAILABLE" :
+        $"BLOOM · {BloomModeNames[settings.BloomMode]}";
+
+    private void CycleBloom()
+    {
+        settings.BloomMode = (settings.BloomMode + 1) % BloomModeNames.Length;
+        // The next frame creates the chosen backend; the old targets are released now.
+        emissiveBloom?.Dispose();
+        emissiveBloom = null;
+        bloomChecked = false;
+        bloomReady = false;
+        SaveSettingsQuietly();
+    }
 
     private void PrepareEmissiveBloom()
     {
@@ -14,10 +41,10 @@ internal sealed partial class FarClaimGame
         if (!bloomChecked)
         {
             bloomChecked = true;
-            emissiveBloom = EmissiveBloom.TryCreate(GraphicsDevice, draw,
-                Environment.GetEnvironmentVariable("FAR_CLAIM_BLOOM"));
-            if (probeDirectory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_BLOOM_PROBE") == "1")
+            emissiveBloom = EmissiveBloom.TryCreate(GraphicsDevice, draw, BloomBackend);
+            if (!bloomProbed && probeDirectory is not null && Environment.GetEnvironmentVariable("FAR_CLAIM_BLOOM_PROBE") == "1")
             {
+                bloomProbed = true;
                 ProbeExitCode = RunEmissiveProbe();
                 Exit();
             }

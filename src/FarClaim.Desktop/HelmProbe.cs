@@ -276,6 +276,7 @@ internal sealed partial class FarClaimGame
             case 34:
                 if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != Math.Min(24, InputBindings.Actions.Length - 24))
                     throw new InvalidOperationException("Bindings were lost across pagination.");
+                ProbeBloomSetting(Click);
                 Pad(0);
                 Pad(Buttons.B);
                 if (deck != Deck.Help) throw new InvalidOperationException("Controller Back did not return from Settings.");

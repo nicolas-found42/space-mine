@@ -416,6 +416,7 @@ internal sealed class GameSettings
     public bool InvertThrust { get; set; }
     public bool InvertAim { get; set; }
     public bool ControllerRumble { get; set; } = true;
+    public int BloomMode { get; set; }
 
     public static GameSettings Load(string path)
     {
@@ -459,5 +460,6 @@ internal sealed class GameSettings
         MusicLevel = Math.Clamp(MusicLevel, 0f, 1f);
         UiLevel = Math.Clamp(UiLevel, 0f, 1f);
         StickDeadZonePercent = Math.Clamp(StickDeadZonePercent, 6, 34);
+        BloomMode = Math.Clamp(BloomMode, 0, 2);
     }
 }

@@ -373,6 +373,9 @@ internal sealed partial class FarClaimGame
         Control(new(left, row, half, height), "PHOTOSENSITIVITY FILTER", TogglePhotosensitivity,
             selected: settings.PhotosensitivityFilter, style: ControlStyle.Toggle,
             visible: settings.PhotosensitivityFilter ? "PHOTOSENSITIVITY FILTER ON" : "PHOTOSENSITIVITY FILTER OFF");
+        Control(new(left + half + 12, row, half, height), "BLOOM", CycleBloom, enabled: ForcedBloom is null,
+            disabledReason: "FAR_CLAIM_BLOOM sets the bloom backend for this run.", style: ControlStyle.Secondary,
+            visible: BloomCaption, accessibleText: $"{BloomCaption}. Low Flash and reduced motion suppress it.");
         row += rowStep;
         Control(new(left, row, half, height), "SAVE CAMPAIGN", () => Save(announce: true),
             style: ControlStyle.Primary, glyph: Mark.Check, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Save)),
