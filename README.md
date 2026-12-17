@@ -18,15 +18,19 @@ If the SDK lives in `~/.dotnet` and your shell cannot find it, use `~/.dotnet/do
 | --- | --- |
 | **Q** | Survey the belt. Scanned rocks reveal their contents and yield more material per cut. |
 | **W**, **A/D**, **Space** | Thrust, rotate, and brake. Release thrust to coast. |
+| **Mouse / Shift** | Cursor aim is on by default in flight; hold **Shift** or toggle it in Settings. **L** cycles flight assist. |
 | **R** or left mouse | Cut a rock. Close to collecting distance and make room in the hold. |
-| **Z** | Precision-cut a scanned vein marked TRACE. It runs hotter and recovers trace material. |
+| **RMB (hold) / 1–5 / wheel** | Quick-Cut mode selector: Bulk, Precision Trace, Strip, Core Pulse, Skim. |
+| **Z** | Precision-cut a scanned Grade 3–4 vein or Relic seam. It runs hotter and recovers trace material. |
 | **T** | Strip a surveyed surface quickly. Some material becomes waste. |
 | **X** with **Space** | Steady a core pulse. Once the anchor sets, shift to a second face to cut towards it. |
 | **F** or right mouse | Fire the fitted weapon. Asteroids and loose cargo can intercept a shot. |
-| **E** | Dock inside the berth ring at low speed. Sell the hold in Exchange. |
+| **E** | Dock inside the berth ring under 105 u/s. Sell the hold in Exchange. |
 | **Tab**, then pick a neighboring sector | Inspect the atlas and lock a jump lane. Reach the marker and press **J**. |
-| **F2**, **F3**, **F4** | Fleet, charter office, station services. |
-| **F5**, **F8**, **F10** | Save, restore, handbook and settings. |
+| **F2**, **F3**, **F4** | Fleet, charter office, station services (Fleet and Charters unlock after the first Exchange sale). |
+| **F5**, **F8**, **F10** | Save, restore, and Pilot Handbook. **Esc** opens the dedicated Settings modal. |
+
+The opening **Wake Check-Out** is a five-step guided contract: scan the three starter boulders, cut and tractor the first chunk, demonstrate precision/core splitting on the Grade-3 ice boulder, berth and sell at the Exchange, then unlock the Fleet and Charter decks progressively. It can be turned off in Settings. Key bindings live in `bindings.json` under `FarClaim` in Local Application Data and can be remapped in-game with conflict checks; a twin-stick gamepad is also supported.
 
 Cuts stay on the face you hit. The Split cutter peels a broad chip and the Bore resonator can open a passage. If a piece breaks free, follow it and aim at solid material again. Keep a clear path between loose ore and the tractor. See [physical asteroid fracture](docs/research/27-rock-fracture.md) for the controls and simulation limits.
 
@@ -45,13 +49,15 @@ Dock at a service yard and open **F4 → Fittings**. Choose **Beam** or **Gun**,
 
 Cargo mass affects acceleration and turning, and rising heat gradually reduces thrust. Outfitting shows braking time and compares cool-thrust performance at the current load.
 
-Earned charter awards can be filed from the charter office. Cash at the Wake can fund an outfitting appointment or a first freight load. Configure a crewed second ship with Mine and select its work sector, commodity, and receiving port. Enable nearby prospecting if crews should seek another reachable belt when the assigned source dries up. Freehold depots supply construction and production, and public exchanges settle commodity sales for credits. The Atlas shows booked and anticipated arrivals, forecasts shortages, and lets you plot standing orders and review diplomatic costs before committing.
+Earned charter awards can be filed from the charter office, choosing between a cash grant and a tangible branch reward (blueprint, named officer, probe pack, or hub license). Cash at the Wake can fund an outfitting appointment or a first freight load. Configure a crewed second ship with Mine and select its work sector, commodity, and receiving port. Enable nearby prospecting if crews should seek another reachable belt when the assigned source dries up. Freehold depots supply construction and production, and public exchanges settle commodity sales for credits. The Atlas shows booked and anticipated arrivals, forecasts shortages, and lets you plot standing orders, place limit orders, launch probes, and review diplomatic costs before committing.
 
-Order new hulls from the shipyard. Construction begins when the yard has the materials and the faction can pay. The Freight Office offers funded depot loads with a delivery window. Fleet postings give assay crews surveyed seams to sample and let packet carriers queue first for short depot supply. Crews can withdraw, spend fuel to reach a shipyard, and repair before resuming their duty. In combat, escorts can screen a lane or name a ship as their ward, and batteries draw from the station's physical cell reserve.
+Order new hulls from the shipyard slipway (all hulls build through queued work). Construction begins when the yard has the materials and the faction can pay. The Freight Office offers funded depot loads with a delivery window. Fleet postings give assay crews surveyed seams to sample and let packet carriers queue first for short depot supply. Crews can withdraw, spend fuel to reach a shipyard, and repair before resuming their duty. In combat, escorts can screen a lane or name a ship as their ward, and batteries draw from the station's physical cell reserve.
 
-Place a relay from a physical construction kit near the center of an unoccupied sector. Stored flux cells keep the relay powered. Loss of supply or sustained hostile presence can break a claim. The final charter requires seven connected, defensible claims, five crewed ships, an operating logistics network, and a physical proof chosen at the Security desk. Deliver a witnessed lot of cells to a frontier relay or demonstrate actual recharges at two named relays.
+Crew signing bonuses are separate from per-cycle payroll: each completed automated Mine/Haul delivery or 60 seconds of active Patrol/Escort duty charges 12 cr per crew member; unpaid crews stand down to berth and re-engage once the treasury can cover wages. Level-II–III refineries and shipyards consume 1 alloy and 1 silica per 120 seconds, throttling to 0.6x output when unstocked. Relic-rich belts lie 3–4 hops from Home; Relics never drop from unscanned bulk cuts and require scanned Grade 3–4 seams worked by precision assay, Vein Sieve, or a two-anchor core split. Level-I exchanges cap Relic intake at 4 t until upgraded or covered by a Trade treaty. Shipyards also overhaul module wear at 0.5 cr per wear point, while Repair Paste remains the field consumable.
 
-The app saves in the current user's Local Application Data directory under `FarClaim`. It retains the previous valid generation alongside the primary save. Manual save acknowledges the completed snapshot's tick.
+Place a relay from a physical construction kit near the center of an unoccupied sector. Stored flux cells keep the relay powered. Loss of supply or sustained hostile presence can break a claim. The final charter requires seven connected, defensible claims, five crewed ships, an operating logistics network, and a physical proof chosen at the Security desk, held through 180 seconds of beacon load. Crossing 3, 5, and 7 claims triggers telegraphed corridor crises (Meridian Tariff Squeeze, Cinder Raider Surge, Ratification Stress Test), each answerable by Tactical Steel or Industrial Leverage. Megastructures and broader crisis escalations move to the post-Charter Open Sector. A 150 cr Border Ceasefire grants a 60 s truce when diplomacy needs an exit ramp.
+
+The app saves in the current user's Local Application Data directory under `FarClaim`. It retains the previous valid generation alongside the primary save. Saves use format version 10; manual save acknowledges the completed snapshot's tick.
 
 ## Run checks
 
