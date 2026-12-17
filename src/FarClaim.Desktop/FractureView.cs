@@ -263,8 +263,11 @@ internal sealed partial class FarClaimGame
             draw.Line(center + new Vector2(-6, 6) * px, center + new Vector2(6, -6) * px, color, 2.2f * px);
         }
         else draw.Circle(center, 8 * px, color, 1.4f * px, 10);
-        draw.Center(label, center + new Vector2(1, 14) * px, 13 * px, Ink.Alpha(Ink.Background, 220));
-        draw.Center(label, center + new Vector2(0, 13) * px, 13 * px, color);
+        // A plate, not a drop shadow: the label lands on bright rock as often as on dark space.
+        var labelAt = center + new Vector2(0, 13) * px;
+        var labelWidth = draw.Mono.Measure(label, 13 * px);
+        draw.Rect(labelAt.X - labelWidth / 2 - 4 * px, labelAt.Y - 2 * px, labelWidth + 8 * px, 17 * px, Ink.Alpha(Ink.Background, 215));
+        draw.Center(label, labelAt, 13 * px, color);
     }
 
     // A pixel size above zero marks a cut piece in the flight world, which also gets its contour.
