@@ -140,7 +140,7 @@ internal sealed partial class FarClaimGame
                 campaign.Flagship.Docked = true;
                 campaign.Of(Banner.Freehold).Credits = 9000;
                 campaign.Local.Port!.Stock = new(Alloy: 54, Cells: 50);
-                if (!Apply(new Commission(Hull.Escort, Catalog.Home)).Ok) throw new InvalidOperationException("Wing yard failed.");
+                if (!ProbeCommission(Hull.Escort, Catalog.Home).Ok) throw new InvalidOperationException("Wing yard failed.");
                 var member = campaign.State.Ships[^1];
                 if (!Apply(new Recruit(member.Id, member.RequiredCrew)).Ok ||
                     !Apply(new Assign(member.Id, new(Duty.Escort, Catalog.Home, Catalog.Home, Ward: campaign.Flagship.Id))).Ok)

@@ -97,10 +97,16 @@ internal sealed partial class FarClaimGame
             case 225: PrepareAtlasDraft(); break;
             case 242: ProbeClick(1200, 731); break;
             case 244: ProbeClick(1102, 364); break;
+            case 245:
+                // The duty button cycles Mine, Salvage, Haul; the second press reaches freight.
+                ProbeClick(1102, 364);
+                if (routeDraft is not { Order.Duty: Duty.Haul })
+                    throw new InvalidOperationException("The duty control did not reach Haul in two presses.");
+                break;
             case 246: ClickChartSector(Catalog.Home); break;
             case 248: ClickChartSector(new(4)); break;
             case 249:
-                ProbeClick(1200, 707);
+                ProbeClick(1200, 729);
                 if (routeDraft is not { Order: { Destination.Value: not 4 } } alternate ||
                     campaign.Find(alternate.Ship) is not { Order.Duty: Duty.Mine })
                     throw new InvalidOperationException("The alternate buyer did not edit only the draft.");
