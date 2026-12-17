@@ -754,6 +754,11 @@ internal sealed partial class FarClaimGame
                 campaign.State.Tick - port.Processing.LastRefinedAt < Campaign.TicksPerSecond)
                 draw.Glow(mount + axis * 12, 37, Ink.Alpha(Ink.Mint, 112));
         }
+        if (port.Build != null && port.Has(Facility.Shipyard))
+        {
+            var yardAngle = (int)Facility.Shipyard * MathF.PI / 3 + rotation;
+            DrawBuildSite(port, current, X(Campaign.Unit(yardAngle)), yardAngle, size, paint);
+        }
         if (current.HostileSeconds > 0)
             draw.Circle(Vector2.Zero, Campaign.BerthRadius + 29, Ink.Alpha(Ink.Red, 145), 2.6f, 24);
     }

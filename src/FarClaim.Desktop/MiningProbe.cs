@@ -270,6 +270,15 @@ internal sealed partial class FarClaimGame
                 break;
             case 110: captureNext = "126-cut-contour"; break;
             case 111: VerifyCutContours(); break;
+            case 113: StageBuildSite(); break;
+            case 115: captureNext = "127-yard-build-site"; break;
+            case 116: VerifyBuildSite(); break;
+            case 118: captureNext = "128-yard-build-site-half"; break;
+            case 119:
+                if (drawnBuildSite is not { Progress: .5f } half || half.Pods.Any(pod => pod.Delivered != pod.Required))
+                    throw new InvalidOperationException($"The funded build site did not show half its frame with full pods: {drawnBuildSite}.");
+                Console.WriteLine("The yard build site showed 10/20 alloy, empty cell and silica pods, then full pods and half the cradle once funded.");
+                break;
         }
     }
 }
