@@ -117,7 +117,8 @@ var scenarios = new (string Name, Action Run)[]
     ("postings offer a choice of the two best open postings", FleetOrdersScenarios.PostingChoiceOfTwo),
     ("clone a squadron and queue its reinforcements", FleetOrdersScenarios.CloneSquadronQueuesReinforcements),
     ("opt-in flagship tow keeps fit and cargo, loaner as fallback", FleetOrdersScenarios.FlagshipTowKeepsFitAndCargo),
-    ("miner bulk pick leaves high-grade rock intact", FleetOrdersScenarios.MinerPickBulkLeavesHighGradeIntact)
+    ("miner bulk pick leaves high-grade rock intact", FleetOrdersScenarios.MinerPickBulkLeavesHighGradeIntact),
+    ("refine and return haul brings back only its own product", FleetOrdersScenarios.RefineAndReturnHaul)
 };
 try
 {

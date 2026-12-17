@@ -21,6 +21,7 @@ public sealed partial class Campaign
     {
         StepWingOrder();
         StepRaiderHunts();
+        StepRefineClaims();
     }
 
     private static void ValidateFleetOrders(CampaignState state)
@@ -29,5 +30,6 @@ public sealed partial class Campaign
         ValidateRaiderHunts(state);
         ValidateEscortPostings(state);
         ValidateMiningPicks(state);
+        ValidateRefineOrders(state);
     }
 }

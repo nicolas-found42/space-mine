@@ -33,6 +33,31 @@ internal sealed partial class FarClaimGame
         toastSeconds = 0;
     }
 
+    private void PrepareRefineProbe()
+    {
+        campaign = Campaign.New();
+        campaign.At(new(1)).Port = new()
+        {
+            Owner = Banner.Freehold, Facilities = Facilities.Depot | Facilities.Refinery, Funds = 1500, SupplySeconds = 18
+        };
+        var hauler = new Ship
+        {
+            Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Name = "Probe smelter run",
+            Hull = Hull.Hauler, Fit = Catalog.DefaultFit(Hull.Hauler), Sector = Catalog.Home, Next = Catalog.Home,
+            Order = new(Duty.Haul, Catalog.Home, new(1), Material.Ore)
+        };
+        hauler.HitPoints = hauler.MaximumHull;
+        hauler.Crew = hauler.RequiredCrew;
+        campaign.State.Ships.Add(hauler);
+        probeHunter = hauler.Id;
+        Navigate(Deck.Fleet);
+        fleetAux = FleetAux.None;
+        fleetFilter = FleetFilter.All;
+        showCrewPostings = false;
+        SelectShip(hauler);
+        toastSeconds = 0;
+    }
+
     private void PrepareFlagshipTowProbe()
     {
         campaign = Campaign.New();
@@ -254,6 +279,30 @@ internal sealed partial class FarClaimGame
                 break;
             case 94:
                 Console.WriteLine("Mining pick passed: the miner's order draft switched to bulk cuts and transmitted it.");
+                PrepareRefineProbe();
+                campaign.At(new(1)).Port!.Facilities = Facilities.Depot;
+                break;
+            case 95:
+                if (!hotspots.Any(item => item.Label == "REFINE / ONE WAY" && !item.Enabled))
+                    throw new InvalidOperationException("The refine toggle was offered for a destination with no refinery.");
+                campaign.At(new(1)).Port!.Facilities = Facilities.Depot | Facilities.Refinery;
+                break;
+            case 96:
+                click("REFINE / ONE WAY");
+                break;
+            case 97:
+                if (!hotspots.Any(item => item.Label == "REFINE / RETURN PRODUCT" && item.Enabled) ||
+                    !hotspots.Any(item => item.Label == "STOCK TARGET" && item.Enabled))
+                    throw new InvalidOperationException("The refine toggle did not switch the haul draft to refine and return.");
+                click("TRANSMIT ORDER");
+                break;
+            case 98:
+                if (campaign.Find(probeHunter) is not { Order: { Duty: Duty.Haul, Refine: true, StockTarget: 0, SettleAtExchange: false } })
+                    throw new InvalidOperationException("TRANSMIT ORDER did not carry the refine-and-return haul.");
+                captureNext = "168-refine-return";
+                break;
+            case 99:
+                Console.WriteLine("Refine return passed: the toggle stayed off without a refinery, then transmitted a refine-and-return haul.");
                 Console.WriteLine("Fleet order probes passed.");
                 Exit();
                 break;

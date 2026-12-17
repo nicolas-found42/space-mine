@@ -544,7 +544,8 @@ public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destina
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     ShipId? Ward = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] OrderAutonomy Autonomy = default,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] MiningPick Pick = MiningPick.Grade)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] MiningPick Pick = MiningPick.Grade,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Refine = false)
 {
     public static Order StandbyAt(SectorId sector) => new(Duty.Standby, sector, sector);
 
@@ -566,6 +567,7 @@ public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destina
         : !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material))
         : Ward is not null && Duty != Duty.Escort ? ActionResult.Reject("Only an escort can name a ward.")
         : !Campaign.IsDefinedPick(Pick) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Pick), (int)Pick))
+        : Campaign.RefineShapeBlocker(this) is { } refine ? ActionResult.Reject(refine)
         : !Autonomy.ValidFor(this) ? ActionResult.Reject("Autonomy mode or quantity does not match the standing order.")
         : ActionResult.Accept(string.Empty);
 }

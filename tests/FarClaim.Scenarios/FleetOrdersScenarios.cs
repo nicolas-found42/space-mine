@@ -571,4 +571,124 @@ internal static class FleetOrdersScenarios
         Check.That(bulkHigh.Units < high, "Bulk did not fall back to the only rock of the ordered material.");
         Check.World(bulk);
     }
+
+    private static (Campaign Game, Ship Hauler, Port Home, Port Refinery, SectorId At) RefineFixture()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        game.State.NextRaiderSpawnTick = 100_000;
+        var at = new SectorId(1);
+        var refinery = game.At(at).Port = new()
+        {
+            Owner = Banner.Freehold, Facilities = Facilities.Refinery | Facilities.Depot, Funds = 1500, SupplySeconds = 18,
+            Stock = new(Alloy: 12)
+        };
+        game.Of(Banner.Freehold).Credits = 9000;
+        var home = game.Local.Port!;
+        home.Stock = new(Ore: 60, Alloy: 40, Cells: 60);
+        Check.Give(game, new Commission(Hull.Hauler, Catalog.Home));
+        var hauler = game.State.Ships[^1];
+        Check.Give(game, new Recruit(hauler.Id, hauler.RequiredCrew));
+        return (game, hauler, home, refinery, at);
+    }
+
+    public static void RefineAndReturnHaul()
+    {
+        var (game, hauler, home, refinery, at) = RefineFixture();
+        var order = new Order(Duty.Haul, Catalog.Home, at, Material.Ore, Refine: true);
+
+        // Refine and return needs ore or ice, a repeating depot order, an owned refinery and a haul duty.
+        Check.That(!game.Execute(new Assign(hauler.Id, order with { Material = Material.Alloy })).Ok,
+            "A refine order accepted a refined product as its raw material.");
+        Check.That(!game.Execute(new Assign(hauler.Id, order with { StockTarget = 30 })).Ok,
+            "A refine order accepted a stock target.");
+        Check.That(!game.Execute(new Assign(hauler.Id, order with { SettleAtExchange = true })).Ok,
+            "A refine order accepted exchange settlement.");
+        Check.That(!game.Execute(new Assign(hauler.Id, order with { Duty = Duty.Mine })).Ok,
+            "A mining order accepted the refine flag.");
+        Check.That(!game.Execute(new Assign(hauler.Id, order with { Destination = new SectorId(2) })).Ok,
+            "A refine order accepted a destination without an owned refinery.");
+        refinery.Facilities = Facilities.Depot;
+        Check.That(!game.Execute(new Assign(hauler.Id, order)).Ok, "A refine order accepted a port with no refinery.");
+        refinery.Facilities = Facilities.Refinery | Facilities.Depot;
+        Check.That(!game.Execute(new CreateSquadron("Smelters", Catalog.Home, order with { Material = Material.Cells },
+            Hull.Hauler, 1)).Ok, "A squadron accepted a refine order for a refined product.");
+
+        Check.Give(game, new Assign(hauler.Id, order));
+        var loaded = 0;
+        for (var second = 0; second < 240 && loaded == 0; second++)
+        {
+            Check.Tick(game, Campaign.TicksPerSecond);
+            loaded = hauler.Cargo.Ore;
+        }
+        Check.That(loaded >= 2 && loaded % 2 == 0 && hauler.RefineClaim is { Product: Material.Alloy } claim &&
+            claim.Tons == loaded / 2 && claim.Refinery == at, $"The refine run did not load ore and claim half of it ({loaded}).");
+
+        // The claim survives a save while the ore is in transit.
+        var copy = Campaign.Deserialize(game.Serialize());
+        Check.That(copy.Find(hauler.Id) is { Order.Refine: true, RefineClaim: { } saved } && saved == hauler.RefineClaim,
+            "The refine order or its claim changed across a save.");
+
+        // The crew carries the ore in, waits for the furnace and takes back only its own alloy.
+        var picked = 0;
+        for (var second = 0; second < 900 && picked == 0; second++)
+        {
+            Check.Tick(game, Campaign.TicksPerSecond);
+            picked = hauler.Cargo.Alloy;
+        }
+        Check.That(picked == loaded / 2 && hauler.Sector == at,
+            $"The crew did not take refined alloy back from the refinery (picked {picked}, owed {loaded / 2}).");
+        Check.That(refinery.Stock.Alloy >= 12, "The crew took alloy it did not feed into the refinery.");
+        var delivered = hauler.TonsDelivered;
+        for (var second = 0; second < 240 && hauler.Cargo.Alloy > 0; second++) Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(hauler.Cargo.Alloy == 0 && hauler.TonsDelivered == delivered + picked && hauler.Sector == Catalog.Home &&
+            hauler.Status.Contains("Hull alloy", StringComparison.Ordinal),
+            $"The refined alloy did not come back to the origin depot ({hauler.Cargo}, {hauler.TonsDelivered - delivered}/{picked} t, " +
+            $"{hauler.Sector}, {hauler.Status}).");
+
+        // Only set fields are saved: a plain haul writes neither the flag nor a claim.
+        var plain = RefineFixture();
+        Check.Give(plain.Game, new Assign(plain.Hauler.Id, order with { Refine = false }));
+        var plainText = System.Text.Encoding.UTF8.GetString(plain.Game.Serialize());
+        Check.That(!plainText.Contains("\"Refine\"", StringComparison.Ordinal) && !plainText.Contains("RefineClaim", StringComparison.Ordinal),
+            "A plain haul order wrote the refine fields.");
+
+        // Tampered claims and orders are refused on load.
+        hauler.RefineClaim = new(at, Material.Alloy, 0);
+        RefuseLoad(game, "A save with an empty refine claim loaded.");
+        hauler.RefineClaim = new(at, Material.Ore, 4);
+        RefuseLoad(game, "A save with a raw refine claim loaded.");
+        hauler.RefineClaim = null;
+        var real = hauler.Order;
+        hauler.Order = real with { Duty = Duty.Mine };
+        RefuseLoad(game, "A save with a refining mining order loaded.");
+        hauler.Order = real;
+
+        // A refinery with nothing to smelt and nothing made releases the claim instead of stalling.
+        hauler.Cargo = default;
+        hauler.Shipment = null;
+        hauler.RefineClaim = new(at, Material.Alloy, 9);
+        refinery.Stock = default;
+        home.Stock = new(Alloy: 40, Cells: 60);
+        for (var second = 0; second < 240 && hauler.RefineClaim is not null; second++) Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(hauler.RefineClaim is null && hauler.Status.Contains("claim released", StringComparison.Ordinal),
+            $"An idle refinery kept the crew waiting on its claim ({hauler.Status}).");
+
+        // Changing to a plain haul drops any open claim.
+        hauler.RefineClaim = new(at, Material.Alloy, 5);
+        Check.Give(game, new Assign(hauler.Id, order with { Refine = false }));
+        Check.Tick(game, Campaign.TicksPerSecond * 2);
+        Check.That(hauler.RefineClaim is null, "A claim outlived the refine order that made it.");
+        Check.World(game);
+    }
+
+    private static void RefuseLoad(Campaign game, string message)
+    {
+        try
+        {
+            Campaign.Deserialize(game.Serialize());
+            throw new InvalidOperationException(message);
+        }
+        catch (InvalidDataException) { }
+    }
 }

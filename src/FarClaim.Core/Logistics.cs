@@ -106,6 +106,8 @@ public sealed partial class Campaign
             return ActionResult.Reject("Set a haul stock target from 1 to 250 t, or choose bulk freight.");
         if (order.Duty == Duty.Found)
             return ActionResult.Reject("Deploy a frontier station from the flagship's construction hold.");
+        if (RefineRouteBlocker(ship.Banner, order) is { } refineBlocker)
+            return ActionResult.Reject(refineBlocker);
         if (order.Ward is { } ward && (order.Duty != Duty.Escort || !CanEscort(ship) || !CanWard(ship, Find(ward))))
             return ActionResult.Reject("Name a living Freehold freighter or flagship for a crewed armed escort.");
         if (ship.Order == order) return ActionResult.Reject("That standing order is already active.");
@@ -516,6 +518,11 @@ public sealed partial class Campaign
 
     private void HaulOrder(Ship ship, long clock)
     {
+        if (ship.Order.Refine)
+        {
+            RefineOrder(ship, clock);
+            return;
+        }
         var from = ship.Order.Source;
         var exact = ship.Order.Autonomy.Mode == OrderMode.DeliverOnce ? ship.Order.Autonomy.Tons : 0;
         var to = ship.Order.Destination;
