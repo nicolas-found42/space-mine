@@ -51,12 +51,34 @@ internal static class WorkshopExpansionScenarios
 
         var listing = new BlueprintListing(1, "Ore Cartographers", new(1, "Screen Pattern", ship.Hull, dual, default, default));
         var imported = BlueprintListing.Import(listing.Export());
+        var code = imported.Plan.ShareCode();
+        Check.That(Blueprint.Import(code) == imported.Plan, "Blueprint clipboard code lost a fitted part.");
+        foreach (var invalid in new[] { "FC1-?", code[..^8], BlueprintCode.Encode("{}"),
+                     BlueprintCode.Encode(imported.Plan.Export().Replace("Scattergun", "MissingGun")) })
+        {
+            try { Blueprint.Import(invalid); throw new InvalidOperationException("Accepted invalid clipboard code."); }
+            catch (InvalidDataException) { }
+        }
         Check.That(imported == listing && imported.BuildPrice() == Campaign.DesignPrice(ship.Hull, dual),
             "A shared listing lost its layout, identity or build price.");
         Check.Give(game, new SaveFitDoctrine(imported.Plan.Name, imported.Plan.Hull, imported.Plan.Fit));
         Check.Give(game, new ApplyFitDoctrine(ship.Id, game.State.FitDoctrines![^1].Id));
         Check.That(ship.Fit == dual && game.Credits == balance - price && Check.Money(game) == wallet &&
             Campaign.Deserialize(game.Serialize()).Flagship.Fit == dual, "The installed shared design lost its parts or funds.");
+        var range = Campaign.Deserialize(game.Serialize());
+        range.Local.Rocks.Clear();
+        range.Flagship.Docked = false;
+        var trigger = default(FlightInput) with { Fire = true };
+        range.Step(trigger);
+        Check.That(range.Flagship.FireCooldown == 16 && range.Flagship.AuxiliaryCooldown == 28,
+            "Coil and scatter mounts must use their own firing cycles.");
+        range = Campaign.Deserialize(range.Serialize());
+        Check.Tick(range, 16, trigger);
+        Check.That(range.Flagship.FireCooldown == 16 && range.Flagship.AuxiliaryCooldown == 12,
+            "The main gun waited for or retriggered the auxiliary gun after reload.");
+        Check.Tick(range, 12, trigger);
+        Check.That(range.Flagship.FireCooldown == 4 && range.Flagship.AuxiliaryCooldown == 28,
+            "The auxiliary mount failed to fire between primary volleys.");
         Check.Give(game, new UndoRefit(ship.Id));
         Check.That(ship.Fit == stock && game.Credits == balance && Check.Money(game) == wallet, "The exact refund did not settle.");
 

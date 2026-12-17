@@ -8,10 +8,19 @@ internal sealed partial class FarClaimGame
     private readonly CampaignConfig setup = new();
     private int systemCount = Catalog.SectorCount;
     private int driftCount;
+    private bool generatedLanes;
+    private (int Seed, int Systems, int Drift, bool Generated) previewKey;
+    private CampaignConfig? previewChart;
 
     private CampaignConfig PreviewConfig()
     {
-        var chart = Campaign.GenerateChart(setup.Seed, systemCount, driftCount);
+        var key = (setup.Seed, systemCount, driftCount, generatedLanes);
+        if (previewChart is null || key != previewKey)
+        {
+            previewChart = Campaign.GenerateChart(setup.Seed, systemCount, driftCount, generatedLanes);
+            previewKey = key;
+        }
+        var chart = previewChart;
         chart.AsteroidRichness = setup.AsteroidRichness;
         chart.RivalAggression = setup.RivalAggression;
         chart.SecurityRadius = setup.SecurityRadius;
@@ -27,6 +36,7 @@ internal sealed partial class FarClaimGame
     private void BeginExpedition()
     {
         campaign = Campaign.NewConfigured(PreviewConfig());
+        toastSeconds = 0;
         camera = X(campaign.Flagship.Position);
         selectedShip = campaign.Flagship.Id;
         selectedSector = campaign.Flagship.Sector;
@@ -40,8 +50,19 @@ internal sealed partial class FarClaimGame
 
     private void DrawSetup()
     {
+        if (demoEnded)
+        {
+            DrawDemoEnd();
+            return;
+        }
+        if (modMenu) { DrawMods(); return; }
+        if (drillMenu)
+        {
+            DrawDrillMenu();
+            return;
+        }
         var chart = PreviewConfig();
-        draw.Head("Chart a new campaign", 76, 53, 59, Ink.Text);
+        draw.Head(demoMode ? "Far Claim demo" : "Chart a new campaign", 76, 53, 59, Ink.Text);
         draw.Text("NEEDLE'S WAKE    /    FREEHOLD SURVEY OFFICE", 80, 126, 17, Cyan);
         Surface(new(76, 186, 612, 550), Cyan);
         Surface(new(714, 186, 650, 550), Ink.Amber);
@@ -82,7 +103,7 @@ internal sealed partial class FarClaimGame
         Button(new(1298, 207, 37, 36), "+", () => setup.RivalCount = Math.Min(3, setup.RivalCount + 1));
         Section("LANE PREVIEW", 746, 213, Ink.Amber, Mark.Atlas);
         Vector2 PointAt(SectorId id) => new Vector2(728, 230) + Catalog.Sector(id).Map * new Vector2(610, 342);
-        foreach (var (a,b) in Catalog.Lanes)
+        foreach (var (a,b) in LaneNetwork.Build(chart.Lanes, chart.LaneRevision)!.Lanes)
             if (!chart.Uncharted.Contains(a.Value) && !chart.Uncharted.Contains(b.Value))
                 draw.Line(PointAt(a), PointAt(b), Ink.Alpha(Cyan, 128), 2);
         foreach (var sector in campaign.State.Sectors)
@@ -102,6 +123,10 @@ internal sealed partial class FarClaimGame
             "Inactive fleets keep their ports open for trade.", 746, 675, 584, 15, Ink.Text);
         DrawTrimmed(setup.RelaxedDeadlines ? "Freight contracts allow half again as long to deliver." :
             "Freight contracts run on standard delivery windows.", 746, 712, 584, 15, Ink.Text);
+        Control(new(730, 68, 150, 46), "DATA MODS", () => modMenu = true);
+        Control(new(892, 68, 164, 46), "PRACTICE", OpenDrills, glyph: Mark.Pilot);
+        Control(new(1068, 68, 296, 46), generatedLanes ? "LANES   /   SEEDED" : "LANES   /   CLASSIC",
+            () => generatedLanes = !generatedLanes, glyph: Mark.Atlas);
         Button(new(76, 770, 282, 54), "RANDOM SEED", () => setup.Seed = Random.Shared.Next());
         Control(new(380, 770, 492, 54),
             $"CORE SECURITY   /   {setup.SecurityRadius} HOP{(setup.SecurityRadius == 1 ? "" : "S")} FROM HOME",

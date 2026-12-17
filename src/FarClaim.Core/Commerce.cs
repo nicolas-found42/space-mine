@@ -797,6 +797,8 @@ public sealed partial class Campaign
         };
         if (required != material)
             return ActionResult.Reject("Fit the appropriate processing unit.");
+        if (PowerShed(ship, Slot.Plant))
+            return ActionResult.Reject("The plant is shut down by a brownout. Cool the core or raise its power priority.");
 
         var batches = ship.Fit.Tune.Plant == Processing.Batch ? 2 : 1;
         var amount = (material == Material.Ore ? 3 : 2) * batches;
@@ -825,7 +827,7 @@ public sealed partial class Campaign
 
     private RefitOffer QuoteRefit(Ship ship, Module module, int available, int discount)
     {
-        if (!Enum.IsDefined(module)) return new(ship.Fit, 0, "Select a valid component.");
+        if (!DomainGuard.IsDefined(module)) return new(ship.Fit, 0, "Select a valid component.");
         if (!Valid(ship.Sector)) return new(ship.Fit, 0, "Select a ship in a valid sector.");
         var part = Catalog.Part(module);
         var old = ship.Fit.At(part.Slot);
@@ -1031,6 +1033,7 @@ public sealed partial class Campaign
         next.Order = new(Duty.Standby, next.Sector, next.Sector);
         next.Voyage = Voyage.Idle;
         next.Docked = true;
+        StepPower(next, 0);
         next.Position = old.Position;
         next.Velocity = default;
         next.Status = "Flagship";

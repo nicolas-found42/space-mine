@@ -79,6 +79,7 @@ internal sealed partial class FarClaimGame
         {
             var outfitted = campaign.Find(selectedShip) ?? ship;
             if (fittingKitsOpen) DrawFittingKits(outfitted);
+            else if (powerPriorityOpen) DrawPowerPriority(outfitted);
             else if (workshopShip == outfitted) DrawDraftPreview(outfitted);
             else DrawExchangePartner(outfitted);
         }
@@ -679,10 +680,11 @@ internal sealed partial class FarClaimGame
         Label($"ACCEL {fitted.ColdAcceleration:0} U/S^2   TURN {fitted.TurnRate * 180 / MathF.PI:0} DEG/S   " +
             $"BRAKE {fitted.BrakeSeconds:0.00} S   COOL NET HEAT {fitted.ThrustHeatPerSecond:+0;-0;0}%/S", 62, 399);
         if (slot == Slot.Plant && !Catalog.Ship(ship.Hull).SupportsSlot(slot))
-            StatusTag("NO PROCESSING HARDPOINT", new(675, 369, 285, 26), Ink.Amber, Mark.Lock);
+            StatusTag("NO PLANT MOUNT", new(790, 369, 173, 27), Ink.Amber, Mark.Lock);
         else
             Control(new(790, 369, 173, 27), fullTradeIn ? "FULL TRADE-IN" : "MARKET TRADE-IN",
                 () => fullTradeIn = !fullTradeIn, selected: fullTradeIn, style: ControlStyle.Tab, glyph: Mark.Exchange);
+        DrawPowerPriorityToggle();
         var y = 434;
         var start = fittingPage * FittingRows;
         ScrollBar(new(973, 426, 6, FittingRows * 102 - 6), start, FittingRows, modules.Length,
@@ -758,7 +760,7 @@ internal sealed partial class FarClaimGame
         draw.Card(new(59, 756, 262, 52), Ink.CardTop, Ink.Inset, Ink.Border, atYard ? Ink.Cyan : Ink.Red, 3);
         DrawWrapped(footerText, 72, 764, 238, 13, atYard ? Ink.Dim : Ink.Red);
         Control(new(327, 765, 132, 42), "KIT TEMPLATES",
-            () => { fittingKitsOpen = !fittingKitsOpen; fittingPreview = null; }, true, fittingKitsOpen,
+            () => { fittingKitsOpen = !fittingKitsOpen; powerPriorityOpen = false; fittingPreview = null; }, true, fittingKitsOpen,
             glyph: Mark.Core, tint: fittingKitsOpen ? Ink.Amber : Cyan);
         if (campaign.CanUndoRefit(ship.Id))
             Button(new(468, 765, 146, 42), "UNDO REFIT", () => Apply(new UndoRefit(ship.Id)), true, false);
@@ -946,7 +948,7 @@ internal sealed partial class FarClaimGame
         Control(new(1035, 398, 346, 32), $"APPROACH: {eg.Approach} -> {nextApproach}",
             () => Apply(new SetCrisisApproach(nextApproach)), approachBlocker is null,
             glyph: Mark.Found, disabledReason: approachBlocker);
-        var affected = Catalog.Neighbors(sector.Id).ToArray()
+        var affected = campaign.Network.Neighbors(sector.Id).ToArray()
             .Where(neighbor => eg.AffectedSectors.Contains(neighbor.Value))
             .Select(neighbor => Catalog.Sector(neighbor).Name);
         var nearby = string.Join(" · ", affected);
@@ -959,7 +961,7 @@ internal sealed partial class FarClaimGame
             .Where(candidate => candidate.Id != sector.Id && campaign.Charted(candidate.Id) &&
                 candidate.Port is { Owner: Banner.Freehold, Integrity: > 0 } &&
                 campaign.MegastructureAt(MegastructureKind.JumpGatePair, candidate.Id)?.LinkedSector != sector.Id)
-            .OrderBy(candidate => Campaign.Connected(sector.Id, candidate.Id))
+            .OrderBy(candidate => campaign.Linked(sector.Id, candidate.Id))
             .ThenBy(candidate => candidate.Id.Value).Select(candidate => candidate.Id).ToArray();
         var link = gate?.LinkedSector ?? (megaprojectGateSelection is { } preferred && endpoints.Contains(preferred)
             ? preferred : endpoints.Length > 0 ? endpoints[0] : (SectorId?)null);
@@ -1067,8 +1069,9 @@ internal sealed partial class FarClaimGame
     private void DrawEconomyLedger(SectorId at)
     {
         draw.Head("Transaction ledger", 1034, 245, 29, Ink.Text);
-        var y = 295;
-        foreach (var entry in campaign.RecentEconomyEntries(at).Take(12))
+        DrawCivicAccount(at, 288);
+        var y = 372;
+        foreach (var entry in campaign.RecentEconomyEntries(at).Take(9))
         {
             var movement = entry.Material is { } material ? $"{entry.Units} T {ShortMaterial(material)}" : $"{entry.Credits:N0} CR";
             var label = entry.Kind switch
@@ -1091,13 +1094,14 @@ internal sealed partial class FarClaimGame
                 EconomyEntryKind.CrewRecruitment => "CREW RECRUITMENT",
                 EconomyEntryKind.VesselRepair => "VESSEL REPAIR",
                 EconomyEntryKind.SeamRenewal => "SEAM RENEWED",
+                EconomyEntryKind.Services => "SERVICE FEE",
                 _ => "REFIT"
             };
             DrawTrimmed($"{label} · {movement}", 1038, y, 339, 14, Ink.Text);
             DrawTrimmed($"{entry.From} → {entry.To} · T+{entry.Tick / Campaign.TicksPerSecond}s", 1038, y + 17, 339, 12, Ink.Dim);
             y += 42;
         }
-        if (y == 295) Label("No transactions recorded at this port.", 1035, 304, Ink.Dim);
+        if (y == 372) Label("No transactions recorded at this port.", 1035, 381, Ink.Dim);
     }
 
     private void DrawPortTelemetry(Sector sector, Port port)

@@ -16,6 +16,7 @@ var scenarios = new (string Name, Action Run)[]
     ("alternate ratification, corridor pressure and frontier crisis", CareerProgressionScenarios.Run),
     ("industrial flight and physical drill collection", MiningOperationsScenarios.Run),
     ("frontier projects, escalation and piracy", DiplomacyScenarios.Run),
+    ("data mods validate modules, hulls, prices and protect incompatible saves", DataModScenarios.Run),
     ("workshop layout, doctrine and blueprint construction", WorkshopExpansionScenarios.Run),
     ("specialist equipment, yard pricing, trials, saves and refunds", FractureScenarios.Specialists),
     ("independent fork contacts and centered precision", FractureScenarios.Fork),
@@ -35,6 +36,7 @@ var scenarios = new (string Name, Action Run)[]
     ("mining pressure, cargo and traffic occlusion", FractureScenarios.Interception),
     ("full belt impact conservation across repeated reloads", FractureScenarios.Stress),
     ("first ore through automated delivery", Opening),
+    ("seeded lanes through first automated delivery", SeededOpening),
     ("opening award funds distinct legal sorties and settles once", WakeAwardRoutes),
     ("earned charters use uncommitted Home funds after civilian exhaustion", CharterFundingRecovery),
     ("mining facilities respect depot reservations", MiningScenarios.DepotRoom),
@@ -146,10 +148,21 @@ var scenarios = new (string Name, Action Run)[]
     ("rock cohesion field: separate from outline, shared by remnants, weak material cut first", CohesionScenarios.Run),
     ("unlock graph: valid catalog, acyclic prerequisites, opening reaches every hull and facility, bootstrap deadlock reported", UnlockGraphScenarios.Run),
     ("founding edges: exact affordability, reversed candidate order and saves before the decision and the spend", FoundingEdgeScenarios.Run),
-    ("convoy truth: shared headroom, save mid-transit, then fill, cut the lane or lose the carrier and resume", ConvoyTruthScenarios.Run)
+    ("convoy truth: shared headroom, save mid-transit, then fill, cut the lane or lose the carrier and resume", ConvoyTruthScenarios.Run),
+    ("save generations: five saves keep the newest three stamped generations, each round-trips, and restoring an older one saves as a new number", SaveGenerationScenarios.RotationAndRoundTrip),
+    ("save generations: a tampered or truncated newest generation falls back to the next readable one", SaveGenerationScenarios.CorruptNewestFallsBack),
+    ("civic accounts: upkeep, fees and wages fund named sector accounts that pay civilians, conserved across reload", EconomyEndgameScenarios.CivicAccounts),
+    ("field stores: ships away from Freehold ports draw stores, run short softly, restock from depot Cells and survive reload", EconomyEndgameScenarios.FieldStores),
+    ("hull footprint: occupied cells set rock contact and cut clearance, old hulls keep the circle", HullFootprintScenarios.Run),
+    ("capacitor brownouts: capacitor bridges a spike, lowest power priority shuts down first, re-rank, sag, save and berth", ShipSystemsScenarios.Brownouts),
+    ("boarding: disabled target, broken contact and a saved boarding party", ShipSystemsScenarios.Boarding),
+    ("seed soak sample: one generated seed keeps world, money and save invariants and a resumed save tracks the uninterrupted run", SeedSoak.Sample),
 };
 try
 {
+    // The full seed soak (32 seeds by default) runs on request only; the default list runs one sample seed.
+    if (args is ["--soak", .. var soakArgs])
+        return SeedSoak.Run(soakArgs);
     if (args is ["--inspect-playtest-save", var playtestSave])
     {
         InspectPlaytestSave(playtestSave);
@@ -232,6 +245,7 @@ static void InspectPlaytestSave(string filename)
     var result = new
     {
         generation = loaded.Recovered ? "backup" : "primary",
+        generationNumber = loaded.Generation,
         seed = state.Seed,
         tick = state.Tick,
         stateSha256 = campaign.Digest(),
@@ -407,6 +421,18 @@ static void WakeAwardRoutes()
     Check.That(!changed.Execute(new FileCharter(Campaign.WakeAward, AwardUse.SpotFreight, freight.Terms)).Ok &&
         changed.Credits == prior && changed.QuoteWakeAward(AwardUse.Cash).Blocker is null,
         "A stale freight offer prevented a later cash filing.");
+}
+
+static void SeededOpening()
+{
+    foreach (var seed in new[] { 41702, 41703, 41704 })
+    {
+        var pilot = new Pilot(seed, chart: Campaign.GenerateChart(seed, 10, 1, generated: true)) { PlayerCommands = true };
+        FlyOpening(pilot);
+        var game = pilot.Game;
+        Check.That(game.Network.Generated && game.State.Progress is { Sold: >= 12, Commissioned: 1, Delivered: > 0 } &&
+            Campaign.Deserialize(game.Serialize()).Digest() == game.Digest(), $"Seeded opening stalled or lost progress at {seed}.");
+    }
 }
 
 static void Opening()
@@ -682,6 +708,7 @@ static void PlayFurther(Pilot pilot, bool tradeLed, bool recovery)
     FundWake(pilot, capital.Price + capital.Crew * 58 + 450, "capital commission budget", 310);
     CollectYardMaterials(pilot, capital.Materials);
     FundWake(pilot, capital.Price + capital.Crew * 58 + 110, "funded capital order", 210);
+    if (!house.Stock.Covers(capital.Materials)) CollectYardMaterials(pilot, capital.Materials);
     Await(pilot, () => game.Credits >= capital.Price + capital.Crew * 58 && house.Stock.Covers(capital.Materials),
         230, "capital hull and crew", capital.Price + capital.Crew * 58);
     var flagship = CreateCrew(pilot, Hull.Capital);
@@ -724,7 +751,7 @@ static void CollectYardMaterials(Pilot pilot, Load required)
             var fromDepot = Math.Min(missing, stock);
             if (fromDepot > 0) pilot.Command(new Store(material, fromDepot));
             var order = Math.Min(missing - fromDepot, port.MarketStock[material]);
-            if (order > 0) pilot.TryAvailable(new Exchange(material, order));
+            while (order > 0 && !pilot.TryAvailable(new Exchange(material, order)).Ok) order--;
         }
         MoveToPort(pilot, Catalog.Home);
         if (pilot.Ship.Cargo[material] > 0)
@@ -758,6 +785,27 @@ static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned)
 {
     var game = pilot.Game;
     const int replacement = 6;
+    // Below 60% integrity even a stocked relay can lose its charge between
+    // cycles. Stage repair alloy before draining a relay so its neighbors can carry the outage.
+    foreach (var site in owned.Where(id => id != Catalog.Home).OrderBy(id => game.At(id).Port!.Integrity))
+    {
+        var relay = game.At(site).Port!;
+        var missing = (int)Math.Ceiling(relay.MaximumIntegrity * .6) - relay.Integrity;
+        if (missing <= 0) continue;
+        MoveToPort(pilot, Catalog.Home);
+        var alloy = Math.Min((missing + 19) / 20, Math.Min(game.Local.Port!.Stock.Alloy,
+            Math.Min(pilot.Ship.Capacity - pilot.Ship.Cargo.Total, game.AvailableCapacity(site, false))));
+        if (alloy <= 0) continue;
+        pilot.Command(new Store(Material.Alloy, alloy));
+        MoveToPort(pilot, site);
+        var unload = Math.Min(alloy, game.AvailableCapacity(site, false));
+        if (unload > 0) pilot.Command(new Store(Material.Alloy, -unload));
+        MoveToPort(pilot, Catalog.Home);
+    }
+    // Carry enough reserve into the outage to avoid selling the other
+    // relays' emergency stock to pay for replacement cells.
+    if (owned.Any(id => game.At(id).Port!.Stock.Cells < 6))
+        ResupplyCorridor(pilot, owned, reserveSeconds: 100);
     var candidates = owned.Where(id => id != Catalog.Home && game.At(id).Port is { Stock.Cells: > 0 } relay &&
             relay.Stock.Cells < pilot.Ship.Capacity - replacement && !relay.Has(Facility.Refinery) &&
             !game.State.Ships.Any(ship => ship is { Banner: Banner.Freehold, Alive: true, Order.Duty: Duty.Haul,
@@ -889,7 +937,7 @@ static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned)
             RaiseCashAbroad(pilot, 1200);
         if (pilot.Ship.Cargo.Cells < 15 && game.Credits < 150)
             ProcessRecoveryIce(pilot, owned);
-        if (!LevelCorridor(pilot, owned, 10)) ResupplyCorridor(pilot, owned, reserveSeconds: 105);
+        if (!LevelCorridor(pilot, owned, 10, buy: !owned.Any(id => game.At(id).Port!.Stock.Cells > 16))) ResupplyCorridor(pilot, owned, reserveSeconds: 105);
     }
     Check.That(ReadyForHold(),
         "Could not secure the restored corridor: " + string.Join(", ",
@@ -1415,6 +1463,25 @@ static void FundWake(Pilot pilot, int credits, string milestone, int seconds)
             pilot.Command(new Assign(ship.Id, Order.StandbyAt(ship.Sector)));
     }
     for (var trip = 0; trip < 5 && pilot.Game.Credits < credits; trip++) RaiseCashAbroad(pilot, credits);
+    // An alloy glut can leave no bids for anything in the depots. Cut a
+    // fresh lot against live demand instead of waiting for those bids to change.
+    var game = pilot.Game;
+    for (var lot = 0; lot < 6 && game.State.Progress.Won && game.Credits < credits && pilot.Ship.Sector == Catalog.Home; lot++)
+    {
+        var rock = game.Local.Rocks.Where(r => r.Units > 0 && game.QuoteBuyer(Catalog.Home, r.Material, 8).ExecutableUnits > 0)
+            .MinBy(r => Vector2.DistanceSquared(pilot.Ship.Position, r.Position));
+        if (rock is not null)
+        {
+            pilot.Mine(rock, Math.Min(24, rock.Units), material: rock.Material);
+            pilot.Dock();
+            foreach (var material in Catalog.Materials)
+            {
+                var sale = game.QuoteBuyer(Catalog.Home, material, pilot.Ship.Cargo[material]).ExecutableUnits;
+                if (sale > 0) pilot.Command(new Exchange(material, -sale));
+            }
+            ReturnToWake(pilot);
+        }
+    }
     Await(pilot, () => pilot.Game.Credits >= credits, seconds, milestone, credits);
 }
 
@@ -2703,13 +2770,15 @@ static void Persistence()
         game.Save(path);
         var after = game.Digest();
         Check.That(Campaign.Open(path).Campaign.Digest() == after, "Primary save diverged.");
+        // A damaged primary falls back to the newest numbered generation, which holds the same state.
         File.WriteAllText(path, "{truncated");
         var restore = Campaign.Open(path);
-        Check.That(restore.Recovered && restore.Campaign.Digest() == initial, "Backup recovery returned the wrong snapshot.");
+        Check.That(restore.Recovered && restore.Generation == 2 && restore.Campaign.Digest() == after,
+            "Generation recovery returned the wrong snapshot.");
         game.Save(path);
         Check.That(Campaign.Open(path).Campaign.Digest() == after, "Resave after corruption lost current state.");
         File.WriteAllText(path, "{truncated");
-        Check.That(Campaign.Open(path).Campaign.Digest() == initial, "Resave overwrote the last valid backup with corruption.");
+        Check.That(Campaign.Open(path + ".bak").Campaign.Digest() == initial, "Resave overwrote the last valid backup with corruption.");
         var issues = new[] { "{}", "[]", "{\"Version\":1,\"State\":{\"Tick\":-1}}", "null" };
         foreach (var fault in issues)
         {
@@ -2952,17 +3021,16 @@ static void CombinedLoad()
     Check.That(game.State.Ships.Count == Campaign.MaximumShips &&
         game.State.Ships.Count(ship => ship.Sector == Catalog.Home) == 250, "Workload did not begin with 250 local and 70 remote ships.");
     var money = Check.Money(game);
-    var wages = game.State.Ships.Sum(ship => (long)ship.WagesPaid);
     var snapshot = Campaign.Deserialize(game.Serialize());
     var brake = new FlightInput(0, 0, true, false, false, false);
     Check.Tick(game, 22 * Campaign.TicksPerSecond, brake);
     Check.Tick(snapshot, 22 * Campaign.TicksPerSecond, brake);
     var losses = game.State.Factions.Sum(faction => faction.Losses);
     var remote = game.State.Sectors.Count(sector => sector.Id != Catalog.Home && sector.LastBattle > 0);
-    var wagesAfter = game.State.Ships.Sum(ship => (long)ship.WagesPaid);
+    // Crew wages pay into civic accounts and stay in circulation.
     Check.That(game.State.Progress.Delivered > 0 && losses > 0 && remote > 0 && game.Digest() == snapshot.Digest() &&
-        Check.Money(game) + wagesAfter - wages == money, $"Workload: {game.State.Progress.Delivered} t, {losses} losses, {remote} remote battles, " +
-        $"identical={game.Digest() == snapshot.Digest()}, credits {money}/{Check.Money(game) + wagesAfter - wages}.");
+        Check.Money(game) == money, $"Workload: {game.State.Progress.Delivered} t, {losses} losses, {remote} remote battles, " +
+        $"identical={game.Digest() == snapshot.Digest()}, credits {money}/{Check.Money(game)}.");
 }
 
 static void Stress()

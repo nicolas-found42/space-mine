@@ -5,6 +5,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly Rectangle FleetCommandAction = new(560, 136, 150, 48);
     private enum FleetFilter { All, Industry, Combat, Alerts }
     private enum FleetAux { None, Officers, Squadrons, Overheat, Tactics, Company, Tenders }
     private FleetFilter fleetFilter;
@@ -127,7 +128,7 @@ internal sealed partial class FarClaimGame
         Metric(new(1066, 132, 153, 61), "DELIVERED", $"{campaign.State.Progress.Delivered:N0} T", Ink.Mint);
         var alerts = fleet.Count(FleetAlert);
         Metric(new(1242, 132, 161, 61), "ALERTS", $"{alerts:N0}", alerts == 0 ? Ink.Dim : Ink.Amber);
-        Control(new(560, 136, 150, 48), "FLEET COMMAND",
+        Control(FleetCommandAction, "FLEET COMMAND",
             () => fleetAux = fleetAux == FleetAux.None ? FleetAux.Officers : FleetAux.None,
             true, fleetAux != FleetAux.None, style: fleetAux != FleetAux.None ? ControlStyle.Primary : ControlStyle.Secondary,
             glyph: Mark.Fleet, visible: fleetAux != FleetAux.None ? "CLOSE TOOLS" : "FLEET COMMAND");
@@ -256,9 +257,10 @@ internal sealed partial class FarClaimGame
         Metric(new(984, 377, 149, 49), "HULL", $"{ship.HitPoints:0}/{ship.MaximumHull}", statusTone,
             ship.HitPoints / ship.MaximumHull);
         var net = campaign.LifetimeNet(ship);
-        DrawTrimmed($"{ship.Deliveries:N0} DELIVERIES · {ship.TonsDelivered:N0} T", 1154, 378, 220, 12, Ink.Dim);
-        DrawTrimmed($"NET PROFIT {net:+#,0;-#,0;0} CR", 1154, 395, 220, 13, net >= 0 ? Ink.Mint : Ink.Red);
-        DrawTrimmed($"CREW PAY {campaign.CycleCrewPay(ship):N0} CR/CYCLE", 1154, 412, 220, 12, Ink.Amber);
+        DrawTrimmed($"{ship.Deliveries:N0} DELIVERIES · {ship.TonsDelivered:N0} T", 1154, 375, 220, 12, Ink.Dim);
+        DrawTrimmed($"NET PROFIT {net:+#,0;-#,0;0} CR", 1154, 390, 220, 12, net >= 0 ? Ink.Mint : Ink.Red);
+        DrawTrimmed($"CREW PAY {campaign.CycleCrewPay(ship):N0} CR/CYCLE", 1154, 405, 220, 12, Ink.Amber);
+        DrawFieldStores(ship, 1154, 420);
         var deliveryAt = ship.Shipment?.Destination ?? ship.Order.Destination;
         var deliverySpec = Catalog.Sector(deliveryAt);
         var depotDelivery = !owner && routeBlocker is null && IsCargoDuty(ship.Order.Duty) &&

@@ -51,11 +51,11 @@ public sealed partial class Campaign
         return false;
     }
 
-    public bool CanPilotJump(SectorId from, SectorId to) => Connected(from, to) || HasJumpGateLink(from, to);
+    public bool CanPilotJump(SectorId from, SectorId to) => Linked(from, to) || HasJumpGateLink(from, to);
 
     public IEnumerable<SectorId> PilotGateDestinations(SectorId at)
     {
-        foreach (var lane in Catalog.Lanes)
+        foreach (var lane in Network.Lanes)
         {
             var peer = lane.A == at ? lane.B : lane.B == at ? lane.A : new SectorId(-1);
             if (Charted(peer)) yield return peer;
@@ -66,7 +66,7 @@ public sealed partial class Campaign
         {
             if (project is not { Kind: MegastructureKind.JumpGatePair, Complete: true, LinkedSector: { } linked }) continue;
             SectorId? peer = project.Sector == at ? linked : linked == at ? project.Sector : null;
-            if (peer is { } paired && !Connected(at, paired) && HasJumpGateLink(at, paired) && seen.Add(paired))
+            if (peer is { } paired && !Linked(at, paired) && HasJumpGateLink(at, paired) && seen.Add(paired))
                 yield return paired;
         }
     }
@@ -260,7 +260,7 @@ public sealed partial class Campaign
     {
         foreach (var affectedId in eg.AffectedSectors.ToArray())
         {
-            var neighbors = Catalog.Neighbors(new SectorId(affectedId)).ToArray();
+            var neighbors = Network.Neighbors(new SectorId(affectedId)).ToArray();
             if (eg.FrontierCrisis)
                 neighbors = neighbors.OrderByDescending(n => At(n).Port?.Owner == Banner.Freehold && Supplied(n)).ToArray();
             foreach (var n in neighbors)

@@ -16,7 +16,14 @@ public sealed partial class Campaign
     private float ManeuveringMass(Ship ship) =>
         FlightDynamics.Mass(ship) + Math.Min(150, (TowedCargo?.Units ?? 0) * 3f);
 
-    public static float PilotClearance(Ship ship) => ship.ToolsStowed ? 10 : 12;
+    // The circle every hull without a modular layout has always used against rock.
+    public static float RockCircle(Ship ship) => ship.ToolsStowed ? 10 : 12;
+
+    // Entrance clearance a cut must leave for this hull; a modular hull's comes from its occupied cells.
+    public static float PilotClearance(Ship ship) => HullFootprint.Clearance(ship, RockCircle(ship));
+
+    // Bounding radius of the rock-contact footprint.
+    public static float PilotReach(Ship ship) => HullFootprint.Bounds(ship, RockCircle(ship));
 
     private ActionResult SwitchStowedTools()
     {

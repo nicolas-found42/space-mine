@@ -68,6 +68,7 @@ public sealed partial class Campaign
                 RunOrder(ship, clock);
             }
         AccrueDutyCrewPay();
+        AccrueFieldStores();
         foreach (var ships in sectorFleets) ships.Clear();
         foreach (var ship in State.Ships)
             if (ship.Alive && ship.TransitSeconds == 0)
@@ -172,7 +173,7 @@ public sealed partial class Campaign
         previous[from.Value] = from.Value;
         cost[from.Value] = 0;
         for (var i = 0; i < Catalog.SectorCount; i++)
-            estimate[i] = Math.Max(0, Catalog.HopDistance(new(i), target)) * RouteHopSeconds;
+            estimate[i] = Math.Max(0, Network.HopDistance(new(i), target)) * RouteHopSeconds;
         while (true)
         {
             var at = -1;
@@ -182,7 +183,7 @@ public sealed partial class Campaign
             if (at < 0 || at == target.Value) break;
             settled[at] = true;
             var current = new SectorId(at);
-            foreach (var lane in Catalog.Lanes)
+            foreach (var lane in Network.Lanes)
             {
                 var neighbor = lane.A == current ? lane.B : lane.B == current ? lane.A : new SectorId(-1);
                 if (!Charted(neighbor) || settled[neighbor.Value]) continue;
@@ -451,6 +452,8 @@ public sealed partial class Campaign
         var amount = sampling ? 1 : Math.Min(Math.Min(rock.Units, ship.Capacity - ship.Cargo.Total),
             CompanyCrewCut(ship));
         var material = sampling ? ship.Order.Material : rock.Material;
+        // Topping up a hold the depot only partly took continues the paid trip.
+        if (ship.Cargo.Total == 0) ship.TripWagesPaid = false;
         ship.Cargo = ship.Cargo.Add(material, amount);
         if (sampling) rock.TraceRemaining--;
         Extract(sector, rock, amount, ship.Position);
@@ -635,6 +638,7 @@ public sealed partial class Campaign
             Wait(ship, "Origin will not release cargo");
             return;
         }
+        ship.TripWagesPaid = false;
         Carry(ship, ship.Shipment!, clock);
     }
 
@@ -757,6 +761,7 @@ public sealed partial class Campaign
         var oneOffOrder = ship.Order.Autonomy.Mode == OrderMode.DeliverOnce;
         var configuredSource = ship.Order.Source;
         var paidCrew = ChargeDeliveryCrewPay(ship);
+        ship.TripWagesPaid = paidCrew && ship.Cargo.Total > 0;
         if (paidCrew)
         {
             ship.Voyage = Voyage.Delivering;

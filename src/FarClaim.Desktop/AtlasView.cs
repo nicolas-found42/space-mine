@@ -6,6 +6,8 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly Rectangle[] AtlasLayerControls =
+        [new(1008, 142, 92, 39), new(1102, 142, 92, 39), new(1196, 142, 102, 39), new(1300, 142, 105, 39)];
     private readonly AtlasBoard atlasBoard = new();
     private ProductionOverlay? atlasProduction;
     private static readonly Rectangle AtlasPauseControl = new(764, 186, 237, 27);
@@ -47,13 +49,13 @@ internal sealed partial class FarClaimGame
             selected: planningPaused, style: ControlStyle.Tab, glyph: Mark.Standby, shortcut: "P",
             visible: planningPaused ? "RESUME CAMPAIGN" : "PAUSE CAMPAIGN");
         var layerShortcuts = routeDraft is null && postureDraft is null;
-        Control(new(1008, 142, 92, 39), "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims,
+        Control(AtlasLayerControls[0], "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims,
             ControlStyle.Tab, Mark.Relay, shortcut: layerShortcuts ? "1" : null);
-        Control(new(1102, 142, 92, 39), "ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), true, layer == ChartLayer.Routes,
+        Control(AtlasLayerControls[1], "ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), true, layer == ChartLayer.Routes,
             ControlStyle.Tab, Mark.Transit, shortcut: layerShortcuts ? "2" : null);
-        Control(new(1196, 142, 102, 39), "MARKETS", () => ChooseAtlasLayer(ChartLayer.Markets), true, layer == ChartLayer.Markets,
+        Control(AtlasLayerControls[2], "MARKETS", () => ChooseAtlasLayer(ChartLayer.Markets), true, layer == ChartLayer.Markets,
             ControlStyle.Tab, Mark.Exchange, shortcut: layerShortcuts ? "3" : null);
-        Control(new(1300, 142, 105, 39), "OUTPUT", () => ChooseAtlasLayer(ChartLayer.Production), true, layer == ChartLayer.Production,
+        Control(AtlasLayerControls[3], "OUTPUT", () => ChooseAtlasLayer(ChartLayer.Production), true, layer == ChartLayer.Production,
             ControlStyle.Tab, Mark.Industry, shortcut: layerShortcuts ? "4" : null);
         if (!stackedAtlas && !WideAtlas && layerShortcuts) DrawMapFocusHint(992, 148);
         if (stackedAtlas)
@@ -255,7 +257,7 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(caption, x, y + 38, consoleToolbar.Width - 4, 14, planningPaused ? Ink.Amber : Ink.Dim);
         if (routeDraft is null && postureDraft is null)
         {
-            var pause = sideControls[3].Destination;
+            var pause = sideControls[4].Destination;
             DrawMapFocusHint(pause.Right, pause.Bottom + 14);
         }
         draw.End();
@@ -2025,15 +2027,15 @@ internal sealed partial class FarClaimGame
         public void Refresh(Campaign campaign, SectorId selectedSector, Material commodity, bool claims)
         {
             Telemetry.Refresh(campaign);
-            EnsureCapacity();
-            CaptureLanes();
+            EnsureCapacity(campaign.Network.Lanes.Length);
+            CaptureLanes(campaign.Network);
             ComputeNavigation(campaign, campaign.Flagship.Sector, selectedSector, claims && IsOpenClaimAnchor(campaign.At(selectedSector)));
             ComputeClaims(campaign);
             ComputeRoutes(campaign, selectedSector);
             ComputeMarkets(campaign, selectedSector, commodity);
         }
 
-        private void EnsureCapacity()
+        private void EnsureCapacity(int lc)
         {
             var sc = Math.Max(1, Catalog.SectorCount);
             if (SectorCount != sc)
@@ -2070,8 +2072,6 @@ internal sealed partial class FarClaimGame
                 PriceHeat = new float[sc];
             }
 
-            var lc = 0;
-            foreach (var _ in Catalog.Lanes) lc++;
             if (Lanes.Length < lc)
             {
                 Lanes = new LanePair[lc];
@@ -2083,10 +2083,10 @@ internal sealed partial class FarClaimGame
             LaneCount = lc;
         }
 
-        private void CaptureLanes()
+        private void CaptureLanes(LaneNetwork network)
         {
             var i = 0;
-            foreach (var lane in Catalog.Lanes)
+            foreach (var lane in network.Lanes)
             {
                 if (i < Lanes.Length) Lanes[i] = new(lane.A, lane.B);
                 i++;

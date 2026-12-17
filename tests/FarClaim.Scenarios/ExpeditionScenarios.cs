@@ -22,20 +22,33 @@ internal static class ExpeditionScenarios
             Check.Tick(quiet, 4 * Campaign.TicksPerSecond);
             Check.That(quiet.Endgame.SituationProgress == 10 + 4 * strength, "Crisis settings did not change escalation.");
         }
+        foreach (var generated in new[] { false, true })
         for (int seed = 0; seed < 128; seed++)
         for (int count = 9; count <= 12; count++)
         for (int drift = 0; drift <= 2; drift++)
         {
-            var config = Campaign.GenerateChart(seed, count, drift);
+            var config = Campaign.GenerateChart(seed, count, drift, generated);
             Check.That(config.Uncharted.Count == 12 - count && config.DeadspaceSectors.Count == drift,
                 $"Wrong chart size at seed {seed}, {count} stations, {drift} passages.");
-            var repeated = Campaign.GenerateChart(seed, count, drift);
+            var repeated = Campaign.GenerateChart(seed, count, drift, generated);
             Check.That(config.Uncharted.SequenceEqual(repeated.Uncharted) &&
                 config.DeadspaceSectors.SequenceEqual(repeated.DeadspaceSectors), "Procedural chart changed between runs.");
+            Check.That(generated ? config.Lanes!.SequenceEqual(repeated.Lanes!) : config.Lanes is null,
+                "Seeded lanes changed between previews or displaced the classic chart.");
             if (seed > 2) continue;
             config.Ironman = config.PeacefulSandbox = true;
             config.AsteroidRichness = .5f;
             var game = Campaign.NewConfigured(config);
+            if (generated)
+            {
+                var graph = game.Network;
+                Check.That(graph.Generated && ReferenceEquals(graph, game.Network) &&
+                    graph.Reaches(config.Uncharted) && graph.Lanes.Length >= 11, "Missing or uncached lane graph.");
+                game.State.Config!.LaneRevision++;
+                Check.That(!ReferenceEquals(graph, game.Network), "Revision failed to invalidate the route cache.");
+                config.Lanes!.Clear();
+                Check.That(game.Network.Lanes.Length >= 11, "Preview edits mutated the running expedition.");
+            }
             var driftIds = config.DeadspaceSectors.ToArray();
             config.DeadspaceSectors.Clear();
             foreach (var sector in game.State.Sectors)
@@ -52,7 +65,7 @@ internal static class ExpeditionScenarios
             Check.That(!game.Execute(new SetRelation(Banner.Meridian, Relation.War)).Ok, "War in peaceful sandbox.");
             Check.Tick(game, 61);
             var restored = Campaign.Deserialize(game.Serialize());
-            Check.That(game.Digest() == restored.Digest() && restored.IsIronman, "Chart changed during reload.");
+            Check.That(game.Digest() == restored.Digest() && restored.IsIronman && game.Network.Lanes.SequenceEqual(restored.Network.Lanes), "Chart changed during reload.");
         }
     }
 

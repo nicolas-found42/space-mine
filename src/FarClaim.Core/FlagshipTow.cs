@@ -80,7 +80,7 @@ public sealed partial class Campaign
         ship.ShieldDelay = 0;
         ship.Heat = 0;
         ship.OverheatMask = 0;
-        ship.FireCooldown = 0;
+        ship.FireCooldown = ship.AuxiliaryCooldown = 0;
         ship.Heading = 0f;
         ship.Position = new(0, 95);
         ship.Velocity = default;

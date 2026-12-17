@@ -49,17 +49,18 @@ public sealed record Blueprint(int Version, string Name, Hull Hull, Fitting Fit,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectRequiredConstructorParameters = true,
         MaxDepth = 12,
-        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+        Converters = { new BlueprintModuleConverter(), new JsonStringEnumConverter(allowIntegerValues: false) }
     };
 
     public static Blueprint From(FitDoctrine design) => new(1, design.Name, design.Hull, design.Fit, design.Tag, design.Parts);
 
     public string Export() => JsonSerializer.Serialize(this, Options);
+    public string ShareCode() => BlueprintCode.Encode(Export());
     public static Blueprint Import(string text)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > Limit) throw new InvalidDataException("Check blueprint length.");
         Blueprint? plan;
-        try { plan = JsonSerializer.Deserialize<Blueprint>(text, Options); }
+        try { plan = JsonSerializer.Deserialize<Blueprint>(BlueprintCode.Decode(text.Trim()), Options); }
         catch (JsonException e) { throw new InvalidDataException("Unreadable blueprint. Check the file or pasted text.", e); }
         if (plan is not { Version: 1 } || !Enum.IsDefined(plan.Tag) || !ValidName(plan.Name))
             throw new InvalidDataException("Unknown blueprint format, tag or name.");

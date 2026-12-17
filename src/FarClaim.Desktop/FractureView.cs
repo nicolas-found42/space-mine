@@ -266,6 +266,10 @@ internal sealed partial class FarClaimGame
         // A plate, not a drop shadow: the label lands on bright rock as often as on dark space.
         var labelAt = center + new Vector2(0, 13) * px;
         var labelWidth = draw.Mono.Measure(label, 13 * px);
+        var screen = Vector2.Transform(labelAt, WorldMatrix);
+        var half = (int)Math.Ceiling(labelWidth * FlightZoom / 2) + 5;
+        // Keep the cut marker in world space, but never tuck its caption under the cockpit rails.
+        if (!FlightSafe.Contains(new Rectangle((int)screen.X - half, (int)screen.Y - 3, half * 2, 20))) return;
         draw.Rect(labelAt.X - labelWidth / 2 - 4 * px, labelAt.Y - 2 * px, labelWidth + 8 * px, 17 * px, Ink.Alpha(Ink.Background, 215));
         draw.Center(label, labelAt, 13 * px, color);
     }

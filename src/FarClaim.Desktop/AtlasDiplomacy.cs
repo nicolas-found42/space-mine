@@ -249,15 +249,16 @@ internal sealed partial class FarClaimGame
         if (relation == Relation.War)
         {
             Section("LIMITED WAR OBJECTIVE", 1036, 333, Ink.Amber, Mark.Assault);
-            DrawTrimmed("Fulfill an objective to negotiate a 180s truce.", 1036, 366, 346, 13, Ink.Dim);
+            DrawTrimmed($"{BorderAim.WindowSeconds}s to earn a truce · expiry -{BorderAim.FailurePenalty} standing", 1036, 366, 346, 13, Ink.Dim);
             if (campaign.GetBorderAim(draft.Banner) is { } aim)
             {
                 var objective = aim.Kind == BorderAimKind.RelayOffline ? "RELAY OFFLINE" : "SCREENED ARRIVALS";
                 DrawTrimmed($"{objective} · {aim.Progress}/{aim.Target}", 1036, 409, 346, 13, Ink.Text);
-                DrawTrimmed(Catalog.Sector(aim.Port).Name, 1036, 437, 346, 13, Ink.Dim);
+                var remaining = aim.Complete ? "TRUCE READY · 180s" : $"{aim.SecondsLeft(campaign.State.Tick)}s left";
+                DrawTrimmed($"{Catalog.Sector(aim.Port).Name} · {remaining}", 1036, 437, 346, 13, Ink.Dim);
                 Control(new(1035, 473, 349, 35), "SETTLE OBJECTIVE", () => Apply(new SettleBorderAim(draft.Banner)),
                     aim.Complete, glyph: Mark.Diplomacy, disabledReason: "The objective remains open.");
-                Control(new(1035, 517, 349, 35), "WITHDRAW OBJECTIVE", () => Apply(new WithdrawBorderAim(draft.Banner)),
+                Control(new(1035, 517, 349, 35), $"WITHDRAW · -{BorderAim.WithdrawalPenalty} STANDING", () => Apply(new WithdrawBorderAim(draft.Banner)),
                     glyph: Mark.Check);
             }
             else

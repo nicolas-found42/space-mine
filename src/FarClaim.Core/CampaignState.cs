@@ -13,6 +13,8 @@ public sealed partial class CampaignState
     private List<Projectile> shots = [];
     private Ledger progress = new();
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DataPack { get; set; }
     public int Seed { get; set; }
     public uint Random { get; set; }
     public long Tick { get; set; }

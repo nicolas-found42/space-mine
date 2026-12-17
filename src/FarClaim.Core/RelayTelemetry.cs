@@ -43,7 +43,7 @@ public sealed class RelayTelemetry
         {
             var relay = queue[head++];
             coverage[relay.Value] = RelayObservation.Relay;
-            foreach (var neighbor in Catalog.Neighbors(relay))
+            foreach (var neighbor in current.Network.Neighbors(relay))
             {
                 if (!current.Charted(neighbor)) continue;
                 coverage[neighbor.Value] = RelayObservation.Relay;

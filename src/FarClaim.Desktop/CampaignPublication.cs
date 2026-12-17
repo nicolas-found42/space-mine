@@ -14,9 +14,10 @@ internal sealed partial class FarClaimGame
 
     private void Save(bool announce)
     {
-        if (saveProtection == SaveProtection.NewerVersion)
+        if (practice != null || drillMenu) return;
+        if (saveProtection is SaveProtection.NewerVersion or SaveProtection.ModMismatch)
         {
-            if (announce) Toast("This slot holds a newer campaign save.", false);
+            if (announce) Toast(saveProtection == SaveProtection.ModMismatch ? "Restore the original data mod before saving." : "This slot holds a newer campaign save.", false);
             return;
         }
         try
@@ -52,11 +53,11 @@ internal sealed partial class FarClaimGame
         var result = complete.GetAwaiter().GetResult();
         publishingSave = null;
         if (benchmarkProbe) benchmarkPublishMs = result.Milliseconds;
-        if (result.Error is NewerCampaignSaveException newer)
+        if (result.Error is NewerCampaignSaveException or DataPackMismatchException)
         {
-            saveProtection = SaveProtection.NewerVersion;
+            saveProtection = result.Error is DataPackMismatchException ? SaveProtection.ModMismatch : SaveProtection.NewerVersion;
             waitingSave = null;
-            Toast(newer.Message, false, 12);
+            Toast(result.Error.Message, false, 12);
         }
         else if (result.Error is { } failure)
             Toast("Save failed · " + failure.Message, false, 10);

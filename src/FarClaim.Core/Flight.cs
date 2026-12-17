@@ -70,6 +70,7 @@ public sealed partial class Campaign
         input = input.Sanitized();
         ship.DriveOutput = default;
         if (ship.FireCooldown > 0) ship.FireCooldown--;
+        if (ship.AuxiliaryCooldown > 0) ship.AuxiliaryCooldown--;
         if (ship.ScanCooldown > 0) ship.ScanCooldown--;
         if (ship.JumpCooldown > 0) ship.JumpCooldown--;
         if (ship.DashCooldown > 0) ship.DashCooldown--;
@@ -189,7 +190,7 @@ public sealed partial class Campaign
         Constrain(ship);
         var sector = At(ship.Sector);
         CollideRock(ship, sector);
-        if (input.Scan && ship.ScanCooldown == 0) Scan(ship, sector);
+        if (input.Scan && ship.ScanCooldown == 0 && !PowerShed(ship, Slot.Scanner)) Scan(ship, sector);
         var available = ship.Heat < 94 && Suspended(ship) != HeatGuard.Cutters && !IsModuleBurnedOut(ship, Slot.Beam);
         if (input.Skim)
         {
@@ -203,7 +204,7 @@ public sealed partial class Campaign
             ClearPulse();
             if (available) Mine(ship, sector, input.Assay, input.Strip);
         }
-        if (input.Fire && ship.FireCooldown == 0 && ship.Heat < 92) Fire(ship);
+        if (input.Fire && MountReady(ship) && ship.Heat < 92) Fire(ship);
     }
 
     private static float Approach(float from, float to, float rate) => from + Math.Clamp(to - from, -rate, rate);
@@ -534,6 +535,7 @@ public sealed partial class Campaign
         if (OffloadTow(ship) is { } towIssue) return ActionResult.Reject(towIssue);
         ship.TravelTicks = 0;
         ship.Docked = true;
+        StepPower(ship, 0);
         ship.Velocity = default;
         ship.TurnSpeed = 0;
         ship.Position = new(0, 95);
@@ -545,7 +547,7 @@ public sealed partial class Campaign
     {
         var ship = Flagship;
         var fastGate = HasJumpGateLink(ship.Sector, destination);
-        if (!fastGate && !Connected(ship.Sector, destination))
+        if (!fastGate && !Linked(ship.Sector, destination))
             return ActionResult.Reject("This drive needs a neighboring lane or an operational jump gate pair.");
         if (ship.Docked) return ActionResult.Reject("Reach the selected jump marker first. Clamps are still secure.");
         if (TowedCargo != null) return ActionResult.Reject("Offload or release the tow before jumping.");

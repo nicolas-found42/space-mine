@@ -44,6 +44,8 @@ public sealed partial class Campaign
 
     public static float OverheatOutputMultiplier(Ship ship, Slot slot)
     {
+        // A module shut down by a brownout (Brownouts.cs) delivers nothing until power returns.
+        if (ship.Brownout != 0 && PowerShed(ship, slot)) return 0f;
         if (ship.ModuleWear is null && ship.OverheatMask == 0) return 1f;
         if (IsModuleBurnedOut(ship, slot)) return 0f;
         return IsOverheated(ship, slot) ? OverheatBurstMultiplier : 1f;

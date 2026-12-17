@@ -78,8 +78,8 @@ internal sealed partial class FarClaimGame
     {
         try
         {
-            Clipboard.Write(Blueprint.From(design).Export());
-            Toast("Copied blueprint text. Paste in Library / Import.", true);
+            Clipboard.Write(Blueprint.From(design).ShareCode());
+            Toast("Copied blueprint code. Paste in Library / Import.", true);
         }
         catch (Exception e) when (e is IOException or DllNotFoundException or EntryPointNotFoundException)
         {
@@ -93,7 +93,7 @@ internal sealed partial class FarClaimGame
         Label("IMPORT A DESIGN   /   ADDS A COPY TO THIS LIBRARY WITHOUT INSTALLING IT", 62, 364, Ink.Amber);
         Button(new(733, 390, 232, 37), "BLUEPRINT EXCHANGE", OpenCommunityListings);
         Label("Place .ship.json files in Blueprints beside this campaign save.", 62, 402);
-        if (blueprintFiles.Length == 0) Label("No files here yet. Paste blueprint text or refresh after copying a file.", 62, 490);
+        if (blueprintFiles.Length == 0) Label("No files here yet. Paste a code or refresh after copying a file.", 62, 490);
         for (var i = 0; i < 5 && filePage * 5 + i < blueprintFiles.Length; i++)
         {
             var path = blueprintFiles[filePage * 5 + i];

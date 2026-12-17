@@ -10,6 +10,10 @@ public sealed record SettleBorderAim(Banner Rival) : Command;
 public sealed record PassageBond(ShipId Ship, SectorId Port, Banner Host, Load Manifest, long Deadline, int HeldCredits);
 public sealed record BorderAim(Banner Rival, SectorId Port, BorderAimKind Kind, int Progress, long StartedAt)
 {
+    public const int WindowSeconds = 180;
+    public const int WithdrawalPenalty = 2;
+    public const int FailurePenalty = 5;
+    public int SecondsLeft(long tick) => Math.Max(0, WindowSeconds - (int)((tick - StartedAt) / Campaign.TicksPerSecond));
     public int Target => Kind == BorderAimKind.ScreenedPassages ? 2 : 20;
     public bool Complete => Progress >= Target;
 }
@@ -118,7 +122,15 @@ public sealed partial class Campaign
                 strategy.BorderAims.Remove(pair.Key);
                 continue;
             }
-            if (aim.Kind != BorderAimKind.RelayOffline || aim.Complete) continue;
+            if (aim.Complete) continue;
+            if (aim.SecondsLeft(State.Tick) == 0)
+            {
+                strategy.BorderAims.Remove(pair.Key);
+                AdjustStanding(aim.Rival, -BorderAim.FailurePenalty);
+                Report($"Objective at {Catalog.Sector(aim.Port).Name} expired. Standing -{BorderAim.FailurePenalty}.", NoticeKind.Alert);
+                continue;
+            }
+            if (aim.Kind != BorderAimKind.RelayOffline) continue;
             var port = At(aim.Port).Port;
             var offline = port?.Owner == Banner.Freehold || port?.Owner == aim.Rival && !Supplied(aim.Port);
             var progress = offline ? aim.Progress + 1 : 0;
@@ -137,7 +149,7 @@ public sealed partial class Campaign
         foreach (var banner in Catalog.Banners)
         {
             if (GetBorderAim(banner) is not { Kind: BorderAimKind.ScreenedPassages, Complete: false } aim ||
-                aim.Port != ship.Sector || !Hostile(Banner.Freehold, banner)) continue;
+                aim.SecondsLeft(State.Tick) == 0 || aim.Port != ship.Sector || !Hostile(Banner.Freehold, banner)) continue;
             var screened = Screened(Banner.Freehold, ship.Sector) ||
                 State.Ships.Any(escort => escort.Order.Ward == ship.Id && AssessWard(escort).Condition == WardCondition.Ready);
             if (screened) strategy.BorderAims[banner] = aim with { Progress = aim.Progress + 1 };
@@ -147,7 +159,7 @@ public sealed partial class Campaign
     public SectorId? FindBorderScreenPort(SectorId foreignPort)
     {
         if (!Valid(foreignPort)) return null;
-        foreach (var site in Catalog.Neighbors(foreignPort))
+        foreach (var site in Network.Neighbors(foreignPort))
             if (At(site).Port?.Owner == Banner.Freehold) return site;
         return null;
     }
@@ -162,7 +174,7 @@ public sealed partial class Campaign
         var port = At(command.Port).Port;
         var validPort = command.Kind == BorderAimKind.RelayOffline
             ? port?.Owner == command.Rival && port.Has(Facility.Relay)
-            : port?.Owner == Banner.Freehold && Catalog.Neighbors(command.Port).ToArray().Any(site =>
+            : port?.Owner == Banner.Freehold && Network.Neighbors(command.Port).ToArray().Any(site =>
                 At(site).Port?.Owner == command.Rival);
         if (!validPort) return ActionResult.Reject("Choose a rival relay or an owned port on that rival's frontier.");
         Strategic.BorderAims.Add(command.Rival, new(command.Rival, command.Port, command.Kind, 0, State.Tick));
@@ -176,7 +188,11 @@ public sealed partial class Campaign
         if (settle && (!aim.Complete || !Hostile(Banner.Freehold, rival)))
             return ActionResult.Reject("Complete the objective during war before seeking terms.");
         Strategic.BorderAims.Remove(rival);
-        if (!settle) return ActionResult.Accept("Border objective withdrawn.");
+        if (!settle)
+        {
+            AdjustStanding(rival, -BorderAim.WithdrawalPenalty);
+            return ActionResult.Accept($"Border objective withdrawn. Standing -{BorderAim.WithdrawalPenalty}.");
+        }
         ConcludeStatusQuo(rival);
         return ActionResult.Accept($"Border objective acknowledged by {Catalog.Faction(rival).Name}; a 180s truce is in force.");
     }

@@ -101,8 +101,7 @@ public sealed partial class Campaign
         else
         {
             Of(Banner.Freehold).Credits -= ScanProbePrice;
-            RecordEconomy(EconomyEntryKind.Services, cmd.Sector, Banner.Freehold, EconomyAccount.Faction,
-                EconomyAccount.Consumed, ScanProbePrice);
+            PayCivic(EconomyEntryKind.Services, cmd.Sector, Banner.Freehold, EconomyAccount.Faction, ScanProbePrice);
         }
         var exp = Exploration;
         var supplied = package is null ? "" : $" Sensor kit from {Catalog.Sector(package.Id).Name}.";
@@ -237,8 +236,7 @@ public sealed partial class Campaign
         }
 
         Of(Banner.Freehold).Credits -= BlueprintResearchCredits;
-        RecordEconomy(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
-            EconomyAccount.Consumed, BlueprintResearchCredits);
+        PayCivic(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction, BlueprintResearchCredits);
         Governance.OperationalData -= BlueprintResearchData;
         if (cmd.MaterialEfficiency) bp.MaterialEfficiency++;
         else bp.TimeEfficiency = Math.Min(20, bp.TimeEfficiency + 2);
@@ -259,8 +257,7 @@ public sealed partial class Campaign
     {
         if (BlueprintInventionBlocker(cmd.Hull) is { } issue) return ActionResult.Reject(issue);
         Of(Banner.Freehold).Credits -= BlueprintInventionCredits;
-        RecordEconomy(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
-            EconomyAccount.Consumed, BlueprintInventionCredits);
+        PayCivic(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction, BlueprintInventionCredits);
         Governance.OperationalData -= BlueprintInventionData;
         var blueprint = HullBlueprint(cmd.Hull)!;
         blueprint.IsOriginal = true;

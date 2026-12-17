@@ -1050,6 +1050,14 @@ internal sealed partial class FarClaimGame
             }
             else draw.Line(mount + forward * .12f, mount + forward * .18f, color, size * .034f);
         }
+        if (fit.Frame.AuxiliaryGun is { } aux)
+        {
+            var side = fit.Frame.Layout.ServiceCell < HullLayout.Width ? -1f : 1f;
+            var socket = center + across * (.22f * side);
+            draw.Line(socket, socket + forward * .21f, Ink.Background, size * .08f);
+            draw.Line(socket, socket + forward * .18f, tint, size * .054f);
+            draw.Line(socket + forward * .14f, socket + forward * .22f, FlightEffects.ToolColor(aux, tint), size * .03f);
+        }
         if (fit.Gun == Module.ArcLance)
         {
             var mount = At(sockets.Gun);
@@ -1389,7 +1397,9 @@ internal sealed partial class FarClaimGame
             draw.Text($"THRUST LIMITED  {output:0%}", 781, 845, 14, Ink.Background);
         }
 
+        // The strip under the shield gauge shows one thing: a subsystem fault, then a brownout, then overheat.
         if (ship.Fault != Subsystem.None) DrawFaultReadout(ship);
+        else if (DrawPowerWarning(ship)) { }
         else if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
             draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
 

@@ -34,7 +34,7 @@ internal static class Program
     private const string PromoSwitch = "--promo";
     private const string AudioSwitch = "--audio-probe";
     private const string SaveSwitch = "--save-file";
-    private const string Usage = "Usage: FarClaim.Desktop [--save-file path | --capture directory | --benchmark directory | --playtest directory | --opening-ui directory | --promo directory | --audio-probe]";
+    private const string Usage = "Usage: FarClaim.Desktop [--demo | --save-file path | --capture directory | --benchmark directory | --playtest directory | --opening-ui directory | --promo directory | --audio-probe]";
     private const int UsageExitCode = 2;
     private const int FaultExitCode = 70;
     private const int PosixStatusMask = 0xFF;
@@ -43,6 +43,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        var demo = args is ["--demo"];
+        if (demo) args = [];
+#if FAR_CLAIM_DEMO
+        demo = true;
+#endif
         if (args is [AudioSwitch]) return FlightAudio.Probe();
         if (args.Length != 0 && args.Length != 2)
             return RejectUsage($"Expected a switch and its path, or no arguments. Got {args.Length} arguments.");
@@ -57,6 +62,7 @@ internal static class Program
             _ => ProbeMode.None
         };
         var probe = probeMode != ProbeMode.None;
+        if (demo && mode == SaveSwitch) return RejectUsage("Demo campaigns use their own save slot.");
         if (args.Length == 2 && !probe && mode != SaveSwitch)
             return RejectUsage($"Unknown switch '{mode}'.");
         string? target = null;
@@ -68,7 +74,7 @@ internal static class Program
         try
         {
             int status;
-            using (var game = new FarClaimGame(probe ? target : null, probeMode, mode == SaveSwitch ? target : null))
+            using (var game = new FarClaimGame(probe ? target : null, probeMode, mode == SaveSwitch ? target : null, demo && !probe))
             {
                 try
                 {

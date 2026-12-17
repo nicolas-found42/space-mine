@@ -55,7 +55,7 @@ public sealed partial class Campaign
     private bool ChargeDeliveryCrewPay(Ship ship)
     {
         if (ship.Banner != Banner.Freehold || ship.Id == State.Flagship ||
-            ship.Order.Duty is not (Duty.Mine or Duty.Haul)) return true;
+            ship.Order.Duty is not (Duty.Mine or Duty.Haul) || ship.TripWagesPaid) return true;
         return ChargeCrewPay(ship, "delivery");
     }
 
@@ -70,8 +70,7 @@ public sealed partial class Campaign
             return false;
         }
         treasury.Credits -= wage;
-        RecordEconomy(EconomyEntryKind.CrewPay, ship.Sector, ship.Banner, EconomyAccount.Faction,
-            EconomyAccount.Consumed, wage, ship: ship.Id);
+        PayCivic(EconomyEntryKind.CrewPay, ship.Sector, ship.Banner, EconomyAccount.Faction, wage, ship.Id);
         ship.WagesPaid += wage;
         ship.CrewUnpaid = false;
         return true;
@@ -106,8 +105,7 @@ public sealed partial class Campaign
                 if (treasury.Credits >= wage)
                 {
                     treasury.Credits -= wage;
-                    RecordEconomy(EconomyEntryKind.CrewPay, ship.Sector, ship.Banner, EconomyAccount.Faction,
-                        EconomyAccount.Consumed, wage, ship: ship.Id);
+                    PayCivic(EconomyEntryKind.CrewPay, ship.Sector, ship.Banner, EconomyAccount.Faction, wage, ship.Id);
                     ship.WagesPaid += wage;
                     ship.CrewUnpaid = false;
                     ship.UnpaidOrder = null;
@@ -173,8 +171,7 @@ public sealed partial class Campaign
                     .Add(Material.Silica, -UpkeepSilicaPerCycle);
                 RecordDepotUse(port, new(Alloy: UpkeepAlloyPerCycle, Silica: UpkeepSilicaPerCycle));
                 port.Funds -= cost;
-                RecordEconomy(EconomyEntryKind.StationUpkeep, at, port.Owner, EconomyAccount.Exchange,
-                    EconomyAccount.Consumed, cost);
+                PayCivic(EconomyEntryKind.StationUpkeep, at, port.Owner, EconomyAccount.Exchange, cost);
                 RecordEconomy(EconomyEntryKind.StationUpkeep, at, port.Owner, EconomyAccount.Depot,
                     EconomyAccount.Consumed, material: Material.Alloy, units: UpkeepAlloyPerCycle);
                 RecordEconomy(EconomyEntryKind.StationUpkeep, at, port.Owner, EconomyAccount.Depot,

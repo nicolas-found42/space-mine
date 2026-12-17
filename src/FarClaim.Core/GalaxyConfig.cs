@@ -35,14 +35,15 @@ public sealed partial class Campaign
     public static Campaign NewConfigured(CampaignConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
-        var campaign = New(config.Seed);
         if (!ValidConfig(config)) throw new ArgumentException("Invalid or disconnected campaign chart.", nameof(config));
+        var campaign = New(config.Seed, config.Lanes);
         campaign.State.Config = new()
         {
             Seed = config.Seed, AsteroidRichness = config.AsteroidRichness, RivalAggression = config.RivalAggression,
             SecurityRadius = config.SecurityRadius, RivalCount = config.RivalCount, CrisisStrength = config.CrisisStrength,
             CrisisEnabled = config.CrisisEnabled, Ironman = config.Ironman, PeacefulSandbox = config.PeacefulSandbox,
             RelaxedDeadlines = config.RelaxedDeadlines,
+            Lanes = campaign.State.Config?.Lanes, LaneRevision = config.LaneRevision,
             Uncharted = [.. config.Uncharted], DeadspaceSectors = [.. config.DeadspaceSectors]
         };
         // Inactive houses retain public ports and treaty access, but field no competing fleet.
@@ -85,7 +86,7 @@ public sealed partial class Campaign
         if (IsDeadspace(sector)) return SecurityTier.UnstableDrift;
         if (!Charted(sector)) return SecurityTier.UnclaimedNull;
         var radius = State.Config?.SecurityRadius ?? 1;
-        var hops = SectorTopology.HopDistance(Catalog.Home, sector);
+        var hops = Network.HopDistance(Catalog.Home, sector);
         if (State.Config?.Uncharted.Count > 0 &&
             !FindLane(Catalog.Home, sector, Banner.Freehold, true, out _, out hops)) return SecurityTier.UnclaimedNull;
         if (hops <= radius) return SecurityTier.CharteredCore;

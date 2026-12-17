@@ -210,6 +210,7 @@ public sealed partial class Campaign
         {
             if (ship.Id == flagship.Id) continue;
             if (ship.FireCooldown > 0) ship.FireCooldown--;
+            if (ship.AuxiliaryCooldown > 0) ship.AuxiliaryCooldown--;
             if (ship.Docked)
             {
                 Cool(ship, TacticalRuntime.DockedCoolingRate);
@@ -327,7 +328,7 @@ public sealed partial class Campaign
 
             if (ship.Withdrawal is { } withdrawal)
             {
-                if (withdrawal.Phase == WithdrawalPhase.Approach && Connected(ship.Sector, withdrawal.Hop))
+                if (withdrawal.Phase == WithdrawalPhase.Approach && Linked(ship.Sector, withdrawal.Hop))
                 {
                     var toGate = Gate(ship.Sector, withdrawal.Hop) - ship.Position;
                     var distance = toGate.Length();
@@ -384,7 +385,7 @@ public sealed partial class Campaign
                     pursuing = !retreating && enemyDist > weapon.MaxFireRange * AiBoostPursuitReach;
                 }
 
-                if (fireAllowed && ship.FireCooldown == 0 && enemyDist <= weapon.MaxFireRange)
+                if (fireAllowed && MountReady(ship) && enemyDist <= weapon.MaxFireRange)
                 {
                     var heatLimit = enemy.Shield == 0 && enemyDist < weapon.PreferredRange * 1.1f
                         ? TacticalRuntime.KillShotHeatCeiling
@@ -493,18 +494,33 @@ public sealed partial class Campaign
         _ => new(16, 670, 54)
     };
 
+    private static bool MountReady(Ship ship) => ship.FireCooldown == 0 ||
+        ship.Fit.Frame.AuxiliaryGun.HasValue && ship.AuxiliaryCooldown == 0;
+
     private void Fire(Ship ship, Ship? target = null)
     {
-        var gun = Catalog.Part(ship.Fit.Gun);
-        var hullSpec = Catalog.Ship(ship.Hull);
-        var profile = Bolts(ship.Fit.Gun);
         // Gun overheat is a direct 1.45x output multiplier on projectile damage; a burned-out
         // gun yields 0 and suppresses the shot. Beam/drive/shield slots apply their own multipliers.
         var output = OverheatOutputMultiplier(ship, Slot.Gun);
         var mount = SubsystemOutput(ship, Subsystem.Gun);
         if (output <= 0f || mount <= 0f) return;
         var heatLoad = MathF.Max(0f, (ship.Heat - TacticalRuntime.ThermalLagStart) / (100f - TacticalRuntime.ThermalLagStart));
-        ship.FireCooldown = (int)MathF.Round(profile.Cooldown * (1f + TacticalRuntime.MaxThermalCooldownPenalty * heatLoad) / mount);
+        var delay = 1f + TacticalRuntime.MaxThermalCooldownPenalty * heatLoad;
+        if (ship.FireCooldown == 0) FireMain(ship, target, output, delay / mount, heatLoad);
+        if (ship.AuxiliaryCooldown == 0 && ship.Fit.Frame.AuxiliaryGun is { } auxiliary && State.Shots.Count < ShotLimit)
+        {
+            ship.AuxiliaryCooldown = (int)MathF.Round(Bolts(auxiliary).Cooldown * delay / mount);
+            FireAuxiliary(ship, auxiliary, ShipRadius(ship), output, target);
+        }
+
+    }
+
+    private void FireMain(Ship ship, Ship? target, float output, float delay, float heatLoad)
+    {
+        var gun = Catalog.Part(ship.Fit.Gun);
+        var hullSpec = Catalog.Ship(ship.Hull);
+        var profile = Bolts(ship.Fit.Gun);
+        ship.FireCooldown = (int)MathF.Round(profile.Cooldown * delay);
         ship.Heat = Math.Min(100f, ship.Heat + gun.Heat * 0.39f);
 
         var rounds = ship.Fit.Gun == Module.Scattergun ? 3 : 1;
@@ -551,8 +567,6 @@ public sealed partial class Campaign
             };
             ship.Velocity -= Unit(ship.Heading) * MathF.Min(TacticalRuntime.MaxRecoilDeltaV, impulse / mass);
         }
-        if (ship.Fit.Frame.AuxiliaryGun is { } auxiliary)
-            FireAuxiliary(ship, auxiliary, radius, output, target);
     }
 
     private void FireAuxiliary(Ship ship, Module auxiliary, float radius, float output, Ship? target)
@@ -863,7 +877,7 @@ public sealed partial class Campaign
         ship.ToolsStowed = false;
         ship.ToolsChangeTick = 0;
         ship.ShieldDelay = 0;
-        ship.FireCooldown = 0;
+        ship.FireCooldown = ship.AuxiliaryCooldown = 0;
         ship.Heading = 0f;
         ship.Position = new(0, 95);
         ship.Velocity = default;

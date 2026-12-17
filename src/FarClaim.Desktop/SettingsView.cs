@@ -7,6 +7,8 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly Rectangle[] SettingsActions =
+        [new(770, 128, 168, 44), new(958, 128, 200, 44), new(1180, 128, 224, 44)];
     private static readonly string[] ColorblindPresetNames =
         ["DEFAULT PALETTE", "DEUTERANOPIA", "PROTANOPIA", "TRITANOPIA"];
     private static readonly string[] DisplayModeNames = ["WINDOWED", "BORDERLESS", "FULLSCREEN"];
@@ -95,6 +97,7 @@ internal sealed partial class FarClaimGame
 
     private void CloseSettings()
     {
+        saveHistory = null;
         rebindingAction = null;
         pendingPadSwap = null;
         bindingNotice = "";
@@ -285,8 +288,11 @@ internal sealed partial class FarClaimGame
 
     private void DrawSettings()
     {
+        if (modMenu) { DrawMods(); return; }
         Heading("Settings", controllerActive ? ControllerDeckHint : $"{Shortcut(Bind.Back)} returns to the previous deck · {Shortcut(Bind.Handbook)} opens the Pilot Handbook.");
-        Control(new(1180, 128, 224, 44), "BACK TO DECK [ESC]", CloseSettings,
+        Control(SettingsActions[0], "DATA MODS", () => modMenu = true, glyph: Mark.Menu);
+        Control(SettingsActions[1], "PRACTICE", OpenDrills, glyph: Mark.Pilot);
+        Control(SettingsActions[2], "BACK TO DECK [ESC]", CloseSettings,
             style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: controllerActive ? "B" : Shortcut(Bind.Back), visible: "BACK TO DECK");
 
         if (CompactWorkspace)
@@ -302,6 +308,7 @@ internal sealed partial class FarClaimGame
         DrawDisplayAndComfort(leftBox);
         DrawAudioMixer(audioBox);
         DrawBindingsTable(new Rectangle(38, top + 314, 1364, 320));
+        DrawSaveHistory();
     }
 
     private void DrawCompactSettings()
@@ -328,6 +335,7 @@ internal sealed partial class FarClaimGame
                 DrawBindingsTable(box, spacious: true);
                 break;
         }
+        DrawSaveHistory();
     }
 
     private void DrawDisplayAndComfort(Rectangle box, bool spacious = false)
@@ -381,6 +389,9 @@ internal sealed partial class FarClaimGame
         row += rowStep;
         Control(new(left, row, half, height), "DISPLAY FILTER", CycleDisplayFilter, style: ControlStyle.Secondary,
             visible: DisplayFilterCaption, accessibleText: $"{DisplayFilterCaption}. Greyscale removes hue; high contrast deepens panels and lifts dim text.");
+        Control(new(left + half + 12, row, half, height), "SAVE HISTORY", OpenSaveHistory, !campaign.IsIronman,
+            disabledReason: "Ironman keeps a single campaign.", glyph: Mark.Menu, visible: "SAVE HISTORY",
+            accessibleText: $"Save history. The slot keeps the newest {Campaign.SaveGenerationsKept} save generations.");
         row += rowStep;
         Control(new(left, row, half, height), "SAVE CAMPAIGN", () => Save(announce: true),
             style: ControlStyle.Primary, glyph: Mark.Check, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Save)),
@@ -391,6 +402,7 @@ internal sealed partial class FarClaimGame
         var storage = saveProtection switch
         {
             SaveProtection.Unreadable => "F5 REPLACES THE UNREADABLE SAVE",
+            SaveProtection.ModMismatch => "RESTORE THE ORIGINAL DATA MOD",
             SaveProtection.NewerVersion => "CAMPAIGN NEEDS A NEWER BUILD",
             _ => $"AUTO SAVE READY · NEXT IN {Math.Max(0, 90 - autosave):0} s"
         };

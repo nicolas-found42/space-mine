@@ -16,7 +16,7 @@ using Numerics = System.Numerics.Vector2;
 namespace FarClaim.Desktop;
 
 internal enum ProbeMode { None, Capture, Campaign, Opening, Benchmark, Promo }
-internal enum SaveProtection { None, Unreadable, NewerVersion }
+internal enum SaveProtection { None, Unreadable, NewerVersion, ModMismatch }
 internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Settings, Recovery, Setup, Ending }
 internal enum ChartLayer { Claims, Routes, Markets, Production }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
@@ -34,6 +34,8 @@ internal sealed partial class FarClaimGame : Game
     private const int FleetVisibleRows = 10;
     private readonly GraphicsDeviceManager graphics;
     private readonly string saveFile;
+    private bool demoMode;
+    private bool demoEnded;
     private readonly string? probeDirectory;
     private readonly bool driveProbe;
     private readonly bool openingProbe;
@@ -146,10 +148,16 @@ internal sealed partial class FarClaimGame : Game
     private long lastSavedTick = long.MinValue;
     private bool campaignDirty;
 
-    public FarClaimGame(string? directory, ProbeMode mode, string? campaignSave = null)
+    public FarClaimGame(string? directory, ProbeMode mode, string? campaignSave = null, bool demo = false)
     {
+        demoMode = demo;
         saveFile = directory is not null ? Path.Combine(directory, mode == ProbeMode.Benchmark ? "benchmark.save.json" : "probe.save.json") :
-            campaignSave ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FarClaim", "campaign.save.json");
+            campaignSave ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FarClaim", demo ? "demo.save.json" : "campaign.save.json");
+        if (directory is null && ReadMods() is { } pack)
+        {
+            Catalog.SetDataPack(pack);
+            saveFile += "." + pack.Id;
+        }
         probeDirectory = directory;
         benchmarkProbe = mode == ProbeMode.Benchmark;
         interpolateRender = directory is null;
@@ -195,6 +203,7 @@ internal sealed partial class FarClaimGame : Game
         if (probeDirectory is not null && (!benchmarkProbe || hiddenBenchmark)) ProbeWindow.Hide(Window.Handle);
         Window.TextInput += (_, e) => TypeLetter(e.Character);
         draw = new(GraphicsDevice);
+        InitializeNativeBacking(probeDirectory is null && Environment.GetEnvironmentVariable("FAR_CLAIM_STANDARD_DPI") != "1");
         art = new(GraphicsDevice);
         frame = new(GraphicsDevice, Width, MaximumCanvasHeight, false, SurfaceFormat.Color, DepthFormat.None);
         effects = new();
@@ -217,18 +226,18 @@ internal sealed partial class FarClaimGame : Game
         ApplyRuntimeSettings();
         if (settings.DisplayMode != 0) ApplyDisplayMode();
         cursor = cursorInitial;
-        if (probeDirectory is null && (File.Exists(saveFile) || File.Exists(saveFile + ".bak")))
+        if (probeDirectory is null && Campaign.HasSave(saveFile))
         {
             try
             {
                 var loaded = Campaign.Open(saveFile);
                 campaign = loaded.Campaign;
-                Toast(loaded.Recovered ? "Restored the previous campaign save." : "Campaign restored.", true);
+                Toast(RestoredMessage(loaded), true);
             }
-            catch (NewerCampaignSaveException error)
+            catch (Exception error) when (error is NewerCampaignSaveException or DataPackMismatchException)
             {
                 campaign = Campaign.New();
-                saveProtection = SaveProtection.NewerVersion;
+                saveProtection = error is DataPackMismatchException ? SaveProtection.ModMismatch : SaveProtection.NewerVersion;
                 Toast(error.Message, false, 20);
             }
             catch (InvalidDataException error)
@@ -248,14 +257,18 @@ internal sealed partial class FarClaimGame : Game
         selectedJump = FirstLane(campaign.Flagship.Sector);
         selectedShip = campaign.Flagship.Id;
         if (probeDirectory is null) campaign.CaptureSave();
+        if (modNotice.Length > 0 && saveProtection == SaveProtection.None) Toast(modNotice, false, 16);
         if (probeDirectory is not null) Directory.CreateDirectory(probeDirectory);
         OpenPendingRecovery();
         OpenPendingEnding();
+        CheckDemoEnd();
     }
 
     protected override void Update(GameTime gameTime)
     {
         FitViewport();
+        TrackBackingScale();
+        ApplyAccessibilityPress();
         PumpSavePublisher();
         var elapsed = gameTime.ElapsedGameTime.TotalSeconds;
         var dt = Math.Clamp((float)elapsed, 0, 0.1f);
@@ -378,6 +391,20 @@ internal sealed partial class FarClaimGame : Game
             lastMouse = mouse;
             return;
         }
+        if (modMenu && (PressBind(Bind.Back) || PadPressed(Buttons.B)))
+        {
+            modMenu = false;
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (practice != null && (PressBind(Bind.Back) || PadPressed(Buttons.B)))
+        {
+            EndDrill();
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
         if (deck == Deck.Setup)
         {
             var direction = pad.IsConnected ? RepeatControllerDirection(pad, elapsed) : Point.Zero;
@@ -483,6 +510,7 @@ internal sealed partial class FarClaimGame : Game
         if (PressBind(Bind.Back))
         {
             if (whatsNewOpen) CloseWhatsNew(false);
+            else if (deck == Deck.Settings && saveHistory is not null) saveHistory = null;
             else if (deck == Deck.Settings) CloseSettings();
             else if (deck == Deck.Cockpit && radialPinned) radialPinned = false;
             else if (deck == Deck.Atlas && postureDraft is not null) postureDraft = null;
@@ -885,7 +913,7 @@ internal sealed partial class FarClaimGame : Game
             {
                 RecordPoses(poseBefore);
                 campaign.Step(HelmInput(input));
-                if (campaign.State.Progress.LastRecovery is { Acknowledged: false }) break;
+                if (campaign.State.Progress.LastRecovery is { Acknowledged: false } || demoMode && campaign.DemoComplete) break;
             }
             else
             {
@@ -895,12 +923,21 @@ internal sealed partial class FarClaimGame : Game
             }
         }
         if (steps > 0) RecordPoses(poseAfter);
+        if (practice != null)
+        {
+            UpdateDrill();
+            PresentSignals();
+            if (practice != null && (campaign.State.Tick >= 60 * Campaign.TicksPerSecond ||
+                campaign.State.Progress.LastRecovery != null)) EndDrill();
+            return;
+        }
         PresentSignals();
         if (!benchmarkProbe)
         {
             OpenPendingRecovery();
             OpenPendingEnding();
             OpenTowedFlagship();
+            CheckDemoEnd();
         }
     }
 
@@ -953,9 +990,10 @@ internal sealed partial class FarClaimGame : Game
 
     private void Navigate(Deck next)
     {
-        if (deck == next) return;
+        if (deck == next || practice != null && next != Deck.Cockpit) return;
         if (deck == Deck.Settings)
         {
+            modMenu = false;
             rebindingAction = null;
             bindingNotice = "";
         }
@@ -1148,7 +1186,7 @@ internal sealed partial class FarClaimGame : Game
 
     private SectorId FirstLane(SectorId at)
     {
-        foreach (var lane in Catalog.Lanes)
+        foreach (var lane in campaign.Network.Lanes)
         {
             if (!campaign.Charted(lane.A) || !campaign.Charted(lane.B)) continue;
             if (lane.A == at) return lane.B;
@@ -1235,8 +1273,12 @@ internal sealed partial class FarClaimGame : Game
         QueueVoiceOverStatus(message, urgent: !good);
     }
 
-    private void Restore()
+    private void Restore() => Restore(null);
+
+    // A generation number restores that numbered save (SaveHistoryView.cs); null loads the newest readable one.
+    private void Restore(long? generation)
     {
+        if (practice != null) return;
         if (campaign.IsIronman)
         {
             Toast("Ironman keeps a single campaign. Continue from the latest automatic save at launch.", false);
@@ -1249,7 +1291,12 @@ internal sealed partial class FarClaimGame : Game
         }
         try
         {
-            var loaded = Campaign.Open(saveFile);
+            var loaded = generation is { } number ? Campaign.OpenSaveGeneration(saveFile, number) : Campaign.Open(saveFile);
+            if (demoMode && loaded.Campaign.DemoComplete)
+            {
+                Toast("That save has reached the end of the demo.", false);
+                return;
+            }
             EndDesign();
             ReleaseHelm();
             waypoint = null;
@@ -1272,12 +1319,13 @@ internal sealed partial class FarClaimGame : Game
             lastSavedTick = campaign.State.Tick;
             campaignDirty = false;
             saveProtection = SaveProtection.None;
-            Toast(loaded.Recovered ? "Recovered the previous save." : "Campaign restored.", true);
+            saveHistory = null;
+            Toast(RestoredMessage(loaded), true);
             OpenPendingRecovery();
         }
-        catch (NewerCampaignSaveException error)
+        catch (Exception error) when (error is NewerCampaignSaveException or DataPackMismatchException)
         {
-            saveProtection = SaveProtection.NewerVersion;
+            saveProtection = error is DataPackMismatchException ? SaveProtection.ModMismatch : SaveProtection.NewerVersion;
             Toast(error.Message, false, 12);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -1298,6 +1346,8 @@ internal sealed partial class FarClaimGame : Game
         voiceOverAnnouncements = null;
         voiceOverSink?.Dispose();
         voiceOverSink = null;
+        accessibilityTree?.Dispose();
+        accessibilityTree = null;
         audio.Dispose();
         effects.Clear();
         draw.Dispose();
@@ -1393,6 +1443,15 @@ internal sealed partial class FarClaimGame : Game
                 DrawDeck();
                 if (portraitConsole) DrawConsolePaneControls();
             }
+            else if (practice != null) DrawDrillScore();
+            else if (campaign.BoardingTarget() is { } prize)
+            {
+                var board = campaign.State.Boarding;
+                var label = board is null ? $"BOARD {prize.Name} · 1 CREW" :
+                    $"BOARDING · {(Campaign.BoardingTicks - (campaign.State.Tick - board.StartedAt)) / 60f:0.0}s";
+                Control(CharterAction, label, () => Apply(new BoardShip(prize.Id)), board is null,
+                    style: ControlStyle.Hazard, glyph: Mark.Assault, disabledReason: "Stay within 240 u until capture.");
+            }
             else if (campaign.RevocationSecondsLeft is { } review)
                 Control(CharterAction, $"CHARTER REVIEW {review / 60}:{review % 60:00} [F3]", () => Navigate(Deck.Charter),
                     style: ControlStyle.Hazard, glyph: Mark.Warning);
@@ -1400,7 +1459,7 @@ internal sealed partial class FarClaimGame : Game
                 Control(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), style: ControlStyle.Primary, glyph: Mark.Charter);
             if (!promoProbe && deck is not (Deck.Recovery or Deck.Setup or Deck.Ending))
             {
-                DrawTop();
+                if (practice == null) DrawTop();
                 DrawFleetCommandOverlay();
             }
             if (!promoProbe && !stackedAtlas && !AdaptiveConsole) DrawToast();
@@ -1438,6 +1497,7 @@ internal sealed partial class FarClaimGame : Game
         hotspots.Clear();
         hotspots.AddRange(nextHotspots);
         AnnounceVoiceOverContext();
+        RefreshAccessibilityTree();
         GraphicsDevice.SetRenderTarget(null);
         draw.RasterScale = 1;
         if (captureNext is { } name && probeDirectory is not null)
@@ -1459,6 +1519,7 @@ internal sealed partial class FarClaimGame : Game
             if (name is "05-tactical-battle" or "15-faction-hulls" && !compactProbe) SaveGrayDiagnostic(name);
             captureNext = null;
         }
+        BeginNativePresentation();
         GraphicsDevice.Clear(new Color(5, 8, 15));
         draw.Begin(blend: BlendState.Opaque, effect: PresentationFilter());
         PresentCanvas();
@@ -1467,6 +1528,8 @@ internal sealed partial class FarClaimGame : Game
         DrawPresentationNotice(presentation.BackBufferWidth, presentation.BackBufferHeight);
         DrawAudioCaption(presentation.BackBufferWidth, presentation.BackBufferHeight);
         PresentDisabledReason(presentation.BackBufferWidth, presentation.BackBufferHeight);
+        EndNativePresentation();
+        if (nativeReadback is not null) ReadNativeFramebuffer();
         base.Draw(gameTime);
         if (!capture)
         {

@@ -200,6 +200,91 @@ internal sealed partial class FarClaimGame
                 break;
             case 105:
                 Console.WriteLine("Changed stance, role, drones, paid repairs and depot priority, then funded all three Grand Drydock stages.");
+                Navigate(Deck.Setup);
+                break;
+            case 107:
+                Select("LANES   /   CLASSIC");
+                captureNext = "15-seeded-setup";
+                break;
+            case 109:
+                Select("LAUNCH EXPEDITION");
+                if (!campaign.Network.Generated || !campaign.Network.Reaches(campaign.State.Config!.Uncharted))
+                    throw new InvalidDataException("The expedition did not launch the previewed lane network.");
+                Navigate(Deck.Atlas);
+                captureNext = "16-seeded-atlas";
+                break;
+            case 111:
+                Console.WriteLine("Seeded expedition opened a connected Atlas.");
+                demoMode = true;
+                Navigate(Deck.Cockpit);
+                campaign.State.Tick = Campaign.DemoTickLimit - 1;
+                RunTicks(.1, default);
+                if (!demoEnded || deck != Deck.Setup || campaign.State.Tick != Campaign.DemoTickLimit)
+                    throw new InvalidDataException("Demo exceeded its clock limit.");
+                captureNext = "17-demo-end";
+                break;
+            case 113:
+                Select("CHART ANOTHER EXPEDITION");
+                if (demoEnded || deck != Deck.Setup) throw new InvalidDataException("Demo could not restart.");
+                BeginExpedition();
+                campaign.State.Progress.Earned = Campaign.DemoCharterMask;
+                CheckDemoEnd();
+                if (!demoEnded || !campaign.DemoPassageDone) throw new InvalidDataException("Passage did not end the demo.");
+                Console.WriteLine("Demo stopped on the clock and on completion of Passage.");
+                demoMode = demoEnded = false;
+                break;
+            case 115:
+                Select("PRACTICE");
+                break;
+            case 117:
+                Select("MINING DRILL");
+                captureNext = "18-mining-drill";
+                break;
+            case 119:
+                var real = practice!.Campaign;
+                var digest = real.Digest();
+                var history = Campaign.ListSaveGenerations(saveFile).Count;
+                for (var stepIndex = 0; stepIndex < 180; stepIndex++) RunTicks(Campaign.StepTime, new FlightInput { Mine = true, Brake = true });
+                Save(true);
+                DrainSavePublisher();
+                EndDrill();
+                if (campaign != real || campaign.Digest() != digest || Campaign.ListSaveGenerations(saveFile).Count != history ||
+                    drillScores[1] <= 0) throw new InvalidDataException("Practice did not score independently of the campaign.");
+                captureNext = "19-drill-scores";
+                break;
+            case 121:
+                Select("COMBAT DRILL");
+                for (var stepIndex = 0; stepIndex < 90; stepIndex++) RunTicks(Campaign.StepTime, new FlightInput { Fire = true });
+                EndDrill();
+                if (drillScores[2] <= 0) throw new InvalidDataException("Combat drill did not score a hit.");
+                break;
+            case 123:
+                Select("FLIGHT DRILL");
+                for (var stepIndex = 0; stepIndex < 120; stepIndex++) RunTicks(Campaign.StepTime, new FlightInput { Thrust = 1 });
+                EndDrill();
+                if (drillScores[0] <= 0) throw new InvalidDataException("Flight drill did not score movement.");
+                Console.WriteLine("All three drills scored and left the original campaign and its save history alone.");
+                break;
+            case 125:
+                Select("LEAVE RANGE");
+                probeModRoot = Directory.CreateTempSubdirectory("farclaim-mod-probe-").FullName;
+                Directory.CreateDirectory(ModsFolder);
+                File.WriteAllText(Path.Combine(ModsFolder, "demo.json"),
+                    """{"Version":1,"Id":"cinder","Modules":[],"Hulls":[],"Prices":{"Ice":19}}""");
+                ReadMods();
+                break;
+            case 127: Select("DATA MODS"); break;
+            case 129:
+                Select("cinder");
+                if (ReadMods()?.Id != "cinder" || Catalog.ActivePack != null)
+                    throw new InvalidDataException("Mod selection did not persist independently of the live campaign.");
+                captureNext = "20-data-mods";
+                break;
+            case 131:
+                Select("DISABLE MODS");
+                if (ReadMods() != null) throw new InvalidDataException("Could not disable the selected mod.");
+                Directory.Delete(probeModRoot!, recursive: true);
+                Console.WriteLine("Data mods selected and disabled in the isolated slot.");
                 Exit();
                 break;
         }

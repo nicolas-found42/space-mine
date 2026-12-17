@@ -6,7 +6,9 @@ using System.Text.Json;
 
 namespace FarClaim.Core;
 
-public readonly record struct LoadResult(Campaign Campaign, string Path, bool Recovered);
+// Generation is the stamped number of the file that loaded (0 for an unstamped save). Skipped names the newer
+// candidate that failed to load when Recovered is set.
+public readonly record struct LoadResult(Campaign Campaign, string Path, bool Recovered, long Generation = 0, string? Skipped = null);
 internal enum SaveBoundary { PendingPrimaryFlushed, PendingBackupFlushed, BackupPublished, PrimaryPublished }
 public sealed class CampaignSnapshot
 {
@@ -141,6 +143,7 @@ public sealed partial class Campaign
         RejectNewerVersion(envelope?.Version);
         if (envelope is not { Version: > 0 and <= SaveVersion, State: not null })
             throw new InvalidDataException("Save version is unsupported.");
+        RequireDataPack(envelope.State);
         Migrate(envelope.State, envelope.Version);
         Validate(envelope.State);
         return new(envelope.State);
@@ -172,12 +175,14 @@ public sealed partial class Campaign
             CheckVersionHeader(priorBackup);
         }
         var hasPrevious = TryRead(file, out _, out var previous);
+        var generation = NextSaveGeneration(file, previous);
+        var stamped = StampSave(snapshot, generation);
 
         var pending = Path.Combine(directory, $".farclaim-{Guid.NewGuid():N}.pending");
         var pendingBackup = pending + ".bak";
         try
         {
-            WriteExact(pending, snapshot.Bytes);
+            WriteExact(pending, stamped);
             observe?.Invoke(SaveBoundary.PendingPrimaryFlushed);
             if (hasPrevious)
             {
@@ -188,6 +193,7 @@ public sealed partial class Campaign
             }
             File.Move(pending, file, overwrite: true);
             observe?.Invoke(SaveBoundary.PrimaryPublished);
+            PublishGeneration(file, generation, stamped);
         }
         finally
         {
@@ -203,34 +209,39 @@ public sealed partial class Campaign
         writer.Flush(flushToDisk: true);
     }
 
-    public static LoadResult Open(string path)
-    {
-        if (TryRead(path, out var main, out _)) return new(main!, path, false);
-        if (TryRead(path + ".bak", out var backup, out _)) return new(backup!, path + ".bak", true);
-        throw new InvalidDataException("No readable primary or backup campaign was found.");
-    }
+    // Loads the newest readable of the primary, the numbered generations and the backup (SaveGenerations.cs).
+    public static LoadResult Open(string path) => OpenNewestGeneration(path);
 
-    private static bool TryRead(string path, out Campaign? campaign, out byte[]? bytes)
+    private static bool TryRead(string path, out Campaign? campaign, out byte[]? bytes) =>
+        TryRead(path, out campaign, out bytes, out _);
+
+    private static bool TryRead(string path, out Campaign? campaign, out byte[]? bytes, out string? problem)
     {
         campaign = null;
         bytes = null;
+        problem = null;
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             if (file.Length is < 1 or > MaximumSaveBytes)
             {
                 CheckVersionHeader(file);
+                problem = file.Length < 1 ? "The file is empty." : "The file is too large.";
                 return false;
             }
             bytes = new byte[checked((int)file.Length)];
             file.ReadExactly(bytes);
             campaign = Deserialize(bytes);
-            return true;
+            problem = CheckStamp(bytes, campaign);
+            if (problem is null) return true;
+            campaign = null;
+            return false;
         }
+        catch (DataPackMismatchException) { throw; }
         catch (NewerCampaignSaveException) { throw; }
-        catch (IOException) { return false; }
-        catch (InvalidDataException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
+        catch (IOException error) { problem = error.Message; return false; }
+        catch (InvalidDataException error) { problem = error.Message; return false; }
+        catch (UnauthorizedAccessException error) { problem = error.Message; return false; }
     }
 
     private static void CheckVersionHeader(Stream file)
@@ -372,8 +383,14 @@ public sealed partial class Campaign
         return true;
     }
 
+    private static void RequireDataPack(CampaignState state)
+    {
+        if (state.DataPack != Catalog.ActivePack?.Fingerprint) throw new DataPackMismatchException(state.DataPack);
+    }
+
     private static void Validate(CampaignState state)
     {
+        RequireDataPack(state);
         if (!Enum.IsDefined(state.Wing.Shape) || !Finite(state.Wing.Anchor))
             throw new InvalidDataException("Invalid escort formation.");
         if (state.PulseTarget is { Value: <= 0 } || !float.IsFinite(state.PulseEnergy) ||
@@ -390,6 +407,11 @@ public sealed partial class Campaign
         ValidateGovernance(state);
         ValidateDepotTenders(state);
         ValidateFleetOrders(state);
+        if (!ValidCivicAccounts(state))
+            throw new InvalidDataException("Invalid civic account totals.");
+        if (!ValidFieldStores(state))
+            throw new InvalidDataException("Invalid field stores.");
+        ValidateShipSystems(state);
         if (!ValidCareerState(state) || !ValidCampaignArc(state) || !ValidRelief(state) || !ValidStanding(state) || !ValidSensorKits(state) || !ValidTollBatch(state) || !ValidSpareParts(state) || !ValidRenewingDeposits(state) || !IsValidEconomyLedger(state) || !ValidExpedition(state))
             throw new InvalidDataException("Invalid campaign progress, transactions or exploration data.");
         if (!ValidStrategic(state.Strategic, state.Tick))

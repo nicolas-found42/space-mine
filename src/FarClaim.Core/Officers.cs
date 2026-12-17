@@ -78,7 +78,8 @@ public sealed partial class Campaign
     }
 
     private float CompanyGunMultiplier(Ship ship) => ship.Banner == Banner.Freehold
-        ? 1f + 0.06f * GetDoctrineRank(DoctrineBranch.Security) + CaptainSkill(ship, OfficerTrait.GunneryChief, 0.1f)
+        ? (1f + 0.06f * GetDoctrineRank(DoctrineBranch.Security) + CaptainSkill(ship, OfficerTrait.GunneryChief, 0.1f)) *
+            StoresOutputFactor(ship)
         : 1f;
 
     private float CompanySiegeMultiplier(Ship ship) => ship.Banner == Banner.Freehold
@@ -92,7 +93,7 @@ public sealed partial class Campaign
         if (ship.Banner != Banner.Freehold) return 1f;
         var policy = State.Governance?.Policy == OperatingPolicy.QuotaOverdrive ? 1.25f : 1f;
         var doctrine = 1f + 0.10f * GetDoctrineRank(DoctrineBranch.Extraction);
-        return OfficerYieldMultiplier(ship) * doctrine * policy;
+        return OfficerYieldMultiplier(ship) * doctrine * policy * StoresOutputFactor(ship);
     }
 
     public int FuelHopsPerCell(Ship ship, SectorId port)
@@ -108,7 +109,8 @@ public sealed partial class Campaign
     {
         if (ship.Banner != Banner.Freehold) return seconds;
         var bonus = 0.08f * GetDoctrineRank(DoctrineBranch.Logistics) + CaptainSkill(ship, OfficerTrait.ConvoyRunner, 0.1f);
-        return Math.Max(1, (int)MathF.Round(seconds * (1f - bonus)));
+        var stores = ShortOfStores(ship) ? ShortStoresLaneTime : 1f;
+        return Math.Max(1, (int)MathF.Round(seconds * (1f - bonus) * stores));
     }
 
     private float CompanyHullDamageFactor(Ship ship) => ship.Banner != Banner.Freehold ? 1f :
@@ -169,8 +171,7 @@ public sealed partial class Campaign
             return ActionResult.Reject($"Recruiting an officer requires {OfficerRecruitCost} cr.");
 
         Of(Banner.Freehold).Credits -= OfficerRecruitCost;
-        RecordEconomy(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
-            EconomyAccount.Consumed, OfficerRecruitCost);
+        PayCivic(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction, OfficerRecruitCost);
         var gov = Governance;
         var officer = new Officer
         {
@@ -235,8 +236,7 @@ public sealed partial class Campaign
             return ActionResult.Reject($"Need {cmd.BonusCredits:N0} cr for officer bonus.");
 
         Of(Banner.Freehold).Credits -= cmd.BonusCredits;
-        RecordEconomy(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
-            EconomyAccount.Consumed, cmd.BonusCredits);
+        PayCivic(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction, cmd.BonusCredits);
         var gain = Math.Clamp(cmd.BonusCredits / 10, 5, 50);
         officer.Loyalty = Math.Min(100, officer.Loyalty + gain);
         return ActionResult.Accept($"Paid {cmd.BonusCredits:N0} cr bonus to {officer.Name} (loyalty {officer.Loyalty}/100).");

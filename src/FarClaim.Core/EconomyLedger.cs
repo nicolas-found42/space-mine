@@ -9,7 +9,8 @@ public enum EconomyEntryKind
     SpotTrade, DepotTransfer, FeedstockConsumed, ProductMade, CivilianDemand, StationUpkeep,
     CrewPay, StationConstruction, YardFunding, Refit, CrewRecruitment, VesselRepair,
     FreightReservation, FreightPickup, FreightDelivery, FreightRelease, FeederTransfer, WreckRecovery,
-    Combat, Construction, CharterReward, Destruction, Salvage, FactionActivity, Extraction, Services, SeamRenewal
+    Combat, Construction, CharterReward, Destruction, Salvage, FactionActivity, Extraction, Services, SeamRenewal,
+    FleetStores
 }
 
 // From/To describe the direction of positive amounts. Freight reservation and
@@ -130,6 +131,7 @@ public sealed partial class Campaign
         }
         if (to == EconomyAccount.Consumed) State.EconomyCreditsConsumed += credits;
         if (from == EconomyAccount.Natural) State.EconomyCreditsSourced += credits;
+        TallyCivic(kind, at, from, to, credits);
         var ledger = State.EconomyLedger ??= [];
         if (ledger.Count == EconomyLedgerCapacity) ledger.RemoveAt(0);
         ledger.Add(new(State.Tick, kind, at, actor, from, to, credits, material, units, ship, freight));
