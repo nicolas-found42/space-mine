@@ -4,3 +4,7 @@ obj/
 .DS_Store
 *.user
 *.save.json
+
+/site/
+/.venv/
+__pycache__/

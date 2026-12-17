@@ -1,0 +1,72 @@
+site_name: Far Claim
+site_description: Flight manual for the Far Claim space mining game
+site_url: https://nicolas-found42.github.io/space-mine/
+extra:
+  repository: &repository https://github.com/nicolas-found42/space-mine
+strict: true
+exclude_docs: |
+  /research/
+  /requirements.txt
+  /urls.txt
+  /manual.py
+  /__pycache__/
+hooks:
+  - docs/manual.py
+validation:
+  nav:
+    omitted_files: warn
+  links:
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
+theme:
+  name: material
+  font: false
+  logo: mark.svg
+  favicon: mark.svg
+  palette:
+    scheme: slate
+    primary: custom
+    accent: custom
+  features:
+    - content.code.copy
+    - navigation.footer
+    - navigation.top
+    - search.highlight
+    - search.suggest
+extra_css:
+  - manual.css
+markdown_extensions:
+  - attr_list
+  - pymdownx.highlight:
+      pygments_lang_class: true
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+nav:
+  - Quick start: index.md
+  - Learn: learn.md
+  - Guides:
+      - Give a crew its first order: crew.md
+      - Choose a beam and a gun: fittings.md
+      - Keep a second campaign: saves.md
+      - Install a data mod: implementation/data-mods.md
+      - Record and replay a sortie: checks.md
+      - Run a blind playtest: playtesting.md
+      - Publish the manual: publishing.md
+  - Reference:
+      - Controls and settings: controls.md
+      - Launch options: reference.md
+  - Implementation notes:
+      - Research index: implementation/README.md
+      - Career: implementation/career.md
+      - Controls: implementation/controls.md
+      - Diplomacy: implementation/diplomacy.md
+      - Economy: implementation/economy.md
+      - Fleet command: implementation/fleet-command.md
+      - Mining: implementation/mining.md
+      - Presentation: implementation/presentation.md
+      - Routes: implementation/routes.md
+      - Verification: implementation/verification.md
+      - Workshop: implementation/workshop.md
+  - GitHub: *repository
