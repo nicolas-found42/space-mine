@@ -218,6 +218,16 @@ internal sealed partial class FarClaimGame
                 captureNext = "179-toll-batch-running";
                 Console.WriteLine("Toll refining took the flagship's ore and fee at a Meridian refinery.");
                 break;
+            case 90:
+                selectedSector = Catalog.Home;
+                service = ServicePage.Shipyard;
+                Navigate(Deck.Station);
+                if (campaign.QuoteCrewHire(Catalog.Home, 6) is not { Count: 6, Rested: 8, Pool: 8 })
+                    throw new InvalidOperationException("The Home yard did not quote a rested crew pool.");
+                break;
+            case 91:
+                captureNext = "180-yard-crew-quote";
+                break;
             default:
                 Exit();
                 break;

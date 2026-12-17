@@ -920,6 +920,8 @@ public sealed record Construct(SectorId At, Facility Facility) : Command
     public Facilities ToFlag() => DomainGuard.ToFlag(Facility);
 }
 public sealed record Upgrade(SectorId At) : Command;
+public readonly record struct CrewHireQuote(int Count, int Cost, int Pool, int Rested);
+
 public sealed record Recruit(ShipId Ship, int Count) : Command
 {
     public override ActionResult ValidateShape() =>

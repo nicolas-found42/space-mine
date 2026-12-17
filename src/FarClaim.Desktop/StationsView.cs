@@ -488,6 +488,7 @@ internal sealed partial class FarClaimGame
         var y = 315;
         var port = sector.Port;
         var hosted = campaign.IsHostedYard(sector.Id);
+        var yard = port is not null && port.Has(Facility.Shipyard);
         foreach (var hull in Catalog.Hulls)
         {
             var current = hull;
@@ -500,6 +501,7 @@ internal sealed partial class FarClaimGame
             DrawYardStat(365, y, "HULL", spec.HullPoints, 340, Ink.Mint);
             DrawYardStat(448, y, "HOLD", spec.Cargo, 150, Cyan);
             DrawYardStat(531, y, "CREW", spec.Crew, 8, Ink.Dim);
+            if (yard) DrawYardCrewCost(sector.Id, spec.Crew, y);
             DrawMark(Mark.Alloy, new(622, y + 8), 6, Ink.Dim);
             DrawMark(Mark.Cells, new(673, y + 8), 6, Ink.Mint);
             var bill = campaign.QuoteHullInputs(hull);
@@ -524,7 +526,8 @@ internal sealed partial class FarClaimGame
             y += 69;
         }
         DrawTrimmed(hosted ? "Dock before ordering. Recruit the new crew in Fleet." :
-            "Frigates need level II yards and capitals need level III. Recruit crew in Fleet.", 64, 771, 698, 14, Ink.Dim);
+            "Frigates need level II yards and capitals need level III. Recruit crew in Fleet.", 64, 761, 698, 14, Ink.Dim);
+        if (yard) DrawYardCrewPool(sector.Id);
         Button(new(783, 765, 181, 42), "OPEN FLEET", () => Navigate(Deck.Fleet), true, true);
     }
 

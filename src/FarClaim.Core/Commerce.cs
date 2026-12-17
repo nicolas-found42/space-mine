@@ -476,6 +476,30 @@ public sealed partial class Campaign
         if (Math.Abs(delta) >= 1e-5) SetFlow(sector, material, PeekDecayedFlow(sector, material) + delta);
     }
 
+    private static double LaborPool(Port port) => 4.0 + Math.Max(1, port.Level) * 4.0;
+
+    // Marginal wage schedule: baseline 37 cr/crew at rest, scaling up as rapid
+    // recruitment drains the local port's labor pool (immune to split-hiring).
+    private static int MarginalCrewWage(double pressure, double laborPool, int index)
+    {
+        var marginalPressure = pressure + index / laborPool;
+        var multiplier = 1.0 + Math.Min(0.55, marginalPressure * 0.45);
+        return Math.Max(BaseCrewWage, (int)Math.Round(BaseCrewWage * multiplier));
+    }
+
+    // What recruiting a full complement here costs right now, and how many rested hands the port still has before
+    // the wage schedule saturates. Hiring past the rested hands is allowed at the higher marginal wage.
+    public CrewHireQuote QuoteCrewHire(SectorId at, int count)
+    {
+        if (!Valid(at) || At(at).Port is not { } port || count <= 0) return default;
+        var laborPool = LaborPool(port);
+        var pressure = PeekDecayedLaborPressure(at);
+        long cost = 0;
+        for (var i = 0; i < count; i++) cost += MarginalCrewWage(pressure, laborPool, i);
+        var rested = (int)Math.Max(0, Math.Floor(laborPool * (1 - Math.Min(1, pressure)) + 1e-9));
+        return new(count, (int)Math.Min(int.MaxValue, cost), (int)laborPool, rested);
+    }
+
     private double PeekDecayedLaborPressure(SectorId sector)
     {
         var entry = At(sector).LaborPressure;
@@ -874,19 +898,14 @@ public sealed partial class Campaign
 
         count = Math.Min(count, needed);
         var port = At(ship.Sector).Port!;
-        var laborPool = 4.0 + Math.Max(1, port.Level) * 4.0;
+        var laborPool = LaborPool(port);
         var pressure = PeekDecayedLaborPressure(ship.Sector);
 
-        // Marginal wage schedule: baseline 37 cr/crew at rest, scaling up as rapid
-        // recruitment drains the local port's labor pool (immune to split-hiring).
         long totalCost = 0;
         var affordable = 0;
         for (var i = 0; i < count; i++)
         {
-            var marginalPressure = pressure + i / laborPool;
-            var multiplier = 1.0 + Math.Min(0.55, marginalPressure * 0.45);
-            var wage = Math.Max(BaseCrewWage, (int)Math.Round(BaseCrewWage * multiplier));
-            totalCost += wage;
+            totalCost += MarginalCrewWage(pressure, laborPool, i);
             if (totalCost <= Credits) affordable = i + 1;
         }
 

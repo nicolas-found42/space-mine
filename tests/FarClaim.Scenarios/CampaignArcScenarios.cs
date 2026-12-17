@@ -487,5 +487,32 @@ internal static class CampaignArcScenarios
             catch (InvalidDataException) { return false; }
         }
     }
+
+    public static void CrewQuote()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        var ship = game.Flagship;
+        ship.Hull = Hull.Capital;
+        ship.Crew = 0;
+        game.Of(Banner.Freehold).Credits = 5000;
+        var quote = game.QuoteCrewHire(Catalog.Home, ship.RequiredCrew);
+        Check.That(quote.Count == 6 && quote.Pool == 8 && quote.Rested == 8 && quote.Cost > 6 * 37,
+            $"A rested level-I yard quoted {quote} for a capital complement.");
+
+        var before = game.Credits;
+        Check.Give(game, new Recruit(ship.Id, ship.RequiredCrew));
+        Check.That(before - game.Credits == quote.Cost,
+            $"The yard quoted {quote.Cost} cr for six crew but charged {before - game.Credits} cr.");
+        var drained = game.QuoteCrewHire(Catalog.Home, 6);
+        Check.That(drained.Rested == 2 && drained.Cost > quote.Cost,
+            $"Hiring six hands left {drained.Rested} rested at {drained.Cost} cr for six more.");
+
+        Check.Tick(game, 600 * Campaign.TicksPerSecond);
+        var rested = game.QuoteCrewHire(Catalog.Home, 6);
+        Check.That(rested.Rested >= 7 && rested.Cost < drained.Cost, $"The labor pool did not recover: {rested}.");
+        Check.That(game.QuoteCrewHire(new SectorId(-1), 2) == default && game.QuoteCrewHire(Catalog.Home, 0) == default,
+            "An invalid crew quote returned terms.");
+    }
 }
 
