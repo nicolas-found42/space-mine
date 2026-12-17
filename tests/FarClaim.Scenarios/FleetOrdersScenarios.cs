@@ -332,4 +332,40 @@ internal static class FleetOrdersScenarios
         Check.World(game);
         Check.World(lost);
     }
+
+    public static void PostingChoiceOfTwo()
+    {
+        var (game, escort, hauler, depot) = EscortPostingFixture();
+        var single = game.PostingChoices(escort.Id);
+        Check.That(single.Count == 1 && single[0] == game.QuotePosting(escort.Id, PostingDuty.Escort),
+            "One open posting was not offered alone, or differed from the duty quote.");
+
+        // A second unescorted hauler bound for another relay depot makes a second offer.
+        var farDepot = new SectorId(2);
+        game.At(farDepot).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Funds = 1500, SupplySeconds = 18 };
+        Check.Give(game, new Commission(Hull.Hauler, Catalog.Home));
+        var second = game.State.Ships[^1];
+        Check.Give(game, new Recruit(second.Id, second.RequiredCrew));
+        Check.Give(game, new Assign(second.Id, new(Duty.Haul, Catalog.Home, farDepot, Material.Cells)));
+        second.Cargo = new(Cells: 6);
+        var offers = game.PostingChoices(escort.Id);
+        Check.That(offers.Count == Campaign.PostingChoiceCount && offers[0].Ward == second.Id && offers[1].Ward == hauler.Id &&
+            offers[0].Depot != offers[1].Depot, "The two offers were not the loaded ward first and the other depot second.");
+        Check.That(Campaign.Deserialize(game.Serialize()).PostingChoices(escort.Id).SequenceEqual(offers),
+            "The posting choices changed across a save.");
+
+        // Either card can be taken; the lower-ranked one is a real choice.
+        Check.Give(game, new TakePosting(escort.Id, offers[1]));
+        Check.That(escort.Posting?.Offer == offers[1] && escort.Order.Ward == hauler.Id, "The second offer could not be accepted.");
+
+        // A ward already escorted is not offered again, and a stale offer is refused.
+        Check.Give(game, new Commission(Hull.Escort, Catalog.Home));
+        var other = game.State.Ships[^1];
+        Check.Give(game, new Recruit(other.Id, other.RequiredCrew));
+        var remaining = game.PostingChoices(other.Id);
+        Check.That(remaining.Count == 1 && remaining[0].Ward == second.Id, "An escorted ward was offered a second escort.");
+        Check.That(!game.Execute(new TakePosting(other.Id, offers[1] with { })).Ok, "A stale posting offer was accepted.");
+        Check.That(game.PostingChoices(game.State.Flagship).Count == 0, "The flagship was offered a posting.");
+        Check.World(game);
+    }
 }

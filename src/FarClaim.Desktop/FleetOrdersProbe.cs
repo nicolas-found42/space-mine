@@ -10,6 +10,7 @@ internal sealed partial class FarClaimGame
 {
     private ShipId probeWingTarget;
     private ShipId probeHunter;
+    private PostingOffer probeChosenOffer;
 
     private void PrepareEscortPostingProbe()
     {
@@ -31,6 +32,9 @@ internal sealed partial class FarClaimGame
             return ship;
         }
         Add(Hull.Hauler, new(Duty.Haul, Catalog.Home, depot, Material.Cells)).Deliveries = 1;
+        var farDepot = new SectorId(2);
+        campaign.At(farDepot).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Funds = 1500, SupplySeconds = 18 };
+        Add(Hull.Hauler, new(Duty.Haul, Catalog.Home, farDepot, Material.Cells)).Cargo = new(Cells: 6);
         var escort = Add(Hull.Escort, new(Duty.Patrol, Catalog.Home, Catalog.Home));
         probeHunter = escort.Id;
         Navigate(Deck.Fleet);
@@ -102,15 +106,19 @@ internal sealed partial class FarClaimGame
                 captureNext = "162-escort-posting-offer";
                 break;
             case 79:
-                click("ACCEPT POSTING");
+                if (!hotspots.Any(item => item.Label == "ACCEPT OFFER 1" && item.Enabled))
+                    throw new InvalidOperationException("The postings panel did not offer a choice of two postings.");
+                probeChosenOffer = campaign.PostingChoices(probeHunter)[1];
+                click("ACCEPT OFFER 2");
                 break;
             case 80:
-                if (campaign.Find(probeHunter) is not { Posting.Offer.Duty: PostingDuty.Escort, Order.Duty: Duty.Escort })
-                    throw new InvalidOperationException("The escort posting card did not post the escort.");
+                if (campaign.Find(probeHunter) is not { Posting.Offer.Duty: PostingDuty.Escort, Order.Duty: Duty.Escort } posted ||
+                    posted.Posting.Offer != probeChosenOffer)
+                    throw new InvalidOperationException("The second posting card did not post the escort on that offer.");
                 captureNext = "163-escort-posting-active";
                 break;
             case 81:
-                Console.WriteLine("Escort posting passed: the posting card put the armed crew on a named-ward escort term.");
+                Console.WriteLine("Escort posting passed: the second of two posting cards put the armed crew on its named-ward escort term.");
                 Console.WriteLine("Fleet order probes passed.");
                 Exit();
                 break;

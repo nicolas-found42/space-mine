@@ -15,10 +15,8 @@ public sealed partial class Campaign
         State.Ships.Any(escort => escort.Alive && escort.Order.Ward == ward.Id ||
             escort.Posting is { Offer: { Duty: PostingDuty.Escort, Ward: { } named } } && named == ward.Id);
 
-    private PostingOffer? QuoteEscortPosting(Ship ship, SectorId launch)
+    private IEnumerable<(PostingOffer Offer, int Priority)> EscortPostingCandidates(Ship ship, SectorId launch)
     {
-        PostingOffer? best = null;
-        var score = int.MinValue;
         foreach (var ward in State.Ships)
         {
             if (ward is not { Alive: true, Banner: Banner.Freehold, Posting: null, Withdrawal: null } || ward.Id == State.Flagship ||
@@ -32,13 +30,9 @@ public sealed partial class Campaign
                 !FindLane(ward.Order.Source, depotId, ship.Banner, true, out _, out var hops) ||
                 pickup + hops > ship.Fuel) continue;
             // Loaded holds and closer wards first; the lowest ship id wins a tie.
-            var priority = ward.Cargo.Total * 2 + hops * 3 - pickup * 4;
-            if (priority <= score) continue;
-            best = new(PostingDuty.Escort, ward.Order.Source, depotId, ward.Order.Material, Math.Max(1, pickup + hops),
-                EscortPostingSeconds, EscortPostingPay, Ward: ward.Id);
-            score = priority;
+            yield return (new(PostingDuty.Escort, ward.Order.Source, depotId, ward.Order.Material, Math.Max(1, pickup + hops),
+                EscortPostingSeconds, EscortPostingPay, Ward: ward.Id), ward.Cargo.Total * 2 + hops * 3 - pickup * 4);
         }
-        return best;
     }
 
     private static void StartEscortPosting(Ship ship, PostingOffer offer)

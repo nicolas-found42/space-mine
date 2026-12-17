@@ -38,22 +38,34 @@ internal sealed partial class FarClaimGame
         if (ship.LastPosting is { } receipt)
             Label($"LAST POSTING / {PostingName(receipt.Duty).ToUpperInvariant()} · {receipt.Outcome.ToString().ToUpperInvariant()}", 490, 321, Ink.Mint);
         var y = 365;
+        var offers = campaign.PostingChoices(ship.Id);
+        Label(offers.Count switch
+        {
+            0 => "NO POSTING OPEN FOR THIS CREW",
+            1 => "ONE POSTING OPEN · NO SECOND OFFER WITHIN REACH",
+            _ => "CHOOSE ONE OF TWO POSTINGS"
+        }, 490, 300, offers.Count == 0 ? Ink.Dim : Ink.Amber);
+        for (var i = 0; i < offers.Count; i++)
+        {
+            var terms = offers[i];
+            Surface(new(480, y - 15, 892, 139), PostingTint(terms.Duty));
+            DrawMark(PostingMark(terms.Duty), new(506, y + 16), 12, Ink.Amber);
+            draw.Head($"{PostingName(terms.Duty)} · {Catalog.Sector(terms.Depot).Name}", 530, y, 28, Ink.Text);
+            var source = Catalog.Sector(terms.Source).Name;
+            var depot = Catalog.Sector(terms.Depot).Name;
+            DrawTrimmed($"{source} → {depot} · {terms.Hops} FUEL HOPS · {terms.Seconds}s TERM", 490, y + 49, 598, 13, Ink.Amber);
+            Label(PostingTerms(terms), 490, y + 92);
+            Button(new(1101, y + 45, 248, 39), $"ACCEPT OFFER {i + 1}", () => Apply(new TakePosting(ship.Id, terms)), true, true);
+            y += 152;
+        }
+        if (offers.Count == Campaign.PostingChoiceCount) return;
+        Surface(new(480, y - 15, 892, 139), Ink.Dim);
+        draw.Head(offers.Count == 0 ? "No posting open" : "No second posting", 530, y, 28, Ink.Dim);
+        var line = y + 49;
         foreach (var duty in Enum.GetValues<PostingDuty>())
         {
-            Surface(new(480, y - 15, 892, 139), PostingTint(duty));
-            DrawMark(PostingMark(duty), new(506, y + 16), 12, Ink.Amber);
-            draw.Head(PostingName(duty), 530, y, 28, Ink.Text);
-            var offer = campaign.QuotePosting(ship.Id, duty);
-            if (offer is { } terms)
-            {
-                var source = Catalog.Sector(terms.Source).Name;
-                var depot = Catalog.Sector(terms.Depot).Name;
-                DrawTrimmed($"{source} → {depot} · {terms.Hops} FUEL HOPS · {terms.Seconds}s TERM", 490, y + 49, 598, 13, Ink.Amber);
-                Label(PostingTerms(terms), 490, y + 92);
-                Button(new(1101, y + 45, 248, 39), "ACCEPT POSTING", () => Apply(new TakePosting(ship.Id, terms)), true, true);
-            }
-            else Label(PostingRequirement(duty), 490, y + 49);
-            y += 152;
+            DrawTrimmed($"{PostingName(duty).ToUpperInvariant()} · {PostingRequirement(duty)}", 490, line, 860, 12, Ink.Dim);
+            line += 22;
         }
     }
 
