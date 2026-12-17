@@ -5,7 +5,7 @@
 // Now: zoom out is x1/1.13; autosave is skipped unless State.Tick moved since the last one; restore clears transient
 // loop state; a sector with no lane reports that; Fleet preselects the first hull that is not the flagship.
 // Behaviour changes: zoom-out step 0.885 instead of 0.88; fewer autosave writes; one new failure toast.
-// Left out: render interpolation between ticks (needs previous-tick state from Core).
+// Render interpolation between ticks lives in RenderInterpolation.cs; it keeps its own previous-tick poses.
 using FarClaim.Core;
 using System.Diagnostics;
 using Microsoft.Xna.Framework;
@@ -152,6 +152,7 @@ internal sealed partial class FarClaimGame : Game
             campaignSave ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FarClaim", "campaign.save.json");
         probeDirectory = directory;
         benchmarkProbe = mode == ProbeMode.Benchmark;
+        interpolateRender = directory is null;
         hiddenBenchmark = benchmarkProbe && Environment.GetEnvironmentVariable("FAR_CLAIM_BENCHMARK_HIDDEN") == "1";
         openingProbe = mode == ProbeMode.Opening;
         promoProbe = mode == ProbeMode.Promo;
@@ -282,7 +283,7 @@ internal sealed partial class FarClaimGame : Game
         var ship = campaign.Flagship;
         UpdateFlightPresentation(dt);
         UpdateYardWorkCue();
-        var target = X(ship.Position) + (reducedMotion ? Vector2.Zero : X(ship.Velocity) * 0.21f) + JumpStreakCameraOffset();
+        var target = X(RenderPosition(ship)) + (reducedMotion ? Vector2.Zero : X(ship.Velocity) * 0.21f) + JumpStreakCameraOffset();
         camera = Vector2.DistanceSquared(target, camera) > 1400 * 1400 ? target :
             Vector2.Lerp(camera, target, 1 - MathF.Exp(-9 * visualDt));
         zoom = MathHelper.Lerp(zoom, desiredZoom, 1 - MathF.Exp(-11 * visualDt));
@@ -851,6 +852,7 @@ internal sealed partial class FarClaimGame : Game
         {
             if (!benchmarkProbe)
             {
+                RecordPoses(poseBefore);
                 campaign.Step(HelmInput(input));
                 if (campaign.State.Progress.LastRecovery is { Acknowledged: false }) break;
             }
@@ -861,6 +863,7 @@ internal sealed partial class FarClaimGame : Game
                 RecordBenchmarkStep(start);
             }
         }
+        if (steps > 0) RecordPoses(poseAfter);
         PresentSignals();
         if (!benchmarkProbe) OpenPendingRecovery();
     }
@@ -1324,11 +1327,19 @@ internal sealed partial class FarClaimGame : Game
         {
             if (deck == Deck.Cockpit)
             {
-                DrawFlight();
-                draw.Begin(Matrix.CreateTranslation(0, FlightHudOffset, 0));
-                if (!promoProbe) DrawCockpit();
-                if (!promoProbe) DrawMouseStick();
-                draw.End();
+                BeginRenderPoses();
+                try
+                {
+                    DrawFlight();
+                    draw.Begin(Matrix.CreateTranslation(0, FlightHudOffset, 0));
+                    if (!promoProbe) DrawCockpit();
+                    if (!promoProbe) DrawMouseStick();
+                    draw.End();
+                }
+                finally
+                {
+                    EndRenderPoses();
+                }
             }
             draw.Begin();
             if (promoProbe) DrawHudChrome();

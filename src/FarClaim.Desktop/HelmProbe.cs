@@ -300,6 +300,7 @@ internal sealed partial class FarClaimGame
                 ProbeFlightVerbsAndInputOptions();
                 ProbeReboundContextKeys();
                 ProbeMouseVelocitySteering();
+                ProbeRenderInterpolation();
                 var normalized = InputBindings.CreateDefault();
                 normalized.Set(Bind.Thrust, Keys.A);
                 normalized.Set(Bind.Dock, Keys.F12);
