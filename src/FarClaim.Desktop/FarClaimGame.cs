@@ -195,6 +195,7 @@ internal sealed partial class FarClaimGame : Game
         if (probeDirectory is not null && (!benchmarkProbe || hiddenBenchmark)) ProbeWindow.Hide(Window.Handle);
         Window.TextInput += (_, e) => TypeLetter(e.Character);
         draw = new(GraphicsDevice);
+        InitializeNativeBacking(probeDirectory is null && Environment.GetEnvironmentVariable("FAR_CLAIM_STANDARD_DPI") != "1");
         art = new(GraphicsDevice);
         frame = new(GraphicsDevice, Width, MaximumCanvasHeight, false, SurfaceFormat.Color, DepthFormat.None);
         effects = new();
@@ -256,6 +257,7 @@ internal sealed partial class FarClaimGame : Game
     protected override void Update(GameTime gameTime)
     {
         FitViewport();
+        TrackBackingScale();
         ApplyAccessibilityPress();
         PumpSavePublisher();
         var elapsed = gameTime.ElapsedGameTime.TotalSeconds;
@@ -1468,6 +1470,7 @@ internal sealed partial class FarClaimGame : Game
             if (name is "05-tactical-battle" or "15-faction-hulls" && !compactProbe) SaveGrayDiagnostic(name);
             captureNext = null;
         }
+        BeginNativePresentation();
         GraphicsDevice.Clear(new Color(5, 8, 15));
         draw.Begin(blend: BlendState.Opaque, effect: PresentationFilter());
         PresentCanvas();
@@ -1476,6 +1479,8 @@ internal sealed partial class FarClaimGame : Game
         DrawPresentationNotice(presentation.BackBufferWidth, presentation.BackBufferHeight);
         DrawAudioCaption(presentation.BackBufferWidth, presentation.BackBufferHeight);
         PresentDisabledReason(presentation.BackBufferWidth, presentation.BackBufferHeight);
+        EndNativePresentation();
+        if (nativeReadback is not null) ReadNativeFramebuffer();
         base.Draw(gameTime);
         if (!capture)
         {

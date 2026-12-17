@@ -15,7 +15,8 @@ internal sealed partial class FarClaimGame
     private void PrepareDossierFrame()
     {
         directDossier = false;
-        if (dossierFrameUnavailable || compareStandardRaster || captureLayer != CaptureLayer.Scene ||
+        // The point-sized dossier raster would be magnified on Retina; the dense scene raster is used instead.
+        if (dossierFrameUnavailable || compareStandardRaster || backingScale > 1 || captureLayer != CaptureLayer.Scene ||
             !stackedAtlas || !atlasDossier || !Enlarges(atlasBodyViewport, AtlasDossierSource.Width, AtlasDossierSource.Height))
             return;
         if (dossierFrame is null)

@@ -54,8 +54,9 @@ internal sealed partial class FarClaimGame
             Enlarges(consoleBody, consoleSource.Width, consoleSource.Height);
     }
 
-    private static bool Enlarges(Rectangle destination, int sourceWidth, int sourceHeight) =>
-        destination.Width > sourceWidth + 1 || destination.Height > sourceHeight + 1;
+    // Destinations are in points; on a Retina back buffer each point covers backingScale pixels.
+    private bool Enlarges(Rectangle destination, int sourceWidth, int sourceHeight) =>
+        destination.Width * backingScale > sourceWidth + 1 || destination.Height * backingScale > sourceHeight + 1;
 
     private Rectangle HullPlateViewport()
     {
