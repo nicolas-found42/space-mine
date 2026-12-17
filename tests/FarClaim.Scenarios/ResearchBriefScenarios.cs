@@ -19,6 +19,32 @@ internal static class ResearchBriefScenarios
         RaiderFleetsSpawnTravelRaidAndFight();
         ExtendedChartMatrixAndEconomySoak();
         RemoteFirepowerHonoursHeatOverheatAndWear();
+        SalvageDutyPlansFromAtlasPreview();
+    }
+
+    private static void SalvageDutyPlansFromAtlasPreview()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        game.Of(Banner.Freehold).Credits = 4000;
+        game.Local.Port!.Stock = new(Alloy: 40, Cells: 30);
+        var wreck = new SectorId(5);
+        game.State.Progress.VisitedMask |= 1 << wreck.Value;
+        game.At(wreck).Flotsam.Add(new Flotsam
+        {
+            Material = Material.Alloy, Units = 6, Position = new(40, 0), TicksLeft = 600
+        });
+        Check.Give(game, new Commission(Hull.Hauler, Catalog.Home));
+        var hauler = game.State.Ships[^1];
+        Check.Give(game, new Recruit(hauler.Id, hauler.RequiredCrew));
+        var order = new Order(Duty.Salvage, wreck, Catalog.Home);
+        var preview = game.PreviewOrder(hauler.Id, order);
+        Check.That(preview.Condition == RouteCondition.Ready && preview.Approach.Length > 0 &&
+            preview.Transfer.Length > 0 && preview.AchievableTons == 6,
+            $"Salvage preview failed: condition={preview.Condition}, approach={preview.Approach.Length}, " +
+            $"transfer={preview.Transfer.Length}, achievable={preview.AchievableTons}.");
+        Check.Give(game, new Assign(hauler.Id, order));
+        Check.That(hauler.Order.Duty == Duty.Salvage, "The salvage order was not assigned to the crew hull.");
     }
 
     private static void RemoteFirepowerHonoursHeatOverheatAndWear()

@@ -8,7 +8,7 @@ internal sealed partial class FarClaimGame
     private enum RouteField { Origin, Destination }
     private sealed record RouteDraft(ShipId Ship, Order Order, SectorId OriginalSelection, RouteField Field,
         bool RelaySupply = false);
-    private static readonly Duty[] DraftDuties = [Duty.Mine, Duty.Haul, Duty.Patrol, Duty.Escort, Duty.Assault];
+    private static readonly Duty[] DraftDuties = [Duty.Mine, Duty.Salvage, Duty.Haul, Duty.Patrol, Duty.Escort, Duty.Assault];
     private RouteDraft? routeDraft;
     private OrderRoutePreview routePreview;
     private bool atlasDeskOpen;
@@ -303,7 +303,7 @@ internal sealed partial class FarClaimGame
         var tons = mode == OrderMode.DeliverOnce ? Math.Max(1, order.Autonomy.Tons) :
             mode == OrderMode.SellAboveReserve ? Math.Max(0, order.Autonomy.Tons) : 0;
         var settle = mode == OrderMode.SellAboveReserve ||
-            (mode != OrderMode.MineUntilFull && duty is Duty.Haul or Duty.Mine && order.SettleAtExchange);
+            (mode != OrderMode.MineUntilFull && duty is Duty.Haul or Duty.Mine or Duty.Salvage && order.SettleAtExchange);
         var stockTarget = duty == Duty.Haul && mode == OrderMode.Recurring ? order.StockTarget : 0;
         return new(duty, order.Source, mode == OrderMode.MineUntilFull ? order.Source : order.Destination, order.Material,
             settle, duty == Duty.Mine && order.ProspectNearby, stockTarget, duty == Duty.Escort ? order.Ward : null,
@@ -333,7 +333,7 @@ internal sealed partial class FarClaimGame
             StockTarget = next == OrderMode.Recurring && order.Duty == Duty.Haul && order.Autonomy.Mode != OrderMode.Recurring
                 ? 0 : order.StockTarget,
             SettleAtExchange = next == OrderMode.SellAboveReserve ||
-                (next != OrderMode.MineUntilFull && order.Duty is Duty.Haul or Duty.Mine && order.SettleAtExchange),
+                (next != OrderMode.MineUntilFull && order.Duty is Duty.Haul or Duty.Mine or Duty.Salvage && order.SettleAtExchange),
             Autonomy = new(next, tons)
         };
         routeDraft = draft with { Order = updated };
@@ -409,7 +409,7 @@ internal sealed partial class FarClaimGame
         Button(new(1035, 450, 349, 39), $"DESTINATION · {Catalog.Sector(order.Destination).Name}",
             () => routeDraft = draft with { Field = RouteField.Destination }, true, draft.Field == RouteField.Destination);
         Label(draft.Field == RouteField.Origin ? "CHOOSE AN ORIGIN ON THE MAP" : "CHOOSE A DESTINATION ON THE MAP", 1036, 507, Ink.Amber);
-        if (order.Duty is Duty.Haul or Duty.Mine)
+        if (order.Duty is Duty.Haul or Duty.Mine or Duty.Salvage)
         {
             var foreign = campaign.At(order.Destination).Port is { Owner: not Banner.Freehold };
             var modeSettles = order.Autonomy.Mode is OrderMode.SellAboveReserve or OrderMode.MineUntilFull;
@@ -418,17 +418,20 @@ internal sealed partial class FarClaimGame
                 () => routeDraft = draft with { Order = order with { SettleAtExchange = !order.SettleAtExchange } },
                 !foreign && !modeSettles, disabledReason: foreign ? "FOREIGN PORT NEEDS EXCHANGE SETTLEMENT" :
                     modeSettles ? "THIS MODE SETS THE SETTLEMENT" : null);
-            var mode = order.Autonomy.Mode;
-            Control(new(1035, 570, 196, 30), AtlasOrderModeLabel(mode), () => AdvanceAtlasAutonomy(draft, ship), true,
-                mode != OrderMode.Recurring, ControlStyle.Tab, Mark.Fleet);
-            if (mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve)
+            if (order.Duty is Duty.Haul or Duty.Mine)
             {
-                var limit = mode == OrderMode.DeliverOnce
-                    ? Math.Min(Math.Max(1, ship?.Capacity ?? 1), OrderAutonomy.MaximumTons) : OrderAutonomy.MaximumTons;
-                var floor = mode == OrderMode.DeliverOnce ? 1 : 0;
-                Button(new(1236, 570, 36, 30), "-", () => AdjustAtlasRouteTons(draft, -1), order.Autonomy.Tons > floor);
-                draw.Center($"{order.Autonomy.Tons} T", new(1306, 585), 12, Cyan);
-                Button(new(1338, 570, 46, 30), "+", () => AdjustAtlasRouteTons(draft, 1), order.Autonomy.Tons < limit);
+                var mode = order.Autonomy.Mode;
+                Control(new(1035, 570, 196, 30), AtlasOrderModeLabel(mode), () => AdvanceAtlasAutonomy(draft, ship), true,
+                    mode != OrderMode.Recurring, ControlStyle.Tab, Mark.Fleet);
+                if (mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve)
+                {
+                    var limit = mode == OrderMode.DeliverOnce
+                        ? Math.Min(Math.Max(1, ship?.Capacity ?? 1), OrderAutonomy.MaximumTons) : OrderAutonomy.MaximumTons;
+                    var floor = mode == OrderMode.DeliverOnce ? 1 : 0;
+                    Button(new(1236, 570, 36, 30), "-", () => AdjustAtlasRouteTons(draft, -1), order.Autonomy.Tons > floor);
+                    draw.Center($"{order.Autonomy.Tons} T", new(1306, 585), 12, Cyan);
+                    Button(new(1338, 570, 46, 30), "+", () => AdjustAtlasRouteTons(draft, 1), order.Autonomy.Tons < limit);
+                }
             }
         }
 
@@ -449,7 +452,7 @@ internal sealed partial class FarClaimGame
             condition = "PLANNED ROUTE · TRAFFIC UNVERIFIED";
         draw.Text(condition, 1036, 602, 14, liveApproach && routePreview.Condition == RouteCondition.Ready ? Ink.Mint : Ink.Amber);
         var details = new List<string>();
-        if (order.Duty is Duty.Haul or Duty.Mine)
+        if (order.Duty is Duty.Haul or Duty.Mine or Duty.Salvage)
             details.Add(order.Autonomy.Mode == OrderMode.DeliverOnce
                 ? $"RESERVES {routePreview.AchievableTons} T" : $"UP TO {routePreview.AchievableTons} T");
         details.Add($"{routePreview.CompetingCommitments} COMMITTED");

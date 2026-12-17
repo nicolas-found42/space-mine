@@ -21,7 +21,7 @@ public sealed partial class Campaign
         if (ship is not { Alive: true, Banner: Banner.Freehold } || id == State.Flagship ||
             !Valid(order.Source) || !Valid(order.Destination) || !order.ValidateShape().Ok ||
             order.Autonomy.Mode == OrderMode.DeliverOnce && order.Autonomy.Tons > ship.Capacity ||
-            order.Duty is not (Duty.Haul or Duty.Mine or Duty.Patrol or Duty.Escort or Duty.Assault) ||
+            order.Duty is not (Duty.Haul or Duty.Mine or Duty.Salvage or Duty.Patrol or Duty.Escort or Duty.Assault) ||
             order.Duty == Duty.Haul && order.Source == order.Destination)
             return new(default, default, [], [], null, 0, 0, RouteCondition.Invalid);
 
@@ -46,6 +46,7 @@ public sealed partial class Campaign
                 ship.Cargo[order.Material] >= order.Autonomy.Tons) => order.Destination,
             Duty.Mine when order.Autonomy.Mode != OrderMode.MineUntilFull &&
                 ship.Cargo.Total >= Math.Max(7, ship.Capacity * 3 / 4) => order.Destination,
+            Duty.Salvage when ship.Cargo.Total >= ship.Capacity * 2 / 3 => order.Destination,
             Duty.Patrol or Duty.Escort when order == ship.Order && ship.OutboundWatch => order.Destination,
             _ => order.Source
         };
@@ -60,9 +61,10 @@ public sealed partial class Campaign
         var missingPorts = order.Duty == Duty.Haul &&
             (At(order.Source).Port is not { } origin || RelationFor(ship.Banner, origin.Owner, proposal) == Relation.War ||
                 order.Autonomy.Mode == OrderMode.SellAboveReserve && origin.Owner != ship.Banner || deliveryMissing) ||
-            order.Duty == Duty.Mine && !holdsInBelt && deliveryMissing;
+            order.Duty == Duty.Mine && !holdsInBelt && deliveryMissing ||
+            order.Duty == Duty.Salvage && deliveryMissing;
         var waitingAtOrigin = start == target && target == order.Source && target != order.Destination &&
-            order.Duty is Duty.Haul or Duty.Mine or Duty.Patrol or Duty.Escort;
+            order.Duty is Duty.Haul or Duty.Mine or Duty.Salvage or Duty.Patrol or Duty.Escort;
         var fuelNeeded = waitingAtOrigin ? transfer.Length : approach.Length;
         var condition = ship.Crew < ship.RequiredCrew ? RouteCondition.MissingCrew :
             missingPorts ? RouteCondition.MissingPort :
@@ -107,6 +109,12 @@ public sealed partial class Campaign
             var holdRoom = Math.Max(0, ship.Capacity - ship.Cargo.Total);
             var belt = At(order.Source).Rocks.Where(rock => rock.Material == order.Material).Sum(rock => rock.Units);
             achievable = Math.Min(holdRoom, belt);
+        }
+        else if (order.Duty == Duty.Salvage)
+        {
+            var holdRoom = Math.Max(0, ship.Capacity - ship.Cargo.Total);
+            var drift = At(order.Source).Flotsam.Where(static item => !item.Towed).Sum(static item => item.Units);
+            achievable = Math.Min(holdRoom, drift);
         }
         else achievable = 0;
         var shortfall = Math.Max(0, preview.NextHops - preview.Fuel);
