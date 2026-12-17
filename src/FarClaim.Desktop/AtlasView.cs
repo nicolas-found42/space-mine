@@ -633,7 +633,8 @@ internal sealed partial class FarClaimGame
             if (claimFrontierFull)
                 DrawTrimmed("TRADE RETAINS PORT OWNERSHIP", 1036, 646, 347, 12, Ink.Dim);
             Control(new(1035, 658, 203, 36), "REVIEW TRADE",
-                () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade);
+                () => OpenPostureReview(id, foreign.Owner, Relation.Trade), status != Relation.Trade,
+                disabledReason: "ALREADY TRADING WITH THIS PORT'S OWNER");
             Button(new(1249, 658, 135, 36), status == Relation.War ? "REVIEW TRUCE" : "REVIEW WAR",
                 () => OpenPostureReview(id, foreign.Owner, status == Relation.War ? Relation.Neutral : Relation.War));
         }
@@ -718,7 +719,8 @@ internal sealed partial class FarClaimGame
             {
                 LockLane(id);
                 Navigate(Deck.Cockpit);
-            }, connected, connected);
+            }, connected, connected, disabledReason: here ? "THE FLAGSHIP IS ALREADY IN THIS SECTOR" :
+                "NO JUMP LANE OR CHARTED COURSE FROM THE FLAGSHIP'S SECTOR");
         }
         if (pledgeNeedsRecovery)
             Button(new(1035, 817, 349, 24), "REVIEW PLEDGE", () => { branch = Branch.Security; Navigate(Deck.Charter); }, selected: true);

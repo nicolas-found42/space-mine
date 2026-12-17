@@ -768,6 +768,15 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("What's New opens once per release, blocks controls underneath, and stays in the handbook.");
                 break;
             case 236:
+            {
+                // The Charter Office redeem button belongs to the charter rules owner and still lacks a reason.
+                var reasonless = reasonlessDisabled.Where(item => item != "Charter · REDEEM NEXT AWARD").ToArray();
+                if (reasonless.Length > 0)
+                    throw new InvalidOperationException($"Disabled controls without a reason: {string.Join("; ", reasonless)}.");
+                Console.WriteLine($"Every disabled control drawn during the probe gave its reason; {reasonlessDisabled.Count - reasonless.Length} known exception seen.");
+                break;
+            }
+            case 237:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();

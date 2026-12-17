@@ -215,6 +215,9 @@ internal sealed partial class FarClaimGame
                 fontSize, foreground);
         }
         if (pending) DrawPendingMark(box);
+        // Probes audit every screen they visit for disabled controls that cannot say why.
+        if (!enabled && string.IsNullOrWhiteSpace(disabledReason) && probeDirectory is not null)
+            reasonlessDisabled.Add($"{deck} · {label}");
         var spoken = accessibleText ?? (string.IsNullOrWhiteSpace(visible) ? label : visible);
         nextHotspots.Add(new(hit, label, action, enabled, primaryFocus, DisabledReason: disabledReason,
             AccessibleText: pending ? spoken + " · PENDING, NOT TRANSMITTED" : spoken, Pending: pending));
@@ -224,6 +227,7 @@ internal sealed partial class FarClaimGame
             hoverHint = (hit, description);
     }
 
+    private readonly HashSet<string> reasonlessDisabled = [];
     private (Rectangle Box, string Text)? hoverHint;
     private Rectangle hoverDwellBox;
     private int hoverDwellFrames;

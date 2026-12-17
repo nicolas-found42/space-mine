@@ -74,9 +74,9 @@ internal sealed partial class FarClaimGame
         if (live.Count == 0 && rows.Count == 0) Label("No matching contacts in this sector.", 66, 390);
         TabButton(new(66, 766, 306, 40), holding ? "ROW ORDER LOCKED" : "LOCK ROW ORDER   /   HOLD SHIFT",
             () => pinSort = !pinSort, true, holding);
-        Button(new(521, 766, 75, 40), "PREV", () => overviewPage--, overviewPage > 0);
+        Button(new(521, 766, 75, 40), "PREV", () => overviewPage--, overviewPage > 0, disabledReason: "ALREADY AT THE FIRST PAGE");
         draw.Center($"{overviewPage + 1} / {pages}", new(657, 775), 15, Ink.Text);
-        Button(new(720, 766, 75, 40), "NEXT", () => overviewPage++, overviewPage < pages - 1);
+        Button(new(720, 766, 75, 40), "NEXT", () => overviewPage++, overviewPage < pages - 1, disabledReason: "NO MORE CONTACTS");
 
         Surface(new(841, 254, 560, 580), Ink.Amber);
         Control(new(1125, 264, 250, 37), "TOGGLE OVERVIEW TOOLS", () => overviewTools = !overviewTools,
@@ -89,9 +89,11 @@ internal sealed partial class FarClaimGame
         Section("FLIGHT TOOLS", 867, 280, Ink.Amber, Mark.Drive);
         var tow = campaign.TowedCargo;
         Button(new(867, 315, 246, 38), tow == null ? "TOW NEAREST CARGO" : $"RELEASE TOW · {tow.Units} T",
-            () => Apply(new ToggleTowAnchor()), !pilot.Docked && !pilot.ToolsStowed);
+            () => Apply(new ToggleTowAnchor()), !pilot.Docked && !pilot.ToolsStowed,
+            disabledReason: pilot.Docked ? "UNDOCK TO TOW CARGO" : "DEPLOY TOOLS TO TOW CARGO");
         Button(new(1126, 315, 249, 38), pilot.ToolsStowed ? "DEPLOY TOOLS" : "STOW TOOLS",
-            () => Apply(new ToggleStowedTools()), !pilot.Docked && tow == null);
+            () => Apply(new ToggleStowedTools()), !pilot.Docked && tow == null,
+            disabledReason: pilot.Docked ? "UNDOCK TO CHANGE TOOLS" : "RELEASE THE TOW FIRST");
         DrawTrimmed(pilot.ToolsStowed ? "Agile flight. Tractor and cutters offline." :
             "Tow one visible load within 150 u. Stow to turn faster.", 867, 367, 503, 14, Ink.Dim);
         Section("NAVIGATION FIXES", 867, 418, Cyan, Mark.Transit);
@@ -100,7 +102,8 @@ internal sealed partial class FarClaimGame
         var fix = marks.ElementAtOrDefault(fixIndex);
         Control(new(867, 454, 508, 35), fix is null ? "NO LOCAL FIXES" :
             $"{fix.Label}   /   {fix.Position.X:0}, {fix.Position.Y:0}   ·   NEXT",
-            () => fixIndex = (fixIndex + 1) % marks.Length, marks.Length > 1);
+            () => fixIndex = (fixIndex + 1) % marks.Length, marks.Length > 1,
+            disabledReason: marks.Length == 0 ? "SAVE A POSITION TO MAKE A FIX" : "ONLY ONE FIX IN THIS SECTOR");
         Button(new(867, 499, 164, 36), "SAVE POSITION", () =>
         {
             if (Apply(new DropBookmark(sector, $"Fix {campaign.State.Tick}", pilot.Position)).Ok)
@@ -113,11 +116,11 @@ internal sealed partial class FarClaimGame
             reference = Reference.Bookmark;
             showHelm = true;
             maneuver = Maneuver.Approach;
-        }, fix != null && !pilot.Docked);
+        }, fix != null && !pilot.Docked, disabledReason: fix == null ? "NO FIX SELECTED" : "UNDOCK TO APPROACH A FIX");
         Button(new(1212, 499, 163, 36), "REMOVE", () =>
         {
             Apply(new RemoveBookmark(fix!.Id));
-        }, fix != null);
+        }, fix != null, disabledReason: "NO FIX SELECTED");
 
         Section("RELIC ARCHIVE", 867, 569, Ink.Mint, Mark.Relics);
         var available = campaign.HasRelic(selectedRelic);
@@ -125,7 +128,8 @@ internal sealed partial class FarClaimGame
         Button(new(867, 605, 269, 36), $"{Words(selectedRelic.ToString())}  >", () => selectedRelic = NextEnum(selectedRelic));
         Button(new(1149, 605, 226, 36), !available ? "NOT RECOVERED" : cooldown > 0 ?
             $"RECHARGING · {(cooldown + 59) / 60} S" : "ACTIVATE TRIUMPH", () =>
-            Apply(new ActivateRelicTriumph(selectedRelic)), available && cooldown == 0);
+            Apply(new ActivateRelicTriumph(selectedRelic)), available && cooldown == 0,
+            disabledReason: !available ? "RECOVER THIS RELIC FIRST" : "TRIUMPH IS RECHARGING");
         var description = selectedRelic switch
         {
             RelicKind.FluxCondenser => "Cooler drives  /  Recharge relays by up to 15 s",

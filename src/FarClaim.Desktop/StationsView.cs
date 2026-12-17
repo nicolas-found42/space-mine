@@ -283,7 +283,7 @@ internal sealed partial class FarClaimGame
             canWithdraw, style: primary == "WITHDRAW" ? ControlStyle.Primary : ControlStyle.Secondary,
             visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW",
             disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : withdrawQuantity <= 0 ? "NO UNRESERVED STOCK AVAILABLE" :
-                ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : null);
+                ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : $"HOLD SPACE {holdFree} T");
         // Both previews end with the treasury balance the trade would leave, so a lot can be
         // judged against wages and refits without doing the arithmetic.
         var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T / {buy} CR → {campaign.Credits - buy:N0} CR" : $"BUY · {buyBlocker}";

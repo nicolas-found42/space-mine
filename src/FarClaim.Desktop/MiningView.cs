@@ -89,9 +89,9 @@ internal sealed partial class FarClaimGame
                 () => Apply(new MarkSeam(sector.Id, rock.Id)), selected: rock.Priority,
                 glyph: CommodityMarks[(int)rock.Material], tint: Procedural.Materials[(int)rock.Material]);
         }
-        Button(new(62, 765, 98, 35), "PREV", () => seamPage--, seamPage > 0);
+        Button(new(62, 765, 98, 35), "PREV", () => seamPage--, seamPage > 0, disabledReason: "ALREADY AT THE FIRST PAGE");
         draw.Center($"{seamPage + 1} / {pages}", new(258, 773), 15, Ink.Text);
-        Button(new(356, 765, 98, 35), "NEXT", () => seamPage++, seamPage + 1 < pages);
+        Button(new(356, 765, 98, 35), "NEXT", () => seamPage++, seamPage + 1 < pages, disabledReason: "NO MORE SEAMS");
 
         Surface(new(495, 254, 448, 578), Ink.Amber);
         Section("MOON DRILL", 516, 280, Ink.Amber, Mark.Mine);
@@ -114,13 +114,14 @@ internal sealed partial class FarClaimGame
             Button(new(516, 456, 202, 34), sector.DrillSurfaceMode ? "ROUTE TO DEPOT" : "ROUTE TO SURFACE",
                 () => Apply(new SetDrillSurfaceMode(sector.Id, !sector.DrillSurfaceMode)));
             Button(new(728, 456, 193, 34), $"TAKE {sector.DrillSurfaceStock} T",
-                () => Apply(new CollectDrillStock(sector.Id)), issue == null);
+                () => Apply(new CollectDrillStock(sector.Id)), issue == null, disabledReason: issue);
             Label(sector.DrillSurfaceMode || sector.DrillSurfaceStock > 0
                 ? issue ?? "Wellhead in range · load the bin."
                 : "Feed routed to the depot.", 516, 499);
         }
         else Button(new(516, 463, 405, 38), $"INSTALL DRILL   {Campaign.MoonDrillCost} CR",
-            () => Apply(new InstallMoonDrill(sector.Id)), home && campaign.Credits >= Campaign.MoonDrillCost);
+            () => Apply(new InstallMoonDrill(sector.Id)), home && campaign.Credits >= Campaign.MoonDrillCost,
+            disabledReason: !home ? "NEEDS A FREEHOLD RELAY IN THIS SECTOR" : $"NEED {Campaign.MoonDrillCost - campaign.Credits:N0} CR MORE");
         draw.SectionRule(516, 532, 405, "LUNAR LIFT", Ink.Amber);
         if (sector.Lift is { } lift)
         {
@@ -139,7 +140,8 @@ internal sealed partial class FarClaimGame
             Button(new(516, 732, 405, 46), "OPEN INTO BELT", () =>
             {
                 if (Apply(new OpenLift(sector.Id)).Ok) seamPage = 0;
-            }, home && !lifting && !late && slots == 0);
+            }, home && !lifting && !late && slots == 0, disabledReason: !home ? "RELAY LOST IN THIS SECTOR" :
+                lifting ? $"STILL SURFACING · {wait} S" : late ? $"NEEDS {lift.Tons / 3} T FREE IN THE DEPOT" : $"CLEAR {slots} ROCKS FOR THE CLUSTER");
         }
         else
         {
@@ -151,7 +153,9 @@ internal sealed partial class FarClaimGame
                 var offer = new MoonLift(0, deep);
                 var cost = MoonLift.Cost(deep);
                 Button(new(516, y, 405, 42), $"{offer.Tons} T / {offer.Seconds} S   {cost.Cells} CELLS + {cost.Silica} SILICA",
-                    () => Apply(new StartLift(sector.Id, deep)), installed && home && port!.Stock.Covers(cost));
+                    () => Apply(new StartLift(sector.Id, deep)), installed && home && port!.Stock.Covers(cost),
+                    disabledReason: !home ? "NEEDS A FREEHOLD RELAY IN THIS SECTOR" : !installed ? "INSTALL A MOON DRILL FIRST" :
+                        $"DEPOT NEEDS {cost.Cells} CELLS AND {cost.Silica} SILICA");
             }
             LiftButton(false, 674);
             LiftButton(true, 732);
@@ -260,7 +264,8 @@ internal sealed partial class FarClaimGame
             Label("Survey · 1 alloy + 1 cell", 984, 661, Cyan);
             Label(!home ? "Requires a Freehold relay." : marked == null ? "Mark a seam to begin." :
                 marked.Bored ? "Spent · mark a fresh seam." : $"Depot · {sector.Port!.Stock.Alloy} alloy · {sector.Port.Stock.Cells} cells", 984, 694);
-            Button(new(984, 747, 392, 42), "BORE MARKED SEAM", () => Run(TapAction.Survey), home && marked is { Bored: false });
+            Button(new(984, 747, 392, 42), "BORE MARKED SEAM", () => Run(TapAction.Survey), home && marked is { Bored: false },
+                disabledReason: !home ? "REQUIRES A FREEHOLD RELAY" : marked is null ? "MARK A SEAM TO BEGIN" : "SEAM SPENT · MARK A FRESH SEAM");
             return;
         }
         Section($"BORE #{site.Anchor.Value} · {ShortMaterial(site.Feed)} · {site.Remaining} T LEFT", 984, 499, Cyan, Mark.Found);
@@ -270,8 +275,8 @@ internal sealed partial class FarClaimGame
             Label("A nest clings to the inner wall.", 984, 585);
             Label("Leave 6 t in place for 25 data,", 984, 615);
             Label("or scatter the colony for ore.", 984, 645);
-            Button(new(984, 695, 392, 40), "PROTECT NEST", () => Run(TapAction.Preserve), home);
-            Button(new(984, 749, 392, 40), "CLEAR NEST", () => Run(TapAction.Clear), home);
+            Button(new(984, 695, 392, 40), "PROTECT NEST", () => Run(TapAction.Preserve), home, disabledReason: "RELAY LOST IN THIS SECTOR");
+            Button(new(984, 749, 392, 40), "CLEAR NEST", () => Run(TapAction.Clear), home, disabledReason: "RELAY LOST IN THIS SECTOR");
             return;
         }
         var wait = Math.Max(0, (int)Math.Ceiling((site.NextCycle - campaign.State.Tick) / (double)Campaign.TicksPerSecond));
@@ -284,11 +289,13 @@ internal sealed partial class FarClaimGame
         Label("Careful · 4 t / 8 s · 1 cell", 984, 609);
         Label("Rush · 6 t / 4 s · 2 cells · 1 lost", 984, 636, Ink.Amber);
         var ready = home && site.Remaining > 0;
-        Button(new(984, 672, 132, 40), "CAREFUL", () => Run(TapAction.Careful), ready, site.Mode == TapMode.Careful);
-        Button(new(1126, 672, 121, 40), "RUSH", () => Run(TapAction.Rush), ready, site.Mode == TapMode.Rush);
-        Button(new(1257, 672, 119, 40), "STOP", () => Run(TapAction.Stop), ready, site.Mode == TapMode.Idle);
+        var tapBlocker = !home ? "RELAY LOST IN THIS SECTOR" : "THIS BORE IS SPENT";
+        Button(new(984, 672, 132, 40), "CAREFUL", () => Run(TapAction.Careful), ready, site.Mode == TapMode.Careful, disabledReason: tapBlocker);
+        Button(new(1126, 672, 121, 40), "RUSH", () => Run(TapAction.Rush), ready, site.Mode == TapMode.Rush, disabledReason: tapBlocker);
+        Button(new(1257, 672, 119, 40), "STOP", () => Run(TapAction.Stop), ready, site.Mode == TapMode.Idle, disabledReason: tapBlocker);
         var room = campaign.AvailableCapacity(sector.Id, false);
-        Button(new(984, 749, 392, 40), $"DRAIN TO DEPOT   {room} T FREE", () => Run(TapAction.Collect), home && site.Stored > 0 && room > 0);
+        Button(new(984, 749, 392, 40), $"DRAIN TO DEPOT   {room} T FREE", () => Run(TapAction.Collect), home && site.Stored > 0 && room > 0,
+            disabledReason: !home ? "RELAY LOST IN THIS SECTOR" : site.Stored == 0 ? "THE BIN IS EMPTY" : "NO FREE DEPOT CAPACITY");
     }
 
     private void DrawPress()
@@ -305,16 +312,20 @@ internal sealed partial class FarClaimGame
             var available = campaign.PressableTons(material);
             Label($"{ShortMaterial(material)}  {sealedTons} T", 984, row + 7);
             Button(new(1101, row, 130, 35), $"PRESS {available} T",
-                () => Apply(new PressOre(material)), available > 0 && ship.Heat <= 88 && ship.Shipment == null);
+                () => Apply(new PressOre(material)), available > 0 && ship.Heat <= 88 && ship.Shipment == null,
+                disabledReason: ship.Shipment != null ? "HOLD IS COMMITTED TO A SHIPMENT" : ship.Heat > 88 ? "TOO HOT · COOL BELOW 88%" :
+                    $"NO LOOSE {ShortMaterial(material)} TO PRESS");
             Button(new(1241, row, 135, 35), sealedTons > room ? $"FREE {sealedTons - room} T" : "UNPACK",
-                () => Apply(new PressOre(material, true)), sealedTons > 0 && sealedTons <= room);
+                () => Apply(new PressOre(material, true)), sealedTons > 0 && sealedTons <= room,
+                disabledReason: sealedTons == 0 ? "NOTHING SEALED TO UNPACK" : $"FREE {sealedTons - room} T OF HOLD FIRST");
             row += 39;
         }
         draw.SectionRule(984, 687, 392, "ICE RECOVERY", Cyan);
         Label($"Tank {ship.Fuel}/24 · +18 heat", 984, 718);
         var fuel = ship.Fit.Plant == Module.Fractionator ? 4 : 2;
         Button(new(984, 752, 392, 40), $"2 ICE TO {fuel} FUEL", () => Apply(new ReclaimIce()),
-            ship.Cargo.Ice >= 2 && ship.Fuel <= 24 - fuel && ship.Heat <= 82);
+            ship.Cargo.Ice >= 2 && ship.Fuel <= 24 - fuel && ship.Heat <= 82,
+            disabledReason: ship.Cargo.Ice < 2 ? "NEEDS 2 T OF ICE IN THE HOLD" : ship.Fuel > 24 - fuel ? "FUEL TANK TOO FULL" : "TOO HOT · COOL BELOW 82%");
     }
 
     private void DrawVapor(Rock rock)
