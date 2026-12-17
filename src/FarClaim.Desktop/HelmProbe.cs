@@ -294,6 +294,7 @@ internal sealed partial class FarClaimGame
                 Pad(0, new Vector2(0, 1), new Vector2(1, 0));
                 if (campaign.Flagship.DriveOutput.Thrust <= 0)
                     throw new InvalidOperationException("Controller aim and thrust did not reach the helm.");
+                ProbeHeldMouseFire();
                 var normalized = InputBindings.CreateDefault();
                 normalized.Set(Bind.Thrust, Keys.A);
                 normalized.Set(Bind.Dock, Keys.Enter);

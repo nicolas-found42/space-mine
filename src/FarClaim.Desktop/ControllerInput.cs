@@ -24,7 +24,7 @@ internal sealed partial class FarClaimGame
     {
         if (!pad.IsConnected || keyboard.GetPressedKeyCount() > 0 || mouse.Position != lastMouse.Position ||
             mouse.ScrollWheelValue != lastMouse.ScrollWheelValue || mouse.LeftButton != lastMouse.LeftButton ||
-            mouse.RightButton != lastMouse.RightButton)
+            mouse.RightButton != lastMouse.RightButton || mouse.MiddleButton != lastMouse.MiddleButton)
             controllerActive = false;
         if (!pad.IsConnected) return;
         if (pad != previous || ControllerAxis(pad.ThumbSticks.Left.Length()) != 0 ||

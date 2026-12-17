@@ -25,12 +25,12 @@ An empty save opens **Chart a new campaign**. Choose a seed, 9–12 charted syst
 | **N**, **I**, **B** | Shield burst, travel spool, and power tuning. |
 | **Mouse / Shift** | Cursor aim is on by default in flight; hold **Shift** or toggle it in Settings. **L** cycles flight assist. |
 | **R** or left mouse | Cut a rock. Close to collecting distance and make room in the hold. |
-| **RMB (hold) / 1–5 / wheel** | Quick-Cut mode selector: Bulk, Precision Trace, Strip, Core Pulse, Skim. |
+| **Middle mouse (hold) / 1–5 / wheel** | Quick-Cut mode selector: Bulk, Precision Trace, Strip, Core Pulse, Skim. |
 | **Z** | Precision-cut a scanned Grade 3–4 vein or Relic seam. It runs hotter and recovers trace material. |
 | **T** | Strip a surveyed surface quickly. Some material becomes waste. |
 | **X** with **Space** | Steady a core pulse. Once the anchor sets, shift to a second face to cut towards it. |
 | **H**, **Y**, **G**, **K** | Skim a cloud, launch a cutter or tender, and operate a fitted plant. |
-| **F** or right mouse | Fire the fitted weapon. Asteroids and loose cargo can intercept a shot. |
+| **F** or right mouse (hold to keep firing) | Fire the fitted weapon. Asteroids and loose cargo can intercept a shot. |
 | **E** | Dock inside the berth ring under 105 u/s. Sell the hold in Exchange. |
 | **Tab**, then pick a neighboring sector | Inspect the atlas and lock a jump lane. Reach the marker and press **J**. |
 | **C**, **P**, **O** | Lock a gate, pause planning or open the flight guide. |

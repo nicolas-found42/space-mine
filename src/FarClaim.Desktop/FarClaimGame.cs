@@ -485,15 +485,16 @@ internal sealed partial class FarClaimGame : Game
             else if (Press(Keys.D4)) ChooseAtlasLayer(ChartLayer.Production);
         }
         if (Press(Keys.PageUp)) FocusCommandWorkspace();
-        var rightDown = deck == Deck.Cockpit && navCooldown == 0 && mouse.RightButton == ButtonState.Pressed;
-        if (!rightDown)
+        // The wheel opens on the middle button so a held right button keeps firing.
+        var middleDown = deck == Deck.Cockpit && navCooldown == 0 && mouse.MiddleButton == ButtonState.Pressed;
+        if (!middleDown)
         {
             radialHoldSeconds = 0;
             radialSelectedThisHold = false;
         }
         else if (!radialSelectedThisHold)
             radialHoldSeconds += (float)(elapsed > 0 ? elapsed : 1d / 60d);
-        radialHeld = rightDown && radialHoldSeconds >= .16f && !radialSelectedThisHold;
+        radialHeld = middleDown && radialHoldSeconds >= .16f && !radialSelectedThisHold;
         if (deck == Deck.Cockpit && RadialOpen)
         {
             for (var i = 0; i < 5; i++)

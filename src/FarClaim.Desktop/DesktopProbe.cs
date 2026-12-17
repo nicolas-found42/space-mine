@@ -2320,7 +2320,39 @@ internal sealed partial class FarClaimGame
         graphics.ApplyChanges();
     }
 
-    private MouseState ProbePointer(int x, int y, int wheel, ButtonState left = ButtonState.Released, ButtonState right = ButtonState.Released)
+    // A held right button must keep firing; the quick-cut wheel opens on the middle button.
+    private void ProbeHeldMouseFire()
+    {
+        var ship = campaign.Flagship;
+        var wheel = lastMouse.ScrollWheelValue;
+        navCooldown = 0;
+        ship.FireCooldown = 0;
+        ship.Heat = 0;
+        var shots = 0;
+        var previous = 0;
+        for (var frame = 0; frame < 60; frame++)
+        {
+            ReadInput(Campaign.StepTime, default, ProbePointer(700, 300, wheel, right: ButtonState.Pressed), true);
+            if (RadialOpen)
+                throw new InvalidOperationException("Holding the right mouse button opened the quick-cut wheel.");
+            if (ship.FireCooldown > previous) shots++;
+            previous = ship.FireCooldown;
+        }
+        if (shots < 2)
+            throw new InvalidOperationException($"A held right mouse button fired {shots} time(s) in one second.");
+        ReadInput(Campaign.StepTime, default, ProbePointer(700, 300, wheel), true);
+        for (var frame = 0; frame < 15; frame++)
+            ReadInput(Campaign.StepTime, default, ProbePointer(700, 300, wheel, middle: ButtonState.Pressed), true);
+        if (!RadialOpen)
+            throw new InvalidOperationException("Holding the middle mouse button did not open the quick-cut wheel.");
+        ReadInput(Campaign.StepTime, default, ProbePointer(700, 300, wheel), true);
+        if (RadialOpen)
+            throw new InvalidOperationException("Releasing the middle mouse button left the quick-cut wheel open.");
+        Console.WriteLine($"A held right mouse button fired {shots} shots in one second; the middle button opened and closed the quick-cut wheel.");
+    }
+
+    private MouseState ProbePointer(int x, int y, int wheel, ButtonState left = ButtonState.Released, ButtonState right = ButtonState.Released,
+        ButtonState middle = ButtonState.Released)
     {
         var bounds = Window.ClientBounds;
         var buffer = GraphicsDevice.PresentationParameters;
@@ -2336,7 +2368,7 @@ internal sealed partial class FarClaimGame
         var clientY = (int)MathF.Round(pixel.Y * bounds.Height / buffer.BackBufferHeight);
         if (clientX < 0 || clientX >= bounds.Width || clientY < 0 || clientY >= bounds.Height)
             throw new InvalidOperationException("The resize case pointed outside the native client.");
-        return new(clientX, clientY, wheel, left, ButtonState.Released, right, ButtonState.Released, ButtonState.Released);
+        return new(clientX, clientY, wheel, left, middle, right, ButtonState.Released, ButtonState.Released);
     }
 
     private void CaptureVista(SectorId sector, string name, Numerics position = default)

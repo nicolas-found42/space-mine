@@ -17,9 +17,9 @@ internal sealed partial class FarClaimGame
             ([Bind.Dock, Bind.Power], "Dock or release / cycle power")]),
         ("MINING & COMBAT", [
             ([Bind.Scan, Bind.Skim], "Survey / skim an ice cloud"), ([Bind.Cut, "LMB"], "Quick-cut with the selected mode"),
-            ([Bind.Fire, "RMB TAP"], "Fire on hostile craft"),
+            ([Bind.Fire, "RMB"], "Fire on hostile craft"),
             ([Bind.Precision, Bind.Strip], "Precision trace / strip cut with loss"),
-            ([Bind.Pulse, Bind.Brake], "Core pulse · hold both to steady"), (["RMB HOLD"], "Open quick-cut radial mode wheel"),
+            ([Bind.Pulse, Bind.Brake], "Core pulse · hold both to steady"), (["MMB HOLD"], "Open quick-cut radial mode wheel"),
             ([Bind.Tender, Bind.Cutter, Bind.Plant], "Tender / drone cut / operate fitted plant")]),
         ("NAVIGATION & COMMAND", [
             ([Bind.Gate, Bind.Jump], "Lock gate / jump in range"), (["WHEEL", Bind.Atlas], "Zoom / open sector atlas"),
