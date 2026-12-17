@@ -110,13 +110,69 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("A docked ship still showed the mining strip.");
                 Console.WriteLine("Mining strip read wait for range, ready, extracting and hold full; docked hides it.");
                 break;
-            case 22:
+            case 30:
+            {
+                campaign = Campaign.New();
+                var destination = Catalog.Neighbors(Catalog.Home)[0];
+                campaign.At(Catalog.Home).Port!.Stock = new Load(Ore: 42);
+                campaign.At(destination).Port = new Port
+                {
+                    Owner = Banner.Freehold, Facilities = Facilities.Exchange | Facilities.Depot,
+                    Level = 1, Funds = 4500, Integrity = 170
+                };
+                var hauler = AddProbeShip(Hull.Hauler);
+                hauler.Order = new Order(Duty.Haul, Catalog.Home, destination);
+                probeReadoutShip = hauler.Id;
+                Navigate(Deck.Fleet);
+                fleetAux = FleetAux.None;
+                fleetFilter = FleetFilter.All;
+                SelectShip(hauler);
+                break;
+            }
+            case 32:
+                if (hotspots.Any(item => item.Pending))
+                    throw new InvalidOperationException("An unchanged live order was drawn as pending.");
+                click("PATROL");
+                break;
+            case 34:
+                if (hotspots.SingleOrDefault(item => item.Label == "PATROL") is not { Pending: true } ||
+                    hotspots.SingleOrDefault(item => item.Label == "TRANSMIT ORDER") is not { Pending: true })
+                    throw new InvalidOperationException("An edited duty was not drawn as pending transmission.");
+                Expect("PENDING", "The pending tag was not drawn.");
+                captureNext = "164-fleet-pending-order";
+                break;
+            case 35:
+                click("TRANSMIT ORDER");
+                break;
+            case 37:
+                if (campaign.Find(probeReadoutShip)?.Order.Duty != Duty.Patrol || hotspots.Any(item => item.Pending))
+                    throw new InvalidOperationException("A transmitted order was still drawn as pending.");
+                Console.WriteLine("Fleet duty edits show PENDING until transmitted and clear once the ship holds the order.");
+                break;
+            case 38:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
                 break;
         }
         draw.TextLog?.Clear();
+    }
+
+    private ShipId probeReadoutShip;
+
+    private Ship AddProbeShip(Hull hull)
+    {
+        var ship = new Ship
+        {
+            Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Name = $"Probe {hull}",
+            Hull = hull, Fit = Catalog.DefaultFit(hull), Sector = Catalog.Home, Next = Catalog.Home,
+            Order = Order.StandbyAt(Catalog.Home)
+        };
+        ship.HitPoints = ship.MaximumHull;
+        ship.Shield = ship.MaximumShield;
+        ship.Crew = ship.RequiredCrew;
+        campaign.State.Ships.Add(ship);
+        return ship;
     }
 
     private bool Shown(string fragment) => draw.TextLog?.Exists(text => text.Contains(fragment, StringComparison.Ordinal)) == true;

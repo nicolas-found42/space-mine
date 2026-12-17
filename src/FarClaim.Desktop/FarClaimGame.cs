@@ -21,7 +21,7 @@ internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Set
 internal enum ChartLayer { Claims, Routes, Markets, Production }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
 internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled, bool PrimaryFocus = false,
-    SectorId? ChartSector = null, string? DisabledReason = null, string? AccessibleText = null)
+    SectorId? ChartSector = null, string? DisabledReason = null, string? AccessibleText = null, bool Pending = false)
 {
     public bool Focusable => Enabled || !string.IsNullOrWhiteSpace(DisabledReason);
 }

@@ -407,7 +407,7 @@ internal sealed partial class FarClaimGame
             {
                 var pick = item;
                 Control(new(x, 524, 118, 40), item.ToString().ToUpperInvariant(), () => orderDuty = pick, true, orderDuty == item,
-                    ControlStyle.Tab, DutyMarks[(int)item]);
+                    ControlStyle.Tab, DutyMarks[(int)item], pending: orderDuty == item && item != ship.Order.Duty);
                 x += 124;
             }
             CutFill(new(480, 577, 891, 86), 7, Ink.Mix(Instrument, Cyan, .09f));
@@ -458,7 +458,7 @@ internal sealed partial class FarClaimGame
             Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, FleetOrderDraft())),
                 canTransmit, style: unchangedBlockedDraft ? ControlStyle.Secondary : ControlStyle.Primary,
                 glyph: Mark.Radio, primaryFocus: !unchangedBlockedDraft && !needsCrew && canTransmit,
-                disabledReason: canTransmit ? null : transmitBlocker);
+                disabledReason: canTransmit ? null : transmitBlocker, pending: FleetOrderDraft() != ship.Order);
             Control(new(775, 677, 271, 44), "RECRUIT CREW", () =>
             {
                 if (Apply(new Recruit(captured, ship.RequiredCrew)).Ok && !pointerActivation && ship.Crew >= ship.RequiredCrew)

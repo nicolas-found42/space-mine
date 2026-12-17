@@ -514,8 +514,9 @@ internal sealed partial class FarClaimGame
                 ? "SELECT TWO DIFFERENT PORTS TO HAUL" : "THE DRAFT ORDER IS INCOMPLETE",
             _ => null
         };
-        Button(new(1190, 756, 194, 44), "TRANSMIT ORDER", () => TransmitRouteDraft(draft), routePreview.CanTransmit, true,
-            disabledReason: transmitBlocker);
+        // An open route draft is never live until it is transmitted.
+        Control(new(1190, 756, 194, 44), "TRANSMIT ORDER", () => TransmitRouteDraft(draft), routePreview.CanTransmit, true,
+            disabledReason: transmitBlocker, pending: true);
     }
 
     private static string AtlasOrderModeLabel(OrderMode mode) => mode switch

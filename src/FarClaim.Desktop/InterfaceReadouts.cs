@@ -56,4 +56,30 @@ internal sealed partial class FarClaimGame
             draw.Center(label, new(box.Center.X, box.Y + 4), 10, current ? Ink.Background : Ink.Dim);
         }
     }
+
+    // A queued edit that has not reached the ship yet: a dashed amber rim and a corner tag, so a
+    // selected tab or an armed button is not mistaken for the order the ship is flying.
+    private void DrawPendingMark(Rectangle box)
+    {
+        var inner = box;
+        inner.Inflate(-3, -3);
+        const int dash = 6;
+        for (var x = inner.Left; x < inner.Right; x += dash * 2)
+        {
+            var length = Math.Min(dash, inner.Right - x);
+            draw.Rect(x, inner.Top, length, 1, Ink.Amber);
+            draw.Rect(x, inner.Bottom - 1, length, 1, Ink.Amber);
+        }
+        for (var y = inner.Top; y < inner.Bottom; y += dash * 2)
+        {
+            var length = Math.Min(dash, inner.Bottom - y);
+            draw.Rect(inner.Left, y, 1, length, Ink.Amber);
+            draw.Rect(inner.Right - 1, y, 1, length, Ink.Amber);
+        }
+        const string tag = "PENDING";
+        var width = (int)MathF.Ceiling(draw.Mono.Measure(tag, 9)) + 8;
+        var chip = new Rectangle(box.Right - width - 8, box.Y - 6, width, 12);
+        draw.Rect(chip.X, chip.Y, chip.Width, chip.Height, Ink.Amber);
+        draw.Text(tag, chip.X + 4, chip.Y + 1, 9, Ink.Background);
+    }
 }
