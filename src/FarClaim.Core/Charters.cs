@@ -426,8 +426,8 @@ public sealed partial class Campaign
             {
                 if ((State.RatificationPath != RatificationPath.SevenClaim && !log.RequiresCorridorProof) || !CorridorCertified()) return;
                 log.Won = true;
-                State.RatificationRecord = new(State.Tick, State.RatificationPath, log.Delivered, CompletedCareerFreight,
-                    Of(Banner.Freehold).Losses, log.Captures, log.CorridorProof?.Offer, State.CareerMilestones);
+                State.RatificationRecord = ScoreRatification(new(State.Tick, State.RatificationPath, log.Delivered, CompletedCareerFreight,
+                    Of(Banner.Freehold).Losses, log.Captures, log.CorridorProof?.Offer, State.CareerMilestones));
                 runtime.LastObservedWon = true;
                 AdvanceCharters();
                 Report($"The Far Claim is ratified under the {terms.Name}. Seven linked sectors answer to the Freehold.", NoticeKind.Claim);

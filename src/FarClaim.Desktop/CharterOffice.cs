@@ -596,8 +596,9 @@ internal sealed partial class FarClaimGame
 
     private void DrawCareerPostcard(RatificationRecord record, RatificationTerms ratification)
     {
-        DrawTrimmed($"SEED {campaign.State.Seed} · {ratification.Name.ToUpperInvariant()} · {record.Delivered} T DELIVERED · " +
-            $"{record.FreightContracts} FREIGHT CONTRACTS · {record.HullLosses} HULL LOSSES",
+        var scored = record.Grade is { } grade ? $"GRADE {grade} · SCORE {record.Score:N0} · " : "";
+        DrawTrimmed($"{scored}{ElapsedLabel(record.Tick)} · SEED {campaign.State.Seed} · {ratification.Name.ToUpperInvariant()} · " +
+            $"{record.Delivered} T DELIVERED · {record.FreightContracts} CONTRACTS · {record.HullLosses} HULLS LOST",
             398, 797, 974, 15, Ink.Mint);
         if (record.Milestones is not { } milestones) return;
         var outcomes = new List<string>();

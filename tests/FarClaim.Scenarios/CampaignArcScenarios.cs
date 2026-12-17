@@ -48,4 +48,36 @@ internal static class CampaignArcScenarios
         catch (InvalidDataException) { rejected = true; }
         Check.That(rejected, "A save that closed an ending it never reached was accepted.");
     }
+
+    public static void Score()
+    {
+        var fast = NearlyRatified();
+        var slow = NearlyRatified();
+        slow.State.Tick += 6 * 3600 * Campaign.TicksPerSecond;
+        var costly = NearlyRatified();
+        costly.Of(Banner.Freehold).Losses = 4;
+        foreach (var game in new[] { fast, slow, costly }) Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(fast.State.RatificationRecord is { Score: > 0 and <= 1000, Grade: { } grade } record &&
+            grade == Campaign.RatificationGrade(record.Score), "Ratification did not record a bounded score and matching grade.");
+        var best = fast.State.RatificationRecord!;
+        Check.That(slow.State.RatificationRecord!.Score < best.Score && slow.State.RatificationRecord.Tick > best.Tick,
+            "A six-hour slower ratification did not score lower.");
+        Check.That(costly.State.RatificationRecord!.Score == best.Score - 40,
+            $"Four hull losses cost {best.Score - costly.State.RatificationRecord.Score} points instead of 40.");
+        Check.That(Campaign.RatificationGrade(850) == "S" && Campaign.RatificationGrade(849) == "A" &&
+            Campaign.RatificationGrade(399) == "D", "Grade thresholds moved.");
+        Check.That(Campaign.Deserialize(fast.Serialize()).State.RatificationRecord == best, "The score changed across a save.");
+
+        static bool Loads(Campaign game)
+        {
+            try { Campaign.Deserialize(game.Serialize()); return true; }
+            catch (InvalidDataException) { return false; }
+        }
+        fast.State.RatificationRecord = best with { Grade = best.Grade == "S" ? "A" : "S" };
+        Check.That(!Loads(fast), "A save whose grade disagrees with its score was accepted.");
+        fast.State.RatificationRecord = best with { Score = 1001, Grade = "S" };
+        Check.That(!Loads(fast), "A save with an out-of-range score was accepted.");
+        fast.State.RatificationRecord = best with { Score = 0, Grade = null };
+        Check.That(Loads(fast), "A ratification filed before scoring no longer loads.");
+    }
 }

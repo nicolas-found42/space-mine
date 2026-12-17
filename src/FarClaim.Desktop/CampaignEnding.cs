@@ -41,6 +41,12 @@ internal sealed partial class FarClaimGame
         Navigate(Deck.Setup);
     }
 
+    private static string ElapsedLabel(long ticks)
+    {
+        var seconds = Math.Max(0, ticks / Campaign.TicksPerSecond);
+        return seconds >= 3600 ? $"{seconds / 3600} H {seconds / 60 % 60:00} M" : $"{seconds / 60} M {seconds % 60:00} S";
+    }
+
     private void DrawEnding()
     {
         if (campaign.State.RatificationRecord is not { } record) return;
@@ -54,12 +60,20 @@ internal sealed partial class FarClaimGame
         }
         Section("CHARTER RATIFIED", 343, 211, Ink.Mint, Mark.Charter);
         draw.Head("The Far Claim stands", 342, 246, 52, Ink.Text);
-        DrawTrimmed($"Ratified under the {terms.Name}. The registry seals the frontier.", 343, 322, 752, 17, Ink.Dim);
+        if (record.Grade is { } grade)
+        {
+            var tint = grade is "S" or "A" ? Ink.Mint : grade == "B" ? Cyan : Ink.Amber;
+            CutOutline(new(974, 214, 114, 124), 6, Ink.Alpha(tint, 170));
+            Label("GRADE", 993, 226, tint);
+            draw.Center(grade, new(1031, 246), 64, tint);
+            draw.Center($"{record.Score:N0} / 1,000", new(1031, 314), 13, Ink.Text);
+        }
+        DrawTrimmed($"Ratified under the {terms.Name}.", 343, 322, 610, 17, Ink.Dim);
         Metric(new(343, 398, 238, 60), "DELIVERED", $"{record.Delivered:N0} T", Ink.Text);
         Metric(new(601, 398, 238, 60), "FREIGHT CONTRACTS", $"{record.FreightContracts:N0}", Ink.Text);
         Metric(new(859, 398, 238, 60), "HULL LOSSES", $"{record.HullLosses:N0}", record.HullLosses == 0 ? Ink.Mint : Ink.Amber);
         Metric(new(343, 480, 238, 60), "CAPTURES", $"{record.Captures:N0}", Ink.Text);
-        Metric(new(601, 480, 238, 60), "SEED", $"{campaign.State.Seed}", Ink.Text);
+        Metric(new(601, 480, 238, 60), "ELAPSED", ElapsedLabel(record.Tick), Ink.Text);
         Metric(new(859, 480, 238, 60), "BALANCE", $"{campaign.Credits:N0} CR", Ink.Text);
         DrawTrimmed("Keep flying this frontier, or chart a new expedition from the title.",
             343, 600, 752, 15, Ink.Dim);
