@@ -234,4 +234,48 @@ internal sealed partial class FarClaimGame
             _ => "OFF"
         };
     }
+
+    internal enum LaneRisk { None, Watch, High, Strike }
+
+    // Raids strike ships approaching a sector, so a lane carries the worse risk of its two ends.
+    // Heat 70 is where Core starts tracking a hauler for a strike.
+    internal LaneRisk AssessLaneRisk(SectorId a, SectorId b, out int? strikeSeconds)
+    {
+        var first = campaign.AssessLaneRaid(a);
+        var second = campaign.AssessLaneRaid(b);
+        strikeSeconds = first.WarningSeconds is { } x ? second.WarningSeconds is { } y ? Math.Min(x, y) : x : second.WarningSeconds;
+        var heat = Math.Max(first.Heat, second.Heat);
+        return strikeSeconds is not null ? LaneRisk.Strike : heat >= 70f ? LaneRisk.High : heat >= 30f ? LaneRisk.Watch : LaneRisk.None;
+    }
+
+    // A hatch pattern rather than a colour alone: sparse amber ticks for watch, dense red ticks for high
+    // heat, and a strike countdown pill while raiders are tracking a ship on the lane.
+    private void DrawLaneRiskPatterns()
+    {
+        for (var index = 0; index < atlasBoard.LaneCount; index++)
+        {
+            var lane = atlasBoard.Lanes[index];
+            if (!campaign.Charted(lane.A) || !campaign.Charted(lane.B)) continue;
+            var risk = AssessLaneRisk(lane.A, lane.B, out var strike);
+            if (risk == LaneRisk.None) continue;
+            var a = MapPoint(lane.A);
+            var b = MapPoint(lane.B);
+            var length = Vector2.Distance(a, b);
+            var usable = length - 2 * AtlasBoard.NodeClearancePx;
+            if (usable <= 12f) continue;
+            var axis = (b - a) / length;
+            var normal = new Vector2(-axis.Y, axis.X);
+            var tint = risk == LaneRisk.Watch ? Ink.Amber : Ink.Red;
+            var spacing = risk == LaneRisk.Watch ? 18f : 9f;
+            var half = risk == LaneRisk.Watch ? 4f : 5.5f;
+            for (var along = AtlasBoard.NodeClearancePx + spacing * .5f; along < length - AtlasBoard.NodeClearancePx; along += spacing)
+            {
+                var at = a + axis * along;
+                // Slanted ticks read as hatching even where a lane runs parallel to a flow arrow.
+                draw.Line(at - normal * half - axis * 2f, at + normal * half + axis * 2f, Ink.Alpha(tint, 200), 1.4f);
+            }
+            if (strike is { } seconds)
+                DrawMapPill((a + b) * .5f - normal * 14f, $"STRIKE {seconds}S", 10, Ink.Red);
+        }
+    }
 }

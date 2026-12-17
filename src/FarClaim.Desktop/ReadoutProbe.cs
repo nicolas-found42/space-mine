@@ -497,7 +497,47 @@ internal sealed partial class FarClaimGame
                 CancelRouteDraft();
                 Console.WriteLine("Route drafts name duty-specific picks and offer ward, prospect and target fields.");
                 break;
-            case 124:
+            case 130:
+                campaign = Campaign.New();
+                Navigate(Deck.Atlas);
+                ChooseAtlasLayer(ChartLayer.Routes);
+                selectedSector = Catalog.Home;
+                break;
+            case 132:
+            {
+                if (atlasBoard.LaneCount < 3) throw new InvalidOperationException("The readout probe needs three charted lanes.");
+                for (var i = 0; i < atlasBoard.LaneCount; i++)
+                {
+                    var lane = atlasBoard.Lanes[i];
+                    if (AssessLaneRisk(lane.A, lane.B, out _) != LaneRisk.None)
+                        throw new InvalidOperationException("A fresh campaign showed raid risk on a lane.");
+                }
+                var strategic = campaign.Strategic;
+                // Each lane end gets its own level; overlapping ends take the worse value.
+                var watch = atlasBoard.Lanes[0];
+                strategic.RaiderHeat[watch.A.Value] = 40f;
+                var high = atlasBoard.Lanes[atlasBoard.LaneCount / 2];
+                strategic.RaiderHeat[high.B.Value] = 85f;
+                var strike = atlasBoard.Lanes[atlasBoard.LaneCount - 1];
+                strategic.RaiderWarnings[strike.A.Value] = new(campaign.Flagship.Id, campaign.State.Tick + 6L * Campaign.TicksPerSecond);
+                break;
+            }
+            case 134:
+            {
+                var seen = new HashSet<LaneRisk>();
+                for (var i = 0; i < atlasBoard.LaneCount; i++)
+                    seen.Add(AssessLaneRisk(atlasBoard.Lanes[i].A, atlasBoard.Lanes[i].B, out _));
+                if (!seen.Contains(LaneRisk.Watch) || !seen.Contains(LaneRisk.High) || !seen.Contains(LaneRisk.Strike) || !seen.Contains(LaneRisk.None))
+                    throw new InvalidOperationException($"Lane risk tiers were not all present: {string.Join(", ", seen)}.");
+                Expect("STRIKE 6S", "A lane with a raider strike warning did not show its countdown.");
+                Expect("HATCH RAID RISK", "The Routes legend did not explain the raid-risk hatching.");
+                captureNext = "175-routes-lane-risk";
+                break;
+            }
+            case 135:
+                Console.WriteLine("Routes layer hatches watch, high-heat and strike lanes, and leaves quiet lanes clean.");
+                break;
+            case 136:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
