@@ -57,6 +57,20 @@ internal static class WorkshopExpansionScenarios
         Check.Give(game, new ApplyFitDoctrine(ship.Id, game.State.FitDoctrines![^1].Id));
         Check.That(ship.Fit == dual && game.Credits == balance - price && Check.Money(game) == wallet &&
             Campaign.Deserialize(game.Serialize()).Flagship.Fit == dual, "The installed shared design lost its parts or funds.");
+        var range = Campaign.Deserialize(game.Serialize());
+        range.Local.Rocks.Clear();
+        range.Flagship.Docked = false;
+        var trigger = default(FlightInput) with { Fire = true };
+        range.Step(trigger);
+        Check.That(range.Flagship.FireCooldown == 16 && range.Flagship.AuxiliaryCooldown == 28,
+            "Coil and scatter mounts must use their own firing cycles.");
+        range = Campaign.Deserialize(range.Serialize());
+        Check.Tick(range, 16, trigger);
+        Check.That(range.Flagship.FireCooldown == 16 && range.Flagship.AuxiliaryCooldown == 12,
+            "The main gun waited for or retriggered the auxiliary gun after reload.");
+        Check.Tick(range, 12, trigger);
+        Check.That(range.Flagship.FireCooldown == 4 && range.Flagship.AuxiliaryCooldown == 28,
+            "The auxiliary mount failed to fire between primary volleys.");
         Check.Give(game, new UndoRefit(ship.Id));
         Check.That(ship.Fit == stock && game.Credits == balance && Check.Money(game) == wallet, "The exact refund did not settle.");
 

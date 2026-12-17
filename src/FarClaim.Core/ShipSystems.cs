@@ -2,6 +2,12 @@ namespace FarClaim.Core;
 
 // Ship-systems commands (power priorities, research note 19) share one dispatch arm and one save check so they
 // stay out of the large shared command switches.
+public sealed partial class Ship
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int AuxiliaryCooldown { get; set; }
+}
+
 public abstract record ShipSystemsCommand : Command;
 
 public sealed partial class Campaign
@@ -21,7 +27,7 @@ public sealed partial class Campaign
     private static void ValidateShipSystems(CampaignState state)
     {
         foreach (var ship in state.Ships)
-            if (!ValidPower(ship))
+            if (!ValidPower(ship) || ship.AuxiliaryCooldown is < 0 or > 120)
                 throw new InvalidDataException("Save has an invalid power priority or capacitor state.");
     }
 }

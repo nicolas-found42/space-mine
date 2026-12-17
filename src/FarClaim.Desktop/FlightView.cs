@@ -1050,6 +1050,14 @@ internal sealed partial class FarClaimGame
             }
             else draw.Line(mount + forward * .12f, mount + forward * .18f, color, size * .034f);
         }
+        if (fit.Frame.AuxiliaryGun is { } aux)
+        {
+            var side = fit.Frame.Layout.ServiceCell < HullLayout.Width ? -1f : 1f;
+            var socket = center + across * (.22f * side);
+            draw.Line(socket, socket + forward * .21f, Ink.Background, size * .08f);
+            draw.Line(socket, socket + forward * .18f, tint, size * .054f);
+            draw.Line(socket + forward * .14f, socket + forward * .22f, FlightEffects.ToolColor(aux, tint), size * .03f);
+        }
         if (fit.Gun == Module.ArcLance)
         {
             var mount = At(sockets.Gun);

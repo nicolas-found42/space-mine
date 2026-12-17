@@ -70,6 +70,7 @@ public sealed partial class Campaign
         input = input.Sanitized();
         ship.DriveOutput = default;
         if (ship.FireCooldown > 0) ship.FireCooldown--;
+        if (ship.AuxiliaryCooldown > 0) ship.AuxiliaryCooldown--;
         if (ship.ScanCooldown > 0) ship.ScanCooldown--;
         if (ship.JumpCooldown > 0) ship.JumpCooldown--;
         if (ship.DashCooldown > 0) ship.DashCooldown--;
@@ -203,7 +204,7 @@ public sealed partial class Campaign
             ClearPulse();
             if (available) Mine(ship, sector, input.Assay, input.Strip);
         }
-        if (input.Fire && ship.FireCooldown == 0 && ship.Heat < 92) Fire(ship);
+        if (input.Fire && MountReady(ship) && ship.Heat < 92) Fire(ship);
     }
 
     private static float Approach(float from, float to, float rate) => from + Math.Clamp(to - from, -rate, rate);
