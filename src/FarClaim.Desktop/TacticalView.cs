@@ -446,7 +446,11 @@ internal sealed partial class FarClaimGame
                 var radius = range * FlightZoom;
                 if (!FlightSafe.Contains(Around(center, radius + 12))) continue;
                 draw.Circle(center, radius, Ink.Alpha(Cyan, 65), 1.1f, 40);
-                draw.Text($"{range} u", center.X + radius + 4, center.Y - 17, 12, Ink.Faint);
+                // A backplate keeps the ring label legible over bright nebula (it measured 1.5:1 without one).
+                var ringLabel = $"{range} u";
+                draw.Box(new((int)(center.X + radius + 1), (int)(center.Y - 19),
+                    (int)MathF.Ceiling(draw.Mono.Measure(ringLabel, 12)) + 6, 17), Ink.Alpha(Ink.Background, 205));
+                draw.Text(ringLabel, center.X + radius + 4, center.Y - 17, 12, Ink.Faint);
             }
         }
         Span<char> line = stackalloc char[64];

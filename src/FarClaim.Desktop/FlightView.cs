@@ -461,8 +461,12 @@ internal sealed partial class FarClaimGame
             draw.Circle(center, 62, Ink.Alpha(color, 100), 3, 24);
             draw.Glow(center, 380, Ink.Alpha(color, 38));
             draw.Dash(center - Vector2.Normalize(center) * 210, center, Ink.Alpha(color, 120), 19, 1.6f);
-            draw.Center(locked ? $"JUMP ENVELOPE / {Catalog.Sector(at).Mark}" : $"{(express ? "JUMP GATE" : "LANE")} / {Catalog.Sector(at).Mark}",
-                center + new Vector2(0, -22), 18, color);
+            var gateLabel = locked ? $"JUMP ENVELOPE / {Catalog.Sector(at).Mark}" : $"{(express ? "JUMP GATE" : "LANE")} / {Catalog.Sector(at).Mark}";
+            // Backplate: over a bright nebula and the gate glow the label measured 3.1:1 without one.
+            var gateWidth = draw.Mono.Measure(gateLabel, 18);
+            draw.Box(new((int)(center.X - gateWidth / 2 - 6), (int)(center.Y - 25), (int)MathF.Ceiling(gateWidth) + 12,
+                (int)MathF.Ceiling(18 * draw.UiScale) + 8), Ink.Alpha(Ink.Background, 190));
+            draw.Center(gateLabel, center + new Vector2(0, -22), 18, color);
         }
         foreach (var rock in current.Rocks)
         {

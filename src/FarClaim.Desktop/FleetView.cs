@@ -591,7 +591,8 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(ship.Name, 109, y + 3, 159, 15, Ink.Text);
         DrawMark(DutyMarks[(int)ship.Order.Duty], new(118, y + 31), 6, tone);
         DrawTrimmed($"{ship.Hull.ToString().ToUpperInvariant()} · {status}", 133, y + 23, 124, 12, tone);
-        draw.Right($"{net:+#;-#;0}", 307, y + 24, 11, net >= 0 ? Ink.Mint : Ink.Red);
+        // Lifted red: plain red read 4.3:1 on a highlighted card at this 11 px size.
+        draw.Right($"{net:+#;-#;0}", 307, y + 24, 11, net >= 0 ? Ink.Mint : Ink.Mix(Ink.Red, Ink.Text, .25f));
         Segments(311, y + 8, 95, 5, ship.HitPoints / ship.MaximumHull, alert ? Ink.Amber : Ink.Mint, 8);
         Segments(311, y + 18, 95, 5, helm ? 0 : ship.Fuel / 23f, Ink.Amber, 8);
         Segments(311, y + 28, 95, 5, ship.Cargo.Total / (float)ship.Capacity, Cyan, 8);

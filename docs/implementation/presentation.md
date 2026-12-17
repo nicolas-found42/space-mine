@@ -44,6 +44,21 @@ The deck stretches each 800 × 450 blueprint plate across 1440 × 816 logical pi
 
 Hull tiles and rock variants stay at 320 px. A measured build of every hull and all 60 rock variants at 640 px took 762 ms and allocated 359 MB, against 492 ms and 115 MB at 320 px. It would also hold about 4× the texture memory: roughly 183 MB instead of 46 MB. Hulls bake at startup. Fracture also copies rock pixels to the CPU. A hull draws at most about 320 logical pixels across (radius 43 × 3.55 at the 2.1 zoom cap), so 320 px is already 1:1 on a 1× window.
 
+## Text contrast gate
+
+Every capture in both desktop probes checks text contrast (`TextContrastGate.cs`). While a capture frame draws, `Drawing.Text` and `Drawing.Head` record each label's layout box, mapped into the bound render target, with its tint. Before the PNG is written, the gate reads the scene raster. For each label on that raster, the backplate is the luminance median inside its box, and the text colour is the strongest 2% of its pixels (at least three) against that plate. A label with no letters or digits, such as a lone dash, has too few solid pixels to measure, so the gate judges its tint over the plate instead. Body text must reach 4.5:1. Large text needs 3:1: 24 px in the mono face, or 18.7 px in the display face. A failure aborts the probe and names the label, its size, position, ratio and backplate. Every sample goes to `text-contrast.tsv` in the capture folder, and the probe prints the count and the lowest ratio on exit.
+
+The first run found four labels below the bar. Each was fixed:
+
+| Label | Before | Fix |
+| --- | --- | --- |
+| Tactical range-ring labels (`100 u`) over bright nebula | 1.4:1 | Dark backplate |
+| Selected jump gate label (`JUMP ENVELOPE / GO`) over its glow | 3.1:1 | Dark backplate |
+| Amber label of a pressed toggle | 4.1:1 | Pressed fill mix lowered from .36 to .28 |
+| Fleet card net loss (`-24`, 11 px) on a highlighted card | 4.3:1 | Red lifted 25% toward text |
+
+After the fixes, 18,052 labels across the capture probe passed, and so did 1,986 in the helm probe. The lowest was 4.60:1.
+
 ## Sprite batching
 
 `DrawingAtlas.cs` packs both embedded fonts and the stationary drawing masks into one texture. Extruded edges retain clamped bilinear sampling. `Draw2D.cs` keeps the existing SpriteBatch draw order, metrics, sizes, tints, and blend states. `FragmentAtlas.cs` packs immutable asteroid pieces into reusable 1024-square texture pages, releasing cells outside the current view and disposing every page with the palette cache or game.

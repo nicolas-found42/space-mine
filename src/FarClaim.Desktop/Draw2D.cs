@@ -244,7 +244,7 @@ internal sealed class AtlasFont : IDisposable
     }
 }
 
-internal sealed class Drawing : IDisposable
+internal sealed partial class Drawing : IDisposable
 {
     public SpriteBatch Batch { get; }
     public AtlasFont Mono { get; }
@@ -329,6 +329,7 @@ internal sealed class Drawing : IDisposable
             transform = (transform ?? Matrix.Identity) * Matrix.CreateScale(RasterScale, RasterScale, 1f);
         Batch.Begin(SpriteSortMode.Deferred, blend ?? uiBlend, SamplerState.LinearClamp,
             DepthStencilState.None, scissor ? clipped : RasterizerState.CullNone, effect, transform);
+        if (TextLog is not null) NoteBegin(transform, blend, scissor);
     }
     public void End() => Batch.End();
 
@@ -829,15 +830,31 @@ internal sealed class Drawing : IDisposable
 
     public void Vignette(int width, int height, Color tint) =>
         Batch.Draw(atlas.Texture, new Rectangle(0, 0, width, height), atlas.Vignette, tint);
-    public void Text(string value, float x, float y, float size, Color tint) => Mono.Draw(Batch, value, new(x, y), size, tint);
-    public void Head(string value, float x, float y, float size, Color tint) => Display.Draw(Batch, value, new(x, y), size, tint);
+    public void Text(string value, float x, float y, float size, Color tint)
+    {
+        Mono.Draw(Batch, value, new(x, y), size, tint);
+        if (TextLog is not null) NoteText(Mono, value, x, y, size, tint, false);
+    }
+    public void Head(string value, float x, float y, float size, Color tint)
+    {
+        Display.Draw(Batch, value, new(x, y), size, tint);
+        if (TextLog is not null) NoteText(Display, value, x, y, size, tint, true);
+    }
     public void Right(string value, float x, float y, float size, Color tint) => Text(value, x - Mono.Measure(value, size), y, size, tint);
     public void Center(string value, Vector2 center, float size, Color tint) => Text(value, center.X - Mono.Measure(value, size) / 2, center.Y, size, tint);
 
     // Span overloads: per-frame readouts can be formatted into a stackalloc buffer and drawn
     // without creating a string each frame.
-    public void Text(ReadOnlySpan<char> value, float x, float y, float size, Color tint) => Mono.Draw(Batch, value, new(x, y), size, tint);
-    public void Head(ReadOnlySpan<char> value, float x, float y, float size, Color tint) => Display.Draw(Batch, value, new(x, y), size, tint);
+    public void Text(ReadOnlySpan<char> value, float x, float y, float size, Color tint)
+    {
+        Mono.Draw(Batch, value, new(x, y), size, tint);
+        if (TextLog is not null) NoteText(Mono, value, x, y, size, tint, false);
+    }
+    public void Head(ReadOnlySpan<char> value, float x, float y, float size, Color tint)
+    {
+        Display.Draw(Batch, value, new(x, y), size, tint);
+        if (TextLog is not null) NoteText(Display, value, x, y, size, tint, true);
+    }
     public void Right(ReadOnlySpan<char> value, float x, float y, float size, Color tint) => Text(value, x - Mono.Measure(value, size), y, size, tint);
     public void Center(ReadOnlySpan<char> value, Vector2 center, float size, Color tint) => Text(value, center.X - Mono.Measure(value, size) / 2, center.Y, size, tint);
 

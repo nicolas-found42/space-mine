@@ -1251,6 +1251,7 @@ internal sealed partial class FarClaimGame : Game
 
     protected override void OnExiting(object sender, ExitingEventArgs args)
     {
+        ReportTextContrast();
         SaveGameSettings();
         if (campaign is not null && deck != Deck.Setup && probeDirectory is null && saveProtection == SaveProtection.None) Save(announce: false);
         if (publishingSave is not null) DrainSavePublisher();
@@ -1318,6 +1319,7 @@ internal sealed partial class FarClaimGame : Game
         var began = Stopwatch.GetTimestamp();
         if (benchmarkProbe) OnBenchmarkDraw(began);
         var capture = captureNext is not null;
+        BeginTextContrastLog(capture);
         RetireFragments();
         nextHotspots.Clear();
         disabledHint = null;
@@ -1398,6 +1400,7 @@ internal sealed partial class FarClaimGame : Game
         draw.RasterScale = 1;
         if (captureNext is { } name && probeDirectory is not null)
         {
+            GateTextContrast(name);
             using var output = File.Create(Path.Combine(probeDirectory, name + ".png"));
             var size = GraphicsDevice.PresentationParameters;
             using var scaled = new RenderTarget2D(GraphicsDevice, size.BackBufferWidth, size.BackBufferHeight);
