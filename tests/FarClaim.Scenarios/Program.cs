@@ -113,7 +113,8 @@ var scenarios = new (string Name, Action Run)[]
     ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run),
     ("rock openings: passage, recess, tight tunnel and sealed pocket by ship clearance", OpeningScenarios.Run),
     ("rock cohesion field: separate from outline, shared by remnants, weak material cut first", CohesionScenarios.Run),
-    ("unlock graph: valid catalog, acyclic prerequisites, opening reaches every hull and facility, bootstrap deadlock reported", UnlockGraphScenarios.Run)
+    ("unlock graph: valid catalog, acyclic prerequisites, opening reaches every hull and facility, bootstrap deadlock reported", UnlockGraphScenarios.Run),
+    ("founding edges: exact affordability, reversed candidate order and saves before the decision and the spend", FoundingEdgeScenarios.Run)
 };
 try
 {

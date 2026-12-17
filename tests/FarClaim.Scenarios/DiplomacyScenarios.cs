@@ -16,7 +16,7 @@ internal static class DiplomacyScenarios
         RelayDetour();
     }
 
-    private static (Campaign Game, Sector Yard, Ship Founder) FoundingFixture(int availableCredits)
+    internal static (Campaign Game, Sector Yard, Ship Founder) FoundingFixture(int availableCredits)
     {
         var game = Campaign.New(41702);
         var yard = game.State.Sectors.Single(sector => sector.Port is { Owner: Banner.Meridian } port && port.Has(Facility.Shipyard));
