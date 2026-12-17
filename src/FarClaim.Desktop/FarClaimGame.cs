@@ -1285,6 +1285,7 @@ internal sealed partial class FarClaimGame : Game
         orderMaterial = ship.Order.Material;
         sellFleetCargo = ship.Order.SettleAtExchange;
         prospectNearby = ship.Order.ProspectNearby;
+        miningPick = ship.Order.Pick;
         deliveryStockTarget = ship.Order.StockTarget;
         orderWard = ship.Order.Ward;
         draftOrderMode = ship.Order.Autonomy.Mode;

@@ -84,7 +84,8 @@ internal sealed partial class FarClaimGame
         return new(orderDuty, orderStart, mode == OrderMode.MineUntilFull ? orderStart : orderEnd, orderMaterial,
             mode == OrderMode.SellAboveReserve || mode != OrderMode.MineUntilFull && sellFleetCargo,
             orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul && mode == OrderMode.Recurring ? deliveryStockTarget : 0,
-            orderDuty == Duty.Escort ? orderWard : null, new(mode, mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve ? draftOrderTons : 0));
+            orderDuty == Duty.Escort ? orderWard : null, new(mode, mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve ? draftOrderTons : 0),
+            orderDuty == Duty.Mine ? miningPick : MiningPick.Grade);
     }
 
     private void AdvanceFleetAutonomy(Ship ship)
@@ -490,8 +491,11 @@ internal sealed partial class FarClaimGame
                 canEditSettlement, willSell, ControlStyle.Tab, Mark.Exchange, visible: "EXCHANGE",
                 disabledReason: settlementBlocker);
             if (orderDuty == Duty.Mine)
-                Button(new(1062, 729, 271, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
-                    () => prospectNearby = !prospectNearby, true, prospectNearby);
+            {
+                Control(new(1062, 729, 132, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
+                    () => prospectNearby = !prospectNearby, true, prospectNearby, visible: prospectNearby ? "PROSPECT" : "FIXED BELT");
+                DrawMiningPick();
+            }
             else if (mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve)
             {
                 var floor = mode == OrderMode.DeliverOnce ? 1 : 0;
@@ -822,6 +826,7 @@ internal sealed partial class FarClaimGame
         orderMaterial = order.Material;
         sellFleetCargo = order.SettleAtExchange;
         prospectNearby = order.ProspectNearby;
+        miningPick = order.Pick;
         deliveryStockTarget = order.StockTarget;
         orderWard = order.Ward;
         draftOrderMode = order.Autonomy.Mode;

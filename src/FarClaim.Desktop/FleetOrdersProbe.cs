@@ -12,6 +12,27 @@ internal sealed partial class FarClaimGame
     private ShipId probeHunter;
     private PostingOffer probeChosenOffer;
 
+    private void PrepareMiningPickProbe()
+    {
+        campaign = Campaign.New();
+        var miner = new Ship
+        {
+            Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Name = "Probe miner",
+            Hull = Hull.Miner, Fit = Catalog.DefaultFit(Hull.Miner), Sector = Catalog.Home, Next = Catalog.Home,
+            Order = new(Duty.Mine, Catalog.Home, Catalog.Home, Material.Ore)
+        };
+        miner.HitPoints = miner.MaximumHull;
+        miner.Crew = miner.RequiredCrew;
+        campaign.State.Ships.Add(miner);
+        probeHunter = miner.Id;
+        Navigate(Deck.Fleet);
+        fleetAux = FleetAux.None;
+        fleetFilter = FleetFilter.All;
+        showCrewPostings = false;
+        SelectShip(miner);
+        toastSeconds = 0;
+    }
+
     private void PrepareFlagshipTowProbe()
     {
         campaign = Campaign.New();
@@ -216,6 +237,23 @@ internal sealed partial class FarClaimGame
                 break;
             case 90:
                 Console.WriteLine("Flagship tow passed: the toggle enabled a quoted tow; a wreck docked the flagship at the yard with its cargo and a repair offer.");
+                PrepareMiningPickProbe();
+                break;
+            case 91:
+                click("CUT / HIGH GRADE");
+                break;
+            case 92:
+                if (!hotspots.Any(item => item.Label == "CUT / BULK" && item.Enabled))
+                    throw new InvalidOperationException("The mining pick toggle did not switch the draft to bulk.");
+                click("TRANSMIT ORDER");
+                break;
+            case 93:
+                if (campaign.Find(probeHunter) is not { Order: { Duty: Duty.Mine, Pick: MiningPick.Bulk } })
+                    throw new InvalidOperationException("TRANSMIT ORDER did not carry the bulk mining pick.");
+                captureNext = "167-miner-bulk-pick";
+                break;
+            case 94:
+                Console.WriteLine("Mining pick passed: the miner's order draft switched to bulk cuts and transmitted it.");
                 Console.WriteLine("Fleet order probes passed.");
                 Exit();
                 break;

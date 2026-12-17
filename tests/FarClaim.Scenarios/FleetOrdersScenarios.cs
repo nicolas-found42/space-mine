@@ -505,4 +505,70 @@ internal static class FleetOrdersScenarios
         Check.Give(game, new SetFlagshipTow(false));
         Check.That(!game.State.FlagshipTow, "The flagship tow could not be turned off.");
     }
+
+    private static (Campaign Game, Ship Miner, Rock High, Rock Low) MiningPickFixture(MiningPick pick)
+    {
+        var game = Campaign.New();
+        game.Of(Banner.Freehold).Credits = 4000;
+        var rocks = game.Local.Rocks.Where(rock => rock.Material == Material.Ore).Take(2).ToArray();
+        var (high, low) = (rocks[0], rocks[1]);
+        (high.Grade, high.Units, low.Grade, low.Units) = (3, 40, 1, 30);
+        game.Local.Rocks.RemoveAll(rock => rock.Material == Material.Ore && rock != high && rock != low);
+        Check.Give(game, new Commission(Hull.Miner, Catalog.Home));
+        var miner = game.State.Ships[^1];
+        Check.Give(game, new Recruit(miner.Id, miner.RequiredCrew));
+        Check.Give(game, new Assign(miner.Id, new(Duty.Mine, Catalog.Home, Catalog.Home, Material.Ore, Pick: pick)));
+        return (game, miner, high, low);
+    }
+
+    public static void MinerPickBulkLeavesHighGradeIntact()
+    {
+        // Default: the existing high-grade choice cuts the grade 3 rock.
+        var (grade, gradeMiner, gradeHigh, gradeLow) = MiningPickFixture(MiningPick.Grade);
+        for (var second = 0; second < 120 && gradeMiner.Cargo.Total == 0; second++) Check.Tick(grade, Campaign.TicksPerSecond);
+        Check.That(gradeMiner.Cargo.Ore > 0 && gradeHigh.Units < 40 && gradeLow.Units == 30,
+            "The default pick did not cut the high-grade rock.");
+
+        // Bulk: the crew cuts the low-grade rock and leaves the high-grade rock whole.
+        var (bulk, bulkMiner, bulkHigh, bulkLow) = MiningPickFixture(MiningPick.Bulk);
+        for (var second = 0; second < 120 && bulkMiner.Cargo.Total == 0; second++) Check.Tick(bulk, Campaign.TicksPerSecond);
+        Check.That(bulkMiner.Order.Pick == MiningPick.Bulk && bulkMiner.Cargo.Ore > 0 && bulkLow.Units < 30 &&
+            bulkHigh.Units == 40 && bulkHigh.Body is null, "The bulk pick did not leave the high-grade rock intact.");
+        Check.That(gradeMiner.Cargo.Ore == bulkMiner.Cargo.Ore, "The pick changed the crew's cut size, not just the rock.");
+
+        // A marked priority rock still wins over the pick.
+        bulkHigh.Priority = true;
+        var before = bulkHigh.Units;
+        var cargo = bulkMiner.Cargo.Ore;
+        for (var second = 0; second < 120 && bulkMiner.Cargo.Ore == cargo; second++) Check.Tick(bulk, Campaign.TicksPerSecond);
+        Check.That(bulkHigh.Units < before && bulkMiner.Cargo.Ore > cargo, "A priority marker was ignored by the bulk pick.");
+        bulkHigh.Priority = false;
+
+        // The pick is saved only when set, and a tampered value is refused.
+        var text = System.Text.Encoding.UTF8.GetString(grade.Serialize());
+        Check.That(!text.Contains("\"Pick\"", StringComparison.Ordinal) &&
+            System.Text.Encoding.UTF8.GetString(bulk.Serialize()).Contains("\"Pick\"", StringComparison.Ordinal),
+            "The mining pick was written for a default order, or lost for a bulk order.");
+        Check.That(Campaign.Deserialize(bulk.Serialize()).Find(bulkMiner.Id)?.Order.Pick == MiningPick.Bulk,
+            "The bulk pick changed across a save.");
+        Check.That(!new Order(Duty.Mine, Catalog.Home, Catalog.Home, Pick: (MiningPick)7).ValidateShape().Ok,
+            "An unknown mining pick passed the order shape check.");
+        bulkMiner.Order = bulkMiner.Order with { Pick = (MiningPick)7 };
+        try
+        {
+            Campaign.Deserialize(bulk.Serialize());
+            throw new InvalidOperationException("A save with an unknown mining pick loaded.");
+        }
+        catch (InvalidDataException) { }
+        bulkMiner.Order = bulkMiner.Order with { Pick = MiningPick.Bulk };
+
+        // Only the ordered material is considered: with no low-grade ore left, bulk falls back to the high-grade rock.
+        bulkLow.Material = Material.Silica;
+        var high = bulkHigh.Units;
+        cargo = bulkMiner.Cargo.Total;
+        bulkMiner.Cargo = default;
+        for (var second = 0; second < 120 && bulkMiner.Cargo.Total == 0; second++) Check.Tick(bulk, Campaign.TicksPerSecond);
+        Check.That(bulkHigh.Units < high, "Bulk did not fall back to the only rock of the ordered material.");
+        Check.World(bulk);
+    }
 }

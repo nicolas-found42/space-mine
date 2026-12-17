@@ -307,7 +307,7 @@ internal sealed partial class FarClaimGame
         var stockTarget = duty == Duty.Haul && mode == OrderMode.Recurring ? order.StockTarget : 0;
         return new(duty, order.Source, mode == OrderMode.MineUntilFull ? order.Source : order.Destination, order.Material,
             settle, duty == Duty.Mine && order.ProspectNearby, stockTarget, duty == Duty.Escort ? order.Ward : null,
-            new(mode, tons));
+            new(mode, tons), duty == Duty.Mine ? order.Pick : MiningPick.Grade);
     }
 
     private void AdvanceAtlasAutonomy(RouteDraft draft, Ship? ship)

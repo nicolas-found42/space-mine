@@ -442,6 +442,7 @@ public sealed partial class Campaign
 
     private Rock? MiningTarget(SectorId at, Ship ship)
     {
+        if (ship.Order.Pick == MiningPick.Bulk) return BulkMiningTarget(at, ship);
         Rock? richest = null;
         foreach (var rock in At(at).Rocks)
         {
