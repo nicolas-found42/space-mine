@@ -776,7 +776,53 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine($"Every disabled control drawn during the probe gave its reason; {reasonlessDisabled.Count - reasonless.Length} known exception seen.");
                 break;
             }
-            case 237:
+            case 240:
+                campaign = Campaign.New();
+                Navigate(Deck.Atlas);
+                ChooseAtlasLayer(ChartLayer.Claims);
+                break;
+            case 241:
+                captureNext = "184-atlas-secured-collar";
+                break;
+            case 242:
+            {
+                // Home starts Freehold, relay supplied and quiet: the node reads as secured.
+                if (!campaign.HasUncontestedSupply(Catalog.Home) || !NodeReads(Catalog.Home, "SECURED · SUPPLIED AND UNCONTESTED"))
+                    throw new InvalidOperationException("A supplied, uncontested Freehold node did not read as secured.");
+                if (hotspots.Any(item => item.ChartSector is { } other && other != Catalog.Home &&
+                        campaign.At(other).Controller != Banner.Freehold && item.AccessibleText?.Contains("SECURED") == true))
+                    throw new InvalidOperationException("A node Freehold does not control read as secured.");
+                campaign.At(Catalog.Home).HostileSeconds = 20;
+                break;
+            }
+            case 243:
+                captureNext = "185-atlas-unknown-threat";
+                campaign.At(Catalog.Home).HostileSeconds = 20;
+                break;
+            case 244:
+            {
+                // Fire with no identifiable at-war hull keeps the side unknown and drops the secured collar.
+                if (!NodeReads(Catalog.Home, "UNDER FIRE · SIDE UNKNOWN"))
+                    throw new InvalidOperationException("A contested node with no known contender did not show the neutral threat mark.");
+                if (!Apply(new SetRelation(Banner.Cinder, Relation.War)).Ok)
+                    throw new InvalidOperationException("The probe could not declare war on Cinder.");
+                AddProbeShip(Hull.Escort).Banner = Banner.Cinder;
+                campaign.At(Catalog.Home).HostileSeconds = 20;
+                break;
+            }
+            case 245:
+                captureNext = "186-atlas-known-contender";
+                campaign.At(Catalog.Home).HostileSeconds = 20;
+                break;
+            case 246:
+            {
+                var expected = $"UNDER FIRE · {Catalog.Faction(Banner.Cinder).ShortName}";
+                if (!NodeReads(Catalog.Home, expected))
+                    throw new InvalidOperationException($"A contested node with an at-war hull did not read '{expected}'.");
+                Console.WriteLine("Atlas nodes show a secured collar, a known contender, or a neutral threat mark with an unknown side.");
+                break;
+            }
+            case 250:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
@@ -797,6 +843,9 @@ internal sealed partial class FarClaimGame
             }
         throw new InvalidOperationException("The readout probe found no Meridian market.");
     }
+
+    private bool NodeReads(SectorId id, string standing) =>
+        hotspots.Any(item => item.ChartSector == id && item.AccessibleText == $"{Catalog.Sector(id).Name} · {standing}");
 
     private Ship AddProbeShip(Hull hull)
     {

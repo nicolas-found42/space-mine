@@ -321,6 +321,8 @@ internal sealed partial class FarClaimGame
             DrawNodeCollar(position, 34, Ink.Alpha(Ink.Red, 205), 2);
         else if (!signal.Live && signal.Contested)
             DrawNodeCollar(position, 34, Ink.Alpha(Ink.Amber, 130), 1);
+        var standing = AssessStanding(sector, out var contender);
+        DrawNodeStanding(position, standing, contender);
 
         if (id == waypoint)
             DrawAtlasLabel("VIA", new(position.X, position.Y - 49), 13, Cyan);
@@ -335,7 +337,8 @@ internal sealed partial class FarClaimGame
         DrawMapSectorSubLabel(sector, idx, validIdx, position);
 
         if (routeDraft is not { RelaySupply: true })
-            nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true, ChartSector: id));
+            nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true, ChartSector: id,
+                AccessibleText: StandingText(standing, contender) is { } standingText ? $"{spec.Name} · {standingText}" : null));
     }
 
     private bool MoveChartFocus(int xDirection, int yDirection)
