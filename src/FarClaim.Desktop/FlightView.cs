@@ -471,6 +471,8 @@ internal sealed partial class FarClaimGame
                 DrawVapor(rock);
             DrawStone(spec.Biome, rock, point, radius * 2.45f);
             DrawScarEmbers(spec.Biome, rock, point, radius * 2.45f);
+            if (rock.Body != null && !compressedContacts && Numerics.DistanceSquared(ship.Position, rock.Position) < 640 * 640)
+                DrawOpening(rock, current, point);
             var resonating = rock.NotchTicks > 0 || campaign.State.PulseTarget == rock.Id;
             if (resonating)
             {

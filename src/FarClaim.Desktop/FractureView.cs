@@ -25,6 +25,8 @@ internal sealed partial class FarClaimGame
 
     private void RetireFragments()
     {
+        openingFrame++;
+        drawnOpenings.Clear();
         if (visibleFragments.Count != fragments.Count)
         {
             foreach (var pair in fragments)
@@ -157,6 +159,89 @@ internal sealed partial class FarClaimGame
                 prev = next;
             }
         }
+    }
+
+    // Research note 28: tell the pilot whether a cut opening admits the hull. The
+    // judgement uses the remnants' instantaneous solids, so it is refreshed while they drift.
+    private readonly Dictionary<RockBody, (int Frame, float Clearance, RockOpening? Opening)> openingGlyphs = [];
+    private int openingFrame;
+    internal readonly List<(RockId Rock, OpeningKind Kind)> drawnOpenings = [];
+
+    private RockOpening? CutOpening(Rock rock, Sector sector, float clearance)
+    {
+        if (rock.Body is not { } body) return null;
+        if (openingGlyphs.TryGetValue(body, out var known) && known.Clearance == clearance && openingFrame - known.Frame < 8)
+            return known.Opening;
+        if (openingGlyphs.Count > 64) openingGlyphs.Clear();
+        var intact = RockBody.Whole(new Rock { Id = new(body.Source), Radius = rock.Radius }).Rows;
+        var carved = new uint[RockBody.Size];
+        var any = false;
+        for (var y = 0; y < RockBody.Size; y++) any |= (carved[y] = intact[y] & ~body.Rows[y]) != 0;
+        RockOpening? best = null;
+        if (any)
+        {
+            var reach = body.Extent + clearance * 2 + 40;
+            var siblings = sector.Rocks.Where(other => other != rock && other.Body is { } part && part.Source == body.Source &&
+                    Numerics.Distance(other.Position, rock.Position) < reach + part.Extent)
+                .Select(other => (other.Body!, other.Position));
+            best = body.ClassifyOpenings(rock.Position, siblings, clearance).Where(o => o.Overlaps(carved))
+                .OrderByDescending(o => o.Kind).ThenByDescending(o => o.Cells).FirstOrDefault();
+        }
+        openingGlyphs[body] = (openingFrame, clearance, best);
+        return best;
+    }
+
+    private void DrawOpening(Rock rock, Sector sector, Vector2 point)
+    {
+        var clearance = Campaign.PilotClearance(campaign.Flagship);
+        if (CutOpening(rock, sector, clearance) is not { } opening) return;
+        drawnOpenings.Add((rock.Id, opening.Kind));
+        var body = rock.Body!;
+        var px = 1 / Math.Max(.05f, FlightZoom);
+        Vector2 At(Numerics cell) => point + X(body.Offset(cell));
+        var center = At(opening.Centroid);
+        var (color, label) = opening.Kind switch
+        {
+            OpeningKind.Passage => (Ink.Mint, "FLY-THROUGH"),
+            OpeningKind.Recess => (Ink.Amber, "RECESS · HULL FITS"),
+            OpeningKind.Tight => (Ink.Red, "TOO TIGHT"),
+            _ => (Ink.Faint, "SEALED"),
+        };
+        if (opening.Kind == OpeningKind.Passage && opening.Mouths.Length >= 2)
+        {
+            Vector2 a = At(opening.Mouths[0]), b = At(opening.Mouths[1]);
+            var axis = b - a;
+            if (axis.LengthSquared() > 1)
+            {
+                axis.Normalize();
+                var side = new Vector2(-axis.Y, axis.X);
+                draw.Dash(a, b, Ink.Alpha(color, 170), 10 * px, 1.6f * px);
+                foreach (var (tip, dir) in new[] { (b, axis), (a, -axis) })
+                {
+                    draw.Line(tip, tip - dir * 9 * px + side * 6 * px, color, 2 * px);
+                    draw.Line(tip, tip - dir * 9 * px - side * 6 * px, color, 2 * px);
+                }
+            }
+        }
+        else if (opening.Kind == OpeningKind.Recess && opening.Mouths.Length > 0)
+        {
+            var mouth = At(opening.Mouths[0]);
+            var inward = center - mouth;
+            if (inward.LengthSquared() > 1)
+            {
+                inward.Normalize();
+                draw.Arc(center, 9 * px, MathF.Atan2(inward.Y, inward.X) - MathF.PI / 2, MathF.PI, color, 2 * px, 12);
+                draw.Line(mouth, center, Ink.Alpha(color, 150), 1.4f * px);
+            }
+        }
+        else if (opening.Kind == OpeningKind.Tight)
+        {
+            draw.Line(center + new Vector2(-6, -6) * px, center + new Vector2(6, 6) * px, color, 2.2f * px);
+            draw.Line(center + new Vector2(-6, 6) * px, center + new Vector2(6, -6) * px, color, 2.2f * px);
+        }
+        else draw.Circle(center, 8 * px, color, 1.4f * px, 10);
+        draw.Center(label, center + new Vector2(1, 14) * px, 13 * px, Ink.Alpha(Ink.Background, 220));
+        draw.Center(label, center + new Vector2(0, 13) * px, 13 * px, color);
     }
 
     private void DrawPiece(Biome biome, Material material, Vector2 point, RockBody body, float scale)

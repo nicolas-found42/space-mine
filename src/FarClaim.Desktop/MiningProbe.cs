@@ -5,6 +5,49 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    // Two remnants of a split outcrop with a 37 u channel, a blind bore and a narrow slot.
+    private void StageCutOpenings()
+    {
+        campaign = Campaign.New();
+        effects.Clear();
+        toastSeconds = 0;
+        SelectShip(campaign.Flagship);
+        Navigate(Deck.Cockpit);
+        flightClock.Reset();
+        laneLocked = false;
+        var pilot = campaign.Flagship;
+        pilot.Position = new(380, 120);
+        pilot.Heading = 0;
+        pilot.Velocity = default;
+        camera = X(new System.Numerics.Vector2(640, 120));
+        zoom = desiredZoom = .95f;
+        campaign.Local.Rocks.Clear();
+        campaign.Local.Flotsam.Clear();
+        campaign.State.NextRock = Math.Max(campaign.State.NextRock, 6);
+        RockBody Intact(int id) => RockBody.Whole(new Rock { Id = new(id), Radius = 92 });
+        uint[] Band(uint[] rows, int top, int width, int right, bool keepAbove, bool keepBelow) =>
+            [.. rows.Select((bits, y) => y < top ? keepAbove ? bits : 0u : y >= top + width ? keepBelow ? bits : 0u :
+                bits & ~((right >= 31 ? uint.MaxValue : (1u << (right + 1)) - 1)))];
+        void Place(int id, int source, uint[] rows, System.Numerics.Vector2 site)
+        {
+            var parent = Intact(source);
+            var body = new RockBody { Rows = rows, Pitch = parent.Pitch, Source = source };
+            campaign.Local.Rocks.Add(new Rock
+            {
+                Id = new(id), Position = site + (body.Center - parent.Center) * parent.Pitch, Units = 20, Grade = 2,
+                Scanned = true, Body = body, Radius = (int)MathF.Round(parent.Pitch * MathF.Sqrt(body.Count / MathF.PI))
+            });
+        }
+        var split = Intact(1);
+        var row = (int)split.Center.Y - 2;
+        Place(2, 1, Band(split.Rows, row, 5, 31, true, false), new(640, 120));
+        Place(3, 1, Band(split.Rows, row, 5, 31, false, true), new(640, 120));
+        var bored = Intact(4);
+        Place(4, 4, Band(bored.Rows, (int)bored.Center.Y - 2, 5, (int)bored.Center.X, true, true), new(560, -150));
+        var slotted = Intact(5);
+        Place(5, 5, Band(slotted.Rows, (int)slotted.Center.Y - 1, 3, (int)slotted.Center.X, true, true), new(840, -120));
+    }
+
     private void MiningProbe(int frame)
     {
         void Hold(int ticks, params Keys[] keys)
@@ -211,6 +254,14 @@ internal sealed partial class FarClaimGame
             case 95: Demonstrate(Module.ForkCutter, Module.PrismDriver, "specialist-fork-prism"); break;
             case 98: Demonstrate(Module.VeinSieve, Module.StasisOrb, "specialist-sieve-stasis"); break;
             case 101: Demonstrate(Module.HaulBeam, Module.ShieldLeech, "specialist-haul-leech"); break;
+            case 102: StageCutOpenings(); break;
+            case 103: captureNext = "124-rock-openings"; break;
+            case 104:
+                if (!drawnOpenings.Contains((new RockId(2), OpeningKind.Passage)) || !drawnOpenings.Contains((new RockId(4), OpeningKind.Recess)) ||
+                    !drawnOpenings.Contains((new RockId(5), OpeningKind.Tight)))
+                    throw new InvalidOperationException($"Cut openings were not judged on the helm: {string.Join(", ", drawnOpenings)}.");
+                Console.WriteLine("The helm marked a flyable gap between remnants, a recess that admits the hull and a slot too tight for it.");
+                break;
         }
     }
 }

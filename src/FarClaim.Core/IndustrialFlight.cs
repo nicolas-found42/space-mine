@@ -16,7 +16,7 @@ public sealed partial class Campaign
     private float ManeuveringMass(Ship ship) =>
         FlightDynamics.Mass(ship) + Math.Min(150, (TowedCargo?.Units ?? 0) * 3f);
 
-    private static float PilotClearance(Ship ship) => ship.ToolsStowed ? 10 : 12;
+    public static float PilotClearance(Ship ship) => ship.ToolsStowed ? 10 : 12;
 
     private ActionResult SwitchStowedTools()
     {

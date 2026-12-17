@@ -5,7 +5,7 @@ namespace FarClaim.Core;
 
 // A piece retains its parent's material coordinates. Removing cells changes its centre of
 // mass, never the world position of surviving material. Rows are immutable after construction.
-public sealed class RockBody
+public sealed partial class RockBody
 {
     public const int Size = 25;
     public required uint[] Rows { get; init; }

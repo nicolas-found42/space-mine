@@ -110,7 +110,8 @@ var scenarios = new (string Name, Action Run)[]
     ("war exhaustion truces, border ceasefire, vassals, commercial flipping, raider heat, and limit orders", FeatureGapScenarios.StrategicDiplomacyAndMarkets),
     ("corridor crises, situations, and post-Charter megastructures", FeatureGapScenarios.CrisisMegastructuresAndVictories),
     ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry),
-    ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run)
+    ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run),
+    ("rock openings: passage, recess, tight tunnel and sealed pocket by ship clearance", OpeningScenarios.Run)
 };
 try
 {
@@ -161,7 +162,9 @@ try
         Console.WriteLine($"{route} replay: seed {seed}, {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
         return 0;
     }
-    if (args.Length != 0) throw new ArgumentException("Use --inspect-playtest-save file, --matrix directory [--route production|trade [--seed n]], --record directory [--trade-led | --opening | --opening-award | --frontier-recovery] [--seed n], or omit arguments to run the scenarios.");
+    // --only narrows a local run to scenarios whose description contains the text.
+    if (args is ["--only", var only]) scenarios = scenarios.Where(s => s.Name.Contains(only, StringComparison.OrdinalIgnoreCase)).ToArray();
+    else if (args.Length != 0) throw new ArgumentException("Use --inspect-playtest-save file, --matrix directory [--route production|trade [--seed n]], --record directory [--trade-led | --opening | --opening-award | --frontier-recovery] [--seed n], --only text, or omit arguments to run the scenarios.");
     var failed = 0;
     foreach (var scenario in scenarios)
     {
