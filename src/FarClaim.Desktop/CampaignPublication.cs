@@ -14,6 +14,7 @@ internal sealed partial class FarClaimGame
 
     private void Save(bool announce)
     {
+        if (practice != null || drillMenu) return;
         if (saveProtection == SaveProtection.NewerVersion)
         {
             if (announce) Toast("This slot holds a newer campaign save.", false);

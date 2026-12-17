@@ -287,6 +287,7 @@ internal sealed partial class FarClaimGame
     private void DrawSettings()
     {
         Heading("Settings", controllerActive ? ControllerDeckHint : $"{Shortcut(Bind.Back)} returns to the previous deck · {Shortcut(Bind.Handbook)} opens the Pilot Handbook.");
+        Control(new(958, 128, 200, 44), "PRACTICE", OpenDrills, glyph: Mark.Pilot);
         Control(new(1180, 128, 224, 44), "BACK TO DECK [ESC]", CloseSettings,
             style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: controllerActive ? "B" : Shortcut(Bind.Back), visible: "BACK TO DECK");
 

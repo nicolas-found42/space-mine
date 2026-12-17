@@ -385,6 +385,13 @@ internal sealed partial class FarClaimGame : Game
             lastMouse = mouse;
             return;
         }
+        if (practice != null && (PressBind(Bind.Back) || PadPressed(Buttons.B)))
+        {
+            EndDrill();
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
         if (deck == Deck.Setup)
         {
             var direction = pad.IsConnected ? RepeatControllerDirection(pad, elapsed) : Point.Zero;
@@ -903,6 +910,14 @@ internal sealed partial class FarClaimGame : Game
             }
         }
         if (steps > 0) RecordPoses(poseAfter);
+        if (practice != null)
+        {
+            UpdateDrill();
+            PresentSignals();
+            if (practice != null && (campaign.State.Tick >= 60 * Campaign.TicksPerSecond ||
+                campaign.State.Progress.LastRecovery != null)) EndDrill();
+            return;
+        }
         PresentSignals();
         if (!benchmarkProbe)
         {
@@ -962,7 +977,7 @@ internal sealed partial class FarClaimGame : Game
 
     private void Navigate(Deck next)
     {
-        if (deck == next) return;
+        if (deck == next || practice != null && next != Deck.Cockpit) return;
         if (deck == Deck.Settings)
         {
             rebindingAction = null;
@@ -1249,6 +1264,7 @@ internal sealed partial class FarClaimGame : Game
     // A generation number restores that numbered save (SaveHistoryView.cs); null loads the newest readable one.
     private void Restore(long? generation)
     {
+        if (practice != null) return;
         if (campaign.IsIronman)
         {
             Toast("Ironman keeps a single campaign. Continue from the latest automatic save at launch.", false);
@@ -1413,6 +1429,7 @@ internal sealed partial class FarClaimGame : Game
                 DrawDeck();
                 if (portraitConsole) DrawConsolePaneControls();
             }
+            else if (practice != null) DrawDrillScore();
             else if (campaign.BoardingTarget() is { } prize)
             {
                 var board = campaign.State.Boarding;
@@ -1428,7 +1445,7 @@ internal sealed partial class FarClaimGame : Game
                 Control(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), style: ControlStyle.Primary, glyph: Mark.Charter);
             if (!promoProbe && deck is not (Deck.Recovery or Deck.Setup or Deck.Ending))
             {
-                DrawTop();
+                if (practice == null) DrawTop();
                 DrawFleetCommandOverlay();
             }
             if (!promoProbe && !stackedAtlas && !AdaptiveConsole) DrawToast();

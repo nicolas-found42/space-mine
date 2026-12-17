@@ -231,7 +231,39 @@ internal sealed partial class FarClaimGame
                 CheckDemoEnd();
                 if (!demoEnded || !campaign.DemoPassageDone) throw new InvalidDataException("Passage did not end the demo.");
                 Console.WriteLine("Demo stopped on the clock and on completion of Passage.");
-                demoMode = false;
+                demoMode = demoEnded = false;
+                break;
+            case 115:
+                Select("PRACTICE");
+                break;
+            case 117:
+                Select("MINING DRILL");
+                captureNext = "18-mining-drill";
+                break;
+            case 119:
+                var real = practice!.Campaign;
+                var digest = real.Digest();
+                var history = Campaign.ListSaveGenerations(saveFile).Count;
+                for (var stepIndex = 0; stepIndex < 180; stepIndex++) RunTicks(Campaign.StepTime, new FlightInput { Mine = true, Brake = true });
+                Save(true);
+                DrainSavePublisher();
+                EndDrill();
+                if (campaign != real || campaign.Digest() != digest || Campaign.ListSaveGenerations(saveFile).Count != history ||
+                    drillScores[1] <= 0) throw new InvalidDataException("Practice did not score independently of the campaign.");
+                captureNext = "19-drill-scores";
+                break;
+            case 121:
+                Select("COMBAT DRILL");
+                for (var stepIndex = 0; stepIndex < 90; stepIndex++) RunTicks(Campaign.StepTime, new FlightInput { Fire = true });
+                EndDrill();
+                if (drillScores[2] <= 0) throw new InvalidDataException("Combat drill did not score a hit.");
+                break;
+            case 123:
+                Select("FLIGHT DRILL");
+                for (var stepIndex = 0; stepIndex < 120; stepIndex++) RunTicks(Campaign.StepTime, new FlightInput { Thrust = 1 });
+                EndDrill();
+                if (drillScores[0] <= 0) throw new InvalidDataException("Flight drill did not score movement.");
+                Console.WriteLine("All three drills scored and left the original campaign and its save history alone.");
                 Exit();
                 break;
         }
