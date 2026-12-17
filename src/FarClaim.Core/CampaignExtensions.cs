@@ -32,6 +32,9 @@ public sealed partial class Campaign
         Stage("commercial-depth", StepCommercialSystems);
         Stage("discovery-systems", StepDiscoverySystems);
         Stage("institutions", StepInstitutions);
+        Stage("phase3-completion", StepPhaseThreeSystems);
+        Stage("phase4-completion", () => { if (HasPhaseFourState) StepPhaseFourSystems(); });
+        Stage("phase5-completion", StepPhaseFiveSystems);
         Stage("strategic", StepStrategicDiplomacyAndMarkets);
         Stage("lifts", StepLifts);
         Stage("endgame", StepEndgameCrisisAndMegastructures);
@@ -167,6 +170,6 @@ public sealed partial class Campaign
         DropBookmark bookmark => AddTacticalBookmark(bookmark),
         FleetOrderCommand fleet => ExecuteFleetOrder(fleet),
         ShipSystemsCommand systems => ExecuteShipSystems(systems),
-        _ => ActionResult.Reject("Unknown instruction.")
+        _ => ExecutePhaseCompletion(command)
     };
 }

@@ -484,7 +484,7 @@ public sealed partial class Campaign
         if (!ValidFieldStores(state))
             throw new InvalidDataException("Invalid field stores.");
         ValidateShipSystems(state);
-        if (!ValidCareerState(state) || !ValidCampaignArc(state) || !ValidRelief(state) || !ValidStanding(state) || !ValidSensorKits(state) || !ValidTollBatch(state) || !ValidSpareParts(state) || !ValidRenewingDeposits(state) || !IsValidEconomyLedger(state) || !ValidExpedition(state) || !ValidSettlementFacts(state.Facts, state) || !ValidCompanyRecord(state.CompanyRecord, state) || !ValidSensorNetwork(state) || !ValidRelicLab(state) || !ValidOpportunitySystems(state) || !ValidRequisitions(state) || !ValidCommercialSystems(state) || !ValidDiscoverySystems(state) || !ValidInstitutions(state))
+        if (!ValidCareerState(state) || !ValidCampaignArc(state) || !ValidRelief(state) || !ValidStanding(state) || !ValidSensorKits(state) || !ValidTollBatch(state) || !ValidSpareParts(state) || !ValidRenewingDeposits(state) || !IsValidEconomyLedger(state) || !ValidExpedition(state) || !ValidSettlementFacts(state.Facts, state) || !ValidCompanyRecord(state.CompanyRecord, state) || !ValidSensorNetwork(state) || !ValidRelicLab(state) || !ValidOpportunitySystems(state) || !ValidRequisitions(state) || !ValidCommercialSystems(state) || !ValidDiscoverySystems(state) || !ValidInstitutions(state) || !ValidPhaseThreeSystems(state) || !ValidPhaseFourSystems(state) || !ValidPhaseFiveSystems(state))
             throw new InvalidDataException("Invalid campaign progress, transactions or exploration data.");
         if (!ValidStrategic(state.Strategic, state.Tick))
             throw new InvalidDataException("Invalid strategic state.");
