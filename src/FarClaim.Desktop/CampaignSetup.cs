@@ -20,6 +20,7 @@ internal sealed partial class FarClaimGame
         chart.CrisisEnabled = setup.CrisisEnabled && !setup.PeacefulSandbox;
         chart.PeacefulSandbox = setup.PeacefulSandbox;
         chart.Ironman = setup.Ironman;
+        chart.RelaxedDeadlines = setup.RelaxedDeadlines;
         return chart;
     }
 
@@ -47,7 +48,7 @@ internal sealed partial class FarClaimGame
         Section("EXPEDITION SETTINGS", 106, 213, Cyan, Mark.Menu);
         void Range(int row, string label, string value, Action<int> change)
         {
-            int y = 255 + row * 57;
+            int y = 255 + row * 52;
             Label(label, 106, y + 10, Ink.Text);
             Button(new(378, y, 42, 38), "-", () => change(-1));
             draw.Center(value, new(516, y + 9), 17, Ink.Text);
@@ -55,7 +56,7 @@ internal sealed partial class FarClaimGame
         }
         void Toggle(int row, string label, bool value, Action action)
         {
-            int y = 255 + row * 57;
+            int y = 255 + row * 52;
             Label(label, 106, y + 10, Ink.Text);
             TabButton(new(378, y, 278, 38), value ? "ON" : "OFF", action, true, value);
         }
@@ -74,6 +75,7 @@ internal sealed partial class FarClaimGame
         });
         Toggle(6, "Peaceful sandbox", setup.PeacefulSandbox, () => setup.PeacefulSandbox = !setup.PeacefulSandbox);
         Toggle(7, "Ironman", setup.Ironman, () => setup.Ironman = !setup.Ironman);
+        Toggle(8, "Relaxed deadlines", setup.RelaxedDeadlines, () => setup.RelaxedDeadlines = !setup.RelaxedDeadlines);
 
         Button(new(1041, 207, 37, 36), "-", () => setup.RivalCount = Math.Max(0, setup.RivalCount - 1));
         draw.Center($"{setup.RivalCount} RIVAL FLEETS", new(1192, 215), 15, Ink.Text);
@@ -98,6 +100,8 @@ internal sealed partial class FarClaimGame
             "Standard saves allow in-flight restore.", 746, 636, Ink.Text);
         DrawTrimmed(setup.PeacefulSandbox ? "Peaceful flight disables war and frontier crises." :
             "Inactive fleets keep their ports open for trade.", 746, 675, 584, 15, Ink.Text);
+        DrawTrimmed(setup.RelaxedDeadlines ? "Freight contracts allow half again as long to deliver." :
+            "Freight contracts run on standard delivery windows.", 746, 712, 584, 15, Ink.Text);
         Button(new(76, 770, 282, 54), "RANDOM SEED", () => setup.Seed = Random.Shared.Next());
         Control(new(380, 770, 492, 54),
             $"CORE SECURITY   /   {setup.SecurityRadius} HOP{(setup.SecurityRadius == 1 ? "" : "S")} FROM HOME",

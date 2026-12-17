@@ -788,7 +788,11 @@ public sealed partial class Campaign
         ship.Packed = default;
         ship.Cargo = default;
         ship.Shipment = null;
-        if (attacker == Banner.Freehold && ship.Banner != attacker) State.Progress.Defeated++;
+        if (attacker == Banner.Freehold && ship.Banner != attacker)
+        {
+            State.Progress.Defeated++;
+            AdjustStanding(ship.Banner, StandingPerHullDestroyed);
+        }
         Of(ship.Banner).Losses++;
         RecordCareerHullLoss(ship);
         if (ship.Banner == Banner.Freehold)

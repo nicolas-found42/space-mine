@@ -10,7 +10,8 @@ public readonly record struct StockPosition(int OnHand, int Private, int PublicI
     public int Inbound => PublicInbound + PrivateInbound;
 }
 public readonly record struct Quote(int Bid, int Ask);
-public readonly record struct RefitOffer(Fitting Plan, int NetCost, string? Blocker);
+// FromSpares: the yard installs a stored part at no charge. ToSpares: the removed part goes to the yard's pool, not a trade-in.
+public readonly record struct RefitOffer(Fitting Plan, int NetCost, string? Blocker, bool FromSpares = false, bool ToSpares = false);
 public readonly record struct RepairOffer(int Price, int Alloy, string? Blocker, int WearCost = 0);
 public enum BuyerStatus { NoExchange, Closed, CapacityCommitted, Unfunded, Open }
 public readonly record struct BuyerQuote(int Bid, int Intake, int RivalInbound, Banner? LeadingRival,
@@ -476,6 +477,30 @@ public sealed partial class Campaign
         if (Math.Abs(delta) >= 1e-5) SetFlow(sector, material, PeekDecayedFlow(sector, material) + delta);
     }
 
+    private static double LaborPool(Port port) => 4.0 + Math.Max(1, port.Level) * 4.0;
+
+    // Marginal wage schedule: baseline 37 cr/crew at rest, scaling up as rapid
+    // recruitment drains the local port's labor pool (immune to split-hiring).
+    private static int MarginalCrewWage(double pressure, double laborPool, int index)
+    {
+        var marginalPressure = pressure + index / laborPool;
+        var multiplier = 1.0 + Math.Min(0.55, marginalPressure * 0.45);
+        return Math.Max(BaseCrewWage, (int)Math.Round(BaseCrewWage * multiplier));
+    }
+
+    // What recruiting a full complement here costs right now, and how many rested hands the port still has before
+    // the wage schedule saturates. Hiring past the rested hands is allowed at the higher marginal wage.
+    public CrewHireQuote QuoteCrewHire(SectorId at, int count)
+    {
+        if (!Valid(at) || At(at).Port is not { } port || count <= 0) return default;
+        var laborPool = LaborPool(port);
+        var pressure = PeekDecayedLaborPressure(at);
+        long cost = 0;
+        for (var i = 0; i < count; i++) cost += MarginalCrewWage(pressure, laborPool, i);
+        var rested = (int)Math.Max(0, Math.Floor(laborPool * (1 - Math.Min(1, pressure)) + 1e-9));
+        return new(count, (int)Math.Min(int.MaxValue, cost), (int)laborPool, rested);
+    }
+
     private double PeekDecayedLaborPressure(SectorId sector)
     {
         var entry = At(sector).LaborPressure;
@@ -813,8 +838,9 @@ public sealed partial class Campaign
             2 => 30,
             _ => 25
         };
-        var credit = old is { } prior ? Catalog.Part(prior).Price * salvagePercent / 100 : 0;
-        var cost = part.Price - credit - discount;
+        var (fromSpares, toSpares) = ship.Banner == Banner.Freehold ? SparePlan(ship.Sector, old, module) : (false, false);
+        var credit = old is { } prior && !toSpares ? Catalog.Part(prior).Price * salvagePercent / 100 : 0;
+        var cost = fromSpares ? -credit : part.Price - credit - discount;
         if (ship is not { Banner: Banner.Freehold, Alive: true } || !CanServiceAtYard(ship))
             return new(fitting, cost, "Bring the Freehold ship to an available service yard.");
         if (part.Slot == Slot.Plant && Catalog.Ship(ship.Hull).Slots < 8)
@@ -829,7 +855,7 @@ public sealed partial class Campaign
             return new(fitting, cost, $"Refit needs {cost:N0} cr after trade-in (have {available:N0} cr).");
         if (cost < 0 && FreeFunds(ship.Sector) < -cost)
             return new(fitting, cost, $"Shipyard lacks {-cost:N0} cr free funds for trade-in refund.");
-        return new(fitting, cost, null);
+        return new(fitting, cost, null, fromSpares, toSpares);
     }
 
     private ActionResult FitModule(ShipId id, Module module, int discount = 0)
@@ -849,16 +875,21 @@ public sealed partial class Campaign
         ship.Fit = offer.Plan;
         ship.Shield = Math.Min(ship.Shield, ship.MaximumShield);
         State.Progress.Refit++;
-        RecordRefitUndo(ship.Id, ship.Sector, previousFit, cost);
+        var drawn = offer.FromSpares ? module : (Module?)null;
+        var stored = offer.ToSpares ? previousFit.At(spec.Slot) : null;
+        if (drawn is not null || stored is not null) MoveSpares(port, drawn, stored);
+        RecordRefitUndo(ship.Id, ship.Sector, previousFit, cost, drawn, stored);
 
         // Module fabrication creates localized demand ripples in industrial components.
         var pulse = Math.Min(0.18, spec.Price / 2500.0);
         PulseFlow(ship.Sector, Material.Cells, pulse);
         PulseFlow(ship.Sector, Material.Alloy, pulse * 0.65);
 
+        var spares = (drawn is null ? "" : " from yard spares") +
+            (stored is { } kept ? $"; {Catalog.Part(kept).Name} stored as a spare" : "");
         return cost >= 0
-            ? ActionResult.Accept($"Installed {spec.Name} / {cost:N0} cr.")
-            : ActionResult.Accept($"Installed {spec.Name} / refunded {-cost:N0} cr.");
+            ? ActionResult.Accept($"Installed {spec.Name}{spares} / {cost:N0} cr.")
+            : ActionResult.Accept($"Installed {spec.Name}{spares} / refunded {-cost:N0} cr.");
     }
 
     private ActionResult Hire(ShipId id, int count)
@@ -874,19 +905,14 @@ public sealed partial class Campaign
 
         count = Math.Min(count, needed);
         var port = At(ship.Sector).Port!;
-        var laborPool = 4.0 + Math.Max(1, port.Level) * 4.0;
+        var laborPool = LaborPool(port);
         var pressure = PeekDecayedLaborPressure(ship.Sector);
 
-        // Marginal wage schedule: baseline 37 cr/crew at rest, scaling up as rapid
-        // recruitment drains the local port's labor pool (immune to split-hiring).
         long totalCost = 0;
         var affordable = 0;
         for (var i = 0; i < count; i++)
         {
-            var marginalPressure = pressure + i / laborPool;
-            var multiplier = 1.0 + Math.Min(0.55, marginalPressure * 0.45);
-            var wage = Math.Max(BaseCrewWage, (int)Math.Round(BaseCrewWage * multiplier));
-            totalCost += wage;
+            totalCost += MarginalCrewWage(pressure, laborPool, i);
             if (totalCost <= Credits) affordable = i + 1;
         }
 
@@ -1032,9 +1058,13 @@ public sealed partial class Campaign
         pair.ChangedAt = State.Tick;
 
         if (status == Relation.Trade)
+        {
             State.Progress.Treaties++;
+            AdjustStanding(banner, StandingPerTreaty);
+        }
         else if (status == Relation.War)
         {
+            AdjustStanding(banner, StandingPerWar);
             pair.TradeVolume = 0;
             if (State.LatestFreightId != 0)
                 foreach (var ship in State.Ships) ExpireFreight(ship);

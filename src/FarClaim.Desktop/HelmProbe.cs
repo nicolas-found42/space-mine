@@ -461,6 +461,9 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Controller swap, save, invalid profile reset, text entry, erase, commit and cancel passed.");
                 break;
             case 52 or 53: CombatProbe(frame); break;
+            // The readout probe runs frames 73-323; the campaign ending and arc follow it.
+            case 324 or 325: ProbeCampaignEnding(frame - 272, Click); break;
+            case >= 326: CampaignArcProbe(frame - 253, Click); break;
             case >= 73: ReadoutProbe(frame - 73, Click); break;
             case >= 60: FleetAutonomyProbe(frame, Click); break;
             case >= 54: TacticalOverviewProbe(frame); break;

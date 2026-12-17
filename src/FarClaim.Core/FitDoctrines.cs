@@ -16,7 +16,12 @@ public sealed class FitDoctrine
     public PartSet Parts { get; set; }
 }
 
-public sealed record RefitUndoEntry(ShipId Ship, SectorId Yard, Fitting PreviousFit, int NetCost, long AtTick);
+// Drawn/Stored record the yard spare pool's side of the refit so an undo can put the parts back.
+public sealed record RefitUndoEntry(ShipId Ship, SectorId Yard, Fitting PreviousFit, int NetCost, long AtTick,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Module? Drawn = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Module? Stored = null);
 
 public sealed record GhostFitPreview(
     Hull Hull,
@@ -88,11 +93,12 @@ public sealed partial class Campaign
         return (net, current.CountDifferences(proposed));
     }
 
-    private void RecordRefitUndo(ShipId ship, SectorId yard, Fitting previousFit, int netCost)
+    private void RecordRefitUndo(ShipId ship, SectorId yard, Fitting previousFit, int netCost,
+        Module? drawn = null, Module? stored = null)
     {
         State.RefitUndo ??= [];
         State.RefitUndo.RemoveAll(e => e.Ship == ship);
-        State.RefitUndo.Add(new(ship, yard, previousFit, netCost, State.Tick));
+        State.RefitUndo.Add(new(ship, yard, previousFit, netCost, State.Tick, drawn, stored));
     }
 
     public static string? DesignBlocker(Hull hull, Fitting fit)
@@ -161,6 +167,14 @@ public sealed partial class Campaign
             return ActionResult.Reject("Shipyard lacks funds to refund the previous refit.");
         if (entry.NetCost < 0 && Credits < -entry.NetCost)
             return ActionResult.Reject("Insufficient credits to reverse the previous trade-in refund.");
+        if (entry.Drawn is not null || entry.Stored is not null)
+        {
+            if (!KeepsSpares(port) || entry.Stored is { } stored && port.SpareParts?.Contains(stored) != true)
+                return ActionResult.Reject("The stored part has left the yard's spare pool.");
+            if ((port.SpareParts?.Count ?? 0) - (entry.Stored is null ? 0 : 1) + (entry.Drawn is null ? 0 : 1) > SparePartsCap)
+                return ActionResult.Reject("The yard's spare pool is full.");
+            MoveSpares(port, entry.Stored, entry.Drawn);
+        }
 
         Of(Banner.Freehold).Credits += entry.NetCost;
         port.Funds -= entry.NetCost;

@@ -31,7 +31,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 6: Select("CORE SECURITY   /   1 HOP FROM HOME"); break;
             case 7:
-                ProbeClick(520, 668);
+                ProbeClick(520, 633);
                 captureNext = "01-expedition-setup";
                 break;
             case 9:

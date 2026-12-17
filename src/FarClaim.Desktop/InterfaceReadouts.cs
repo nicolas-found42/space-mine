@@ -112,6 +112,7 @@ internal sealed partial class FarClaimGame
             status.Add(shortfall ? $"NEED {ShortMaterial(input)}" : $"{output} {work:P0}");
             row += 14;
         }
+        if (port.Owner == Banner.Freehold) status.Add(SensorKitStatus(port));
         DrawTrimmed(string.Join(" · ", status), 534, row + 1, 240, 11, starved ? Ink.Amber : Ink.Mint);
     }
 

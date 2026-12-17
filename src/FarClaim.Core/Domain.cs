@@ -629,6 +629,9 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(ServicePlant), "ServicePlant")]
 [JsonDerivedType(typeof(DeliverFuel), "DeliverFuel")]
 [JsonDerivedType(typeof(AcknowledgeRecovery), "AcknowledgeRecovery")]
+[JsonDerivedType(typeof(AcknowledgeEnding), "AcknowledgeEnding")]
+[JsonDerivedType(typeof(AcceptRelief), "AcceptRelief")]
+[JsonDerivedType(typeof(TollRefine), "TollRefine")]
 [JsonDerivedType(typeof(CreateSquadron), "CreateSquadron")]
 [JsonDerivedType(typeof(AssignToSquadron), "AssignToSquadron")]
 [JsonDerivedType(typeof(ReinforceSquadron), "ReinforceSquadron")]
@@ -738,7 +741,8 @@ public sealed record Store(Material Material, int Amount) : Command
     public int Magnitude() => DomainGuard.Magnitude(Amount);
 }
 public sealed record TradeHold : Command;
-public sealed record ClaimContract : Command;
+// Files the earliest earned charter. Cash keeps the old quick-file behaviour; a grant kind files the earliest award offering it.
+public sealed record ClaimContract(CharterRewardKind Choice = CharterRewardKind.Cash) : Command;
 public sealed record FileRatification : Command;
 public enum AwardUse { Cash, SurveyArray, SpotFreight }
 public sealed record FileCharter(int Award, AwardUse Use, WakeAwardTerms Terms) : Command;
@@ -916,6 +920,8 @@ public sealed record Construct(SectorId At, Facility Facility) : Command
     public Facilities ToFlag() => DomainGuard.ToFlag(Facility);
 }
 public sealed record Upgrade(SectorId At) : Command;
+public readonly record struct CrewHireQuote(int Count, int Cost, int Pool, int Rested);
+
 public sealed record Recruit(ShipId Ship, int Count) : Command
 {
     public override ActionResult ValidateShape() =>

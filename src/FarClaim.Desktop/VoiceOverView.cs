@@ -86,6 +86,7 @@ internal sealed partial class FarClaimGame
             Deck.Settings => "Settings",
             Deck.Recovery => "Vessel recovery",
             Deck.Setup => "New campaign",
+            Deck.Ending => campaign.State.Revocation is null ? "Charter ratified" : "Charter revoked",
             _ => "Far Claim"
         };
         if (naming is not null)

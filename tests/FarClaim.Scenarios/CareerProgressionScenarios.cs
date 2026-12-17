@@ -350,7 +350,7 @@ internal static class CareerProgressionScenarios
             restored.WorkFraction > slow.WorkFraction, "Supplied upkeep did not restore the gantry's pace.");
     }
 
-    private static Campaign Corridor(int claims, bool crises = true)
+    internal static Campaign Corridor(int claims, bool crises = true)
     {
         var game = Campaign.NewConfigured(new CampaignConfig { CrisisEnabled = crises });
         var connected = new List<SectorId> { Catalog.Home };

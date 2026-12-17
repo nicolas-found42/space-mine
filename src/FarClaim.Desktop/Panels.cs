@@ -266,6 +266,7 @@ internal sealed partial class FarClaimGame
             case Deck.Help: DrawHelp(); break;
             case Deck.Settings: DrawSettings(); break;
             case Deck.Recovery: DrawRecovery(); break;
+            case Deck.Ending: DrawEnding(); break;
         }
     }
 

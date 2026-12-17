@@ -117,7 +117,20 @@ var scenarios = new (string Name, Action Run)[]
     ("Heavy hull hits knock a subsystem offline, and critical ones leave it degraded until a port", CombatSimulationScenarios.SubsystemDamage),
     ("Hulls of different banners part softly, bounce and scrape on a fast ram", CombatSimulationScenarios.HullContact),
     ("A local port battery fires bolts that strike a raider holding course and miss one that jinks", CombatSimulationScenarios.BatteryBolts),
-    ("freight outlook reports deadline, arrival and the first delivery blocker without changing state", InterfaceReadoutScenarios.FreightOutlook)
+    ("freight outlook reports deadline, arrival and the first delivery blocker without changing state", InterfaceReadoutScenarios.FreightOutlook),
+    ("ratification opens an ending that can be closed once and survives a save", CampaignArcScenarios.Ending),
+    ("ratification records score, grade and elapsed time from civic standing, pace and losses", CampaignArcScenarios.Score),
+    ("sustained insolvency without claims warns, then revokes the charter; Ironman revocation is final", CampaignArcScenarios.Revocation),
+    ("a ruined Freehold gets one sealed registry relief haul from its refuge berth", CampaignArcScenarios.Relief),
+    ("relaxed deadlines give freight contracts half again as long, set at launch", CampaignArcScenarios.RelaxedDeadlines),
+    ("faction standing rises with deliveries and treaties, falls with war, and moves freight pay and access", CampaignArcScenarios.Standing),
+    ("quick charter filing settles through the cash-or-grant reward office", CampaignArcScenarios.QuickFiling),
+    ("Freehold refineries turn Silica and Cells into sensor kits that pay for scan probes", CampaignArcScenarios.SensorKits),
+    ("an Industrial hub with relay supply cuts refinery batch time by a quarter", CampaignArcScenarios.IndustrialHub),
+    ("a foreign refinery smelts the flagship's ore for a toll and holds the alloy until it docks", CampaignArcScenarios.TollRefining),
+    ("the yard quotes crew cost and rested hands, matching what recruiting charges", CampaignArcScenarios.CrewQuote),
+    ("Freehold yards store removed upgrade parts and fit them again before buying new", CampaignArcScenarios.SpareParts),
+    ("a long-stripped belt renews one seam with a Scan notice and a natural ledger source", CampaignArcScenarios.RenewingDeposits)
 };
 try
 {

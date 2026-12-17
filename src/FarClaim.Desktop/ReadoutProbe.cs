@@ -825,7 +825,6 @@ internal sealed partial class FarClaimGame
             case 250:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
-                Exit();
                 break;
         }
         draw.TextLog?.Clear();

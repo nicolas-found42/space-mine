@@ -324,6 +324,7 @@ public sealed partial class Campaign
         OperateFacilityUpkeep(sector.Id, port, portState, level, dt);
         OperateShipyardMaintenance(sector.Id, port, portState, dt);
         OperateRefinery(sector.Id, port, portState, level, hullRatio, underFire, relayOnline, dt);
+        OperateSensorLine(sector.Id, port, portState, level, relayOnline, underFire, dt);
         OperateExchange(sector, port, portState, sectorState, level, underFire, dt);
         OperateHullRepairs(port, portState, level, underFire, dt);
         OperateYardBuild(sector, port, dt);
@@ -428,8 +429,8 @@ public sealed partial class Campaign
         var focusBoost = activeLines == 1 ? 1.25f : 1f;
         var upkeepFactor = UpkeepOutputFactor(port, state, Facility.Refinery);
         if (port.Owner == Banner.Freehold) upkeepFactor *= OfficerRefineryMultiplier(at);
-        if (relayOnline && !underFire && port.Specialization == HubSpecialization.Industrial && !IsCorridorContested(at))
-            upkeepFactor *= 1.15f;
+        if (IndustrialHubActive(at, port, relayOnline, underFire))
+            upkeepFactor /= Catalog.IndustrialHubBatchTime;
         var baseRate = 0.25f * level * hullEff * thermalEff * wearEff * gridEff * combatEff * focusBoost * upkeepFactor;
 
         var smeltedThisStep = 0;
