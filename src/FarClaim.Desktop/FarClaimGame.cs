@@ -280,6 +280,7 @@ internal sealed partial class FarClaimGame : Game
         UpdateRibbon(dt);
         UpdateFlightJuice(dt);
         effects.Update(visualDt);
+        UpdateIncomingHits(dt);
         var ship = campaign.Flagship;
         UpdateFlightPresentation(dt);
         UpdateYardWorkCue();
@@ -910,6 +911,7 @@ internal sealed partial class FarClaimGame : Game
             RecordSignalRumble(signal, playerHit);
             effects.Receive(signal, reducedMotion || settings.LowFlash, playerHit);
             if (signal.Kind == NoticeKind.Break && signal.Subject is { } lost) ShowShipKill(signal, lost);
+            ObserveIncomingHit(signal, playerHit);
         }
         campaign.ClearSignals();
     }
@@ -1332,6 +1334,7 @@ internal sealed partial class FarClaimGame : Game
                 try
                 {
                     DrawFlight();
+                    if (!promoProbe) DrawIncomingHits();
                     draw.Begin(Matrix.CreateTranslation(0, FlightHudOffset, 0));
                     if (!promoProbe) DrawCockpit();
                     if (!promoProbe) DrawMouseStick();

@@ -107,6 +107,7 @@ internal sealed partial class FarClaimGame
         shockwaveLeft = 0;
         helmShake = Vector2.Zero;
         helmShakeVelocity = Vector2.Zero;
+        incomingHits.Clear();
         jumpStreakLeft = 0;
         skyEaseLeft = 0;
         presentedDrive = default;
