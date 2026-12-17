@@ -135,4 +135,123 @@ internal static class FleetOrdersScenarios
         Check.That(game.State.WingCommand is null, "A wing order outlived the wing.");
         Check.World(game);
     }
+
+    private static (Campaign Game, Ship[] Hunters) HunterFixture(int count)
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        game.State.NextRaiderSpawnTick = 100_000;
+        game.Of(Banner.Freehold).Credits = 9000;
+        game.Local.Port!.Stock = new(Alloy: 80, Cells: 60);
+        var hunters = new Ship[count];
+        for (var i = 0; i < count; i++)
+        {
+            Check.Give(game, new Commission(Hull.Escort, Catalog.Home));
+            var ship = hunters[i] = game.State.Ships[^1];
+            Check.Give(game, new Recruit(ship.Id, ship.RequiredCrew));
+            Check.Give(game, new Assign(ship.Id, new(Duty.Patrol, Catalog.Home, Catalog.Home)));
+        }
+        return (game, hunters);
+    }
+
+    private static SectorId SectorAtHops(Campaign game, int hops, SectorId? except = null)
+    {
+        for (var i = 0; i < Catalog.SectorCount; i++)
+        {
+            var id = new SectorId(i);
+            if (id != except && game.At(id).Port is null && game.GetSecurityTier(id) != SecurityTier.CharteredCore &&
+                game.FindLane(Catalog.Home, id, Banner.Freehold, true, out _, out var distance) && distance == hops)
+                return id;
+        }
+        throw new InvalidOperationException($"No portless sector {hops} hops from home.");
+    }
+
+    private static RaiderFleet Flotilla(Campaign game, SectorId at, int hull)
+    {
+        var fleet = new RaiderFleet
+        {
+            Id = ++game.State.NextRaiderFleetId, Sector = at, Next = at, Hull = hull, MaximumHull = 60,
+            Target = at, NextMoveTick = 100_000, SpawnedTick = game.State.Tick / Campaign.TicksPerSecond
+        };
+        (game.State.RaiderFleets ??= []).Add(fleet);
+        return fleet;
+    }
+
+    public static void HuntNamedRaiderFlotilla()
+    {
+        var (game, hunters) = HunterFixture(1);
+        var hunter = hunters[0];
+        var lair = SectorAtHops(game, 2);
+        var fleet = Flotilla(game, lair, 14);
+        var standing = hunter.Order;
+
+        Check.That(!game.Execute(new HuntRaiderFleet(fleet.Id + 5, Ship: hunter.Id)).Ok, "A hunt for an unknown flotilla was accepted.");
+        Check.That(!game.Execute(new HuntRaiderFleet(fleet.Id, Ship: game.State.Flagship)).Ok, "The flagship was sent on a hunt.");
+        Check.That(!game.Execute(new HuntRaiderFleet(fleet.Id)).Ok, "A hunt with no hunter was accepted.");
+        Check.Give(game, new Commission(Hull.Hauler, Catalog.Home));
+        var hauler = game.State.Ships[^1];
+        Check.Give(game, new Recruit(hauler.Id, hauler.RequiredCrew));
+        Check.That(!game.Execute(new HuntRaiderFleet(fleet.Id, Ship: hauler.Id)).Ok, "An unarmed hauler was sent on a hunt.");
+        Check.That(Campaign.RaiderFleetLabel(fleet).Contains($"flotilla {fleet.Id}"), "The flotilla has no name to hunt by.");
+
+        var control = Campaign.Deserialize(game.Serialize());
+        Check.Give(game, new HuntRaiderFleet(fleet.Id, Ship: hunter.Id));
+        Check.That(hunter.Hunt?.Fleet == fleet.Id && hunter.Order == new Order(Duty.Patrol, lair, lair) &&
+            hunter.SuspendedOrder == standing, "The hunt did not pin a patrol on the flotilla and suspend the standing order.");
+        Check.That(game.RaiderHunters(fleet.Id).Single() == hunter, "The Fleet view cannot list the flotilla's hunters.");
+
+        // The flotilla moves on: the hunter's patrol follows it.
+        var moved = SectorAtHops(game, 3, lair);
+        fleet.Sector = fleet.Next = moved;
+        Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(hunter.Hunt?.Sector == moved && hunter.Order.Destination == moved,
+            "The hunter did not follow the flotilla to its new stop.");
+        var resumed = Campaign.Deserialize(game.Serialize());
+        Check.That(resumed.Find(hunter.Id)!.Hunt == hunter.Hunt, "The hunt was lost on save.");
+
+        var controlFleet = control.RaiderFleets.Single();
+        controlFleet.Sector = controlFleet.Next = moved;
+        var defeated = game.State.Progress.Defeated;
+        for (var second = 0; second < 240 && game.RaiderFleets.Count > 0; second++)
+        {
+            Check.Tick(game, Campaign.TicksPerSecond);
+            Check.Tick(resumed, Campaign.TicksPerSecond);
+        }
+        Check.That(game.Digest() == resumed.Digest(), "A resumed hunt diverged from uninterrupted play.");
+        Check.That(game.RaiderFleets.Count == 0 && game.State.Progress.Defeated > defeated,
+            $"The hunter did not catch and destroy the flotilla (status {hunter.Status}).");
+        Check.That(hunter.Hunt is null && hunter.Order == standing && hunter.SuspendedOrder is null,
+            "The hunter did not resume its standing order after the flotilla was destroyed.");
+        Check.Tick(control, (int)(game.State.Tick - control.State.Tick));
+        Check.That(control.RaiderFleets is [{ Hull: 14 }], "The flotilla was hurt without a hunt; the hunt order made no difference.");
+
+        // A squadron hunt sends every crewed armed member; a new order ends it.
+        var (squadGame, wing) = HunterFixture(2);
+        var target = Flotilla(squadGame, SectorAtHops(squadGame, 2), 60);
+        Check.Give(squadGame, new CreateSquadron("Hunters", Catalog.Home, wing[0].Order, Hull.Escort, 2));
+        var squad = squadGame.State.Squadrons![0];
+        foreach (var member in wing) Check.Give(squadGame, new AssignToSquadron(squad.Id, member.Id));
+        Check.Give(squadGame, new HuntRaiderFleet(target.Id, Squadron: squad.Id));
+        Check.That(wing.All(member => member.Hunt?.Fleet == target.Id), "The squadron hunt left a member behind.");
+        Check.Give(squadGame, new Assign(wing[1].Id, new(Duty.Patrol, Catalog.Home, Catalog.Home, Material.Ice)));
+        Check.Tick(squadGame, Campaign.TicksPerSecond);
+        Check.That(wing[1].Hunt is null && wing[0].Hunt is not null, "Reassigning a hunter did not end only its hunt.");
+
+        // A withdrawing hunter keeps its retained hunt until it can act on it.
+        Check.Give(squadGame, new Withdraw(wing[0].Id, Catalog.Home));
+        squadGame.State.RaiderFleets = null;
+        Check.Tick(squadGame, Campaign.TicksPerSecond);
+        Check.That(wing[0].Hunt is not null && wing[0].Withdrawal is not null,
+            "A withdrawing hunter dropped its retained order when the flotilla vanished.");
+
+        // Tampered saves are rejected.
+        squadGame.Flagship.Hunt = new(target.Id, Catalog.Home);
+        var rejected = false;
+        try { Campaign.Deserialize(squadGame.Serialize()); }
+        catch (InvalidDataException) { rejected = true; }
+        Check.That(rejected, "A flagship hunt loaded from a save.");
+        squadGame.Flagship.Hunt = null;
+        Check.World(game);
+        Check.World(squadGame);
+    }
 }

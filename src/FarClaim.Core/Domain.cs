@@ -707,6 +707,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(CancelLimitOrder), "CancelLimitOrder")]
 [JsonDerivedType(typeof(SetPortSupplyPriority), "SetPortSupplyPriority")]
 [JsonDerivedType(typeof(OrderWing), "OrderWing")]
+[JsonDerivedType(typeof(HuntRaiderFleet), "HuntRaiderFleet")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);

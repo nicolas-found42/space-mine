@@ -7,19 +7,23 @@ public abstract record FleetOrderCommand : Command;
 
 public sealed partial class Campaign
 {
-    private ActionResult ExecuteFleetOrder(FleetOrderCommand command) => command switch
+    private ActionResult ExecuteFleetOrder(FleetOrderCommand command) =>
+        command.ValidateShape() is { Ok: false } shape ? shape : command switch
     {
         OrderWing wing => IssueWingOrder(wing),
+        HuntRaiderFleet hunt => IssueRaiderHunt(hunt),
         _ => ActionResult.Reject("Unknown fleet order.")
     };
 
     private void StepFleetOrders()
     {
         StepWingOrder();
+        StepRaiderHunts();
     }
 
     private static void ValidateFleetOrders(CampaignState state)
     {
         ValidateWingOrder(state);
+        ValidateRaiderHunts(state);
     }
 }

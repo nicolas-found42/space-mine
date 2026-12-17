@@ -9,6 +9,35 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private ShipId probeWingTarget;
+    private ShipId probeHunter;
+
+    private void PrepareRaiderHuntProbe()
+    {
+        campaign = Campaign.New();
+        var hunter = new Ship
+        {
+            Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Name = "Probe hunter",
+            Hull = Hull.Escort, Fit = Catalog.DefaultFit(Hull.Escort), Sector = Catalog.Home, Next = Catalog.Home,
+            Order = new(Duty.Patrol, Catalog.Home, Catalog.Home)
+        };
+        hunter.HitPoints = hunter.MaximumHull;
+        hunter.Shield = hunter.MaximumShield;
+        hunter.Crew = hunter.RequiredCrew;
+        campaign.State.Ships.Add(hunter);
+        probeHunter = hunter.Id;
+        var lair = Catalog.Neighbors(Catalog.Home)[0];
+        campaign.State.NextRaiderSpawnTick = 100_000;
+        campaign.State.RaiderFleets =
+        [
+            new() { Id = ++campaign.State.NextRaiderFleetId, Sector = lair, Next = lair, Hull = 52, MaximumHull = 52,
+                Target = lair, NextMoveTick = 100_000 }
+        ];
+        Navigate(Deck.Fleet);
+        fleetAux = FleetAux.Tactics;
+        fleetFilter = FleetFilter.All;
+        SelectShip(hunter);
+        toastSeconds = 0;
+    }
 
     private void FleetOrdersProbe(int frame, Action<string> click)
     {
@@ -24,6 +53,21 @@ internal sealed partial class FarClaimGame
             case 75:
                 if (!WingOrderBadgeShown || !WingOrderLabel().StartsWith("WING ATTACK", StringComparison.Ordinal))
                     throw new InvalidOperationException("The wing order badge was not shown on the flight HUD.");
+                PrepareRaiderHuntProbe();
+                break;
+            case 76:
+                click($"HUNT · {Campaign.RaiderFleetLabel(campaign.RaiderFleets[0]).ToUpperInvariant()}");
+                break;
+            case 77:
+                if (campaign.Find(probeHunter)?.Hunt?.Fleet != campaign.RaiderFleets[0].Id)
+                    throw new InvalidOperationException("The Fleet tactics HUNT control did not send the ship after the flotilla.");
+                captureNext = "161-raider-hunt-fleet";
+                break;
+            case 78:
+                if (!hotspots.Any(item => item.Label == "SQUADRON HUNT" && !item.Enabled &&
+                    item.DisabledReason == "SHIP IS NOT IN A SQUADRON"))
+                    throw new InvalidOperationException("The squadron hunt control did not explain why it was unavailable.");
+                Console.WriteLine("Raider hunt passed: the Fleet tactics panel sent the selected escort after the named flotilla.");
                 Console.WriteLine("Fleet order probes passed.");
                 Exit();
                 break;

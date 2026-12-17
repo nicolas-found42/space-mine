@@ -361,8 +361,9 @@ public sealed partial class Campaign
         var destination = ship.OutboundWatch ? ship.Order.Destination : ship.Order.Source;
         if (!Move(ship, destination, true)) return;
         ship.Voyage = Voyage.Working;
-        ship.Status = ship.Order.Duty == Duty.Escort ? $"Screening traffic at {Catalog.Sector(destination).Name}" :
-            $"On patrol at {Catalog.Sector(destination).Name}";
+        ship.Status = HuntStatus(ship, destination) ??
+            (ship.Order.Duty == Duty.Escort ? $"Screening traffic at {Catalog.Sector(destination).Name}" :
+            $"On patrol at {Catalog.Sector(destination).Name}");
         if (ship.Order.Source == ship.Order.Destination) return;
         if (++ship.WatchSeconds < 12) return;
         ship.WatchSeconds = 0;
