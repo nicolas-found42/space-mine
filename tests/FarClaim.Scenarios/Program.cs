@@ -122,7 +122,8 @@ var scenarios = new (string Name, Action Run)[]
     ("an Industrial hub with relay supply cuts refinery batch time by a quarter", CampaignArcScenarios.IndustrialHub),
     ("a foreign refinery smelts the flagship's ore for a toll and holds the alloy until it docks", CampaignArcScenarios.TollRefining),
     ("the yard quotes crew cost and rested hands, matching what recruiting charges", CampaignArcScenarios.CrewQuote),
-    ("Freehold yards store removed upgrade parts and fit them again before buying new", CampaignArcScenarios.SpareParts)
+    ("Freehold yards store removed upgrade parts and fit them again before buying new", CampaignArcScenarios.SpareParts),
+    ("a long-stripped belt renews one seam with a Scan notice and a natural ledger source", CampaignArcScenarios.RenewingDeposits)
 };
 try
 {

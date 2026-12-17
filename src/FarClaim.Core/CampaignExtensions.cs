@@ -19,6 +19,7 @@ public sealed partial class Campaign
         StepCharterSolvency();
         StepReliefHaul();
         StepTollRefining();
+        StepRenewingDeposits();
     }
 
     private ActionResult ExecuteExtension(Command command) => command switch

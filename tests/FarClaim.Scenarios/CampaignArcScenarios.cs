@@ -570,5 +570,69 @@ internal static class CampaignArcScenarios
             catch (InvalidDataException) { return false; }
         }
     }
+
+    public static void RenewingDeposits()
+    {
+        var game = Campaign.New();
+        var stripped = game.State.Sectors.Where(sector => game.Charted(sector.Id) &&
+            game.BeltDepletion(sector.Id) >= Campaign.SeamRenewalDepletion).Select(sector => sector.Id.Value).ToList();
+        Check.That(stripped.Count == 0, $"Fresh belts already read as stripped: {string.Join(", ", stripped)}.");
+
+        // A long-mined belt: the field is full of one-ton fragments, so drift cannot refill it.
+        var home = game.At(Catalog.Home);
+        foreach (var rock in home.Rocks)
+        {
+            rock.Units = 1;
+            rock.TraceRemaining = 0;
+            rock.Priority = false;
+        }
+        for (var index = 0; home.Rocks.Count < 38; index++)
+            home.Rocks.Add(new Rock { Id = new(game.State.NextRock++), Position = new(-900 - index * 30, -600 + index * 25),
+                Radius = 14, Grade = 1, Material = Material.Ore, Units = 1 });
+        var healthy = game.State.Sectors.First(sector => sector.Id != Catalog.Home && game.Charted(sector.Id) &&
+            game.BeltDepletion(sector.Id) < 0.3f);
+        var origin = game.AuditEconomy();
+
+        Check.Tick(game, 100 * Campaign.TicksPerSecond);
+        Check.That(home.DepletedSeconds == 100, $"The stripped belt counted {home.DepletedSeconds} s instead of 100.");
+        var restored = Campaign.Deserialize(game.Serialize());
+        Check.That(restored.At(Catalog.Home).DepletedSeconds == 100, "The depletion clock did not survive a save.");
+
+        Check.Tick(game, (Campaign.SeamRenewalSeconds - 101) * Campaign.TicksPerSecond);
+        Check.That(home.DepletedSeconds == Campaign.SeamRenewalSeconds - 1 &&
+            game.State.EconomyLedger?.Any(entry => entry.Kind == EconomyEntryKind.SeamRenewal) != true,
+            "The belt renewed before it had stayed stripped long enough.");
+
+        Check.Tick(game, Campaign.TicksPerSecond);
+        var ore = Catalog.Sector(Catalog.Home).Ore;
+        var entry = game.State.EconomyLedger?.LastOrDefault(item => item.Kind == EconomyEntryKind.SeamRenewal);
+        Check.That(entry is { From: EconomyAccount.Natural, To: EconomyAccount.Belt, Units: Campaign.RenewedSeamUnits } &&
+            entry.Material == ore && entry.Sector == Catalog.Home,
+            $"The renewed seam was not recorded as a natural resource source: {entry}.");
+        var seam = home.Rocks.Last();
+        Check.That(home.Rocks.Count == 38 && seam is { Scanned: true, Grade: Campaign.RenewedSeamGrade } && seam.Material == ore &&
+            seam.Units == Campaign.RenewedSeamUnits + 1 && home.DepletedSeconds == 0,
+            "The renewed seam did not replace a spent fragment within the rock cap.");
+        Check.That(game.State.Log.Any(radio => radio.Kind == NoticeKind.Scan && radio.Text.Contains("renewed", StringComparison.Ordinal)),
+            "The renewal raised no Scan notice.");
+        Check.That(healthy.DepletedSeconds == 0 && game.State.EconomyLedger!.Count(item => item.Kind == EconomyEntryKind.SeamRenewal) == 1,
+            "A healthy belt also counted toward renewal.");
+
+        var audit = game.AuditEconomy();
+        Check.That(audit.LedgerValid && audit.WorldCredits - audit.ExpectedCredits == origin.WorldCredits - origin.ExpectedCredits,
+            $"Seam renewal disturbed the economy audit: {audit.Failure}");
+        Check.That(Campaign.Deserialize(game.Serialize()).At(Catalog.Home).Rocks.Count == 38, "The renewed belt did not reload.");
+
+        home.DepletedSeconds = Campaign.SeamRenewalSeconds + 1;
+        Check.That(!Loads(game), "A depletion clock past the renewal threshold passed save validation.");
+        home.DepletedSeconds = 0;
+        Check.World(game);
+
+        static bool Loads(Campaign game)
+        {
+            try { Campaign.Deserialize(game.Serialize()); return true; }
+            catch (InvalidDataException) { return false; }
+        }
+    }
 }
 

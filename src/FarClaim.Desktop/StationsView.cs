@@ -1089,6 +1089,7 @@ internal sealed partial class FarClaimGame
                 EconomyEntryKind.StationConstruction => "CONSTRUCTION",
                 EconomyEntryKind.CrewRecruitment => "CREW RECRUITMENT",
                 EconomyEntryKind.VesselRepair => "VESSEL REPAIR",
+                EconomyEntryKind.SeamRenewal => "SEAM RENEWED",
                 _ => "REFIT"
             };
             DrawTrimmed($"{label} · {movement}", 1038, y, 339, 14, Ink.Text);

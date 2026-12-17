@@ -136,7 +136,7 @@ public sealed partial class Relations
     public long TradeVolume { get; set; }
 }
 
-public sealed class Sector
+public sealed partial class Sector
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool DrillSurfaceMode { get; set; }

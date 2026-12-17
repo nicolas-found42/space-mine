@@ -9,15 +9,15 @@ public enum EconomyEntryKind
     SpotTrade, DepotTransfer, FeedstockConsumed, ProductMade, CivilianDemand, StationUpkeep,
     CrewPay, StationConstruction, YardFunding, Refit, CrewRecruitment, VesselRepair,
     FreightReservation, FreightPickup, FreightDelivery, FreightRelease, FeederTransfer, WreckRecovery,
-    Combat, Construction, CharterReward, Destruction, Salvage, FactionActivity, Extraction, Services
+    Combat, Construction, CharterReward, Destruction, Salvage, FactionActivity, Extraction, Services, SeamRenewal
 }
 
 // From/To describe the direction of positive amounts. Freight reservation and
 // release carry the contract ID so its separate escrow movements reconcile.
 // Natural is the outside world: extraction, salvage and anomaly recovery draw
 // from it, and nothing in the internal accounts mints credits or goods without
-// a matching ledger entry.
-public enum EconomyAccount { Faction, Exchange, Depot, Vessel, Civilian, Escrow, Industry, Consumed, YardReserve, Debris, Natural }
+// a matching ledger entry. Belt is the asteroid stock a renewed seam adds to a sector.
+public enum EconomyAccount { Faction, Exchange, Depot, Vessel, Civilian, Escrow, Industry, Consumed, YardReserve, Debris, Natural, Belt }
 
 public sealed record EconomyEntry(long Tick, EconomyEntryKind Kind, SectorId Sector, Banner Actor,
     EconomyAccount From, EconomyAccount To, int Credits, Material? Material = null, int Units = 0,

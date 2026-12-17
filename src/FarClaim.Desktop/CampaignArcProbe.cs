@@ -257,6 +257,33 @@ internal sealed partial class FarClaimGame
                 captureNext = "181-yard-spare-parts";
                 Console.WriteLine("The Home yard stored a removed torch and quoted it back from spares at no charge.");
                 break;
+            case 94:
+                campaign = Campaign.New();
+                SelectShip(campaign.Flagship);
+                var belt = campaign.At(Catalog.Home);
+                foreach (var rock in belt.Rocks)
+                {
+                    rock.Units = 1;
+                    rock.TraceRemaining = 0;
+                    rock.Priority = false;
+                }
+                for (var index = 0; belt.Rocks.Count < 38; index++)
+                    belt.Rocks.Add(new Rock { Id = new(campaign.State.NextRock++), Position = new(-900 - index * 30, -600 + index * 25),
+                        Radius = 14, Grade = 1, Material = Material.Ore, Units = 1 });
+                belt.DepletedSeconds = Campaign.SeamRenewalSeconds - 1;
+                for (var tick = 0; tick < 2 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                if (campaign.State.EconomyLedger?.Any(entry => entry.Kind == EconomyEntryKind.SeamRenewal) != true)
+                    throw new InvalidOperationException("The stripped Home belt did not renew a seam.");
+                selectedSector = Catalog.Home;
+                service = ServicePage.Exchange;
+                exchangeLedgerOpen = true;
+                toastSeconds = 0;
+                Navigate(Deck.Station);
+                break;
+            case 95:
+                captureNext = "182-seam-renewal-ledger";
+                Console.WriteLine("A long-stripped Home belt renewed a seam and the exchange ledger lists it.");
+                break;
             default:
                 Exit();
                 break;
