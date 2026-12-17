@@ -209,27 +209,25 @@ internal sealed partial class FarClaimGame
         if (layer == ChartLayer.Routes && routeDraft is null) DrawFreightContractLines(navPhase);
         if (layer == ChartLayer.Routes)
             draw.Text("LANE WIDTH · FULFILLED T / 60s · RING RESERVED · DOT LOADED · HATCH RAID RISK", 64, 773, 11, Ink.Dim);
+        foreach (var sector in campaign.State.Sectors)
+            if (campaign.Charted(sector.Id)) DrawMapSector(sector);
         // Physical raider flotillas are visible on the chart with their size and
-        // whether they are in transit, so a player can intercept or screen them.
+        // whether they are in transit, so a player can intercept or screen them. They are placed after the
+        // sectors, in the first corner beside the point where the cross and label clear every drawn mark.
         if (campaign.RaiderFleets is { Count: > 0 } raiders && layer is ChartLayer.Claims or ChartLayer.Routes)
         {
             foreach (var raider in raiders)
             {
                 var at = MapPoint(raider.Position);
-                // Beside the point with the label outside the cross, so a flotilla parked at a sector never
-                // covers its planet, the tag above it or the name below it; mirrored left near the plot edge.
                 var raiderLabel = $"RAIDER {raider.Hull}/{raider.MaximumHull}";
                 var labelWidth = draw.Mono.Measure(raiderLabel, 11);
-                var side = at.X + 24 + 13 + labelWidth < AtlasPlot.Right ? 1 : -1;
-                var marker = at + new Vector2(24 * side, -24);
+                var (marker, labelAt) = PlaceRaider(at, labelWidth);
                 draw.Circle(marker, 8f, Ink.Alpha(Ink.Red, 220), 1.7f, 12);
                 draw.Line(marker + new Vector2(-4, 0), marker + new Vector2(4, 0), Ink.Red, 1.7f);
                 draw.Line(marker + new Vector2(0, -4), marker + new Vector2(0, 4), Ink.Red, 1.7f);
-                DrawAtlasLabel(raiderLabel, marker + new Vector2((13 + labelWidth / 2) * side, -7), 11, Ink.Red);
+                if (labelAt is { } placedLabel) DrawAtlasLabel(raiderLabel, placedLabel, 11, Ink.Red);
             }
         }
-        foreach (var sector in campaign.State.Sectors)
-            if (campaign.Charted(sector.Id)) DrawMapSector(sector);
         if (atlasLens != AtlasLens.Standard)
             draw.Text($"LENS · {LensName}", 56, 220, 12, Ink.Amber);
         if (probeDirectory is not null) atlasLayoutChecks++;
@@ -401,9 +399,38 @@ internal sealed partial class FarClaimGame
         draw.Text(label, left, position.Y, size, tint);
     }
 
+    private static readonly (int Side, int Rise)[] RaiderCorners = [(1, -1), (-1, -1), (1, 1), (-1, 1)];
+    private static readonly int[] RaiderReaches = [24, 40, 58];
+
+    // The first spot beside a flotilla where its cross and label clear every drawn mark. Without one the
+    // cross stays at the first corner and drops its label.
+    private (Vector2 Marker, Vector2? Label) PlaceRaider(Vector2 at, float labelWidth)
+    {
+        var lineHeight = (int)MathF.Ceiling(draw.Mono.LineHeight(11));
+        foreach (var reach in RaiderReaches)
+        foreach (var (side, rise) in RaiderCorners)
+        {
+            var spot = at + new Vector2(side, rise) * reach;
+            var place = spot + new Vector2((13 + labelWidth / 2) * side, -7);
+            var cross = new Rectangle((int)spot.X - 9, (int)spot.Y - 9, 18, 18);
+            var text = new Rectangle((int)MathF.Floor(place.X - labelWidth / 2), (int)MathF.Floor(place.Y),
+                (int)MathF.Ceiling(labelWidth), lineHeight);
+            if (AtlasSpaceFree(cross) && AtlasSpaceFree(text)) return (spot, place);
+        }
+        return (at + new Vector2(RaiderCorners[0].Side, RaiderCorners[0].Rise) * RaiderReaches[0], null);
+    }
+
+    private bool AtlasSpaceFree(Rectangle bounds) =>
+        AtlasPlot.Contains(bounds) && !atlasForeground.Exists(mark => mark.Intersects(bounds));
+
+    // Marks are recorded in play too, so later markers can be placed clear of them; probes also fail on overlap.
     private void CheckAtlasMark(Rectangle bounds)
     {
-        if (probeDirectory is null) return;
+        if (probeDirectory is null)
+        {
+            atlasForeground.Add(bounds);
+            return;
+        }
         if (!AtlasPlot.Contains(bounds))
             throw new InvalidOperationException($"An atlas marker or label left the plot bounds {AtlasPlot}: {bounds}.");
         foreach (var mark in atlasForeground)
