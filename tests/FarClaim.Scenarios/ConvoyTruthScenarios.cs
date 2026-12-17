@@ -91,7 +91,8 @@ internal static class ConvoyTruthScenarios
     }
 
     // Crew wages leave the tracked accounts, so add back what has been paid.
-    private static long Credits(Campaign game) => Check.Money(game) + game.State.Ships.Sum(ship => (long)ship.WagesPaid);
+    // Crew wages now pay into civic accounts, so circulating money alone is conserved.
+    private static long Credits(Campaign game) => Check.Money(game);
 
     private static int Ore(Campaign game) => game.At(Destination).Port!.Stock.Ore;
 

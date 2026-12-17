@@ -130,6 +130,7 @@ public sealed partial class Campaign
         }
         if (to == EconomyAccount.Consumed) State.EconomyCreditsConsumed += credits;
         if (from == EconomyAccount.Natural) State.EconomyCreditsSourced += credits;
+        TallyCivic(kind, at, from, to, credits);
         var ledger = State.EconomyLedger ??= [];
         if (ledger.Count == EconomyLedgerCapacity) ledger.RemoveAt(0);
         ledger.Add(new(State.Tick, kind, at, actor, from, to, credits, material, units, ship, freight));

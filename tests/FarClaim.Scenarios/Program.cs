@@ -146,7 +146,8 @@ var scenarios = new (string Name, Action Run)[]
     ("rock cohesion field: separate from outline, shared by remnants, weak material cut first", CohesionScenarios.Run),
     ("unlock graph: valid catalog, acyclic prerequisites, opening reaches every hull and facility, bootstrap deadlock reported", UnlockGraphScenarios.Run),
     ("founding edges: exact affordability, reversed candidate order and saves before the decision and the spend", FoundingEdgeScenarios.Run),
-    ("convoy truth: shared headroom, save mid-transit, then fill, cut the lane or lose the carrier and resume", ConvoyTruthScenarios.Run)
+    ("convoy truth: shared headroom, save mid-transit, then fill, cut the lane or lose the carrier and resume", ConvoyTruthScenarios.Run),
+    ("civic accounts: upkeep, fees and wages fund named sector accounts that pay civilians, conserved across reload", EconomyEndgameScenarios.CivicAccounts)
 };
 try
 {
@@ -2952,17 +2953,16 @@ static void CombinedLoad()
     Check.That(game.State.Ships.Count == Campaign.MaximumShips &&
         game.State.Ships.Count(ship => ship.Sector == Catalog.Home) == 250, "Workload did not begin with 250 local and 70 remote ships.");
     var money = Check.Money(game);
-    var wages = game.State.Ships.Sum(ship => (long)ship.WagesPaid);
     var snapshot = Campaign.Deserialize(game.Serialize());
     var brake = new FlightInput(0, 0, true, false, false, false);
     Check.Tick(game, 22 * Campaign.TicksPerSecond, brake);
     Check.Tick(snapshot, 22 * Campaign.TicksPerSecond, brake);
     var losses = game.State.Factions.Sum(faction => faction.Losses);
     var remote = game.State.Sectors.Count(sector => sector.Id != Catalog.Home && sector.LastBattle > 0);
-    var wagesAfter = game.State.Ships.Sum(ship => (long)ship.WagesPaid);
+    // Crew wages pay into civic accounts and stay in circulation.
     Check.That(game.State.Progress.Delivered > 0 && losses > 0 && remote > 0 && game.Digest() == snapshot.Digest() &&
-        Check.Money(game) + wagesAfter - wages == money, $"Workload: {game.State.Progress.Delivered} t, {losses} losses, {remote} remote battles, " +
-        $"identical={game.Digest() == snapshot.Digest()}, credits {money}/{Check.Money(game) + wagesAfter - wages}.");
+        Check.Money(game) == money, $"Workload: {game.State.Progress.Delivered} t, {losses} losses, {remote} remote battles, " +
+        $"identical={game.Digest() == snapshot.Digest()}, credits {money}/{Check.Money(game)}.");
 }
 
 static void Stress()
