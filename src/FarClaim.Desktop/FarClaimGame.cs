@@ -864,6 +864,7 @@ internal sealed partial class FarClaimGame : Game
         }
         PresentSignals();
         if (!benchmarkProbe) OpenPendingRecovery();
+        if (!benchmarkProbe) OpenTowedFlagship();
     }
 
     private void OpenPendingRecovery()

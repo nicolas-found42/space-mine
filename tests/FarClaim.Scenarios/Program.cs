@@ -115,7 +115,8 @@ var scenarios = new (string Name, Action Run)[]
     ("hunt a named raider flotilla with a ship or a squadron", FleetOrdersScenarios.HuntNamedRaiderFlotilla),
     ("escort posting: shield an unescorted hauler for a depot fee", FleetOrdersScenarios.EscortPosting),
     ("postings offer a choice of the two best open postings", FleetOrdersScenarios.PostingChoiceOfTwo),
-    ("clone a squadron and queue its reinforcements", FleetOrdersScenarios.CloneSquadronQueuesReinforcements)
+    ("clone a squadron and queue its reinforcements", FleetOrdersScenarios.CloneSquadronQueuesReinforcements),
+    ("opt-in flagship tow keeps fit and cargo, loaner as fallback", FleetOrdersScenarios.FlagshipTowKeepsFitAndCargo)
 };
 try
 {

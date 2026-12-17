@@ -419,4 +419,90 @@ internal static class FleetOrdersScenarios
         Check.That(!game.Execute(new CloneSquadron(source.Id)).Ok, "A squadron was cloned after losing its home yard.");
         Check.World(built);
     }
+
+    private static Campaign WreckFixture(bool tow, int credits = 3000)
+    {
+        var game = Campaign.New();
+        Check.Give(game, new SetRelation(Banner.Cinder, Relation.War));
+        if (tow) Check.Give(game, new SetFlagshipTow(true));
+        game.Of(Banner.Freehold).Credits = credits;
+        var ship = game.Flagship;
+        var enemy = game.State.Ships.First(item => item.Banner == Banner.Cinder);
+        ship.ModuleWear = new float[8];
+        ship.ModuleWear[(int)Slot.Drive] = 40;
+        ship.Sector = ship.Next = new(1);
+        ship.Position = new(350, 0);
+        ship.Velocity = default;
+        ship.Docked = false;
+        ship.Cargo = new(Alloy: 9, Cells: 5);
+        ship.HitPoints = 4;
+        ship.Shield = 0;
+        game.State.Shots.Add(new() { Owner = enemy.Id, Banner = enemy.Banner, Position = ship.Position - new Vector2(53, 0),
+            Damage = 30, TicksLeft = 30, Velocity = new(5500, 0) });
+        return game;
+    }
+
+    private static void Wreck(Campaign game)
+    {
+        for (var tick = 0; tick < 20 && game.Flagship.Sector != Catalog.Home; tick++) Check.Tick(game, 1);
+    }
+
+    public static void FlagshipTowKeepsFitAndCargo()
+    {
+        Check.That(!Campaign.New().State.FlagshipTow && !System.Text.Encoding.UTF8.GetString(Campaign.New().Serialize()).Contains("FlagshipTow"),
+            "The flagship tow was on, or saved, by default.");
+
+        // Default: the loaner rescue still replaces the wrecked flagship.
+        var control = WreckFixture(tow: false);
+        var name = control.Flagship.Name;
+        Wreck(control);
+        Check.That(control.State.Progress.LastRecovery is { } rescue && rescue.LostShip == name &&
+            control.Flagship is { Name: "Rescue Wren", Hull: Hull.Rig, ModuleWear: null },
+            "Without the tow the flagship was not replaced by the loaner.");
+
+        // Tow: the wrecked flagship reaches the nearest owned yard with its fit, wear and cargo.
+        var game = WreckFixture(tow: true);
+        var ship = game.Flagship;
+        var (hull, fit, crew) = (ship.Hull, ship.Fit, ship.Crew);
+        var quote = game.QuoteFlagshipTow() ?? throw new InvalidOperationException("No tow quote with an owned yard in reach.");
+        Check.That(quote.Yard == Catalog.Home && quote.Fee == Campaign.FlagshipTowBaseFee + Campaign.FlagshipTowHopFee * quote.Hops &&
+            quote.Hops > 0, "The tow quote did not price the hops to the nearest owned yard.");
+        var credits = game.Credits;
+        Wreck(game);
+        Check.That(game.State.Progress.LastRecovery is null && game.Flagship == ship && ship.Name == name && ship.Hull == hull &&
+            ship.Fit == fit && ship.Crew == crew && ship.ModuleWear?[(int)Slot.Drive] == 40 && ship.Cargo == new Load(Alloy: 9, Cells: 5),
+            "The tow did not keep the flagship's hull, fit, wear, crew and cargo.");
+        Check.That(ship.Sector == Catalog.Home && ship.Docked && ship.TransitSeconds == 0 && ship.Alive &&
+            ship.HitPoints == (int)MathF.Ceiling(ship.MaximumHull * .1f) && game.Credits == credits - quote.Fee,
+            "The tow did not dock the flagship at the yard, on a tenth of its hull, for the quoted fee.");
+        Check.That(!game.State.Sectors.SelectMany(sector => sector.Flotsam).Any(item => item.Material == Material.Alloy && item.Units > 0 &&
+            game.At(new(1)).Flotsam.Contains(item)), "The towed flagship still spilled its cargo.");
+        Check.Tick(game, Campaign.TicksPerSecond * 3);
+        Check.That(ship.Sector == Catalog.Home && ship.HitPoints == (int)MathF.Ceiling(ship.MaximumHull * .1f) &&
+            game.FlagshipTowedTick >= 0 && game.State.Telemetry.FlagshipHullLossRate == 0 &&
+            !game.State.Log.Any(notice => notice.Tick >= game.FlagshipTowedTick && notice.Text.Contains("hull breach", StringComparison.Ordinal)),
+            "The towed flagship kept losing hull or raised a hull breach alarm at the yard.");
+        var resumed = Campaign.Deserialize(game.Serialize());
+        Check.That(resumed.State.FlagshipTow && resumed.Flagship.Cargo == ship.Cargo && resumed.Flagship.HitPoints == ship.HitPoints,
+            "The tow setting or the towed flagship changed across a save.");
+        Check.Give(game, new Repair(ship.Id));
+        Check.That(ship.HitPoints == ship.MaximumHull, "The towed flagship could not be repaired at the yard.");
+        Check.World(game);
+
+        // Fallbacks: an unpaid fee or no reachable owned yard still brings the loaner.
+        var broke = WreckFixture(tow: true, credits: Campaign.FlagshipTowBaseFee - 1);
+        Wreck(broke);
+        Check.That(broke.State.Progress.LastRecovery is not null && broke.Flagship.Name == "Rescue Wren",
+            "An unpaid tow fee did not fall back to the loaner.");
+        var stranded = WreckFixture(tow: true);
+        foreach (var sector in stranded.State.Sectors)
+            if (sector.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Shipyard)) port.Integrity = 0;
+        Check.That(stranded.QuoteFlagshipTow() is null, "A wrecked yard was quoted for the tow.");
+        var strandedCredits = stranded.Credits;
+        Wreck(stranded);
+        Check.That(stranded.State.Progress.LastRecovery is not null && stranded.Flagship.Name == "Rescue Wren" &&
+            stranded.Credits == strandedCredits, "With no owned yard the tow charged a fee or skipped the loaner.");
+        Check.Give(game, new SetFlagshipTow(false));
+        Check.That(!game.State.FlagshipTow, "The flagship tow could not be turned off.");
+    }
 }

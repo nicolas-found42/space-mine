@@ -731,6 +731,7 @@ public sealed partial class Campaign
             return;
         }
 
+        if (ship.Id == State.Flagship && TowFlagshipToYard(ship)) return;
         var sector = At(ship.Sector);
         if (ship.Id == State.Flagship && TowedCargo is { } tow) tow.Towed = false;
         ReleaseCaptain(ship.Id);

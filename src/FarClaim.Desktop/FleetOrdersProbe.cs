@@ -12,6 +12,39 @@ internal sealed partial class FarClaimGame
     private ShipId probeHunter;
     private PostingOffer probeChosenOffer;
 
+    private void PrepareFlagshipTowProbe()
+    {
+        campaign = Campaign.New();
+        var flagship = campaign.Flagship;
+        flagship.Sector = flagship.Next = new(1);
+        flagship.Docked = false;
+        Navigate(Deck.Fleet);
+        fleetAux = FleetAux.Tactics;
+        fleetFilter = FleetFilter.All;
+        SelectShip(flagship);
+        showCrewPostings = false;
+        toastSeconds = 0;
+    }
+
+    private void PrepareFlagshipWreck()
+    {
+        if (!Apply(new SetRelation(Banner.Cinder, Relation.War)).Ok)
+            throw new InvalidOperationException("The tow probe could not establish hostile fire.");
+        var ship = campaign.Flagship;
+        var enemy = campaign.State.Ships.First(item => item.Banner == Banner.Cinder);
+        campaign.Of(Banner.Freehold).Credits = 3000;
+        ship.Position = new(350, 0);
+        ship.Velocity = default;
+        ship.Cargo = new(Alloy: 9, Cells: 5);
+        ship.HitPoints = 4;
+        ship.Shield = 0;
+        campaign.State.Shots.Add(new() { Owner = enemy.Id, Banner = enemy.Banner, Position = ship.Position - new System.Numerics.Vector2(53, 0),
+            Damage = 30, TicksLeft = 30, Velocity = new(5500, 0) });
+        laneLocked = true;
+        Navigate(Deck.Cockpit);
+        flightClock.Reset();
+    }
+
     private void PrepareSquadronCloneProbe()
     {
         campaign = Campaign.New();
@@ -156,6 +189,33 @@ internal sealed partial class FarClaimGame
                 break;
             case 84:
                 Console.WriteLine("Squadron clone passed: CLONE copied the squadron and queued its first hull.");
+                PrepareFlagshipTowProbe();
+                break;
+            case 85:
+                click("FLAGSHIP TOW: OFF");
+                break;
+            case 86:
+                if (!campaign.State.FlagshipTow || !hotspots.Any(item => item.Label == "FLAGSHIP TOW: ON" && item.Enabled) ||
+                    campaign.QuoteFlagshipTow() is not { Hops: > 0 })
+                    throw new InvalidOperationException("The flagship tow toggle did not enable a quoted tow.");
+                captureNext = "165-flagship-tow";
+                break;
+            case 87:
+                PrepareFlagshipWreck();
+                break;
+            case 88:
+                RunTicks(Campaign.StepTime * 20, default);
+                break;
+            case 89:
+                if (campaign.Flagship is not { Docked: true, Name: "Tin Finch" } towed || towed.Sector != Catalog.Home ||
+                    towed.Cargo != new Load(Alloy: 9, Cells: 5) || campaign.State.Progress.LastRecovery is not null ||
+                    deck != Deck.Fleet || selectedShip != towed.Id || laneLocked ||
+                    !hotspots.Any(item => item.Label.StartsWith("REPAIR", StringComparison.Ordinal) && item.Enabled))
+                    throw new InvalidOperationException("The wrecked flagship was not towed to the yard with its cargo and a repair offer.");
+                captureNext = "166-flagship-towed";
+                break;
+            case 90:
+                Console.WriteLine("Flagship tow passed: the toggle enabled a quoted tow; a wreck docked the flagship at the yard with its cargo and a repair offer.");
                 Console.WriteLine("Fleet order probes passed.");
                 Exit();
                 break;

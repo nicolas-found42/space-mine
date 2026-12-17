@@ -135,6 +135,7 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(roleEffect, 489, 595, 880, 13, Ink.Dim);
         DrawTacticalFocus(sector, 489, 620, 880);
         if (ship.Id != campaign.State.Flagship) DrawRaiderHunt(ship, 755);
+        else DrawFlagshipTow(795);
         if (ship.Id == campaign.State.Flagship &&campaign.FindWithdrawalYard(ship) is { } yard)
         {
             if (yard == sector)

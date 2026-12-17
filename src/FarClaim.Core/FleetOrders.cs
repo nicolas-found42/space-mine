@@ -13,6 +13,7 @@ public sealed partial class Campaign
         OrderWing wing => IssueWingOrder(wing),
         HuntRaiderFleet hunt => IssueRaiderHunt(hunt),
         CloneSquadron clone => CloneSquadronTemplate(clone),
+        SetFlagshipTow tow => ToggleFlagshipTow(tow),
         _ => ActionResult.Reject("Unknown fleet order.")
     };
 
