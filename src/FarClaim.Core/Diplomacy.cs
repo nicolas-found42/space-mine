@@ -84,6 +84,8 @@ public sealed partial class Campaign
 
         Of(Banner.Freehold).Credits -= terms.Fee;
         Of(cmd.Target).Credits += terms.Fee;
+        RecordEconomy(EconomyEntryKind.FactionActivity, Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Faction, terms.Fee);
         pair.Status = Relation.Neutral;
         pair.ChangedAt = State.Tick;
         var strat = Strategic;

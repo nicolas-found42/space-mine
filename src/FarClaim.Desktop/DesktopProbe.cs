@@ -8,6 +8,15 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    // Probe fixture helper: the legacy Commission command now queues through the yard;
+    // probes settle the queued project without simulating its construction clock.
+    private ActionResult ProbeCommission(Hull hull, SectorId at)
+    {
+        var result = Apply(new QueueHull(hull, at));
+        if (result.Ok) campaign.CompleteQueuedHullForSetup(at);
+        return result;
+    }
+
     private ReplayRecording? replay;
     private int segmentIndex;
     private int ticksRemaining;
@@ -406,7 +415,7 @@ internal sealed partial class FarClaimGame
             case 642:
                 Console.WriteLine("Fleet withdrew, repaired, resumed and posted the carrier. Overlapping save requests reopened the latest completed tick.");
                 PrepareContractProbe();
-                if (!Apply(new Commission(Hull.Hauler, Catalog.Home)).Ok)
+                if (!ProbeCommission(Hull.Hauler, Catalog.Home).Ok)
                     throw new InvalidOperationException("The blocked freight fixture could not commission a carrier.");
                 var carrier = campaign.State.Ships[^1];
                 if (!Apply(new Recruit(carrier.Id, carrier.RequiredCrew)).Ok)
@@ -1107,7 +1116,7 @@ internal sealed partial class FarClaimGame
                 campaign = Campaign.New();
                 campaign.Of(Banner.Freehold).Credits = 1200;
                 campaign.Local.Port!.Stock = new(Alloy: 12, Cells: 8);
-                if (!Apply(new Commission(Hull.Rig, Catalog.Home)).Ok)
+                if (!ProbeCommission(Hull.Rig, Catalog.Home).Ok)
                     throw new InvalidOperationException("Could not commission the keyboard hire fixture.");
                 SelectShip(campaign.State.Ships[^1]);
                 Navigate(Deck.Fleet);
@@ -1228,7 +1237,7 @@ internal sealed partial class FarClaimGame
                     Owner = Banner.Freehold,
                     Facilities = Facilities.Relay
                 };
-                if (!Apply(new Commission(Hull.Hauler, Catalog.Home)).Ok)
+                if (!ProbeCommission(Hull.Hauler, Catalog.Home).Ok)
                     throw new InvalidOperationException("Could not commission the origin stock fixture.");
                 var supplyHauler = campaign.State.Ships[^1];
                 if (!Apply(new Recruit(supplyHauler.Id, supplyHauler.RequiredCrew)).Ok ||
@@ -2392,7 +2401,7 @@ internal sealed partial class FarClaimGame
         campaign = Campaign.New();
         campaign.Of(Banner.Freehold).Credits = 4200;
         campaign.Local.Port!.Stock = new(Alloy: 48, Cells: 42);
-        if (!Apply(new Commission(Hull.Escort, Catalog.Home)).Ok || !Apply(new Construct(Catalog.Home, Facility.Battery)).Ok)
+        if (!ProbeCommission(Hull.Escort, Catalog.Home).Ok || !Apply(new Construct(Catalog.Home, Facility.Battery)).Ok)
             throw new InvalidOperationException("The escort fixture could not commission its ship and battery.");
         var escort = campaign.State.Ships[^1];
         if (!Apply(new Recruit(escort.Id, escort.RequiredCrew)).Ok)
@@ -2444,7 +2453,7 @@ internal sealed partial class FarClaimGame
         campaign.At(new(1)).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Funds = 2400 };
         campaign.At(new(1)).Controller = Banner.Freehold;
         campaign.Of(Banner.Freehold).Credits = 4200;
-        if (!Apply(new Commission(Hull.Hauler, Catalog.Home)).Ok)
+        if (!ProbeCommission(Hull.Hauler, Catalog.Home).Ok)
             throw new InvalidOperationException("The regional posting fixture could not commission its carrier.");
         var worker = campaign.State.Ships[^1];
         if (!Apply(new Recruit(worker.Id, worker.RequiredCrew)).Ok ||
@@ -2471,7 +2480,7 @@ internal sealed partial class FarClaimGame
         campaign.Flagship.Position = new(0, 95);
         campaign.Flagship.Docked = true;
         campaign.Of(Banner.Freehold).Credits = 4500;
-        if (!Apply(new Commission(Hull.Hauler, Catalog.Home)).Ok)
+        if (!ProbeCommission(Hull.Hauler, Catalog.Home).Ok)
             throw new InvalidOperationException("The Atlas fixture could not commission a hauler.");
         var hauler = campaign.State.Ships[^1];
         if (!Apply(new Recruit(hauler.Id, hauler.RequiredCrew)).Ok)
@@ -2500,7 +2509,7 @@ internal sealed partial class FarClaimGame
         ship.Sector = ship.Next = Catalog.Home;
         ship.Docked = true;
         campaign.At(Catalog.Home).Port!.Stock = new(Alloy: 48, Cells: 42);
-        if (!Apply(new Commission(Hull.Hauler, Catalog.Home)).Ok)
+        if (!ProbeCommission(Hull.Hauler, Catalog.Home).Ok)
             throw new InvalidOperationException("Could not commission the relay supply carrier.");
         var carrier = campaign.State.Ships[^1];
         if (!Apply(new Recruit(carrier.Id, carrier.RequiredCrew)).Ok ||

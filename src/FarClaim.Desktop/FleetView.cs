@@ -45,6 +45,32 @@ internal sealed partial class FarClaimGame
     private string StandingOrderStatus(Ship ship) => ship.Voyage != Voyage.Departing ? ship.Status :
         planningPaused ? "Order accepted · starts on resume" : "Order accepted · crew preparing";
 
+    // The order lifecycle reported beside the selected ship. Stages follow the
+    // physical trip: awaiting stock or room, reserved, loading, in transit,
+    // unloading and delivered; blocked or cancelled states stay explicit.
+    private static string FleetOrderLifecycle(Ship ship, bool routeBlocked, bool stockBlocked, bool depotWaiting,
+        bool atStockTarget)
+    {
+        if (ship.Withdrawal is not null) return $"WITHDRAWAL · {ship.Withdrawal.Phase.ToString().ToUpperInvariant()}";
+        if (ship.Freight is { } contract)
+            return contract.Phase == FreightPhase.Loaded
+                ? ship.TransitSeconds > 0 ? "IN TRANSIT" : ship.Sector == contract.Terms.Destination ? "UNLOADING" : "LOADED"
+                : ship.TransitSeconds > 0 ? "IN TRANSIT · TO FREIGHT" : "LOADING FREIGHT";
+        if (ship.Shipment is not null)
+            return ship.TransitSeconds > 0 ? "IN TRANSIT"
+                : ship.Sector == ship.Shipment.Destination ? "UNLOADING"
+                : ship.Sector == ship.Shipment.Origin ? "LOADING" : "RESERVED";
+        if (routeBlocked) return "BLOCKED · ROUTE";
+        if (stockBlocked) return "AWAITING STOCK";
+        if (atStockTarget) return "RESERVED · STOCK TARGET";
+        if (depotWaiting) return "AWAITING SPACE";
+        if (ship.Voyage == Voyage.Delivering) return "UNLOADING";
+        if (ship.Voyage == Voyage.Waiting) return "WAITING";
+        if (ship.Voyage == Voyage.Working) return "WORKING";
+        if (ship.Voyage == Voyage.Idle) return ship.Order.Duty == Duty.Standby ? "IDLE" : "READY";
+        return "PLANNING";
+    }
+
     private OrderMode DraftModeForDuty => orderDuty switch
     {
         Duty.Haul when draftOrderMode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve => draftOrderMode,
@@ -204,6 +230,8 @@ internal sealed partial class FarClaimGame
             AtStockTarget(ship) ? $"{Catalog.Sector(ship.Order.Destination).Name} · Active stock target met ({ship.Order.StockTarget} T)" :
             depotWaiting ? $"{Catalog.Sector(ship.Order.Destination).Name} · {ship.Status[..ship.Status.IndexOf(" · ", StringComparison.Ordinal)]}" :
             StandingOrderStatus(ship);
+        if (ship.Id != campaign.Flagship.Id || ship.Order.Duty != Duty.Standby)
+            status = $"{FleetOrderLifecycle(ship, routeBlocker is not null, stockBlocked, depotWaiting, AtStockTarget(ship))} · {status}";
         var warning = peaceBlocker is not null || routeBlocker is not null || FleetAlert(ship);
         var statusTone = ship.HitPoints < ship.MaximumHull * .3f ? Ink.Red : warning ? Ink.Amber :
             orderPending ? Cyan : Ink.Mint;
@@ -264,6 +292,10 @@ internal sealed partial class FarClaimGame
         else if (depotDelivery)
             DrawTrimmed($"{deliverySpec.Name} depot · Unpaid stock. Sell at Exchange pays for new loads.",
                 489, 436, 608, 14, Ink.Amber);
+        else if (ship.SuspendedOrder is { } suspendedOrder && ship.Order.Duty != Duty.Standby)
+            DrawTrimmed($"TEMPORARY ORDER · RESUMES {suspendedOrder.Duty.ToString().ToUpperInvariant()} · " +
+                $"{Catalog.Sector(suspendedOrder.Source).Name} → {Catalog.Sector(suspendedOrder.Destination).Name}",
+                489, 436, 850, 14, Cyan);
         else if (!owner && IsCargoDuty(ship.Order.Duty) && campaign.At(deliveryAt).Port is { } destination &&
             (ship.Order.SettleAtExchange || destination.Owner != ship.Banner))
             DrawTrimmed($"{deliverySpec.Name} Exchange · Proceeds depend on buyer demand.", 489, 436, 850, 15, Ink.Mint);
@@ -338,14 +370,27 @@ internal sealed partial class FarClaimGame
                 if (mode != OrderMode.Recurring)
                 {
                     var preview = campaign.PreviewAutonomy(ship, orderDraft);
-                    var estimate = preview.TravelSeconds is { } travel ? $" · ~{travel}s lane time" : "";
+                    var bounds = preview.MinArrivalSeconds >= 0
+                        ? preview.MinArrivalSeconds == preview.MaxArrivalSeconds ? $"ETA {preview.MinArrivalSeconds}s"
+                        : $"ETA {preview.MinArrivalSeconds}-{preview.MaxArrivalSeconds}s" : "ETA OPEN";
+                    var fuelNote = preview.FuelShortfall > 0 ? $" · NEED {preview.ReplacementCells} CELL" : "";
+                    var tempNote = mode == OrderMode.DeliverOnce &&
+                        (ship.SuspendedOrder is not null || ship.Order.Duty != Duty.Standby && ship.Order != orderDraft)
+                        ? "TEMP · RESTORES STANDING · " : "";
                     var info = preview.Blocker ?? (mode == OrderMode.MineUntilFull
-                        ? $"{preview.Achievable} T available at belt"
-                        : $"{preview.Achievable} T · {preview.Receiving} T buyer room{estimate}");
+                        ? $"{tempNote}{preview.Achievable} T AT BELT · {preview.CompetingCommitments} COMMITTED · {bounds}{fuelNote}"
+                        : $"{tempNote}{preview.Achievable} T · {preview.Receiving} T ROOM · {preview.CompetingCommitments} COMMITTED · {bounds}{fuelNote}");
                     DrawTrimmed(info, 1043, 491, 311, 12, preview.Blocker is null ? Cyan : Ink.Amber);
                 }
-                else DrawTrimmed(draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE" : "DRAFT · STORE IN DEPOT"),
-                    1043, 491, 311, 12, draftBlocker is not null ? Ink.Amber : Cyan);
+                else
+                {
+                    var route = campaign.PreviewOrder(ship.Id, orderDraft);
+                    var detail = draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE" : "DRAFT · STORE IN DEPOT");
+                    if (draftBlocker is null && route.Condition == RouteCondition.Ready)
+                        detail += $" · {route.CompetingCommitments} COMMITTED" +
+                            (route.FuelShortfall > 0 ? $" · NEED {route.ReplacementCells} CELL" : "");
+                    DrawTrimmed(detail, 1043, 491, 311, 12, draftBlocker is not null ? Ink.Amber : Cyan);
+                }
             }
             else if (IsCargoDuty(orderDuty))
                 draw.Right(draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" : "DRAFT · STORE IN DEPOT WITHOUT PAYOUT"),

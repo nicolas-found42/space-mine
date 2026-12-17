@@ -861,32 +861,6 @@ public sealed partial class Campaign
             : ActionResult.Accept($"Installed {spec.Name} / refunded {-cost:N0} cr.");
     }
 
-    private ActionResult BuyShip(Banner buyer, Hull hull, SectorId sector)
-    {
-        if (!Valid(sector) || !Enum.IsDefined(hull) || At(sector).Port is not { } port ||
-            port.Owner != buyer || !port.Has(Facility.Shipyard))
-            return ActionResult.Reject("A faction-owned shipyard is required.");
-        if (State.Ships.Count >= MaximumShips)
-            return ActionResult.Reject("Campaign ship registry is full.");
-        if (port.Build is not null)
-            return ActionResult.Reject("The yard is occupied by another project.");
-        if ((hull == Hull.Frigate && port.Level < 2) || (hull == Hull.Capital && port.Level < 3))
-            return ActionResult.Reject("The yard needs level II for frigates or level III for capitals.");
-
-        var spec = Catalog.Ship(hull);
-        var faction = Of(buyer);
-        if (faction.Credits < spec.Price)
-            return ActionResult.Reject($"Commissioning needs {spec.Price:N0} cr (have {faction.Credits:N0} cr).");
-        if (Catalog.Materials.Any(material => DepotSpendable(port, material, PortSupplyPriority.Industry) < spec.Materials[material]))
-            return ActionResult.Reject("Shipyard warehouse lacks unreserved construction materials.");
-
-        if ((long)port.Funds + spec.Price > int.MaxValue)
-            return ActionResult.Reject("Shipyard treasury limit reached.");
-        FundHull(port, sector, buyer, hull, spec.Materials, spec.Price);
-        var ship = LaunchHull(port, sector, buyer, hull, spec.Materials);
-        return ActionResult.Accept($"{ship.Name} commissioned at {Catalog.Sector(sector).Name}.");
-    }
-
     private ActionResult Hire(ShipId id, int count)
     {
         if (Find(id) is not { Banner: Banner.Freehold, Alive: true } ship || !CanServiceAtYard(ship))
@@ -1050,6 +1024,8 @@ public sealed partial class Campaign
 
         Of(Banner.Freehold).Credits -= price;
         Of(banner).Credits += price;
+        RecordEconomy(EconomyEntryKind.FactionActivity, Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Faction, price);
         pair.Status = status;
         pair.ChangedAt = State.Tick;
 

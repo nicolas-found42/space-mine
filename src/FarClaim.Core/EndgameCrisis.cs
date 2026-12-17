@@ -182,6 +182,12 @@ public sealed partial class Campaign
         port.Stock -= MegastructureStageCost;
         RecordStockFlow(port, Material.Alloy, StockPool.Depot, -MegastructureStageCost.Alloy);
         RecordStockFlow(port, Material.Cells, StockPool.Depot, -MegastructureStageCost.Cells);
+        RecordEconomy(EconomyEntryKind.Construction, cmd.Sector, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Exchange, MegastructureStageCredits);
+        RecordEconomy(EconomyEntryKind.Construction, cmd.Sector, Banner.Freehold, EconomyAccount.Depot,
+            EconomyAccount.Consumed, material: Material.Alloy, units: MegastructureStageCost.Alloy);
+        RecordEconomy(EconomyEntryKind.Construction, cmd.Sector, Banner.Freehold, EconomyAccount.Depot,
+            EconomyAccount.Consumed, material: Material.Cells, units: MegastructureStageCost.Cells);
 
         if (project is null)
         {

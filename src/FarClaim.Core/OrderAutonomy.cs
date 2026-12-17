@@ -28,7 +28,8 @@ public sealed partial class Ship
 }
 
 public readonly record struct AutonomyPreview(int Aboard, int Supply, int Receiving, int Achievable, int Hops,
-    int? TravelSeconds, string? Blocker);
+    int? TravelSeconds, string? Blocker, int CompetingCommitments = 0, int MinArrivalSeconds = -1,
+    int MaxArrivalSeconds = -1, int FuelShortfall = 0, int ReplacementCells = 0);
 
 public sealed partial class Campaign
 {
@@ -51,14 +52,20 @@ public sealed partial class Campaign
             var room = Math.Max(0, ship.Capacity - ship.Cargo.Total);
             var belt = At(order.Source).Rocks.Where(rock => rock.Material == order.Material).Sum(rock => rock.Units);
             return new(ship.Cargo[order.Material], belt, 0, Math.Min(room, belt), hops, seconds,
-                room == 0 ? "Hold already full" : belt == 0 ? "No matching seam at the selected belt" : null);
+                room == 0 ? "Hold already full" : belt == 0 ? "No matching seam at the selected belt" : null,
+                preview.CompetingCommitments, preview.MinArrivalSeconds, preview.MaxArrivalSeconds,
+                preview.FuelShortfall, preview.ReplacementCells);
         }
 
         var aboard = ship.Cargo[order.Material];
         if (At(order.Destination).Port is not { } buyer || !Accessible(ship.Banner, order.Destination))
-            return new(aboard, 0, 0, 0, hops, seconds, "Destination port unavailable");
+            return new(aboard, 0, 0, 0, hops, seconds, "Destination port unavailable",
+                preview.CompetingCommitments, preview.MinArrivalSeconds, preview.MaxArrivalSeconds,
+                preview.FuelShortfall, preview.ReplacementCells);
         if (order.Autonomy.Mode == OrderMode.SellAboveReserve && At(order.Source).Port?.Owner != ship.Banner)
-            return new(aboard, 0, 0, 0, hops, seconds, "Sell above reserve needs an owned origin depot");
+            return new(aboard, 0, 0, 0, hops, seconds, "Sell above reserve needs an owned origin depot",
+                preview.CompetingCommitments, preview.MinArrivalSeconds, preview.MaxArrivalSeconds,
+                preview.FuelShortfall, preview.ReplacementCells);
         var origin = At(order.Source).Port;
         var supply = origin is not null && Accessible(ship.Banner, order.Source)
             ? HaulOriginStock(ship.Banner, origin, order) : 0;
@@ -72,7 +79,9 @@ public sealed partial class Campaign
             obtainable == 0 ? "Awaiting surplus stock or buyer intake" :
             preview.Condition is RouteCondition.WaitingForLane ? "Waiting for a safe lane" :
             preview.Condition is RouteCondition.WaitingForFuel ? "Waiting for fuel" : null;
-        return new(aboard, supply, receiving, once ? Math.Min(obtainable, required) : obtainable, hops, seconds, blocker);
+        return new(aboard, supply, receiving, once ? Math.Min(obtainable, required) : obtainable, hops, seconds, blocker,
+            preview.CompetingCommitments, preview.MinArrivalSeconds, preview.MaxArrivalSeconds,
+            preview.FuelShortfall, preview.ReplacementCells);
     }
 
     private static int HaulSourceFloor(Banner banner, Port source, Order order)

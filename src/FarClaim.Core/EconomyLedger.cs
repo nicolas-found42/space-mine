@@ -8,12 +8,16 @@ public enum EconomyEntryKind
 {
     SpotTrade, DepotTransfer, FeedstockConsumed, ProductMade, CivilianDemand, StationUpkeep,
     CrewPay, StationConstruction, YardFunding, Refit, CrewRecruitment, VesselRepair,
-    FreightReservation, FreightPickup, FreightDelivery, FreightRelease, FeederTransfer, WreckRecovery
+    FreightReservation, FreightPickup, FreightDelivery, FreightRelease, FeederTransfer, WreckRecovery,
+    Combat, Construction, CharterReward, Destruction, Salvage, FactionActivity, Extraction, Services
 }
 
 // From/To describe the direction of positive amounts. Freight reservation and
 // release carry the contract ID so its separate escrow movements reconcile.
-public enum EconomyAccount { Faction, Exchange, Depot, Vessel, Civilian, Escrow, Industry, Consumed, YardReserve, Debris }
+// Natural is the outside world: extraction, salvage and anomaly recovery draw
+// from it, and nothing in the internal accounts mints credits or goods without
+// a matching ledger entry.
+public enum EconomyAccount { Faction, Exchange, Depot, Vessel, Civilian, Escrow, Industry, Consumed, YardReserve, Debris, Natural }
 
 public sealed record EconomyEntry(long Tick, EconomyEntryKind Kind, SectorId Sector, Banner Actor,
     EconomyAccount From, EconomyAccount To, int Credits, Material? Material = null, int Units = 0,
@@ -26,7 +30,20 @@ public sealed partial class CampaignState
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long EconomyCreditsConsumed { get; set; }
+
+    // Cumulative credits introduced from outside the internal accounts (Natural -> Faction/Exchange).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long EconomyCreditsSourced { get; set; }
+
+    // Circulating credits at campaign creation. Old saves capture a baseline on their first audit.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? EconomyOriginCredits { get; set; }
 }
+
+public sealed record EconomyAudit(long Tick, long WorldCredits, long CreditsConsumed, long CreditsSourced,
+    long OriginCredits, long ExpectedCredits, bool CreditsConserved, bool LedgerValid, int LedgerEntries,
+    IReadOnlyDictionary<EconomyEntryKind, int> RecentKinds, IReadOnlyDictionary<Material, int> MaterialHoldings,
+    string? Failure = null);
 
 public sealed partial class Campaign
 {
@@ -34,6 +51,72 @@ public sealed partial class Campaign
 
     public IEnumerable<EconomyEntry> RecentEconomyEntries(SectorId at) =>
         State.EconomyLedger?.Where(entry => entry.Sector == at).Reverse() ?? [];
+
+    // Every place internal credits can sit. Used by the conservation audit and
+    // by the scenario fixtures that check whole-world accounting.
+    public long WorldCredits() =>
+        (State.Strategic?.FoundingProjects.Sum(project => (long)project.HeldCredits) ?? 0) +
+        (State.Strategic?.PassageBonds.Values.Sum(bond => (long)bond.HeldCredits) ?? 0) +
+        State.Factions.Sum(faction => (long)faction.Credits) +
+        State.Sectors.Sum(sector => (long)sector.CivilianSpend + (sector.Port?.Funds ?? 0)) +
+        State.Ships.Sum(ship => ship.Freight is { } contract ? (long)contract.Terms.Payout + contract.Terms.Collateral +
+            (contract.Phase == FreightPhase.AwaitingPickup ? contract.Terms.Purchase : 0) : 0);
+
+    // Physical commodity holdings in player, faction and civilian hands. Rocks and
+    // the outside world remain natural stock rather than tracked holdings.
+    public IReadOnlyDictionary<Material, int> MaterialHoldings()
+    {
+        var totals = new Dictionary<Material, int>();
+        void Add(Material material, int units)
+        {
+            if (units == 0) return;
+            totals[material] = totals.GetValueOrDefault(material) + units;
+        }
+        foreach (var sector in State.Sectors)
+        {
+            if (sector.Port is { } port)
+            {
+                foreach (var material in Catalog.Materials)
+                {
+                    Add(material, port.Stock[material]);
+                    Add(material, port.MarketStock[material]);
+                    if (port.Build is { } project)
+                    {
+                        Add(material, project.Materials[material]);
+                        Add(material, project.StagedInputs[material]);
+                    }
+                }
+            }
+            foreach (var item in sector.Flotsam) Add(item.Material, item.Units);
+            if (sector.Deposit is { } tap) Add(tap.Feed, tap.Stored);
+        }
+        foreach (var ship in State.Ships)
+            if (ship.Alive)
+                foreach (var material in Catalog.Materials)
+                {
+                    Add(material, ship.Cargo[material]);
+                    Add(material, ship.Packed[material]);
+                }
+        return totals;
+    }
+
+    public EconomyAudit AuditEconomy()
+    {
+        var world = WorldCredits();
+        if (State.EconomyOriginCredits is null)
+            State.EconomyOriginCredits = world + State.EconomyCreditsConsumed - State.EconomyCreditsSourced;
+        var origin = State.EconomyOriginCredits.Value;
+        var expected = origin + State.EconomyCreditsSourced - State.EconomyCreditsConsumed;
+        var entries = State.EconomyLedger ?? [];
+        var kinds = new Dictionary<EconomyEntryKind, int>();
+        foreach (var entry in entries)
+            if (entry is not null) kinds[entry.Kind] = kinds.GetValueOrDefault(entry.Kind) + 1;
+        var valid = IsValidEconomyLedger(State);
+        var failure = !valid ? "The economy ledger failed its shape and account validation." :
+            expected != world ? $"Credit conservation drift: {world:N0} circulating, expected {expected:N0}." : null;
+        return new EconomyAudit(State.Tick, world, State.EconomyCreditsConsumed, State.EconomyCreditsSourced, origin,
+            expected, expected == world, valid, entries.Count, kinds, MaterialHoldings(), failure);
+    }
 
     private void RecordEconomy(EconomyEntryKind kind, SectorId at, Banner actor, EconomyAccount from,
         EconomyAccount to, int credits = 0, Material? material = null, int units = 0,
@@ -46,6 +129,7 @@ public sealed partial class Campaign
             credits = -credits;
         }
         if (to == EconomyAccount.Consumed) State.EconomyCreditsConsumed += credits;
+        if (from == EconomyAccount.Natural) State.EconomyCreditsSourced += credits;
         var ledger = State.EconomyLedger ??= [];
         if (ledger.Count == EconomyLedgerCapacity) ledger.RemoveAt(0);
         ledger.Add(new(State.Tick, kind, at, actor, from, to, credits, material, units, ship, freight));
@@ -69,8 +153,16 @@ public sealed partial class Campaign
             if (ship?.ConstructionBill is { } bill &&
                 (!bill.Covers(default) || Catalog.Materials.Any(material => bill[material] > 64)))
                 return false;
-        if (state.EconomyCreditsConsumed < 0) return false;
-        if (state.EconomyLedger is not { } entries) return state.EconomyCreditsConsumed == 0;
+        if (state.EconomyCreditsConsumed < 0 || state.EconomyCreditsSourced < 0) return false;
+        if (state.LaneSlots is { } laneSlots && laneSlots.Any(pair => pair.Value is null || pair.Key < 0 ||
+            pair.Key >= Catalog.SectorCount * Catalog.SectorCount || pair.Value.Interval < 0 ||
+            pair.Value.Used is < 0 or > Campaign.NarrowLaneSlots)) return false;
+        if (state.LaneFreightHistory is { } laneFreight && laneFreight.Any(pair => pair.Value is null ||
+            pair.Key < 0 || pair.Key >= Catalog.SectorCount * Catalog.SectorCount ||
+            pair.Value.Count > Campaign.LaneFlowBucketCount ||
+            pair.Value.Any(sample => sample is null || sample.Bucket < 0 || sample.Tons < 0))) return false;
+        if (state.EconomyOriginCredits is <= 0) return false;
+        if (state.EconomyLedger is not { } entries) return state.EconomyCreditsConsumed == 0 && state.EconomyCreditsSourced == 0;
         if (entries.Count > EconomyLedgerCapacity) return false;
         long previous = 0;
         long recentCreditSinks = 0;

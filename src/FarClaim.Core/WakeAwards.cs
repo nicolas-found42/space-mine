@@ -112,6 +112,8 @@ public sealed partial class Campaign
             return purchase;
         }
 
+        RecordEconomy(EconomyEntryKind.CharterReward, Catalog.Home, Banner.Freehold, EconomyAccount.Civilian,
+            EconomyAccount.Faction, offer.Payout);
         State.Progress.Settled |= 1UL << WakeAward;
         var discount = offer.Discount > 0 ? $" ({offer.Discount} cr Wake discount)" : "";
         return ActionResult.Accept($"Cash at the Wake filed / {offer.Payout} cr. {purchase.Message}{discount}");

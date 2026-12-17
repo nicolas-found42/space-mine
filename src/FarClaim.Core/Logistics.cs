@@ -29,20 +29,44 @@ public sealed partial class Campaign
             if (Charted(sector.Id) && clock % 9 == sector.Id.Value % 9 && sector.Rocks.Count < MaximumRocks - (sector.Lift?.Pieces ?? 0)) AddRock(sector, generated: true);
             if (sector.Id != Flagship.Sector)
             {
-                foreach (var flotsam in sector.Flotsam) flotsam.TicksLeft -= TicksPerSecond;
+                foreach (var flotsam in sector.Flotsam)
+                {
+                    flotsam.TicksLeft -= TicksPerSecond;
+                    if (flotsam.TicksLeft <= 0 && flotsam.Units > 0)
+                        RecordEconomy(EconomyEntryKind.Destruction, sector.Id, Banner.Freehold,
+                            EconomyAccount.Debris, EconomyAccount.Consumed, material: flotsam.Material, units: flotsam.Units);
+                }
                 sector.Flotsam.RemoveAll(static item => item.TicksLeft <= 0);
             }
         }
         priorityPacketShips.Clear();
-        foreach (var ship in State.Ships)
+        // Ships already queueing for a narrow-lane departure slot run first so
+        // longer waits keep their place ahead of new arrivals.
+        var laneOrder = State.Ships;
+        if (State.Ships.Any(static ship => ship.LaneWaitSeconds > 0))
+            laneOrder = State.Ships.OrderBy(static ship => ship.LaneWaitSeconds > 0 ? 0 : 1)
+                .ThenByDescending(static ship => ship.LaneWaitSeconds).ThenBy(static ship => ship.Id.Value).ToList();
+        foreach (var ship in laneOrder)
             if (HasPacketPriority(ship) && ship.Id != State.Flagship)
             {
                 priorityPacketShips.Add(ship.Id);
+                if (ship.LaneWaitSeconds > 0 && !ship.Status.StartsWith("Departure queue", StringComparison.Ordinal))
+                {
+                    ship.LaneWaitSeconds = 0;
+                    ship.LaneWaitKey = 0;
+                }
                 RunOrder(ship, clock);
             }
-        foreach (var ship in State.Ships)
+        foreach (var ship in laneOrder)
             if (ship.Alive && ship.Id != State.Flagship && !priorityPacketShips.Contains(ship.Id))
+            {
+                if (ship.LaneWaitSeconds > 0 && !ship.Status.StartsWith("Departure queue", StringComparison.Ordinal))
+                {
+                    ship.LaneWaitSeconds = 0;
+                    ship.LaneWaitKey = 0;
+                }
                 RunOrder(ship, clock);
+            }
         AccrueDutyCrewPay();
         foreach (var ships in sectorFleets) ships.Clear();
         foreach (var ship in State.Ships)
@@ -59,7 +83,7 @@ public sealed partial class Campaign
         EvaluateVictory();
     }
 
-    private ActionResult OrderShip(ShipId id, Order order)
+    private ActionResult OrderShip(ShipId id, Order order, bool temporary = false)
     {
         if (!Valid(order.Source) || !Valid(order.Destination) || !Enum.IsDefined(order.Duty) ||
             !Enum.IsDefined(order.Material) || Find(id) is not { Banner: Banner.Freehold, Alive: true } ship ||
@@ -85,6 +109,16 @@ public sealed partial class Campaign
         if (order.Ward is { } ward && (order.Duty != Duty.Escort || !CanEscort(ship) || !CanWard(ship, Find(ward))))
             return ActionResult.Reject("Name a living Freehold freighter or flagship for a crewed armed escort.");
         if (ship.Order == order) return ActionResult.Reject("That standing order is already active.");
+        // A one-off delivery or an explicitly temporary assignment suspends the
+        // existing standing order instead of replacing it. It is restored once
+        // the temporary assignment settles.
+        var suspendedOverride = order.Duty != Duty.Standby &&
+            (temporary || order.Autonomy.Mode == OrderMode.DeliverOnce);
+        var previousOrder = ship.Order;
+        if (suspendedOverride && previousOrder.Duty != Duty.Standby && previousOrder != order)
+            ship.SuspendedOrder ??= previousOrder;
+        else if (!suspendedOverride)
+            ship.SuspendedOrder = null;
         if (ship.Freight is { } job) ReleaseFreight(ship, job, FreightOutcome.Cancelled);
         if (ship.Shipment is not null)
         {
@@ -97,7 +131,10 @@ public sealed partial class Campaign
         ship.OutboundWatch = false;
         ship.WatchSeconds = 0;
         if (ship.TransitSeconds == 0) ship.Voyage = Voyage.Departing;
-        return ActionResult.Accept($"{ship.Name} / {order.Duty}: {Catalog.Sector(order.Source).Name} → {Catalog.Sector(order.Destination).Name}.");
+        var notice = ship.SuspendedOrder is { } suspended
+            ? $" Standing {suspended.Duty.ToString().ToLowerInvariant()} order suspended until this assignment settles."
+            : string.Empty;
+        return ActionResult.Accept($"{ship.Name} / {order.Duty}: {Catalog.Sector(order.Source).Name} → {Catalog.Sector(order.Destination).Name}.{notice}");
     }
 
     private static void SetStandingOrder(Ship ship, Order order)
@@ -200,7 +237,12 @@ public sealed partial class Campaign
             WaitForBookedRoute(ship, $"Meridian customs · need {duty} cr, screen or reroute the lane");
             return false;
         }
-        CollectMeridianTransitDuty(duty);
+        if (ship.Id != State.Flagship && !TryReserveLaneSlot(ship, ship.Sector, hop, State.Tick / TicksPerSecond))
+        {
+            WaitForBookedRoute(ship, DescribeLaneQueue(ship));
+            return false;
+        }
+        CollectMeridianTransitDuty(duty, ship.Sector);
         ship.Fuel--;
         if (ship.Shipment is { RecordSoloRun: true } shipment)
             ship.Shipment = shipment with { FuelHops = shipment.FuelHops + 1 };
@@ -647,6 +689,7 @@ public sealed partial class Campaign
             return;
         }
         ship.Shipment = null;
+        RecordLaneFreight(shipment.Origin, shipment.Destination, shipment.Units, ship.Banner);
         ship.Cargo = ship.Cargo.Add(shipment.Material, -shipment.Units);
         if (shipment.Sale)
         {
@@ -701,11 +744,29 @@ public sealed partial class Campaign
         if (oneOffOrder)
         {
             ship.LastOneOffDelivery = new(configuredSource, shipment.Destination, shipment.Material, shipment.Units, shipment.Payout, State.Tick);
-            ship.Order = Order.StandbyAt(ship.Sector);
-            ship.UnpaidOrder = paidCrew ? null : ship.Order;
-            ship.Voyage = Voyage.Idle;
-            ship.Status = $"Delivered once · {shipment.Units} t {MaterialName(shipment.Material)}" +
-                (paidCrew ? "" : " · crew unpaid");
+            var suspended = ship.SuspendedOrder;
+            if (suspended is { } next && paidCrew && next.Duty != Duty.Standby &&
+                IsRestoredOrderValid(ship) && ship.Crew >= ship.RequiredCrew && next.Autonomy.ValidFor(next))
+            {
+                ship.SuspendedOrder = null;
+                ship.Order = next;
+                ship.UnpaidOrder = null;
+                ship.Voyage = Voyage.Idle;
+                ship.Status = $"Delivered once · {shipment.Units} t {MaterialName(shipment.Material)} · resumed {next.Duty.ToString().ToLowerInvariant()} duty";
+                Report($"{ship.Name} resumed {next.Duty.ToString().ToLowerInvariant()} standing order after the one-off delivery.", NoticeKind.Info);
+            }
+            else
+            {
+                if (suspended is { } leftover && leftover.Duty != Duty.Standby && paidCrew)
+                    Report($"{ship.Name} could not resume the suspended {suspended.Value.Duty.ToString().ToLowerInvariant()} order · standing by.", NoticeKind.Alert);
+                if (suspended is not null && !paidCrew) ship.SuspendedOrder = suspended;
+                else ship.SuspendedOrder = null;
+                ship.Order = Order.StandbyAt(ship.Sector);
+                ship.UnpaidOrder = paidCrew ? null : ship.Order;
+                ship.Voyage = Voyage.Idle;
+                ship.Status = $"Delivered once · {shipment.Units} t {MaterialName(shipment.Material)}" +
+                    (paidCrew ? string.Empty : " · crew unpaid");
+            }
         }
         if (ship.Banner == Banner.Freehold && ship.Deliveries is 1 or 5 or 15)
             Report($"{ship.Name}: {ship.Status}.", NoticeKind.Trade);

@@ -140,7 +140,7 @@ public sealed partial class Campaign
     private void StartTenderHop(DepotTenderGroup group, DepotTenderVoyage trip, SectorId destination)
     {
         if (TenderHopBlocker(group, trip, destination, out var hop, out var duty) is not null) return;
-        CollectMeridianTransitDuty(duty);
+        CollectMeridianTransitDuty(duty, trip.Current);
         group.Voyage = trip with { Next = hop, Arrives = State.Tick + TenderHopTicks, Fuel = trip.Fuel - 1 };
     }
 

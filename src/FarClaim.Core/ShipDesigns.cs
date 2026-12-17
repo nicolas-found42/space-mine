@@ -63,6 +63,8 @@ public sealed partial class Campaign
         if (quote.Blocker is { } reason) return ActionResult.Reject(reason);
         Of(Banner.Freehold).Credits -= quote.NetCost;
         At(order.Yard).Port!.Funds += quote.NetCost;
+        RecordEconomy(EconomyEntryKind.Refit, order.Yard, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Exchange, quote.NetCost);
         foreach (var id in order.Ships)
         {
             var ship = Find(id)!;

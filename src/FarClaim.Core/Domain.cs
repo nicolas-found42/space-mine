@@ -902,7 +902,7 @@ public sealed record RespondToCrisis(CorridorCrisisResponse Response, SectorId? 
         !Enum.IsDefined(Response) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(CorridorCrisisResponse), (int)Response)) : WellFormed;
 }
 public sealed record DropBookmark(SectorId Sector, string Label, Vector2 Position) : Command;
-public sealed record Assign(ShipId Ship, Order Order) : Command
+public sealed record Assign(ShipId Ship, Order Order, bool Temporary = false) : Command
 {
     public override ActionResult ValidateShape() => Order.ValidateShape();
 }

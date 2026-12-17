@@ -322,6 +322,10 @@ public sealed partial class Ship
     public int ShieldDelay { get; set; }
     public int ActiveTicks { get; set; }
     public Order Order { get; set; }
+    // A standing order temporarily suspended by a one-off delivery or priority assignment.
+    // It is restored automatically when the temporary order completes.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Order? SuspendedOrder { get; set; }
     public SectorId? ProspectingSector { get; set; }
     public Voyage Voyage { get; set; }
     public SectorId Next { get; set; }

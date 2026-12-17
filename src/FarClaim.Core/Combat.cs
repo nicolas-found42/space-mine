@@ -726,10 +726,19 @@ public sealed partial class Campaign
         var cargoDrift = ship.Velocity * 0.35f;
         foreach (var material in Catalog.Materials)
         {
-            var units = (ship.Cargo[material] + ship.Packed[material]) / 2;
+            var total = ship.Cargo[material] + ship.Packed[material];
+            if (total <= 0) continue;
+            var units = total / 2;
             if (units > 0)
+            {
                 AddDebris(sector, ship.Position + Unit(Range(6284) / 1000f) * 22,
                     cargoDrift + Unit(Range(6284) / 1000f) * 65, material, units);
+                RecordEconomy(EconomyEntryKind.Destruction, sector.Id, ship.Banner, EconomyAccount.Vessel,
+                    EconomyAccount.Debris, material: material, units: units, ship: ship.Id);
+            }
+            if (total - units > 0)
+                RecordEconomy(EconomyEntryKind.Destruction, sector.Id, ship.Banner, EconomyAccount.Vessel,
+                    EconomyAccount.Consumed, material: material, units: total - units, ship: ship.Id);
         }
         DropHullSalvage(ship, sector);
         var cargoAboard = ship.Payload;

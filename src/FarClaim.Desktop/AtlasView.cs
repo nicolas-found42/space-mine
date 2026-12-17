@@ -7,6 +7,7 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private readonly AtlasBoard atlasBoard = new();
+    private ProductionOverlay? atlasProduction;
     private static readonly Rectangle AtlasPauseControl = new(764, 186, 237, 27);
     private static readonly Rectangle AtlasNarrowPauseControl = new(515, 142, 235, 31);
 
@@ -25,6 +26,7 @@ internal sealed partial class FarClaimGame
     private void DrawAtlas()
     {
         atlasBoard.Refresh(campaign, selectedSector, commodity, layer == ChartLayer.Claims);
+        atlasProduction = layer == ChartLayer.Production ? campaign.BuildProductionOverlay(commodity) : null;
         atlasForeground.Clear();
         atlasCorridorLinks.Clear();
 
@@ -34,6 +36,7 @@ internal sealed partial class FarClaimGame
             {
                 ChartLayer.Routes => "Track active cargo corridors, transit flow, and stalled ships.",
                 ChartLayer.Markets => "Compare exchange spreads, stock depth, and lane arbitrage.",
+                ChartLayer.Production => "Compare commodity surpluses, deficits, throughput and downstream demand.",
                 _ => "Inspect claims, relay supply health, and Home corridor links."
             };
         if (routeDraft is null && postureDraft is null && occupiedClaimReview is null &&
@@ -44,12 +47,14 @@ internal sealed partial class FarClaimGame
             selected: planningPaused, style: ControlStyle.Tab, glyph: Mark.Standby, shortcut: "P",
             visible: planningPaused ? "RESUME CAMPAIGN" : "PAUSE CAMPAIGN");
         var layerShortcuts = routeDraft is null && postureDraft is null;
-        Control(new(1022, 142, 112, 39), "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims,
+        Control(new(1008, 142, 92, 39), "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims,
             ControlStyle.Tab, Mark.Relay, shortcut: layerShortcuts ? "1" : null);
-        Control(new(1142, 142, 112, 39), "ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), true, layer == ChartLayer.Routes,
+        Control(new(1102, 142, 92, 39), "ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), true, layer == ChartLayer.Routes,
             ControlStyle.Tab, Mark.Transit, shortcut: layerShortcuts ? "2" : null);
-        Control(new(1263, 142, 142, 39), "MARKETS", () => ChooseAtlasLayer(ChartLayer.Markets), true, layer == ChartLayer.Markets,
+        Control(new(1196, 142, 102, 39), "MARKETS", () => ChooseAtlasLayer(ChartLayer.Markets), true, layer == ChartLayer.Markets,
             ControlStyle.Tab, Mark.Exchange, shortcut: layerShortcuts ? "3" : null);
+        Control(new(1300, 142, 105, 39), "OUTPUT", () => ChooseAtlasLayer(ChartLayer.Production), true, layer == ChartLayer.Production,
+            ControlStyle.Tab, Mark.Industry, shortcut: layerShortcuts ? "4" : null);
         if (!stackedAtlas && !WideAtlas && layerShortcuts) DrawMapFocusHint(992, 148);
         if (stackedAtlas)
             Control(new(764, 142, 237, 39), atlasDossier ? "ENLARGE CHART" : "INSPECT SECTOR",
@@ -167,11 +172,53 @@ internal sealed partial class FarClaimGame
         else if (layer == ChartLayer.Routes) DrawRouteLines();
         else if (layer == ChartLayer.Markets) DrawMarketArbitrageLanes();
 
+        // Clickable interrupted lanes: an assigned lane whose ship is stalled
+        // exposes a map hotspot that selects the responsible hull and reason.
+        if (layer is ChartLayer.Routes or ChartLayer.Claims && routeDraft is null)
+        {
+            foreach (var ship in campaign.State.Ships)
+            {
+                if (!ship.Alive || ship.Banner != Banner.Freehold || ship.Id == campaign.Flagship.Id || !IsStalled(ship))
+                    continue;
+                if (ship.TransitSeconds != 0 || !campaign.Charted(ship.Sector)) continue;
+                var destination = ship.Shipment?.Destination ?? ship.Order.Destination;
+                if (destination == ship.Sector) destination = ship.Order.Source;
+                if (destination == ship.Sector || !campaign.Charted(destination)) continue;
+                var hop = campaign.FindLane(ship.Sector, destination, ship.Banner, false, out var first, out _)
+                    ? first : destination;
+                if (hop == ship.Sector || !campaign.Charted(hop)) continue;
+                var startPt = MapPoint(ship.Sector);
+                var stopPt = MapPoint(hop);
+                var middle = (startPt + stopPt) * .5f;
+                draw.Circle(middle, 9f, Ink.Alpha(Ink.Red, 190), 1.6f, 14);
+                draw.Line(middle - new Vector2(3.5f, 0), middle + new Vector2(3.5f, 0), Ink.Red, 1.6f);
+                draw.Line(middle - new Vector2(0, 3.5f), middle + new Vector2(0, 3.5f), Ink.Red, 1.6f);
+                nextHotspots.Add(new(new Rectangle((int)middle.X - 17, (int)middle.Y - 17, 34, 34),
+                    $"INTERRUPTED LANE · {ship.Name}", () => FocusAtlasShip(ship), true));
+            }
+        }
+
         if (layer == ChartLayer.Claims && campaign.State.Progress.CorridorProof is { } proof)
         {
             var path = campaign.CorridorProofRoute(proof.Offer);
             for (var i = 1; i < path.Count; i++)
                 draw.Dash(MapPoint(path[i - 1]), MapPoint(path[i]), Ink.Amber, 14, 3, navPhase);
+        }
+        if (layer == ChartLayer.Routes)
+            draw.Text("LANE WIDTH · FULFILLED T / 60s · ○ RESERVED · ● LOADED", 64, 790, 11, Ink.Dim);
+        // Physical raider flotillas are visible on the chart with their size and
+        // whether they are in transit, so a player can intercept or screen them.
+        if (campaign.RaiderFleets is { Count: > 0 } raiders && layer is ChartLayer.Claims or ChartLayer.Routes)
+        {
+            foreach (var raider in raiders)
+            {
+                var at = MapPoint(raider.Position);
+                var marker = at + new Vector2(22, -20);
+                draw.Circle(marker, 8f, Ink.Alpha(Ink.Red, 220), 1.7f, 12);
+                draw.Line(marker + new Vector2(-4, 0), marker + new Vector2(4, 0), Ink.Red, 1.7f);
+                draw.Line(marker + new Vector2(0, -4), marker + new Vector2(0, 4), Ink.Red, 1.7f);
+                DrawAtlasLabel($"RAIDER {raider.Hull}/{raider.MaximumHull}", marker + new Vector2(0, 14), 11, Ink.Red);
+            }
         }
         foreach (var sector in campaign.State.Sectors)
             if (campaign.Charted(sector.Id)) DrawMapSector(sector);
@@ -191,6 +238,7 @@ internal sealed partial class FarClaimGame
             {
                 ChartLayer.Routes => "Freight and delays",
                 ChartLayer.Markets => "Prices and stock",
+                ChartLayer.Production => "Surplus and throughput",
                 _ => "Relay supply and links"
             };
         var x = consoleToolbar.Left + 2;
@@ -378,11 +426,13 @@ internal sealed partial class FarClaimGame
                 var edgeBase = (laneIdx * 2 + dir) * AtlasBoard.BannerSlotCount;
                 var touchesSelected = fromId == selectedSector || toId == selectedSector;
                 var slot = 0;
+                var hadActive = false;
 
                 for (var b = 0; b < AtlasBoard.BannerSlotCount; b++)
                 {
                     var flow = atlasBoard.Flows[edgeBase + b];
                     if (flow.ShipCount == 0) continue;
+                    hadActive = true;
 
                     var lateral = AtlasBoard.LaneTrackBaseOffsetPx + slot * AtlasBoard.LaneTrackStepPx;
                     slot++;
@@ -393,10 +443,11 @@ internal sealed partial class FarClaimGame
 
                     var loaded = flow.LoadedCount > 0 || flow.CargoTons > 0;
                     var assault = flow.AssaultCount > 0;
-                    var load = flow.CargoTons + flow.ShipCount * 4f;
-                    var width = loaded || assault
-                        ? 1.4f + 2.4f * (1f - MathF.Exp(-load / AtlasBoard.RouteLoadScaleTons))
-                        : 1.15f;
+                    var delivered = campaign.LaneDeliveredTons(fromId, toId);
+                    // Width is the trailing fulfilled tonnage over the 60 s window;
+                    // lost cargo never contributes to this historical count.
+                    var width = delivered > 0 ? Campaign.LaneFlowWidth(delivered) : loaded || assault ? 1.8f : 1.15f;
+                    if (assault) width = Math.Max(width, 2.2f);
                     var baseTint = AtlasBoard.BannerColor((Banner)b);
                     var tint = assault ? Ink.Mix(baseTint, Ink.Red, 0.45f) : baseTint;
                     var alpha = assault ? 230 : loaded ? (touchesSelected ? 235 : 190) : (touchesSelected ? 128 : 74);
@@ -433,6 +484,29 @@ internal sealed partial class FarClaimGame
                         }
                         var badgePos = Vector2.Lerp(p0, p1, 0.38f) + right * 9f;
                         DrawMapPill(badgePos, w.Span, 11f, tint);
+                    }
+                }
+                var historical = campaign.LaneDeliveredTons(fromId, toId);
+                if (!hadActive && historical > 0)
+                {
+                    var h0 = startPt + axis * AtlasBoard.NodeClearancePx;
+                    var h1 = endPt - axis * AtlasBoard.NodeClearancePx;
+                    if (Vector2.Dot(h1 - h0, axis) > 12f)
+                    {
+                        var hColor = touchesSelected ? Ink.Mint : Ink.Alpha(Ink.Mint, 165);
+                        var hWidth = Campaign.LaneFlowWidth(historical);
+                        draw.Line(h0, h1, Ink.Alpha(hColor, 32), hWidth + 4f);
+                        draw.Dash(h0, h1, hColor, 15f, hWidth, phaseLoaded);
+                        var hTip = Vector2.Lerp(h0, h1, 0.7f);
+                        draw.Line(hTip - axis * AtlasBoard.ArrowLengthPx + right * AtlasBoard.ArrowHalfWidthPx, hTip, hColor, 1.8f);
+                        draw.Line(hTip - axis * AtlasBoard.ArrowLengthPx - right * AtlasBoard.ArrowHalfWidthPx, hTip, hColor, 1.8f);
+                        if (touchesSelected && len > 105f)
+                        {
+                            var hw = new AtlasBoard.SpanWriter(pillBuf);
+                            hw.Append(historical);
+                            hw.Append("t/60s");
+                            DrawMapPill(Vector2.Lerp(h0, h1, 0.5f) + right * 9f, hw.Span, 10f, hColor);
+                        }
                     }
                 }
             }
@@ -529,6 +603,8 @@ internal sealed partial class FarClaimGame
             else if (port is { Owner: Banner.Freehold } && port.Has(Facility.Relay)) DrawSectorMovements(sector);
             else DrawInspectorRoutes(sector, idx, validIdx);
         }
+        else if (layer == ChartLayer.Production)
+            DrawInspectorProduction(sector, idx, validIdx);
         else
             DrawInspectorClaims(sector, idx, validIdx, spec, port, hops);
 
@@ -652,6 +728,53 @@ internal sealed partial class FarClaimGame
             DrawInspectorEmbassy(embassyPort.Owner);
     }
 
+    private void DrawInspectorProduction(Sector sector, int idx, bool validIdx)
+    {
+        Section($"PRODUCTION · {ShortMaterial(commodity)}", 1036, 422, Cyan, Mark.Industry);
+        var overlay = atlasProduction;
+        var row = overlay?.Sectors.FirstOrDefault(item => item.Sector == sector.Id);
+        if (row is null)
+        {
+            Label("NO STATION IN THIS SECTOR", 1036, 446, Ink.Dim);
+            return;
+        }
+        var tone = row.Status.StartsWith("DEFICIT", StringComparison.Ordinal) ? Ink.Amber :
+            row.Status.StartsWith("SURPLUS", StringComparison.Ordinal) ? Ink.Mint : Cyan;
+        DrawTrimmed(row.Status, 1036, 446, 235, 13, tone);
+        draw.Right($"TARGET {row.Target} T", 1383, 447, 12, Ink.Dim);
+        DrawTrimmed($"STOCK {row.OnHand} T · SURPLUS {row.Surplus} · DEFICIT {row.Deficit}", 1036, 466, 347, 12, Ink.Text);
+        DrawTrimmed($"LAST {overlay!.WindowSeconds}s · +{row.DeliveredPerMinute} IN / -{row.ConsumedPerMinute} OUT",
+            1036, 486, 347, 12, Ink.Dim);
+        DrawTrimmed($"THROUGHPUT {row.ThroughputPerMinute}/MIN · NET {row.NetPerMinute:+#;-#;0}/MIN",
+            1036, 506, 347, 12, Cyan);
+        DrawTrimmed($"RECIPE · {row.Dependency}", 1036, 526, 347, 12, Ink.Amber);
+        draw.Rect(1035, 548, 349, 1, Ink.Line);
+        draw.Text("DOWNSTREAM DEPENDENCIES", 1036, 556, 12, Ink.Dim);
+        var y = 576;
+        foreach (var dependency in overlay.Downstream.Take(3))
+        {
+            draw.Text("· " + dependency, 1036, y, 12, Ink.Text);
+            y += 17;
+        }
+        if (overlay.Downstream.Count > 3)
+            draw.Text($"+{overlay.Downstream.Count - 3} MORE IN STATION RECORD", 1036, y, 11, Ink.Dim);
+        if (sector.Port is { } stationPort && stationPort.Processing.StockHistory.Count > 0)
+        {
+            var historyY = Math.Min(700, Math.Max(y + 18, 640));
+            draw.Rect(1035, historyY - 6, 349, 1, Ink.Line);
+            draw.Text($"STATION RECORD · RECENT 5s BUCKETS", 1036, historyY, 11, Ink.Dim);
+            historyY += 15;
+            foreach (var sample in stationPort.Processing.StockHistory.Skip(Math.Max(0, stationPort.Processing.StockHistory.Count - 3)))
+            {
+                var inFlow = sample.DepotDelivered[commodity] + sample.ExchangeDelivered[commodity];
+                var outFlow = sample.DepotConsumed[commodity] + sample.ExchangeConsumed[commodity];
+                DrawTrimmed($"BUCKET {sample.Bucket} · +{inFlow} IN / -{outFlow} OUT", 1036,
+                    historyY, 347, 11, Ink.Dim);
+                historyY += 13;
+            }
+        }
+    }
+
     private void DrawMarketArbitrageLanes()
     {
         var phase = reducedMotion ? 0f : worldTime * AtlasBoard.ArbitrageFlowSpeedPx;
@@ -757,6 +880,20 @@ internal sealed partial class FarClaimGame
                 DrawNodeProgress(position, 25f, frac, Ink.Alpha(Ink.Mint, 185), 2f);
             }
         }
+        else if (layer == ChartLayer.Production)
+        {
+            var row = atlasProduction?.Sectors.FirstOrDefault(item => item.Sector == sector.Id);
+            if (row is null) return;
+            if (row.Status.StartsWith("DEFICIT", StringComparison.Ordinal))
+                DrawNodeCollar(position, 26f, Ink.Alpha(row.OnHand == 0 ? Ink.Red : Ink.Amber, 210), 2.1f);
+            else if (row.Surplus > 0)
+                DrawNodeCollar(position, 26f, Ink.Alpha(Ink.Mint, 195), 1.8f);
+            if (row.Sector == selectedSector) DrawNodeCollar(position, 31f, Ink.Amber, 1.4f);
+            var pill = row.Status.StartsWith("DEFICIT", StringComparison.Ordinal) ? "DEFICIT" :
+                row.Status.StartsWith("SURPLUS", StringComparison.Ordinal) ? "SURPLUS" : "EVEN";
+            DrawMapPill(new(position.X + 34f, position.Y + (sector.HostileSeconds > 0 ? 10f : -18f)), pill, 10f,
+                pill == "DEFICIT" ? Ink.Amber : pill == "SURPLUS" ? Ink.Mint : Ink.Dim);
+        }
     }
 
     private void DrawMapSectorSubLabel(Sector sector, int idx, bool validIdx, Vector2 position)
@@ -776,7 +913,18 @@ internal sealed partial class FarClaimGame
             return;
         }
 
-        if (layer == ChartLayer.Markets)
+        if (layer == ChartLayer.Production)
+        {
+            var row = atlasProduction?.Sectors.FirstOrDefault(item => item.Sector == sector.Id);
+            if (row is null) { DrawAtlasLabel("—", labelPos, 12f, Ink.Faint); return; }
+            if (row.NetPerMinute > 0) w.Append('+');
+            w.Append(row.NetPerMinute);
+            w.Append("/m · ");
+            w.Append(row.OnHand);
+            w.Append('t');
+            DrawAtlasLabel(w.Span, labelPos, 12f, row.NetPerMinute > 0 ? Ink.Mint : row.NetPerMinute < 0 ? Ink.Amber : Ink.Dim);
+        }
+        else if (layer == ChartLayer.Markets)
         {
             var bulletin = atlasBoard.Telemetry.Market(sector.Id, commodity);
             if (!bulletin.Reading.Live)
@@ -893,15 +1041,39 @@ internal sealed partial class FarClaimGame
 
     private void DrawAtlasFooter()
     {
-        if (layer == ChartLayer.Markets)
+        if (layer is ChartLayer.Markets or ChartLayer.Production)
         {
-            draw.Text("COMMODITY", 64, 802, 12, Ink.Dim);
+            draw.Text(layer == ChartLayer.Production ? "OUTPUT" : "COMMODITY", 64, 802, 12, Ink.Dim);
             for (var i = 0; i < Catalog.Materials.Length; i++)
             {
                 var material = Catalog.Materials[i];
                 Control(new(142 + i * 96, 789, 91, 35), ShortMaterial(material),
                     atlasBoard.GetMaterialAction(this, material), true, material == commodity,
                     ControlStyle.Tab, CommodityMarks[i], tint: Procedural.Materials[i]);
+            }
+            if (layer == ChartLayer.Production && atlasProduction is { } production)
+            {
+                Span<char> prodBuf = stackalloc char[72];
+                var pw = new AtlasBoard.SpanWriter(prodBuf);
+                pw.Append("STOCK ");
+                pw.Append(production.TotalOnHand);
+                pw.Append("t · SURPLUS ");
+                pw.Append(production.TotalSurplus);
+                pw.Append("t · DEFICIT ");
+                pw.Append(production.TotalDeficit);
+                pw.Append('t');
+                draw.Text(pw.Span, 732, 791, 14, production.TotalDeficit > 0 ? Ink.Amber : Ink.Mint);
+                pw = new AtlasBoard.SpanWriter(prodBuf);
+                pw.Append("THROUGHPUT ");
+                pw.Append(production.TotalThroughputPerMinute);
+                pw.Append("/MIN · NET ");
+                if (production.TotalNetPerMinute > 0) pw.Append('+');
+                pw.Append(production.TotalNetPerMinute);
+                pw.Append("/MIN · ");
+                pw.Append(production.WindowSeconds);
+                pw.Append("s WINDOW");
+                DrawTrimmed(pw.Span, 732, 812, 350, 12, Cyan);
+                return;
             }
 
             Span<char> buf = stackalloc char[72];
@@ -972,6 +1144,7 @@ internal sealed partial class FarClaimGame
                 rw.Append("t IN MOTION");
                 draw.Right(rw.Span, 978, 799, 14, Ink.Mint);
             }
+            draw.Right("WIDTH = DELIVERED T / 60S · LOST CARGO EXCLUDED", 978, 814, 11, Ink.Dim);
         }
         else if (!stackedAtlas || !atlasDossier) DrawHomeLinkTally(978, 799, 14);
     }
@@ -1216,6 +1389,16 @@ internal sealed partial class FarClaimGame
             forecast.Condition is SupplyCondition.Shortfall or SupplyCondition.Delayed ? Ink.Amber : Ink.Dim);
     }
 
+    private void FocusAtlasShip(Ship ship)
+    {
+        selectedShip = ship.Id;
+        if (campaign.Charted(ship.Sector) && ship.Sector != selectedSector)
+            SelectChartSector(ship.Sector);
+        Toast($"{ship.Name} · {StandingOrderStatus(ship)}", !IsStalled(ship), trade: false);
+    }
+
+    private static string AtlasPlayerStatus(Ship ship) => ship.Status;
+
     private void DrawInspectorRoutes(Sector sector, int idx, bool validIdx)
     {
         Label("TRAFFIC", 1036, 396, Ink.Amber);
@@ -1293,6 +1476,13 @@ internal sealed partial class FarClaimGame
 
             var peaceBlocker = campaign.AssaultAwaitingWar(ship);
             var statusColor = peaceBlocker is not null ? Ink.Amber : IsStalled(ship) ? Ink.Red : Ink.Faint;
+            if (ship.Id == selectedShip)
+            {
+                draw.Rect(1035, y - 4, 349, 2, Ink.Alpha(Cyan, 190));
+                draw.Rect(1035, y + 23, 349, 2, Ink.Alpha(Cyan, 190));
+            }
+            nextHotspots.Add(new(new Rectangle(1035, (int)y - 4, 349, 27), $"TRAFFIC · {ship.Name}",
+                () => FocusAtlasShip(ship), true));
             DrawTrimmed(peaceBlocker is not null ? "Assault staged · at peace" : StandingOrderStatus(ship),
                 1036, y + 15f, 347f, 12f, statusColor);
             y += 30;
@@ -1377,7 +1567,9 @@ internal sealed partial class FarClaimGame
             gY += 32;
             var supRatio = validIdx ? atlasBoard.SupplyRatio[idx] : 0f;
             var holdRatio = validIdx ? atlasBoard.HoldRatio[idx] : 0f;
-            draw.Text("RELAY BUFFER / HOLD", 1036, gY, 13, Ink.Dim);
+            var grace = sector.Jurisdiction.SupplyGraceSeconds;
+            draw.Text(grace > 0 ? $"SUPPLY GRACE {grace}/{Campaign.ClaimSupplyGraceSeconds}s" : "RELAY BUFFER / HOLD",
+                1036, gY, 13, grace > 0 ? Ink.Amber : Ink.Dim);
             w = new AtlasBoard.SpanWriter(buf);
             w.Append(AtlasBoard.ToWhole(port.SupplySeconds));
             w.Append("s · ");

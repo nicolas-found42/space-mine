@@ -56,6 +56,8 @@ public sealed partial class Campaign
         var port = At(cmd.Yard).Port!;
         Of(Banner.Freehold).Credits -= plan.Price;
         port.Funds += plan.Price;
+        RecordEconomy(EconomyEntryKind.Construction, cmd.Yard, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Exchange, plan.Price);
         void MoveInput(Material material, int amount, double pressure)
         {
             if (amount == 0) return;

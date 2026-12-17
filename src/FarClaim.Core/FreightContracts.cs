@@ -202,6 +202,7 @@ public sealed partial class Campaign
             return ActionResult.Reject("Delivery needs the contracted cargo, reserved depot room and room for payment.");
         ship.Cargo = ship.Cargo.Add(terms.Material, -terms.Units);
         port.Stock = port.Stock.Add(terms.Material, terms.Units);
+        RecordLaneFreight(terms.Supplier, terms.Destination, terms.Units, ship.Banner);
         TrackProofDischarge(ship, at, terms.Material, terms.Units, intoDepot: true);
         RecordStockFlow(port, terms.Material, StockPool.Depot, terms.Units);
         Of(ship.Banner).Credits += terms.Payout + terms.Collateral;
