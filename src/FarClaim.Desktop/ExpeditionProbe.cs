@@ -146,6 +146,57 @@ internal sealed partial class FarClaimGame
                     campaign.Credits != probeEnvoyBalance - Campaign.ClaimWarrantCost)
                     throw new InvalidDataException("Withdrawing through the Atlas did not clear only the warrant.");
                 Console.WriteLine("Launched the selected chart, tracked a fix, towed cargo, stowed tools, activated a relic, paused combat, used an Atlas lens, probed a rival, inspected a doctrine, and filed and withdrew a paid warrant.");
+                // Seed only the prerequisites for the later desks. Their controls execute the real commands.
+                campaign.State.Progress.Sold = Campaign.FirstSaleTons;
+                campaign.State.Progress.Won = true;
+                campaign.Of(Banner.Freehold).Credits = 3000;
+                campaign.Local.Port!.Stock = new(Alloy: 75, Cells: 45);
+                selectedSector = Catalog.Home;
+                selectedShip = campaign.Flagship.Id;
+                Navigate(Deck.Fleet);
+                break;
+            case 69: Select("FLEET COMMAND"); break;
+            case 71: Select("TACTICS"); break;
+            case 73: Select($"ROLE · {HumanName(FleetRole.Standard)}"); break;
+            case 75: Select($"STANCE · {HumanName(TargetingDoctrine.Balanced)}"); break;
+            case 77: Select($"DRONES · {HumanName(DroneMode.None)}"); break;
+            case 79:
+                if (campaign.Flagship is not { Role: FleetRole.EwarWebber, Doctrine: TargetingDoctrine.ScreenEscorts, Drones: DroneMode.Mining })
+                    throw new InvalidDataException("Fleet tactics did not update the selected hull.");
+                toastSeconds = 0;
+                captureNext = "10-fleet-tactics";
+                break;
+            case 81: Select("COMPANY"); break;
+            case 83: Select("PAID FLAGSHIP YARD REPAIR · OFF"); break;
+            case 85:
+                if (campaign.State.Governance?.FlagshipAutoRepair != true)
+                    throw new InvalidDataException("Company repair policy did not commit.");
+                toastSeconds = 0;
+                captureNext = "11-company";
+                break;
+            case 87: Select("TENDERS"); captureNext = "12-tenders"; break;
+            case 89:
+                service = ServicePage.Facilities;
+                Navigate(Deck.Station);
+                break;
+            case 91: Select("INDUSTRY"); break;
+            case 93:
+                if (campaign.Local.Port!.Processing.SupplyPriority != PortSupplyPriority.Industry)
+                    throw new InvalidDataException("Hub priority unchanged.");
+                captureNext = "13-hub";
+                break;
+            case 95: Select("OPEN SECTOR"); break;
+            case 97: Select("GRAND DRYDOCK · 0/3"); break;
+            case 99: Select("GRAND DRYDOCK · 1/3"); break;
+            case 101: Select("GRAND DRYDOCK · 2/3"); break;
+            case 103:
+                if (campaign.State.Endgame?.Megastructures.Single() is not { Kind: MegastructureKind.GrandDrydock, Complete: true } ||
+                    campaign.Credits != 1200 || campaign.Local.Port!.Stock.Total != 0)
+                    throw new InvalidDataException("Drydock inputs or progress disagree with the panel.");
+                captureNext = "14-open-sector";
+                break;
+            case 105:
+                Console.WriteLine("Changed stance, role, drones, paid repairs and depot priority, then funded all three Grand Drydock stages.");
                 Exit();
                 break;
         }

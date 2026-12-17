@@ -1,5 +1,7 @@
 # Workshop and ship designs
 
+## Baseline at 3e03059
+
 - Research 18, 19 and 22. The existing Workshop already saves and exports doctrines, exchanges parts at full catalog credit, supports exact undo, and runs an isolated mining and handling trial. The regular berth shop still has its stock trade-in terms. The gaps were a dedicated pre-install fit comparison, direct doctrine application, fleet-role controls, and competition for extra hardpoints. Evidence is in `ShipDesigns.cs`, `FitDoctrines.cs`, `WorkshopTrial.cs`, `Commerce.cs`, and the Workshop pages.
 - Research 26 describes a historical artwork workflow and an offline comparison collection. Runtime ship rendering already uses procedural artwork. Custom layout rendering needs to use the same assembly path in the Workshop and in flight.
 - Research 29 and 33. The current blueprint file and clipboard path already validates version and fit before adding a library entry. The Workshop has no shared blueprints browser. Hull blueprint research increases ME and TE but no production code reads their scales at the reviewed revision. Evidence is in `BlueprintExchange.cs`, `Blueprint.cs`, `Exploration.cs`, `YardProjects.cs`, and the references to `BlueprintEfficiencyFor`.

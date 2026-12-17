@@ -242,6 +242,7 @@ internal sealed class GameSettings
     public bool ReducedMotion { get; set; }
     public bool LowFlash { get; set; }
     public bool AudioCaptions { get; set; }
+    public bool VoiceOverAnnouncements { get; set; }
     public bool FieldLegibility { get; set; }
     public int UiScalePercent { get; set; } = 100;
     public int ColorblindMode { get; set; }

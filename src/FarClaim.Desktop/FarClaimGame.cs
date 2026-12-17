@@ -21,7 +21,7 @@ internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Set
 internal enum ChartLayer { Claims, Routes, Markets }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
 internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled, bool PrimaryFocus = false,
-    SectorId? ChartSector = null, string? DisabledReason = null)
+    SectorId? ChartSector = null, string? DisabledReason = null, string? AccessibleText = null)
 {
     public bool Focusable => Enabled || !string.IsNullOrWhiteSpace(DisabledReason);
 }
@@ -272,6 +272,7 @@ internal sealed partial class FarClaimGame : Game
         effects.Update(visualDt);
         var ship = campaign.Flagship;
         UpdateFlightPresentation(dt);
+        UpdateYardWorkCue();
         var target = X(ship.Position) + (reducedMotion ? Vector2.Zero : X(ship.Velocity) * 0.21f) + JumpStreakCameraOffset();
         camera = Vector2.DistanceSquared(target, camera) > 1400 * 1400 ? target :
             Vector2.Lerp(camera, target, 1 - MathF.Exp(-9 * visualDt));
@@ -338,6 +339,14 @@ internal sealed partial class FarClaimGame : Game
         bool Press(Keys key) => keyboard.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
         if (!active)
         {
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (Press(Keys.F9) && (keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl)) &&
+            (keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift)) && MacVoiceOver.Supported)
+        {
+            ToggleVoiceOver();
             lastKeyboard = keyboard;
             lastMouse = mouse;
             return;
@@ -697,6 +706,17 @@ internal sealed partial class FarClaimGame : Game
     {
         if (focus < 0 || focus >= hotspots.Count)
         {
+            // The compact pane tabs can send Down into the right-hand order column
+            // before any ship is focused. Start in the visible roster when available.
+            if (deck == Deck.Fleet && direction > 0)
+            {
+                var first = hotspots.FindIndex(item => item.Focusable && item.Rect == FirstRegistryCard);
+                if (first >= 0)
+                {
+                    focus = first;
+                    return;
+                }
+            }
             MoveFocus(direction);
             return;
         }
@@ -794,6 +814,7 @@ internal sealed partial class FarClaimGame : Game
                 presentedTransitions[(int)signal.Kind]++;
             var playerHit = signal.Subject == campaign.Flagship.Id;
             ObservePresentationSignal(signal, playerHit);
+            if (CanAnnounce) QueueVoiceOverSignal(signal, playerHit);
             if (deck == Deck.Cockpit || signal.Kind is NoticeKind.Trade or NoticeKind.Claim or NoticeKind.Dock or NoticeKind.Undock)
                 audio.Play(signal, campaign.Flagship.Position, worldTime, muted, playerHit);
             RecordSignalJuice(signal, playerHit);
@@ -1041,6 +1062,7 @@ internal sealed partial class FarClaimGame : Game
     {
         var jumpOriginVelocity = command is Jump ? campaign.Flagship.Velocity : default;
         var result = campaign.Execute(command);
+        if (openingProbe) lastOpeningResult = result;
         var message = result.Ok ? command switch
         {
             Construct { Facility: Facility.Relay } construction when !campaign.Supplied(construction.At) =>
@@ -1082,6 +1104,7 @@ internal sealed partial class FarClaimGame : Game
         toastGood = good;
         toastTrade = trade;
         toastSeconds = lifetime;
+        QueueVoiceOverStatus(message, urgent: !good);
     }
 
     private void Restore()
@@ -1143,6 +1166,9 @@ internal sealed partial class FarClaimGame : Game
 
     protected override void UnloadContent()
     {
+        voiceOverAnnouncements = null;
+        voiceOverSink?.Dispose();
+        voiceOverSink = null;
         audio.Dispose();
         effects.Clear();
         draw.Dispose();
@@ -1261,6 +1287,7 @@ internal sealed partial class FarClaimGame : Game
         }
         hotspots.Clear();
         hotspots.AddRange(nextHotspots);
+        AnnounceVoiceOverContext();
         GraphicsDevice.SetRenderTarget(null);
         draw.RasterScale = 1;
         if (captureNext is { } name && probeDirectory is not null)

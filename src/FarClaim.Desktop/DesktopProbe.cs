@@ -17,6 +17,7 @@ internal sealed partial class FarClaimGame
     private bool confirmedHelmHit;
     private int openingClick;
     private int openingActions;
+    private ActionResult? lastOpeningResult;
     private bool sortieTargetPresented;
     private bool anchorRangePresented;
     private bool lockedGateCuePresented;
@@ -2743,11 +2744,9 @@ internal sealed partial class FarClaimGame
             {
                 entry = true;
                 ticksRemaining = segment.Ticks;
-                foreach (var command in segment.Commands)
-                {
-                    if (!Apply(command).Ok)
-                        throw new InvalidDataException($"Rendered replay diverged at {segmentIndex}: {command}");
-                }
+                for (int i = 0; i < segment.Commands.Length; i++)
+                    segment.VerifyResult(i, Apply(segment.Commands[i]), campaign.State.Tick);
+                segment.VerifyCheckpoint(campaign);
                 if (segment.Capture is { } image)
                 {
                     StageCapture(image);
@@ -2852,6 +2851,9 @@ internal sealed partial class FarClaimGame
             ProbeClick(click.X, click.Y);
             if (openingClick < clicks.Length) return;
         }
+        replay!.Segments[segmentIndex].VerifyResult(0,
+            lastOpeningResult ?? throw new InvalidDataException($"No control applied {command}."), campaign.State.Tick);
+        lastOpeningResult = null;
         openingClick = 0;
         openingActions++;
         segmentIndex++;

@@ -19,3 +19,12 @@ Implementation evidence lives in `RatificationPaths.cs`, `Charters.cs`, `WakeAwa
 - [33] Losing a jammed relay while a Cinder crisis is active and reopening the checkpoint retargets to the same surviving relay as uninterrupted play. Screening the new target preserves independent combat at the old target.
 
 The isolated Release build completed with zero warnings or errors. All 101 scenarios passed, including the expanded career fixture. The opening-to-ratification route matrix and the standalone visual checks are tracked separately in the central implementation report.
+
+
+## Shipyard work and supply [06]
+
+- Station Shipyard takes frame completion, gantry pace, and worker status from the same live yard assessment. An unfunded frame is only a plan. A funded frame advances at the shipyard's existing work rate, slows when upkeep is short, and stops advancing when siege, damage, or access blocks work. The presentation tracks condition changes on the observed project and honors reduced motion and low flash settings.
+- Atlas Claims identifies the current Freehold hull, shows work done and the active blocker, and opens existing supply controls when parts are needed. The exact missing material and quantity prefill the market limit ticket where available. A yard without its own exchange opens its incoming relief desk. These actions review supply without placing an order.
+- The career scenario checks exact missing stock, funding from physically transferred Alloy, frame progress, a frozen siege checkpoint that survives save and restore, and normal pace after replenishing the actual upkeep bill. It exercises the shared read model used by both decks. The isolated Release build had zero warnings or errors and all 101 scenarios passed. The existing background desktop capture completed and showed the awaiting-materials, funded, and launched station views.
+
+Implementation uses `YardWorkStatus.cs`, `YardWorkView.cs`, `StationsView.cs`, and `AtlasView.cs`. The prior gameplay rates and yard data schema are unchanged.

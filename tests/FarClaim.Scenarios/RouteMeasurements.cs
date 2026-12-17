@@ -52,7 +52,9 @@ internal sealed partial class Pilot
         var replay = Campaign.New(Game.State.Seed);
         foreach (var segment in Segments)
         {
-            foreach (var command in segment.Commands) replay.Execute(command);
+            for (int i = 0; i < segment.Commands.Length; i++)
+                segment.VerifyResult(i, replay.Execute(segment.Commands[i]), replay.State.Tick);
+            segment.VerifyCheckpoint(replay);
             Check.Tick(replay, segment.Ticks, segment.Input);
         }
         Check.That(replay.Digest() == Game.Digest(), $"Command replay diverged at tick {Game.State.Tick}.");

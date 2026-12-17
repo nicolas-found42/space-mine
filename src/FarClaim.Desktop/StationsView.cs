@@ -501,8 +501,8 @@ internal sealed partial class FarClaimGame
                 disabledReason: canLayKeel ? null : lockMessage);
             y += 69;
         }
-        Label(hosted ? "Dock at this yard to order a hull on the slipway. Recruit the new crew from Fleet." :
-            "Hulls build on the slipway over time. Frigates need level II, capitals level III. Recruit crew from Fleet.", 64, 771);
+        DrawTrimmed(hosted ? "Dock before ordering. Recruit the new crew in Fleet." :
+            "Frigates need level II yards and capitals need level III. Recruit crew in Fleet.", 64, 771, 698, 14, Ink.Dim);
         Button(new(783, 765, 181, 42), "OPEN FLEET", () => Navigate(Deck.Fleet), true, true);
     }
 
@@ -518,7 +518,8 @@ internal sealed partial class FarClaimGame
     private void DrawYardSummary(SectorId at, Port port)
     {
         draw.Head(port.Owner == Banner.Freehold ? "Build berth" : "Host shipyard", 1034, 245, 34, Ink.Text);
-        var yard = campaign.AssessYard(at);
+        var work = campaign.GetYardWorkStatus(at);
+        var yard = work.Assessment;
         if (yard.Project is not { } project)
         {
             var berth = new Rectangle(1035, 306, 346, 333);
@@ -531,7 +532,8 @@ internal sealed partial class FarClaimGame
         {
             Surface(new(1035, 306, 346, 156), Cyan, grid: true);
             draw.Head(Catalog.Ship(project.Hull).Name, 1048, 316, 27, Ink.Text);
-            DrawSlipway(new(1166, 333, 194, 93));
+            var slipway = new Rectangle(1166, 333, 194, 93);
+            DrawSlipway(slipway);
             if (project.Design is { } design)
             {
                 yardModel.Banner = project.Buyer;
@@ -544,43 +546,40 @@ internal sealed partial class FarClaimGame
             else
                 draw.Sprite(art.EngineeringHull(project.Buyer, project.Hull), new(1263, 380), 118, 118, 0, Ink.Mix(Color.White, Cyan, .32f));
             var waiting = project.Phase == YardPhase.AwaitingFunding;
-            if (!waiting)
-            {
-                Label($"{project.Work}/{project.WorkTarget} WORK", 1048, 400);
-                Segments(1048, 437, 320, 7, (float)project.Work / project.WorkTarget, Ink.Mint, 18);
-            }
+            DrawYardAssemblyMask(work, new(1205, 339, 116, 81));
+            DrawYardGantry(slipway, work);
+            var workColor = work.ToolsRunning ? Ink.Mint : Ink.Amber;
+            Label($"{project.Work}/{project.WorkTarget} WORK", 1048, 400, workColor);
+            Segments(1048, 437, 320, 7, work.WorkFraction, workColor, 18);
             StatusTag($"{project.Materials.Alloy - yard.Missing.Alloy}/{project.Materials.Alloy} ALLOY",
                 new(1035, 579, 162, 29), yard.Missing.Alloy > 0 ? Ink.Red : Ink.Mint, Mark.Alloy);
             StatusTag($"{project.Materials.Cells - yard.Missing.Cells}/{project.Materials.Cells} CELLS",
                 new(1217, 579, 164, 29), yard.Missing.Cells > 0 ? Ink.Red : Ink.Mint, Mark.Cells);
             if (yard.MissingCredits > 0)
                 Label($"FUNDING SHORT {yard.MissingCredits} CR", 1035, 621, Ink.Red);
-            var status = yard.Condition switch
-            {
-                YardCondition.AccessClosed => "HOST ACCESS CLOSED · BUILD PAUSED",
-                YardCondition.HaltedBySiege => "CONSTRUCTION PAUSED BY SIEGE",
-                YardCondition.Damaged => "REPAIR THE YARD TO RESUME",
-                YardCondition.RegistryFull => "FINISHED · REGISTRY FULL",
-                YardCondition.TreasuryFull => "TREASURY AT ITS CREDIT LIMIT",
-                YardCondition.Working when !waiting && yard.WorkPerSecond > 0 =>
-                    $"{yard.WorkPerSecond} WORK/S · ABOUT {(int)Math.Ceiling((double)(project.WorkTarget - project.Work) / yard.WorkPerSecond)}s LEFT",
-                YardCondition.Working => "FUNDING AVAILABLE",
-                _ => "AWAITING FUNDING"
-            };
-            Label(status, 1035, 478, waiting ? Ink.Amber : Ink.Dim);
+            DrawTrimmed(YardWorkers(work), 1035, 476, 346, 14, work.ToolsRunning ? Ink.Mint : Ink.Amber);
+            var status = work.ToolsRunning
+                ? $"{yard.WorkPerSecond} WORK/S · ABOUT {(int)Math.Ceiling((double)(project.WorkTarget - project.Work) / yard.WorkPerSecond)} S LEFT"
+                : YardSupplyHint(work);
+            DrawTrimmed(status, 1035, 498, 346, 13, Ink.Dim);
             if (waiting && project.Buyer == Banner.Freehold)
             {
                 if (project.StagedInputs.Total > 0)
-                    Label($"{project.StagedInputs.Total} T RESERVED FROM LIMIT FILLS", 1035, 508, Ink.Mint);
+                    DrawTrimmed($"{project.StagedInputs.Total} T RESERVED FROM LIMIT FILLS", 1035, 514, 346, 12, Ink.Mint);
                 Control(new(1035, 531, 346, 35), "CANCEL UNFUNDED ORDER", () => Apply(new CancelHull(at, project.Id)),
                     style: ControlStyle.Hazard, glyph: Mark.Warning);
             }
             else if (!waiting)
             {
-                Label("MATERIALS COMMITTED TO THE HULL", 1035, 526, Ink.Dim);
+                DrawTrimmed(work.UpkeepLimited ? YardSupplyHint(work) : "MATERIALS COMMITTED TO THE HULL",
+                    1035, 526, 346, 13, work.UpkeepLimited ? Ink.Amber : Ink.Dim);
                 if (project.Buyer == Banner.Freehold && project.ExtraCopies > 0)
                     Button(new(1035, 622, 346, 41), $"CANCEL {project.ExtraCopies} UNSTARTED", () => Apply(new CancelHull(at, project.Id)));
             }
+            if (project.Buyer == Banner.Freehold && work.ShortUnits > 0 &&
+                (waiting || project.ExtraCopies == 0))
+                Control(new(1035, 645, 346, 26), "PLAN YARD SUPPLY", () => OpenYardSupplyFromAtlas(at, work),
+                    glyph: Mark.Haul);
         }
         if (port.LastLaunchedHull is { } id && campaign.Find(id) is { Alive: true, Banner: Banner.Freehold } ship)
             Button(new(1035, 675, 346, 39), $"MANAGE {ship.Name}",

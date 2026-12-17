@@ -12,23 +12,35 @@ dotnet run --project src/FarClaim.Desktop -c Release
 
 If the SDK lives in `~/.dotnet` and your shell cannot find it, use `~/.dotnet/dotnet` in place of `dotnet`. The client uses MonoGame DesktopGL. The default build uses checked-in type atlases, generated space art, and synthesized sound.
 
+An empty save opens **Chart a new campaign**. Choose a seed, 9–12 charted systems, up to two transit-only deadspace sectors, and a core security radius. The preview keeps the starting ports and a connected path through at least seven claimable systems. Adjust ore richness, rival fleets, aggression and crisis strength. Peaceful sandbox disables war and crises. Ironman disables in-flight restore. Launch starts the campaign and saves it. Existing saves continue directly.
+
 ## First sortie
 
 | Control | Action |
 | --- | --- |
-| **Q** | Survey the belt. Scanned rocks reveal their contents and yield more material per cut. |
+| **V** | Open Mining. Select Field Instruments to freeze the contact list with Shift, save or approach a local fix, tow cargo, stow tools, activate a relic or set an Atlas lens. |
+| **Q** | Survey the belt. In Mining, switch between the full circle and a forward 60-degree cone with 60% more reach. Scanned rocks reveal their contents and yield more material per cut. |
 | **W**, **A/D**, **Space** | Thrust, rotate, and brake. Release thrust to coast. |
+| **U**, **,** and **.**, **Backspace** | Reverse, slide left or right, and retro burn. |
+| **N**, **I**, **B** | Shield burst, travel spool, and power tuning. |
 | **Mouse / Shift** | Cursor aim is on by default in flight; hold **Shift** or toggle it in Settings. **L** cycles flight assist. |
 | **R** or left mouse | Cut a rock. Close to collecting distance and make room in the hold. |
 | **RMB (hold) / 1–5 / wheel** | Quick-Cut mode selector: Bulk, Precision Trace, Strip, Core Pulse, Skim. |
 | **Z** | Precision-cut a scanned Grade 3–4 vein or Relic seam. It runs hotter and recovers trace material. |
 | **T** | Strip a surveyed surface quickly. Some material becomes waste. |
 | **X** with **Space** | Steady a core pulse. Once the anchor sets, shift to a second face to cut towards it. |
+| **H**, **Y**, **G**, **K** | Skim a cloud, launch a cutter or tender, and operate a fitted plant. |
 | **F** or right mouse | Fire the fitted weapon. Asteroids and loose cargo can intercept a shot. |
 | **E** | Dock inside the berth ring under 105 u/s. Sell the hold in Exchange. |
 | **Tab**, then pick a neighboring sector | Inspect the atlas and lock a jump lane. Reach the marker and press **J**. |
+| **C**, **P**, **O** | Lock a gate, pause planning or open the flight guide. |
+| **F1**, **F6**, **F7**, **F11** | Cockpit, Atlas planning, Home defense, and display mode. |
 | **F2**, **F3**, **F4** | Fleet, charter office, station services (Fleet and Charters unlock after the first Exchange sale). |
 | **F5**, **F8**, **F10** | Save, restore, and Pilot Handbook. **Esc** opens the dedicated Settings modal. |
+
+**F10 → Outfit & First Crew Order** follows your first sale through fitting, assignment and the crew's first delivery receipt. For controller users, the handbook includes the button map. Settings has input, audio, text scale, contrast, motion and flash options.
+
+On macOS, enable **VoiceOver** in the game under **Settings → Audio Mixer**, or press **Control + Shift + F9** from any deck. With system VoiceOver already running, Far Claim announces the deck, focused control and its unavailable reason, and important action and flight feedback. Use the game's arrow keys or controller focus controls, and Enter or A to select.
 
 The opening **Wake Check-Out** is a five-step guided contract: scan the three starter boulders, cut and tractor the first chunk, demonstrate precision/core splitting on the Grade-3 ice boulder, berth and sell at the Exchange, then unlock the Fleet and Charter decks progressively. It can be turned off in Settings. Key bindings live in `bindings.json` under `FarClaim` in Local Application Data and can be remapped in-game with conflict checks; a twin-stick gamepad is also supported.
 
@@ -36,7 +48,7 @@ Cuts stay on the face you hit. The Split cutter peels a broad chip and the Bore 
 
 To split a large outcrop, fit a **Bore resonator**, scan with **Q**, and hold **X + Space** when the cockpit shows **Resonate**. Watch the crack branch along a thin section. Give the pieces time to separate, then fly through a clear gap and mine the remaining faces with **R**. [Asteroid shapes and the four-piece flight test](docs/research/28-asteroid-papers.md) describes the filmed run.
 
-Dock at a service yard and open **F4 → Fittings**. Choose **Beam** or **Gun**, then **Next Modules** to reach the second page. Each ship can carry one of each. The price shown includes credit for the current part. Use **Undo Refit** to reverse a purchase at the yard.
+Dock at a port with an intact shipyard and open **F4 → Fittings**. Choose **Beam** or **Gun**, then **Next Modules** to reach the second page. Each ship can carry a beam and a gun. The Wren has no Plant slot. The price shown includes credit for the current part. Use **Undo Refit** to reverse a purchase at the yard.
 
 | Module | What changes in flight |
 | --- | --- |
@@ -55,9 +67,11 @@ Order new hulls from the shipyard slipway (all hulls build through queued work).
 
 Crew signing bonuses are separate from per-cycle payroll: each completed automated Mine/Haul delivery or 60 seconds of active Patrol/Escort duty charges 12 cr per crew member; unpaid crews stand down to berth and re-engage once the treasury can cover wages. Level-II–III refineries and shipyards consume 1 alloy and 1 silica per 120 seconds, throttling to 0.6x output when unstocked. Relic-rich belts lie 3–4 hops from Home; Relics never drop from unscanned bulk cuts and require scanned Grade 3–4 seams worked by precision assay, Vein Sieve, or a two-anchor core split. Level-I exchanges cap Relic intake at 4 t until upgraded or covered by a Trade treaty. Shipyards also overhaul module wear at 0.5 cr per wear point, while Repair Paste remains the field consumable.
 
-Place a relay from a physical construction kit near the center of an unoccupied sector. Stored flux cells keep the relay powered. Loss of supply or sustained hostile presence can break a claim. The final charter requires seven connected, defensible claims, five crewed ships, an operating logistics network, and a physical proof chosen at the Security desk, held through 180 seconds of beacon load. Crossing 3, 5, and 7 claims triggers telegraphed corridor crises (Meridian Tariff Squeeze, Cinder Raider Surge, Ratification Stress Test), each answerable by Tactical Steel or Industrial Leverage. Megastructures and broader crisis escalations move to the post-Charter Open Sector. A 150 cr Border Ceasefire grants a 60 s truce when diplomacy needs an exit ramp.
+Place a relay from a physical construction kit near the center of an unoccupied sector. Stored flux cells keep the relay powered. Loss of supply or sustained hostile presence can break a claim. The Seven-Claim Charter requires seven connected, defensible claims, five crewed ships, an operating logistics network, and a physical proof chosen in the Security branch of the Charter Office, held through 180 seconds of beacon load. Before the hold begins, the Charter Office also offers Logistics Hegemony, Trade Alliance and Frontier Defense. They carry distinct requirements and hold times while retaining the physical corridor proof. Crossing 3, 5, and 7 claims triggers telegraphed corridor crises (Meridian Tariff Squeeze, Cinder Raider Surge, Ratification Stress Test), each answerable by Tactical Steel or Industrial Leverage. A spreading crisis can affect the frontier before ratification. Open Sector unlocks staged megastructures, including paired gates and a faster drydock. A 150 cr Border Ceasefire grants a 60 s truce when diplomacy needs an exit ramp.
 
-The app saves in the current user's Local Application Data directory under `FarClaim`. It retains the previous valid generation alongside the primary save. Saves use format version 10; manual save acknowledges the completed snapshot's tick.
+Use **Tactics** in flight to pause for orders. **F2 → Fleet Command** opens officers, wings, thermal control, stances, support roles, drones, company policies and depot tenders. **F4 → Fittings → Ship Designer** includes ghost fitting, hull layout and the blueprint library. **F4 → Facilities** sets the depot priority. In the Atlas, open a foreign embassy for probes, bonds, treaties, warrants and border aims. Check the report age before acting on a remote price.
+
+The app saves in the current user's Local Application Data directory under `FarClaim`. It retains the previous valid generation alongside the primary save. New saves use version 11. The reader accepts version 10. Keep a separate copy of the entire old slot before upgrading if you need to return to the previous build. Manual save acknowledges the completed snapshot's tick.
 
 ## Run checks
 
@@ -65,6 +79,8 @@ The app saves in the current user's Local Application Data directory under `FarC
 dotnet build -c Release
 dotnet run --project tests/FarClaim.Scenarios -c Release
 ```
+
+Run `scripts/verify_research.sh` for the six production and trade campaigns on seeds 41702–41704, their hidden desktop replays, both opening choices, the expedition controls, rendering, audio and asset checks. It creates a fresh evidence directory and runs audio through the null driver. See the [research implementation index](docs/implementation/) for coverage and test boundaries.
 
 For a fresh manual playtest, give the desktop game a save filename in a new directory. Relaunch with the same filename to resume. The save and its backup stay beside each other.
 
@@ -85,9 +101,9 @@ The production-led replay builds a refinery early. For a trade-led opening that 
 
 Use `--record /tmp/farclaim-opening --opening` with the scenario runner and `--opening-ui /tmp/farclaim-opening` with the desktop client to check the first sortie through a crew's first delivery. This run flies the recorded inputs and activates the displayed berth, exchange, charter, fitting, shipyard, and fleet controls.
 
-Use `--record /tmp/farclaim-frontier --frontier-recovery` and `--playtest /tmp/farclaim-frontier` to exercise an outage after ratification. The pilot interrupts a depot supply route, lets the relay lose its claim, and restarts the route to deliver replacement fuel. The desktop replay also opens that hauler's standing order through the atlas.
+Use `--record /tmp/farclaim-frontier --frontier-recovery` and `--playtest /tmp/farclaim-frontier` to exercise an outage after ratification. The pilot withdraws the remaining cells, lets the claim lapse, then picks up six new cells at Home and delivers them to the affected depot. The desktop replay opens the Atlas route layer and checks the named relay before and after recovery.
 
-`--capture /tmp/farclaim-captures` checks the cockpit and panel entry points in a hidden DesktopGL window. Set `FAR_CLAIM_CAPTURE_SIZE` to `1440x810`, `1280x560` or `820x700` to capture all states at that size. The larger `1920x1200`, `1920x900` and `1600x1320` profiles exercise dense scene rendering. Add `FAR_CLAIM_REDUCED_CAPTURE=1` to start with reduced motion enabled. Flight fills both extreme aspect ratios with its instruments anchored to the window. The wide handbook uses reflowed columns. Wide command decks keep service and layer controls in a side rail. The tall Atlas pairs a context chart with a full-height inspector and can expand the chart. In the tall Station, Fleet and Charters, use the pane tabs below the deck heading to enlarge the work area or its companion pane. The original `FAR_CLAIM_COMPACT_CAPTURE=1` option exercises 1024×640. Graphics checks need a host with an OpenGL context. The simulation runner runs without graphics. To start the feedback cues through OpenAL without speaker output, run `ALSOFT_DRIVERS=null dotnet run --project src/FarClaim.Desktop -c Release -- --audio-probe`.
+`--capture /tmp/farclaim-captures` checks the cockpit and panel entry points in a hidden DesktopGL window. Set `FAR_CLAIM_CAPTURE_SIZE` to `1920x1080`, `1440x810`, `1280x720`, `1280x560` or `820x700` to capture all states at that size. The larger `1920x1200`, `1920x900` and `1600x1320` profiles exercise dense scene rendering. Add `FAR_CLAIM_REDUCED_CAPTURE=1` to start with reduced motion enabled. Flight fills both extreme aspect ratios with its instruments anchored to the window. The wide handbook uses reflowed columns. Wide command decks keep service and layer controls in a side rail. The tall Atlas pairs a context chart with a full-height inspector and can expand the chart. In the tall Station, Fleet and Charters, use the pane tabs below the deck heading to enlarge the work area or its companion pane. The original `FAR_CLAIM_COMPACT_CAPTURE=1` option exercises 1024×640. Graphics checks need a host with an OpenGL context. The simulation runner runs without graphics. To start the feedback cues through OpenAL without speaker output, run `ALSOFT_DRIVERS=null dotnet run --project src/FarClaim.Desktop -c Release -- --audio-probe`.
 
 Use `--benchmark /tmp/farclaim-visible` to run the shared 320-ship workload in a visible DesktopGL window with VSync requested. It writes frame submission intervals, CPU measurements, and a scratch save. Set `FAR_CLAIM_CAPTURE_SIZE=1920x1200` for the larger window and add `FAR_CLAIM_CAPTURE_STANDARD_RASTER=1` for a paired run with the 1× raster. The frame intervals measure application cadence. Physical display timing and audio output require separate instrumentation.
 

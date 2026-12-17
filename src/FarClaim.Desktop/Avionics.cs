@@ -122,7 +122,7 @@ internal sealed partial class FarClaimGame
 
     private void Control(Rectangle box, string label, Action action, bool enabled = true, bool selected = false,
         ControlStyle style = ControlStyle.Secondary, Mark glyph = Mark.None, string? shortcut = null, Color? tint = null,
-        string? visible = null, int yHitOffset = 0, bool primaryFocus = false, string? disabledReason = null)
+        string? visible = null, int yHitOffset = 0, bool primaryFocus = false, string? disabledReason = null, string? accessibleText = null)
     {
         var hit = box;
         hit.Offset(0, yHitOffset);
@@ -211,7 +211,8 @@ internal sealed partial class FarClaimGame
             else draw.Center(text, new((left + right) / 2f, box.Center.Y - fontSize * draw.UiScale * .55f + (pressed ? 1 : 0)),
                 fontSize, foreground);
         }
-        nextHotspots.Add(new(hit, label, action, enabled, primaryFocus, DisabledReason: disabledReason));
+        nextHotspots.Add(new(hit, label, action, enabled, primaryFocus, DisabledReason: disabledReason,
+            AccessibleText: accessibleText ?? (string.IsNullOrWhiteSpace(visible) ? label : visible)));
         if (!enabled && (hovered || keyedHit) && !string.IsNullOrWhiteSpace(disabledReason))
             disabledHint = (hit, disabledReason);
     }

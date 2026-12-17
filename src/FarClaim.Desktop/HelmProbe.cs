@@ -40,6 +40,8 @@ internal sealed partial class FarClaimGame
         switch (frame)
         {
             case 1:
+                AccessibleAnnouncementsProbe.Run();
+                Console.WriteLine("VoiceOver text pipeline passed against a silent recording sink.");
                 if (CompactWorkspace)
                 {
                     ResizeProbeWindow(Width, Height);

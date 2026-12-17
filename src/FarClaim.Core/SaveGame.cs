@@ -17,11 +17,38 @@ public sealed class CampaignSnapshot
 public sealed class NewerCampaignSaveException(int version)
     : IOException($"This campaign uses save version {version}. Open it with a newer Far Claim build.");
 
-public sealed record ReplaySegment(int Ticks, FlightInput Input, Command[] Commands, string? Capture = null);
+public sealed record ReplayCheckpoint(long Tick, ShipId Flagship, SectorId Sector, int Credits, Load HomeStock, string Digest)
+{
+    public static ReplayCheckpoint Snapshot(Campaign game) => new(game.State.Tick, game.Flagship.Id,
+        game.Flagship.Sector, game.Credits, game.At(Catalog.Home).Port?.Stock ?? default, game.Digest());
+}
+
+public sealed record ReplaySegment(int Ticks, FlightInput Input, Command[] Commands, string? Capture = null,
+    ActionResult[]? Results = null, ReplayCheckpoint? Checkpoint = null)
+{
+    public void VerifyResult(int index, ActionResult actual, long tick)
+    {
+        if (Results is null)
+        {
+            if (!actual.Ok) throw new InvalidDataException($"Rejected {Commands[index]} at tick {tick}: {actual.Message}");
+            return;
+        }
+        if (Results[index] != actual)
+            throw new InvalidDataException($"Command {index + 1} at tick {tick} ({Commands[index]}): expected {Results[index]}, observed {actual}.");
+    }
+
+    public void VerifyCheckpoint(Campaign game)
+    {
+        if (Checkpoint is null) return;
+        var observed = ReplayCheckpoint.Snapshot(game);
+        if (observed != Checkpoint)
+            throw new InvalidDataException($"Replay mismatch at {Capture}: expected {Checkpoint}, observed {observed}.");
+    }
+}
 public sealed record ReplayRecording(int Seed, ReplaySegment[] Segments, string FinalDigest, int Version = 0,
     byte[]? TickProof = null)
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
     public const int ProofSize = sizeof(ulong);
     private static readonly JsonSerializerOptions Options = new() { IncludeFields = true };
 
@@ -37,7 +64,10 @@ public sealed record ReplayRecording(int Seed, ReplaySegment[] Segments, string 
         var replay = JsonSerializer.Deserialize<ReplayRecording>(reader, Options) ??
             throw new InvalidDataException("Replay recording is empty.");
         if (replay.Version is < 0 or > CurrentVersion || replay.Segments is null ||
-            replay.Segments.Any(segment => segment is null || segment.Ticks < 0 || segment.Commands is null) ||
+            replay.Segments.Any(segment => segment is null || segment.Ticks < 0 || segment.Commands is null ||
+                segment.Commands.Any(command => command is null) ||
+                segment.Results is { } results && results.Length != segment.Commands.Length ||
+                segment.Checkpoint is not null && (segment.Capture is null || segment.Ticks != 0)) ||
             replay.TickProof is { } checks && checks.LongLength != replay.Segments.Sum(segment => (long)segment.Ticks) * ProofSize)
             throw new InvalidDataException("Replay version, segment data or tick proof are invalid.");
         return replay;
@@ -336,7 +366,8 @@ public sealed partial class Campaign
             endgame.Megastructures.Any(project => project is null ||
                 !Enum.IsDefined(project.Kind) || !Valid(project.Sector) ||
                 project.LinkedSector is { } linked && (!Valid(linked) || linked == project.Sector) ||
-                project.Stage is < 0 or > 3))
+                project.Stage is < 0 or > 3 || project.Kind == MegastructureKind.JumpGatePair && project.LinkedSector is null) ||
+            endgame.Megastructures.Select(p => (p.Kind, p.Sector)).Distinct().Count() != endgame.Megastructures.Count)
             return false;
         return true;
     }
@@ -472,7 +503,10 @@ public sealed partial class Campaign
                 ship.ToolsChangeTick < 0 || ship.ToolsChangeTick > state.Tick ||
                 ship.WagesPaid < 0 || ship.CrewPaySeconds is < 0 or >= CrewPayIntervalSeconds ||
                 ship.UnpaidOrder is { } unpaid && (!ship.CrewUnpaid || !Valid(unpaid.Source) || !Valid(unpaid.Destination) ||
-                    !Enum.IsDefined(unpaid.Duty) || !Enum.IsDefined(unpaid.Material) || unpaid.StockTarget is < 0 or > 250) ||
+                    !Enum.IsDefined(unpaid.Duty) || !Enum.IsDefined(unpaid.Material) || unpaid.StockTarget is < 0 or > 250 ||
+                    unpaid.StockTarget > 0 && unpaid.Duty != Duty.Haul ||
+                    unpaid.Ward is { } escort && (unpaid.Duty != Duty.Escort || escort == ship.Id ||
+                        escort.Value < 1 || escort.Value >= state.NextShip)) ||
                 ship.WardReadyTick < 0 || ship.Order.Ward is { } ward &&
                 (ship.Order.Duty != Duty.Escort || ward == ship.Id || ward.Value < 1 || ward.Value >= state.NextShip) ||
                 ship.Assault is { } siege && (ship.Order.Duty != Duty.Assault || !Valid(siege.Target) ||

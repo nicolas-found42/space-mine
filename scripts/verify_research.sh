@@ -1,0 +1,41 @@
+#!/bin/sh
+# Run the campaign matrix and hidden DesktopGL probes in an isolated directory.
+# Requires the .NET 10 SDK, Python 3 and a working DesktopGL session.
+set -eu
+cd "$(dirname "$0")/.."
+out=$(mktemp -d "${TMPDIR:-/tmp}/far-claim-check.XXXXXXXX")
+echo "Evidence directory: $out"
+export ALSOFT_DRIVERS=null
+core=tests/FarClaim.Scenarios/bin/Release/net10.0/FarClaim.Scenarios.dll
+desktop=src/FarClaim.Desktop/bin/Release/net10.0/FarClaim.Desktop.dll
+run() {
+    report=$out/$1.log
+    shift
+    if "$@" >"$report" 2>&1; then
+        tail -n 2 "$report"
+    else
+        cat "$report" >&2
+        exit 1
+    fi
+}
+run build dotnet build -c Release
+run scenarios dotnet "$core"
+run assets python3 scripts/art_workbench.py --verify --output src/FarClaim.Desktop/Assets
+run matrix dotnet "$core" --matrix "$out/routes"
+for seed in 41702 41703 41704; do
+    for route in production trade; do
+        run "replay-$seed-$route" dotnet "$desktop" --playtest "$out/routes/$seed-$route"
+    done
+done
+for path in opening opening-award; do
+    run "$path" dotnet "$core" --record "$out/$path" "--$path"
+    run "$path-ui" dotnet "$desktop" --opening-ui "$out/$path"
+done
+run expedition env FAR_CLAIM_EXPEDITION_CAPTURE=1 dotnet "$desktop" --capture "$out/expedition"
+run audio dotnet "$desktop" --audio-probe
+for path in shader post; do
+    run "bloom-$path" env FAR_CLAIM_BLOOM="$path" FAR_CLAIM_BLOOM_PROBE=1 dotnet "$desktop" --capture "$out/bloom-$path"
+done
+run desktop dotnet "$desktop" --capture "$out/desktop"
+run compact env FAR_CLAIM_COMPACT_CAPTURE=1 FAR_CLAIM_REDUCED_CAPTURE=1 dotnet "$desktop" --capture "$out/compact"
+echo "Passed. Logs, replays, route measurements and captures are in $out"

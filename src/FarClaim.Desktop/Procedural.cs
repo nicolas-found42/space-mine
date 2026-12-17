@@ -199,13 +199,22 @@ internal sealed partial class Procedural : IDisposable
         return Commit(device, width, height, pixels);
     }
 
-    // Mipmapped upload: MonoGame generates the chain from a level-0 SetData when the texture was created with mipmaps.
+    // DesktopGL allocates the mip levels without filling them when only level zero is uploaded.
     private static Texture2D Commit(GraphicsDevice device, int width, int height, Color[] pixels)
     {
         var texture = new Texture2D(device, width, height, true, SurfaceFormat.Color);
         try
         {
             texture.SetData(pixels);
+            for (var level = 1; level < texture.LevelCount; level++)
+            {
+                var mipWidth = Math.Max(1, width / 2);
+                var mipHeight = Math.Max(1, height / 2);
+                pixels = BuildMip(pixels, width, height, mipWidth, mipHeight);
+                texture.SetData(level, null, pixels, 0, pixels.Length);
+                width = mipWidth;
+                height = mipHeight;
+            }
         }
         catch
         {
@@ -213,6 +222,35 @@ internal sealed partial class Procedural : IDisposable
             throw;
         }
         return texture;
+    }
+
+    private static Color[] BuildMip(Color[] source, int width, int height, int mipWidth, int mipHeight)
+    {
+        var pixels = new Color[mipWidth * mipHeight];
+        for (var y = 0; y < mipHeight; y++)
+        {
+            var top = y * height / mipHeight;
+            var bottom = (y + 1) * height / mipHeight;
+            for (var x = 0; x < mipWidth; x++)
+            {
+                var left = x * width / mipWidth;
+                var right = (x + 1) * width / mipWidth;
+                var covered = 0;
+                var color = new Lin();
+                for (var sy = top; sy < bottom; sy++)
+                for (var sx = left; sx < right; sx++)
+                {
+                    var pixel = source[sy * width + sx];
+                    covered += pixel.A;
+                    color += Lin.From(pixel) * pixel.A;
+                }
+                if (covered == 0) continue;
+                // Weight the linear colour by coverage so transparent texels do not darken the plate edge.
+                var averageCoverage = covered / (255f * (right - left) * (bottom - top));
+                pixels[y * mipWidth + x] = Encode(color * (1f / covered), averageCoverage, x, y);
+            }
+        }
+        return pixels;
     }
 
     // Linear-light RGB. Palette ramps stay in authored sRGB; lighting, coverage and glow are composited here.

@@ -14,6 +14,7 @@ internal static class CareerProgressionScenarios
         JamRetargetAfterRestore();
         AppliedCareerWork();
         OpeningExchanges();
+        YardWorkReadout();
     }
 
     private static void Tariff()
@@ -305,6 +306,48 @@ internal static class CareerProgressionScenarios
             buyer.Units > 0 && buyer.Value <= 500, "Opening navigation named an unfunded or unreachable buyer.");
         game.State.Progress.Sold = Campaign.FirstSaleTons;
         Check.That(game.FindOpeningSaleLead() is null, "The first-sale prompt remained active after settlement.");
+    }
+
+    private static void YardWorkReadout()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        var sector = game.Local;
+        var port = sector.Port!;
+        game.Of(Banner.Freehold).Credits = 6000;
+        var recipe = game.QuoteHullInputs(Hull.Hauler);
+        port.Stock = new(Cells: recipe.Cells + 24);
+        Check.Give(game, new QueueHull(Hull.Hauler, sector.Id));
+        var shortage = game.GetYardWorkStatus(sector.Id);
+        Check.That(shortage.Assessment.Condition == YardCondition.MissingInputs && !shortage.ToolsRunning &&
+            shortage.ShortMaterial == Material.Alloy && shortage.ShortUnits == recipe.Alloy && shortage.WorkFraction == 0,
+            "The unstarted gantry did not expose the missing physical yard input.");
+        game.Flagship.Cargo = new(Alloy: recipe.Alloy);
+        Check.Give(game, new Store(Material.Alloy, -recipe.Alloy));
+        Check.Tick(game, 2 * Campaign.TicksPerSecond);
+        var running = game.GetYardWorkStatus(sector.Id);
+        Check.That(running.ToolsRunning && running.WorkFraction > 0 && running.ShortUnits == 0,
+            "Funding the quoted parts did not start the frame.");
+        sector.HostileSeconds = 18;
+        Check.Tick(game, Campaign.TicksPerSecond);
+        var halted = game.GetYardWorkStatus(sector.Id);
+        Check.That(halted.Assessment.Condition == YardCondition.HaltedBySiege &&
+            !halted.ToolsRunning && halted.WorkFraction == running.WorkFraction &&
+            Campaign.Deserialize(game.Serialize()).GetYardWorkStatus(sector.Id) == halted,
+            "Siege did not freeze the frame and its worker status through checkpoint restore.");
+        sector.HostileSeconds = 0;
+        port.Level = 2;
+        port.Processing.UpkeepSeconds = 119;
+        Check.Tick(game, Campaign.TicksPerSecond);
+        var slow = game.GetYardWorkStatus(sector.Id);
+        Check.That(slow.UpkeepLimited && slow.ToolsRunning && slow.UpkeepMissing is { Alloy: 1, Silica: 1 },
+            "An unpaid physical upkeep cycle did not expose its shortages and slow the live job.");
+        port.Stock += new Load(Alloy: 1, Silica: 1);
+        port.Processing.UpkeepSeconds = 119;
+        Check.Tick(game, Campaign.TicksPerSecond);
+        var restored = game.GetYardWorkStatus(sector.Id);
+        Check.That(!restored.UpkeepLimited && restored.ToolsRunning && restored.Assessment.WorkPerSecond > slow.Assessment.WorkPerSecond &&
+            restored.WorkFraction > slow.WorkFraction, "Supplied upkeep did not restore the gantry's pace.");
     }
 
     private static Campaign Corridor(int claims, bool crises = true)

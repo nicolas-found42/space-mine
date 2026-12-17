@@ -54,8 +54,8 @@ internal sealed partial class FarClaimGame
                 tenderDraftRoutes.Clear();
             }
         }, creationBlocker is null, glyph: Mark.Fleet, disabledReason: creationBlocker);
-        DrawTrimmed("Each lane uses 1 cell. Round-trip fuel and cargo are loaded at dispatch.", 489, 751, 430, 12, Ink.Dim);
-        DrawTrimmed("Each group keeps its own manifest and returns to its home depot.", 489, 772, 430, 12, Ink.Dim);
+        DrawTrimmed("Load return fuel before departure. Each hop costs 1 cell.", 489, 751, 430, 12, Ink.Dim);
+        DrawTrimmed("Groups keep separate loads and return to their depots.", 489, 772, 430, 12, Ink.Dim);
 
         if (group is null || groups is null)
         {

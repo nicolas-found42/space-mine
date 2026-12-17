@@ -139,7 +139,7 @@ internal sealed partial class Pilot(int seed, bool recordProof = false)
     public ActionResult TryCommand(Command command)
     {
         var result = Game.Execute(command);
-        Segments.Add(new(0, default, [command]));
+        Segments.Add(new(0, default, [command], Results: [result]));
         ObserveRoute();
         return result;
     }
@@ -209,7 +209,7 @@ internal sealed partial class Pilot(int seed, bool recordProof = false)
     public void Mark(string caption)
     {
         RecordRouteMarker(caption);
-        Segments.Add(new(0, default, [], caption));
+        Segments.Add(new(0, default, [], caption, Checkpoint: ReplayCheckpoint.Snapshot(Game)));
         Console.WriteLine($"  {Game.State.Tick / FlightLaw.TicksPerSecond,7:0.0}s  {caption,-28} {Game.Credits,6}c  fleet={Game.State.Ships.Count(ship => ship.Banner == Banner.Freehold)}");
     }
 

@@ -68,7 +68,7 @@ internal sealed partial class FarClaimGame
         draw.Head("Active registry", 59, 231, 33, Ink.Text);
         draw.Right($"{(listing.Length == 0 ? 0 : fleetOffset + 1)}-{Math.Min(listing.Length, fleetOffset + visibleRows)} OF {listing.Length}",
             417, 246, 12, Ink.Dim);
-        var y = 304;
+        var y = FirstRegistryCard.Y;
         foreach (var item in listing.Skip(fleetOffset).Take(visibleRows))
         {
             DrawRegistryCard(item, item.Id == ship.Id, y);
@@ -439,6 +439,8 @@ internal sealed partial class FarClaimGame
         return ship.Withdrawal is not null || ship.Posting is not null ? "CLOSE THE ACTIVE ASSIGNMENT" : null;
     }
 
+    private static readonly Rectangle FirstRegistryCard = new(59, 304, 360, 43);
+
     private void DrawRegistryCard(Ship ship, bool selected, int y)
     {
         var helm = ship.Id == campaign.State.Flagship;
@@ -449,7 +451,8 @@ internal sealed partial class FarClaimGame
             WaitingForDepotRoom(ship) ? "DEPOT WAIT" :
             ship.Voyage == Voyage.Waiting ? "STALLED" :
             ship.Voyage == Voyage.InLane ? "IN LANE" : ship.Order.Duty.ToString().ToUpperInvariant();
-        var box = new Rectangle(59, y, 360, 43);
+        var box = FirstRegistryCard;
+        box.Y = y;
         var label = ship.Name.ToUpperInvariant() + (helm ? " / HELM" : $" / {ship.Crew}/{ship.RequiredCrew}");
         Control(box, label, () => SelectShip(ship), true, selected, tint: tone, visible: "");
         draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(83, y + 22), 44, 44, 0, Color.White);

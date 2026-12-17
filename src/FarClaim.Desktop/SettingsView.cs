@@ -372,12 +372,17 @@ internal sealed partial class FarClaimGame
         Control(new(left + width - 257, box.Bottom - 58, 257, 34), "FIELD LEGIBILITY", ToggleFieldLegibility,
             selected: settings.FieldLegibility, style: ControlStyle.Toggle,
             visible: settings.FieldLegibility ? "FIELD LEGIBILITY ON" : "FIELD LEGIBILITY OFF");
+        if (MacVoiceOver.Supported)
+            Control(new(left, box.Bottom - 81, Math.Min(292, half), 30), "VOICEOVER ANNOUNCEMENTS", ToggleVoiceOver,
+                selected: settings.VoiceOverAnnouncements, style: ControlStyle.Toggle,
+                visible: settings.VoiceOverAnnouncements ? "VOICEOVER ON" : "VOICEOVER OFF");
         DrawTrimmed(controllerActive ? "Left / Right adjusts the focused slider." : "Shift + Left / Right adjusts the focused slider.",
             left, box.Bottom - 47, width - 268, 12, Ink.Dim);
     }
 
     private void DrawSettingSlider(Rectangle box, string label)
     {
+        var levelText = $"{label}, {SettingSliderLevel(label):P0}";
         Control(box, label, () =>
         {
             if (pointerActivation)
@@ -387,7 +392,7 @@ internal sealed partial class FarClaimGame
                 var level = SettingSliderLevel(label);
                 SetSettingSliderLevel(label, level >= 1 ? .55f : level > 0 ? 0 : 1);
             }
-        }, visible: "");
+        }, visible: "", accessibleText: levelText);
         var spacious = box.Height > 42;
         var size = spacious ? 21 : 13;
         var y = box.Y + (spacious ? 13 : 6);

@@ -584,6 +584,13 @@ internal sealed partial class FarClaimGame
             Control(new(1264, 709, 120, 42), "OPEN STATION RECORD",
                 () => { service = ServicePage.Exchange; Navigate(Deck.Station); }, visible: "PORT RECORD");
         }
+        else if (port?.Build is { Buyer: Banner.Freehold } && campaign.GetYardWorkStatus(id) is { ShortUnits: > 0 } shortage)
+        {
+            Control(new(1035, 709, 173, 42), "OPEN STATION RECORD",
+                () => { service = ServicePage.Exchange; Navigate(Deck.Station); }, glyph: Mark.Station, visible: "STATION RECORD");
+            Control(new(1215, 709, 169, 42), "PLAN YARD SUPPLY", () => OpenYardSupplyFromAtlas(id, shortage),
+                glyph: Mark.Haul, visible: "YARD SUPPLY");
+        }
         else
             Button(new(1035, 709, 349, 42), port is null ? "ANCHOR / CONSTRUCTION" : "OPEN STATION RECORD",
                 () => { service = port is null ? ServicePage.Facilities : ServicePage.Exchange; Navigate(Deck.Station); });
@@ -1404,6 +1411,7 @@ internal sealed partial class FarClaimGame
                 draw.Text(Catalog.Station(facility).Name[..2].ToUpperInvariant(),
                     chip.X + 25, chip.Y + 7, 12, online ? Ink.Text : Ink.Dim);
             }
+            if (gY + 63 <= 620 && DrawAtlasYardWork(sector.Id, port, gY + 34)) return;
             if (gY + 49 <= 620 && campaign.GetClaimBreach(sector.Id) is { } breach)
                 DrawTrimmed($"TRADE INTERRUPTED · {breach.ConvoyName} / {breach.ScreenName}", 1036, gY + 34, 346, 13, Ink.Red);
             else if (gY + 49 <= 620)

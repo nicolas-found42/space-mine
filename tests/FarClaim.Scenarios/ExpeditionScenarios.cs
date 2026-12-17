@@ -80,6 +80,21 @@ internal static class ExpeditionScenarios
         Check.Give(survey, new SetDirectionalScan(false));
         survey.Step(default(FlightInput) with { Scan = true });
         Check.That(!rocks[1].Scanned, "Changing scan mode reset the cooldown.");
+        var snapshot = ReplayCheckpoint.Snapshot(game);
+        var checkpoint = new ReplaySegment(0, default, [], "launch", Checkpoint: snapshot);
+        checkpoint.VerifyCheckpoint(game);
+        var result = game.Execute(new SetDirectionalScan(true));
+        var action = new ReplaySegment(0, default, [new SetDirectionalScan(true)], Results: [result]);
+        action.VerifyResult(0, result, 0);
+        static void MustDiverge(Action verify)
+        {
+            try { verify(); }
+            catch (InvalidDataException) { return; }
+            throw new InvalidOperationException("Replay failed to identify edited command or checkpoint.");
+        }
+        MustDiverge(() => checkpoint.VerifyCheckpoint(game));
+        MustDiverge(() => action.VerifyResult(0, ActionResult.Reject("Edited"), 0));
+        Check.Give(game, new SetDirectionalScan(false));
         var crossing = Campaign.PredictBerth(new(346, 0), new(-100, 0));
         Check.That(crossing is { SafeSpeed: true, Seconds: 2 } && crossing.Value.Position == new Vector2(146, 0) &&
             Campaign.PredictBerth(new(346, 0), new(-120, 0)) is { SafeSpeed: false } &&
