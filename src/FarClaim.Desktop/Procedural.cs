@@ -1175,11 +1175,45 @@ internal sealed partial class Procedural : IDisposable
         return tile.Upload(device);
     }
 
+    // Research note 12: shard rocks cleave, veil rocks form shelves and cinders break into
+    // compact masses. The fracture bake keeps stone where a five-cell average of the collision
+    // mask exceeds this threshold, so a profile only carves inward from the physical rim: from
+    // nothing at the lowest value to about one cell at the highest.
+    internal const float LowestRim = .30f, HighestRim = .70f;
+
+    internal static float RimThreshold(Biome biome, float along, float across, int source)
+    {
+        static float Ramp(float t) => t - MathF.Floor(t);
+        var level = biome switch
+        {
+            // Cleavage: a plane family oblique to the grain gives straight stepped faces.
+            Biome.Shards => Ramp((along * .80f + across * .60f) / 3.1f + source * .31f),
+            // Shelves: ledges stacked across the long axis.
+            Biome.Veil => Ramp(across / 2.3f + source * .23f),
+            // Compact broken masses: blocky chunks of about two cells bitten from the rim.
+            Biome.Cinders => Hash((int)MathF.Floor(along / 2.1f), (int)MathF.Floor(across / 2.1f), source * 7 + 3),
+            // Dust-softened rims in the gas fields round every corner.
+            Biome.Gas => .55f + .15f * MathF.Sin(along * .8f + source),
+            // Dark rocks keep the hard collision outline.
+            _ => .05f,
+        };
+        return LowestRim + (HighestRim - LowestRim) * level;
+    }
+
     private static Texture2D RockTile(GraphicsDevice device, Biome biome, int index)
     {
         const int Lobes = 11;
         const float Half = (RockTextureSize - 1) * .5f;
-        const float Grid = 3.1f; // facet cells across the rock radius
+        // Facet cells across the rock radius, and the stretch that makes them read as
+        // cleavage sheets, shelves or broken clinker.
+        var (Grid, stretch) = biome switch
+        {
+            Biome.Shards => (2.6f, new Vector2(1.9f, .62f)),
+            Biome.Veil => (2.9f, new Vector2(.55f, 1.9f)),
+            Biome.Cinders => (3.9f, new Vector2(1.05f, 1.05f)),
+            Biome.Gas => (2.4f, Vector2.One),
+            _ => (3.1f, Vector2.One),
+        };
         var slot = (int)biome;
         var seed = unchecked(index * 45 + slot * 97 + 12);
         var tone = Biomes[Wrap(slot, Biomes.Length)];
@@ -1238,9 +1272,9 @@ internal sealed partial class Procedural : IDisposable
 
             // Voronoi facets: each cell is a cleaved plane whose normal is the dome normal at the cell site plus
             // a hashed tilt, so facets catch the key light individually.
-            Facet(px * Grid + shiftX, py * Grid + shiftY, seed + 3, out var gap, out var siteX, out var siteY, out var id);
-            var fx = (siteX - shiftX) / Grid;
-            var fy = (siteY - shiftY) / Grid;
+            Facet(px * Grid * stretch.X + shiftX, py * Grid * stretch.Y + shiftY, seed + 3, out var gap, out var siteX, out var siteY, out var id);
+            var fx = (siteX - shiftX) / (Grid * stretch.X);
+            var fy = (siteY - shiftY) / (Grid * stretch.Y);
             var nx = fx * .9f + ((id & 0xFFFF) * (1f / 65535f) - .5f) * .55f;
             var ny = fy * .9f + ((id >> 16) * (1f / 65535f) - .5f) * .55f;
             var nz = MathF.Sqrt(MathF.Max(.08f, 1f - fx * fx - fy * fy));

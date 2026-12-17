@@ -262,6 +262,7 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException($"Cut openings were not judged on the helm: {string.Join(", ", drawnOpenings)}.");
                 Console.WriteLine("The helm marked a flyable gap between remnants, a recess that admits the hull and a slot too tight for it.");
                 break;
+            case 106: CaptureBiomeSilhouettes("125-biome-silhouettes"); break;
         }
     }
 }

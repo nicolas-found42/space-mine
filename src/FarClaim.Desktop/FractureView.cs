@@ -44,6 +44,19 @@ internal sealed partial class FarClaimGame
     {
         visibleFragments.Add(body);
         if (fragments.TryGetValue(body, out var visual)) return visual;
+        var shaded = BakeFragment(body, biome, material);
+        var opacity = new byte[shaded.Length];
+        for (var index = 0; index < shaded.Length; index++) opacity[index] = shaded[index].A;
+        visual = (fragmentAtlas.Add(GraphicsDevice, shaded), new DirectionalRim(FragmentBakeSize, opacity));
+        fragments.Add(body, visual);
+        return visual;
+    }
+
+    private const int FragmentBakeScale = 4;
+    private const int FragmentBakeSize = RockBody.Size * FragmentBakeScale;
+
+    private Color[] BakeFragment(RockBody body, Biome biome, Material material)
+    {
         var texture = art.Rock(biome, body.Source);
         if (!stonePixels.TryGetValue(texture, out var pixels))
         {
@@ -55,9 +68,20 @@ internal sealed partial class FarClaimGame
         var angle = -body.Source * .67f;
         var axis = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
         var side = new Vector2(-axis.Y, axis.X);
-        const int scale = 4;
-        const int size = RockBody.Size * scale;
+        const int scale = FragmentBakeScale;
+        const int size = FragmentBakeSize;
         float Fill(int x, int y) => body.Solid(x, y) ? 1 : 0;
+        var averaged = new float[RockBody.Size * RockBody.Size];
+        for (var y = 0; y < RockBody.Size; y++)
+        for (var x = 0; x < RockBody.Size; x++)
+        {
+            var sum = 0f;
+            for (var dy = -2; dy <= 2; dy++)
+            for (var dx = -2; dx <= 2; dx++)
+                sum += Fill(x + dx, y + dy);
+            averaged[y * RockBody.Size + x] = sum / 25;
+        }
+        float Average(int x, int y) => (uint)x < RockBody.Size && (uint)y < RockBody.Size ? averaged[y * RockBody.Size + x] : 0;
         Color Shade(int x, int y)
         {
             // Interpolate just the rim of the physical mask. The texture stays in
@@ -67,6 +91,12 @@ internal sealed partial class FarClaimGame
             var a = MathHelper.Lerp(Fill(i, j), Fill(i + 1, j), u - i);
             var b = MathHelper.Lerp(Fill(i, j + 1), Fill(i + 1, j + 1), u - i);
             var coverage = MathHelper.Lerp(a, b, v - j);
+            // The biome profile carves the rim inward where the averaged mask falls below its
+            // threshold; it never adds stone outside the collision cells.
+            var e = MathHelper.Lerp(Average(i, j), Average(i + 1, j), u - i);
+            var f = MathHelper.Lerp(Average(i, j + 1), Average(i + 1, j + 1), u - i);
+            var held = MathHelper.Lerp(e, f, v - j) - Procedural.RimThreshold(biome, Vector2.Dot(new(u, v), axis), Vector2.Dot(new(u, v), side), body.Source);
+            coverage = MathF.Min(coverage, .33f + .67f * Math.Clamp(held / .1f + .5f, 0, 1));
             if (coverage < .33f) return Color.Transparent;
             var uv = (axis * (x + .5f - size / 2) + side * (y + .5f - size / 2)) / size;
             var tx = (int)((.5f + .68f * uv.X) * texture.Width);
@@ -82,18 +112,10 @@ internal sealed partial class FarClaimGame
             return shade * Math.Clamp((coverage - .33f) * 3.5f, 0, 1);
         }
         var shaded = new Color[size * size];
-        var opacity = new byte[shaded.Length];
         for (var y = 0; y < size; y++)
         for (var x = 0; x < size; x++)
-        {
-            var index = y * size + x;
-            var pixel = Shade(x, y);
-            shaded[index] = pixel;
-            opacity[index] = pixel.A;
-        }
-        visual = (fragmentAtlas.Add(GraphicsDevice, shaded), new DirectionalRim(size, opacity));
-        fragments.Add(body, visual);
-        return visual;
+            shaded[y * size + x] = Shade(x, y);
+        return shaded;
     }
 
     private void DrawStone(Biome biome, Rock rock, Vector2 point, float diameter)
