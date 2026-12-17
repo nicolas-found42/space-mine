@@ -50,8 +50,13 @@ internal sealed partial class FarClaimGame
 
     private void DrawSetup()
     {
+        if (demoEnded)
+        {
+            DrawDemoEnd();
+            return;
+        }
         var chart = PreviewConfig();
-        draw.Head("Chart a new campaign", 76, 53, 59, Ink.Text);
+        draw.Head(demoMode ? "Far Claim demo" : "Chart a new campaign", 76, 53, 59, Ink.Text);
         draw.Text("NEEDLE'S WAKE    /    FREEHOLD SURVEY OFFICE", 80, 126, 17, Cyan);
         Surface(new(76, 186, 612, 550), Cyan);
         Surface(new(714, 186, 650, 550), Ink.Amber);

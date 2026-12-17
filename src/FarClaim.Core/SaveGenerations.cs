@@ -23,6 +23,9 @@ public sealed partial class Campaign
     // stamped file: it is the last thing anyone published to the slot.
     private const long UnstampedPrimaryRank = long.MaxValue;
 
+    public static bool HasSave(string path) => File.Exists(path) || File.Exists(path + ".bak") ||
+        GenerationFiles(Path.GetFullPath(path)).Any();
+
     public static string SaveGenerationPath(string path, long number) => Path.GetFullPath(path) + ".g" + number;
 
     // Newest first. Every file is read and validated, so call this when a player opens the list, not per frame.

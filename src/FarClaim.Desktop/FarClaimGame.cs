@@ -34,6 +34,8 @@ internal sealed partial class FarClaimGame : Game
     private const int FleetVisibleRows = 10;
     private readonly GraphicsDeviceManager graphics;
     private readonly string saveFile;
+    private bool demoMode;
+    private bool demoEnded;
     private readonly string? probeDirectory;
     private readonly bool driveProbe;
     private readonly bool openingProbe;
@@ -146,10 +148,11 @@ internal sealed partial class FarClaimGame : Game
     private long lastSavedTick = long.MinValue;
     private bool campaignDirty;
 
-    public FarClaimGame(string? directory, ProbeMode mode, string? campaignSave = null)
+    public FarClaimGame(string? directory, ProbeMode mode, string? campaignSave = null, bool demo = false)
     {
+        demoMode = demo;
         saveFile = directory is not null ? Path.Combine(directory, mode == ProbeMode.Benchmark ? "benchmark.save.json" : "probe.save.json") :
-            campaignSave ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FarClaim", "campaign.save.json");
+            campaignSave ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FarClaim", demo ? "demo.save.json" : "campaign.save.json");
         probeDirectory = directory;
         benchmarkProbe = mode == ProbeMode.Benchmark;
         interpolateRender = directory is null;
@@ -218,7 +221,7 @@ internal sealed partial class FarClaimGame : Game
         ApplyRuntimeSettings();
         if (settings.DisplayMode != 0) ApplyDisplayMode();
         cursor = cursorInitial;
-        if (probeDirectory is null && (File.Exists(saveFile) || File.Exists(saveFile + ".bak")))
+        if (probeDirectory is null && Campaign.HasSave(saveFile))
         {
             try
             {
@@ -252,6 +255,7 @@ internal sealed partial class FarClaimGame : Game
         if (probeDirectory is not null) Directory.CreateDirectory(probeDirectory);
         OpenPendingRecovery();
         OpenPendingEnding();
+        CheckDemoEnd();
     }
 
     protected override void Update(GameTime gameTime)
@@ -889,7 +893,7 @@ internal sealed partial class FarClaimGame : Game
             {
                 RecordPoses(poseBefore);
                 campaign.Step(HelmInput(input));
-                if (campaign.State.Progress.LastRecovery is { Acknowledged: false }) break;
+                if (campaign.State.Progress.LastRecovery is { Acknowledged: false } || demoMode && campaign.DemoComplete) break;
             }
             else
             {
@@ -905,6 +909,7 @@ internal sealed partial class FarClaimGame : Game
             OpenPendingRecovery();
             OpenPendingEnding();
             OpenTowedFlagship();
+            CheckDemoEnd();
         }
     }
 
@@ -1257,6 +1262,11 @@ internal sealed partial class FarClaimGame : Game
         try
         {
             var loaded = generation is { } number ? Campaign.OpenSaveGeneration(saveFile, number) : Campaign.Open(saveFile);
+            if (demoMode && loaded.Campaign.DemoComplete)
+            {
+                Toast("That save has reached the end of the demo.", false);
+                return;
+            }
             EndDesign();
             ReleaseHelm();
             waypoint = null;

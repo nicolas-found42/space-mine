@@ -215,6 +215,23 @@ internal sealed partial class FarClaimGame
                 break;
             case 111:
                 Console.WriteLine("Seeded expedition opened a connected Atlas.");
+                demoMode = true;
+                Navigate(Deck.Cockpit);
+                campaign.State.Tick = Campaign.DemoTickLimit - 1;
+                RunTicks(.1, default);
+                if (!demoEnded || deck != Deck.Setup || campaign.State.Tick != Campaign.DemoTickLimit)
+                    throw new InvalidDataException("Demo exceeded its clock limit.");
+                captureNext = "17-demo-end";
+                break;
+            case 113:
+                Select("CHART ANOTHER EXPEDITION");
+                if (demoEnded || deck != Deck.Setup) throw new InvalidDataException("Demo could not restart.");
+                BeginExpedition();
+                campaign.State.Progress.Earned = Campaign.DemoCharterMask;
+                CheckDemoEnd();
+                if (!demoEnded || !campaign.DemoPassageDone) throw new InvalidDataException("Passage did not end the demo.");
+                Console.WriteLine("Demo stopped on the clock and on completion of Passage.");
+                demoMode = false;
                 Exit();
                 break;
         }
