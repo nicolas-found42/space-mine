@@ -261,6 +261,7 @@ internal sealed class GameSettings
     public bool MouseSteering { get; set; } = true;
     public bool ReducedMotion { get; set; }
     public bool LowFlash { get; set; }
+    public bool PhotosensitivityFilter { get; set; }
     public bool AudioCaptions { get; set; }
     public bool VoiceOverAnnouncements { get; set; }
     public bool FieldLegibility { get; set; }

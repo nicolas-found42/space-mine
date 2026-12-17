@@ -96,6 +96,8 @@ public sealed partial class Campaign
             return ActionResult.Reject($"Probe launch requires {ScanProbePrice} cr.");
 
         Of(Banner.Freehold).Credits -= ScanProbePrice;
+        RecordEconomy(EconomyEntryKind.Services, cmd.Sector, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Consumed, ScanProbePrice);
         var exp = Exploration;
 
         // Boost intel on whichever foreign banner controls or holds a port in this sector.
@@ -151,9 +153,19 @@ public sealed partial class Campaign
                     var recovered = Math.Clamp(room, 0, 10);
                     p.Stock += new Load(Alloy: Math.Max(0, recovered - 2), Relics: Math.Min(recovered, 2));
                     Of(Banner.Freehold).Credits += (10 - recovered) * 24;
+                    RecordEconomy(EconomyEntryKind.Salvage, anomaly.Sector, Banner.Freehold, EconomyAccount.Natural,
+                        EconomyAccount.Depot, material: Material.Alloy, units: Math.Max(0, recovered - 2));
+                    RecordEconomy(EconomyEntryKind.Salvage, anomaly.Sector, Banner.Freehold, EconomyAccount.Natural,
+                        EconomyAccount.Depot, material: Material.Relics, units: Math.Min(recovered, 2));
+                    RecordEconomy(EconomyEntryKind.Salvage, anomaly.Sector, Banner.Freehold, EconomyAccount.Natural,
+                        EconomyAccount.Faction, (10 - recovered) * 24);
                 }
                 else
+                {
                     Of(Banner.Freehold).Credits += 240;
+                    RecordEconomy(EconomyEntryKind.Salvage, anomaly.Sector, Banner.Freehold, EconomyAccount.Natural,
+                        EconomyAccount.Faction, 240);
+                }
                 return ActionResult.Accept($"Salvaged {anomaly.Kind}: recovered {Catalog.Ship(hull).Name} BPC (3 runs) + salvaged vanes.");
 
             case AnomalyChoice.ExtractData:
@@ -218,6 +230,8 @@ public sealed partial class Campaign
         }
 
         Of(Banner.Freehold).Credits -= BlueprintResearchCredits;
+        RecordEconomy(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Consumed, BlueprintResearchCredits);
         Governance.OperationalData -= BlueprintResearchData;
         if (cmd.MaterialEfficiency) bp.MaterialEfficiency++;
         else bp.TimeEfficiency = Math.Min(20, bp.TimeEfficiency + 2);
@@ -238,6 +252,8 @@ public sealed partial class Campaign
     {
         if (BlueprintInventionBlocker(cmd.Hull) is { } issue) return ActionResult.Reject(issue);
         Of(Banner.Freehold).Credits -= BlueprintInventionCredits;
+        RecordEconomy(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Consumed, BlueprintInventionCredits);
         Governance.OperationalData -= BlueprintInventionData;
         var blueprint = HullBlueprint(cmd.Hull)!;
         blueprint.IsOriginal = true;

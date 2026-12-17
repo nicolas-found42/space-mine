@@ -192,7 +192,7 @@ internal sealed partial class FarClaimGame
                 if (!Draft.Rigs.PortOffline || Draft.Rigs.Draw() != 3) throw new InvalidOperationException("Rig breaker failed.");
                 PrepareHandlingView();
                 campaign.Of(Banner.Freehold).Credits = 3000;
-                if (!campaign.Execute(new Commission(Hull.Miner, Catalog.Home)).Ok)
+                if (!ProbeCommission(Hull.Miner, Catalog.Home).Ok)
                     throw new InvalidOperationException("Failed to commission swap partner.");
                 slot = Slot.Beam;
                 break;

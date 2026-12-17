@@ -8,7 +8,7 @@ internal sealed partial class FarClaimGame
     private enum RouteField { Origin, Destination }
     private sealed record RouteDraft(ShipId Ship, Order Order, SectorId OriginalSelection, RouteField Field,
         bool RelaySupply = false);
-    private static readonly Duty[] DraftDuties = [Duty.Mine, Duty.Haul, Duty.Patrol, Duty.Escort, Duty.Assault];
+    private static readonly Duty[] DraftDuties = [Duty.Mine, Duty.Salvage, Duty.Haul, Duty.Patrol, Duty.Escort, Duty.Assault];
     private RouteDraft? routeDraft;
     private OrderRoutePreview routePreview;
     private bool atlasDeskOpen;
@@ -282,10 +282,72 @@ internal sealed partial class FarClaimGame
 
     private RouteDraft DraftFor(Ship ship, SectorId original)
     {
-        var order = Array.IndexOf(DraftDuties, ship.Order.Duty) >= 0 ? ship.Order
+        var order = Array.IndexOf(DraftDuties, ship.Order.Duty) >= 0
+            ? NormalizeAtlasDraft(ship.Order, ship.Order.Duty)
             : new Order(ship.Hull is Hull.Escort or Hull.Frigate or Hull.Capital ? Duty.Patrol :
                 ship.Hull == Hull.Hauler ? Duty.Haul : Duty.Mine, ship.Sector, original, commodity);
         return new(ship.Id, order, original, RouteField.Origin);
+    }
+
+    // Atlas and Fleet share the same order rules: changing duty clears any
+    // autonomy mode that does not belong to the new duty instead of carrying an
+    // invalid Deliver Once / Sell Above Reserve / Mine Until Full setting over.
+    private static Order NormalizeAtlasDraft(Order order, Duty duty)
+    {
+        var mode = duty switch
+        {
+            Duty.Haul when order.Autonomy.Mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve => order.Autonomy.Mode,
+            Duty.Mine when order.Autonomy.Mode == OrderMode.MineUntilFull => order.Autonomy.Mode,
+            _ => OrderMode.Recurring
+        };
+        var tons = mode == OrderMode.DeliverOnce ? Math.Max(1, order.Autonomy.Tons) :
+            mode == OrderMode.SellAboveReserve ? Math.Max(0, order.Autonomy.Tons) : 0;
+        var settle = mode == OrderMode.SellAboveReserve ||
+            (mode != OrderMode.MineUntilFull && duty is Duty.Haul or Duty.Mine or Duty.Salvage && order.SettleAtExchange);
+        var stockTarget = duty == Duty.Haul && mode == OrderMode.Recurring ? order.StockTarget : 0;
+        return new(duty, order.Source, mode == OrderMode.MineUntilFull ? order.Source : order.Destination, order.Material,
+            settle, duty == Duty.Mine && order.ProspectNearby, stockTarget, duty == Duty.Escort ? order.Ward : null,
+            new(mode, tons));
+    }
+
+    private void AdvanceAtlasAutonomy(RouteDraft draft, Ship? ship)
+    {
+        var order = draft.Order;
+        var next = (order.Duty, order.Autonomy.Mode) switch
+        {
+            (Duty.Haul, OrderMode.Recurring) => OrderMode.DeliverOnce,
+            (Duty.Haul, OrderMode.DeliverOnce) => OrderMode.SellAboveReserve,
+            (Duty.Mine, OrderMode.Recurring) => OrderMode.MineUntilFull,
+            _ => OrderMode.Recurring
+        };
+        var capacity = Math.Max(1, ship?.Capacity ?? 10);
+        var tons = next switch
+        {
+            OrderMode.DeliverOnce => Math.Clamp(order.Autonomy.Tons > 0 ? order.Autonomy.Tons : Math.Min(10, capacity), 1,
+                Math.Min(capacity, OrderAutonomy.MaximumTons)),
+            OrderMode.SellAboveReserve => Math.Clamp(order.Autonomy.Tons, 0, OrderAutonomy.MaximumTons),
+            _ => 0
+        };
+        var updated = NormalizeAtlasDraft(order, order.Duty) with
+        {
+            StockTarget = next == OrderMode.Recurring && order.Duty == Duty.Haul && order.Autonomy.Mode != OrderMode.Recurring
+                ? 0 : order.StockTarget,
+            SettleAtExchange = next == OrderMode.SellAboveReserve ||
+                (next != OrderMode.MineUntilFull && order.Duty is Duty.Haul or Duty.Mine or Duty.Salvage && order.SettleAtExchange),
+            Autonomy = new(next, tons)
+        };
+        routeDraft = draft with { Order = updated };
+    }
+
+    private void AdjustAtlasRouteTons(RouteDraft draft, int delta)
+    {
+        var order = draft.Order;
+        var ship = campaign.Find(draft.Ship);
+        var limit = order.Autonomy.Mode == OrderMode.DeliverOnce
+            ? Math.Min(Math.Max(1, ship?.Capacity ?? 1), OrderAutonomy.MaximumTons) : OrderAutonomy.MaximumTons;
+        var floor = order.Autonomy.Mode == OrderMode.DeliverOnce ? 1 : 0;
+        var tons = Math.Clamp(order.Autonomy.Tons + delta, floor, limit);
+        routeDraft = draft with { Order = order with { Autonomy = order.Autonomy with { Tons = tons } } };
     }
 
     private void CancelRouteDraft()
@@ -337,7 +399,7 @@ internal sealed partial class FarClaimGame
         Button(new(1035, 345, 168, 35), order.Duty.ToString().ToUpperInvariant(), () =>
         {
             var next = DraftDuties[(Array.IndexOf(DraftDuties, order.Duty) + 1) % DraftDuties.Length];
-            routeDraft = draft with { Order = order with { Duty = next, StockTarget = next == Duty.Haul ? order.StockTarget : 0 } };
+            routeDraft = draft with { Order = NormalizeAtlasDraft(order with { Duty = next }, next) };
         });
         if (order.Duty is Duty.Haul or Duty.Mine)
             Button(new(1214, 345, 170, 35), ShortMaterial(order.Material),
@@ -347,12 +409,32 @@ internal sealed partial class FarClaimGame
         Button(new(1035, 450, 349, 39), $"DESTINATION · {Catalog.Sector(order.Destination).Name}",
             () => routeDraft = draft with { Field = RouteField.Destination }, true, draft.Field == RouteField.Destination);
         Label(draft.Field == RouteField.Origin ? "CHOOSE AN ORIGIN ON THE MAP" : "CHOOSE A DESTINATION ON THE MAP", 1036, 507, Ink.Amber);
-        if (order.Duty is Duty.Haul or Duty.Mine)
+        if (order.Duty is Duty.Haul or Duty.Mine or Duty.Salvage)
         {
             var foreign = campaign.At(order.Destination).Port is { Owner: not Banner.Freehold };
+            var modeSettles = order.Autonomy.Mode is OrderMode.SellAboveReserve or OrderMode.MineUntilFull;
             Button(new(1035, 535, 349, 31), foreign ? "FOREIGN BUYER · EXCHANGE" :
                 order.SettleAtExchange ? "DELIVER TO EXCHANGE" : "DELIVER TO DEPOT",
-                () => routeDraft = draft with { Order = order with { SettleAtExchange = !order.SettleAtExchange } }, !foreign);
+                () => routeDraft = draft with { Order = order with { SettleAtExchange = !order.SettleAtExchange } },
+                !foreign && !modeSettles, disabledReason: foreign ? "FOREIGN PORT NEEDS EXCHANGE SETTLEMENT" :
+                    modeSettles ? "THIS MODE SETS THE SETTLEMENT" : null);
+            if (order.Duty is Duty.Haul or Duty.Mine)
+            {
+                var mode = order.Autonomy.Mode;
+                Control(new(1035, 570, 196, 30), AtlasOrderModeLabel(mode), () => AdvanceAtlasAutonomy(draft, ship), true,
+                    mode != OrderMode.Recurring, ControlStyle.Tab, Mark.Fleet);
+                if (mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve)
+                {
+                    var limit = mode == OrderMode.DeliverOnce
+                        ? Math.Min(Math.Max(1, ship?.Capacity ?? 1), OrderAutonomy.MaximumTons) : OrderAutonomy.MaximumTons;
+                    var floor = mode == OrderMode.DeliverOnce ? 1 : 0;
+                    Button(new(1236, 570, 36, 30), "-", () => AdjustAtlasRouteTons(draft, -1), order.Autonomy.Tons > floor,
+                        disabledReason: "AT THE MINIMUM QUANTITY");
+                    draw.Center($"{order.Autonomy.Tons} T", new(1306, 585), 12, Cyan);
+                    Button(new(1338, 570, 46, 30), "+", () => AdjustAtlasRouteTons(draft, 1), order.Autonomy.Tons < limit,
+                        disabledReason: "AT THE MAXIMUM QUANTITY");
+                }
+            }
         }
 
         var condition = routePreview.Condition switch
@@ -370,19 +452,54 @@ internal sealed partial class FarClaimGame
             routePreview.Transfer.All(atlasBoard.Telemetry.IsLive);
         if (!liveApproach && routePreview.Condition is not (RouteCondition.Invalid or RouteCondition.MissingCrew))
             condition = "PLANNED ROUTE · TRAFFIC UNVERIFIED";
-        draw.Text(condition, 1036, 604, 14, liveApproach && routePreview.Condition == RouteCondition.Ready ? Ink.Mint : Ink.Amber);
-        if (routePreview.CommittedHop is { } next)
-            DrawTrimmed($"COMMITTED HOP · {Catalog.Sector(next).Name}", 1036, 628, 347, 14, Ink.Dim);
-        if (order.Duty == Duty.Haul && (ship?.Cargo[order.Material] > 0 || atlasBoard.Telemetry.IsLive(order.Source)) &&
-            campaign.FindAlternateBuyer(draft.Ship, order, atlasBoard.Telemetry.IsLive) is { } buyer)
+        draw.Text(condition, 1036, 602, 14, liveApproach && routePreview.Condition == RouteCondition.Ready ? Ink.Mint : Ink.Amber);
+        var details = new List<string>();
+        if (order.Duty is Duty.Haul or Duty.Mine or Duty.Salvage)
+            details.Add(order.Autonomy.Mode == OrderMode.DeliverOnce
+                ? $"RESERVES {routePreview.AchievableTons} T" : $"UP TO {routePreview.AchievableTons} T");
+        details.Add($"{routePreview.CompetingCommitments} COMMITTED");
+        if (routePreview.MinArrivalSeconds >= 0)
+            details.Add(routePreview.MinArrivalSeconds == routePreview.MaxArrivalSeconds
+                ? $"ETA {routePreview.MinArrivalSeconds}s" : $"ETA {routePreview.MinArrivalSeconds}-{routePreview.MaxArrivalSeconds}s");
+        else details.Add("ETA OPEN");
+        if (routePreview.FuelShortfall > 0)
+            details.Add($"NEED {routePreview.ReplacementCells} CELL(S) · {routePreview.FuelShortfall} HOPS SHORT");
+        var temporary = ship is not null && order.Autonomy.Mode == OrderMode.DeliverOnce &&
+            (ship.SuspendedOrder is not null || ship.Order.Duty != Duty.Standby && ship.Order != order);
+        var detailText = (temporary ? "TEMPORARY · RESTORES STANDING ORDER · " : "") +
+            (routePreview.CommittedHop is { } next ? $"HOP {Catalog.Sector(next).Name} · " : "") + string.Join(" · ", details);
+        DrawTrimmed(detailText, 1036, 621, 347, 12,
+            routePreview.FuelShortfall > 0 || routePreview.Condition != RouteCondition.Ready ? Ink.Amber : Cyan);
+        if (order.Duty == Duty.Haul)
         {
-            if (ship?.Shipment is { Sale: true } booked)
-                Label($"CURRENT BOOKING {booked.Payout} CR", 1036, 649, Ink.Dim);
-            var hops = buyer.HopChange is { } change ? $" · {change:+0;-0;0} HOPS" : "";
-            DrawTrimmed($"ALT {buyer.Net} CR NET · {buyer.Cost} CR BUY{hops}", 1036, 668, 347, 13, Ink.Dim);
-            Button(new(1035, 690, 349, 33),
-                $"PLOT {Catalog.Sector(buyer.Destination).Mark} · {buyer.Units} T",
-                () => routeDraft = draft with { Order = order with { Destination = buyer.Destination, SettleAtExchange = true } });
+            var plan = campaign.QuoteFreightPlan(draft.Ship, order.Source, order.Destination, order.Material);
+            var spot = plan.Spot;
+            var contract = plan.Contract;
+            var spotText = spot.Available
+                ? $"SPOT {spot.Units} T · BUY {spot.PurchaseCost} · SELL {spot.Proceeds} · NET {spot.Net:+#;-#;0} · {spot.EtaSeconds}s"
+                : $"SPOT · {spot.Blocker}";
+            DrawTrimmed(spotText, 1036, 645, 347, 12, spot.Available ? Ink.Mint : Ink.Dim);
+            var contractText = contract.Available
+                ? $"LOCKED {contract.Units} T · PAYS {contract.Payout} · BUY {contract.Purchase} · NET {contract.Net:+#;-#;0} · DUE {contract.DeadlineSeconds}s" +
+                  (contract.OnTime ? "" : " · LATE") +
+                  (contract.Collateral > 0 ? $" · LOSE {contract.Collateral}" : " · NO PENALTY")
+                : $"CONTRACT · {contract.Blocker}";
+            DrawTrimmed(contractText, 1036, 662, 347, 12,
+                contract.Available ? contract.OnTime ? Ink.Mint : Ink.Amber : Ink.Dim);
+            var alt = (ship?.Cargo[order.Material] > 0 || atlasBoard.Telemetry.IsLive(order.Source))
+                ? campaign.FindAlternateBuyer(draft.Ship, order, atlasBoard.Telemetry.IsLive) : null;
+            if (alt is { } buyer)
+            {
+                if (ship?.Shipment is { Sale: true } booked)
+                    Label($"BOOKED {booked.Payout} CR · {booked.Units} T", 1036, 679, Ink.Dim);
+                var hops = buyer.HopChange is { } change ? $" · {change:+0;-0;0} HOPS" : "";
+                DrawTrimmed($"ALT {Catalog.Sector(buyer.Destination).Mark} {buyer.Units} T · NET {buyer.Net} CR · BUY {buyer.Cost} {hops}",
+                    1036, 696, 347, 12, Ink.Dim);
+                Button(new(1035, 714, 349, 30),
+                    $"PLOT ALT · {Catalog.Sector(buyer.Destination).Mark} · {buyer.Units} T",
+                    () => routeDraft = draft with { Order = order with { Destination = buyer.Destination, SettleAtExchange = true } });
+            }
+            else DrawTrimmed("BOOKED PAYOUT SHOWN ON SHIP · OTHER ROWS ARE ESTIMATES", 1036, 688, 347, 11, Ink.Dim);
         }
         else
         {
@@ -390,8 +507,24 @@ internal sealed partial class FarClaimGame
             draw.Right("STANDING ROUTE", 1384, 677, 15, Ink.Mint);
         }
         Control(new(1035, 756, 143, 44), "CANCEL", CancelRouteDraft, shortcut: "ESC");
-        Button(new(1190, 756, 194, 44), "TRANSMIT ORDER", () => TransmitRouteDraft(draft), routePreview.CanTransmit, true);
+        var transmitBlocker = routePreview.Condition switch
+        {
+            RouteCondition.MissingCrew => "RECRUIT THE REQUIRED CREW",
+            RouteCondition.Invalid => order.Duty == Duty.Haul && order.Source == order.Destination
+                ? "SELECT TWO DIFFERENT PORTS TO HAUL" : "THE DRAFT ORDER IS INCOMPLETE",
+            _ => null
+        };
+        Button(new(1190, 756, 194, 44), "TRANSMIT ORDER", () => TransmitRouteDraft(draft), routePreview.CanTransmit, true,
+            disabledReason: transmitBlocker);
     }
+
+    private static string AtlasOrderModeLabel(OrderMode mode) => mode switch
+    {
+        OrderMode.DeliverOnce => "MODE · DELIVER ONCE",
+        OrderMode.SellAboveReserve => "MODE · SELL ABOVE RESERVE",
+        OrderMode.MineUntilFull => "MODE · MINE UNTIL FULL",
+        _ => "MODE · REPEAT ORDER"
+    };
 
     private void TransmitRouteDraft(RouteDraft draft)
     {

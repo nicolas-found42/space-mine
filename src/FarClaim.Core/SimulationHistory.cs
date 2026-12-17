@@ -26,6 +26,11 @@ public sealed class SectorJurisdiction
     public float ControlAccumulator;
     public float JammingPressure;
     public Banner? LastPortOwner;
+    // Seconds a completed claim has gone without relay supply while retaining
+    // eligibility during the grace period, and seconds it has been the sole
+    // uncontested operating claimant of its sector.
+    public int SupplyGraceSeconds;
+    public int SoleHoldSeconds;
 }
 
 public sealed class RatificationHistory

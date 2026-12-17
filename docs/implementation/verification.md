@@ -8,7 +8,7 @@ Run `scripts/verify_research.sh` on a DesktopGL host with .NET 10 and Python 3. 
 
 | Check | Observed result |
 | --- | --- |
-| Release build and scenario runner | Zero warnings and errors. 101 of 101 passed, including 1,536 chart combinations within the chart fixture. |
+| Release build and scenario runner | Zero warnings and errors. 101 of 101 passed at the research-brief build, including 1,536 chart combinations within the chart fixture. The follow-up research-brief pass built with zero warnings and the scenario runner passed 102 of 102, including the new ledger, overlay, freight-flow, temporary-order, lane-slot, claim-grace and raider-fleet fixture; the full `scripts/verify_research.sh` matrix was not re-run for that pass. |
 | Economy and saves | Ordered allocation, freight, relay consumption and hostile capture matched at strategic boundaries. The 30, 60 and 120 Hz schedules and the 400 ms stall matched at tick 130. The stall discarded 266.667 ms. A separate writer was killed at four publication barriers and the primary and backup were reopened. |
 | Compatibility | The new save inspector opened a real version 10 primary from the baseline capture at seed 41702, tick 1. New saves use version 11. Keep a separate copy of the original slot for rollback. |
 | Fresh production and trade routes | [All six routes](routes.md) matched through Core and DesktopGL. Each desktop run used the save and restore bindings and matched the recorded command results, milestone states and final SHA-256. The six runs use the Seven Claim victory condition. Separate scenario fixtures exercise the other victory paths. |

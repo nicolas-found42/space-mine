@@ -202,11 +202,13 @@ public sealed partial class Campaign
             Charter_SectorTacticalPresence(destination) ? 0 : Math.Min(MeridianCargoDuty, int.MaxValue - Of(Banner.Meridian).Credits);
     }
 
-    private void CollectMeridianTransitDuty(int duty)
+    private void CollectMeridianTransitDuty(int duty, SectorId? at = null)
     {
         if (duty <= 0) return;
         Of(Banner.Freehold).Credits -= duty;
         Of(Banner.Meridian).Credits += duty;
+        RecordEconomy(EconomyEntryKind.FactionActivity, at ?? Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Faction, duty);
     }
 
     private int Charter_EnsureJammedRelay(CorridorCrisisState state)
@@ -284,6 +286,8 @@ public sealed partial class Campaign
             var rival = Charter_CrisisRival(state);
             Of(Banner.Freehold).Credits -= plan.Cost;
             Of(rival).Credits += plan.Cost;
+            RecordEconomy(EconomyEntryKind.FactionActivity, Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
+                EconomyAccount.Faction, plan.Cost);
         }
         else if (plan.Cells > 0 || plan.Alloy > 0)
         {
@@ -295,6 +299,10 @@ public sealed partial class Campaign
             quotaPort.Stock -= cost;
             RecordStockFlow(quotaPort, Material.Cells, StockPool.Depot, -plan.Cells);
             RecordStockFlow(quotaPort, Material.Alloy, StockPool.Depot, -plan.Alloy);
+            RecordEconomy(EconomyEntryKind.FactionActivity, new SectorId(plan.Sector), Banner.Freehold,
+                EconomyAccount.Depot, EconomyAccount.Consumed, material: Material.Cells, units: plan.Cells);
+            RecordEconomy(EconomyEntryKind.FactionActivity, new SectorId(plan.Sector), Banner.Freehold,
+                EconomyAccount.Depot, EconomyAccount.Consumed, material: Material.Alloy, units: plan.Alloy);
         }
 
         var resolution = plan.Description;

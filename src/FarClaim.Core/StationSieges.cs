@@ -109,7 +109,7 @@ public sealed partial class Campaign
         if (port.ReinforcedSeconds > 0) return hostile;
         siegeShips.Sort(static (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         var portRatio = Math.Clamp((float)port.Integrity / port.MaximumIntegrity, 0f, 1f);
-        var batteryFired = FireBattery(port, local, clock, portRatio);
+        var batteryFired = FireBattery(sector.Id, port, local, clock, portRatio);
         var defenders = tacticalRuntime.GetBannerScreen(port.Owner);
         var mitigation = defenders / (defenders + TacticalRuntime.PortScreenHalfWeight);
         var warrant = ClaimWarrantDamageFactor(sector.Id, port.Owner);
@@ -144,7 +144,7 @@ public sealed partial class Campaign
         return hostile;
     }
 
-    private bool FireBattery(Port port, bool local, long clock, float integrity)
+    private bool FireBattery(SectorId at, Port port, bool local, long clock, float integrity)
     {
         if (!port.Has(Facility.Battery) || DepotSpendable(port, Material.Cells, PortSupplyPriority.Military) < BatteryCellsPerShot) return false;
         var cadence = integrity > .5f && siegeShips.Count >= 2 ? 2 : 3;
@@ -164,6 +164,8 @@ public sealed partial class Campaign
 
         port.Stock = port.Stock.Add(Material.Cells, -BatteryCellsPerShot);
         RecordStockFlow(port, Material.Cells, StockPool.Depot, -BatteryCellsPerShot);
+        RecordEconomy(EconomyEntryKind.Combat, at, port.Owner, EconomyAccount.Depot, EconomyAccount.Consumed,
+            material: Material.Cells, units: BatteryCellsPerShot);
         if (local)
         {
             var direction = TacticalRuntime.NormalizeOrZero(target.Position);

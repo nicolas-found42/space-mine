@@ -164,6 +164,10 @@ public sealed partial class Campaign
         RecordStockFlow(depot, offer.Material, StockPool.Depot, 1);
         depot.Funds -= offer.SamplePay;
         Of(ship.Banner).Credits += offer.SamplePay;
+        RecordEconomy(EconomyEntryKind.Services, offer.Depot, ship.Banner, EconomyAccount.Exchange,
+            EconomyAccount.Faction, offer.SamplePay, ship: ship.Id);
+        RecordEconomy(EconomyEntryKind.DepotTransfer, offer.Depot, ship.Banner, EconomyAccount.Vessel,
+            EconomyAccount.Depot, material: offer.Material, units: 1, ship: ship.Id);
         State.Progress.Assayed++;
         State.Progress.Delivered++;
         Of(ship.Banner).Shipped++;

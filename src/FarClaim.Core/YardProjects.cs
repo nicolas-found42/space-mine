@@ -200,6 +200,25 @@ public sealed partial class Campaign
             ship.Order = RivalHullOrder(ship, sector.Id, port);
     }
 
+    // Scenario and desktop-probe fixture helper: queues normally, then settles funding
+    // and construction without advancing the simulation clock. Never called by gameplay.
+    internal void CompleteQueuedHullForSetup(SectorId at)
+    {
+        if (!Valid(at) || At(at).Port is not { Build: { } project } port)
+            throw new InvalidOperationException("No queued yard project to complete.");
+        if (project.Phase == YardPhase.AwaitingFunding)
+        {
+            TryFundYardHull(port, at, project);
+            project = port.Build is { } funded ? funded : throw new InvalidOperationException("The queued yard project vanished while funding.");
+            if (project.Phase == YardPhase.AwaitingFunding)
+                throw new InvalidOperationException($"The yard project at {at} could not be funded for fixture setup.");
+        }
+        port.Build = project with { Work = project.WorkTarget, Phase = YardPhase.ReadyToLaunch };
+        OperateYardBuild(At(at), port, 0);
+        if (port.Build is not null && port.Build.Id == project.Id)
+            throw new InvalidOperationException($"The yard project at {at} did not launch during fixture setup.");
+    }
+
     private static YardProject AdvanceYardBatch(YardProject project)
     {
         var remaining = Math.Max(0, project.ReservedCopyRuns - 1);

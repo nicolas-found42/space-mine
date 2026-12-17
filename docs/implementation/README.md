@@ -28,3 +28,7 @@ Run [the verification script](../../scripts/verify_research.sh) from a DesktopGL
 The hidden expedition probe drives the actual buttons. It seeds prerequisites for late panels, including a completed campaign for the drydock. Production and trade route runs start at a fresh campaign. The [moderated playtest procedure](../playtesting.md) is separate. Scripted wins, snapshots and controller-state injection do not establish unaided human discovery, subjective balance, actual hardware input or audible output.
 
 See [verification results](verification.md) for measurements and remaining checks.
+
+## Research implementation briefs
+
+A follow-up pass read the 04/05/06/10 economy and interface proposals and the 30–38 audits against the tree. It added whole-world credit conservation and transaction-kind accounting, narrow-lane departure slots and queue readouts, temporary standing-order suspension and restoration, side-by-side spot/escrowed freight planning, the commodity production overlay and station history, historical freight-flow widths, clickable interrupted lanes, fleet lifecycle stages, cursor-anchored flight zoom, a photosensitivity filter, a 60-second claim supply grace period, and physical roaming raider flotillas that spawn, travel, loot exposed haulers and can be destroyed by a screen or flagship. `ResearchBriefScenarios` covers these fixtures; the isolated scenario suite passes 102/102.

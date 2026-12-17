@@ -148,6 +148,8 @@ public sealed partial class Campaign
 
         Of(Banner.Freehold).Credits -= MoonDrillCost;
         port.Funds += MoonDrillCost;
+        RecordEconomy(EconomyEntryKind.Construction, cmd.Sector, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Exchange, MoonDrillCost);
         strat.MoonDrillSectors.Add(cmd.Sector.Value);
         return ActionResult.Accept($"Installed passive Moon Drill at {Catalog.Sector(cmd.Sector).Name}.");
     }
@@ -158,6 +160,7 @@ public sealed partial class Campaign
         StepClaimWarrants(strat);
         StepBorderOperations();
         StepLaneRaiders(strat);
+        StepRaiderFleets(State.Tick / TicksPerSecond);
         StepLimitOrders(strat);
         if ((State.Tick / TicksPerSecond) % 5 == 0)
         {
@@ -274,6 +277,8 @@ public sealed partial class Campaign
                 int.MaxValue - home.Credits);
             rival.Credits -= installment;
             home.Credits += installment;
+            RecordEconomy(EconomyEntryKind.FactionActivity, Catalog.Home, banner, EconomyAccount.Faction,
+                EconomyAccount.Faction, installment);
         }
 
         foreach (var sector in State.Sectors)

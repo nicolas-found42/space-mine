@@ -57,6 +57,8 @@ public sealed partial class Campaign
         if (port.Funds > int.MaxValue - terms.Fee) return ActionResult.Reject("The respondent cannot accept the filing fee.");
         Of(Banner.Freehold).Credits -= terms.Fee;
         port.Funds += terms.Fee;
+        RecordEconomy(EconomyEntryKind.FactionActivity, command.Sector, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Exchange, terms.Fee);
         var ready = State.Tick + terms.PreparationSeconds * (long)TicksPerSecond;
         Strategic.ClaimWarrants.Add(command.Sector.Value,
             new(command.Sector, port.Owner, State.Tick, ready, ready + terms.WindowSeconds * (long)TicksPerSecond));

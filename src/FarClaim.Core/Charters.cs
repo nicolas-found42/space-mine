@@ -279,6 +279,11 @@ public sealed partial class Campaign
             home.CivilianSpend -= totalPayout - treasuryPayout;
             if (treasuryPayout > 0) home.Port!.Funds -= treasuryPayout;
             Of(Banner.Freehold).Credits += totalPayout;
+            RecordEconomy(EconomyEntryKind.CharterReward, Catalog.Home, Banner.Freehold, EconomyAccount.Civilian,
+                EconomyAccount.Faction, totalPayout - treasuryPayout);
+            if (treasuryPayout > 0)
+                RecordEconomy(EconomyEntryKind.CharterReward, Catalog.Home, Banner.Freehold, EconomyAccount.Exchange,
+                    EconomyAccount.Faction, treasuryPayout);
         }
 
         log.Settled |= selectedBit;

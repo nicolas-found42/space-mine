@@ -169,6 +169,8 @@ public sealed partial class Campaign
             return ActionResult.Reject($"Recruiting an officer requires {OfficerRecruitCost} cr.");
 
         Of(Banner.Freehold).Credits -= OfficerRecruitCost;
+        RecordEconomy(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Consumed, OfficerRecruitCost);
         var gov = Governance;
         var officer = new Officer
         {
@@ -233,6 +235,8 @@ public sealed partial class Campaign
             return ActionResult.Reject($"Need {cmd.BonusCredits:N0} cr for officer bonus.");
 
         Of(Banner.Freehold).Credits -= cmd.BonusCredits;
+        RecordEconomy(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Consumed, cmd.BonusCredits);
         var gain = Math.Clamp(cmd.BonusCredits / 10, 5, 50);
         officer.Loyalty = Math.Min(100, officer.Loyalty + gain);
         return ActionResult.Accept($"Paid {cmd.BonusCredits:N0} cr bonus to {officer.Name} (loyalty {officer.Loyalty}/100).");

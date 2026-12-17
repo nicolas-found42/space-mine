@@ -17,6 +17,7 @@ public sealed partial class Campaign
     private const int MaxPortLevel = 3;
     public const int ClaimThresholdSeconds = 16;
     public const int MaximumClaimStrength = 22;
+    public const int ClaimSupplyGraceSeconds = 60;
 
     // Thermal hysteresis band prevents rapid furnace throttling oscillation.
     private const float ThermalThrottleOn = 0.92f;
@@ -225,7 +226,7 @@ public sealed partial class Campaign
         if (!Valid(id) || At(id).Port is not { Owner: Banner.Freehold } port)
             return ActionResult.Reject("Select a Freehold station.");
 
-        var result = ExpandPort(port);
+        var result = ExpandPort(id, port);
         if (result.Ok)
         {
             State.Progress.PortUpgrades++;
@@ -250,7 +251,7 @@ public sealed partial class Campaign
         return result;
     }
 
-    private ActionResult ExpandPort(Port port)
+    private ActionResult ExpandPort(SectorId at, Port port)
     {
         if (port.Level >= MaxPortLevel) return ActionResult.Reject("Station is level III.");
         if (port.Integrity <= 0 || (port.MaximumIntegrity > 0 && port.Integrity * 4 < port.MaximumIntegrity))
@@ -273,6 +274,11 @@ public sealed partial class Campaign
         port.Funds = SafeAdd(port.Funds, price);
         port.Stock -= cost;
         RecordDepotUse(port, cost);
+        RecordEconomy(EconomyEntryKind.Construction, at, port.Owner, EconomyAccount.Faction, EconomyAccount.Exchange, price);
+        RecordEconomy(EconomyEntryKind.Construction, at, port.Owner, EconomyAccount.Depot, EconomyAccount.Consumed,
+            material: Material.Alloy, units: cost.Alloy);
+        RecordEconomy(EconomyEntryKind.Construction, at, port.Owner, EconomyAccount.Depot, EconomyAccount.Consumed,
+            material: Material.Cells, units: cost.Cells);
         var prevIntegrity = Math.Max(0, port.Integrity);
         port.Level = currentLevel + 1;
         port.FrameOrigin = null;
@@ -739,6 +745,22 @@ public sealed partial class Campaign
         var contested = sector.HostileSeconds > 0 || IsCorridorContested(sector.Id);
         var relayOnline = port.SupplySeconds > 0 && port.Integrity > 0;
 
+        // A completed claim survives a bounded supply outage: disabled or
+        // isolated relays keep eligibility for the supply grace period while
+        // their owner can repair or resupply. A restored relay resets grace and
+        // begins a new sole-eligibility hold.
+        var supplyGrace = Campaign.ClaimSupplyGraceSeconds;
+        var sustaining = sector.Controller == port.Owner && sector.Controller is not null;
+        var supplyOutage = sustaining && !relayOnline;
+        if (supplyOutage)
+            sectorState.SupplyGraceSeconds = Math.Min(supplyGrace + 1,
+                sectorState.SupplyGraceSeconds + Math.Max(1, (int)MathF.Round(dt)));
+        else sectorState.SupplyGraceSeconds = 0;
+        if (sustaining && relayOnline && !contested)
+            sectorState.SoleHoldSeconds = Math.Min(3600, sectorState.SoleHoldSeconds + Math.Max(1, (int)MathF.Floor(dt)));
+        else if (!sustaining || contested) sectorState.SoleHoldSeconds = 0;
+        var withinGrace = supplyOutage && sectorState.SupplyGraceSeconds <= supplyGrace;
+
         // Jamming pressure ramps under sustained hostile activity and clears with inertia afterward.
         sectorState.JammingPressure = contested
             ? Math.Min(1f, sectorState.JammingPressure + 0.18f * dt)
@@ -752,12 +774,17 @@ public sealed partial class Campaign
         }
         else if (contested && !relayOnline)
         {
-            controlRate = -1.45f;
+            controlRate = withinGrace ? 0f : -1.45f;
         }
         else if (contested)
         {
             // Higher-tier powered relays resist brief skirmish blips before losing signal lock.
             controlRate = -(0.65f + 0.45f * sectorState.JammingPressure) / (1f + 0.10f * (level - 1));
+        }
+        else if (withinGrace)
+        {
+            // Within the grace window the claim holds while the relay is dead or starved.
+            controlRate = 0f;
         }
         else
         {

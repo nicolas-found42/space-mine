@@ -18,7 +18,7 @@ namespace FarClaim.Desktop;
 internal enum ProbeMode { None, Capture, Campaign, Opening, Benchmark, Promo }
 internal enum SaveProtection { None, Unreadable, NewerVersion }
 internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Settings, Recovery, Setup }
-internal enum ChartLayer { Claims, Routes, Markets }
+internal enum ChartLayer { Claims, Routes, Markets, Production }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
 internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled, bool PrimaryFocus = false,
     SectorId? ChartSector = null, string? DisabledReason = null, string? AccessibleText = null)
@@ -74,6 +74,11 @@ internal sealed partial class FarClaimGame : Game
     private Vector2 camera;
     private float zoom = 1.06f;
     private float desiredZoom = 1.06f;
+    // Cursor-anchored flight zoom keeps the world point under the pointer fixed
+    // while the camera scale changes, then lets the camera ease back to the hull.
+    private Vector2 zoomAnchorWorld;
+    private Vector2 zoomAnchorScreen;
+    private float zoomAnchorLeft;
     private float deckBlend = 1;
     private const float LaneRevealSeconds = .16f;
     private float laneRevealLeft;
@@ -277,6 +282,15 @@ internal sealed partial class FarClaimGame : Game
         camera = Vector2.DistanceSquared(target, camera) > 1400 * 1400 ? target :
             Vector2.Lerp(camera, target, 1 - MathF.Exp(-9 * visualDt));
         zoom = MathHelper.Lerp(zoom, desiredZoom, 1 - MathF.Exp(-11 * visualDt));
+        if (zoomAnchorLeft > 0 && deck == Deck.Cockpit)
+        {
+            zoomAnchorLeft = Math.Max(0, zoomAnchorLeft - dt);
+            var hudScale = Math.Clamp(1 + FlightHudOffset / 730f, .6f, 1f);
+            var anchorScale = zoom * hudScale;
+            var anchorCenter = new Vector2(Width * .5f, FlightHeight * .53f + Math.Min(0, FlightHudOffset) * .145f);
+            var anchored = (zoomAnchorWorld - camera) * anchorScale + anchorCenter;
+            camera -= (zoomAnchorScreen - anchored) / MathF.Max(.05f, anchorScale);
+        }
         KeepPilotInFrame(ship);
         if (probeDirectory is null && deck != Deck.Setup && saveProtection == SaveProtection.None)
         {
@@ -468,6 +482,7 @@ internal sealed partial class FarClaimGame : Game
             else if (Press(Keys.D1)) ChooseAtlasLayer(ChartLayer.Claims);
             else if (Press(Keys.D2)) ChooseAtlasLayer(ChartLayer.Routes);
             else if (Press(Keys.D3)) ChooseAtlasLayer(ChartLayer.Markets);
+            else if (Press(Keys.D4)) ChooseAtlasLayer(ChartLayer.Production);
         }
         if (Press(Keys.PageUp)) FocusCommandWorkspace();
         var rightDown = deck == Deck.Cockpit && navCooldown == 0 && mouse.RightButton == ButtonState.Pressed;
@@ -493,7 +508,35 @@ internal sealed partial class FarClaimGame : Game
             {
                 if (RadialOpen) CycleCutMode(change);
                 else if (desiredZoom < 0.47f && change < 0) Navigate(Deck.Atlas);
-                else desiredZoom = Math.Clamp(desiredZoom * (change > 0 ? 1.13f : 1f / 1.13f), 0.44f, 2.1f);
+                else
+                {
+                    // Anchor the world point under the pointer so zooming keeps the
+                    // same asteroid, ship or station at the cursor.
+                    if (onCanvas && zoom >= 0.47f && cursor != cursorInitial)
+                    {
+                        var before = Unproject(cursor);
+                        zoomAnchorWorld = before;
+                        zoomAnchorScreen = cursor;
+                        var candidate = Math.Clamp(desiredZoom * (change > 0 ? 1.13f : 1f / 1.13f), 0.44f, 2.1f);
+                        if (reducedMotion)
+                        {
+                            zoom = candidate;
+                            desiredZoom = candidate;
+                            zoomAnchorLeft = 0f;
+                            var hudScale = Math.Clamp(1 + FlightHudOffset / 730f, .6f, 1f);
+                            var anchorScale = zoom * hudScale;
+                            var anchorCenter = new Vector2(Width * .5f, FlightHeight * .53f + Math.Min(0, FlightHudOffset) * .145f);
+                            var desiredCamera = before - (cursor - anchorCenter) / MathF.Max(.05f, anchorScale);
+                            camera += desiredCamera - camera;
+                        }
+                        else
+                        {
+                            desiredZoom = candidate;
+                            zoomAnchorLeft = .55f;
+                        }
+                    }
+                    else desiredZoom = Math.Clamp(desiredZoom * (change > 0 ? 1.13f : 1f / 1.13f), 0.44f, 2.1f);
+                }
             }
         }
         if (deck != Deck.Cockpit && (Press(Keys.Down) || Press(Keys.Up)))

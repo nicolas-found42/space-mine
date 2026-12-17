@@ -66,6 +66,8 @@ public sealed partial class Campaign
         var ship = Find(command.Ship)!;
         var port = At(command.Port).Port!;
         Of(Banner.Freehold).Credits -= terms.Bond;
+        RecordEconomy(EconomyEntryKind.FactionActivity, command.Port, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Escrow, terms.Bond, ship: ship.Id);
         Strategic.PassageBonds.Add(ship.Id.Value,
             new(ship.Id, command.Port, port.Owner, ship.Cargo, State.Tick + PassageBondLifetime, terms.Bond));
         return ActionResult.Accept($"{ship.Name} posted a {terms.Bond} cr passage bond; fee on arrival {terms.ServiceFee} cr.");
@@ -85,6 +87,11 @@ public sealed partial class Campaign
         var freehold = Of(Banner.Freehold);
         freehold.Credits = SafeAdd(freehold.Credits, bond.HeldCredits - fee);
         if (host is not null) host.Funds = SafeAdd(host.Funds, fee);
+        RecordEconomy(EconomyEntryKind.FactionActivity, bond.Port, Banner.Freehold, EconomyAccount.Escrow,
+            EconomyAccount.Faction, bond.HeldCredits - fee, ship: bond.Ship);
+        if (fee > 0 && host is not null)
+            RecordEconomy(EconomyEntryKind.FactionActivity, bond.Port, Banner.Freehold, EconomyAccount.Escrow,
+                EconomyAccount.Exchange, fee, ship: bond.Ship);
         Report(outcome, NoticeKind.Info);
     }
 

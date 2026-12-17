@@ -159,6 +159,8 @@ public sealed partial class Campaign
         var port = sector.Port!;
         port.Stock = port.Stock.Add(Material.Cells, supplies);
         RecordStockFlow(port, Material.Cells, StockPool.Depot, supplies);
+        RecordEconomy(EconomyEntryKind.DepotTransfer, at, project.Banner, EconomyAccount.Vessel, EconomyAccount.Depot,
+            material: Material.Cells, units: supplies, ship: ship.Id);
         project.SpentMaterials = Catalog.Station(Facility.Relay).Cost;
         project.SpentCredits = price;
         project.ChangedAt = State.Tick;

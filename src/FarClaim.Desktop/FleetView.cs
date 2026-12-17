@@ -45,6 +45,32 @@ internal sealed partial class FarClaimGame
     private string StandingOrderStatus(Ship ship) => ship.Voyage != Voyage.Departing ? ship.Status :
         planningPaused ? "Order accepted · starts on resume" : "Order accepted · crew preparing";
 
+    // The order lifecycle reported beside the selected ship. Stages follow the
+    // physical trip: awaiting stock or room, reserved, loading, in transit,
+    // unloading and delivered; blocked or cancelled states stay explicit.
+    private static string FleetOrderLifecycle(Ship ship, bool routeBlocked, bool stockBlocked, bool depotWaiting,
+        bool atStockTarget)
+    {
+        if (ship.Withdrawal is not null) return $"WITHDRAWAL · {ship.Withdrawal.Phase.ToString().ToUpperInvariant()}";
+        if (ship.Freight is { } contract)
+            return contract.Phase == FreightPhase.Loaded
+                ? ship.TransitSeconds > 0 ? "IN TRANSIT" : ship.Sector == contract.Terms.Destination ? "UNLOADING" : "LOADED"
+                : ship.TransitSeconds > 0 ? "IN TRANSIT · TO FREIGHT" : "LOADING FREIGHT";
+        if (ship.Shipment is not null)
+            return ship.TransitSeconds > 0 ? "IN TRANSIT"
+                : ship.Sector == ship.Shipment.Destination ? "UNLOADING"
+                : ship.Sector == ship.Shipment.Origin ? "LOADING" : "RESERVED";
+        if (routeBlocked) return "BLOCKED · ROUTE";
+        if (stockBlocked) return "AWAITING STOCK";
+        if (atStockTarget) return "RESERVED · STOCK TARGET";
+        if (depotWaiting) return "AWAITING SPACE";
+        if (ship.Voyage == Voyage.Delivering) return "UNLOADING";
+        if (ship.Voyage == Voyage.Waiting) return "WAITING";
+        if (ship.Voyage == Voyage.Working) return "WORKING";
+        if (ship.Voyage == Voyage.Idle) return ship.Order.Duty == Duty.Standby ? "IDLE" : "READY";
+        return "PLANNING";
+    }
+
     private OrderMode DraftModeForDuty => orderDuty switch
     {
         Duty.Haul when draftOrderMode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve => draftOrderMode,
@@ -130,8 +156,10 @@ internal sealed partial class FarClaimGame
         if (maxOffset > 0)
         {
             var pageStep = crisisActive ? 5 : 7;
-            Button(new(59, 788, 172, 35), "PREVIOUS", () => fleetOffset = Math.Max(0, fleetOffset - pageStep), fleetOffset > 0);
-            Button(new(241, 788, 177, 35), "MORE", () => fleetOffset = Math.Min(maxOffset, fleetOffset + pageStep), fleetOffset < maxOffset);
+            Button(new(59, 788, 172, 35), "PREVIOUS", () => fleetOffset = Math.Max(0, fleetOffset - pageStep), fleetOffset > 0,
+                disabledReason: "ALREADY AT THE FIRST PAGE");
+            Button(new(241, 788, 177, 35), "MORE", () => fleetOffset = Math.Min(maxOffset, fleetOffset + pageStep), fleetOffset < maxOffset,
+                disabledReason: "NO MORE ENTRIES");
         }
 
         var owner = ship.Id == campaign.State.Flagship;
@@ -204,6 +232,8 @@ internal sealed partial class FarClaimGame
             AtStockTarget(ship) ? $"{Catalog.Sector(ship.Order.Destination).Name} · Active stock target met ({ship.Order.StockTarget} T)" :
             depotWaiting ? $"{Catalog.Sector(ship.Order.Destination).Name} · {ship.Status[..ship.Status.IndexOf(" · ", StringComparison.Ordinal)]}" :
             StandingOrderStatus(ship);
+        if (ship.Id != campaign.Flagship.Id || ship.Order.Duty != Duty.Standby)
+            status = $"{FleetOrderLifecycle(ship, routeBlocker is not null, stockBlocked, depotWaiting, AtStockTarget(ship))} · {status}";
         var warning = peaceBlocker is not null || routeBlocker is not null || FleetAlert(ship);
         var statusTone = ship.HitPoints < ship.MaximumHull * .3f ? Ink.Red : warning ? Ink.Amber :
             orderPending ? Cyan : Ink.Mint;
@@ -264,6 +294,10 @@ internal sealed partial class FarClaimGame
         else if (depotDelivery)
             DrawTrimmed($"{deliverySpec.Name} depot · Unpaid stock. Sell at Exchange pays for new loads.",
                 489, 436, 608, 14, Ink.Amber);
+        else if (ship.SuspendedOrder is { } suspendedOrder && ship.Order.Duty != Duty.Standby)
+            DrawTrimmed($"TEMPORARY ORDER · RESUMES {suspendedOrder.Duty.ToString().ToUpperInvariant()} · " +
+                $"{Catalog.Sector(suspendedOrder.Source).Name} → {Catalog.Sector(suspendedOrder.Destination).Name}",
+                489, 436, 850, 14, Cyan);
         else if (!owner && IsCargoDuty(ship.Order.Duty) && campaign.At(deliveryAt).Port is { } destination &&
             (ship.Order.SettleAtExchange || destination.Owner != ship.Banner))
             DrawTrimmed($"{deliverySpec.Name} Exchange · Proceeds depend on buyer demand.", 489, 436, 850, 15, Ink.Mint);
@@ -338,14 +372,27 @@ internal sealed partial class FarClaimGame
                 if (mode != OrderMode.Recurring)
                 {
                     var preview = campaign.PreviewAutonomy(ship, orderDraft);
-                    var estimate = preview.TravelSeconds is { } travel ? $" · ~{travel}s lane time" : "";
+                    var bounds = preview.MinArrivalSeconds >= 0
+                        ? preview.MinArrivalSeconds == preview.MaxArrivalSeconds ? $"ETA {preview.MinArrivalSeconds}s"
+                        : $"ETA {preview.MinArrivalSeconds}-{preview.MaxArrivalSeconds}s" : "ETA OPEN";
+                    var fuelNote = preview.FuelShortfall > 0 ? $" · NEED {preview.ReplacementCells} CELL" : "";
+                    var tempNote = mode == OrderMode.DeliverOnce &&
+                        (ship.SuspendedOrder is not null || ship.Order.Duty != Duty.Standby && ship.Order != orderDraft)
+                        ? "TEMP · RESTORES STANDING · " : "";
                     var info = preview.Blocker ?? (mode == OrderMode.MineUntilFull
-                        ? $"{preview.Achievable} T available at belt"
-                        : $"{preview.Achievable} T · {preview.Receiving} T buyer room{estimate}");
+                        ? $"{tempNote}{preview.Achievable} T AT BELT · {preview.CompetingCommitments} COMMITTED · {bounds}{fuelNote}"
+                        : $"{tempNote}{preview.Achievable} T · {preview.Receiving} T ROOM · {preview.CompetingCommitments} COMMITTED · {bounds}{fuelNote}");
                     DrawTrimmed(info, 1043, 491, 311, 12, preview.Blocker is null ? Cyan : Ink.Amber);
                 }
-                else DrawTrimmed(draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE" : "DRAFT · STORE IN DEPOT"),
-                    1043, 491, 311, 12, draftBlocker is not null ? Ink.Amber : Cyan);
+                else
+                {
+                    var route = campaign.PreviewOrder(ship.Id, orderDraft);
+                    var detail = draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE" : "DRAFT · STORE IN DEPOT");
+                    if (draftBlocker is null && route.Condition == RouteCondition.Ready)
+                        detail += $" · {route.CompetingCommitments} COMMITTED" +
+                            (route.FuelShortfall > 0 ? $" · NEED {route.ReplacementCells} CELL" : "");
+                    DrawTrimmed(detail, 1043, 491, 311, 12, draftBlocker is not null ? Ink.Amber : Cyan);
+                }
             }
             else if (IsCargoDuty(orderDuty))
                 draw.Right(draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" : "DRAFT · STORE IN DEPOT WITHOUT PAYOUT"),
@@ -391,7 +438,8 @@ internal sealed partial class FarClaimGame
                 else CycleSector(788, 615, orderEnd, id => orderEnd = id);
                 if (orderDuty == Duty.Escort)
                     Button(new(1089, 615, 264, 39), orderWard is { } wardId ? campaign.Find(wardId)?.Name ?? "WARD LOST" : "LANE SCREEN",
-                        () => CycleWard(ship), orderWard is not null || fleet.Any(candidate => campaign.CanEscortWard(ship, candidate)));
+                        () => CycleWard(ship), orderWard is not null || fleet.Any(candidate => campaign.CanEscortWard(ship, candidate)),
+                        disabledReason: "NO LIVING FREIGHTER OR FLAGSHIP TO ESCORT");
                 else CycleMaterial(1089, 615, orderMaterial, material => orderMaterial = material);
             }
             var captured = ship.Id;
@@ -433,10 +481,14 @@ internal sealed partial class FarClaimGame
                 fuelBlocker is null, glyph: Mark.Cells, visible: fuelBlocker ?? $"TRANSFER CELL · +{HopsPerFuelCell} HOPS",
                 disabledReason: fuelBlocker);
             var canEditSettlement = IsCargoDuty(orderDuty) && mode is not (OrderMode.SellAboveReserve or OrderMode.MineUntilFull);
+            var settlementBlocker = !IsCargoDuty(orderDuty) ? "ONLY CARGO ORDERS SETTLE CARGO" :
+                mode is OrderMode.SellAboveReserve or OrderMode.MineUntilFull ? "THIS MODE SETS THE SETTLEMENT" : null;
             Control(new(775, 729, 132, 28), "DEPOT SETTLEMENT", () => sellFleetCargo = false,
-                canEditSettlement && !exchangeRequired, !willSell, ControlStyle.Tab, Mark.Depot, visible: "DEPOT");
+                canEditSettlement && !exchangeRequired, !willSell, ControlStyle.Tab, Mark.Depot, visible: "DEPOT",
+                disabledReason: exchangeRequired ? "FOREIGN BUYER NEEDS EXCHANGE SETTLEMENT" : settlementBlocker);
             Control(new(914, 729, 132, 28), "EXCHANGE SETTLEMENT", () => sellFleetCargo = true,
-                canEditSettlement, willSell, ControlStyle.Tab, Mark.Exchange, visible: "EXCHANGE");
+                canEditSettlement, willSell, ControlStyle.Tab, Mark.Exchange, visible: "EXCHANGE",
+                disabledReason: settlementBlocker);
             if (orderDuty == Duty.Mine)
                 Button(new(1062, 729, 271, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
                     () => prospectNearby = !prospectNearby, true, prospectNearby);
@@ -446,10 +498,10 @@ internal sealed partial class FarClaimGame
                 var limit = mode == OrderMode.DeliverOnce ? Math.Min(ship.Capacity, OrderAutonomy.MaximumTons) : OrderAutonomy.MaximumTons;
                 var label = mode == OrderMode.DeliverOnce ? "QUANTITY" : $"{orderMaterial.ToString().ToUpperInvariant()} RESERVE";
                 Control(new(1062, 729, 44, 28), "LESS", () => draftOrderTons = Math.Max(floor, draftOrderTons - 1),
-                    draftOrderTons > floor, visible: "-");
+                    draftOrderTons > floor, visible: "-", disabledReason: "AT THE MINIMUM QUANTITY");
                 DrawTrimmed($"{label} · {draftOrderTons} T", 1114, 737, 168, 12, Cyan);
                 Control(new(1289, 729, 44, 28), "MORE", () => draftOrderTons = Math.Min(limit, draftOrderTons + 1),
-                    draftOrderTons < limit, visible: "+");
+                    draftOrderTons < limit, visible: "+", disabledReason: "AT THE MAXIMUM QUANTITY");
             }
             else if (orderDuty == Duty.Haul)
                 Control(new(1062, 729, 271, 28), "STOCK TARGET",
@@ -830,8 +882,9 @@ internal sealed partial class FarClaimGame
         {
             fleetOfficerOffset = Math.Clamp(fleetOfficerOffset, 0, gov.Officers.Count - 5);
             Control(new(1130, 568, 112, 25), "PREVIOUS", () => fleetOfficerOffset = Math.Max(0, fleetOfficerOffset - 5),
-                fleetOfficerOffset > 0);
-            Control(new(1250, 568, 119, 25), "NEXT", () => fleetOfficerOffset += 5, fleetOfficerOffset + 5 < gov.Officers.Count);
+                fleetOfficerOffset > 0, disabledReason: "ALREADY AT THE FIRST OFFICERS");
+            Control(new(1250, 568, 119, 25), "NEXT", () => fleetOfficerOffset += 5, fleetOfficerOffset + 5 < gov.Officers.Count,
+                disabledReason: "NO MORE OFFICERS");
         }
         if (gov.Officers.Count == 0)
         {
@@ -876,7 +929,8 @@ internal sealed partial class FarClaimGame
             var bonusBlocker = campaign.Credits < 100 ? "NEED 100 CR" : null;
             Control(new(1037, oy, 155, 30), "BONUS 100 CR", () => Apply(new RewardOfficer(o.Id, 100)),
                 bonusBlocker is null, glyph: Mark.Credits, disabledReason: bonusBlocker);
-            Control(new(1200, oy, 169, 30), "RETURN TO ROSTER", () => Apply(new AssignOfficer(o.Id)), posting is not null, glyph: Mark.Fleet);
+            Control(new(1200, oy, 169, 30), "RETURN TO ROSTER", () => Apply(new AssignOfficer(o.Id)), posting is not null, glyph: Mark.Fleet,
+                disabledReason: "NO ACTIVE ASSIGNMENT TO END");
             oy += 40;
         }
         var certification = Campaign.CertificateFor(ship.Order.Duty);
@@ -933,9 +987,9 @@ internal sealed partial class FarClaimGame
         {
             fleetSquadronOffset = Math.Clamp(fleetSquadronOffset, 0, snap.Squadrons.Count - 4);
             Control(new(489, 790, 213, 30), "PREVIOUS SQUADRONS", () => fleetSquadronOffset = Math.Max(0, fleetSquadronOffset - 4),
-                fleetSquadronOffset > 0);
+                fleetSquadronOffset > 0, disabledReason: "ALREADY AT THE FIRST SQUADRONS");
             Control(new(710, 790, 213, 30), "NEXT SQUADRONS", () => fleetSquadronOffset += 4,
-                fleetSquadronOffset + 4 < snap.Squadrons.Count);
+                fleetSquadronOffset + 4 < snap.Squadrons.Count, disabledReason: "NO MORE SQUADRONS");
         }
         for (var i = fleetSquadronOffset; i < Math.Min(snap.Squadrons.Count, fleetSquadronOffset + 4); i++)
         {

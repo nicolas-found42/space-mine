@@ -111,7 +111,8 @@ public sealed partial class Campaign
                     ship.WagesPaid += wage;
                     ship.CrewUnpaid = false;
                     ship.UnpaidOrder = null;
-                    ship.Order = pending;
+                    ship.Order = ship.SuspendedOrder ?? pending;
+                    ship.SuspendedOrder = null;
                     ship.Voyage = Voyage.Idle;
                     ship.Status = "Crew re-engaged · standing order resumes";
                     if (ship.Banner == Banner.Freehold)

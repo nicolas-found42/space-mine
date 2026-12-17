@@ -108,12 +108,17 @@ internal sealed partial class FarClaimGame
         helmShake = Vector2.Zero;
         helmShakeVelocity = Vector2.Zero;
         jumpStreakLeft = 0;
+        skyEaseLeft = 0;
+        presentedDrive = default;
+        presentedDriveShip = default;
         scarHeat.Clear();
     }
 
     private void UpdateFlightJuice(float dt)
     {
         jumpStreakLeft = Math.Max(0, jumpStreakLeft - dt);
+        skyEaseLeft = Math.Max(0, skyEaseLeft - dt);
+        UpdateDrivePresentation(dt);
         shockwaveLeft = Math.Max(0, shockwaveLeft - dt);
         charterPulseLeft = Math.Max(0, charterPulseLeft - dt);
         var progress = campaign.State.Progress;
@@ -142,6 +147,23 @@ internal sealed partial class FarClaimGame
         UpdateHelmVibration(dt);
     }
 
+    private void UpdateDrivePresentation(float dt)
+    {
+        var target = campaign.Flagship.DriveOutput;
+        if (presentedDriveShip != campaign.Flagship.Id || reducedMotion || dt <= 0f)
+        {
+            presentedDriveShip = campaign.Flagship.Id;
+            presentedDrive = target;
+            return;
+        }
+        var keep = MathF.Exp(-dt / DriveReleaseTau);
+        static float Ease(float current, float next, float decay) =>
+            MathF.Abs(next) >= MathF.Abs(current) || current * next < 0f ? next : next + (current - next) * decay;
+        presentedDrive = new(Ease(presentedDrive.Thrust, target.Thrust, keep), Ease(presentedDrive.Brake, target.Brake, keep),
+            Ease(presentedDrive.Reverse, target.Reverse, keep), Ease(presentedDrive.Strafe, target.Strafe, keep),
+            target.Boosting);
+    }
+
     private void RecordSignalJuice(Signal signal, bool playerHit)
     {
         if (reducedMotion) return;
@@ -158,6 +180,7 @@ internal sealed partial class FarClaimGame
                 break;
             case NoticeKind.Jump:
                 AddHelmVibration(new Vector2(3f, -1.5f));
+                skyEaseLeft = SkyEaseSeconds;
                 break;
         }
     }
@@ -200,6 +223,13 @@ internal sealed partial class FarClaimGame
     }
 
     private readonly (Vector2 Point, byte Tone, byte Layer)[] stars = MakeStars();
+    // Presentation-only drive envelope: engage with the resolved output in the same
+    // frame, ease released thrust/brake/strafe components down over ~120 ms.
+    private DriveSample presentedDrive;
+    private ShipId presentedDriveShip;
+    private const float DriveReleaseTau = .04f;
+    private const float SkyEaseSeconds = .16f;
+    private float skyEaseLeft;
     private readonly record struct SectorVista(Vector2 Anchor, float Diameter, float Drift, float Glow);
     private readonly record struct HullSockets(Vector2 Scanner, Vector2 Tool, Vector2 Gun, Vector2 Cargo, Vector2 Engine);
     private static readonly Vector2 PlantSocket = new(-.105f, .151f);
@@ -232,7 +262,8 @@ internal sealed partial class FarClaimGame
     private static (Vector2 Point, byte Tone, byte Layer)[] MakeStars()
     {
         var random = new Random(25001);
-        var stars = new (Vector2 Point, byte Tone, byte Layer)[480];
+        // 780 seeded points across four depth layers, the target density in note 12.
+        var stars = new (Vector2 Point, byte Tone, byte Layer)[780];
         for (var i = 0; i < stars.Length; i++)
         {
             var magnitude = random.NextSingle();
@@ -281,6 +312,12 @@ internal sealed partial class FarClaimGame
         if (laneRevealLeft > 0 && !reducedMotion && !settings.LowFlash)
             draw.Rect(0, 0, Width, canvasHeight, Ink.Alpha(Ink.Background,
                 (int)(114 * MathHelper.SmoothStep(0, 1, laneRevealLeft / LaneRevealSeconds))));
+        if (skyEaseLeft > 0 && !reducedMotion)
+        {
+            var t = 1f - Math.Clamp(skyEaseLeft / SkyEaseSeconds, 0, 1);
+            draw.Rect(0, 0, Width, canvasHeight,
+                Ink.Alpha(Ink.Background, (int)MathF.Round(255f * (1f - MathHelper.SmoothStep(0, 1, t)))));
+        }
         DrawJumpStreak();
         draw.Vignette(Width, canvasHeight, Color.White);
         draw.End();
@@ -857,7 +894,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawDrive(Ship ship, Vector2 center, Vector2 forward, float size, Color tint, bool player)
     {
-        var output = ship.DriveOutput;
+        var output = player ? presentedDrive : ship.DriveOutput;
         var socket = Sockets[(int)ship.Banner].Engine;
         var rear = center + forward * (socket.X * size);
         var across = new Vector2(-forward.Y, forward.X);

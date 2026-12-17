@@ -79,6 +79,8 @@ public sealed partial class Campaign
         var port = At(ship.Sector).Port!;
         Of(Banner.Freehold).Credits -= cost;
         port.Funds += cost;
+        RecordEconomy(EconomyEntryKind.Services, ship.Sector, Banner.Freehold, EconomyAccount.Faction,
+            EconomyAccount.Exchange, cost, ship: ship.Id);
         ship.RepairPaste += cmd.Packs;
         return ActionResult.Accept($"Loaded {cmd.Packs} Repair Paste pack(s) onto {ship.Name} ({cost:N0} cr).");
     }

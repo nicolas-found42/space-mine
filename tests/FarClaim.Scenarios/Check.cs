@@ -25,6 +25,7 @@ internal static class Check
     {
         var result = game.Execute(command);
         That(result.Ok, $"{command}: {result.Message}");
+        if (command is Commission commission) game.CompleteQueuedHullForSetup(commission.At);
     }
 
     public static long Money(Campaign game) =>

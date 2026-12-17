@@ -517,7 +517,7 @@ public sealed partial class Campaign
         var from = ship.Sector;
         var tariff = ship.Payload > 0 ? MeridianTransitDuty(from, destination) : 0;
         if (tariff > Credits) return ActionResult.Reject($"Meridian customs requires {tariff} cr for this cargo crossing.");
-        CollectMeridianTransitDuty(tariff);
+        CollectMeridianTransitDuty(tariff, from);
         var top = FlightDynamics.TopSpeed(Catalog.Part(ship.Fit.Drive).Rating * ship.Fit.Tune.Thrust(), FlightDynamics.Mass(ship));
         var exit = FlightDynamics.LaneExitSpeed(ship.Velocity.Length(), top);
         ship.Sector = destination;

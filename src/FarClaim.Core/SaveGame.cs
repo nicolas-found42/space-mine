@@ -395,6 +395,16 @@ public sealed partial class Campaign
             throw new InvalidDataException("Invalid strategic state.");
         if (!ValidEndgame(state.Endgame))
             throw new InvalidDataException("Invalid endgame state.");
+        if (state.NextRaiderFleetId < 0 || state.NextRaiderSpawnTick < 0 ||
+            state.RaiderFleets is { } raiderFleets && (raiderFleets.Count > RaiderFleetMaximum ||
+                raiderFleets.Any(fleet => fleet is null || fleet.Id <= 0 || fleet.Id > state.NextRaiderFleetId ||
+                    fleet.Id > int.MaxValue || !Enum.IsDefined(fleet.Banner) || fleet.Banner == Banner.Freehold ||
+                    !Valid(fleet.Sector) || !Valid(fleet.Next) || fleet.TransitSeconds is < 0 or > RaiderFleetLaneSeconds ||
+                    !Valid(fleet.Target) || fleet.Hull < 0 || fleet.MaximumHull <= 0 || fleet.Hull > fleet.MaximumHull ||
+                    fleet.Loot < 0 || fleet.NextMoveTick < 0 || fleet.NextRaidTick < 0 ||
+                    fleet.SpawnedTick < 0 || fleet.SpawnedTick > state.Tick) ||
+                raiderFleets.Select(fleet => fleet.Id).Distinct().Count() != raiderFleets.Count))
+            throw new InvalidDataException("Invalid raider flotilla state.");
         if (state.SectorFocusTargets is { } focus &&
             (focus.Count > Catalog.SectorCount ||
              focus.Any(pair => !Valid(new(pair.Key)) || pair.Value.Value < 1 || pair.Value.Value >= state.NextShip)))
@@ -413,7 +423,8 @@ public sealed partial class Campaign
             if (sector is null || sector.Id.Value != i || sector.Controller is { } banner && !Enum.IsDefined(banner) ||
                 sector.DrillSurfaceStock is < 0 or > DrillBinCapacity ||
                 sector.CivilianSpend < 0 || sector.ControlSeconds is < 0 or > Campaign.MaximumClaimStrength || sector.HostileSeconds is < 0 or > 30 ||
-                sector.Jurisdiction is null || sector.TradePressure is not { Count: <= 6 } || !ValidPressure(sector.LaborPressure, 2, state.Tick) ||
+                sector.Jurisdiction is null || sector.Jurisdiction.SupplyGraceSeconds is < 0 or > Campaign.ClaimSupplyGraceSeconds + 1 ||
+                sector.Jurisdiction.SoleHoldSeconds is < 0 or > 3600 || sector.TradePressure is not { Count: <= 6 } || !ValidPressure(sector.LaborPressure, 2, state.Tick) ||
                 sector.Rocks is not { Count: <= MaximumRocks } || sector.Flotsam is not { Count: <= MaximumDebris })
                 throw new InvalidDataException("Save has invalid sector state.");
             foreach (var (material, pressure) in sector.TradePressure)
@@ -509,6 +520,15 @@ public sealed partial class Campaign
                     unpaid.StockTarget > 0 && unpaid.Duty != Duty.Haul ||
                     unpaid.Ward is { } escort && (unpaid.Duty != Duty.Escort || escort == ship.Id ||
                         escort.Value < 1 || escort.Value >= state.NextShip)) ||
+                ship.SuspendedOrder is { } suspended && (ship.Id == state.Flagship || !Valid(suspended.Source) ||
+                    !Valid(suspended.Destination) || suspended.Duty == Duty.Standby || !Enum.IsDefined(suspended.Duty) ||
+                    !Enum.IsDefined(suspended.Material) || !suspended.Autonomy.ValidFor(suspended) ||
+                    suspended.StockTarget is < 0 or > 250 || suspended.StockTarget > 0 && suspended.Duty != Duty.Haul ||
+                    suspended.Duty == Duty.Found ||
+                    suspended.Ward is { } relief && (suspended.Duty != Duty.Escort || relief == ship.Id ||
+                        relief.Value < 1 || relief.Value >= state.NextShip)) ||
+                ship.LaneWaitSeconds < 0 || ship.LaneWaitKey < 0 ||
+                ship.LaneWaitKey >= Catalog.SectorCount * Catalog.SectorCount ||
                 ship.WardReadyTick < 0 || ship.Order.Ward is { } ward &&
                 (ship.Order.Duty != Duty.Escort || ward == ship.Id || ward.Value < 1 || ward.Value >= state.NextShip) ||
                 ship.Assault is { } siege && (ship.Order.Duty != Duty.Assault || !Valid(siege.Target) ||

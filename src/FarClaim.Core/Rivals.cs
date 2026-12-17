@@ -53,7 +53,7 @@ public sealed partial class Campaign
 
             available = faction.Credits;
             if (port.Level < 2 && available >= 1800 && port.Stock.Covers(new(Alloy: 23, Cells: 16)))
-                ExpandPort(port);
+                ExpandPort(home, port);
             available = faction.Credits;
             if (!port.Has(Facility.Battery) && available >= 1600 && port.Stock.Covers(new(Alloy: 16, Cells: 10)))
                 Build(banner, home, Facility.Battery);
@@ -83,6 +83,10 @@ public sealed partial class Campaign
                     port.Stock = port.Stock.Add(Material.Alloy, -parts);
                     faction.Credits -= 35;
                     port.Funds += 35;
+                    RecordEconomy(EconomyEntryKind.FactionActivity, home, banner, EconomyAccount.Faction,
+                        EconomyAccount.Exchange, 35);
+                    RecordEconomy(EconomyEntryKind.FactionActivity, home, banner, EconomyAccount.Depot,
+                        EconomyAccount.Consumed, material: Material.Alloy, units: parts);
                     ship.HitPoints = Math.Min(ship.MaximumHull, ship.HitPoints + parts * 19);
                     break;
                 }
@@ -179,6 +183,12 @@ public sealed partial class Campaign
             if (kit[material] > 0) RecordStockFlow(port, material, StockPool.Depot, -kit[material]);
         faction.Credits -= price;
         founder.Cargo = kit;
+        RecordEconomy(EconomyEntryKind.FactionActivity, home, banner, EconomyAccount.Faction,
+            EconomyAccount.Escrow, price);
+        foreach (var material in Catalog.Materials)
+            if (kit[material] > 0)
+                RecordEconomy(EconomyEntryKind.FactionActivity, home, banner, EconomyAccount.Depot,
+                    EconomyAccount.Vessel, material: material, units: kit[material], ship: founder.Id);
         if (previous is not null) Strategic.FoundingProjects.Remove(previous);
         Strategic.FoundingProjects.Add(new()
         {

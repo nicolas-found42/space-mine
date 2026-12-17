@@ -384,6 +384,7 @@ public sealed partial class Campaign
         game.SeedFleet(Banner.Cinder, new(5), new(7), new(3));
         game.SeedFleet(Banner.Vesper, new(9), new(11), new(7));
         game.InitializeTelemetry();
+        game.State.EconomyOriginCredits = game.WorldCredits();
         game.Report("Wake Check-Out: survey the three starter rocks (Q), then cut, tractor and berth at the Exchange.", NoticeKind.Info);
         return game;
     }
@@ -887,10 +888,10 @@ public sealed partial class Campaign
             FileRatification => SettleCharter(finalOnly: true),
             FileCharter filing => SettleWakeAward(filing),
             Equip equip => FitModule(equip.Ship, equip.Module),
-            Commission commission => BuyShip(Banner.Freehold, commission.Hull, commission.At),
+            Commission commission => QueueYardHull(Banner.Freehold, commission.Hull, commission.At),
             QueueHull build => QueueYardHull(Banner.Freehold, build.Hull, build.At),
             CancelHull cancel => CancelYardHull(Banner.Freehold, cancel.At, cancel.Project),
-            Assign assign => OrderShip(assign.Ship, assign.Order),
+            Assign assign => OrderShip(assign.Ship, assign.Order, assign.Temporary),
             Recruit recruit => Hire(recruit.Ship, recruit.Count),
             Construct construct => BuildPlayer(construct.At, construct.Facility),
             Upgrade upgrade => UpgradePort(upgrade.At),

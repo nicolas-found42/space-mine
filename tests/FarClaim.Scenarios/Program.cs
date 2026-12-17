@@ -108,7 +108,8 @@ var scenarios = new (string Name, Action Run)[]
     ("probe scanning, multi-stage excavations, blueprint ME/TE research, relics, and graded intel", FeatureGapScenarios.ExplorationRelicsAndIntel),
     ("war exhaustion truces, border ceasefire, vassals, commercial flipping, raider heat, and limit orders", FeatureGapScenarios.StrategicDiplomacyAndMarkets),
     ("corridor crises, situations, and post-Charter megastructures", FeatureGapScenarios.CrisisMegastructuresAndVictories),
-    ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry)
+    ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry),
+    ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run)
 };
 try
 {
@@ -300,7 +301,9 @@ static void FlyOpening(Pilot pilot, bool useAward = false)
     }
     else
     {
-        pilot.Command(new Commission(Hull.Miner, Catalog.Home));
+        pilot.Command(new QueueHull(Hull.Miner, Catalog.Home));
+        for (var seconds = 0; seconds < 90 && pilot.Game.Local.Port!.Build is not null; seconds++)
+            pilot.Tick(Campaign.TicksPerSecond);
         miner = pilot.Game.State.Ships[^1];
     }
     pilot.Command(new Recruit(miner.Id, miner.RequiredCrew));
@@ -2347,7 +2350,10 @@ static void Strategy()
         "An ordinary restore reopened a filed ratification.");
     var cut = game.At(new(7));
     cut.Port!.Stock = default;
-    Check.Tick(game, 65 * 60);
+    Check.Tick(game, 30 * 60);
+    Check.That(cut.Controller == Banner.Freehold,
+        "An unsupported relay lost its claim inside the 60 s supply grace period.");
+    Check.Tick(game, 120 * 60);
     Check.That(cut.Controller is null && !game.Supplied(cut.Id), "Unsupported relay retained its claim.");
     cut.Port.Stock = new(Cells: 12);
     Check.Tick(game, 40 * 60);

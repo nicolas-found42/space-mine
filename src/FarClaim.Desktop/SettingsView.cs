@@ -47,6 +47,15 @@ internal sealed partial class FarClaimGame
         ApplyUiScale(settings.UiScalePercent);
         ApplyColorblind(settings.ColorblindMode);
         ApplyAudioLevels();
+        if (settings.PhotosensitivityFilter)
+        {
+            settings.LowFlash = true;
+            if (!settings.ReducedMotion)
+            {
+                settings.ReducedMotion = true;
+                reducedMotion = true;
+            }
+        }
     }
 
     private void SaveSettingsQuietly()
@@ -158,6 +167,18 @@ internal sealed partial class FarClaimGame
             helmShakeVelocity = Vector2.Zero;
             hitStopLeft = 0;
             shockwaveLeft = 0;
+        }
+        SaveSettingsQuietly();
+    }
+
+    private void TogglePhotosensitivity()
+    {
+        settings.PhotosensitivityFilter = !settings.PhotosensitivityFilter;
+        if (settings.PhotosensitivityFilter)
+        {
+            settings.LowFlash = true;
+            settings.AudioCaptions = true;
+            if (!reducedMotion) ToggleReducedMotion();
         }
         SaveSettingsQuietly();
     }
@@ -337,6 +358,10 @@ internal sealed partial class FarClaimGame
             SaveSettingsQuietly();
         }, selected: settings.LowFlash, style: ControlStyle.Toggle,
             visible: settings.LowFlash ? "LOW FLASH ON" : "LOW FLASH OFF");
+        row += rowStep;
+        Control(new(left, row, half, height), "PHOTOSENSITIVITY FILTER", TogglePhotosensitivity,
+            selected: settings.PhotosensitivityFilter, style: ControlStyle.Toggle,
+            visible: settings.PhotosensitivityFilter ? "PHOTOSENSITIVITY FILTER ON" : "PHOTOSENSITIVITY FILTER OFF");
         row += rowStep;
         Control(new(left, row, half, height), "SAVE CAMPAIGN", () => Save(announce: true),
             style: ControlStyle.Primary, glyph: Mark.Check, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Save)),

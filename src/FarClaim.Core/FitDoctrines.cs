@@ -164,6 +164,8 @@ public sealed partial class Campaign
 
         Of(Banner.Freehold).Credits += entry.NetCost;
         port.Funds -= entry.NetCost;
+        RecordEconomy(EconomyEntryKind.Refit, ship.Sector, Banner.Freehold, EconomyAccount.Exchange,
+            EconomyAccount.Faction, entry.NetCost, ship: ship.Id);
         ship.Fit = entry.PreviousFit;
         ship.Shield = Math.Min(ship.Shield, ship.MaximumShield);
         State.RefitUndo.RemoveAt(idx);

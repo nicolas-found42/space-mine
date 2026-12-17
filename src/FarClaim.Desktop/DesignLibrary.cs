@@ -87,16 +87,21 @@ internal sealed partial class FarClaimGame
             Button(new(693, 607, 272, 39), $"FIT SAVED · {PriceLabel(quote.NetCost)}", () =>
             {
                 if (Apply(new ApplyFitDoctrine(ship.Id, design.Id)).Ok) ChangeDraft(ship.Hull, ship.Fit);
-            }, compatible && selectedSector == ship.Sector && quote.Blocker == null);
+            }, compatible && selectedSector == ship.Sector && quote.Blocker == null,
+                disabledReason: !compatible ? "THIS HULL DOES NOT MATCH THE DESIGN" :
+                    selectedSector != ship.Sector ? "SELECT THIS SHIP'S STATION" : quote.Blocker);
         }
         Button(new(62, 661, 150, 39), "OVERLAY", () =>
         {
             if (Overlay(design.Fit, selection)) ShowBench(Bench.Parts);
-        }, selection != default && issue == null);
-        Button(new(222, 661, 151, 39), "SAVE SET", () => BeginName(Naming.Package), selection != default);
+        }, selection != default && issue == null,
+            disabledReason: selection == default ? "SELECT SAVED PARTS TO OVERLAY" : issue);
+        Button(new(222, 661, 151, 39), "SAVE SET", () => BeginName(Naming.Package), selection != default,
+            disabledReason: "SELECT SAVED PARTS TO KEEP");
         Button(new(383, 661, 156, 39), "EXPORT FILE", () => ExportFile(design));
         Button(new(549, 661, 156, 39), "COPY TEXT", () => CopyPlan(design));
-        Button(new(715, 661, 125, 39), "PUBLISH", () => BeginName(Naming.Publisher), design.Parts == default);
+        Button(new(715, 661, 125, 39), "PUBLISH", () => BeginName(Naming.Publisher), design.Parts == default,
+            disabledReason: "SELECT SAVED PARTS TO PUBLISH");
         Button(new(851, 661, 114, 39), deleting == id ? "CONFIRM" : "DELETE", () =>
         {
             if (deleting != id) { deleting = id; return; }
