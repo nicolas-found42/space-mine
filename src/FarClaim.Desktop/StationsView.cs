@@ -672,6 +672,8 @@ internal sealed partial class FarClaimGame
                 () => fullTradeIn = !fullTradeIn, selected: fullTradeIn, style: ControlStyle.Tab, glyph: Mark.Exchange);
         var y = 434;
         var start = fittingPage * FittingRows;
+        ScrollBar(new(973, 426, 6, FittingRows * 102 - 6), start, FittingRows, modules.Length,
+            value => fittingPage = (value + FittingRows - 1) / FittingRows, "SCROLL MODULES");
         foreach (var module in modules.Slice(start, Math.Min(FittingRows, modules.Length - start)))
         {
             var spec = Catalog.Part(module);

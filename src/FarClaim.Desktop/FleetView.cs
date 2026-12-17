@@ -140,6 +140,8 @@ internal sealed partial class FarClaimGame
             DrawRegistryCard(item, item.Id == ship.Id, y);
             y += 47;
         }
+        ScrollBar(new(425, FirstRegistryCard.Y, 6, visibleRows * 47 - 4), fleetOffset, visibleRows, listing.Length,
+            value => fleetOffset = value, "SCROLL REGISTRY");
         if (listing.Length == 0)
             Label("No vessels match this filter.", 60, 322);
         for (var n = 0; n < FleetFilterLabels.Length; n++)

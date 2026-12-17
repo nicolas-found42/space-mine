@@ -509,6 +509,9 @@ internal sealed partial class FarClaimGame : Game
             var change = Math.Sign(mouse.ScrollWheelValue - lastMouse.ScrollWheelValue);
             if (deck == Deck.Fleet)
                 fleetOffset = Math.Clamp(fleetOffset - change, 0, Math.Max(0, OwnedFleet().Count(FleetMatches) - FleetVisibleRows));
+            else if (deck == Deck.Station && service == ServicePage.Fittings && workshopShip is null)
+                fittingPage = Math.Clamp(fittingPage - change, 0,
+                    Math.Max(0, (Catalog.ModulesForSlot(slot).Length + FittingRows - 1) / FittingRows - 1));
             else if (deck == Deck.Cockpit)
             {
                 if (RadialOpen) CycleCutMode(change);

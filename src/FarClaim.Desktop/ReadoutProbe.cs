@@ -669,7 +669,65 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Moving the pointer away did not clear the hover description.");
                 Console.WriteLine("Controls with a shortened caption show their full name after a short hover rest.");
                 break;
-            case 200:
+            case 205:
+                campaign = Campaign.New();
+                fleetFilter = FleetFilter.All;
+                fleetOffset = 0;
+                Navigate(Deck.Fleet);
+                break;
+            case 207:
+                if (hotspots.Any(item => item.Label == "SCROLL REGISTRY"))
+                    throw new InvalidOperationException("A registry that fits on screen showed a scroll bar.");
+                for (var n = 0; n < 14; n++) AddProbeShip(n % 2 == 0 ? Hull.Hauler : Hull.Rig);
+                break;
+            case 209:
+            {
+                var bar = hotspots.FirstOrDefault(item => item.Label == "SCROLL REGISTRY") ??
+                    throw new InvalidOperationException("A long registry showed no scroll bar.");
+                if (bar.AccessibleText != "SCROLL REGISTRY · ROWS 1 TO 10 OF 15")
+                    throw new InvalidOperationException($"The registry scroll bar read '{bar.AccessibleText}'.");
+                captureNext = "179-registry-scroll-top";
+                break;
+            }
+            case 210:
+                cursor = new(428, hotspots.First(item => item.Label == "SCROLL REGISTRY").Rect.Bottom - 3);
+                ActivateAt(cursor);
+                cursor = cursorInitial;
+                break;
+            case 212:
+                if (fleetOffset != 5 || !hotspots.Any(item => item.AccessibleText == "SCROLL REGISTRY · ROWS 6 TO 15 OF 15"))
+                    throw new InvalidOperationException($"Clicking below the thumb left the registry at row {fleetOffset + 1}.");
+                captureNext = "180-registry-scroll-end";
+                break;
+            case 213:
+                click("SCROLL REGISTRY");
+                break;
+            case 215:
+                if (fleetOffset != 0) throw new InvalidOperationException("Paging past the end did not wrap the registry to the top.");
+                selectedSector = campaign.Flagship.Sector;
+                SelectShip(campaign.Flagship);
+                service = ServicePage.Fittings;
+                slot = Catalog.Slots.First(item => Catalog.ModulesForSlot(item).Length > FittingRows);
+                fittingPage = 0;
+                Navigate(Deck.Station);
+                break;
+            case 217:
+            {
+                var modules = Catalog.ModulesForSlot(slot).Length;
+                if (hotspots.FirstOrDefault(item => item.Label == "SCROLL MODULES") is not { } bar ||
+                    bar.AccessibleText != $"SCROLL MODULES · ROWS 1 TO {FittingRows} OF {modules}")
+                    throw new InvalidOperationException("The fittings list did not show its scroll position.");
+                click("SCROLL MODULES");
+                break;
+            }
+            case 219:
+                if (fittingPage != 1) throw new InvalidOperationException("The fittings scroll bar did not page the module list.");
+                captureNext = "181-fittings-scroll";
+                break;
+            case 220:
+                Console.WriteLine("Fleet registry and fittings lists show scroll bars that page on click.");
+                break;
+            case 221:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
