@@ -83,7 +83,7 @@ if __name__ == "__main__":
     pixels = np.clip(255 * np.tanh(rgb/255), 0, 255).astype("uint8")
     header = struct.pack(">2I5B", width, height, 8, 2, 0, 0, 0)
     data = zlib.compress(b"".join(b"\0" + row.tobytes() for row in pixels))
-    folder = args.output or Path(__file__).resolve().parents[1] / (".afk/ui" if preview else "src/FarClaim.Desktop/Assets")
+    folder = args.output or Path(__file__).resolve().parents[1] / ".afk/ui"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "Wake.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
                                      chunk(b"IDAT", data) + chunk(b"IEND", b""))
