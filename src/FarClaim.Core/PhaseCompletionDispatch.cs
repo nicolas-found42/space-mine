@@ -65,6 +65,8 @@ public sealed partial class Campaign
             _ => (ActionResult?)null
         };
         if (result is { } ok) return ok;
+        var p2 = ExecutePhaseTwoCommand(command);
+        if (!p2.Message.Contains("Unknown phase 2 instruction", StringComparison.Ordinal)) return p2;
         return ExecutePhaseThree(command);
     }
 }

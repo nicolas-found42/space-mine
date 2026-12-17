@@ -32,6 +32,7 @@ public sealed partial class Campaign
         Stage("commercial-depth", StepCommercialSystems);
         Stage("discovery-systems", StepDiscoverySystems);
         Stage("institutions", StepInstitutions);
+        Stage("phase2-completion", StepPhaseTwoSystems);
         Stage("phase3-completion", StepPhaseThreeSystems);
         Stage("phase4-completion", () => { if (HasPhaseFourState) StepPhaseFourSystems(); });
         Stage("phase5-completion", StepPhaseFiveSystems);

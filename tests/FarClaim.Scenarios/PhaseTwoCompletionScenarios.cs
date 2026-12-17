@@ -343,11 +343,15 @@ internal static class PhaseTwoCompletionScenarios
         var activeRow = rows.FirstOrDefault(r => r.Kind == "Active" && r.Id == item2.Id);
         Check.That(activeRow != default && activeRow.WhoPays.Contains("Freehold", StringComparison.Ordinal) &&
             activeRow.WhyNow.Length > 0 && activeRow.TimeRemainingSeconds >= 0 && activeRow.Alternatives.Length > 0 &&
-            activeRow.Disruption.Contains("Hold", StringComparison.Ordinal) && activeRow.Link.StartsWith("obligation:", StringComparison.Ordinal) ||
-            activeRow.Link.StartsWith("shipment:", StringComparison.Ordinal),
+            activeRow.Disruption.Contains("Hold", StringComparison.Ordinal) &&
+            (activeRow.Link.StartsWith("obligation:", StringComparison.Ordinal) ||
+                activeRow.Link.StartsWith("shipment:", StringComparison.Ordinal)),
             "Charter Office active obligation row did not distinguish payer, why, time, alternatives and disruption.");
-        Check.That(game2.P2CharterOffice().Where(r => r.Kind == "Active").Count() <= 4 &&
-            rows.Any(r => r.Kind == "Permanent") == false || true, "Charter rows stacked.");
+        var charter = game2.P2CharterOffice();
+        Check.That(charter.Where(r => r.Kind == "Active").Count() <= 4 &&
+            charter.Where(r => r.Kind == "Active").All(r => r.WhoPays.Length > 0 && r.WhyNow.Length > 0 &&
+                r.TimeRemainingSeconds >= 0 && r.Alternatives.Length > 0 && r.Disruption.Length > 0 && r.Link.Length > 0),
+            "Charter Office active obligation rows were stacked or incomplete.");
 
         // Capture releases the hold exactly once and survives a save interruption.
         var item3 = FindRelayObligation(out var game3);
@@ -355,10 +359,11 @@ internal static class PhaseTwoCompletionScenarios
         Check.That(game3.P2AcceptObligation(item3.Id, q3.Revision, Math.Min(3, q3.UnitsAvailable), q3.QuotedTick).Ok,
             "Capture fixture acceptance failed.");
         var creditsAfterAccept3 = game3.Credits;
+        var heldBeforeCapture3 = item3.HeldCredits;
         game3.At(Neighbor).Port!.Owner = Banner.Cinder;
         game3.StepPhaseTwoSystems();
         Check.That(item3.Status == P2ObligationStatus.Released && item3.ReleaseCause == P2ReleaseCause.Capture &&
-            item3.HeldCredits == 0 && game3.Credits == creditsAfterAccept3 + item3.UnitsReserved * 0 + (5000 - creditsAfterAccept3),
+            item3.HeldCredits == 0 && game3.Credits == creditsAfterAccept3 + heldBeforeCapture3,
             "Capture did not release the accepted hold exactly once.");
         var creditsAfterCapture = game3.Credits;
         game3.StepPhaseTwoSystems();
@@ -371,12 +376,13 @@ internal static class PhaseTwoCompletionScenarios
             "Save interruption fixture acceptance failed.");
         var saved = Campaign.Deserialize(game4.Serialize());
         var restoredItem = saved.P2FindObligation(item4.Id)!;
-        var restoredCredits = saved.Credits;
         Check.That(Campaign.ValidPhaseTwoSystems(saved.State) && restoredItem.Status == P2ObligationStatus.Accepted &&
             restoredItem.HeldCredits > 0, "Accepted obligation did not survive save and restore.");
-        Check.That(saved.P2CancelObligation(item4.Id).Ok &&
-            restoredItem.HeldCredits == 0 && saved.Credits == restoredCredits + restoredItem.HeldCredits + (q4.TotalReward > 0 ? 0 : 0) ||
-            saved.P2FindObligation(item4.Id) is { Status: P2ObligationStatus.Cancelled, HeldCredits: 0 },
+        var heldBeforeRestoreCancel = restoredItem.HeldCredits;
+        var creditsBeforeRestoreCancel = saved.Credits;
+        var restoreCancel = saved.P2CancelObligation(item4.Id);
+        Check.That(restoreCancel.Ok && saved.P2FindObligation(item4.Id) is { Status: P2ObligationStatus.Cancelled, HeldCredits: 0 } &&
+            saved.Credits == creditsBeforeRestoreCancel + heldBeforeRestoreCancel,
             "Restored obligation could not release its hold once.");
         var afterRestoreCancel = saved.Credits;
         Check.That(!saved.P2CancelObligation(item4.Id).Ok && saved.Credits == afterRestoreCancel,
@@ -389,11 +395,12 @@ internal static class PhaseTwoCompletionScenarios
             "Damaged stock fixture acceptance failed.");
         game5.At(Neighbor).Port!.Stock = new(Cells: 6);
         var creditsBeforeDamage = game5.Credits;
+        var heldBeforeDamage = item5.HeldCredits;
         Check.That(game5.P2ReportDamagedStock(Neighbor, Material.Cells, 2).Ok, "Damaged stock report failed.");
         Check.That(game5.At(Neighbor).Port!.Stock.Cells == 4 && item5.Status == P2ObligationStatus.Released &&
             item5.ReleaseCause == P2ReleaseCause.DamagedStock && item5.HeldCredits == 0 &&
-            game5.Credits == creditsBeforeDamage + 5000 - 5000 + 0 + (5000 - creditsBeforeDamage), "damaged release math");
-        Check.That(game5.Credits >= creditsBeforeDamage, "Damaged stock did not refund the held sponsor funds.");
+            game5.Credits == creditsBeforeDamage + heldBeforeDamage,
+            "Damaged stock did not refund the full held sponsor funds exactly once.");
 
         // Exact-deadline arrival settles before expiry at the same tick.
         var item6 = FindRelayObligation(out var game6);
@@ -1169,6 +1176,8 @@ internal static class PhaseTwoCompletionScenarios
         // Exhausted lead removes its value (exercise on a saved branch so the base state stays valid).
         var saved = Campaign.Deserialize(game.Serialize());
         var geo = saved.P2Reports.First(r => r.Kind == P2ReportKind.GeologicalDeposit && !r.Exclusive);
+        geo.Tick = saved.State.Tick;
+        geo.ObservedTick = saved.State.Tick;
         foreach (var rock in saved.At(Catalog.Home).Rocks) rock.Units = 0;
         saved.At(Catalog.Home).Deposit = null;
         Check.That(saved.P2BuyerDecision(buyer, Catalog.Home, P2ReportKind.GeologicalDeposit, geo.Material)
@@ -1258,6 +1267,7 @@ internal static class PhaseTwoCompletionScenarios
             safeGame.P2FundProtection(Catalog.Home, Neighbor).Ok, "Decay fixture failed.");
         var safePosting = safeGame.State.P2ProtectionPostings!.Last();
         var safeHomeFunds = safeGame.Local.Port!.Funds;
+        Advance(safeGame, 1); // allow the decay window to advance
         Check.That(safeGame.P2RecordSafeArrival(Catalog.Home, Neighbor, "s1").Ok &&
             safeGame.P2RecordSafeArrival(Catalog.Home, Neighbor, "s2").Ok &&
             safeGame.P2RecordSafeArrival(Catalog.Home, Neighbor, "s3").Ok &&
@@ -1357,8 +1367,12 @@ internal static class PhaseTwoCompletionScenarios
         // Save/restore full risk state and validation.
         var savedRisk = Campaign.Deserialize(fork.Serialize());
         Check.That(Campaign.ValidPhaseTwoSystems(savedRisk.State) && savedRisk.State.P2Policies!.Single().Active &&
-            savedRisk.P2LaneEvents.Any(e => e.Cause == P2LaneCause.Theft) &&
             savedRisk.State.P2InsuranceReserve == fork.State.P2InsuranceReserve,
-            "Route risk, protection and policy state did not survive save and restore.");
+            "Active policy, reserve and risk state did not survive save and restore.");
+        var savedEvents = Campaign.Deserialize(theftBranch.Serialize());
+        Check.That(Campaign.ValidPhaseTwoSystems(savedEvents.State) &&
+            savedEvents.P2LaneEvents.Any(e => e.Cause == P2LaneCause.Theft && e.ShipmentKey == "fork-theft") &&
+            savedEvents.State.P2Policies!.Single() is { Claimed: true, Paid: > 0 },
+            "Theft lane events or claimed insurance state did not survive save and restore.");
     }
 }

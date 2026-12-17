@@ -4230,5 +4230,109 @@ public sealed partial class Campaign
         return true;
     }
 
-    // __P2_INSERT__
+    public ActionResult ExecutePhaseTwoCommand(Command command) => command switch
+    {
+        P2AcceptObligationCommand c => P2AcceptObligation(c.ObligationId, c.Revision, c.Units, c.QuotedTick, c.Carrier),
+        P2CancelObligationCommand c => P2CancelObligation(c.ObligationId),
+        P2MarkGuaranteedLoadedCommand c => P2MarkGuaranteedLoaded(c.ObligationId, c.Carrier),
+        P2SponsorChangeCourseCommand c => P2SponsorChangeCourse(c.ObligationId),
+        P2DispatchRivalReliefCommand c => P2DispatchRivalRelief(c.ObligationId, c.Rival),
+        P2ReportDamagedStockCommand c => P2ReportDamagedStock(c.Sector, c.Material, c.Units),
+        P2AcceptTemplateCommand c => P2AcceptTemplate(c.TemplateId, c.Revision),
+        P2DeclineTemplateCommand c => P2DeclineTemplate(c.TemplateId),
+        P2SettleTemplateCommand c => P2SettleTemplate(c.TemplateId, c.Solver),
+        P2RivalResolveTemplateCommand c => P2RivalResolveTemplate(c.TemplateId),
+        P2ClaimBranchQualificationCommand c => P2ClaimBranchQualification(c.Branch),
+        P2DeclineBranchQualificationCommand c => P2DeclineBranchQualification(c.Branch),
+        P2ExitBranchQualificationCommand c => P2ExitBranchQualification(c.Branch),
+        P2CureBranchQualificationCommand c => P2CureBranchQualification(c.Branch),
+        P2OfferPremiumTemplateCommand c => P2OfferPremiumTemplate(c.Branch, c.Sector),
+        P2DeclinePremiumOfferCommand c => P2DeclinePremiumOffer(c.Branch),
+        P2IssueOverclockCommand c => P2IssueOverclock(c.Sector),
+        P2IssueDeepScanCommand c => P2IssueDeepScan(c.Sector),
+        P2IssueMobilizationCommand c => P2IssueMobilization(),
+        P2ReleaseStrategicReserveCommand c => P2ReleaseStrategicReserve(c.Sector, c.Material, c.Units, c.Seconds),
+        P2DrawReserveCommand c => P2DrawReserve(c.ReleaseId, c.Destination, c.Units),
+        P2PlaceProcurementCommand c => P2PlaceProcurement(c.Sector, c.Material, c.Units, c.PremiumCapPercent),
+        P2RegisterEvacueesCommand c => P2RegisterEvacuees(c.Source, c.Destination, c.Passengers),
+        P2IssueEvacuationCommand c => P2IssueEvacuation(c.Source, c.Destination),
+        P2ClaimRefugeReliefCommand c => P2ClaimRefugeRelief(c.Sector, c.Kind),
+        P2SignRepeatAgreementCommand c => P2SignRepeatAgreement(c.Supplier, c.Destination, c.Material, c.Units,
+            c.PricePerUnit, c.Periods, c.PeriodSeconds, c.GraceSeconds, c.Collateral, c.MinReserve, c.PriceCap, c.TrancheBudget),
+        P2QueueRepeatTrancheCommand c => P2QueueRepeatTranche(c.AgreementId),
+        P2SetRepeatBudgetCommand c => P2SetRepeatBudget(c.AgreementId, c.TotalBudget),
+        P2DeclineRepeatAgreementCommand c => P2DeclineRepeatAgreement(c.AgreementId),
+        P2DispatchRepeatTrancheCommand c => P2DispatchRepeatTranche(c.TrancheId, c.Carrier),
+        P2InterruptLaneCommand c => P2InterruptLane(c.Source, c.Destination),
+        P2AssignReplacementCarrierCommand c => P2AssignReplacementCarrier(c.TrancheId, c.Carrier),
+        P2AssignSubstituteSourceCommand c => P2AssignSubstituteSource(c.TrancheId, c.Supplier),
+        P2DeliverTrancheByShipmentCommand c => P2DeliverTrancheByShipment(c.TrancheId, c.ShipmentKey),
+        P2TerminateRepeatAgreementCommand c => P2TerminateRepeatAgreement(c.AgreementId, c.Reason),
+        P2PublishReportCommand c => P2PublishReport(c.Kind, c.Sector, c.Material, c.Exclusive, c.Buyer),
+        P2SellReportCommand c => P2SellReport(c.ReportId, c.Buyer),
+        P2ActOnReportCommand c => P2ActOnReport(c.ReportId, c.Buyer),
+        P2RecordLaneEventCommand c => P2RecordLaneEvent(c.Source, c.Destination, c.Cause, c.CargoValue, c.Escorted, c.ShipmentKey),
+        P2FundProtectionCommand c => P2FundProtection(c.Source, c.Destination),
+        P2FulfillProtectionCommand c => P2FulfillProtection(c.PostingId, c.Carrier),
+        P2BindPolicyCommand c => P2BindPolicy(c.ShipId, c.DeclaredValue, c.Cover),
+        P2ReportLossCommand c => P2ReportLoss(c.ShipId, c.Cause, c.LossValue, c.SalvageValue, c.ShipmentKey),
+        P2RecoverPropertyCommand c => P2RecoverProperty(c.PolicyId, c.Value),
+        P2VoluntaryDisposalCommand c => P2VoluntaryDisposal(c.ShipId),
+        P2CompleteSafeManifestArrivalCommand c => P2CompleteSafeManifestArrival(c.ShipId),
+        P2RecordSafeArrivalCommand c => P2RecordSafeArrival(c.Source, c.Destination, c.ShipmentKey),
+        _ => ActionResult.Reject("Unknown phase 2 instruction.")
+    };
 }
+
+public sealed record P2AcceptObligationCommand(int ObligationId, int Revision, int Units, long QuotedTick, ShipId? Carrier = null) : Command;
+public sealed record P2CancelObligationCommand(int ObligationId) : Command;
+public sealed record P2MarkGuaranteedLoadedCommand(int ObligationId, ShipId Carrier) : Command;
+public sealed record P2SponsorChangeCourseCommand(int ObligationId) : Command;
+public sealed record P2DispatchRivalReliefCommand(int ObligationId, Banner? Rival = null) : Command;
+public sealed record P2ReportDamagedStockCommand(SectorId Sector, Material Material, int Units) : Command;
+public sealed record P2AcceptTemplateCommand(int TemplateId, int Revision) : Command;
+public sealed record P2DeclineTemplateCommand(int TemplateId) : Command;
+public sealed record P2SettleTemplateCommand(int TemplateId, string Solver = "Freehold") : Command;
+public sealed record P2RivalResolveTemplateCommand(int TemplateId) : Command;
+public sealed record P2ClaimBranchQualificationCommand(Branch Branch) : Command;
+public sealed record P2DeclineBranchQualificationCommand(Branch Branch) : Command;
+public sealed record P2ExitBranchQualificationCommand(Branch Branch) : Command;
+public sealed record P2CureBranchQualificationCommand(Branch Branch) : Command;
+public sealed record P2OfferPremiumTemplateCommand(Branch Branch, SectorId? Sector = null) : Command;
+public sealed record P2DeclinePremiumOfferCommand(Branch Branch) : Command;
+public sealed record P2IssueOverclockCommand(SectorId Sector) : Command;
+public sealed record P2IssueDeepScanCommand(SectorId Sector) : Command;
+public sealed record P2IssueMobilizationCommand : Command;
+public sealed record P2ReleaseStrategicReserveCommand(SectorId Sector, Material Material, int Units, int Seconds) : Command;
+public sealed record P2DrawReserveCommand(int ReleaseId, SectorId Destination, int Units) : Command;
+public sealed record P2PlaceProcurementCommand(SectorId Sector, Material Material, int Units, int PremiumCapPercent) : Command;
+public sealed record P2RegisterEvacueesCommand(SectorId Source, SectorId Destination, int Passengers) : Command;
+public sealed record P2IssueEvacuationCommand(SectorId Source, SectorId Destination) : Command;
+public sealed record P2ClaimRefugeReliefCommand(SectorId Sector, P2RefugeKind Kind = P2RefugeKind.SealedRecovery) : Command;
+public sealed record P2SignRepeatAgreementCommand(SectorId Supplier, SectorId Destination, Material Material, int Units,
+    int PricePerUnit, int Periods, int PeriodSeconds, int GraceSeconds, int Collateral = 0, int MinReserve = 0,
+    int PriceCap = 0, int TrancheBudget = 0) : Command;
+public sealed record P2QueueRepeatTrancheCommand(int AgreementId) : Command;
+public sealed record P2SetRepeatBudgetCommand(int AgreementId, int TotalBudget) : Command;
+public sealed record P2DeclineRepeatAgreementCommand(int AgreementId) : Command;
+public sealed record P2DispatchRepeatTrancheCommand(int TrancheId, ShipId Carrier) : Command;
+public sealed record P2InterruptLaneCommand(SectorId Source, SectorId Destination) : Command;
+public sealed record P2AssignReplacementCarrierCommand(int TrancheId, ShipId Carrier) : Command;
+public sealed record P2AssignSubstituteSourceCommand(int TrancheId, SectorId Supplier) : Command;
+public sealed record P2DeliverTrancheByShipmentCommand(int TrancheId, string ShipmentKey) : Command;
+public sealed record P2TerminateRepeatAgreementCommand(int AgreementId, string Reason = "terminated") : Command;
+public sealed record P2PublishReportCommand(P2ReportKind Kind, SectorId Sector, Material? Material = null,
+    bool Exclusive = false, Banner? Buyer = null) : Command;
+public sealed record P2SellReportCommand(int ReportId, Banner Buyer) : Command;
+public sealed record P2ActOnReportCommand(int ReportId, Banner Buyer) : Command;
+public sealed record P2RecordLaneEventCommand(SectorId Source, SectorId Destination, P2LaneCause Cause, int CargoValue,
+    bool Escorted = false, string ShipmentKey = "") : Command;
+public sealed record P2FundProtectionCommand(SectorId Source, SectorId Destination) : Command;
+public sealed record P2FulfillProtectionCommand(int PostingId, ShipId Carrier) : Command;
+public sealed record P2BindPolicyCommand(ShipId ShipId, int DeclaredValue, P2CoverCause Cover) : Command;
+public sealed record P2ReportLossCommand(ShipId ShipId, P2CoverCause Cause, int LossValue, int SalvageValue,
+    string ShipmentKey) : Command;
+public sealed record P2RecoverPropertyCommand(int PolicyId, int Value) : Command;
+public sealed record P2VoluntaryDisposalCommand(ShipId ShipId) : Command;
+public sealed record P2CompleteSafeManifestArrivalCommand(ShipId ShipId) : Command;
+public sealed record P2RecordSafeArrivalCommand(SectorId Source, SectorId Destination, string ShipmentKey = "") : Command;
