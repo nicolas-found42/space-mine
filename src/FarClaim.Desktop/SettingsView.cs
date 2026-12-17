@@ -96,6 +96,7 @@ internal sealed partial class FarClaimGame
     private void CloseSettings()
     {
         rebindingAction = null;
+        pendingPadSwap = null;
         bindingNotice = "";
         var back = settingsReturnDeck is Deck.Settings or Deck.Recovery ? Deck.Cockpit : settingsReturnDeck;
         Navigate(back);
@@ -257,9 +258,17 @@ internal sealed partial class FarClaimGame
             rebindingAction = null;
             return;
         }
+        if (key == Keys.Delete && action.Optional)
+        {
+            bindings.Set(action.Id, Keys.None);
+            rebindingAction = null;
+            bindingNotice = $"CLEARED {action.Label.ToUpperInvariant()}";
+            SaveBindingsQuietly();
+            return;
+        }
         if (!InputBindings.IsAssignable(action.Id, key))
         {
-            bindingNotice = $"{InputBindings.KeyLabel(key)} IS RESERVED BY THE FLIGHT COMPUTER OR DECK NAVIGATION";
+            bindingNotice = $"{InputBindings.KeyLabel(key)} IS RESERVED";
             return;
         }
         var conflict = bindings.Conflict(action.Id, key);
@@ -328,8 +337,9 @@ internal sealed partial class FarClaimGame
         var half = (width - 12) / 2;
         Section("DISPLAY & COMFORT", left, box.Y + 16, Cyan, Mark.Menu);
         var row = box.Y + 52;
-        var height = spacious ? 66 : 34;
-        var rowStep = spacious ? 84 : 42;
+        // Seven rows clear the autosave line at the bottom; compact rows keep 60 px hit targets.
+        var height = spacious ? 60 : 28;
+        var rowStep = spacious ? 69 : 32;
         Control(new(left, row, half, height), "DISPLAY MODE", CycleDisplayMode,
             style: ControlStyle.Secondary,
             visible: $"DISPLAY · {DisplayModeNames[settings.DisplayMode]}");
@@ -365,6 +375,12 @@ internal sealed partial class FarClaimGame
         Control(new(left, row, half, height), "PHOTOSENSITIVITY FILTER", TogglePhotosensitivity,
             selected: settings.PhotosensitivityFilter, style: ControlStyle.Toggle,
             visible: settings.PhotosensitivityFilter ? "PHOTOSENSITIVITY FILTER ON" : "PHOTOSENSITIVITY FILTER OFF");
+        Control(new(left + half + 12, row, half, height), "BLOOM", CycleBloom, enabled: ForcedBloom is null,
+            disabledReason: "FAR_CLAIM_BLOOM sets the bloom backend for this run.", style: ControlStyle.Secondary,
+            visible: BloomCaption, accessibleText: $"{BloomCaption}. Low Flash and reduced motion suppress it.");
+        row += rowStep;
+        Control(new(left, row, half, height), "DISPLAY FILTER", CycleDisplayFilter, style: ControlStyle.Secondary,
+            visible: DisplayFilterCaption, accessibleText: $"{DisplayFilterCaption}. Greyscale removes hue; high contrast deepens panels and lifts dim text.");
         row += rowStep;
         Control(new(left, row, half, height), "SAVE CAMPAIGN", () => Save(announce: true),
             style: ControlStyle.Primary, glyph: Mark.Check, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Save)),
@@ -480,7 +496,7 @@ internal sealed partial class FarClaimGame
         DrawTrimmed("Select a row, then press the new key · Esc cancels.",
             left + 200, box.Y + 18, width - 840, 12, Ink.Dim);
         DrawTrimmed(bindingNotice.Length > 0 ? bindingNotice : controllerActive ? ControllerFlightHint :
-                "Keyboard changes take effect immediately. Reserved controls stay available.",
+                "Changes apply at once. Flight and deck keys may share a key; Delete clears an alternate.",
             left, box.Y + 43, width, 12, bindingNotice.StartsWith("CONFLICT", StringComparison.Ordinal) ? Ink.Red : Ink.Amber);
         const int gap = 10;
         var columnWidth = (width - gap * (columns - 1)) / columns;
@@ -499,7 +515,8 @@ internal sealed partial class FarClaimGame
                 {
                     confirmResetKeys = false;
                     rebindingAction = id;
-                    bindingNotice = $"PRESS A KEY FOR {action.Label.ToUpperInvariant()} · ESC CANCELS";
+                    bindingNotice = $"PRESS A KEY FOR {action.Label.ToUpperInvariant()} · ESC CANCELS" +
+                        (action.Optional ? " · DEL CLEARS" : "");
                 }, style: ControlStyle.Secondary, selected: rebindingAction == id,
                 shortcut: rebindingAction == id ? "..." : InputBindings.KeyLabel(bindings.Get(id)),
                 visible: action.Label);
@@ -515,7 +532,7 @@ internal sealed partial class FarClaimGame
         var height = spacious ? 63 : 34;
         var width = (box.Width - 46) / 2;
         Rectangle Cell(int index) =>
-            new(left + index / 4 * (width + 10), box.Y + 68 + index % 4 * height, width, height - 4);
+            new(left + index / 5 * (width + 10), box.Y + 68 + index % 5 * height, width, height - 4);
         void Toggle(int index, string label, bool value, Action flip, string on, string off) =>
             Control(Cell(index), label, () => { flip(); SaveSettingsQuietly(); }, selected: value,
                 style: ControlStyle.Toggle, visible: value ? on : off);
@@ -533,5 +550,11 @@ internal sealed partial class FarClaimGame
             "THRUST STICK INVERTED", "THRUST STICK NORMAL");
         Toggle(6, "INVERT AIM STICK", settings.InvertAim, () => settings.InvertAim = !settings.InvertAim,
             "AIM STICK Y INVERTED", "AIM STICK Y NORMAL");
+        Toggle(7, "MOUSE STEERING MODE", settings.MouseVelocitySteering,
+            () => settings.MouseVelocitySteering = !settings.MouseVelocitySteering,
+            "MOUSE · VELOCITY STICK", "MOUSE · POINT TO AIM");
+        Control(Cell(8), "MOUSE SENSITIVITY", CycleMouseSensitivity, style: ControlStyle.Secondary,
+            visible: $"MOUSE SENSITIVITY · {settings.MouseSensitivityPercent}%",
+            accessibleText: $"Mouse sensitivity {settings.MouseSensitivityPercent}%. Sets how far the velocity stick moves per pixel.");
     }
 }

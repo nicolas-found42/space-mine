@@ -137,7 +137,8 @@ internal sealed partial class FarClaimGame
         var baseTone = style == ControlStyle.Tab ? Ink.Inset : Ink.Raised;
         var fill = !enabled ? Ink.Inset : lit ? Ink.Mix(accent, pressed ? Ink.Background : Ink.Text,
             pressed ? .22f : hover ? .42f : .06f) : Ink.Mix(baseTone, accent,
-            pressed ? .36f : selected ? .17f : hover || keyed ? .23f : style == ControlStyle.Hazard ? .15f : .04f);
+            // Pressed stops at .28: at .36 the amber label of a pressed toggle fell to 4.1:1 against its fill.
+            pressed ? .28f : selected ? .17f : hover || keyed ? .23f : style == ControlStyle.Hazard ? .15f : .04f);
         var edge = keyedHit ? Color.White : !enabled ? Ink.Line : hover || selected || lit ? accent : Ink.Border;
         var foreground = !enabled ? Ink.Dim : lit ? Ink.Background :
             style == ControlStyle.Hazard || selected ? accent : Ink.Text;
@@ -163,7 +164,8 @@ internal sealed partial class FarClaimGame
 
         var text = visible ?? label;
         var drawn = text;
-        if (enabled && primaryFocus) shortcut = controllerActive ? keyed ? "A" : "RB" : keyed ? "ENTER" : "PGDN";
+        if (enabled && primaryFocus) shortcut = controllerActive ? keyed ? "A" : "RB" :
+            InputBindings.KeyLabel(bindings.Get(keyed ? Bind.Activate : Bind.PrimaryFocus));
         if (shortcut is null && text.EndsWith(']') && text.LastIndexOf(" [", StringComparison.Ordinal) is var start && start >= 0)
         {
             shortcut = text[(start + 2)..^1];

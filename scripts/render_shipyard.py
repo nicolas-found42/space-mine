@@ -342,7 +342,7 @@ if scene_name == "Exchange":
     sun((-5, 6, 7), (1, .86, .64), 6)
     sun((8, -3, 1), (.35, .61, 1), 4)
 
-folder = args.output or Path(__file__).resolve().parents[1] / (".afk/ui" if preview else "src/FarClaim.Desktop/Assets")
+folder = args.output or Path(__file__).resolve().parents[1] / ".afk/ui"
 folder.mkdir(parents=True, exist_ok=True)
 scene.render.filepath = str(folder / (scene_name + ".png"))
 bpy.ops.render.render(write_still=True)

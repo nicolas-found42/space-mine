@@ -3,7 +3,7 @@ using Microsoft.Xna.Framework;
 
 namespace FarClaim.Desktop;
 
-internal sealed class FlightEffects
+internal sealed partial class FlightEffects
 {
     private struct Particle
     {
@@ -51,7 +51,7 @@ internal sealed class FlightEffects
         _ => fallback
     };
 
-    public void Clear() { count = 0; replace = 0; beams.Clear(); hits.Clear(); }
+    public void Clear() { count = 0; replace = 0; beams.Clear(); hits.Clear(); ClearWreckage(); }
 
     public void Receive(Signal signal, bool reduced, bool playerHit = false)
     {
@@ -179,6 +179,7 @@ internal sealed class FlightEffects
             return;
         }
         frameSeconds = dt;
+        UpdateWreckage(dt);
         var keep = MathF.Exp(-Drag * dt);
         var glide = (1f - keep) / Drag; // exact integral of the decaying velocity over dt
         for (var i = count - 1; i >= 0; i--)

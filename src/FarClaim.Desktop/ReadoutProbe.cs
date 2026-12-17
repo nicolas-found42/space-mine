@@ -35,7 +35,7 @@ internal sealed partial class FarClaimGame
 
     private void ReadoutProbe(int frame, Action<string> click)
     {
-        if (frame == 0) draw.TextLog = [];
+        if (frame == 0) draw.DrawnStrings = [];
         switch (frame)
         {
             case 0:
@@ -824,10 +824,10 @@ internal sealed partial class FarClaimGame
             }
             case 250:
                 Console.WriteLine("Interface readout probe passed.");
-                draw.TextLog = null;
+                draw.DrawnStrings = null;
                 break;
         }
-        draw.TextLog?.Clear();
+        draw.DrawnStrings?.Clear();
     }
 
     private ShipId probeReadoutShip;
@@ -861,13 +861,13 @@ internal sealed partial class FarClaimGame
         return ship;
     }
 
-    private bool Shown(string fragment) => draw.TextLog?.Exists(text => text.Contains(fragment, StringComparison.Ordinal)) == true;
+    private bool Shown(string fragment) => draw.DrawnStrings?.Exists(text => text.Contains(fragment, StringComparison.Ordinal)) == true;
 
     private void Expect(string fragment, string failure)
     {
         if (Shown(fragment)) return;
         var lead = fragment.Split(' ')[0];
-        var near = draw.TextLog?.Where(text => text.Contains(lead, StringComparison.Ordinal)).Take(6) ?? [];
+        var near = draw.DrawnStrings?.Where(text => text.Contains(lead, StringComparison.Ordinal)).Take(6) ?? [];
         throw new InvalidOperationException($"{failure} Missing: \"{fragment}\". Drawn: {string.Join(" | ", near)}");
     }
 }

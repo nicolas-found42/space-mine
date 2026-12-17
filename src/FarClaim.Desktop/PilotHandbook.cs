@@ -27,7 +27,7 @@ internal sealed partial class FarClaimGame
             ([Bind.Operations], "Mining operations"),
             ([Bind.Pilot, Bind.Fleet, Bind.Charters, Bind.Station], "Pilot / fleet / charters / station"),
             ([Bind.Save, Bind.Restore, Bind.Handbook], "Save / restore / handbook"),
-            ([Bind.Back], "Settings · back to previous deck"), (["ENTER"], "Activate focused control")])
+            ([Bind.Back], "Settings · back to previous deck"), ([Bind.Activate], "Activate focused control")])
     ];
 
     private bool advancedHelm;
@@ -43,17 +43,17 @@ internal sealed partial class FarClaimGame
             ([Bind.Scan, Bind.Brake], "Read current / brake against it")]),
         ("FLIGHT COMPUTER", [
             ([Bind.HelpGuide], "Open / release tracking"),
-            (["1", "2", "3"], "Berth / gate / seam"),
-            (["4", "5", "6"], "Surveyed ice / ally / cargo"),
-            (["7", "8", "9"], "Match velocity / approach / hold"),
-            (["0", "-", "+"], "Orbit or reverse / trim radius"),
+            ([Bind.TrackBerth, Bind.TrackGate, Bind.TrackSeam], "Berth / gate / seam"),
+            ([Bind.TrackIce, Bind.TrackWing, Bind.TrackCargo], "Surveyed ice / ally / cargo"),
+            ([Bind.MatchVelocity, Bind.Approach, Bind.HoldStation], "Match velocity / approach / hold"),
+            ([Bind.Orbit, Bind.RangeIn, Bind.RangeOut], "Orbit or reverse / trim radius"),
             ([Bind.Thrust, Bind.TurnLeft, Bind.TurnRight], "Steer to take over")]),
         ("FLIGHT PLAN & CONVOY", [
-            (["R", "G"], "Atlas · add stop / plot course"),
-            (["2", "8", Bind.Jump], "Track gate, approach, jump"),
-            (["1", "8", Bind.Dock], "Approach and dock"),
-            (["4", "8", Bind.Skim], "Track ice and skim"),
-            (["[", "]"], "Formation / spacing"),
+            ([Bind.AtlasWaypoint, Bind.AtlasPlot], "Atlas · add stop / plot course"),
+            ([Bind.TrackGate, Bind.Approach, Bind.Jump], "Track gate, approach, jump"),
+            ([Bind.TrackBerth, Bind.Approach, Bind.Dock], "Approach and dock"),
+            ([Bind.TrackIce, Bind.Approach, Bind.Skim], "Track ice and skim"),
+            ([Bind.Formation, Bind.Spacing], "Formation / spacing"),
             (["SHIFT", "J"], "Jump all escorts"),
             (["CTRL", Bind.Jump], "Jump ready escorts")])
     ];

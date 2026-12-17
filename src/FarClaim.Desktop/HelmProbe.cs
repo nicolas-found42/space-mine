@@ -274,8 +274,10 @@ internal sealed partial class FarClaimGame
                 if (bindingPage != 1) throw new InvalidOperationException("Controller could not page scaled bindings.");
                 break;
             case 34:
-                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != InputBindings.Actions.Length - 24)
+                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != Math.Min(24, InputBindings.Actions.Length - 24))
                     throw new InvalidOperationException("Bindings were lost across pagination.");
+                ProbeBloomSetting(Click);
+                ProbeDisplayFilter(Click);
                 Pad(0);
                 Pad(Buttons.B);
                 if (deck != Deck.Help) throw new InvalidOperationException("Controller Back did not return from Settings.");
@@ -296,16 +298,21 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Controller aim and thrust did not reach the helm.");
                 ProbeHeldMouseFire();
                 ProbeFlightVerbsAndInputOptions();
+                ProbeReboundContextKeys();
+                ProbeMouseVelocitySteering();
+                ProbeRenderInterpolation();
+                ProbeShipKill();
                 var normalized = InputBindings.CreateDefault();
                 normalized.Set(Bind.Thrust, Keys.A);
-                normalized.Set(Bind.Dock, Keys.Enter);
+                normalized.Set(Bind.Dock, Keys.F12);
                 normalized.Normalize();
-                if (normalized.Get(Bind.Thrust) != Keys.A || normalized.Get(Bind.Dock) != Keys.E ||
-                    InputBindings.Actions.Select(action => normalized.Get(action.Id)).Distinct().Count() != InputBindings.Actions.Length)
-                    throw new InvalidOperationException("Custom and corrupted bindings did not normalize to unique supported keys.");
+                if (normalized.Get(Bind.Thrust) != Keys.A || normalized.Get(Bind.Dock) != Keys.E || normalized.FirstConflict() is not null)
+                    throw new InvalidOperationException("Custom and corrupted bindings did not normalize to unique supported keys: " +
+                        $"thrust {normalized.Get(Bind.Thrust)}, dock {normalized.Get(Bind.Dock)}, {normalized.FirstConflict()}.");
                 Console.WriteLine("Controller navigated decks, adjusted audio, reflowed the 130% bindings table, and flew with analog thrust and aim.");
                 break;
             case 35:
+                settings.DisplayFilter = 0;
                 ResizeProbeWindow(1024, 640);
                 OpenSettings();
                 break;
@@ -333,11 +340,11 @@ internal sealed partial class FarClaimGame
                 break;
             case 38:
                 CheckViewport(1280, 720, compact: true);
-                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != InputBindings.Actions.Length - 24 ||
+                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != Math.Min(24, InputBindings.Actions.Length - 24) ||
                     hotspots.Where(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)).Any(item => item.Rect.Height < 45))
                     throw new InvalidOperationException("Compact bindings lost the selected page or failed to enlarge hit targets.");
                 Click("KEY BINDING PAGE");
-                if (bindingPage != 0) throw new InvalidOperationException("Mapped pointer could not page bindings at 1280×720.");
+                if (bindingPage != 2 % ((InputBindings.Actions.Length + 23) / 24)) throw new InvalidOperationException("Mapped pointer could not page bindings at 1280×720.");
                 captureNext = "142-settings-1280x720";
                 break;
             case 39:
@@ -442,6 +449,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "147-controller-buttons";
                 break;
             case 51:
+                ProbeControllerCapture(Click);
                 Click("RESET FLIGHT BUTTONS");
                 if (bindings.SwapFlightSticks || FlightKey(Buttons.X) != "X") throw new InvalidOperationException("Flight button reset failed.");
                 CloseSettings();
@@ -461,7 +469,25 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Controller swap, save, invalid profile reset, text entry, erase, commit and cancel passed.");
                 break;
             case 52 or 53: CombatProbe(frame); break;
-            // The readout probe runs frames 73-323; the campaign ending and arc follow it.
+            // The readout probe runs frames 73-323, the campaign ending 324-325 and the campaign arc
+            // 326-348; the mouse steering options and the cockpit readouts follow, and the last exits.
+            case 349:
+                OpenSettings();
+                settingsPage = SettingsPage.Keyboard;
+                (showControllerBindings, showInputOptions) = (false, true);
+                break;
+            case 350:
+                ProbeMouseSteeringControls(Click);
+                captureNext = "154-input-options-mouse";
+                break;
+            case >= 351:
+                if (frame == 351)
+                {
+                    (settings.MouseVelocitySteering, settings.MouseSensitivityPercent) = (false, 100);
+                    CloseSettings();
+                }
+                CockpitReadoutProbe(frame - 278);
+                break;
             case 324 or 325: ProbeCampaignEnding(frame - 272, Click); break;
             case >= 326: CampaignArcProbe(frame - 253, Click); break;
             case >= 73: ReadoutProbe(frame - 73, Click); break;

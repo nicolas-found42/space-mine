@@ -1794,18 +1794,24 @@ internal sealed partial class Procedural : IDisposable
 
     // Lightweight antialiased vector plate painter for blueprint backdrops. Shapes composite in straight sRGB with
     // analytic pixel coverage; additive glow is accumulated separately so emitters never tint the paper tone.
-    private sealed class Sketch(int width, int height)
+    // Layout coordinates stay in logical units; `density` multiplies the backing pixels so a plate
+    // stretched across the deck is baked near the pixel pitch it is shown at.
+    private sealed class Sketch(int logicalWidth, int logicalHeight, int density = 1)
     {
-        private readonly float[] red = new float[width * height];
-        private readonly float[] green = new float[width * height];
-        private readonly float[] blue = new float[width * height];
-        private readonly float[] alpha = new float[width * height];
-        private readonly float[] lightR = new float[width * height];
-        private readonly float[] lightG = new float[width * height];
-        private readonly float[] lightB = new float[width * height];
+        private readonly float scale = Math.Max(1, density);
+        private readonly int width = logicalWidth * Math.Max(1, density);
+        private readonly int height = logicalHeight * Math.Max(1, density);
+        private readonly float[] red = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] green = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] blue = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] alpha = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] lightR = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] lightG = new float[PixelCount(logicalWidth, logicalHeight, density)];
+        private readonly float[] lightB = new float[PixelCount(logicalWidth, logicalHeight, density)];
 
-        public int Width => width;
-        public int Height => height;
+        public int Width => logicalWidth;
+        public int Height => logicalHeight;
+        private static int PixelCount(int w, int h, int density) => w * h * Math.Max(1, density) * Math.Max(1, density);
 
         private bool Window(float minX, float minY, float maxX, float maxY,
             out int left, out int top, out int right, out int bottom)
@@ -1838,6 +1844,7 @@ internal sealed partial class Procedural : IDisposable
         {
             if (!float.IsFinite(ax) || !float.IsFinite(ay) || !float.IsFinite(bx) || !float.IsFinite(by)) return;
             if (!(thickness > 0f) || !float.IsFinite(thickness)) return;
+            ax *= scale; ay *= scale; bx *= scale; by *= scale; thickness *= scale;
             var half = thickness * .5f;
             if (!Window(MathF.Min(ax, bx) - half - 1f, MathF.Min(ay, by) - half - 1f,
                     MathF.Max(ax, bx) + half + 1f, MathF.Max(ay, by) + half + 1f,
@@ -1899,6 +1906,7 @@ internal sealed partial class Procedural : IDisposable
         {
             if (!float.IsFinite(x) || !float.IsFinite(y) || !(w > 0f) || !(h > 0f) ||
                 float.IsInfinity(w) || float.IsInfinity(h)) return;
+            x *= scale; y *= scale; w *= scale; h *= scale;
             if (!Window(x - 1f, y - 1f, x + w + 1f, y + h + 1f, out var left, out var top, out var right, out var bottom)) return;
             for (var row = top; row <= bottom; row++)
             {
@@ -1929,6 +1937,7 @@ internal sealed partial class Procedural : IDisposable
         public void Disc(float cx, float cy, float radius, Color color)
         {
             if (!float.IsFinite(cx) || !float.IsFinite(cy) || !(radius > 0f) || !float.IsFinite(radius)) return;
+            cx *= scale; cy *= scale; radius *= scale;
             if (!Window(cx - radius - 1f, cy - radius - 1f, cx + radius + 1f, cy + radius + 1f,
                     out var left, out var top, out var right, out var bottom)) return;
             for (var y = top; y <= bottom; y++)
@@ -1948,6 +1957,7 @@ internal sealed partial class Procedural : IDisposable
         {
             if (!float.IsFinite(cx) || !float.IsFinite(cy) || !(radius > 0f) || !(thickness > 0f)) return;
             if (!float.IsFinite(radius) || !float.IsFinite(thickness)) return;
+            cx *= scale; cy *= scale; radius *= scale; thickness *= scale;
             var outer = radius + thickness * .5f;
             if (!Window(cx - outer - 1f, cy - outer - 1f, cx + outer + 1f, cy + outer + 1f,
                     out var left, out var top, out var right, out var bottom)) return;
@@ -2000,6 +2010,7 @@ internal sealed partial class Procedural : IDisposable
         public void Glow(float cx, float cy, float radius, Color color, float strength)
         {
             if (!float.IsFinite(cx) || !float.IsFinite(cy) || !(radius > 0f) || !(strength > 0f) || !float.IsFinite(strength)) return;
+            cx *= scale; cy *= scale; radius *= scale;
             if (!Window(cx - radius, cy - radius, cx + radius, cy + radius,
                     out var left, out var top, out var right, out var bottom)) return;
             var rr = radius * radius;
@@ -2139,9 +2150,9 @@ internal sealed partial class Procedural : IDisposable
         s.Glow(center.X, center.Y, radius * 2.2f, color, .12f + .12f * Math.Clamp(load, 0f, 1f));
     }
 
-    private static Texture2D BlueprintHangarPlate(GraphicsDevice device)
+    private static Texture2D BlueprintHangarPlate(GraphicsDevice device, int density = BlueprintDensity)
     {
-        var s = new Sketch(BlueprintWidth, BlueprintHeight);
+        var s = new Sketch(BlueprintWidth, BlueprintHeight, density);
         BlueprintFrame(s, SchematicCyan);
         var cyan = SchematicCyan;
         var amber = SchematicAmber;
@@ -2290,9 +2301,9 @@ internal sealed partial class Procedural : IDisposable
         return s.Upload(device, new Color(7, 13, 24), new Color(10, 20, 34));
     }
 
-    private static Texture2D BlueprintMiningPlate(GraphicsDevice device)
+    private static Texture2D BlueprintMiningPlate(GraphicsDevice device, int density = BlueprintDensity)
     {
-        var s = new Sketch(BlueprintWidth, BlueprintHeight);
+        var s = new Sketch(BlueprintWidth, BlueprintHeight, density);
         BlueprintFrame(s, SchematicMint);
         var cyan = SchematicCyan;
         var amber = SchematicAmber;
@@ -2438,9 +2449,9 @@ internal sealed partial class Procedural : IDisposable
         return s.Upload(device, new Color(7, 15, 23), new Color(9, 21, 32));
     }
 
-    private static Texture2D BlueprintWakePlate(GraphicsDevice device)
+    private static Texture2D BlueprintWakePlate(GraphicsDevice device, int density = BlueprintDensity)
     {
-        var s = new Sketch(BlueprintWidth, BlueprintHeight);
+        var s = new Sketch(BlueprintWidth, BlueprintHeight, density);
         BlueprintFrame(s, SchematicCyan, grid: false);
         var cyan = SchematicCyan;
         var amber = SchematicAmber;

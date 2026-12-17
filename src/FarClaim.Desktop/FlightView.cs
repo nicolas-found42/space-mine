@@ -107,6 +107,7 @@ internal sealed partial class FarClaimGame
         shockwaveLeft = 0;
         helmShake = Vector2.Zero;
         helmShakeVelocity = Vector2.Zero;
+        incomingHits.Clear();
         jumpStreakLeft = 0;
         skyEaseLeft = 0;
         presentedDrive = default;
@@ -178,6 +179,10 @@ internal sealed partial class FarClaimGame
                 break;
             case NoticeKind.Hit when playerHit && signal.Impact == ImpactOutcome.Scrape:
                 AddHelmVibration(X(signal.Direction()) * 3.2f);
+                break;
+            case NoticeKind.Hit when playerHit && signal.Impact is ImpactOutcome.Hull or ImpactOutcome.ShieldBreak:
+                // Big hits nudge the view away from the shooter; the spring clamp keeps it within 4 px.
+                AddHelmVibration(X(signal.Direction()) * (signal.Impact == ImpactOutcome.Hull ? ImpactKick : ImpactKick * .75f));
                 break;
             case NoticeKind.Jump:
                 AddHelmVibration(new Vector2(3f, -1.5f));
@@ -457,8 +462,12 @@ internal sealed partial class FarClaimGame
             draw.Circle(center, 62, Ink.Alpha(color, 100), 3, 24);
             draw.Glow(center, 380, Ink.Alpha(color, 38));
             draw.Dash(center - Vector2.Normalize(center) * 210, center, Ink.Alpha(color, 120), 19, 1.6f);
-            draw.Center(locked ? $"JUMP ENVELOPE / {Catalog.Sector(at).Mark}" : $"{(express ? "JUMP GATE" : "LANE")} / {Catalog.Sector(at).Mark}",
-                center + new Vector2(0, -22), 18, color);
+            var gateLabel = locked ? $"JUMP ENVELOPE / {Catalog.Sector(at).Mark}" : $"{(express ? "JUMP GATE" : "LANE")} / {Catalog.Sector(at).Mark}";
+            // Backplate: over a bright nebula and the gate glow the label measured 3.1:1 without one.
+            var gateWidth = draw.Mono.Measure(gateLabel, 18);
+            draw.Box(new((int)(center.X - gateWidth / 2 - 6), (int)(center.Y - 25), (int)MathF.Ceiling(gateWidth) + 12,
+                (int)MathF.Ceiling(18 * draw.UiScale) + 8), Ink.Alpha(Ink.Background, 190));
+            draw.Center(gateLabel, center + new Vector2(0, -22), 18, color);
         }
         foreach (var rock in current.Rocks)
         {
@@ -533,6 +542,7 @@ internal sealed partial class FarClaimGame
             DrawProjectile(shot, compressedContacts);
         }
         DrawFlak();
+        effects.DrawWreckage(draw, RenderWorldMatrix, FlightSafe);
         draw.End();
         DrawEmissiveBloom();
         draw.Begin(RenderWorldMatrix, BlendState.Additive);
@@ -1346,16 +1356,10 @@ internal sealed partial class FarClaimGame
         Gauge("SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", 503, 805,
             ship.MaximumShield == 0 ? 0 : ship.Shield / ship.MaximumShield, ImpactGaugeTint(ImpactOutcome.Shield, Cyan));
         Gauge(ship.Packed.Total == 0 ? "HOLD" : $"HOLD +{ship.Packed.Total} V", $"{ship.Cargo.Total}/{ship.Capacity} T", 750, 751, 0, tint);
-        var offset = 750f;
-        foreach (var material in Catalog.Materials)
-        {
-            var width = 209f * ship.Cargo[material] / Math.Max(1, ship.Capacity);
-            draw.Rect(offset, 771, Math.Max(0, width - 1), 11, Procedural.Materials[(int)material]);
-            offset += width;
-        }
+        DrawHoldBays(ship, 750, 771);
         var output = FlightPerformance.ThrustOutput(ship.Heat);
         var thermal = output < .995f;
-        Gauge("HEAT", $"{ship.Heat:0}%", 750, 805, ship.Heat / 100, thermal ? Ink.Red : Ink.Amber);
+        DrawHeatGauge(ship, thermal, 750, 805);
         draw.Rect(750 + 209 * ThermalRedline, 822, 2, 17, Ink.Red);
         if (thermal)
         {
@@ -1891,7 +1895,10 @@ internal sealed partial class FarClaimGame
         draw.Circle(center, 174, Ink.Alpha(Cyan, 72), 1.6f, 48);
         draw.Circle(center, 112, Ink.Alpha(Cyan, 112), 1.2f, 44);
         draw.Center(CutModeNames[cutMode].Label.ToUpperInvariant(), new Vector2(center.X, center.Y - 16), 17, Ink.Amber);
-        draw.Center("WHEEL / 1-5 / CLICK", new Vector2(center.X, center.Y + 8), 12, Ink.Dim);
+        var wheelKeys = Bind.CutModes.Select(bindings.Get).ToArray();
+        var digits = wheelKeys.Select((key, i) => key == Keys.D1 + i).All(match => match) ? "1-5" :
+            string.Join(" ", wheelKeys.Select(InputBindings.KeyLabel));
+        draw.Center($"WHEEL / {digits} / CLICK", new Vector2(center.X, center.Y + 8), 12, Ink.Dim);
         for (var i = 0; i < CutModeNames.Length; i++)
         {
             var index = i;

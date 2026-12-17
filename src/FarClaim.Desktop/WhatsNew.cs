@@ -44,6 +44,8 @@ internal sealed partial class FarClaimGame
     {
         nextHotspots.Clear();
         draw.Rect(0, 0, Width, canvasHeight, Ink.Alpha(Ink.Background, 196));
+        // Text under the scrim is covered, so the contrast gate judges only the panel.
+        draw.TextLog?.Clear();
         var panel = new Rectangle(300, 170, 840, 92 + (WhatsNewText.Length - 1) * 44 + 70);
         Surface(panel, Cyan);
         Section("WHAT'S NEW", panel.X + 26, panel.Y + 22, Ink.Amber, Mark.Charter);
