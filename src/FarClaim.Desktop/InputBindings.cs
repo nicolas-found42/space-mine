@@ -418,6 +418,8 @@ internal sealed class GameSettings
     public bool ControllerRumble { get; set; } = true;
     public int BloomMode { get; set; }
     public int DisplayFilter { get; set; }
+    public bool MouseVelocitySteering { get; set; }
+    public int MouseSensitivityPercent { get; set; } = 100;
 
     public static GameSettings Load(string path)
     {
@@ -463,5 +465,6 @@ internal sealed class GameSettings
         StickDeadZonePercent = Math.Clamp(StickDeadZonePercent, 6, 34);
         BloomMode = Math.Clamp(BloomMode, 0, 2);
         DisplayFilter = Math.Clamp(DisplayFilter, 0, 3);
+        MouseSensitivityPercent = Math.Clamp(MouseSensitivityPercent, 50, 200);
     }
 }

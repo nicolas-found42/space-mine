@@ -299,6 +299,7 @@ internal sealed partial class FarClaimGame
                 ProbeHeldMouseFire();
                 ProbeFlightVerbsAndInputOptions();
                 ProbeReboundContextKeys();
+                ProbeMouseVelocitySteering();
                 var normalized = InputBindings.CreateDefault();
                 normalized.Set(Bind.Thrust, Keys.A);
                 normalized.Set(Bind.Dock, Keys.F12);
@@ -464,8 +465,24 @@ internal sealed partial class FarClaimGame
                 if (naming is not null || search != "B") throw new InvalidOperationException("Controller cancel committed text.");
                 Console.WriteLine("Controller swap, save, invalid profile reset, text entry, erase, commit and cancel passed.");
                 break;
+            case 52:
+                OpenSettings();
+                settingsPage = SettingsPage.Keyboard;
+                (showControllerBindings, showInputOptions) = (false, true);
+                break;
+            case 53:
+                ProbeMouseSteeringControls(Click);
+                captureNext = "154-input-options-mouse";
+                break;
             case >= 60: FleetAutonomyProbe(frame, Click); break;
-            case >= 54: TacticalOverviewProbe(frame); break;
+            case >= 54:
+                if (frame == 54)
+                {
+                    (settings.MouseVelocitySteering, settings.MouseSensitivityPercent) = (false, 100);
+                    CloseSettings();
+                }
+                TacticalOverviewProbe(frame);
+                break;
         }
     }
 }

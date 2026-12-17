@@ -531,7 +531,7 @@ internal sealed partial class FarClaimGame
         var height = spacious ? 63 : 34;
         var width = (box.Width - 46) / 2;
         Rectangle Cell(int index) =>
-            new(left + index / 4 * (width + 10), box.Y + 68 + index % 4 * height, width, height - 4);
+            new(left + index / 5 * (width + 10), box.Y + 68 + index % 5 * height, width, height - 4);
         void Toggle(int index, string label, bool value, Action flip, string on, string off) =>
             Control(Cell(index), label, () => { flip(); SaveSettingsQuietly(); }, selected: value,
                 style: ControlStyle.Toggle, visible: value ? on : off);
@@ -549,5 +549,11 @@ internal sealed partial class FarClaimGame
             "THRUST STICK INVERTED", "THRUST STICK NORMAL");
         Toggle(6, "INVERT AIM STICK", settings.InvertAim, () => settings.InvertAim = !settings.InvertAim,
             "AIM STICK Y INVERTED", "AIM STICK Y NORMAL");
+        Toggle(7, "MOUSE STEERING MODE", settings.MouseVelocitySteering,
+            () => settings.MouseVelocitySteering = !settings.MouseVelocitySteering,
+            "MOUSE · VELOCITY STICK", "MOUSE · POINT TO AIM");
+        Control(Cell(8), "MOUSE SENSITIVITY", CycleMouseSensitivity, style: ControlStyle.Secondary,
+            visible: $"MOUSE SENSITIVITY · {settings.MouseSensitivityPercent}%",
+            accessibleText: $"Mouse sensitivity {settings.MouseSensitivityPercent}%. Sets how far the velocity stick moves per pixel.");
     }
 }

@@ -656,10 +656,13 @@ internal sealed partial class FarClaimGame : Game
         var cursorAim = !contactPicking && (!controllerActive || shiftHeld || mouseMine || mouseFire) && onCanvas && overFlight && !RadialOpen &&
             (mouseSteering ? true : shiftHeld) &&
             (reference == Reference.None && !helmReferencePressed || mouseMine || mouseFire || shiftHeld);
-        Numerics? aim = cursorAim && !campaign.Flagship.Docked ? N(Unproject(cursor)) : null;
+        // Velocity steering reads mouse travel as a turn rate; holding cursor aim still points the bow at the cursor.
+        var velocitySteer = settings.MouseVelocitySteering && cursorAim && !shiftHeld && deck == Deck.Cockpit && !campaign.Flagship.Docked;
+        var stickTurn = MouseStickTurn(velocitySteer, (float)elapsed);
+        Numerics? aim = cursorAim && !velocitySteer && !campaign.Flagship.Docked ? N(Unproject(cursor)) : null;
         if (padAim is { } padPoint) aim = padPoint;
         var controls = deck == Deck.Cockpit && navCooldown == 0
-            ? new FlightInput(Math.Clamp(turn, -1f, 1f), Math.Clamp(thrust, -1f, 1f), brake, scanInput, mineInput,
+            ? new FlightInput(Math.Clamp(turn + stickTurn, -1f, 1f), Math.Clamp(thrust, -1f, 1f), brake, scanInput, mineInput,
                 fire, aim, assayInput, pulseInput, stripInput, skimInput, Math.Clamp(strafe, -1f, 1f), flightAssist,
                 boost, travel, retro, drifting, dash, vent)
             : new FlightInput(0, 0, true, false, false, false);
@@ -1322,6 +1325,7 @@ internal sealed partial class FarClaimGame : Game
                 DrawFlight();
                 draw.Begin(Matrix.CreateTranslation(0, FlightHudOffset, 0));
                 if (!promoProbe) DrawCockpit();
+                if (!promoProbe) DrawMouseStick();
                 draw.End();
             }
             draw.Begin();
