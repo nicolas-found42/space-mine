@@ -199,7 +199,10 @@ public sealed partial class Campaign
             State.Tick >= state.DeadlineTick || !((state.TargetSectorA == origin.Value && state.TargetSectorB == destination.Value) ||
             (state.TargetSectorB == origin.Value && state.TargetSectorA == destination.Value))) return 0;
         return Charter_HasTreatyQuotaWith(Banner.Meridian) || Charter_SectorTacticalPresence(origin) ||
-            Charter_SectorTacticalPresence(destination) ? 0 : Math.Min(MeridianCargoDuty, int.MaxValue - Of(Banner.Meridian).Credits);
+            Charter_SectorTacticalPresence(destination) ? 0 : Math.Min(
+                Math.Max(1, (int)Math.Round(MeridianCargoDuty *
+                    (1.0 - QuoteStanding(Banner.Meridian).TransitDiscountPercent / 100.0))),
+                int.MaxValue - Of(Banner.Meridian).Credits);
     }
 
     private void CollectMeridianTransitDuty(int duty, SectorId? at = null)

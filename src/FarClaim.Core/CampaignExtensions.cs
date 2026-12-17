@@ -4,29 +4,51 @@ public sealed partial class Campaign
 {
     private void StepExtensions()
     {
-        foreach (var ship in State.Ships)
-            if (ship.Id != State.Flagship && ship.OverheatMask != 0)
-                StepShipOverheat(ship, 1f);
-        StepCombinedArms();
-        StepHubsAndFeeders();
-        StepGovernance();
-        StepDepotTenders();
-        MaintainRelics();
-        StepStrategicDiplomacyAndMarkets();
-        StepLifts();
-        StepEndgameCrisisAndMegastructures();
-        StepCorridorCrises();
-        StepCharterSolvency();
-        StepReliefHaul();
-        StepTollRefining();
-        StepRenewingDeposits();
-        StepFleetOrders();
-        StepShipSystems();
+        void Stage(string name, Action action)
+        {
+            if (observer is null) { action(); return; }
+            var before = $"credits={Credits};ships={State.Ships.Count}";
+            action();
+            Observe("extension-stage", name, "", "Freehold", "", "", before,
+                $"credits={Credits};ships={State.Ships.Count}");
+        }
+        Observe("extensions", "start", "", "strategic", "", "", $"tick={State.Tick}", "");
+        Stage("overheat", () =>
+        {
+            foreach (var ship in State.Ships)
+                if (ship.Id != State.Flagship && ship.OverheatMask != 0)
+                    StepShipOverheat(ship, 1f);
+        });
+        Stage("combined-arms", StepCombinedArms);
+        Stage("hubs-feeders", StepHubsAndFeeders);
+        Stage("governance", StepGovernance);
+        Stage("depot-tenders", StepDepotTenders);
+        Stage("relics", MaintainRelics);
+        Stage("relic-lab", StepRelicLab);
+        Stage("sensor-hubs", StepSensorHubEvidence);
+        Stage("opportunities", StepOpportunities);
+        Stage("branch-privileges", StepBranchPrivileges);
+        Stage("requisitions", StepRequisitions);
+        Stage("commercial-depth", StepCommercialSystems);
+        Stage("discovery-systems", StepDiscoverySystems);
+        Stage("strategic", StepStrategicDiplomacyAndMarkets);
+        Stage("lifts", StepLifts);
+        Stage("endgame", StepEndgameCrisisAndMegastructures);
+        Stage("corridor-crises", StepCorridorCrises);
+        Stage("solvency", StepCharterSolvency);
+        Stage("relief", StepReliefHaul);
+        Stage("toll-refining", StepTollRefining);
+        Stage("renewing-deposits", StepRenewingDeposits);
+        Stage("fleet-orders", StepFleetOrders);
+        Stage("ship-systems", StepShipSystems);
+        Observe("extensions", "end", "", "strategic", "", "", $"tick={State.Tick}", $"credits={Credits}");
     }
 
     private ActionResult ExecuteExtension(Command command) => command switch
     {
         CreateSquadron squad => CreateSquadronTemplate(squad),
+        AssignSquadronLead lead => AssignSquadronLead(lead),
+        ReassignLegacyOfficer reassign => ReassignOfficerForCompatibility(reassign.Officer),
         AssignToSquadron assignSquad => AssignShipToSquadron(assignSquad),
         ReinforceSquadron reinforce => ReinforceSquadronTemplate(reinforce),
         SetAutoResumeWithdrawals autoResume => ToggleAutoResumeWithdrawals(autoResume.Enabled),
@@ -67,6 +89,30 @@ public sealed partial class Campaign
         SetOperatingPolicy pol => ChangeOperatingPolicy(pol),
         IssueDirective dir => ExecuteDirective(dir),
         LaunchScanProbe probe => LaunchProbeSweep(probe),
+        DispatchScout scout => RunScoutDispatch(scout),
+        SetSensorFocus focus => SetSensorHubFocus(focus),
+        SendGoodwillMission goodwill => SendGoodwillMission(goodwill.Target),
+        StartRelicLab relicLab => StartRelicExperiment(relicLab),
+        CancelRelicLab cancelRelicLab => CancelRelicExperiment(cancelRelicLab),
+        AcceptOpportunity acceptOpp => AcceptOpportunityResponse(acceptOpp),
+        CancelOpportunity cancelOpp => CancelOpportunityResponse(cancelOpp),
+        ClaimBranchPrivilege claimPriv => ClaimBranchPrivilege(claimPriv.Branch),
+        DeclineBranchPrivilege declinePriv => DeclineBranchPrivilege(declinePriv.Branch),
+        SignAgreement signAgreement => SignSupplyAgreement(signAgreement),
+        CancelAgreement cancelAgreement => CancelSupplyAgreement(cancelAgreement),
+        PublishObservationReport publishReport => PublishTradeReport(publishReport),
+        SellReport sellReport => SellTradeReportAction(sellReport),
+        ActOnReport actReport => ActOnTradeReportAction(actReport),
+        BindInsurance bindInsurance => BindInsuranceAction(bindInsurance),
+        RecoverInsuredProperty recoverInsurance => SettleInsuranceRecoveryAction(recoverInsurance),
+        VerifySite verifySite => VerifyDiscoverySiteAction(verifySite),
+        ChooseSite chooseSite => ChooseDiscoveryOutcomeAction(chooseSite),
+        WorkSite workSite => WorkDiscoverySiteAction(workSite),
+        AbandonSite abandonSite => AbandonDiscoverySiteAction(abandonSite),
+        RelocateArtifact relocateArtifact => RelocateArtifactAction(relocateArtifact),
+        StartTechnology startTech => StartTechnologyAction(startTech),
+        CancelTechnology cancelTech => CancelTechnologyAction(cancelTech),
+        RecoverLostOfficer recoverOfficer => RecoverOfficerAction(recoverOfficer),
         ResolveAnomaly anom => WorkAnomaly(anom),
         ResearchBlueprint bp => AdvanceBlueprintResearch(bp),
         DevelopBlueprint bp => InventHullBlueprint(bp),

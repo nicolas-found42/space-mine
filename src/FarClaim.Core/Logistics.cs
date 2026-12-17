@@ -11,6 +11,7 @@ public sealed partial class Campaign
 
     private void UpdateEconomy()
     {
+        Observe("economy", "start", "", "strategic", "", "", $"credits={Credits}", "");
         // Normal creation appends ascending IDs. Restored or fixture registries
         // can differ, so make scarce stock and concurrent siege ties canonical.
         for (var index = 1; index < State.Ships.Count; index++)
@@ -82,6 +83,7 @@ public sealed partial class Campaign
         if (clock % 4 == 0) RunRivals(clock);
         State.Ships.RemoveAll(static ship => !ship.Alive);
         EvaluateVictory();
+        Observe("economy", "end", "", "strategic", "", "", "", $"credits={Credits};ships={State.Ships.Count};tick={State.Tick}");
     }
 
     private ActionResult OrderShip(ShipId id, Order order, bool temporary = false)
@@ -172,8 +174,9 @@ public sealed partial class Campaign
         cost.Fill(int.MaxValue);
         previous[from.Value] = from.Value;
         cost[from.Value] = 0;
+        var hasGate = HasOperationalGateForRoute();
         for (var i = 0; i < Catalog.SectorCount; i++)
-            estimate[i] = Math.Max(0, Network.HopDistance(new(i), target)) * RouteHopSeconds;
+            estimate[i] = hasGate ? 0 : Math.Max(0, Network.HopDistance(new(i), target)) * RouteHopSeconds;
         while (true)
         {
             var at = -1;
@@ -183,15 +186,18 @@ public sealed partial class Campaign
             if (at < 0 || at == target.Value) break;
             settled[at] = true;
             var current = new SectorId(at);
-            foreach (var lane in Network.Lanes)
+            foreach (var edge in TransportEdgesFrom(current, banner))
             {
-                var neighbor = lane.A == current ? lane.B : lane.B == current ? lane.A : new SectorId(-1);
+                var neighbor = edge.To;
                 if (!Charted(neighbor) || settled[neighbor.Value]) continue;
                 var sector = At(neighbor);
                 if (!dangerous && !(coveredDeparture && current == from) && (sector.Controller is { } controller && RelationFor(banner, controller, proposal) == Relation.War ||
                     sector.Port is { } port && RelationFor(banner, port.Owner, proposal) == Relation.War ||
                     sector.HostileSeconds > 0 && sector.Controller != banner) && !Screened(banner, neighbor)) continue;
-                var step = cost[at] + LaneStepCost(current, neighbor, banner, proposal);
+                var crossing = edge.Kind == TransportEdgeKind.Gate
+                    ? GateTravelSeconds + SectorHazardSeconds(neighbor, banner, proposal)
+                    : LaneStepCost(current, neighbor, banner, proposal);
+                var step = cost[at] + crossing;
                 if (step >= cost[neighbor.Value]) continue;
                 cost[neighbor.Value] = step;
                 previous[neighbor.Value] = at;
@@ -250,7 +256,8 @@ public sealed partial class Campaign
             WaitForBookedRoute(ship, "Out of fuel · deliver a flux cell");
             return false;
         }
-        var duty = ship.Banner == Banner.Freehold && ship.Payload > 0 ? MeridianTransitDuty(ship.Sector, hop) : 0;
+        var gate = IsGateCrossing(ship.Sector, hop, ship.Banner);
+        var duty = !gate && ship.Banner == Banner.Freehold && ship.Payload > 0 ? MeridianTransitDuty(ship.Sector, hop) : 0;
         if (duty > Credits)
         {
             WaitForBookedRoute(ship, $"Meridian customs · need {duty} cr, screen or reroute the lane");
@@ -268,9 +275,10 @@ public sealed partial class Campaign
         ship.Next = hop;
         var laneSeconds = LaneTravelSeconds(ship);
         var limping = ship.Withdrawal is not null && IsLoadedConvoy(ship) && ship.HitPoints < .9f * ship.MaximumHull;
-        ship.TransitSeconds = limping ? laneSeconds + (laneSeconds + 1) / 2 : laneSeconds;
+        var crossingSeconds = gate ? Math.Max(1, CompanyTransitTime(ship, GateTravelSeconds)) : limping ? laneSeconds + (laneSeconds + 1) / 2 : laneSeconds;
+        ship.TransitSeconds = crossingSeconds;
         ship.Voyage = Voyage.InLane;
-        ship.Status = $"{(limping ? "Limping" : "In lane")} to {Catalog.Sector(hop).Name}" + (duty > 0 ? $" · {duty} cr Meridian dues" : "");
+        ship.Status = $"{(gate ? "Gate transit" : limping ? "Limping" : "In lane")} to {Catalog.Sector(hop).Name}" + (duty > 0 ? $" · {duty} cr Meridian dues" : "");
         return false;
     }
 
@@ -744,6 +752,12 @@ public sealed partial class Campaign
         RecordCharterSquadronDelivery(ship, shipment.Units);
         Of(ship.Banner).Shipped += shipment.Units;
         ship.Deliveries++;
+        EmitFact(SettlementFactKind.FreightDelivered, $"delivery:{ship.Id.Value}",
+            $"carry:{ship.Id.Value}:{ship.Deliveries}", actor: ship.Id.Value.ToString(),
+            receiver: shipment.Destination.Value.ToString(), beneficiary: ship.Banner,
+            quantity: shipment.Units, cost: shipment.Payout, ship: ship.Id, origin: shipment.Origin,
+            destination: shipment.Destination, material: shipment.Material,
+            detail: $"sale={shipment.Sale};buy={shipment.BuyCost};duty={ship.Order.Duty}");
         var haulDuty = ship.Order.Duty == Duty.Haul;
         if (ship.Order.Duty == Duty.Mine && ship.Cargo.Total == 0) ship.ProspectingSector = null;
         ship.TonsDelivered += shipment.Units;
@@ -754,6 +768,9 @@ public sealed partial class Campaign
         {
             State.Progress.Delivered += shipment.Units;
             CreditCaptainDelivery(ship, ship.Order.Duty, shipment.Destination, shipment.Units);
+            CreditOfficerTask(ship, TaskForDuty(ship.Order.Duty),
+                $"delivery:{ship.Id.Value}:{ship.Deliveries}:{shipment.Origin.Value}:{shipment.Destination.Value}",
+                shipment.Units, $"Delivered {shipment.Units} t {MaterialName(shipment.Material)} to {Catalog.Sector(shipment.Destination).Name}");
             AwardOperationalData(Math.Clamp(shipment.Units / 8, 1, 8));
             if (haulDuty) State.Progress.HaulDeliveries++;
             if (shipment.Sale) State.Progress.TradeProfit += margin;

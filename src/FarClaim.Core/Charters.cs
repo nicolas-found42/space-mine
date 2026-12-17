@@ -54,14 +54,14 @@ public sealed partial class Campaign
         new("Material memory", Branch.Prospect, 280, "Assay 12 t, sell 8 t of relics, complete an Assay Tender tour, or invoke a Relic Triumph.", 5),
         new("Long-range prospector", Branch.Prospect, 430, "Install a Moon Drill, collect 90 tons and visit five sectors.", 5),
         new("Hand off the line", Branch.Transit, 210, "Complete three funded freight contracts.", 4),
-        new("Reliable freight", Branch.Transit, 320, "Set a limit order, a stock-target relay haul, or complete a loaded Packet Carrier tour.", 8),
+        new("Reliable freight", Branch.Transit, 320, "Complete a funded freight delivery, sustain target stock through several consumption cycles, or complete a loaded Packet Carrier tour.", 8),
         new("A running book", Branch.Transit, 420, "Earn 500 credits in automated trade margin.", 9),
         new("Convoy office", Branch.Transit, 580, "Move 250 t by fleet or 120 t through a crewed hauling squadron.", 9),
         new("First furnace", Branch.Industry, 240, "Build a refinery and smelt six tons of alloy or cells.", 4),
-        new("Warehouse network", Branch.Industry, 340, "Designate a Core Depot or specialize a Hub.", 12),
-        new("Slipways", Branch.Industry, 470, "Commission 4 hulls, then show a Level II port or 24 t of Core Depot feeder deliveries.", 12),
+        new("Warehouse network", Branch.Industry, 340, "Designate a Core Depot or specialize a Hub and have its influence observed in a batch, feeder, observation or defense.", 12),
+        new("Slipways", Branch.Industry, 470, "Commission 4 hulls with completed yard work, then show a Level II port or 24 t of Core Depot feeder deliveries.", 12),
         new("The keel laid down", Branch.Industry, 700, "Commission a Frigate or Capital at a slipway.", 14),
-        new("Under your colors", Branch.Security, 300, "Claim a sector with a relay and assign an officer or reach Security Doctrine rank II.", 4),
+        new("Under your colors", Branch.Security, 300, "Claim a sector with a relay and have an assigned officer contribute a verified result, or reach Security Doctrine rank II.", 4),
         new("Escort season", Branch.Security, 380, "Repair a hull, commission an escort, then resolve a crisis or support a fleet engagement.", 16),
         new("A breach held", Branch.Security, 460, "Capture a hostile station or neutralize three raider hulls.", 16),
         new("Mutual charter", Branch.Diplomacy, 300, "Ratify a bilateral Trade Treaty.", 4),
@@ -109,14 +109,15 @@ public sealed partial class Campaign
                 State.Exploration is { RelicTriumphCooldownUntil: > 0 },
             logs.Collected >= 90 && visitedSectors >= 5 && Charter_HasMoonDrill(),
             Charter_CompletedFreightContracts() >= 3,
-            Charter_HasLimitOrderOrStockTargetRoute() || HasCompletedCrewPosting(PostingDuty.PacketCarrier),
+            Charter_HasVerifiedFreightDelivery() || Charter_SustainedTargetStock() || HasCompletedCrewPosting(PostingDuty.PacketCarrier),
             logs.TradeProfit >= 500,
             logs.Delivered >= 250 || CompletedSquadronTons >= Charter_ConvoyThreshold,
             (logs.FacilityMask & (1 << (int)Facility.Refinery)) != 0 && logs.Smelted >= 6,
-            Charter_HasCoreDepotOrHubSpecialization(),
-            logs.Commissioned >= 4 && (Charter_HasLevelTwoPort() || CompletedFeederTons >= Charter_FeederThreshold),
+            Charter_HasCoreDepotOrEffectiveHub(),
+            logs.Commissioned >= 4 && CompanyDemonstrated(Branch.Industry) &&
+                (Charter_HasLevelTwoPort() || CompletedFeederTons >= Charter_FeederThreshold),
             logs.LargestHull >= (int)Hull.Frigate && Charter_HasLevelTwoSlipway(),
-            logs.Charters >= 1 && (Charter_HasAssignedNamedOfficer() || GetDoctrineRank(DoctrineBranch.Security) >= 2),
+            logs.Charters >= 1 && (Charter_HasOfficerContribution() || GetDoctrineRank(DoctrineBranch.Security) >= 2),
             logs.LargestHull >= (int)Hull.Escort && logs.Repairs >= 1 &&
                 (Charter_CorridorCrisisHandled() || State.CharterRewards?.TacticalSupport == true),
             logs.Captures > 0 || logs.Defeated >= 3 || logs.RaidsWon > 0,
@@ -637,18 +638,47 @@ public sealed partial class Campaign
     private bool Charter_HasMoonDrill() =>
         State.Strategic is { MoonDrillSectors.Count: > 0 };
 
-    private bool Charter_HasLimitOrderOrStockTargetRoute()
+    private bool Charter_HasVerifiedFreightDelivery() =>
+        State.Facts is { } facts && facts.Recent.Any(f => f.Kind == SettlementFactKind.FreightDelivered && f.Quantity > 0);
+
+    private bool Charter_SustainedTargetStock()
     {
-        if (State.Strategic is { NextLimitOrderId: > 0 })
-            return true;
-        foreach (var ship in State.Ships)
+        if (State.Facts is not { } facts ||
+            !facts.Recent.Any(f => f.Kind == SettlementFactKind.FreightDelivered && f.Quantity > 0))
+            return false;
+        foreach (var sector in State.Sectors)
         {
-            if (!ship.Alive || ship.Banner != Banner.Freehold || ship.Order.Duty != Duty.Haul || ship.Order.StockTarget <= 0)
-                continue;
-            if (At(ship.Order.Destination).Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay))
-                return true;
+            if (sector.Port is not { Owner: Banner.Freehold } port || !port.Has(Facility.Relay)) continue;
+            foreach (var material in Catalog.Materials)
+            {
+                var consumedCycles = 0;
+                var delivered = 0;
+                foreach (var sample in port.Processing.StockHistory)
+                {
+                    if (sample.DepotConsumed[material] <= 0) continue;
+                    consumedCycles++;
+                    delivered += sample.DepotDelivered[material];
+                }
+                if (consumedCycles >= 3 && delivered > 0) return true;
+            }
         }
         return false;
+    }
+
+    private bool Charter_HasCoreDepotOrEffectiveHub()
+    {
+        foreach (var sector in State.Sectors)
+            if (sector.Port is { Owner: Banner.Freehold } port &&
+                (port.IsCoreDepot && port.Has(Facility.Depot) ||
+                 port.Specialization != HubSpecialization.None && port.HubEvidence > 0))
+                return true;
+        return false;
+    }
+
+    private bool Charter_HasOfficerContribution()
+    {
+        if (State.Governance?.Officers is not { } officers) return false;
+        return officers.Any(officer => officer is not null && officer.Service is { } service && service.Total > 0);
     }
 
     private int Charter_CompletedFreightContracts()

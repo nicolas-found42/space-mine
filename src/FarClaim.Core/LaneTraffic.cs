@@ -51,7 +51,7 @@ public sealed partial class Campaign
 
     private bool TryReserveLaneSlot(Ship ship, SectorId from, SectorId to, long clock)
     {
-        if (!IsNarrowLane(from, to))
+        if (IsOperationalGateBetween(from, to) || !IsNarrowLane(from, to))
         {
             ship.LaneWaitSeconds = 0;
             ship.LaneWaitKey = 0;

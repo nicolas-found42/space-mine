@@ -124,7 +124,9 @@ public sealed partial class Campaign
         var max = -1;
         if (preview.Condition == RouteCondition.Ready)
         {
-            min = preview.NextHops * LaneTravelSeconds(ship);
+            var routePath = preview.Approach.Length > 0 ? preview.Approach :
+                preview.Target == preview.Start && preview.Transfer.Length > 0 ? preview.Transfer : preview.Approach;
+            min = PathTravelSeconds(ship, preview.Start, routePath);
             max = min + (order.Duty is Duty.Haul or Duty.Mine ? 12 : 6);
         }
         return preview with

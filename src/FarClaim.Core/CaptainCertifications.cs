@@ -2,17 +2,21 @@ using System.Text.Json.Serialization;
 
 namespace FarClaim.Core;
 
-public enum CaptainCertificate { Mining, Freight, Salvage }
+public enum CaptainCertificate { Mining, Freight, Salvage, Military, Engineering, Survey }
 public sealed record SetCertifiedDuty(ShipId Ship, bool Required) : Command;
 public sealed record CaptainDeliveryEvidence(CaptainCertificate Certificate, ShipId Ship, SectorId Destination, int Units, long Tick);
 
-public readonly record struct CaptainDeliveryRecord(int Mining, int Freight, int Salvage)
+public readonly record struct CaptainDeliveryRecord(int Mining, int Freight, int Salvage,
+    int Military = 0, int Engineering = 0, int Survey = 0)
 {
     public int For(CaptainCertificate certificate) => certificate switch
     {
         CaptainCertificate.Mining => Mining,
         CaptainCertificate.Freight => Freight,
         CaptainCertificate.Salvage => Salvage,
+        CaptainCertificate.Military => Military,
+        CaptainCertificate.Engineering => Engineering,
+        CaptainCertificate.Survey => Survey,
         _ => 0
     };
 }
@@ -39,6 +43,39 @@ public sealed partial class Campaign
     public static bool CertifiedFor(Officer? captain, CaptainCertificate certificate) =>
         captain is { Role: OfficerRole.Captain } &&
         captain.QualifyingDeliveries.For(certificate) >= CaptainCertificationDeliveries;
+
+    public static bool EligibleForRequirement(Officer? captain, CaptainCertificate? requirement) =>
+        requirement is not { } needed || CertifiedFor(captain, needed);
+
+    public static string CertificateLabel(CaptainCertificate certificate) => certificate.ToString();
+
+    private void RecordCaptainQualification(Officer captain, CaptainCertificate certificate, ShipId ship,
+        SectorId destination, int units, string sourceId)
+    {
+        var key = $"cert:{certificate}:{sourceId}";
+        var keys = captain.CreditKeys ??= [];
+        if (keys.Contains(key, StringComparer.Ordinal)) return;
+        keys.Add(key);
+        while (keys.Count > OfficerCreditKeysKept) keys.RemoveAt(0);
+        var record = captain.QualifyingDeliveries;
+        if (record.For(certificate) == int.MaxValue) return;
+        var count = record.For(certificate) + 1;
+        captain.QualifyingDeliveries = certificate switch
+        {
+            CaptainCertificate.Mining => record with { Mining = count },
+            CaptainCertificate.Freight => record with { Freight = count },
+            CaptainCertificate.Salvage => record with { Salvage = count },
+            CaptainCertificate.Military => record with { Military = count },
+            CaptainCertificate.Engineering => record with { Engineering = count },
+            CaptainCertificate.Survey => record with { Survey = count },
+            _ => record
+        };
+        var evidence = captain.DeliveryHistory ??= [];
+        if (evidence.Count >= 12) evidence.RemoveAt(0);
+        evidence.Add(new(certificate, ship, destination, Math.Max(1, units), State.Tick));
+        if (count == CaptainCertificationDeliveries)
+            Report($"{captain.Name} earned {CertificateLabel(certificate)} certification.", NoticeKind.Info);
+    }
 
     private void CreditCaptainDelivery(Ship ship, Duty duty, SectorId destination, int units)
     {

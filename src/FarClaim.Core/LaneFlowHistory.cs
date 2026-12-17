@@ -34,7 +34,8 @@ public sealed partial class Campaign
         for (var i = 0; i < hops; i++)
         {
             var next = path[i];
-            AddLaneFlow(history, LaneKey(previous, next), bucket, units);
+            var gate = IsGateCrossing(previous, next, banner);
+            AddLaneFlow(history, gate ? GateFlowKey(previous, next) : LaneKey(previous, next), bucket, units);
             previous = next;
         }
     }
@@ -54,9 +55,13 @@ public sealed partial class Campaign
         samples[^1].Tons += units;
     }
 
-    public int LaneDeliveredTons(SectorId a, SectorId b)
+    public int LaneDeliveredTons(SectorId a, SectorId b) => FlowDeliveredTons(LaneKey(a, b));
+
+    public int GateDeliveredTons(SectorId a, SectorId b) => FlowDeliveredTons(GateFlowKey(a, b));
+
+    private int FlowDeliveredTons(int key)
     {
-        if (a == b || State.LaneFreightHistory is not { } history || !history.TryGetValue(LaneKey(a, b), out var samples))
+        if (State.LaneFreightHistory is not { } history || !history.TryGetValue(key, out var samples))
             return 0;
         var oldest = State.Tick / TicksPerSecond / LaneFlowBucketSeconds - LaneFlowBucketCount + 1;
         var total = 0;

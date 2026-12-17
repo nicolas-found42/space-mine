@@ -44,7 +44,15 @@ public sealed record ReplaySegment(int Ticks, FlightInput Input, Command[] Comma
         if (Checkpoint is null) return;
         var observed = ReplayCheckpoint.Snapshot(game);
         if (observed != Checkpoint)
-            throw new InvalidDataException($"Replay mismatch at {Capture}: expected {Checkpoint}, observed {observed}.");
+        {
+            var field = observed.Tick != Checkpoint.Tick ? $"Tick ({observed.Tick} != {Checkpoint.Tick})" :
+                observed.Flagship != Checkpoint.Flagship ? $"Flagship ({observed.Flagship.Value} != {Checkpoint.Flagship.Value})" :
+                observed.Sector != Checkpoint.Sector ? $"Sector ({observed.Sector.Value} != {Checkpoint.Sector.Value})" :
+                observed.Credits != Checkpoint.Credits ? $"Credits ({observed.Credits} != {Checkpoint.Credits})" :
+                observed.HomeStock != Checkpoint.HomeStock ? $"HomeStock ({observed.HomeStock} != {Checkpoint.HomeStock})" :
+                $"Digest ({observed.Digest[..12]} != {Checkpoint.Digest[..12]})";
+            throw new InvalidDataException($"Replay mismatch at {Capture}: first divergent field {field}.");
+        }
     }
 }
 public sealed record ReplayRecording(int Seed, ReplaySegment[] Segments, string FinalDigest, int Version = 0,
@@ -93,7 +101,9 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    private const int SaveVersion = 11;
+    // Version 12 is the first envelope that persists settled outcome facts and the shared
+    // per-phase state additions. Readers of v11 reject it as newer; Migrate upgrades older slots.
+    private const int SaveVersion = 12;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -107,6 +117,48 @@ public sealed partial class Campaign
 
     public byte[] Serialize() => JsonSerializer.SerializeToUtf8Bytes(new Envelope(SaveVersion, State), SaveOptions);
     public string Digest() => Convert.ToHexString(SHA256.HashData(Serialize()));
+
+    // Names the first differing field by entity for fixtures and replay diagnosis. Both
+    // campaigns are read without side effects; identical state returns "identical".
+    public static string FirstDivergentField(Campaign expected, Campaign observed)
+    {
+        var left = JsonSerializer.SerializeToNode(expected.State, SaveOptions);
+        var right = JsonSerializer.SerializeToNode(observed.State, SaveOptions);
+        return DiffNode(left, right, "$") ?? "identical";
+    }
+
+    private static string? DiffNode(System.Text.Json.Nodes.JsonNode? left, System.Text.Json.Nodes.JsonNode? right, string path)
+    {
+        if (ReferenceEquals(left, right)) return null;
+        if (left is null || right is null)
+            return $"{path}: {(left?.ToJsonString() ?? "null")} != {(right?.ToJsonString() ?? "null")}";
+        if (left is System.Text.Json.Nodes.JsonObject lo && right is System.Text.Json.Nodes.JsonObject ro)
+        {
+            foreach (var property in lo)
+            {
+                if (!ro.TryGetPropertyValue(property.Key, out var other) || other is null)
+                {
+                    if (property.Value is not null)
+                        return $"{path}.{property.Key}: {property.Value.ToJsonString()} != missing";
+                    continue;
+                }
+                if (DiffNode(property.Value, other, $"{path}.{property.Key}") is { } diff) return diff;
+            }
+            foreach (var property in ro)
+                if (!lo.ContainsKey(property.Key) && property.Value is not null)
+                    return $"{path}.{property.Key}: missing != {property.Value.ToJsonString()}";
+            return null;
+        }
+        if (left is System.Text.Json.Nodes.JsonArray la && right is System.Text.Json.Nodes.JsonArray ra)
+        {
+            if (la.Count != ra.Count) return $"{path}.Count: {la.Count} != {ra.Count}";
+            for (var i = 0; i < la.Count; i++)
+                if (DiffNode(la[i], ra[i], $"{path}[{i}]") is { } diff) return diff;
+            return null;
+        }
+        if (left.ToJsonString() == right.ToJsonString()) return null;
+        return $"{path}: {left.ToJsonString()} != {right.ToJsonString()}";
+    }
 
     public ulong ReplayHash()
     {
@@ -307,24 +359,44 @@ public sealed partial class Campaign
     // before validation so removed courier/warrant/victory-track payloads cannot destabilise a load.
     private static void Migrate(CampaignState state, int version)
     {
-        // v11 fields are additive. Keep v10 validation strict and prevent older readers
-        // from publishing over campaign configuration, contracts or new loadouts.
-        if (version >= 10) return;
-        if (state.Strategic is { } strategy)
+        // Older saves shared the same envelope and simply lack fields added later.
+        if (version < 10)
         {
-            if (strategy.WarExhaustion is not { Length: 4 }) strategy.WarExhaustion = new int[4];
-            if (strategy.TruceUntilTick is not { Length: 4 }) strategy.TruceUntilTick = new long[4];
-            strategy.VassalTributePercent ??= [];
-            strategy.CommercialInfluence ??= [];
-            strategy.RaiderHeat ??= [];
-            strategy.LimitOrders ??= [];
-            strategy.PriceHistory ??= [];
-            strategy.MoonDrillSectors ??= [];
+            if (state.Strategic is { } strategy)
+            {
+                if (strategy.WarExhaustion is not { Length: 4 }) strategy.WarExhaustion = new int[4];
+                if (strategy.TruceUntilTick is not { Length: 4 }) strategy.TruceUntilTick = new long[4];
+                strategy.VassalTributePercent ??= [];
+                strategy.CommercialInfluence ??= [];
+                strategy.RaiderHeat ??= [];
+                strategy.LimitOrders ??= [];
+                strategy.PriceHistory ??= [];
+                strategy.MoonDrillSectors ??= [];
+            }
+            if (state.Endgame is { } endgame)
+            {
+                endgame.AffectedSectors ??= [];
+                endgame.Megastructures ??= [];
+            }
         }
-        if (state.Endgame is { } endgame)
+        if (version < 12) MigrateToVersion12(state);
+    }
+
+    // Version 12 adds only nullable/defaulted state. Historical records keep their original
+    // meaning; nothing is inferred by name and newly measured windows begin at migration.
+    private static void MigrateToVersion12(CampaignState state)
+    {
+        if (state.Facts is { } facts)
         {
-            endgame.AffectedSectors ??= [];
-            endgame.Megastructures ??= [];
+            facts.NextFactId = Math.Max(0, facts.NextFactId);
+            facts.Recent ??= [];
+            facts.RecentKeys ??= [];
+            facts.LastSequence ??= new(StringComparer.Ordinal);
+        }
+        if (state.CharterRewards is { } rewards)
+        {
+            rewards.Claims ??= [];
+            rewards.DeliveredFreightIds ??= [];
         }
     }
 
@@ -412,7 +484,7 @@ public sealed partial class Campaign
         if (!ValidFieldStores(state))
             throw new InvalidDataException("Invalid field stores.");
         ValidateShipSystems(state);
-        if (!ValidCareerState(state) || !ValidCampaignArc(state) || !ValidRelief(state) || !ValidStanding(state) || !ValidSensorKits(state) || !ValidTollBatch(state) || !ValidSpareParts(state) || !ValidRenewingDeposits(state) || !IsValidEconomyLedger(state) || !ValidExpedition(state))
+        if (!ValidCareerState(state) || !ValidCampaignArc(state) || !ValidRelief(state) || !ValidStanding(state) || !ValidSensorKits(state) || !ValidTollBatch(state) || !ValidSpareParts(state) || !ValidRenewingDeposits(state) || !IsValidEconomyLedger(state) || !ValidExpedition(state) || !ValidSettlementFacts(state.Facts, state) || !ValidCompanyRecord(state.CompanyRecord, state) || !ValidSensorNetwork(state) || !ValidRelicLab(state) || !ValidOpportunitySystems(state) || !ValidRequisitions(state) || !ValidCommercialSystems(state) || !ValidDiscoverySystems(state))
             throw new InvalidDataException("Invalid campaign progress, transactions or exploration data.");
         if (!ValidStrategic(state.Strategic, state.Tick))
             throw new InvalidDataException("Invalid strategic state.");
@@ -456,7 +528,7 @@ public sealed partial class Campaign
             if (sector.Port is { } port && (!Enum.IsDefined(port.Owner) || !Enum.IsDefined(port.BatteryPolicy) || port.Level is < 1 or > 3 ||
                 port.FrameOrigin is { } origin && !Enum.IsDefined(origin) ||
                 (port.Facilities & ~(Facilities.Exchange | Facilities.Shipyard | Facilities.Depot | Facilities.Refinery |
-                    Facilities.Battery | Facilities.Relay)) != 0 || port.Funds < 0 ||
+                    Facilities.Battery | Facilities.Relay)) != 0 || port.Funds < 0 || port.HubEvidence < 0 ||
                 !Nonnegative(port.Stock) || !Nonnegative(port.MarketStock) || (port.Stock.Total > port.WarehouseCapacity || port.MarketStock.Total > port.MarketCapacity) || port.Integrity is < 1 ||
                 port.Integrity > port.MaximumIntegrity || port.SupplySeconds is < 0 or > 20 ||
                 port.Processing is null || port.Processing.LastRefinedAt < -1 || port.Processing.LastRefinedAt > state.Tick ||
@@ -586,6 +658,7 @@ public sealed partial class Campaign
                 !Enum.IsDefined(posting.Offer.Duty) || !Valid(posting.Offer.Source) || !Valid(posting.Offer.Depot) ||
                 posting.Offer.Source == posting.Offer.Depot || posting.Until < 0 || !Enum.IsDefined(posting.Offer.Material) ||
                 posting.Offer.Hops is < 1 or > 24 || posting.Offer.Seconds is < 1 or > 90 || posting.Offer.SamplePay is < 0 or > 65 ||
+                (posting.Offer.RequiredCertificate is { } postingCertificate && !Enum.IsDefined(postingCertificate)) ||
                 posting.Offer.Duty == PostingDuty.AssayTender && posting.Offer.Survey is null ||
                 posting.SampleAboard && (posting.Filed || ship.Cargo[posting.Offer.Material] == 0)))
                 throw new InvalidDataException("Save has an invalid crew posting.");
@@ -613,7 +686,10 @@ public sealed partial class Campaign
         if (state.Exploration?.VaneSource is { } source && !Valid(source))
             throw new InvalidDataException("Unknown salvage origin.");
         foreach (var squad in state.Squadrons ?? [])
-            if (squad is null || !Enum.IsDefined(squad.Crest) || squad.Replacements?.Any(pair => !squad.TargetHulls.ContainsKey(pair.Key) ||
+            if (squad is null || !Enum.IsDefined(squad.Crest) ||
+                squad.LeadOfficer is { Value: <= 0 } lead && (state.Governance is null || lead.Value > state.Governance.NextOfficerId ||
+                    !state.Governance.Officers.Any(o => o is not null && o.Id == lead)) ||
+                squad.Replacements?.Any(pair => !squad.TargetHulls.ContainsKey(pair.Key) ||
                 DesignBlocker(pair.Key, pair.Value) is not null) == true)
                 throw new InvalidDataException("Save has invalid squadron replacements.");
         var designs = new HashSet<FitDoctrineId>();

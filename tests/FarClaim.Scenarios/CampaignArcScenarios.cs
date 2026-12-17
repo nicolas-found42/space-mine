@@ -270,8 +270,10 @@ internal static class CampaignArcScenarios
         vesper.Standing = 50;
         var favoured = game.QuoteFreight(Banner.Freehold, Catalog.Home, neutral.Destination, Material.Cells)!.Value;
         Check.That(favoured.Payout == neutral.Payout + Campaign.StandingFreightPremium(neutral.Units, 50) &&
-            favoured.Payout > neutral.Payout && favoured with { Payout = neutral.Payout } == neutral,
-            $"Good standing did not raise only the freight payout: {neutral.Payout} -> {favoured.Payout}.");
+            favoured.Payout > neutral.Payout && favoured.StandingBasis == 50 &&
+            favoured.Collateral < neutral.Collateral &&
+            favoured with { Payout = neutral.Payout, StandingBasis = 0, BondBasis = neutral.BondBasis, Collateral = neutral.Collateral } == neutral,
+            $"Good standing did not raise the freight payout and improve the bond basis: {neutral.Payout} -> {favoured.Payout}.");
         Check.Give(game, new SignFreight(game.Flagship.Id, favoured));
         var id = game.Flagship.Freight!.Id;
         Check.Give(game, new LoadFreight(id));

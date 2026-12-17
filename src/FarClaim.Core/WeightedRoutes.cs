@@ -70,7 +70,7 @@ public sealed partial class Campaign
         var at = from;
         for (var i = 0; i < hops; i++)
         {
-            cost += LaneStepCost(at, path[i], banner);
+            cost += EdgeStepCost(at, path[i], banner);
             at = path[i];
         }
         return cost;

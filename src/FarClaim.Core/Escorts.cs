@@ -63,6 +63,18 @@ public sealed partial class Campaign
         if (guard is null) return 0;
         var absorbed = Math.Min((int)guard.Shield, Math.Min(12, (int)(amount * .35f)));
         guard.WardReadyTick = State.Tick + InterceptCooldown;
+        if (guard.Banner == Banner.Freehold)
+        {
+            CreditOfficerTask(guard, OfficerTask.Escort, $"ward:{ward.Id.Value}:{State.Tick}", absorbed,
+                $"Protected {ward.Name} from {attacker}");
+            if (CaptainOf(guard) is { } captain)
+            {
+                if (absorbed >= 3)
+                    RecordCaptainQualification(captain, CaptainCertificate.Military, guard.Id, guard.Sector, absorbed,
+                        $"ward:{guard.Id.Value}:{State.Tick}");
+                ChangeOfficerLoyalty(captain, 1, "Protected ward", $"ward:{guard.Id.Value}:{State.Tick}");
+            }
+        }
         Damage(guard, absorbed, guard.Position, attacker, source, allowEscort: false);
         return absorbed;
     }

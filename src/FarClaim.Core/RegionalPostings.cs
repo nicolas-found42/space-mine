@@ -6,7 +6,8 @@ public enum PostingDuty { AssayTender, PacketCarrier, Escort }
 public enum PostingOutcome { Completed, Resumed, SiteLost, SurveyExhausted, Emergency, Lost }
 public readonly record struct PostingOffer(PostingDuty Duty, SectorId Source, SectorId Depot, Material Material,
     int Hops, int Seconds, int SamplePay, RockId? Survey = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ShipId? Ward = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ShipId? Ward = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CaptainCertificate? RequiredCertificate = null);
 public sealed record CrewPosting(PostingOffer Offer, long Until, bool SampleAboard = false, bool Filed = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Order? Retained = null);
 public sealed record PostingResult(PostingDuty Duty, PostingOutcome Outcome, long At);
@@ -35,6 +36,29 @@ public sealed partial class Campaign
             score = priority;
         }
         return best;
+    }
+
+    public PostingOffer? QuoteSpecializedPosting(ShipId id, PostingDuty duty, CaptainCertificate certificate)
+    {
+        if (!Enum.IsDefined(certificate)) return null;
+        var baseOffer = QuotePosting(id, duty);
+        if (baseOffer is not { } offer) return null;
+        var appropriate = duty switch
+        {
+            PostingDuty.Escort => certificate is CaptainCertificate.Military or CaptainCertificate.Freight,
+            PostingDuty.AssayTender => certificate is CaptainCertificate.Survey or CaptainCertificate.Engineering,
+            PostingDuty.PacketCarrier => certificate is CaptainCertificate.Freight or CaptainCertificate.Military,
+            _ => false
+        };
+        if (!appropriate) return null;
+        if (Find(id) is not { } ship || !CertifiedFor(CaptainOf(ship), certificate)) return null;
+        var premium = duty == PostingDuty.Escort ? 20 : 10;
+        if (HasActivePrivilege(Branch.Transit) && duty == PostingDuty.PacketCarrier) premium += 5;
+        return offer with
+        {
+            RequiredCertificate = certificate,
+            SamplePay = Math.Min(65, offer.SamplePay + premium)
+        };
     }
 
     // Every open posting of one duty for this crew, in a fixed order, with its
@@ -85,8 +109,13 @@ public sealed partial class Campaign
 
     private ActionResult StartRegionalPosting(ShipId id, PostingOffer terms)
     {
-        if (!PostingCandidates(id, terms.Duty).Any(candidate => candidate.Offer == terms) || Find(id) is not { } ship)
+        if (Find(id) is not { } ship) return ActionResult.Reject("Select a living crew ship.");
+        var standard = PostingCandidates(id, terms.Duty).Any(candidate => candidate.Offer == terms);
+        var specialized = terms.RequiredCertificate is { } required && QuoteSpecializedPosting(id, terms.Duty, required) == terms;
+        if (!standard && !specialized)
             return ActionResult.Reject("The posting changed or this crew cannot carry it. Review access, cargo and fitting.");
+        if (terms.RequiredCertificate is { } certificate && !CertifiedFor(CaptainOf(ship), certificate))
+            return ActionResult.Reject($"{ship.Name} needs a {CertificateLabel(certificate)}-certified captain for this posting.");
         var current = terms;
         ship.Posting = new(current, State.Tick + current.Seconds * TicksPerSecond);
         if (current.Duty == PostingDuty.Escort) StartEscortPosting(ship, current);
@@ -198,6 +227,8 @@ public sealed partial class Campaign
         RecordEconomy(EconomyEntryKind.DepotTransfer, offer.Depot, ship.Banner, EconomyAccount.Vessel,
             EconomyAccount.Depot, material: offer.Material, units: 1, ship: ship.Id);
         State.Progress.Assayed++;
+        CreditOfficerTask(ship, OfficerTask.Assay, $"assay:{offer.Source.Value}:{State.Tick}",
+            1, $"Filed assay sample at {Catalog.Sector(offer.Depot).Name}");
         State.Progress.Delivered++;
         Of(ship.Banner).Shipped++;
         ship.Deliveries++;

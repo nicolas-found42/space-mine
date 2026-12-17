@@ -20,6 +20,10 @@ public sealed class SquadronTemplate
     public string Name { get => name; set => name = value ?? ""; }
     public SectorId HomeYard { get; set; }
     public Order StandingOrder { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OfficerId? LeadOfficer { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TrainReserve { get; set; }
     public Dictionary<Hull, int> TargetHulls { get => targetHulls; set => targetHulls = value ?? []; }
     public List<ShipId> Members { get => members; set => members = value ?? []; }
 }
@@ -127,6 +131,54 @@ public sealed partial class Campaign
         };
         State.Squadrons.Add(squad);
         return ActionResult.Accept($"Squadron '{trimmed}' created ({cmd.TargetCount}x {Catalog.Ship(cmd.TargetHull).Name}).");
+    }
+
+    private ActionResult AssignSquadronLead(AssignSquadronLead cmd)
+    {
+        if (FindSquadron(cmd.Squadron) is not { } squad) return ActionResult.Reject("Squadron not found.");
+        if (FindOfficer(cmd.Officer) is not { } officer || officer.Role != OfficerRole.Captain)
+            return ActionResult.Reject("Select a Captain to lead the squadron.");
+        if (officer.Level < OfficerMentorMinimumLevel)
+            return ActionResult.Reject($"{officer.Name} needs level {OfficerMentorMinimumLevel} before leading a wing.");
+        if (officer.AssignedShip is not { } shipId || !squad.Members.Contains(shipId) ||
+            Find(shipId) is not { Alive: true, Banner: Banner.Freehold })
+            return ActionResult.Reject("The lead Captain must be posted to a living squadron ship.");
+        if (Campaign.CertificateFor(squad.StandingOrder.Duty) is { } need && !CustomerHasCertificateSafe(officer, need))
+            return ActionResult.Reject($"{officer.Name} needs a {CertificateLabel(need)} certification for this squadron duty.");
+        squad.LeadOfficer = officer.Id;
+        squad.TrainReserve = cmd.TrainReserve;
+        RecordOfficerMemory(officer, "Wing lead", $"Leads squadron {squad.Name}.", 2,
+            $"lead:{officer.Id.Value}:{squad.Id.Value}:{State.Tick}");
+        return ActionResult.Accept(cmd.TrainReserve
+            ? $"{officer.Name} leads '{squad.Name}' and trains its reserve crews."
+            : $"{officer.Name} leads squadron '{squad.Name}'.");
+    }
+
+    private static bool CustomerHasCertificateSafe(Officer officer, CaptainCertificate need) =>
+        officer is { Role: OfficerRole.Captain } && CertifiedFor(officer, need);
+
+    private void StepSquadronLeads()
+    {
+        if (State.Squadrons is not { Count: > 0 } squadrons) return;
+        foreach (var squad in squadrons)
+        {
+            if (squad.LeadOfficer is not { } leadId) continue;
+            var officer = FindOfficer(leadId);
+            if (officer is { Role: OfficerRole.Captain, AssignedShip: { } ship } &&
+                squad.Members.Contains(ship) && Find(ship) is { Alive: true, Banner: Banner.Freehold })
+            {
+                if (squad.TrainReserve)
+                    CreditOfficerTaskCore(officer, OfficerTask.Training,
+                        $"reserve:{squad.Id.Value}:{State.Tick / (10 * TicksPerSecond)}", 1,
+                        $"Trained reserve crews for {squad.Name}");
+                continue;
+            }
+            squad.LeadOfficer = null;
+            if (officer is not null)
+                RecordOfficerMemory(officer, "Lead lost", $"No longer leads squadron {squad.Name}.", -1,
+                    $"lead-loss:{officer.Id.Value}:{squad.Id.Value}:{State.Tick}");
+            Report($"Squadron '{squad.Name}' lost its lead officer and needs an eligible replacement.", NoticeKind.Alert);
+        }
     }
 
     private ActionResult AssignShipToSquadron(AssignToSquadron cmd)

@@ -66,7 +66,7 @@ public sealed partial class Campaign
         State.Boarding = null;
         ship.Crew--;
         Of(target.Banner).Losses++;
-        AdjustStanding(target.Banner, StandingPerHullDestroyed);
+        AdjustStanding(target.Banner, StandingPerHullDestroyed, "Hull destroyed in boarding");
         target.Banner = Banner.Freehold;
         target.Crew = 1;
         target.Order = Order.StandbyAt(target.Sector);
@@ -75,6 +75,14 @@ public sealed partial class Campaign
         target.SuspendedOrder = null;
         target.ProspectingSector = null;
         target.Status = "Captured · prize crew aboard";
+        if (ship.Banner == Banner.Freehold)
+        {
+            CreditOfficerTask(ship, OfficerTask.Defense, $"boarding:{target.Id.Value}:{State.Tick}",
+                3, $"Captured {target.Name} in boarding action");
+            if (CaptainOf(ship) is { } boardingCaptain)
+                RecordCaptainQualification(boardingCaptain, CaptainCertificate.Military, ship.Id, target.Sector, 1,
+                    $"boarding:{target.Id.Value}:{State.Tick}");
+        }
         Report($"{target.Name} joined the fleet with one crew from {ship.Name}.", NoticeKind.Info);
     }
 }

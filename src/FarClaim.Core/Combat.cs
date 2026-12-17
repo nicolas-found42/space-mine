@@ -780,6 +780,7 @@ public sealed partial class Campaign
         if (ship.Id == State.Flagship && TowFlagshipToYard(ship)) return;
         var sector = At(ship.Sector);
         if (ship.Id == State.Flagship && TowedCargo is { } tow) tow.Towed = false;
+        RecordOfficerShipLost(ship);
         ReleaseCaptain(ship.Id);
         RecordRouteLoss(ship);
         if (ship.Freight is { } freight) ReleaseFreight(ship, freight, FreightOutcome.VesselLost);
@@ -812,7 +813,7 @@ public sealed partial class Campaign
         if (attacker == Banner.Freehold && ship.Banner != attacker)
         {
             State.Progress.Defeated++;
-            AdjustStanding(ship.Banner, StandingPerHullDestroyed);
+            AdjustStanding(ship.Banner, StandingPerHullDestroyed, "Hull destroyed in combat");
         }
         Of(ship.Banner).Losses++;
         RecordCareerHullLoss(ship);

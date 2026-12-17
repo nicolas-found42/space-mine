@@ -9,12 +9,75 @@ public readonly record struct OfficerId(int Value)
 
 public enum OfficerRole { Captain, StationChief }
 public enum OfficerTrait { PrecisionCutter, ConvoyRunner, SiegeBreaker, ChiefMetallurgist, GunneryChief, Quartermaster }
+
+public sealed record OfficerReassignmentPreview(
+    OfficerId Officer,
+    string Name,
+    OfficerRole CurrentRole,
+    OfficerTrait Trait,
+    OfficerRole ProposedRole,
+    ShipId? VacatedShip,
+    SectorId? VacatedSector,
+    string Reason,
+    string Benefit,
+    string Blocker);
+
+// One shared rule for award quotes, grants, recruitment and legacy reassignment. Every trait must
+// have a real consumer in the role it is paired with.
+public static class OfficerAssignmentRules
+{
+    public static bool TraitWorksInRole(OfficerTrait trait, OfficerRole role) => trait switch
+    {
+        OfficerTrait.PrecisionCutter or OfficerTrait.ConvoyRunner or OfficerTrait.SiegeBreaker or OfficerTrait.GunneryChief =>
+            role == OfficerRole.Captain,
+        OfficerTrait.ChiefMetallurgist => role == OfficerRole.StationChief,
+        OfficerTrait.Quartermaster => true,
+        _ => false
+    };
+
+    public static OfficerRole PreferredRole(OfficerTrait trait) => trait switch
+    {
+        OfficerTrait.ChiefMetallurgist => OfficerRole.StationChief,
+        OfficerTrait.Quartermaster => OfficerRole.StationChief,
+        _ => OfficerRole.Captain
+    };
+
+    public static string Assignment(OfficerTrait trait, OfficerRole role) => trait switch
+    {
+        OfficerTrait.ChiefMetallurgist when role == OfficerRole.StationChief => "Station Chief at a supplied Freehold refinery",
+        OfficerTrait.Quartermaster when role == OfficerRole.StationChief => "Station Chief at a supplied Freehold port",
+        OfficerTrait.Quartermaster => "Captain of a Freehold ship",
+        OfficerTrait.PrecisionCutter => "Captain of a Freehold mining ship",
+        OfficerTrait.ConvoyRunner => "Captain of a Freehold freighter",
+        OfficerTrait.SiegeBreaker => "Captain of a Freehold assault ship",
+        OfficerTrait.GunneryChief => "Captain of a Freehold armed ship",
+        _ => "Freehold post"
+    };
+
+    public static string Benefit(OfficerTrait trait, OfficerRole role, int level = 1)
+    {
+        var effective = Math.Clamp(level, 1, 5);
+        return trait switch
+        {
+            OfficerTrait.ChiefMetallurgist when role == OfficerRole.StationChief =>
+                $"+{Math.Round((0.18f + 0.04f * effective) * 100)}% refinery batch output while supplied",
+            OfficerTrait.Quartermaster when role == OfficerRole.StationChief =>
+                "+1 fuel hop per cell at this port",
+            OfficerTrait.Quartermaster => "+1 fuel hop per cell when resupplying",
+            OfficerTrait.PrecisionCutter => $"+{Math.Round((0.15f + 0.05f * effective) * 100)}% extraction yield",
+            OfficerTrait.ConvoyRunner => $"+{Math.Round((0.10f + 0.02f * effective) * 100)}% transit speed",
+            OfficerTrait.SiegeBreaker => $"+{Math.Round((0.15f + 0.04f * effective) * 100)}% boarding and siege strength",
+            OfficerTrait.GunneryChief => $"+{Math.Round((0.10f + 0.02f * effective) * 100)}% gun output",
+            _ => "No posted benefit"
+        };
+    }
+}
 public enum DoctrineBranch { Extraction, Logistics, Security, Diplomacy }
 public enum OperatingPolicy { Balanced, QuotaOverdrive, HullConservation, HazardPay, LeanMargins }
 public enum ExecutiveDirective { EmergencyOverclock, RequisitionConvoy, DeepScanSweep }
 public sealed record SetFlagshipAutoRepair(bool Enabled) : Command;
 
-public sealed class Officer
+public sealed partial class Officer
 {
     private string name = "";
     public OfficerId Id { get; set; }
@@ -165,6 +228,11 @@ public sealed partial class Campaign
         var trimmed = (cmd.Name ?? "").Trim();
         if (trimmed.Length == 0 || trimmed.Length > 32)
             return ActionResult.Reject("Officer name must be 1 to 32 characters.");
+        if (!OfficerAssignmentRules.TraitWorksInRole(cmd.Trait, cmd.Role))
+            return ActionResult.Reject(
+                $"{cmd.Trait} has no effect as a {cmd.Role}. Post it as a {OfficerAssignmentRules.PreferredRole(cmd.Trait)}: " +
+                $"{OfficerAssignmentRules.Assignment(cmd.Trait, OfficerAssignmentRules.PreferredRole(cmd.Trait))} — " +
+                $"{OfficerAssignmentRules.Benefit(cmd.Trait, OfficerAssignmentRules.PreferredRole(cmd.Trait))}.");
         if (State.Governance?.Officers.Any(officer => string.Equals(officer.Name, trimmed, StringComparison.OrdinalIgnoreCase)) == true)
             return ActionResult.Reject("An officer already uses that name.");
         if (Credits < OfficerRecruitCost)
@@ -182,6 +250,7 @@ public sealed partial class Campaign
             Level = 1,
             Loyalty = 75
         };
+        InitializeOfficerProfile(officer, Banner.Freehold, Catalog.Home);
         gov.Officers.Add(officer);
         return ActionResult.Accept($"Recruited {cmd.Role} {trimmed} ({cmd.Trait}).");
     }
@@ -193,6 +262,8 @@ public sealed partial class Campaign
 
         if (cmd.Ship is null && cmd.Sector is null)
         {
+            if (officer.AssignedShip is { } previousShip && Find(previousShip) is { } left)
+                RecordOfficerMemory(officer, "Relieved", $"Left {left.Name} and returned to the roster.", 0, $"roster:{officer.Id.Value}:{State.Tick}");
             officer.AssignedShip = null;
             officer.AssignedSector = null;
             return ActionResult.Accept($"{officer.Name} returned to the officer roster.");
@@ -202,9 +273,14 @@ public sealed partial class Campaign
         {
             if (cmd.Ship is not { } shipId || Find(shipId) is not { Alive: true, Banner: Banner.Freehold } ship)
                 return ActionResult.Reject("Select a living Freehold ship for a Captain.");
+            var displaced = CaptainOf(ship);
+            if (displaced is not null && displaced.Id != officer.Id)
+                RecordOfficerMemory(displaced, "Reassignment", $"Replaced on {ship.Name} by {officer.Name}.", -2,
+                    $"replace:{displaced.Id.Value}:{officer.Id.Value}:{State.Tick}");
             ReleaseCaptain(shipId);
             officer.AssignedShip = shipId;
             officer.AssignedSector = null;
+            RecordOfficerMemory(officer, "Posted", $"Assigned to {ship.Name}.", 1, $"post:{officer.Id.Value}:{ship.Id.Value}:{State.Tick}");
             return ActionResult.Accept($"Captain {officer.Name} assigned to {ship.Name}.");
         }
         else
@@ -212,9 +288,14 @@ public sealed partial class Campaign
             if (cmd.Sector is not { } sectorId || !Valid(sectorId) || At(sectorId).Port is not { Owner: Banner.Freehold })
                 return ActionResult.Reject("Select an owned Freehold port for a Station Chief.");
             foreach (var stationed in Governance.Officers)
+                if (stationed.AssignedSector == sectorId && stationed.Id != officer.Id)
+                    RecordOfficerMemory(stationed, "Reassignment", $"Replaced at {Catalog.Sector(sectorId).Name} by {officer.Name}.", -2,
+                        $"replace:{stationed.Id.Value}:{officer.Id.Value}:{State.Tick}");
+            foreach (var stationed in Governance.Officers)
                 if (stationed.AssignedSector == sectorId) stationed.AssignedSector = null;
             officer.AssignedSector = sectorId;
             officer.AssignedShip = null;
+            RecordOfficerMemory(officer, "Posted", $"Assigned to {Catalog.Sector(sectorId).Name}.", 1, $"post:{officer.Id.Value}:{sectorId.Value}:{State.Tick}");
             return ActionResult.Accept($"Station Chief {officer.Name} assigned to {Catalog.Sector(sectorId).Name}.");
         }
     }
@@ -238,8 +319,46 @@ public sealed partial class Campaign
         Of(Banner.Freehold).Credits -= cmd.BonusCredits;
         PayCivic(EconomyEntryKind.Services, Catalog.Home, Banner.Freehold, EconomyAccount.Faction, cmd.BonusCredits);
         var gain = Math.Clamp(cmd.BonusCredits / 10, 5, 50);
-        officer.Loyalty = Math.Min(100, officer.Loyalty + gain);
+        ChangeOfficerLoyalty(officer, gain, "Bonus paid", $"bonus:{officer.Id.Value}:{State.Tick}");
         return ActionResult.Accept($"Paid {cmd.BonusCredits:N0} cr bonus to {officer.Name} (loyalty {officer.Loyalty}/100).");
+    }
+
+    // Explicit, free compatibility reassignment for a legacy mismatch. Keeps identity, level,
+    // loyalty and all career evidence; clears any post the old role could hold and previews it.
+    public OfficerReassignmentPreview PreviewOfficerReassignment(OfficerId id)
+    {
+        var officer = FindOfficer(id);
+        if (officer is null)
+            return new(id, "", OfficerRole.Captain, OfficerTrait.Quartermaster, OfficerRole.Captain, null, null,
+                "", "", "Officer not found.");
+        if (OfficerAssignmentRules.TraitWorksInRole(officer.Trait, officer.Role))
+            return new(officer.Id, officer.Name, officer.Role, officer.Trait, officer.Role,
+                officer.AssignedShip, officer.AssignedSector,
+                "Specialty matches the current role.", OfficerAssignmentRules.Benefit(officer.Trait, officer.Role, officer.Level),
+                "This officer already works in a compatible role.");
+        var proposed = OfficerAssignmentRules.PreferredRole(officer.Trait);
+        var vacated = officer.AssignedSector is { } sector ? Catalog.Sector(sector).Name :
+            officer.AssignedShip is { } ship ? Find(ship)?.Name ?? $"ship {ship.Value}" : "none";
+        return new(officer.Id, officer.Name, officer.Role, officer.Trait, proposed,
+            officer.AssignedShip, officer.AssignedSector,
+            $"{officer.Trait} currently has no effect as a {officer.Role}; ${vacated} is vacated.",
+            $"{OfficerAssignmentRules.Assignment(officer.Trait, proposed)}: {OfficerAssignmentRules.Benefit(officer.Trait, proposed, officer.Level)}",
+            "");
+    }
+
+    private ActionResult ReassignOfficerForCompatibility(OfficerId id)
+    {
+        var preview = PreviewOfficerReassignment(id);
+        if (preview.Blocker is { Length: > 0 } blocker) return ActionResult.Reject(blocker);
+        if (FindOfficer(id) is not { } officer) return ActionResult.Reject("Officer not found.");
+        var vacated = preview.VacatedSector is { } sector ? Catalog.Sector(sector).Name :
+            preview.VacatedShip is { } ship ? Find(ship)?.Name ?? $"ship {ship.Value}" : "the roster";
+        officer.Role = preview.ProposedRole;
+        officer.AssignedShip = null;
+        officer.AssignedSector = null;
+        return ActionResult.Accept(
+            $"Reassigned {officer.Name} as {officer.Role} ({officer.Trait}); {vacated} vacated. " +
+            $"ID, level, loyalty and records retained. {preview.Benefit}.");
     }
 
     private ActionResult AdvanceDoctrine(UnlockDoctrineRank cmd)
@@ -306,26 +425,27 @@ public sealed partial class Campaign
             case ExecutiveDirective.EmergencyOverclock:
                 if (At(cmd.Target).Port is not { Owner: Banner.Freehold, Build: { Phase: YardPhase.Building } project } port)
                     return ActionResult.Reject("Target sector has no active Freehold shipyard build to overclock.");
+                if (AssessYard(cmd.Target).Condition != YardCondition.Working)
+                    return ActionResult.Reject("A stopped yard cannot be overclocked.");
+                var extraInputs = new Load(Alloy: 2, Cells: 1);
+                if (!port.Stock.Covers(extraInputs))
+                    return ActionResult.Reject("Emergency Overclock needs 2 Alloy and 1 Cells of extra inputs.");
+                port.Stock -= extraInputs;
+                RecordStockFlow(port, Material.Alloy, StockPool.Depot, -extraInputs.Alloy);
+                RecordStockFlow(port, Material.Cells, StockPool.Depot, -extraInputs.Cells);
                 gov.CharterAuthority -= DirectiveAuthorityCost;
                 port.Build = project with { Work = Math.Min(project.WorkTarget, project.Work + 40) };
                 foreach (var o in gov.Officers)
-                    if (o.AssignedSector == cmd.Target) o.Loyalty = Math.Max(0, o.Loyalty - 5);
+                    if (o.AssignedSector == cmd.Target)
+                        ChangeOfficerLoyalty(o, -5, "Emergency overclock", $"overclock:{o.Id.Value}:{State.Tick}");
                 return ActionResult.Accept($"Emergency Overclock boosted {Catalog.Sector(cmd.Target).Name} shipyard by +40 work.");
 
             case ExecutiveDirective.RequisitionConvoy:
-                if (At(cmd.Target).Port is not { Owner: Banner.Freehold } depot)
-                    return ActionResult.Reject("Target sector must have an owned Freehold port.");
-                var supplies = new Load(Alloy: 12, Cells: 6);
-                if (depot.Occupied + ReservedCapacity(cmd.Target, false) + ReservedCapacity(cmd.Target, true) + supplies.Total > depot.Capacity ||
-                    depot.Stock.Total + ReservedCapacity(cmd.Target, false) + supplies.Total > depot.WarehouseCapacity)
-                    return ActionResult.Reject("Clear depot space for 12 Alloy and 6 Cells.");
-                gov.CharterAuthority -= DirectiveAuthorityCost;
-                depot.Stock += supplies;
-                RecordStockFlow(depot, Material.Alloy, StockPool.Depot, supplies.Alloy);
-                RecordStockFlow(depot, Material.Cells, StockPool.Depot, supplies.Cells);
-                return ActionResult.Accept($"Requisition Convoy delivered 12 Alloy and 6 Cells to {Catalog.Sector(cmd.Target).Name}.");
+                return StartRequisitionConvoy(cmd.Target);
 
             case ExecutiveDirective.DeepScanSweep:
+                if (!DeepScanObservationReady(cmd.Target, out var scanBlocker))
+                    return ActionResult.Reject(scanBlocker ?? "Observation unavailable.");
                 gov.CharterAuthority -= DirectiveAuthorityCost;
                 var sec = At(cmd.Target);
                 foreach (var rock in sec.Rocks) rock.Scanned = true;
@@ -373,14 +493,16 @@ public sealed partial class Campaign
             if (officer is null || officer.Id.Value <= 0 || officer.Id.Value > gov.NextOfficerId || !ids.Add(officer.Id) ||
                 string.IsNullOrWhiteSpace(officer.Name) || !Enum.IsDefined(officer.Role) || !Enum.IsDefined(officer.Trait) ||
                 officer.Level is < 1 or > 5 || officer.Loyalty is < 0 or > 100 || officer.Xp < 0 ||
-                officer.QualifyingDeliveries is { Mining: < 0 } or { Freight: < 0 } or { Salvage: < 0 } ||
+                officer.QualifyingDeliveries is { Mining: < 0 } or { Freight: < 0 } or { Salvage: < 0 } or
+                    { Military: < 0 } or { Engineering: < 0 } or { Survey: < 0 } ||
                 officer.DeliveryHistory is { } history && (history.Count > 12 ||
                     history.Any(delivery => delivery is null || delivery.Units < CaptainCertificationMinimumTons ||
                         !Enum.IsDefined(delivery.Certificate) || !Valid(delivery.Destination) ||
                         delivery.Ship.Value <= 0 || delivery.Ship.Value >= state.NextShip || delivery.Tick < 0 || delivery.Tick > state.Tick)) ||
                 officer.AssignedShip is not null && officer.Role != OfficerRole.Captain ||
                 officer.AssignedSector is { } sector && (officer.Role != OfficerRole.StationChief ||
-                    sector.Value < 0 || sector.Value >= state.Sectors.Count))
+                    sector.Value < 0 || sector.Value >= state.Sectors.Count) ||
+                !ValidOfficerCareer(officer, state))
                 throw new InvalidDataException("Invalid officer roster.");
         }
     }
@@ -403,18 +525,14 @@ public sealed partial class Campaign
         foreach (var o in gov.Officers)
         {
             if (gov.Policy == OperatingPolicy.HazardPay)
-                o.Loyalty = Math.Min(100, o.Loyalty + 2);
+                ChangeOfficerLoyalty(o, 2, "Hazard Pay policy", $"policy:hazard:{o.Id.Value}:{State.Tick / (30 * TicksPerSecond)}");
             else if (gov.Policy == OperatingPolicy.LeanMargins)
-                o.Loyalty = Math.Max(0, o.Loyalty - 2);
+                ChangeOfficerLoyalty(o, -2, "Lean Margins policy", $"policy:lean:{o.Id.Value}:{State.Tick / (30 * TicksPerSecond)}");
 
             if (o.AssignedShip is { } id && Find(id) is not { Alive: true, Banner: Banner.Freehold }) o.AssignedShip = null;
             if (o.AssignedSector is { } sector && At(sector).Port is not { Owner: Banner.Freehold }) o.AssignedSector = null;
-            if (o.AssignedShip is not null || o.AssignedSector is not null)
-            {
-                o.Xp = (int)Math.Min(int.MaxValue, (long)o.Xp + 5);
-                if (o.Level < 5 && o.Xp >= o.Level * 50)
-                    o.Level++;
-            }
         }
+        StepOfficerMentoring();
+        StepSquadronLeads();
     }
 }

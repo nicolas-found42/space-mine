@@ -53,6 +53,7 @@ public sealed partial class Campaign
         record.Deliveries = Math.Min(RouteRecordCap, record.Deliveries + 1);
         record.Tons = Math.Min(RouteRecordCap, record.Tons + tons);
         record.Margin = Math.Clamp(record.Margin + margin, -RouteRecordCap * 1000L, RouteRecordCap * 1000L);
+        RecordRouteObservation(source, destination, "safe", (int)Math.Clamp(margin, 0, 100000));
     }
 
     // A Freehold hull destroyed while carrying a booked shipment or contract.
@@ -65,6 +66,7 @@ public sealed partial class Campaign
         if (tons <= 0 || RouteRecordFor(source, destination, true) is not { } record) return;
         record.Losses = Math.Min(RouteRecordCap, record.Losses + 1);
         record.LostTons = Math.Min(RouteRecordCap, record.LostTons + tons);
+        RecordRouteObservation(source, destination, "loss", tons * 20);
     }
 
     public RouteRecord? RouteRecordOf(SectorId source, SectorId destination) => RouteRecordFor(source, destination, false);

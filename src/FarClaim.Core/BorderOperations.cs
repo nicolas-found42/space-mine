@@ -126,7 +126,7 @@ public sealed partial class Campaign
             if (aim.SecondsLeft(State.Tick) == 0)
             {
                 strategy.BorderAims.Remove(pair.Key);
-                AdjustStanding(aim.Rival, -BorderAim.FailurePenalty);
+                AdjustStanding(aim.Rival, -BorderAim.FailurePenalty, "Border objective failed");
                 Report($"Objective at {Catalog.Sector(aim.Port).Name} expired. Standing -{BorderAim.FailurePenalty}.", NoticeKind.Alert);
                 continue;
             }
@@ -190,7 +190,7 @@ public sealed partial class Campaign
         Strategic.BorderAims.Remove(rival);
         if (!settle)
         {
-            AdjustStanding(rival, -BorderAim.WithdrawalPenalty);
+            AdjustStanding(rival, -BorderAim.WithdrawalPenalty, "Border objective withdrawn");
             return ActionResult.Accept($"Border objective withdrawn. Standing -{BorderAim.WithdrawalPenalty}.");
         }
         ConcludeStatusQuo(rival);

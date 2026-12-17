@@ -35,7 +35,10 @@ public sealed partial class Campaign
         };
         var discount = Math.Clamp(pair.TradeVolume / 80_000.0, 0, 0.25);
         var doctrineDiscount = 0.04 * GetDoctrineRank(DoctrineBranch.Diplomacy);
-        var due = (int)Math.Round(fee * (1.0 - discount) * (1.0 - doctrineDiscount));
+        var standingTerms = QuoteStanding(banner);
+        var stamp = standingTerms.TransitDiscountPercent / 100.0;
+        var due = (int)Math.Round(fee * (1.0 - discount) * (1.0 - stamp) * (1.0 - doctrineDiscount));
+        if (fee > 0) due = Math.Max(1, due);
         var remaining = pair.ChangedAt > 0 ? Math.Max(0, pair.ChangedAt + 30L * TicksPerSecond - State.Tick) : 0;
         var cooldown = (int)Math.Ceiling(remaining / (double)TicksPerSecond);
         var truceRemaining = State.Strategic is { TruceUntilTick: { Length: > 0 } truce } && (int)banner < truce.Length
@@ -101,7 +104,10 @@ public sealed partial class Campaign
         var terms = QuotePosture(banner, status);
         var validMarket = Valid(market) && At(market).Port is { } port && port.Owner == banner && port.Has(Facility.Exchange);
         var current = validMarket ? Market(market, material) : default;
-        var projected = validMarket && status != Relation.War ? Market(market, material, status) : default;
+        var projected = validMarket && status != Relation.War
+            ? Market(market, material, status, status == Relation.Trade ? StandingPerTreaty :
+                status == Relation.War ? StandingPerWar : 0)
+            : default;
         var proposal = new ProposedPosture(banner, status);
         var routes = new List<PostureRouteImpact>();
         var continuing = 0;
