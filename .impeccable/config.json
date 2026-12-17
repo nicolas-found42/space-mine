@@ -1,0 +1,18 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "em-dash-overuse",
+        "value": "*",
+        "files": [
+          "site/checks/index.html",
+          "site/reference/index.html"
+        ],
+        "createdAt": "2026-12-17T20:22:30.206Z",
+        "reason": "Codex verified both source pages contain zero em dashes. Double hyphens are required CLI flags and argument separators."
+      }
+    ]
+  }
+}
