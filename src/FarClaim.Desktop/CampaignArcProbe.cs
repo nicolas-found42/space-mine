@@ -143,6 +143,18 @@ internal sealed partial class FarClaimGame
             case 81:
                 setup.RelaxedDeadlines = false;
                 Console.WriteLine("Setup chart toggled relaxed deadlines into the launch config.");
+                campaign = Campaign.New();
+                SelectShip(campaign.Flagship);
+                campaign.State.Diplomacy.Single(pair => pair.A == Banner.Freehold && pair.B == Banner.Vesper).Standing = 24;
+                selectedSector = campaign.State.Sectors.First(sector => sector.Port?.Owner == Banner.Vesper).Id;
+                Navigate(Deck.Atlas);
+                OpenEmbassy(selectedSector, Banner.Vesper);
+                toastSeconds = 0;
+                break;
+            case 82:
+                if (postureDraft is not { Embassy: true, Banner: Banner.Vesper })
+                    throw new InvalidOperationException("The Atlas did not open the Vesper embassy.");
+                captureNext = "176-embassy-standing";
                 break;
             default:
                 Exit();

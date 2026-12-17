@@ -115,7 +115,8 @@ var scenarios = new (string Name, Action Run)[]
     ("ratification records score, grade and elapsed time from civic standing, pace and losses", CampaignArcScenarios.Score),
     ("sustained insolvency without claims warns, then revokes the charter; Ironman revocation is final", CampaignArcScenarios.Revocation),
     ("a ruined Freehold gets one sealed registry relief haul from its refuge berth", CampaignArcScenarios.Relief),
-    ("relaxed deadlines give freight contracts half again as long, set at launch", CampaignArcScenarios.RelaxedDeadlines)
+    ("relaxed deadlines give freight contracts half again as long, set at launch", CampaignArcScenarios.RelaxedDeadlines),
+    ("faction standing rises with deliveries and treaties, falls with war, and moves freight pay and access", CampaignArcScenarios.Standing)
 };
 try
 {

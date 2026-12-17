@@ -31,8 +31,10 @@ public sealed partial class Campaign
         var relief = carrier == Banner.Freehold && receiver.Owner == Banner.Freehold
             ? BlockedSupplyRoute(source, destination, material) : null;
         if (units < 5 && relief is null) return null;
+        var standing = carrier == Banner.Freehold ? StandingWith(receiver.Owner) : 0;
+        if (standing <= StandingEmbargo) return null;
         var purchase = MarketCost(source, supplier, material, units, true, carrier);
-        var payout = purchase + units * (7 + hops * 3);
+        var payout = purchase + units * (7 + hops * 3) + StandingFreightPremium(units, standing);
         if (payout > FreeFunds(destination) || (long)supplier.Funds + purchase > int.MaxValue) return null;
         var collateral = carrier != receiver.Owner && Between(carrier, receiver.Owner) == Relation.Neutral
             ? units * (carrier == Banner.Freehold && State.Council?.BondedFreight == true ? 2 : 4)
@@ -216,6 +218,7 @@ public sealed partial class Campaign
         ship.TonsDelivered += terms.Units;
         ship.LifetimeMargin += terms.Payout - terms.Purchase;
         if (ship.Banner == Banner.Freehold) { State.Progress.Delivered += terms.Units; State.Progress.HaulDeliveries++; }
+        if (ship.Banner == Banner.Freehold) AdjustStanding(terms.Receiver, StandingPerDelivery);
         ship.Freight = null;
         RecordCareerFreightDelivery(ship);
         RecordFirstAutonomousDelivery(ship, at);

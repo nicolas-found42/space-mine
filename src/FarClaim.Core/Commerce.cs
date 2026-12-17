@@ -1030,9 +1030,13 @@ public sealed partial class Campaign
         pair.ChangedAt = State.Tick;
 
         if (status == Relation.Trade)
+        {
             State.Progress.Treaties++;
+            AdjustStanding(banner, StandingPerTreaty);
+        }
         else if (status == Relation.War)
         {
+            AdjustStanding(banner, StandingPerWar);
             pair.TradeVolume = 0;
             if (State.LatestFreightId != 0)
                 foreach (var ship in State.Ships) ExpireFreight(ship);

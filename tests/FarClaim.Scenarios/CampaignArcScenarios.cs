@@ -257,5 +257,56 @@ internal static class CampaignArcScenarios
         Check.That(!System.Text.Encoding.UTF8.GetString(standard.Serialize()).Contains("RelaxedDeadlines", StringComparison.Ordinal),
             "Standard saves now write the relaxed deadline option.");
     }
+
+    public static void Standing()
+    {
+        var fresh = Campaign.New();
+        Check.That(fresh.State.Diplomacy.All(pair => pair.Standing == 0) &&
+            !System.Text.Encoding.UTF8.GetString(fresh.Serialize()).Contains("\"Standing\"", StringComparison.Ordinal),
+            "A new campaign started with standing or wrote it to the save.");
+
+        var (game, neutral) = FreightFixture(false);
+        var vesper = game.State.Diplomacy.Single(pair => pair.A == Banner.Freehold && pair.B == Banner.Vesper);
+        vesper.Standing = 50;
+        var favoured = game.QuoteFreight(Banner.Freehold, Catalog.Home, neutral.Destination, Material.Cells)!.Value;
+        Check.That(favoured.Payout == neutral.Payout + Campaign.StandingFreightPremium(neutral.Units, 50) &&
+            favoured.Payout > neutral.Payout && favoured with { Payout = neutral.Payout } == neutral,
+            $"Good standing did not raise only the freight payout: {neutral.Payout} -> {favoured.Payout}.");
+        Check.Give(game, new SignFreight(game.Flagship.Id, favoured));
+        var id = game.Flagship.Freight!.Id;
+        Check.Give(game, new LoadFreight(id));
+        Check.Park(game, neutral.Destination);
+        Check.Give(game, new DeliverFreight(id));
+        Check.That(game.StandingWith(Banner.Vesper) == 50 + Campaign.StandingPerDelivery,
+            "A delivery to a rival depot did not raise its standing.");
+        Check.That(Campaign.Deserialize(game.Serialize()).StandingWith(Banner.Vesper) == 54, "Standing did not survive a save.");
+
+        var (shunned, terms) = FreightFixture(false);
+        var pair = shunned.State.Diplomacy.Single(item => item.A == Banner.Freehold && item.B == Banner.Vesper);
+        pair.Standing = Campaign.StandingEmbargo + 1;
+        var poor = shunned.QuoteFreight(Banner.Freehold, Catalog.Home, terms.Destination, Material.Cells);
+        Check.That(poor is { } low && low.Payout < terms.Payout, "Poor standing did not cut the freight payout.");
+        Check.Give(shunned, new SetRelation(Banner.Vesper, Relation.War));
+        Check.That(shunned.StandingWith(Banner.Vesper) == Campaign.StandingEmbargo + 1 + Campaign.StandingPerWar &&
+            shunned.State.Log.Any(entry => entry.Text.Contains("closed its freight office", StringComparison.Ordinal)),
+            "Declaring war did not lower standing into an embargo with a notice.");
+        pair.Status = Relation.Neutral;
+        Check.That(shunned.QuoteFreight(Banner.Freehold, Catalog.Home, terms.Destination, Material.Cells) is null,
+            "An embargoed house still posted a freight request.");
+
+        var treaty = Campaign.New();
+        var meridian = treaty.State.Diplomacy.Single(item => item.A == Banner.Freehold && item.B == Banner.Meridian);
+        meridian.Status = Relation.Neutral;
+        treaty.Of(Banner.Freehold).Credits = 50_000;
+        Check.Give(treaty, new SetRelation(Banner.Meridian, Relation.Trade));
+        Check.That(treaty.StandingWith(Banner.Meridian) == Campaign.StandingPerTreaty, "A treaty did not raise standing.");
+        for (var i = 0; i < 20; i++) meridian.Standing = Math.Clamp(meridian.Standing + 15, -100, 100);
+        Check.That(meridian.Standing == Campaign.MaximumStanding, "Standing was not capped.");
+        meridian.Standing = 101;
+        Check.That(!Loads(treaty), "A save with standing above 100 was accepted.");
+        meridian.Standing = 0;
+        treaty.State.Diplomacy.First(item => item.A != Banner.Freehold && item.B != Banner.Freehold).Standing = 5;
+        Check.That(!Loads(treaty), "A save with standing between two rival houses was accepted.");
+    }
 }
 

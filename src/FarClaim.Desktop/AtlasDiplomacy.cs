@@ -186,7 +186,10 @@ internal sealed partial class FarClaimGame
         var influence = campaign.GetCommercialInfluence(draft.Market);
         draw.Head("Embassy", 1035, 245, 34, Ink.Text);
         Glyph(draft.Banner, new(1371, 267), 13, color);
-        DrawTrimmed(Catalog.Faction(draft.Banner).Name.ToUpperInvariant(), 1036, 290, 346, 15, color);
+        var standing = campaign.StandingWith(draft.Banner);
+        DrawTrimmed(Catalog.Faction(draft.Banner).Name.ToUpperInvariant(), 1036, 290, 210, 15, color);
+        draw.Right(standing <= Campaign.StandingEmbargo ? $"STANDING {standing} · EMBARGO" : $"STANDING {standing:+0;-0;0}",
+            1382, 291, 13, standing <= Campaign.StandingEmbargo ? Ink.Red : standing > 0 ? Ink.Mint : standing < 0 ? Ink.Amber : Ink.Dim);
         DrawTrimmed($"{relation.ToString().ToUpperInvariant()} · WAR EXHAUSTION {dossier.Exhaustion}%", 1036, 322, 346, 13, Ink.Text);
         var pressure = dossier.WarWarningSeconds is { } warning
             ? $"BORDER ULTIMATUM · REVIEW IN {warning}S"

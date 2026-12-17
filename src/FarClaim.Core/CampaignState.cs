@@ -127,7 +127,7 @@ public sealed class Faction
     public int DockyardStarts { get; set; }
 }
 
-public sealed class Relations
+public sealed partial class Relations
 {
     public Banner A { get; set; }
     public Banner B { get; set; }
