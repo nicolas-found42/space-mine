@@ -45,8 +45,14 @@ check_interface() {
     for path in shader post; do
         run "bloom-$path" env FAR_CLAIM_BLOOM="$path" FAR_CLAIM_BLOOM_PROBE=1 dotnet "$desktop" --capture "$out/bloom-$path"
     done
-    run desktop dotnet "$desktop" --capture "$out/desktop"
-    run compact env FAR_CLAIM_COMPACT_CAPTURE=1 FAR_CLAIM_REDUCED_CAPTURE=1 dotnet "$desktop" --capture "$out/compact"
+    run desktop dotnet "$desktop" --capture "$out/desktop" &
+    wide=$!
+    run compact env FAR_CLAIM_COMPACT_CAPTURE=1 FAR_CLAIM_REDUCED_CAPTURE=1 dotnet "$desktop" --capture "$out/compact" &
+    compact=$!
+    failed=0
+    wait "$wide" || failed=1
+    wait "$compact" || failed=1
+    test "$failed" = 0 || exit 1
 }
 
 check_routes &

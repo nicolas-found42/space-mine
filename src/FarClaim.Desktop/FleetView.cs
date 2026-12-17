@@ -318,7 +318,9 @@ internal sealed partial class FarClaimGame
         var mode = orderDraft.Autonomy.Mode;
         var draftDestination = campaign.At(orderDraft.Destination).Port;
         var exchangeRequired = draftDestination is not null && draftDestination.Owner != ship.Banner;
-        var willSell = exchangeRequired || orderDraft.SettleAtExchange;
+        var willSell = mode != OrderMode.MineUntilFull && (exchangeRequired || orderDraft.SettleAtExchange);
+        var draftBlocker = draftDestination is null ? "NO STATION AT DELIVERY SECTOR" :
+            willSell && !draftDestination.Has(Facility.Exchange) ? "DESTINATION EXCHANGE NOT BUILT" : null;
         if (owner)
         {
             Label("This ship is under manual control.", 489, 530, Ink.Text);
@@ -342,12 +344,12 @@ internal sealed partial class FarClaimGame
                         : $"{preview.Achievable} T · {preview.Receiving} T buyer room{estimate}");
                     DrawTrimmed(info, 1043, 491, 311, 12, preview.Blocker is null ? Cyan : Ink.Amber);
                 }
-                else DrawTrimmed(willSell ? "DRAFT · SELL AT EXCHANGE" : "DRAFT · STORE IN DEPOT",
-                    1043, 491, 311, 12, draftDestination is null ? Ink.Amber : Cyan);
+                else DrawTrimmed(draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE" : "DRAFT · STORE IN DEPOT"),
+                    1043, 491, 311, 12, draftBlocker is not null ? Ink.Amber : Cyan);
             }
             else if (IsCargoDuty(orderDuty))
-                draw.Right(willSell ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" : "DRAFT · STORE IN DEPOT WITHOUT PAYOUT",
-                    1354, 492, 14, draftDestination is null ? Ink.Amber : Cyan);
+                draw.Right(draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" : "DRAFT · STORE IN DEPOT WITHOUT PAYOUT"),
+                    1354, 492, 14, draftBlocker is not null ? Ink.Amber : Cyan);
             else if (orderDuty == Duty.Patrol && orderStart == Catalog.Home && orderEnd == Catalog.Home &&
                 !(ship.Order.Duty == Duty.Patrol && ship.Order.Source == Catalog.Home && ship.Order.Destination == Catalog.Home) &&
                 HomeDefenceAlert() is { Defence: not null })
@@ -404,7 +406,8 @@ internal sealed partial class FarClaimGame
                 !modeCanTransmit ? "PICK AN OWNED ORIGIN DEPOT" :
                 !quantityFits ? "QUANTITY MUST FIT IN HOLD" :
                 orderDuty == Duty.Haul && orderStart == orderEnd ? "PICK TWO DIFFERENT PORTS" : null;
-            Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, orderDraft)),
+            // A pointer edit and keyboard confirmation may arrive before the next draw.
+            Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, FleetOrderDraft())),
                 canTransmit, style: unchangedBlockedDraft ? ControlStyle.Secondary : ControlStyle.Primary,
                 glyph: Mark.Radio, primaryFocus: !unchangedBlockedDraft && !needsCrew && canTransmit,
                 disabledReason: canTransmit ? null : transmitBlocker);
