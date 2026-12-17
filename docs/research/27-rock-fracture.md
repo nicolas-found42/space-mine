@@ -19,7 +19,7 @@ The desktop renderer samples the original stone texture in the same coordinates 
 
 The engine advances local bodies at 60 Hz. It approximates rock contacts with exposed cells, limits spin and uses a conservative forecast that ignores future rotation. Cut resolution is one cell. Payloads have whole-ton precision. Tiny islands can disappear as dust while the recoverable tons remain with larger pieces. A sector supports 38 rocks, including space reserved for pending lifts. Overflow becomes salvage. At 190 cargo pieces the game combines matching cargo and retains its quantity and average momentum. Combined and partially collected loads use a simpler cargo shape. The artificial high-density feed on the fitting test stand can renew its surface.
 
-Save version 9 records occupied cells, motion, scars, anchor location and the equipment that fired an in-flight shot. An older save retains explicit rock bodies. Rocks without recorded geometry receive the new seeded outlines. Older saves cannot reconstruct the location of previous cuts. Record new replay proofs for this build.
+Save version 10 records occupied cells, motion, scars, anchor location and the equipment that fired an in-flight shot. An older save retains explicit rock bodies. Rocks without recorded geometry receive the new seeded outlines. Older saves cannot reconstruct the location of previous cuts. Record new replay proofs for this build.
 
 ### Verification
 
@@ -56,3 +56,5 @@ We chose a raster mask with direct cell queries. The renderer can interpolate th
 | [Game page](https://koder.itch.io/dv-rings-of-saturn), [minerals diary](https://games.kodera.pl/games/delta-v/microseismic-laser-mineral-scanner/) and [release notes](https://games.kodera.pl/games/1-62-6-ring-commander/) | Kodera | Excavation gameplay, observing ore composition and sharing physical ore targets |
 | [Exploring the Tech and Design of Noita](https://www.youtube.com/watch?v=prXuyMCgbTc&t=342s) | Noita developer Petri Purho, speaking at GDC | Outlining and remeshing destructible 2D rigid bodies |
 | [Solver2D](https://box2d.org/posts/2024/02/solver2d/) | Erin Catto, Box2D author | Contact impulses, mass properties and rotation |
+
+**Audit 2026-12-16 (HEAD 3e03059).** Corrected the save version from 9 to 10 (`src/FarClaim.Core/SaveGame.cs:64`; rock-body, scar, anchor and shot-emitter validation at `SaveGame.cs:415-423,536`). Confirmed against source and scout 31: 25×25 grid, 16-scar cap and 4-connected fill (`RockBody.cs:8-26,209-226,378-382`), 38-rock cap including lift pieces (`Campaign.cs:32`; `MoonMining.cs:41-42`), 190-piece debris merge (`Flight.cs:349-404`), and the 148-shot, 38-rock stress case (`tests/FarClaim.Scenarios/FractureScenarios.cs:392-413`). External design links were checked for resolution only; the cited source details were not re-verified this pass.
