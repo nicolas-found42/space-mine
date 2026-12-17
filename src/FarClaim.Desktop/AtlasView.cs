@@ -204,6 +204,7 @@ internal sealed partial class FarClaimGame
             for (var i = 1; i < path.Count; i++)
                 draw.Dash(MapPoint(path[i - 1]), MapPoint(path[i]), Ink.Amber, 14, 3, navPhase);
         }
+        if (layer == ChartLayer.Routes && routeDraft is null) DrawFreightContractLines(navPhase);
         if (layer == ChartLayer.Routes)
             draw.Text("LANE WIDTH · FULFILLED T / 60s · ○ RESERVED · ● LOADED", 64, 790, 11, Ink.Dim);
         // Physical raider flotillas are visible on the chart with their size and

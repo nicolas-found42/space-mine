@@ -229,7 +229,53 @@ internal sealed partial class FarClaimGame
                 if (Shown("RETRY IN")) throw new InvalidOperationException("An active founding still showed a retry time.");
                 Console.WriteLine("Embassy founding readout shows the intel gate, a deferred retry time and an active phase with its blocker.");
                 break;
-            case 58:
+            case 60:
+            {
+                campaign = Campaign.New();
+                campaign.Of(Banner.Freehold).Credits = 4000;
+                campaign.Local.Port!.MarketStock = new(Ore: 30, Ice: 30, Alloy: 30, Cells: 30);
+                var hauler = AddProbeShip(Hull.Hauler);
+                probeReadoutShip = hauler.Id;
+                // The nearest visited port that runs a refinery out of ore posts an ore lot from Home.
+                FreightTerms? offer = null;
+                foreach (var sector in campaign.State.Sectors)
+                {
+                    if (sector.Id == Catalog.Home || sector.Port is not { } port) continue;
+                    port.Facilities |= Catalog.Flag(Facility.Refinery);
+                    port.Stock = default;
+                    port.Funds = 5000;
+                    campaign.State.Progress.VisitedMask |= 1 << sector.Id.Value;
+                    if ((offer = campaign.QuoteFreight(Banner.Freehold, Catalog.Home, sector.Id, Material.Ore)) is not null) break;
+                }
+                var terms = offer ?? throw new InvalidOperationException("No port within reach accepted an ore lot.");
+                if (!campaign.Execute(new SignFreight(hauler.Id, terms)).Ok)
+                    throw new InvalidOperationException("The readout probe could not sign a freight contract.");
+                Navigate(Deck.Atlas);
+                ChooseAtlasLayer(ChartLayer.Routes);
+                selectedSector = Catalog.Home;
+                break;
+            }
+            case 62:
+            {
+                var hauler = campaign.Find(probeReadoutShip)!;
+                var outlook = campaign.AssessFreight(hauler)!.Value;
+                var terms = hauler.Freight!.Terms;
+                Expect($"{terms.Units} T {ShortMaterial(terms.Material)} · {outlook.RemainingSeconds}S · ETA {outlook.ArrivalSeconds}S",
+                    "The Routes layer did not draw the contract load, deadline and arrival.");
+                captureNext = "168-routes-freight-contract";
+                break;
+            }
+            case 63:
+                campaign.Find(probeReadoutShip)!.Fuel = 0;
+                break;
+            case 65:
+                Expect("· FUEL SHORT", "A blocked contract did not show its blocker on the Routes layer.");
+                captureNext = "169-routes-freight-blocked";
+                break;
+            case 66:
+                Console.WriteLine("Routes layer draws signed contracts with load, deadline and ETA, and a blocker when stalled.");
+                break;
+            case 67:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();

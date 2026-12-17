@@ -110,7 +110,8 @@ var scenarios = new (string Name, Action Run)[]
     ("war exhaustion truces, border ceasefire, vassals, commercial flipping, raider heat, and limit orders", FeatureGapScenarios.StrategicDiplomacyAndMarkets),
     ("corridor crises, situations, and post-Charter megastructures", FeatureGapScenarios.CrisisMegastructuresAndVictories),
     ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry),
-    ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run)
+    ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run),
+    ("freight outlook reports deadline, arrival and the first delivery blocker without changing state", InterfaceReadoutScenarios.FreightOutlook)
 };
 try
 {

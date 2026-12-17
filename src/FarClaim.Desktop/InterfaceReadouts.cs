@@ -135,4 +135,38 @@ internal sealed partial class FarClaimGame
         };
         return ($"{phase} · {Catalog.Sector(project.Site).Name.ToUpperInvariant()}{retry}", blocker);
     }
+
+    // Signed freight contracts on the Routes layer: the supplier-to-destination path in amber (red
+    // when blocked) with a pill naming the lot, the time to the deadline and the blocker or ETA.
+    private void DrawFreightContractLines(float phase)
+    {
+        Span<SectorId> path = stackalloc SectorId[16];
+        foreach (var ship in campaign.State.Ships)
+        {
+            if (!ship.Alive || ship.Banner != Banner.Freehold || ship.Freight is not { } job ||
+                campaign.AssessFreight(ship) is not { } outlook) continue;
+            var terms = job.Terms;
+            if (!campaign.Charted(terms.Supplier) || !campaign.Charted(terms.Destination)) continue;
+            var count = 0;
+            path[count++] = terms.Supplier;
+            var at = terms.Supplier;
+            while (at != terms.Destination && count < path.Length &&
+                   campaign.FindLane(at, terms.Destination, Banner.Freehold, false, out var next, out _) && next != at)
+                path[count++] = at = next;
+            if (at != terms.Destination && count < path.Length) path[count++] = terms.Destination;
+            var tint = outlook.Blocker is null ? Ink.Amber : Ink.Red;
+            for (var i = 1; i < count; i++)
+                draw.Dash(MapPoint(path[i - 1]), MapPoint(path[i]), Ink.Alpha(tint, 220), 9, 2.6f, -phase);
+            var a = MapPoint(path[0]);
+            var b = MapPoint(path[Math.Min(1, count - 1)]);
+            var along = b - a;
+            var normal = along.LengthSquared() > 1 ? Vector2.Normalize(new(-along.Y, along.X)) : new(0, -1);
+            if (normal.Y > 0) normal = -normal;
+            // The flagship's arrival depends on the pilot, so only fleet carriers show an estimate.
+            var detail = outlook.Blocker ?? (ship.Id != campaign.Flagship.Id && outlook.ArrivalSeconds is { } eta ? $"ETA {eta}S" :
+                job.Phase == FreightPhase.Loaded ? "LOADED" : "AWAITING PICKUP");
+            DrawMapPill(a + along * .42f + normal * 16, $"{terms.Units} T {ShortMaterial(terms.Material)} · {outlook.RemainingSeconds}S · {detail}",
+                10, tint);
+        }
+    }
 }
