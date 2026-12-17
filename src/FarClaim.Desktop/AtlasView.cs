@@ -721,7 +721,10 @@ internal sealed partial class FarClaimGame
         if (pledgeNeedsRecovery)
             Button(new(1035, 817, 349, 24), "REVIEW PLEDGE", () => { branch = Branch.Security; Navigate(Deck.Charter); }, selected: true);
         else if (pledge is not null)
-            DrawTrimmed(DescribeCorridorProof(pledge), 1036, 826, 347, 12, Ink.Mint);
+        {
+            DrawTrimmed(DescribeCorridorProof(pledge), 1036, 815, 347, 12, Ink.Mint);
+            DrawTrimmed(CorridorProofNextAction(pledge), 1036, 830, 347, 11, Ink.Amber);
+        }
         else if (layer == ChartLayer.Claims && campaign.PostedSurveyAt(id) is { } bulletin)
             DrawTrimmed($"ASSAY BULLETIN · {Catalog.Sector(bulletin.Site).Name} / {ShortMaterial(bulletin.Trace)}",
                 1036, 826, 347, 12, Ink.Mint);

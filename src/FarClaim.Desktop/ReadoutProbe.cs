@@ -349,7 +349,59 @@ internal sealed partial class FarClaimGame
             case 80:
                 Console.WriteLine("Yard and fleet waits name the inbound tonnage and ETA, or say nothing is inbound.");
                 break;
-            case 81:
+            case 85:
+            {
+                campaign = Campaign.New();
+                foreach (var value in new[] { 0, 1, 2, 3, 4, 5, 6 })
+                {
+                    var sector = campaign.At(new(value));
+                    sector.Controller = Banner.Freehold;
+                    sector.Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Stock = new(Cells: 14), SupplySeconds = 14 };
+                }
+                var quote = campaign.QuoteCorridorProof(CorridorEvidence.FrontierDelivery)
+                    ?? throw new InvalidOperationException("The readout probe could not quote a corridor proof.");
+                if (!Apply(new PledgeCorridor(quote.Mode, quote.First, quote.Second)).Ok)
+                    throw new InvalidOperationException("The readout probe could not pledge a corridor proof.");
+                Navigate(Deck.Atlas);
+                ChooseAtlasLayer(ChartLayer.Claims);
+                selectedSector = quote.Second;
+                break;
+            }
+            case 87:
+            {
+                var offer = campaign.State.Progress.CorridorProof!.Offer;
+                Expect($"NEXT · LOAD 2 T CELLS AT {Catalog.Sector(offer.First).Name.ToUpperInvariant()}",
+                    "An unloaded frontier proof did not say where to load the witness lot.");
+                campaign.State.Progress.CorridorProof = new(offer, campaign.Flagship.Id, InHold: 2);
+                break;
+            }
+            case 89:
+            {
+                var offer = campaign.State.Progress.CorridorProof!.Offer;
+                Expect($"NEXT · STORE 2 T CELLS IN {Catalog.Sector(offer.Second).Name.ToUpperInvariant()} DEPOT",
+                    "A loaded frontier proof did not say where to store the lot.");
+                campaign.State.Progress.CorridorProof = new(offer, campaign.Flagship.Id, InDepot: 2);
+                break;
+            }
+            case 91:
+                Expect("RECHARGES AT 6S CHARGE · NOW 14S", "A stored frontier proof did not explain the pending relay recharge.");
+                captureNext = "172-corridor-proof-next";
+                campaign.At(campaign.State.Progress.CorridorProof!.Offer.Second).Port!.Stock = default;
+                break;
+            case 93:
+            {
+                Expect("NEXT · STOCK A CELL IN", "A relay with no spendable cell did not ask for one.");
+                var proof = campaign.State.Progress.CorridorProof!;
+                campaign.State.Progress.CorridorProof = proof with { SecondRecharged = true };
+                campaign.At(proof.Offer.Second).HostileSeconds = 9;
+                break;
+            }
+            case 95:
+                // A witnessed recharge still certifies only while both relays are supplied and clear.
+                Expect("NEXT · KEEP BOTH RELAYS CLAIMED, SUPPLIED AND CLEAR", "A contested witnessed proof did not name the hold condition.");
+                Console.WriteLine("Corridor proof dossier names the next step: load, store, recharge, stock a cell, then hold.");
+                break;
+            case 96:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();

@@ -180,4 +180,30 @@ internal sealed partial class FarClaimGame
         // Fleet status lines are sentence case; keep the ETA acronym upright there.
         return sentence ? text.ToLowerInvariant().Replace("eta ", "ETA ", StringComparison.Ordinal) : text;
     }
+
+    // The single step that advances a pledged corridor proof, read from the same witness rules
+    // Core applies: a relay recharge is only witnessed when it draws a spendable depot cell.
+    private string CorridorProofNextAction(CorridorProof proof)
+    {
+        var offer = proof.Offer;
+        var first = Catalog.Sector(offer.First).Name.ToUpperInvariant();
+        var second = Catalog.Sector(offer.Second).Name.ToUpperInvariant();
+        if (proof.SecondRecharged && (offer.Mode == CorridorEvidence.FrontierDelivery || proof.FirstRecharged))
+            return campaign.ProofEndpointsInCorridor(offer, fullySupplied: true)
+                ? "PROOF WITNESSED · HOLD THE CORRIDOR"
+                : "NEXT · KEEP BOTH RELAYS CLAIMED, SUPPLIED AND CLEAR";
+        if (offer.Mode == CorridorEvidence.ReserveEndurance)
+            return RechargeStep(proof.FirstRecharged ? offer.Second : offer.First);
+        if (proof.InDepot >= 2) return RechargeStep(offer.Second);
+        if (proof.InHold > 0) return $"NEXT · STORE {proof.InHold} T CELLS IN {second} DEPOT";
+        return $"NEXT · LOAD 2 T CELLS AT {first} FOR {second}";
+
+        string RechargeStep(SectorId at)
+        {
+            var name = Catalog.Sector(at).Name.ToUpperInvariant();
+            return campaign.At(at).Port is { } port && Campaign.DepotSpendable(port, Material.Cells, PortSupplyPriority.Survival) > 0
+                ? $"NEXT · {name} RECHARGES AT 6S CHARGE · NOW {port.SupplySeconds}S"
+                : $"NEXT · STOCK A CELL IN {name} DEPOT TO RECHARGE";
+        }
+    }
 }
