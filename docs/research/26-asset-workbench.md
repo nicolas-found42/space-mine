@@ -2,9 +2,9 @@
 
 ## What ships
 
-Four new PNGs are embedded in the desktop game. The scene files are Python programs in this repository. They build the art from geometry, lighting, gradients and seeded noise. They read no photographs, game screenshots, external textures, models or image generation services. The game needs none of the authoring tools at runtime.
+Four legacy PNGs remain embedded in the desktop game project (`Assets/*.png` is an `EmbeddedResource` in `FarClaim.Desktop.csproj`), but **at HEAD `3e03059` they are unreferenced dead payload**: `Procedural.cs` bakes all runtime art, and the `Exchange`, `Hangar`, `Mining` and `Wake` properties resolve to generated textures (home station, blueprint plates, nebula) rather than these files (`Procedural.cs:42-54`). The scene files are Python programs in this repository. They build the legacy art from geometry, lighting, gradients and seeded noise, reading no photographs, game screenshots, external textures, models or image generation services. The game needs none of the authoring tools at runtime.
 
-| File in src/FarClaim.Desktop/Assets | Pixels | How it was made |
+| Legacy file in src/FarClaim.Desktop/Assets | Pixels | How it was made |
 |---|---|---|
 | Exchange.png | 1024 × 1024, RGBA | A twelve-spoke orbital station assembled from repeating mechanical parts. Its amber structures leave cyan for the navigational overlay. |
 | Hangar.png | 1920 × 990, RGBA | A twin-rail Wren and dock machinery seen obliquely. The ship and bright work lights occupy the open side of the fleet panel. |
@@ -26,7 +26,7 @@ shasum -a 256 src/FarClaim.Desktop/Assets/{Exchange,Hangar,Mining,Wake}.png
 
 A full run replaces the four outputs. For a quick review, create `.afk/ui`, add `--preview` after the scene name and use `-- --preview` after the sky script path. Preview images go to that directory. Examine the output in context at the berth, fleet registry, charter office and on the atlas. A bright contour through a label is a reason to adjust the light or composition before changing the text.
 
-[Scene construction](../../scripts/render_shipyard.py) and [sky synthesis](../../scripts/render_wake.py) produced these SHA-256 digests. A second sky render matched exactly on the same machine. Cycles builds and PNG metadata can vary across hosts.
+[Scene construction](../../scripts/render_shipyard.py) and [sky synthesis](../../scripts/render_wake.py) produced these SHA-256 digests. They are the digests of the legacy PNGs still checked in; at HEAD `3e03059` those PNGs are not loaded, so rebuilding them changes only the dead embedded assets, not the procedural runtime art. A second sky render matched exactly on the same machine. Cycles builds and PNG metadata can vary across hosts.
 
 ```text
 5c513ad065289426083a9009323c90024ba920c03097799f3a91022f4fdae5b7  Exchange.png
@@ -53,3 +53,5 @@ The optional `ui-workand/Index.html` opens offline. Filter by collection, game o
 The working set contains 505 original references and 851 additions from 68 Steam galleries, for 1,356 references across 78 games, plus 202 captures from Far Claim. Four duplicate or near-duplicate candidates and seven unsuitable files were excluded during expansion. The final inventory passed file decoding, dimension and distinct SHA-256 checks. Similar images can still occur in different views or crops.
 
 The new references carry automated section labels. A question mark marks the 176 predictions below 0.70 confidence. Review the frame before using a label as evidence. The [interface benchmark](25-interface-benchmark.md) uses ten specified examples from the original collection. All external images are local comparison material. They are excluded from Git and the game build.
+
+**Audit 2026-12-16 (HEAD 3e03059).** Verified the four `Assets/*.png` SHA-256 digests match the text above, both `scripts/render_shipyard.py` and `scripts/render_wake.py` exist, and the `ui-workand/` bundle is excluded via `.git/info/exclude`: `Index.html` and `Combined Sources.csv` exist, with 505 original + 851 Steam-gallery additions from 68 galleries = 1,356 references across 78 non-Far-Claim games, plus 202 Far Claim captures = 1,558 rows, and 176 confidence values below 0.70. The key HEAD correction is that these four PNGs are embedded but unreferenced dead payload; runtime art is all procedural (`Procedural.cs:42-54`). Blender CLI link resolved via Keenable; remaining external tool-survey links and the duplicate/unsuitable-file exclusion count were not re-verified this pass.

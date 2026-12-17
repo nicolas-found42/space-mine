@@ -10,11 +10,11 @@ internal sealed partial class FarClaimGame
     private const int CorridorClaimGoal = 7;
     private static readonly Rectangle CommandAlertRow = new(0, 84, Width, CommandAlertBottom - 84);
     private readonly record struct HomeAlert(string Heading, string? Defence);
-    private static readonly (Deck Deck, string Label, string Key, int Width, Mark Icon)[] CommandTabs =
+    private static readonly (Deck Deck, string Label, string Key, string Binding, int Width, Mark Icon)[] CommandTabs =
     [
-        (Deck.Cockpit, "PILOT", "F1", 104, Mark.Pilot), (Deck.Atlas, "ATLAS", "TAB", 116, Mark.Atlas),
-        (Deck.Fleet, "FLEET", "F2", 104, Mark.Fleet), (Deck.Station, "STATION", "F4", 124, Mark.Station),
-        (Deck.Charter, "CHARTERS", "F3", 134, Mark.Charter)
+        (Deck.Cockpit, "PILOT", "F1", Bind.Pilot, 104, Mark.Pilot), (Deck.Atlas, "ATLAS", "TAB", Bind.Atlas, 116, Mark.Atlas),
+        (Deck.Fleet, "FLEET", "F2", Bind.Fleet, 104, Mark.Fleet), (Deck.Station, "STATION", "F4", Bind.Station, 124, Mark.Station),
+        (Deck.Charter, "CHARTERS", "F3", Bind.Charters, 134, Mark.Charter)
     ];
 
     private void DrawTop()
@@ -28,9 +28,10 @@ internal sealed partial class FarClaimGame
         draw.Arc(seal, 27, 2.2f, 3.3f, Ink.Amber, 2);
         draw.Line(seal + new Vector2(-22, 16), seal + new Vector2(23, -17), Ink.Amber, 1);
         Glyph(Banner.Freehold, seal, 12, Ink.Amber);
-        draw.Head("FAR CLAIM", 87, 14, 28, Ink.Text);
+        draw.Head("FAR CLAIM", 87, 14, TextSizeInside(draw.Display, "FAR CLAIM", 28, 117, 38), Ink.Text);
         Control(new(210, 12, 112, 37), "SETTINGS ESC", OpenSettings, selected: deck == Deck.Settings,
-            style: ControlStyle.Tab, glyph: Mark.Menu, shortcut: "ESC", visible: "SETTINGS");
+            style: ControlStyle.Tab, glyph: controllerActive ? Mark.Menu : Mark.None,
+            shortcut: controllerActive ? null : Shortcut(Bind.Back), visible: controllerActive ? "MENU" : "SETTINGS");
         draw.Rect(89, 60, 5, 5, Ink.Mint);
         draw.Text(Trim($"{sector.Mark} · {sector.Name.ToUpperInvariant()}", 214, 13), 101, 55, 13, Ink.Dim);
         var log = campaign.State.Progress;
@@ -49,11 +50,11 @@ internal sealed partial class FarClaimGame
             {
                 if (current == Deck.Station) OpenLocalStation();
                 else Navigate(current);
-            }, !locked, deck == current, ControlStyle.Tab, item.Icon, shortcut: item.Key, visible: item.Label,
+            }, !locked, deck == current, ControlStyle.Tab, item.Icon, shortcut: controllerActive ? null : Shortcut(item.Binding), visible: item.Label,
                 disabledReason: lockedReason);
             if (!locked && current == Deck.Charter && charterPulseLeft > 0 && settings.OnboardingEnabled)
             {
-                var pulse = (MathF.Sin(worldTime * 7.4f) + 1f) * .5f;
+                var pulse = reducedMotion || settings.LowFlash ? .35f : (MathF.Sin(worldTime * 7.4f) + 1f) * .5f;
                 var pulseBox = new Rectangle(x, 22, item.Width, 39);
                 draw.Glow(new Vector2(pulseBox.Center.X, pulseBox.Center.Y), 96 + pulse * 42,
                     Ink.Alpha(Ink.Amber, (int)(34 + pulse * 88)));
@@ -87,7 +88,7 @@ internal sealed partial class FarClaimGame
             var pausedCycle = $"PAUSED · {cycle}";
             draw.Text(pausedCycle, cycleLeft, 15, RibbonTextSize(pausedCycle, creditLeft - cycleLeft - 7, 12), Ink.Amber);
             Control(new(1100, 34, 123, 31), "RESUME CAMPAIGN", TogglePlanningPause, selected: true,
-                style: ControlStyle.Tab, shortcut: "P", visible: "RESUME");
+                style: ControlStyle.Tab, shortcut: controllerActive ? null : Shortcut(Bind.Pause), visible: "RESUME");
         }
         else draw.Text(cycle, cycleLeft, 38, RibbonTextSize(cycle, creditLeft - cycleLeft - 7, 14), Ink.Dim);
         DrawMark(Mark.Credits, new(1322, 29), 8, Ink.Amber);
@@ -95,7 +96,7 @@ internal sealed partial class FarClaimGame
         if (creditDeltaSeconds > 0)
             DrawRibbonCredits(creditDelta, creditLeft, 1329, 47, 13, creditDelta > 0 ? Ink.Mint : Ink.Red, showSign: true);
         Control(new(1350, 22, 58, 40), "F10", () => Navigate(Deck.Help), true, deck == Deck.Help,
-            ControlStyle.Tab, shortcut: "F10", visible: "");
+            ControlStyle.Tab, shortcut: controllerActive ? "?" : Shortcut(Bind.Handbook), visible: "");
         draw.Center("HELP", new(1379, 65), 12, Ink.Dim);
         DrawCommandAlert();
     }
@@ -334,9 +335,9 @@ internal sealed partial class FarClaimGame
 
     private void Heading(string title, string caption)
     {
-        draw.Head(title, 38, 109, 54, Ink.Text);
+        draw.Head(title, 38, 109, TextSizeInside(draw.Display, title, 54, 1030, 58), Ink.Text);
         draw.Rect(40, 168, 52, 2, Ink.Amber);
-        draw.Text(caption, 41, 176, 16, Ink.Dim);
+        DrawTrimmed(caption, 41, 176, 1339, 16, Ink.Dim);
     }
 
     private void Label(string text, float x, float y, Color? color = null) => draw.Text(text, x, y, 15, color ?? Ink.Dim);

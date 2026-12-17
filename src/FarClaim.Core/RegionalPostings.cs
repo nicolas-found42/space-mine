@@ -86,10 +86,18 @@ public sealed partial class Campaign
         return ActionResult.Accept($"{ship.Name} resumed its standing order.");
     }
 
+    public bool HasCompletedCrewPosting(PostingDuty duty) =>
+        Enum.IsDefined(duty) && ((State.CharterRewards?.CompletedPostingMask ?? 0) & (1u << (int)duty)) != 0;
+
     private void ClosePosting(Ship ship, PostingOutcome outcome)
     {
         if (ship.Posting is not { } posting) return;
         ship.LastPosting = new(posting.Offer.Duty, outcome, State.Tick);
+        if (posting.Filed && outcome is PostingOutcome.Completed or PostingOutcome.Resumed)
+        {
+            var rewards = State.CharterRewards ??= new();
+            rewards.CompletedPostingMask |= 1u << (int)posting.Offer.Duty;
+        }
         ship.Posting = null;
         ship.Status = outcome is PostingOutcome.Completed or PostingOutcome.Resumed ? "Returning to standing duty" :
             $"Posting ended · {outcome}";
@@ -161,6 +169,7 @@ public sealed partial class Campaign
         Of(ship.Banner).Shipped++;
         ship.Deliveries++;
         ship.TonsDelivered++;
+        RecordFirstAutonomousDelivery(ship, offer.Depot);
         ship.LifetimeMargin += offer.SamplePay;
         ship.Posting = posting with { SampleAboard = false, Filed = true };
         ship.Status = $"Sample filed · {offer.SamplePay} cr paid from depot treasury";
@@ -172,8 +181,11 @@ public sealed partial class Campaign
         ship.Order = new(Duty.Haul, offer.Source, offer.Depot, Material.Cells, StockTarget: 20);
         try
         {
+            var delivered = ship.TonsDelivered;
             if (ship.Shipment is { } cargo) Carry(ship, cargo, clock);
             else HaulOrder(ship, clock);
+            if (ship.TonsDelivered > delivered && ship.Posting is { Filed: false } posting)
+                ship.Posting = posting with { Filed = true };
         }
         finally { ship.Order = retained; }
     }

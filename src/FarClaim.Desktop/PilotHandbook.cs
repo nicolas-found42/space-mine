@@ -1,4 +1,5 @@
 using FarClaim.Core;
+using Microsoft.Xna.Framework.Input;
 using Microsoft.Xna.Framework;
 
 namespace FarClaim.Desktop;
@@ -8,110 +9,320 @@ internal sealed partial class FarClaimGame
     private static readonly (string Heading, (string[] Keys, string Text)[] Rows)[] Handbook =
     [
         ("FLIGHT", [
-            (["W", "UP"], "Thrust · release to coast"), (["A", "D", "LEFT", "RIGHT"], "Rotate the hull"),
-            (["SPACE", "S", "DOWN"], "Brake and settle for docking"),
+            ([Bind.Thrust, "UP"], "Thrust · release to coast"), ([Bind.TurnLeft, Bind.TurnRight, "LEFT", "RIGHT"], "Rotate the hull"),
+            ([Bind.Brake, "S", "DOWN"], "Brake and settle for docking"),
             (["MOUSE"], "Cursor aim is active over flight by default"),
-            (["SHIFT"], "Hold to aim with cursor when steering is off"),
-            (["L"], "Cycle flight assist (coast / free / course)"),
-            (["E", "B"], "Dock or release / cycle power")]),
+            ([Bind.CursorAim], "Hold to aim with cursor when steering is off"),
+            ([Bind.FlightAssist], "Cycle flight assist (coast / free / course)"),
+            ([Bind.Dock, Bind.Power], "Dock or release / cycle power")]),
         ("MINING & COMBAT", [
-            (["Q", "H"], "Survey / skim an ice cloud"), (["R", "LMB"], "Quick-cut with the selected mode"),
-            (["F", "RMB"], "Fire on hostile craft"),
-            (["Z", "T"], "Precision trace / strip cut with loss"),
-            (["X", "SPACE"], "Core pulse · hold both to steady"), (["RMB HOLD"], "Open quick-cut radial mode wheel"),
-            (["G", "Y", "K"], "Tender / drone cut / operate fitted plant")]),
+            ([Bind.Scan, Bind.Skim], "Survey / skim an ice cloud"), ([Bind.Cut, "LMB"], "Quick-cut with the selected mode"),
+            ([Bind.Fire, "RMB TAP"], "Fire on hostile craft"),
+            ([Bind.Precision, Bind.Strip], "Precision trace / strip cut with loss"),
+            ([Bind.Pulse, Bind.Brake], "Core pulse · hold both to steady"), (["RMB HOLD"], "Open quick-cut radial mode wheel"),
+            ([Bind.Tender, Bind.Cutter, Bind.Plant], "Tender / drone cut / operate fitted plant")]),
         ("NAVIGATION & COMMAND", [
-            (["C", "J"], "Lock gate / jump in range"), (["WHEEL", "TAB"], "Zoom / open sector atlas"),
-            (["P"], "Pause in Atlas / resume"),
-            (["V"], "Mining operations"),
-            (["F1", "F2", "F3", "F4"], "Pilot / fleet / charters / station"),
-            (["F5", "F8", "F10"], "Save / restore / handbook"),
-            (["ESC"], "Settings · back to previous deck"), (["ENTER"], "Activate focused control")])
+            ([Bind.Gate, Bind.Jump], "Lock gate / jump in range"), (["WHEEL", Bind.Atlas], "Zoom / open sector atlas"),
+            ([Bind.Pause], "Pause in Atlas / resume"),
+            ([Bind.Operations], "Mining operations"),
+            ([Bind.Pilot, Bind.Fleet, Bind.Charters, Bind.Station], "Pilot / fleet / charters / station"),
+            ([Bind.Save, Bind.Restore, Bind.Handbook], "Save / restore / handbook"),
+            ([Bind.Back], "Settings · back to previous deck"), (["ENTER"], "Activate focused control")])
     ];
 
     private bool advancedHelm;
     private static readonly (string Heading, (string[] Keys, string Text)[] Rows)[] HelmHandbook =
     [
         ("MANEUVERING", [
-            (["U", ",", "."], "Reverse / slide left or right"),
-            (["L"], "Coast / free drift / trim slip"),
-            (["N", "I"], "Burst on shields / hold for travel"),
-            (["BACK"], "Hold to turn and stop"),
-            (["Q", "SPACE"], "Read current / brake against it")]),
+            ([Bind.Reverse, Bind.StrafeLeft, Bind.StrafeRight], "Reverse / slide left or right"),
+            ([Bind.FlightAssist], "Coast / free drift / trim slip"),
+            ([Bind.Boost, Bind.Travel], "Burst on shields / hold for travel"),
+            ([Bind.Retro], "Hold to turn and stop"),
+            ([Bind.Scan, Bind.Brake], "Read current / brake against it")]),
         ("FLIGHT COMPUTER", [
-            (["O"], "Open / release tracking"),
+            ([Bind.HelpGuide], "Open / release tracking"),
             (["1", "2", "3"], "Berth / gate / seam"),
             (["4", "5", "6"], "Surveyed ice / ally / cargo"),
             (["7", "8", "9"], "Match velocity / approach / hold"),
             (["0", "-", "+"], "Orbit or reverse / trim radius"),
-            (["W", "A", "D"], "Steer to take over")]),
+            ([Bind.Thrust, Bind.TurnLeft, Bind.TurnRight], "Steer to take over")]),
         ("FLIGHT PLAN & CONVOY", [
             (["R", "G"], "Atlas · add stop / plot course"),
-            (["2", "8", "J"], "Track gate, approach, jump"),
-            (["1", "8", "E"], "Approach and dock"),
-            (["4", "8", "H"], "Track ice and skim"),
+            (["2", "8", Bind.Jump], "Track gate, approach, jump"),
+            (["1", "8", Bind.Dock], "Approach and dock"),
+            (["4", "8", Bind.Skim], "Track ice and skim"),
             (["[", "]"], "Formation / spacing"),
             (["SHIFT", "J"], "Jump all escorts"),
-            (["CTRL", "J"], "Jump ready escorts")])
+            (["CTRL", Bind.Jump], "Jump ready escorts")])
     ];
+
+
+    private enum HandbookPage { Controls, Checkout, Controller, FirstOrder }
+    private HandbookPage handbookPage;
+    private int handbookGroup;
+
+    private (string Heading, (string[] Keys, string Text)[] Rows)[] ControllerHandbook =>
+    [
+        ("FLY THE SHIP", [
+            ([bindings.SwapFlightSticks ? "RS" : "LS", bindings.SwapFlightSticks ? "LS" : "RS"], "Thrust and strafe / aim and turn"),
+            ([FlightKey(Buttons.LeftShoulder), FlightKey(Buttons.RightShoulder)], "Brake / shield boost"),
+            ([FlightKey(Buttons.LeftStick), FlightKey(Buttons.RightStick)], "Spool travel / turn and stop"),
+            ([FlightKey(Buttons.A), FlightKey(Buttons.B)], "Berth / jump through the locked gate"),
+            ([FlightKey(Buttons.DPadUp), FlightKey(Buttons.DPadDown)], "Lock nearest gate / cycle flight assist")]),
+        ("CUT & NAVIGATE", [
+            ([FlightKey(Buttons.X)], "Survey an aimed rock"),
+            ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.RightTrigger)], "Use the selected tool / fire gun"),
+            ([FlightKey(Buttons.DPadLeft), FlightKey(Buttons.DPadRight)], "Cycle mining mode"),
+            ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.LeftShoulder)], "Core mode · hold both to steady"),
+            ([FlightKey(Buttons.Y), "VIEW"], "Mining operations / Atlas"),
+            (["MENU"], "Open or close Settings")]),
+        ("OPERATE A DECK", [
+            (["DPAD", "LS"], "Move focus; hold to repeat"),
+            (["A", "B"], "Activate / go back"),
+            (["LB", "RB"], "Workspace / focus primary action"),
+            (["DPAD LEFT", "DPAD RIGHT"], "Adjust a focused mixer slider"),
+            (["X", "Y"], "Naming · add chosen letter / erase")])
+    ];
+
+    private string Shortcut(string action) => InputBindings.KeyLabel(bindings.Get(action));
 
     private void DrawHelp()
     {
-        Heading("Pilot handbook", "Campaign paused. Esc opens Settings · F10 returns to the handbook.");
-        Control(new(1005, 133, 388, 47), "TOGGLE FLIGHT GUIDE", () => advancedHelm = !advancedHelm,
-            style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: "O",
-            visible: advancedHelm ? "BASIC CONTROLS" : "ADVANCED FLIGHT");
-        if (WideHandbook)
+        var hint = controllerActive ? ControllerDeckHint :
+            $"Campaign paused. {Shortcut(Bind.Back)} returns to flight · {Shortcut(Bind.HelpGuide)} switches flight guides.";
+        Heading("Pilot handbook", hint);
+        Control(new(38, 210, 292, 37), "CONTROL GUIDE", () => handbookPage = HandbookPage.Controls,
+            selected: handbookPage == HandbookPage.Controls, glyph: Mark.Pilot, visible: "FLIGHT CONTROLS");
+        Control(new(344, 210, 292, 37), "CHECKOUT GUIDE", () => handbookPage = HandbookPage.Checkout,
+            selected: handbookPage == HandbookPage.Checkout, glyph: Mark.Check, visible: "WAKE CHECK-OUT");
+        Control(new(650, 210, 292, 37), "CONTROLLER GUIDE", () => handbookPage = HandbookPage.Controller,
+            selected: handbookPage == HandbookPage.Controller, glyph: Mark.Menu, visible: "CONTROLLER");
+        if (handbookPage == HandbookPage.Controls)
+            Control(new(956, 210, 446, 37), "TOGGLE FLIGHT GUIDE", ToggleFlightGuide,
+                style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: controllerActive ? null : Shortcut(Bind.HelpGuide),
+                visible: advancedHelm ? "BASIC FLIGHT" : "ADVANCED FLIGHT");
+
+        if (handbookPage is HandbookPage.Checkout or HandbookPage.FirstOrder)
+            Control(new(956, 210, 446, 37), "FIRST ORDER GUIDE", () => handbookPage = HandbookPage.FirstOrder,
+                selected: handbookPage == HandbookPage.FirstOrder, glyph: Mark.Fleet, visible: "OUTFIT & FIRST CREW ORDER");
+        if (handbookPage == HandbookPage.FirstOrder)
         {
-            Surface(new(38, 212, 438, 430), Cyan);
-            Surface(new(490, 212, 438, 430), Cyan);
-            Surface(new(942, 212, 438, 430), Cyan);
-            DrawHandbookGroup(0, 58, 236, 398, wide: true);
-            DrawHandbookGroup(1, 510, 236, 398, wide: true);
-            DrawHandbookGroup(2, 962, 236, 398, wide: true);
+            DrawFirstOrderGuide();
+            return;
         }
-        else
+        if (handbookPage == HandbookPage.Checkout)
         {
-            Surface(new(38, 218, 1364, 583), Cyan);
-            DrawHandbookGroup(0, 65, 236, 398, wide: true);
-            DrawHandbookGroup(1, 512, 236, 398, wide: true);
-            DrawHandbookGroup(2, 960, 236, 398, wide: true);
+            DrawCheckoutGuide();
+            return;
         }
-        var footer = advancedHelm
-            ? "Advanced flight guide · O switches back to the basic control table · F10 closes the handbook."
-            : "Gamepad: left stick thrust/strafe · right stick aim · LT cut · RT fire · A berth · B jump · X scan · Settings [Esc] rebinds keys.";
-        draw.Text(Trim(footer, 960, 13), 42, WideHandbook ? 644 : 812, 13, Ink.Dim);
+        var sections = handbookPage == HandbookPage.Controller ? ControllerHandbook : advancedHelm ? HelmHandbook : Handbook;
+        if (CompactWorkspace)
+        {
+            for (var index = 0; index < sections.Length; index++)
+            {
+                var group = index;
+                Control(new(38 + index * 456, 258, 452, 40), $"HANDBOOK SECTION {index + 1}",
+                    () => handbookGroup = group, selected: handbookGroup == index, visible: sections[index].Heading);
+            }
+            var area = new Rectangle(38, 309, 1364, canvasHeight - 367);
+            Surface(area, Cyan);
+            DrawHandbookGroup(sections[handbookGroup], area.X + 22, area.Y + 10, area.Width - 44, spacious: true);
+            return;
+        }
+        for (var index = 0; index < sections.Length; index++)
+        {
+            var box = new Rectangle(38 + 456 * index, 260, 452, (WideHandbook ? 645 : 838) - 260);
+            Surface(box, Cyan);
+            DrawHandbookGroup(sections[index], box.X + 17, box.Y + 16, box.Width - 34);
+        }
     }
 
-    private int DrawHandbookGroup(int index, int left, int row, int width, bool wide)
+    private void ToggleFlightGuide()
     {
-        var (heading, entries) = (advancedHelm ? HelmHandbook : Handbook)[index];
-        draw.Text(heading, left, row, 15, Cyan);
-        draw.Rect(left, row + 21, width, 1, Ink.Line);
-        row += 29;
-        foreach (var (keys, description) in entries)
-        {
-            var x = left;
-            foreach (var key in keys)
-            {
-                Keycap(key, x, row, Ink.Amber);
-                x += KeyWidth(key) + 6;
-            }
-            var labelX = left + (wide ? 171 : 196);
-            var available = width - (labelX - left);
-            var size = wide ? 14 : 15;
-            var fit = draw.Mono.Fit(description, size, available);
-            if (fit >= description.Length)
-                draw.Text(description, labelX, row + 3, size, Ink.Text);
-            else
-            {
-                var space = description.AsSpan(0, fit).LastIndexOf(' ');
-                if (space > 0) fit = space;
-                draw.Text(description.AsSpan(0, fit), labelX, row, size, Ink.Text);
-                DrawTrimmed(description.AsSpan(fit).TrimStart(), labelX, row + 15, available, size, Ink.Text);
-            }
-            row += wide ? 30 : 25;
-        }
-        return row + 8;
+        handbookPage = HandbookPage.Controls;
+        advancedHelm = !advancedHelm;
     }
+
+    private void DrawHandbookGroup((string Heading, (string[] Keys, string Text)[] Rows) section,
+        int left, int row, int width, bool spacious = false)
+    {
+        if (!spacious)
+        {
+            draw.Text(section.Heading, left, row, 15, Cyan);
+            draw.Rect(left, row + 22, width, 1, Ink.Line);
+            row += 30;
+        }
+        var keyColumn = spacious ? 285 : 186;
+        var keySize = spacious ? 18 : 13;
+        var bodySize = spacious ? 19 : 14;
+        foreach (var (keys, description) in section.Rows)
+        {
+            var tags = keys.Select(key => bindings.Map.ContainsKey(key) ? Shortcut(key) : key);
+            var caption = string.Join(" / ", tags);
+            DrawTrimmed(caption, left, row, keyColumn - 12, keySize, Ink.Amber);
+            row += Math.Max(spacious ? WideHandbook ? 32 : 47 : 33,
+                DrawGuideParagraph(description, left + keyColumn, row, width - keyColumn, bodySize, Ink.Text) + 5);
+        }
+    }
+
+    private int DrawGuideParagraph(string text, int x, int y, int width, int size, Color tone)
+    {
+        var remaining = text.AsSpan();
+        var line = (int)MathF.Ceiling(draw.Mono.LineHeight(size));
+        var rows = 0;
+        while (!remaining.IsEmpty)
+        {
+            var fit = Math.Max(1, draw.Mono.Fit(remaining, size, width));
+            if (fit < remaining.Length && remaining[..fit].LastIndexOf(' ') is var space && space > 0) fit = space;
+            draw.Text(remaining[..fit], x, y + rows * line, size, tone);
+            remaining = remaining[fit..].TrimStart();
+            rows++;
+        }
+        return rows * line;
+    }
+
+    private void DrawCheckoutGuide()
+    {
+        var current = CheckoutStep;
+        const int left = 55;
+        Surface(new(38, 260, 756, 383), Cyan);
+        Surface(new(808, 260, 594, 383), Ink.Amber);
+        Section("FIRST SORTIE", left, 278, Cyan, Mark.Pilot);
+        Section("NEXT INVESTMENT", 828, 278, Ink.Amber, Mark.Station);
+        var rows = new (string Title, string Detail)[]
+        {
+            ("Survey the starter belt", "Aim at each of the three nearby boulders and use Survey."),
+            ("Cut and recover cargo", "Cut a surveyed seam. Fly slowly near the freed cargo to collect it."),
+            ("Expose a trace or split a core", "Use Precision on a surveyed seam or steady a Core pulse with Brake."),
+            ("Sell at an open Exchange", $"Brake before docking. Open Station → Exchange → Sell Hold and sell {Campaign.FirstSaleTons} t."),
+            ("Commission or crew a second ship", "Use the Shipyard and Crew services to unlock the Fleet deck.")
+        };
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var y = 311 + i * 62;
+            var done = CheckoutDone(i + 1);
+            var status = done ? "DONE" : i + 1 == current ? "NOW" : "LATER";
+            draw.Text(status, left, y, 12, done ? Ink.Mint : i + 1 == current ? Ink.Amber : Ink.Dim);
+            draw.Text(rows[i].Title, left + 88, y, 16, Ink.Text);
+            DrawTrimmed(rows[i].Detail, left + 88, y + 23, 621, 13, Ink.Dim);
+        }
+        DrawGuideParagraph("Refining · Bring raw ore to a refinery to build your own alloy supply.", 828, 311, 549, 15, Ink.Text);
+        DrawGuideParagraph("Hauling · After the first sale, review Cash at the Wake for a funded spot lot or array fitting.", 828, 380, 549, 15, Ink.Text);
+        DrawGuideParagraph("Security · Add an escort or patrol before sending crews into contested lanes.", 828, 449, 549, 15, Ink.Text);
+        var currentNeeds = campaign.EvaluateSideObjectives();
+        if (currentNeeds.Count > 0)
+        {
+            draw.Text(currentNeeds[0].Title.ToUpperInvariant(), 828, 520, 15, Ink.Amber);
+            DrawGuideParagraph(currentNeeds[0].Hint, 828, 550, 549, 14, Ink.Dim);
+        }
+    }
+    private void DrawFirstOrderGuide()
+    {
+        var box = new Rectangle(38, 260, 1364, 380);
+        Surface(box, Cyan);
+        Section("AFTER THE FIRST SALE", 60, 282, Cyan, Mark.Fleet);
+        const int left = 60;
+        var width = box.Width - 44;
+        if (campaign.State.CareerMilestones?.FirstAutonomousDelivery is { } delivery)
+        {
+            draw.Head("First crew delivery received", left, 323, 35, Ink.Mint);
+            var port = Catalog.Sector(delivery.Sector).Name;
+            DrawGuideParagraph(FirstOrderReceipt(delivery, port), left, 386, width, 19, Ink.Text);
+            DrawGuideParagraph("A crew transfer completes when cargo is unloaded into a depot or Exchange. " +
+                "Open Fleet to review current assignments, delivered tonnage, and any halt for low fuel, wages or storage.", left, 469, width, 17, Ink.Dim);
+            return;
+        }
+
+        var ship = OwnedFleet().Where(ship => ship.Id != campaign.Flagship.Id)
+            .OrderByDescending(ship => ship.Order.Duty is Duty.Mine or Duty.Haul or Duty.Salvage)
+            .ThenByDescending(ship => ship.Crew >= ship.RequiredCrew).FirstOrDefault();
+        Action next = () => handbookPage = HandbookPage.Checkout;
+        var actionLabel = "WAKE CHECK-OUT";
+        string? disabled = null;
+        var title = "Fund the first outfit";
+        var explanation = $"Sell {Campaign.FirstSaleTons} t at the Exchange, then use the proceeds for Fittings or a crew contract.";
+        var hasDispatchedCrew = ship?.Order.Duty is Duty.Mine or Duty.Haul or Duty.Salvage ||
+            ship?.Freight != null || ship?.Posting != null;
+        if (FirstSaleComplete && campaign.State.Progress.Refit == 0 && !hasDispatchedCrew)
+        {
+            title = "Compare a fitting at the station";
+            explanation = "Review the proposed heat, drive and cargo trade-offs before committing. A hold supports longer cargo runs, " +
+                "while a lighter rig preserves acceleration and braking.";
+            actionLabel = "OPEN FITTINGS";
+            next = () =>
+            {
+                SelectShip(campaign.Flagship);
+                service = ServicePage.Fittings;
+                OpenLocalStation();
+            };
+            if (!campaign.Flagship.Docked) disabled = "Berth at an accessible station with fitting services.";
+        }
+        else if (FirstSaleComplete && ship is null)
+        {
+            title = "Get a second hull";
+            explanation = "Build a hull at a shipyard or crew a locally available vessel. The flagship stays under your control " +
+                "while another hull mines or hauls on a repeatable order.";
+            actionLabel = "OPEN SHIPYARD";
+            next = () =>
+            {
+                service = ServicePage.Shipyard;
+                OpenLocalStation();
+            };
+            if (!campaign.Flagship.Docked) disabled = "Berth at a station with a shipyard.";
+        }
+        else if (FirstSaleComplete && ship is not null)
+        {
+            var running = ship.Order.Duty is Duty.Mine or Duty.Haul or Duty.Salvage;
+            var needsCrew = ship.Crew < ship.RequiredCrew;
+            title = needsCrew ? $"Crew {ship.Name}" : running ? $"Follow {ship.Name}'s delivery" : $"Draft {ship.Name}'s first order";
+            explanation = needsCrew
+                ? "Use Recruit Crew to fill the vessel's required complement. Bring enough credits for the hire and subsequent crew pay."
+                : running
+                    ? $"{ship.Order.Duty} from {Catalog.Sector(ship.Order.Source).Name} to {Catalog.Sector(ship.Order.Destination).Name}. " +
+                      $"{ship.Status}. A delivery counts when the receiver unloads the physical cargo."
+                    : "The Fleet draft suggests an ore-mining run to Wake Exchange. Review the work sector and receiving port, " +
+                      "then transmit the order. Cargo unloading pays the crew and updates delivered tonnage.";
+            next = () => OpenFirstWorkOrder(ship);
+            actionLabel = running || needsCrew ? "REVIEW SHIP IN FLEET" : "REVIEW MINING DRAFT";
+            disabled = FleetLockReason;
+        }
+        draw.Head(title, left, 323, TextSizeInside(draw.Display, title, 35, width, 52), Ink.Text);
+        DrawGuideParagraph(explanation, left, 386, width, 19, Ink.Dim);
+        Control(new(left, 543, 480, 52), "FOLLOW FIRST ORDER STEP", next, disabled is null,
+            style: ControlStyle.Primary, glyph: Mark.Fleet, visible: actionLabel, primaryFocus: true, disabledReason: disabled);
+    }
+
+    private string FirstOrderReceipt(CareerLandmark delivery, string port)
+    {
+        var carrier = delivery.Carrier is { } shipId && campaign.Find(shipId) is { } ship ? ship.Name : "Your crew";
+        var entry = delivery.Carrier is null ? null : campaign.RecentEconomyEntries(delivery.Sector).LastOrDefault(item =>
+            item.Tick == delivery.Tick && item.Ship == delivery.Carrier &&
+            item.Actor == Banner.Freehold && item.From == EconomyAccount.Vessel &&
+            item.To is EconomyAccount.Exchange or EconomyAccount.Depot && item.Units > 0);
+        if (entry is null) return $"{carrier} completed the first recorded delivery at {port}.";
+        var source = entry.Kind == EconomyEntryKind.FreightDelivery ? "freight contract" : "standing order";
+        var destination = entry.To == EconomyAccount.Exchange ? "Exchange stock" : "depot stock";
+        return $"{carrier} fulfilled a {source} at {port}, moving {entry.Units} t of {entry.Material} from its hold into {destination}.";
+    }
+
+    private void OpenFirstWorkOrder(Ship ship)
+    {
+        SelectShip(ship);
+        fleetAux = FleetAux.None;
+        fleetFilter = FleetFilter.All;
+        if (ship.Order.Duty == Duty.Standby)
+        {
+            orderDuty = Duty.Mine;
+            orderStart = campaign.State.Sectors.FirstOrDefault(sector => sector.Id != Catalog.Home &&
+                campaign.Charted(sector.Id) && campaign.CanPilotJump(Catalog.Home, sector.Id) &&
+                sector.Rocks.Any(rock => rock.Units > 0 && rock.Material == Material.Ore) &&
+                (sector.Controller is not { } controller || campaign.Between(ship.Banner, controller) != Relation.War))?.Id ?? Catalog.Home;
+            orderEnd = Catalog.Home;
+            orderMaterial = Material.Ore;
+            sellFleetCargo = true;
+            prospectNearby = false;
+        }
+        Navigate(Deck.Fleet);
+    }
+
 }

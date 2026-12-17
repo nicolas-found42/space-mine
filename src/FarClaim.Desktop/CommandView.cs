@@ -3,10 +3,7 @@ using Microsoft.Xna.Framework;
 
 namespace FarClaim.Desktop;
 
-// Legacy values remain in the enum so older callers and captures still compile;
-// the F6 deck now serves Mining operations only. Squadrons, officers, thermal
-// controls, hubs and limit orders live in Fleet and Station.
-internal enum CommandTab { Tactics, HubsOfficers, ExploreIntel, DiplomacyMarket, EndgameGalaxy, Mining }
+internal enum CommandTab { Mining, Telemetry }
 
 internal sealed partial class FarClaimGame
 {
@@ -22,8 +19,21 @@ internal sealed partial class FarClaimGame
 
     private void DrawCommandDeck()
     {
-        Heading("Mining operations", "Q surveys nearby seams. Mark a face to guide matching crews. F1 returns to the helm.");
-        TabButton(new(41, 206, 142, 34), "MINING   V", () => commandTab = CommandTab.Mining, true, true);
-        DrawMining();
+        var telemetry = commandTab == CommandTab.Telemetry;
+        if (telemetry) Heading("Field instruments", "Track local contacts, set a navigation fix or activate a recovered relic.");
+        else Heading("Mining operations", $"{bindings.Get(Bind.Scan)} surveys nearby seams. Mark a face to guide matching crews.");
+        TabButton(new(41, 206, 142, 34), $"MINING   {Shortcut(Bind.Operations)}", () => commandTab = CommandTab.Mining, true, !telemetry);
+        TabButton(new(196, 206, 225, 34), "FIELD INSTRUMENTS", () =>
+        {
+            overviewOrdering.Clear();
+            commandTab = CommandTab.Telemetry;
+        }, true, telemetry);
+        var focused = campaign.State.DirectionalScan;
+        TabButton(new(434, 206, 285, 34), focused ? "SURVEY   /   FORWARD 60 DEG" : "SURVEY   /   FULL CIRCLE",
+            () => Apply(new SetDirectionalScan(!focused)), true, focused);
+        DrawTrimmed($"{campaign.SurveyReach:0} U COLD   ·   {(focused ? "Point the bow at distant seams" : "Choose forward scan for 60% more range")}",
+            736, 215, 645, 15, Ink.Dim);
+        if (telemetry) DrawTelemetry();
+        else DrawMining();
     }
 }

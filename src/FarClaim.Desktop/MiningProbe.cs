@@ -128,12 +128,12 @@ internal sealed partial class FarClaimGame
                 campaign.Flagship.Fuel = 14;
                 ProbeClick(1290, 448);
                 break;
-            case 49: ProbeClick(1050, 644); break;
+            case 49: ProbeClick(1150, 578); break;
             case 52:
                 if (campaign.Flagship.Packed.Ore != 4) throw new InvalidOperationException($"Press missed the rail. {toast}");
                 captureNext = "115-sealed";
                 break;
-            case 55: ProbeClick(1120, 641); break;
+            case 55: ProbeClick(1310, 578); break;
             case 58: ProbeClick(1100, 770); break;
             case 61:
                 if (campaign.Flagship.Fuel != 16 || campaign.Flagship.Cargo != new Load(Ore: 8))

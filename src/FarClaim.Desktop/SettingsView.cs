@@ -11,6 +11,13 @@ internal sealed partial class FarClaimGame
         ["DEFAULT PALETTE", "DEUTERANOPIA", "PROTANOPIA", "TRITANOPIA"];
     private static readonly string[] DisplayModeNames = ["WINDOWED", "BORDERLESS", "FULLSCREEN"];
 
+    private int bindingPage;
+    private bool confirmResetKeys;
+    private const int BindingRows = 8;
+    private enum SettingsPage { Comfort, Mixer, Keyboard }
+    private SettingsPage settingsPage;
+    private bool CompactWorkspace => Math.Min(Window.ClientBounds.Width, viewport.Width) <= 1280;
+
     private Texture2D BlueprintHangarArt => art.BlueprintHangar;
     private Texture2D BlueprintMiningArt => art.BlueprintMining;
     private Texture2D BlueprintWakeArt => art.BlueprintWake;
@@ -30,6 +37,7 @@ internal sealed partial class FarClaimGame
         audio.MasterLevel = Math.Clamp(settings.MasterLevel, 0f, 1f);
         audio.EffectsLevel = Math.Clamp(settings.EffectsLevel, 0f, 1f);
         audio.DriveLevel = Math.Clamp(settings.ThrustersLevel, 0f, 1f);
+        audio.BedLevel = Math.Clamp(settings.BedLevel, 0f, 1f);
         audio.MusicLevel = Math.Clamp(settings.MusicLevel, 0f, 1f);
         audio.UiLevel = Math.Clamp(settings.UiLevel, 0f, 1f);
     }
@@ -65,6 +73,10 @@ internal sealed partial class FarClaimGame
         if (deck is Deck.Settings or Deck.Recovery) return;
         rebindingAction = null;
         bindingNotice = "";
+        confirmResetKeys = false;
+        showControllerBindings = false;
+        pendingPadSwap = null;
+        settingsPage = SettingsPage.Comfort;
         settingsReturnDeck = deck;
         Navigate(Deck.Settings);
     }
@@ -150,19 +162,24 @@ internal sealed partial class FarClaimGame
         SaveSettingsQuietly();
     }
 
+    private void ToggleFieldLegibility()
+    {
+        settings.FieldLegibility = !settings.FieldLegibility;
+        if (settings.FieldLegibility)
+        {
+            settings.LowFlash = true;
+            settings.AudioCaptions = true;
+            if (!reducedMotion) ToggleReducedMotion();
+        }
+        SaveSettingsQuietly();
+    }
+
+    private static bool IsMixerLabel(string? label) =>
+        label is "MASTER" or "EFFECTS" or "THRUSTERS" or "MUSIC" or "UI / RADIO" or "AMBIENCE";
+
     private void AdjustSettingSlider(string label, float delta)
     {
-        switch (label)
-        {
-            case "MASTER": settings.MasterLevel = Math.Clamp(settings.MasterLevel + delta, 0, 1); break;
-            case "EFFECTS": settings.EffectsLevel = Math.Clamp(settings.EffectsLevel + delta, 0, 1); break;
-            case "THRUSTERS": settings.ThrustersLevel = Math.Clamp(settings.ThrustersLevel + delta, 0, 1); break;
-            case "MUSIC": settings.MusicLevel = Math.Clamp(settings.MusicLevel + delta, 0, 1); break;
-            case "UI / RADIO": settings.UiLevel = Math.Clamp(settings.UiLevel + delta, 0, 1); break;
-            default: return;
-        }
-        ApplyAudioLevels();
-        SaveSettingsQuietly();
+        SetSettingSliderLevel(label, SettingSliderLevel(label) + delta);
     }
 
     private float SettingSliderLevel(string label) => label switch
@@ -171,6 +188,7 @@ internal sealed partial class FarClaimGame
         "EFFECTS" => settings.EffectsLevel,
         "THRUSTERS" => settings.ThrustersLevel,
         "MUSIC" => settings.MusicLevel,
+        "AMBIENCE" => settings.BedLevel,
         "UI / RADIO" => settings.UiLevel,
         _ => 0
     };
@@ -183,6 +201,7 @@ internal sealed partial class FarClaimGame
             case "MASTER": settings.MasterLevel = value; break;
             case "EFFECTS": settings.EffectsLevel = value; break;
             case "THRUSTERS": settings.ThrustersLevel = value; break;
+            case "AMBIENCE": settings.BedLevel = value; break;
             case "MUSIC": settings.MusicLevel = value; break;
             case "UI / RADIO": settings.UiLevel = value; break;
             default: return;
@@ -214,6 +233,11 @@ internal sealed partial class FarClaimGame
             rebindingAction = null;
             return;
         }
+        if (!InputBindings.IsAssignable(action.Id, key))
+        {
+            bindingNotice = $"{InputBindings.KeyLabel(key)} IS RESERVED BY THE FLIGHT COMPUTER OR DECK NAVIGATION";
+            return;
+        }
         var conflict = bindings.Conflict(action.Id, key);
         if (conflict is not null)
         {
@@ -228,10 +252,15 @@ internal sealed partial class FarClaimGame
 
     private void DrawSettings()
     {
-        Heading("Settings", "Esc returns to the previous deck · F10 opens the Pilot Handbook.");
+        Heading("Settings", controllerActive ? ControllerDeckHint : $"{Shortcut(Bind.Back)} returns to the previous deck · {Shortcut(Bind.Handbook)} opens the Pilot Handbook.");
         Control(new(1180, 128, 224, 44), "BACK TO DECK [ESC]", CloseSettings,
-            style: ControlStyle.Primary, glyph: Mark.Pilot);
+            style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: controllerActive ? "B" : Shortcut(Bind.Back), visible: "BACK TO DECK");
 
+        if (CompactWorkspace)
+        {
+            DrawCompactSettings();
+            return;
+        }
         var top = 206;
         var leftBox = new Rectangle(38, top, 660, 300);
         var audioBox = new Rectangle(714, top, 688, 300);
@@ -239,40 +268,81 @@ internal sealed partial class FarClaimGame
         Surface(audioBox, Ink.Amber);
         DrawDisplayAndComfort(leftBox);
         DrawAudioMixer(audioBox);
-        DrawBindingsTable(new Rectangle(38, top + 314, 1364, 354));
+        DrawBindingsTable(new Rectangle(38, top + 314, 1364, 320));
     }
 
-    private void DrawDisplayAndComfort(Rectangle box)
+    private void DrawCompactSettings()
+    {
+        Control(new(38, 210, 444, 49), "SETTINGS DISPLAY PAGE", () => settingsPage = SettingsPage.Comfort,
+            selected: settingsPage == SettingsPage.Comfort, glyph: Mark.Menu, visible: "DISPLAY & COMFORT");
+        Control(new(498, 210, 444, 49), "SETTINGS AUDIO PAGE", () => settingsPage = SettingsPage.Mixer,
+            selected: settingsPage == SettingsPage.Mixer, glyph: Mark.Radio, visible: "AUDIO MIXER");
+        Control(new(958, 210, 444, 49), "SETTINGS KEYBOARD PAGE", () => settingsPage = SettingsPage.Keyboard,
+            selected: settingsPage == SettingsPage.Keyboard, glyph: Mark.Drive, visible: "INPUT BINDINGS");
+
+        var box = new Rectangle(38, 277, 1364, 555);
+        switch (settingsPage)
+        {
+            case SettingsPage.Comfort:
+                Surface(box, Cyan);
+                DrawDisplayAndComfort(box, spacious: true);
+                break;
+            case SettingsPage.Mixer:
+                Surface(box, Ink.Amber);
+                DrawAudioMixer(box, spacious: true);
+                break;
+            case SettingsPage.Keyboard:
+                DrawBindingsTable(box, spacious: true);
+                break;
+        }
+    }
+
+    private void DrawDisplayAndComfort(Rectangle box, bool spacious = false)
     {
         var left = box.X + 22;
         var width = box.Width - 44;
         var half = (width - 12) / 2;
         Section("DISPLAY & COMFORT", left, box.Y + 16, Cyan, Mark.Menu);
         var row = box.Y + 52;
-        Control(new(left, row, half, 34), "DISPLAY MODE", CycleDisplayMode,
+        var height = spacious ? 66 : 34;
+        var rowStep = spacious ? 84 : 42;
+        Control(new(left, row, half, height), "DISPLAY MODE", CycleDisplayMode,
             style: ControlStyle.Secondary,
             visible: $"DISPLAY · {DisplayModeNames[settings.DisplayMode]}");
-        Control(new(left + half + 12, row, half, 34), "UI SCALE", CycleUiScale,
+        Control(new(left + half + 12, row, half, height), "UI SCALE", CycleUiScale,
             visible: $"UI SCALE · {settings.UiScalePercent}%");
-        row += 42;
-        Control(new(left, row, half, 34), "COLORBLIND PALETTE", CycleColorblind,
+        row += rowStep;
+        Control(new(left, row, half, height), "COLORBLIND PALETTE", CycleColorblind,
             visible: $"PALETTE · {ColorblindPresetNames[settings.ColorblindMode]}");
-        Control(new(left + half + 12, row, half, 34), "REDUCED MOTION", ToggleReducedMotion,
+        Control(new(left + half + 12, row, half, height), "REDUCED MOTION", ToggleReducedMotion,
             selected: reducedMotion, style: ControlStyle.Toggle,
             visible: reducedMotion ? "REDUCED MOTION ON" : "REDUCED MOTION OFF");
-        row += 42;
-        Control(new(left, row, half, 34), "CURSOR STEERING", ToggleCursorSteering,
+        row += rowStep;
+        Control(new(left, row, half, height), "CURSOR STEERING", ToggleCursorSteering,
             selected: mouseSteering, style: ControlStyle.Toggle,
             visible: mouseSteering ? "CURSOR STEERING ON" : "CURSOR STEERING OFF");
-        Control(new(left + half + 12, row, half, 34), "WAKE CHECK-OUT", ToggleOnboarding,
+        Control(new(left + half + 12, row, half, height), "WAKE CHECK-OUT", ToggleOnboarding,
             selected: settings.OnboardingEnabled, style: ControlStyle.Toggle,
             visible: settings.OnboardingEnabled ? "WAKE CHECK-OUT ON" : "WAKE CHECK-OUT OFF");
-        row += 44;
-        Control(new(left, row, half, 34), "SAVE CAMPAIGN", () => Save(announce: true),
+        row += rowStep;
+        Control(new(left, row, half, height), "AUDIO CAPTIONS", () =>
+        {
+            settings.AudioCaptions = !settings.AudioCaptions;
+            SaveSettingsQuietly();
+        }, selected: settings.AudioCaptions, style: ControlStyle.Toggle,
+            visible: settings.AudioCaptions ? "CAPTIONS ON" : "CAPTIONS OFF");
+        Control(new(left + half + 12, row, half, height), "LOW FLASH", () =>
+        {
+            settings.LowFlash = !settings.LowFlash;
+            SaveSettingsQuietly();
+        }, selected: settings.LowFlash, style: ControlStyle.Toggle,
+            visible: settings.LowFlash ? "LOW FLASH ON" : "LOW FLASH OFF");
+        row += rowStep;
+        Control(new(left, row, half, height), "SAVE CAMPAIGN", () => Save(announce: true),
             style: ControlStyle.Primary, glyph: Mark.Check, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Save)),
             visible: "SAVE CAMPAIGN");
-        Control(new(left + half + 12, row, half, 34), "LOAD CAMPAIGN", Restore,
-            glyph: Mark.Relay, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Restore)),
+        Control(new(left + half + 12, row, half, height), "LOAD CAMPAIGN", Restore, !campaign.IsIronman,
+            disabledReason: "Manual restore is disabled in Ironman.", glyph: Mark.Relay, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Restore)),
             visible: "LOAD CAMPAIGN");
         var storage = saveProtection switch
         {
@@ -280,12 +350,11 @@ internal sealed partial class FarClaimGame
             SaveProtection.NewerVersion => "CAMPAIGN NEEDS A NEWER BUILD",
             _ => $"AUTO SAVE READY · NEXT IN {Math.Max(0, 90 - autosave):0} s"
         };
-        DrawTrimmed(storage, left, box.Bottom - 30, width, 12, saveProtection == SaveProtection.None ? Ink.Dim : Ink.Red);
-        DrawTrimmed("Mouse aim is active by default · hold Shift to aim when off.",
-            left, box.Bottom - 15, width, 11, Ink.Faint);
+        DrawTrimmed(storage, left, box.Bottom - 23, width, 12,
+            saveProtection == SaveProtection.None ? Ink.Dim : Ink.Red);
     }
 
-    private void DrawAudioMixer(Rectangle box)
+    private void DrawAudioMixer(Rectangle box, bool spacious = false)
     {
         var left = box.X + 22;
         var width = box.Width - 44;
@@ -294,19 +363,30 @@ internal sealed partial class FarClaimGame
         Control(new(left + width - 132, box.Y + 10, 132, 30), "SOUND", () => muted = !muted,
             selected: !muted, style: ControlStyle.Toggle, visible: muted ? "MUTED" : "SOUND ON");
         var row = box.Y + 58;
-        DrawSettingSlider(new Rectangle(left, row, half, 42), "MASTER");
-        DrawSettingSlider(new Rectangle(left + half + 15, row, half, 42), "EFFECTS");
-        row += 54;
-        DrawSettingSlider(new Rectangle(left, row, half, 42), "THRUSTERS");
-        DrawSettingSlider(new Rectangle(left + half + 15, row, half, 42), "MUSIC");
-        row += 54;
-        DrawSettingSlider(new Rectangle(left, row, half, 42), "UI / RADIO");
-        DrawTrimmed("Shift + Left/Right adjusts the focused slider.", left, box.Bottom - 36, width, 12, Ink.Dim);
-        DrawTrimmed("Master · effects · thrusters (drive) · music · UI / radio.", left, box.Bottom - 22, width, 12, Ink.Faint);
+        var rowStep = spacious ? 114 : 54;
+        var height = spacious ? 83 : 42;
+        DrawSettingSlider(new Rectangle(left, row, half, height), "MASTER");
+        DrawSettingSlider(new Rectangle(left + half + 15, row, half, height), "EFFECTS");
+        row += rowStep;
+        DrawSettingSlider(new Rectangle(left, row, half, height), "THRUSTERS");
+        DrawSettingSlider(new Rectangle(left + half + 15, row, half, height), "MUSIC");
+        row += rowStep;
+        DrawSettingSlider(new Rectangle(left, row, half, height), "UI / RADIO");
+        DrawSettingSlider(new Rectangle(left + half + 15, row, half, height), "AMBIENCE");
+        Control(new(left + width - 257, box.Bottom - 58, 257, 34), "FIELD LEGIBILITY", ToggleFieldLegibility,
+            selected: settings.FieldLegibility, style: ControlStyle.Toggle,
+            visible: settings.FieldLegibility ? "FIELD LEGIBILITY ON" : "FIELD LEGIBILITY OFF");
+        if (MacVoiceOver.Supported)
+            Control(new(left, box.Bottom - 81, Math.Min(292, half), 30), "VOICEOVER ANNOUNCEMENTS", ToggleVoiceOver,
+                selected: settings.VoiceOverAnnouncements, style: ControlStyle.Toggle,
+                visible: settings.VoiceOverAnnouncements ? "VOICEOVER ON" : "VOICEOVER OFF");
+        DrawTrimmed(controllerActive ? "Left / Right adjusts the focused slider." : "Shift + Left / Right adjusts the focused slider.",
+            left, box.Bottom - 47, width - 268, 12, Ink.Dim);
     }
 
     private void DrawSettingSlider(Rectangle box, string label)
     {
+        var levelText = $"{label}, {SettingSliderLevel(label):P0}";
         Control(box, label, () =>
         {
             if (pointerActivation)
@@ -316,38 +396,70 @@ internal sealed partial class FarClaimGame
                 var level = SettingSliderLevel(label);
                 SetSettingSliderLevel(label, level >= 1 ? .55f : level > 0 ? 0 : 1);
             }
-        }, visible: "");
-        draw.Text(label, box.X + 12, box.Y + 6, 13, Ink.Dim);
-        draw.Right($"{SettingSliderLevel(label):P0}", box.Right - 12, box.Y + 6, 13, Cyan);
-        Segments(box.X + 12, box.Y + 28, box.Width - 22, 6, SettingSliderLevel(label), Cyan, 20);
+        }, visible: "", accessibleText: levelText);
+        var spacious = box.Height > 42;
+        var size = spacious ? 21 : 13;
+        var y = box.Y + (spacious ? 13 : 6);
+        draw.Text(label, box.X + 12, y, size, Ink.Dim);
+        draw.Right($"{SettingSliderLevel(label):P0}", box.Right - 12, y, size, Cyan);
+        Segments(box.X + 12, box.Bottom - (spacious ? 25 : 14), box.Width - 22, spacious ? 11 : 6,
+            SettingSliderLevel(label), Cyan, 20);
     }
 
-    private void DrawBindingsTable(Rectangle box)
+    private void DrawBindingsTable(Rectangle box, bool spacious = false)
     {
         Surface(box, Ink.Amber);
         var left = box.X + 18;
         var width = box.Width - 36;
-        Section("KEY BINDINGS", left, box.Y + 16, Ink.Amber, Mark.Drive);
-        var instructions = "Click a row, then press the new key · Esc cancels · conflicting keys are rejected. Saved to LocalApplicationData/FarClaim/bindings.json.";
-        DrawTrimmed(instructions, left + 156, box.Y + 18, width - 156, 12, Ink.Dim);
-        DrawTrimmed(bindingNotice.Length > 0 ? bindingNotice : "Gamepad: left stick thrust/strafe · right stick aim · LT cut · RT fire · A berth · B jump · X scan.",
-            left, box.Y + 42, width, 12, bindingNotice.StartsWith("CONFLICT", StringComparison.Ordinal) ? Ink.Red : Ink.Amber);
-        const int columns = 4;
-        const int rows = 10;
-        var gap = 10;
-        var columnWidth = (width - gap * (columns - 1)) / columns;
-        var startY = box.Y + 64;
-        const int rowHeight = 27;
-        for (var i = 0; i < InputBindings.Actions.Length; i++)
+        Control(new(box.Right - 422, box.Y + 7, 201, 32), "SWITCH BINDING DEVICE", () =>
         {
+            confirmResetKeys = false;
+            showControllerBindings = !showControllerBindings;
+            pendingPadSwap = null;
+            bindingNotice = "";
+        }, visible: showControllerBindings ? "KEYBOARD" : "CONTROLLER");
+        if (showControllerBindings)
+        {
+            DrawControllerBindings(box, spacious);
+            return;
+        }
+        Control(new(box.Right - 625, box.Y + 7, 192, 32), "RESET KEY BINDINGS", () =>
+        {
+            if (!confirmResetKeys) { confirmResetKeys = true; return; }
+            confirmResetKeys = false;
+            bindings.Map = InputBindings.CreateDefault().Map;
+            bindingNotice = "KEYBOARD DEFAULTS RESTORED";
+            SaveBindingsQuietly();
+        }, visible: confirmResetKeys ? "CONFIRM RESET" : "RESET KEYS", selected: confirmResetKeys);
+        Section("KEY BINDINGS", left, box.Y + 16, Ink.Amber, Mark.Drive);
+        var columns = settings.UiScalePercent == 100 ? 5 : 3;
+        var perPage = columns * BindingRows;
+        var pages = (InputBindings.Actions.Length + perPage - 1) / perPage;
+        if (bindingPage >= pages) bindingPage = 0;
+        if (pages > 1)
+            Control(new(box.Right - 211, box.Y + 7, 189, 32), "KEY BINDING PAGE",
+                () => bindingPage = (bindingPage + 1) % pages, visible: $"PAGE {bindingPage + 1}/{pages} · NEXT");
+        DrawTrimmed("Select a row, then press the new key · Esc cancels.",
+            left + 200, box.Y + 18, width - 840, 12, Ink.Dim);
+        DrawTrimmed(bindingNotice.Length > 0 ? bindingNotice : controllerActive ? ControllerFlightHint :
+                "Keyboard changes take effect immediately. Reserved controls stay available.",
+            left, box.Y + 43, width, 12, bindingNotice.StartsWith("CONFLICT", StringComparison.Ordinal) ? Ink.Red : Ink.Amber);
+        const int gap = 10;
+        var columnWidth = (width - gap * (columns - 1)) / columns;
+        var startY = box.Y + 68;
+        var rowHeight = spacious ? 53 : 30;
+        for (var index = 0; index < perPage; index++)
+        {
+            var i = bindingPage * perPage + index;
+            if (i >= InputBindings.Actions.Length) break;
             var action = InputBindings.Actions[i];
-            var column = i / rows;
-            var row = i % rows;
-            if (column >= columns) break;
+            var column = index / BindingRows;
+            var row = index % BindingRows;
             var id = action.Id;
-            var rect = new Rectangle(left + column * (columnWidth + gap), startY + row * rowHeight, columnWidth, 23);
+            var rect = new Rectangle(left + column * (columnWidth + gap), startY + row * rowHeight, columnWidth, rowHeight - 4);
             Control(rect, $"REBIND {id}", () =>
                 {
+                    confirmResetKeys = false;
                     rebindingAction = id;
                     bindingNotice = $"PRESS A KEY FOR {action.Label.ToUpperInvariant()} · ESC CANCELS";
                 }, style: ControlStyle.Secondary, selected: rebindingAction == id,

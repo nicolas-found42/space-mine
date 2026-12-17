@@ -37,16 +37,36 @@ internal sealed partial class FarClaimGame
 
     private int seamPage;
 
+    private void DrawDrillWellhead(Sector sector)
+    {
+        if (!campaign.HasDrill(sector.Id) || sector.Port is not { Owner: Banner.Freehold } port ||
+            !port.Has(Facility.Relay) || !sector.DrillSurfaceMode && sector.DrillSurfaceStock == 0) return;
+        var position = Campaign.DrillWellhead(sector.Id);
+        if (!ClearFlightBounds(position, Campaign.DrillPickupRange)) return;
+        var center = X(position);
+        var tint = sector.DrillSurfaceStock > 0 ? Ink.Amber : Ink.Dim;
+        draw.Circle(center, Campaign.DrillPickupRange, Ink.Alpha(tint, 140), 1.5f, 24);
+        DrawMark(Mark.Mine, center, 14, tint);
+        draw.Center($"WELLHEAD · {sector.DrillSurfaceStock} T", center + new Vector2(0, 26), 16, tint);
+    }
+
     private void DrawMining()
     {
+        if (!campaign.Charted(selectedSector)) selectedSector = campaign.Flagship.Sector;
         var sector = campaign.At(selectedSector);
         var spec = Catalog.Sector(selectedSector);
         var port = sector.Port;
         var home = port is { Owner: Banner.Freehold } && port.Has(Facility.Relay);
         void Browse(int delta)
         {
-            selectedSector = new((selectedSector.Value + delta + Catalog.SectorCount) % Catalog.SectorCount);
-            seamPage = 0;
+            for (var offset = 1; offset < Catalog.SectorCount; offset++)
+            {
+                var candidate = new SectorId((selectedSector.Value + delta * offset + Catalog.SectorCount) % Catalog.SectorCount);
+                if (!campaign.Charted(candidate)) continue;
+                selectedSector = candidate;
+                seamPage = 0;
+                break;
+            }
         }
         Surface(new(41, 254, 434, 578), Cyan);
         Button(new(62, 275, 52, 34), "<", () => Browse(-1));
@@ -88,8 +108,19 @@ internal sealed partial class FarClaimGame
         }
         else Label("Requires a Freehold relay here.", 516, 396);
         Label("Passive feed · up to 3 t every 5 s", 516, 427);
-        Button(new(516, 463, 405, 38), installed ? "DRILL INSTALLED" : $"INSTALL DRILL   {Campaign.MoonDrillCost} CR",
-            () => Apply(new InstallMoonDrill(sector.Id)), home && !installed && campaign.Credits >= Campaign.MoonDrillCost);
+        if (installed && home)
+        {
+            var issue = campaign.DrillPickupIssue(sector.Id);
+            Button(new(516, 456, 202, 34), sector.DrillSurfaceMode ? "ROUTE TO DEPOT" : "ROUTE TO SURFACE",
+                () => Apply(new SetDrillSurfaceMode(sector.Id, !sector.DrillSurfaceMode)));
+            Button(new(728, 456, 193, 34), $"TAKE {sector.DrillSurfaceStock} T",
+                () => Apply(new CollectDrillStock(sector.Id)), issue == null);
+            Label(sector.DrillSurfaceMode || sector.DrillSurfaceStock > 0
+                ? issue ?? "Wellhead in range · load the bin."
+                : "Feed routed to the depot.", 516, 499);
+        }
+        else Button(new(516, 463, 405, 38), $"INSTALL DRILL   {Campaign.MoonDrillCost} CR",
+            () => Apply(new InstallMoonDrill(sector.Id)), home && campaign.Credits >= Campaign.MoonDrillCost);
         draw.SectionRule(516, 532, 405, "LUNAR LIFT", Ink.Amber);
         if (sector.Lift is { } lift)
         {
@@ -185,6 +216,12 @@ internal sealed partial class FarClaimGame
         if (sector.Deposit is { } tap)
             draw.Circle(center + X(tap.Position) * (76f / Campaign.Radius), 12, Ink.Mint, 2, 6);
         if (sector.Port != null) DrawMark(Mark.Station, center, 5, Ink.Dim);
+        if (campaign.HasDrill(sector.Id) && (sector.DrillSurfaceMode || sector.DrillSurfaceStock > 0))
+        {
+            var wellhead = center + X(Campaign.DrillWellhead(sector.Id)) * (76f / Campaign.Radius);
+            DrawMark(Mark.Mine, wellhead, 6, Ink.Amber);
+            draw.Text("WELLHEAD", 76, 477, 13, Ink.Amber);
+        }
         foreach (var rock in sector.Rocks)
         {
             var point = center + X(rock.Position) * (76f / Campaign.Radius);
@@ -258,28 +295,20 @@ internal sealed partial class FarClaimGame
     {
         var ship = campaign.Flagship;
         var limit = campaign.PressLimit();
-        var sealedTons = ship.Packed.Total;
-        Section($"FLAGSHIP · {ship.Cargo.Total}/{ship.Capacity} T · {ship.Heat:0}% HEAT", 984, 497, Cyan, Mark.Pilot);
-        if (sealedTons > 0)
+        var room = ship.Capacity - ship.Cargo.Total;
+        Section($"HOLD {ship.Cargo.Total}/{ship.Capacity} T · SEALED {ship.Packed.Total} T · {ship.Heat:0}% HEAT", 984, 497, Cyan, Mark.Pilot);
+        Label($"Up to {limit} t per material · +12 heat per press", 984, 531);
+        var row = 561;
+        foreach (var material in new[] { Material.Ore, Material.Ice, Material.Silica })
         {
-            var material = Catalog.Materials.First(m => ship.Packed[m] > 0);
-            var room = ship.Capacity - ship.Cargo.Total;
-            draw.Head($"Sealed · {sealedTons} t {ShortMaterial(material)}", 984, 532, 30, Ink.Text);
-            Label("Mass stays aboard. Unpack to sell.", 984, 578);
-            Button(new(984, 623, 392, 40), room >= sealedTons ? "UNPACK TO HOLD" : $"FREE {sealedTons - room} T IN HOLD",
-                () => Apply(new PressOre(material, true)), room >= sealedTons);
-        }
-        else
-        {
-            Label($"Outer rail · up to {limit} t · +12 heat", 984, 538, Ink.Text);
-            Label(limit == 4 ? "Dock, fit a plant or bring a miner" : "Full press available", 984, 569);
-            if (limit == 4) Label("for an 8 t pallet.", 984, 591);
-            void Pack(Material material, int x) =>
-                Button(new(x, 623, 124, 40), $"{ShortMaterial(material)} {Math.Min(limit, ship.Cargo[material])} T",
-                    () => Apply(new PressOre(material)), ship.Cargo[material] > 0 && ship.Heat <= 88);
-            Pack(Material.Ore, 984);
-            Pack(Material.Ice, 1118);
-            Pack(Material.Silica, 1252);
+            var sealedTons = ship.Packed[material];
+            var available = campaign.PressableTons(material);
+            Label($"{ShortMaterial(material)}  {sealedTons} T", 984, row + 7);
+            Button(new(1101, row, 130, 35), $"PRESS {available} T",
+                () => Apply(new PressOre(material)), available > 0 && ship.Heat <= 88 && ship.Shipment == null);
+            Button(new(1241, row, 135, 35), sealedTons > room ? $"FREE {sealedTons - room} T" : "UNPACK",
+                () => Apply(new PressOre(material, true)), sealedTons > 0 && sealedTons <= room);
+            row += 39;
         }
         draw.SectionRule(984, 687, 392, "ICE RECOVERY", Cyan);
         Label($"Tank {ship.Fuel}/24 · +18 heat", 984, 718);

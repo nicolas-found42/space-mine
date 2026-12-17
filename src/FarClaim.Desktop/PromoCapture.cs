@@ -88,11 +88,11 @@ internal sealed partial class FarClaimGame
             else if (promoStep is >= 375 and < 495)
             {
                 var rel = promoStep - 375;
-                if (rel == 0) commandTab = CommandTab.Tactics;
-                else if (rel == 24) commandTab = CommandTab.HubsOfficers;
-                else if (rel == 48) commandTab = CommandTab.ExploreIntel;
-                else if (rel == 72) commandTab = CommandTab.DiplomacyMarket;
-                else if (rel == 96) commandTab = CommandTab.EndgameGalaxy;
+                if (rel == 0) commandTab = CommandTab.Mining;
+                if (rel == 24) commandTab = CommandTab.Telemetry;
+                if (rel == 48) overview = OverviewTab.Combat;
+                if (rel == 72) overview = OverviewTab.Logistics;
+                if (rel == 96) overview = OverviewTab.Structures;
                 RunTicks(Campaign.StepTime, default);
                 RunTicks(Campaign.StepTime, default);
             }

@@ -28,7 +28,8 @@ public sealed partial class Campaign
     private const int Charter_VictoryMinFleet = 5;
     private const int Charter_VictoryMinDelivered = 100;
     private const int Charter_VictoryMinTreaties = 2;
-    private const int Charter_RatificationIndex = 22;
+    public const int RatificationAward = 22;
+    private const int Charter_RatificationIndex = RatificationAward;
     private const long Charter_CivicReserveFloor = 250;
     private const double Charter_LiquidityHalfSaturation = 600.0;
     private const double Charter_MaxStandardDividendRate = 0.15;
@@ -50,23 +51,23 @@ public sealed partial class Campaign
         new("The rig is yours", Branch.Passage, 115, "Install one component in a shipyard.", 2),
         new("An extra watch", Branch.Passage, 135, "Commission a hull and sign two crew.", 3),
         new("New bearings", Branch.Prospect, 220, "Launch a scan probe and survey seams in three sectors.", 0),
-        new("Material memory", Branch.Prospect, 280, "Assay 12 t of trace or sell 8 t of relics.", 5),
+        new("Material memory", Branch.Prospect, 280, "Assay 12 t, sell 8 t of relics, complete an Assay Tender tour, or invoke a Relic Triumph.", 5),
         new("Long-range prospector", Branch.Prospect, 430, "Install a Moon Drill, collect 90 tons and visit five sectors.", 5),
         new("Hand off the line", Branch.Transit, 210, "Complete three funded freight contracts.", 4),
-        new("Reliable freight", Branch.Transit, 320, "Set an Exchange limit order or stock-target relay haul.", 8),
+        new("Reliable freight", Branch.Transit, 320, "Set a limit order, a stock-target relay haul, or complete a loaded Packet Carrier tour.", 8),
         new("A running book", Branch.Transit, 420, "Earn 500 credits in automated trade margin.", 9),
-        new("Convoy office", Branch.Transit, 580, "Move 250 tons through fleet orders.", 9),
+        new("Convoy office", Branch.Transit, 580, "Move 250 t by fleet or 120 t through a crewed hauling squadron.", 9),
         new("First furnace", Branch.Industry, 240, "Build a refinery and smelt six tons of alloy or cells.", 4),
         new("Warehouse network", Branch.Industry, 340, "Designate a Core Depot or specialize a Hub.", 12),
-        new("Slipways", Branch.Industry, 470, "Upgrade a port to Level II and commission four hulls.", 12),
+        new("Slipways", Branch.Industry, 470, "Commission 4 hulls, then show a Level II port or 24 t of Core Depot feeder deliveries.", 12),
         new("The keel laid down", Branch.Industry, 700, "Commission a Frigate or Capital at a slipway.", 14),
-        new("Under your colors", Branch.Security, 300, "Assign a Named Officer and claim a sector with a relay.", 4),
-        new("Escort season", Branch.Security, 380, "Repair a hull, commission an escort, and resolve a Corridor Crisis.", 16),
+        new("Under your colors", Branch.Security, 300, "Claim a sector with a relay and assign an officer or reach Security Doctrine rank II.", 4),
+        new("Escort season", Branch.Security, 380, "Repair a hull, commission an escort, then resolve a crisis or support a fleet engagement.", 16),
         new("A breach held", Branch.Security, 460, "Capture a hostile station or neutralize three raider hulls.", 16),
         new("Mutual charter", Branch.Diplomacy, 300, "Ratify a bilateral Trade Treaty.", 4),
         new("Borders of the Wake", Branch.Diplomacy, 500, "Hold four claims and fulfill a Trade supply quota.", 19),
         new("Freehold corridor", Branch.Security, 740, "Hold five fortified supplied sectors with five crewed hulls.", 16),
-        new("The Far Claim", Branch.Security, 0, $"Hold seven connected supplied sectors through {Charter_VictoryHoldTarget} economy ticks.", 21)
+        new("The Far Claim", Branch.Security, 0, "Ratify a seven-sector corridor with a physical supply proof.")
     ];
 
     static Campaign()
@@ -104,18 +105,20 @@ public sealed partial class Campaign
             logs.Refit > 0,
             logs.Commissioned > 0 && logs.CrewHired >= 2,
             surveyedSectors >= 3 && Charter_HasProbeOperation(),
-            logs.RelicsSold >= 8 || logs.Assayed >= 12,
+            logs.RelicsSold >= 8 || logs.Assayed >= 12 || HasCompletedCrewPosting(PostingDuty.AssayTender) ||
+                State.Exploration is { RelicTriumphCooldownUntil: > 0 },
             logs.Collected >= 90 && visitedSectors >= 5 && Charter_HasMoonDrill(),
             Charter_CompletedFreightContracts() >= 3,
-            Charter_HasLimitOrderOrStockTargetRoute(),
+            Charter_HasLimitOrderOrStockTargetRoute() || HasCompletedCrewPosting(PostingDuty.PacketCarrier),
             logs.TradeProfit >= 500,
-            logs.Delivered >= 250,
+            logs.Delivered >= 250 || CompletedSquadronTons >= Charter_ConvoyThreshold,
             (logs.FacilityMask & (1 << (int)Facility.Refinery)) != 0 && logs.Smelted >= 6,
             Charter_HasCoreDepotOrHubSpecialization(),
-            Charter_HasLevelTwoPort() && logs.Commissioned >= 4,
+            logs.Commissioned >= 4 && (Charter_HasLevelTwoPort() || CompletedFeederTons >= Charter_FeederThreshold),
             logs.LargestHull >= (int)Hull.Frigate && Charter_HasLevelTwoSlipway(),
-            logs.Charters >= 1 && Charter_HasAssignedNamedOfficer(),
-            logs.LargestHull >= (int)Hull.Escort && logs.Repairs >= 1 && Charter_CorridorCrisisHandled(),
+            logs.Charters >= 1 && (Charter_HasAssignedNamedOfficer() || GetDoctrineRank(DoctrineBranch.Security) >= 2),
+            logs.LargestHull >= (int)Hull.Escort && logs.Repairs >= 1 &&
+                (Charter_CorridorCrisisHandled() || State.CharterRewards?.TacticalSupport == true),
             logs.Captures > 0 || logs.Defeated >= 3 || logs.RaidsWon > 0,
             relations >= 1,
             claims >= 4 && Charter_TreatySupplyQuotaMet(),
@@ -138,7 +141,7 @@ public sealed partial class Campaign
                 if (!observed[i] || (logs.Earned & bit) != 0) continue;
 
                 var charter = Charters[i];
-                if (i != Charter_RatificationIndex && !charter.IsPrerequisiteSatisfied(logs.Earned)) continue;
+                if (!charter.IsPrerequisiteSatisfied(logs.Earned)) continue;
 
                 logs.Earned |= bit;
                 runtime.DeferredNoticeMask &= ~bit;
@@ -367,9 +370,11 @@ public sealed partial class Campaign
         var topology = Charter_AnalyzeTopology(computeResilience: false);
         var fleet = Charter_SampleFleet();
         var hasLogistics = progress.Delivered >= Charter_VictoryMinDelivered;
-        var hasStanding = progress.Defeated > 0 || progress.Captures > 0 || progress.Treaties >= Charter_VictoryMinTreaties;
+        var terms = QuoteRatification(State.RatificationPath);
+        var hasStanding = terms.Qualified;
         var status = progress.Won ? "The Far Claim is ratified" :
-            progress.CampaignHolds >= Charter_VictoryHoldTarget && !CorridorCertified() ? "Hold complete. Fulfill the physical proof." :
+            progress.CampaignHolds >= terms.HoldSeconds && !CorridorCertified() ? "Hold complete. Fulfill the physical proof." :
+            !hasStanding && State.RatificationPath != RatificationPath.SevenClaim ? terms.Requirement :
             Charter_DiagnoseVictoryGap(topology, fleet, progress.Delivered, progress.Treaties, hasLogistics, hasStanding, out _);
         return new(topology.LargestUncontestedComponent, topology.TotalSuppliedClaims, topology.ContestedSuppliedClaims,
             topology.TotalFreeholdSectors, fleet.Crewed, progress.Delivered, progress.CampaignHolds, progress.Won, status);
@@ -390,7 +395,8 @@ public sealed partial class Campaign
         var relations = Charter_CountTradeRelations();
 
         var hasLogistics = log.Delivered >= Charter_VictoryMinDelivered;
-        var hasStanding = log.Defeated > 0 || log.Treaties >= Charter_VictoryMinTreaties || log.Captures > 0;
+        var terms = QuoteRatification(State.RatificationPath);
+        var hasStanding = terms.Qualified;
         var held = topology.LargestUncontestedComponent >= Charter_VictoryMinClaims &&
             fleet.Crewed >= Charter_VictoryMinFleet &&
             hasLogistics &&
@@ -408,24 +414,28 @@ public sealed partial class Campaign
                 : Charter_MaxFragileStability;
             runtime.StabilityBuffer = Math.Min(stabilityCap, runtime.StabilityBuffer + 0.12 + 0.18 * resilience);
 
-            log.CampaignHolds = Math.Min(Charter_VictoryHoldTarget, log.CampaignHolds + 1);
+            log.CampaignHolds = Math.Min(terms.HoldSeconds, log.CampaignHolds + 1);
             runtime.ExpectedCampaignHolds = log.CampaignHolds;
 
-            if (log.CampaignHolds >= Charter_VictoryHoldTarget)
+            if (log.CampaignHolds >= terms.HoldSeconds)
             {
-                if (!CorridorCertified()) return;
+                if ((State.RatificationPath != RatificationPath.SevenClaim && !log.RequiresCorridorProof) || !CorridorCertified()) return;
                 log.Won = true;
+                State.RatificationRecord = new(State.Tick, State.RatificationPath, log.Delivered, CompletedCareerFreight,
+                    Of(Banner.Freehold).Losses, log.Captures, log.CorridorProof?.Offer, State.CareerMilestones);
                 runtime.LastObservedWon = true;
                 AdvanceCharters();
-                Report("The Far Claim is ratified. Seven linked sectors answer to the Freehold.", NoticeKind.Claim);
+                Report($"The Far Claim is ratified under the {terms.Name}. Seven linked sectors answer to the Freehold.", NoticeKind.Claim);
                 return;
             }
 
-            Charter_ReportHoldMilestone(runtime, log.CampaignHolds, topology);
+            Charter_ReportHoldMilestone(runtime, log.CampaignHolds, terms.HoldSeconds, topology);
             return;
         }
 
         var diagnosis = Charter_DiagnoseVictoryGap(topology, fleet, log.Delivered, log.Treaties, hasLogistics, hasStanding, out var disruptionCode);
+        if (!hasStanding && State.RatificationPath != RatificationPath.SevenClaim)
+            diagnosis = terms.Requirement;
 
         if (log.CampaignHolds > 0)
         {
@@ -449,7 +459,7 @@ public sealed partial class Campaign
                 {
                     runtime.LastDisruptionCode = disruptionCode;
                     Report(
-                        $"Ratification under strain ({log.CampaignHolds}/{Charter_VictoryHoldTarget}): {diagnosis} — stability buffer holding.",
+                        $"Ratification under strain ({log.CampaignHolds}/{terms.HoldSeconds}): {diagnosis} — stability buffer holding.",
                         NoticeKind.Claim);
                 }
                 return;
@@ -479,7 +489,7 @@ public sealed partial class Campaign
             runtime.ExpectedCampaignHolds = log.CampaignHolds;
 
             // Re-arm passed milestone notices with a 3-tick hysteresis deadband so brief dips do not flicker alerts.
-            Charter_ReconcileMilestoneHysteresis(runtime, log.CampaignHolds);
+            Charter_ReconcileMilestoneHysteresis(runtime, log.CampaignHolds, terms.HoldSeconds);
 
             if (log.CampaignHolds == 0)
             {
@@ -493,7 +503,7 @@ public sealed partial class Campaign
             {
                 runtime.LastDisruptionCode = disruptionCode;
                 Report(
-                    $"Ratification slipping ({log.CampaignHolds}/{Charter_VictoryHoldTarget}): {diagnosis}.",
+                    $"Ratification slipping ({log.CampaignHolds}/{terms.HoldSeconds}): {diagnosis}.",
                     NoticeKind.Claim);
             }
 
@@ -551,9 +561,10 @@ public sealed partial class Campaign
 
             uint milestones = 0;
             if (holds >= 1) milestones |= 1u << 0;
-            if (holds >= 60) milestones |= 1u << 1;
-            if (holds >= 120) milestones |= 1u << 2;
-            if (holds >= 150) milestones |= 1u << 3;
+            var target = QuoteRatification(State.RatificationPath).HoldSeconds;
+            if (holds >= target / 3) milestones |= 1u << 1;
+            if (holds >= target * 2 / 3) milestones |= 1u << 2;
+            if (holds >= target * 5 / 6) milestones |= 1u << 3;
             runtime.MilestoneMask = milestones;
         }
 
@@ -618,7 +629,7 @@ public sealed partial class Campaign
 
     private bool Charter_HasLimitOrderOrStockTargetRoute()
     {
-        if (State.Strategic is { LimitOrders.Count: > 0 } || State.Strategic is { PriceHistory.Count: > 0 })
+        if (State.Strategic is { NextLimitOrderId: > 0 })
             return true;
         foreach (var ship in State.Ships)
         {
@@ -965,8 +976,7 @@ public sealed partial class Campaign
             if (sector.Controller != Banner.Freehold || !Supplied(sector.Id)) continue;
             if (!includeContested)
             {
-                var hostile = (double)sector.HostileSeconds;
-                if (!double.IsFinite(hostile) || hostile > 0.0) continue;
+                if (IsCorridorContested(sector.Id)) continue;
             }
 
             var id = sector.Id.Value;
@@ -1021,7 +1031,7 @@ public sealed partial class Campaign
         return root;
     }
 
-    private void Charter_ReportHoldMilestone(RatificationHistory runtime, int holds, Charter_TopologySnapshot topology)
+    private void Charter_ReportHoldMilestone(RatificationHistory runtime, int holds, int target, Charter_TopologySnapshot topology)
     {
         if (holds >= 1 && (runtime.MilestoneMask & (1u << 0)) == 0)
         {
@@ -1030,31 +1040,31 @@ public sealed partial class Campaign
                 ? "resilient multi-lane network"
                 : "single-lane corridor — guard chokepoints";
             Report(
-                $"Ratification opened ({holds}/{Charter_VictoryHoldTarget}): seven connected supplied sectors answer to the Freehold ({posture}).",
+                $"Ratification opened ({holds}/{target}): seven connected supplied sectors answer to the Freehold ({posture}).",
                 NoticeKind.Claim);
         }
-        else if (holds >= 60 && (runtime.MilestoneMask & (1u << 1)) == 0)
+        else if (holds >= target / 3 && (runtime.MilestoneMask & (1u << 1)) == 0)
         {
             runtime.MilestoneMask |= 1u << 1;
-            Report($"Far Claim ratification holds steady ({holds}/{Charter_VictoryHoldTarget}).", NoticeKind.Claim);
+            Report($"Far Claim ratification holds steady ({holds}/{target}).", NoticeKind.Claim);
         }
-        else if (holds >= 120 && (runtime.MilestoneMask & (1u << 2)) == 0)
+        else if (holds >= target * 2 / 3 && (runtime.MilestoneMask & (1u << 2)) == 0)
         {
             runtime.MilestoneMask |= 1u << 2;
-            Report($"Far Claim ratification enters the final third ({holds}/{Charter_VictoryHoldTarget}).", NoticeKind.Claim);
+            Report($"Far Claim ratification enters the final third ({holds}/{target}).", NoticeKind.Claim);
         }
-        else if (holds >= 150 && (runtime.MilestoneMask & (1u << 3)) == 0)
+        else if (holds >= target * 5 / 6 && (runtime.MilestoneMask & (1u << 3)) == 0)
         {
             runtime.MilestoneMask |= 1u << 3;
-            Report($"Far Claim ratification imminent ({holds}/{Charter_VictoryHoldTarget}): hold the corridor.", NoticeKind.Claim);
+            Report($"Far Claim ratification imminent ({holds}/{target}): hold the corridor.", NoticeKind.Claim);
         }
     }
 
-    private static void Charter_ReconcileMilestoneHysteresis(RatificationHistory runtime, int holds)
+    private static void Charter_ReconcileMilestoneHysteresis(RatificationHistory runtime, int holds, int target)
     {
-        if (holds < 42) runtime.MilestoneMask &= ~(1u << 1);
-        if (holds < 102) runtime.MilestoneMask &= ~(1u << 2);
-        if (holds < 132) runtime.MilestoneMask &= ~(1u << 3);
+        if (holds < target / 3 - 18) runtime.MilestoneMask &= ~(1u << 1);
+        if (holds < target * 2 / 3 - 18) runtime.MilestoneMask &= ~(1u << 2);
+        if (holds < target * 5 / 6 - 18) runtime.MilestoneMask &= ~(1u << 3);
     }
 
     private static string Charter_DiagnoseVictoryGap(

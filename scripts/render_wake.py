@@ -1,4 +1,5 @@
 """Render the Wake plate from seeded turbulence. Requires only Python and NumPy (included in Blender)."""
+import argparse
 import struct
 import sys
 import zlib
@@ -58,7 +59,13 @@ def chunk(key, data):
 
 
 if __name__ == "__main__":
-    preview = "--preview" in sys.argv
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--output", type=Path, help="Directory for the resulting PNG.")
+    passed = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+    # Blender also supports the original invocation with no script arguments.
+    args = parser.parse_args([] if "-P" in passed or "--python" in passed else passed)
+    preview = args.preview
     width = 960 if preview else 2304
     height = width // 2
     y, x = np.mgrid[0:height, 0:width].astype("f") / height * 2
@@ -76,6 +83,7 @@ if __name__ == "__main__":
     pixels = np.clip(255 * np.tanh(rgb/255), 0, 255).astype("uint8")
     header = struct.pack(">2I5B", width, height, 8, 2, 0, 0, 0)
     data = zlib.compress(b"".join(b"\0" + row.tobytes() for row in pixels))
-    folder = Path(__file__).resolve().parents[1] / (".afk/ui" if preview else "src/FarClaim.Desktop/Assets")
+    folder = args.output or Path(__file__).resolve().parents[1] / (".afk/ui" if preview else "src/FarClaim.Desktop/Assets")
+    folder.mkdir(parents=True, exist_ok=True)
     (folder / "Wake.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
                                      chunk(b"IDAT", data) + chunk(b"IEND", b""))

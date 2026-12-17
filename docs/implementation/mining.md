@@ -1,0 +1,20 @@
+# Mining, cargo and industrial flight
+
+| Research | Implementation and evidence |
+| --- | --- |
+| [06 brainstorm](../research/06-brainstorm.md) | `IndustrialFlight.cs` and `Flight.cs` implement a tow anchor with line-of-sight and distance limits, cargo-dependent acceleration, industrial suspension while stowed, a 90-tick equipment latch, and physical depot offload. |
+| [18 competitive gaps](../research/18-aaa-studio-feature-gap.md), [23 mining](../research/23-mining-operations.md) | Baseline already had a one-material outer rail and passive relay drill. `FieldPress.cs` now compresses and unpacks separate feed pallets with no inertial mass reduction. `MoonMining.cs` adds a selectable, bounded surface bin with local pickup. Existing automatic depot production remains the default. Both routes pause during a lift. Mining controls show the press, surface feed and wellhead. |
+| [24 flight](../research/24-flight-operations.md), [31 physics](../research/31-scout-physics.md), [38 synthesis](../research/38-comparison.md) | `Drift.cs` and `RockBody.cs` forecast translating and rotating rocks using the material mask. AI movement and weapon recoil use loaded mass in `Combat.cs`. |
+| [27–28 fracture and geology](../research/28-asteroid-papers.md) | Existing rock masks, weak sections, cut connectivity, clearance, exterior and interior collisions, and child targeting already implement the proposed directional fracture. `Fracture.cs` now apportions remaining trace across surviving fragment tonnage. Cargo capture rechecks physical clearance after contact resolution. |
+| [30 scout](../research/30-scout-gameplay.md), [34 mining comparables](../research/34-comp-mining-physics.md) | The core survey, pulse, skim, cutter launches, and physical-ammo/cargo systems already exist. The comparison passages describe distinct games and physics approximations. Sector gravity, orbital dynamics, and sub-cell fracture were outside these targeted implementations. |
+
+`MiningOperationsScenarios.Run()` exercises multi-pallet load conservation and reload, bounded drill production and partial physical pickup, stow/tow controls through a reload and depot settlement, and a rotating collision forecast. The aggregate build and scenario run will be reported separately.
+
+The isolated outcrop replay measured 33.0 u of minimum hull clearance, four independent cuts and an identical digest after reload. An experimental change to the collision impulse left one remnant uncut within the 1,800-tick fixture, so the existing calibrated contact impulse remains in use.
+
+## Follow-up geometry audit
+
+- [Flight operations](../research/24-flight-operations.md) already has the proposed assist, route and formation controls, brake model, relative motion guidance, and surveyed currents. The drift forecast now uses a circle against the rounded expansion of solid cells. Moving and spinning rock predictions remain approximations and leave steering to the pilot.
+- [Asteroid passages](../research/28-asteroid-papers.md) proposed distinct beam, hull and sealed-pocket cases. The scenarios now exercise a beam reaching a seam through a slit that blocks the deployed hull, the folded hull flying through that slit, and a directed cut opening the front face of a sealed pocket. The daughter assay scenario checks separate trace ledgers after save and reload, then samples one daughter without depleting the other.
+- [Physics scout](../research/31-scout-physics.md) identified discrete contact limits. A supplemental sweep now catches fast loose cargo crossing thin solid faces when neither endpoint overlaps. The regular solver still advances at 60 Hz and uses endpoint contact for normally moving cargo and shaped cargo pieces. The supplemental sweep uses the current rock orientation and accounts for linear motion.
+- The game retains its cell-scale resolution, bounded drift, and coarse off-sector economy. Orbital gravity, sub-cell fracture, and continuous shaped-body contact appear as comparisons or simulation limits in the research. The notes on mining comparables describe other games' mechanics and market positioning.

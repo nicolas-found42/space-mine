@@ -41,6 +41,10 @@ public sealed partial class Campaign
     public const int ProbeCostCredits = 45;
     public const int BlueprintResearchCredits = 150;
     public const int BlueprintResearchData = 50;
+    public const int BlueprintInventionCredits = 450;
+    public const int BlueprintInventionData = 150;
+    public const int CopyMaterialEfficiency = 5;
+    public const int CopyTimeEfficiency = 4;
     public const long RelicTriumphCooldownTicks = 120L * TicksPerSecond;
 
     public ExplorationState Exploration => State.Exploration ??= new();
@@ -72,21 +76,33 @@ public sealed partial class Campaign
         return (1f, 1f);
     }
 
+    public int ScanProbePrice => HasRelic(RelicKind.DeepCoreLens) ? 30 : ProbeCostCredits;
+
+    private void MaintainRelics()
+    {
+        if (State.Exploration is not { Relics.Count: > 0 }) return;
+        if (HasRelic(RelicKind.FluxCondenser)) Flagship.Heat = Math.Max(0, Flagship.Heat - 1);
+        if (HasRelic(RelicKind.AegisMatrix))
+            foreach (var ship in State.Ships)
+                if (ship.Banner == Banner.Freehold && ship.Alive && ship.Shield > 0 && ship.Shield < ship.MaximumShield)
+                    ship.Shield = Math.Min(ship.MaximumShield, ship.Shield + .5f);
+    }
+
     private ActionResult LaunchProbeSweep(LaunchScanProbe cmd)
     {
-        if (!Valid(cmd.Sector))
+        if (!Charted(cmd.Sector))
             return ActionResult.Reject("Select a valid sector to probe.");
-        if (Credits < ProbeCostCredits)
-            return ActionResult.Reject($"Probe launch requires {ProbeCostCredits} cr.");
+        if (Credits < ScanProbePrice)
+            return ActionResult.Reject($"Probe launch requires {ScanProbePrice} cr.");
 
-        Of(Banner.Freehold).Credits -= ProbeCostCredits;
+        Of(Banner.Freehold).Credits -= ScanProbePrice;
         var exp = Exploration;
 
         // Boost intel on whichever foreign banner controls or holds a port in this sector.
         var sec = At(cmd.Sector);
         var foreign = sec.Port?.Owner ?? sec.Controller;
         if (foreign is { } b && b != Banner.Freehold && (uint)b < 4u)
-            exp.BannerIntel[(int)b] = Math.Min(100, exp.BannerIntel[(int)b] + 25);
+            exp.BannerIntel[(int)b] = Math.Min(100, exp.BannerIntel[(int)b] + (HasRelic(RelicKind.PreCollapseBeacon) ? 35 : 25));
 
         // Reveal a deterministic anomaly if none exists yet for this sector.
         var existing = exp.Anomalies.Find(a => a.Sector == cmd.Sector && !a.Resolved);
@@ -110,7 +126,7 @@ public sealed partial class Campaign
     {
         var exp = Exploration;
         var anomaly = exp.Anomalies.Find(a => a.Id == cmd.AnomalyId);
-        if (anomaly is null || anomaly.Resolved)
+        if (anomaly is null || anomaly.Resolved || !Enum.IsDefined(cmd.Choice))
             return ActionResult.Reject("Select an active unresolved anomaly.");
 
         var hasShip = State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold && s.Sector == anomaly.Sector);
@@ -125,11 +141,17 @@ public sealed partial class Campaign
         switch (cmd.Choice)
         {
             case AnomalyChoice.SalvageMaterials:
+                RecordFirstCareerSalvage(anomaly.Sector);
                 exp.VaneSource ??= anomaly.Sector;
                 var hull = (Hull)((anomaly.Id % 4) + 1);
                 GrantBlueprint(hull, isOriginal: false, runs: 3);
                 if (At(anomaly.Sector).Port is { Owner: Banner.Freehold } p)
-                    p.Stock = p.Stock + new Load(Alloy: 8, Relics: 2);
+                {
+                    var room = AvailableCapacity(anomaly.Sector, market: false);
+                    var recovered = Math.Clamp(room, 0, 10);
+                    p.Stock += new Load(Alloy: Math.Max(0, recovered - 2), Relics: Math.Min(recovered, 2));
+                    Of(Banner.Freehold).Credits += (10 - recovered) * 24;
+                }
                 else
                     Of(Banner.Freehold).Credits += 240;
                 return ActionResult.Accept($"Salvaged {anomaly.Kind}: recovered {Catalog.Ship(hull).Name} BPC (3 runs) + salvaged vanes.");
@@ -167,31 +189,62 @@ public sealed partial class Campaign
         });
     }
 
+    public BlueprintRecord? HullBlueprint(Hull hull) => State.Exploration?.Blueprints.Find(bp => bp.Hull == hull);
+
+    public string? BlueprintResearchBlocker(Hull hull, bool materialEfficiency)
+    {
+        if (!Enum.IsDefined(hull)) return "Choose a valid hull.";
+        var blueprint = HullBlueprint(hull);
+        if (blueprint is { IsOriginal: false })
+            return "Only original blueprints can be researched.";
+        if (materialEfficiency && blueprint is { MaterialEfficiency: >= 10 })
+            return "Material efficiency is already at its limit.";
+        if (!materialEfficiency && blueprint is { TimeEfficiency: >= 20 })
+            return "Time efficiency is already at its limit.";
+        if (Credits < BlueprintResearchCredits)
+            return $"Research needs {BlueprintResearchCredits} cr.";
+        return (State.Governance?.OperationalData ?? 0) < BlueprintResearchData
+            ? $"Research needs {BlueprintResearchData} Operational Data." : null;
+    }
+
     private ActionResult AdvanceBlueprintResearch(ResearchBlueprint cmd)
     {
-        var exp = Exploration;
-        var bp = exp.Blueprints.Find(b => b.Hull == cmd.Hull);
-        if (bp is null)
+        if (BlueprintResearchBlocker(cmd.Hull, cmd.MaterialEfficiency) is { } issue)
+            return ActionResult.Reject(issue);
+        if (HullBlueprint(cmd.Hull) is not { } bp)
         {
             bp = new BlueprintRecord { Hull = cmd.Hull, IsOriginal = true, RunsRemaining = -1 };
-            exp.Blueprints.Add(bp);
+            Exploration.Blueprints.Add(bp);
         }
-        if (!bp.IsOriginal)
-            return ActionResult.Reject("Only Blueprint Originals (BPO) can be researched for ME/TE.");
-        if (cmd.MaterialEfficiency && bp.MaterialEfficiency >= 10)
-            return ActionResult.Reject("Blueprint Material Efficiency is already at max (10).");
-        if (!cmd.MaterialEfficiency && bp.TimeEfficiency >= 20)
-            return ActionResult.Reject("Blueprint Time Efficiency is already at max (20).");
-        if (Credits < BlueprintResearchCredits)
-            return ActionResult.Reject($"Blueprint research needs {BlueprintResearchCredits} cr.");
-        if (Governance.OperationalData < BlueprintResearchData)
-            return ActionResult.Reject($"Blueprint research needs {BlueprintResearchData} Operational Data.");
 
         Of(Banner.Freehold).Credits -= BlueprintResearchCredits;
         Governance.OperationalData -= BlueprintResearchData;
         if (cmd.MaterialEfficiency) bp.MaterialEfficiency++;
         else bp.TimeEfficiency = Math.Min(20, bp.TimeEfficiency + 2);
         return ActionResult.Accept($"{Catalog.Ship(cmd.Hull).Name} BPO researched to ME {bp.MaterialEfficiency} / TE {bp.TimeEfficiency}.");
+    }
+
+    public string? BlueprintInventionBlocker(Hull hull)
+    {
+        if (HullBlueprint(hull) is not { IsOriginal: false, RunsRemaining: > 0 })
+            return "A recovered copy with an available run is required.";
+        if (Credits < BlueprintInventionCredits ||
+            (State.Governance?.OperationalData ?? 0) < BlueprintInventionData)
+            return $"Invention needs {BlueprintInventionCredits} cr and {BlueprintInventionData} Operational Data.";
+        return null;
+    }
+
+    private ActionResult InventHullBlueprint(DevelopBlueprint cmd)
+    {
+        if (BlueprintInventionBlocker(cmd.Hull) is { } issue) return ActionResult.Reject(issue);
+        Of(Banner.Freehold).Credits -= BlueprintInventionCredits;
+        Governance.OperationalData -= BlueprintInventionData;
+        var blueprint = HullBlueprint(cmd.Hull)!;
+        blueprint.IsOriginal = true;
+        blueprint.RunsRemaining = -1;
+        blueprint.MaterialEfficiency = CopyMaterialEfficiency;
+        blueprint.TimeEfficiency = CopyTimeEfficiency;
+        return ActionResult.Accept($"{Catalog.Ship(cmd.Hull).Name} original developed from recovered plans.");
     }
 
     private ActionResult TriggerRelicTriumph(ActivateRelicTriumph cmd)
@@ -208,8 +261,8 @@ public sealed partial class Campaign
             case RelicKind.FluxCondenser:
                 foreach (var sector in State.Sectors)
                     if (sector.Port is { Owner: Banner.Freehold } p && p.Has(Facility.Relay))
-                        p.SupplySeconds += 15;
-                return ActionResult.Accept("Relic Triumph (Flux Condenser): +15s supply charged across all Freehold relays.");
+                        p.SupplySeconds = Math.Min(20, p.SupplySeconds + 15);
+                return ActionResult.Accept("Relic Triumph (Flux Condenser): up to 15s supply charged across all Freehold relays.");
 
             case RelicKind.PreCollapseBeacon:
                 Governance.CharterAuthority = Math.Min(200, Governance.CharterAuthority + 25);

@@ -4,17 +4,50 @@ namespace FarClaim.Core;
 
 public enum BatteryPolicy { FireWhenReady, HoldForAssaults }
 public sealed record AssaultCommitment(SectorId Target, Banner Owner, long DueAt, bool Interrupted = false);
+public readonly record struct SiegeReadiness(int Threats, int? NextStrikeSeconds, int Interrupted, int ReinforcedSeconds);
 public readonly record struct BatteryReadiness(BatteryPolicy Policy, int Cells, int Threats, int? NextStrikeSeconds, int Interrupted,
-    SupplyForecast Supply);
+    SupplyForecast Supply, string? DeliveryBlocker = null)
+{
+    public int PossibleShots => Cells / Campaign.BatteryCellsPerShot;
+}
 
 public sealed partial class Campaign
 {
+    public const int BatteryCellsPerShot = 1;
     private const int AssaultWindup = 2 * TicksPerSecond;
     private readonly List<Ship> siegeShips = new(32);
 
     public BatteryReadiness AssessBattery(SectorId at)
     {
         if (!Valid(at) || At(at).Port is not { } port || !port.Has(Facility.Battery)) return default;
+        var siege = AssessSiege(at);
+        var supply = ForecastSupply(at, Material.Cells, StockPool.Depot);
+        return new(port.BatteryPolicy, DepotSpendable(port, Material.Cells, PortSupplyPriority.Military), siege.Threats,
+            siege.NextStrikeSeconds, siege.Interrupted, supply, BatteryDeliveryBlocker(at, supply));
+    }
+
+    private string? BatteryDeliveryBlocker(SectorId at, SupplyForecast supply)
+    {
+        if (supply.ArrivalSeconds is not null) return null;
+        if (supply.Inbound <= 0) return "No Cells delivery booked";
+        foreach (var ship in State.Ships)
+        {
+            if (!ship.Alive) continue;
+            var order = ship.Shipment;
+            var contract = ship.Freight;
+            if (!(order is { Sale: false, Material: Material.Cells, Destination: var orderedAt } && orderedAt == at) &&
+                !(contract is { Terms: { Material: Material.Cells, Destination: var contractedAt } } && contractedAt == at)) continue;
+            if (ship.Id == State.Flagship) return "Manual Cells delivery pending";
+            var from = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
+            if (!FindLane(from, at, ship.Banner, false, out _, out var hops)) return "Cells convoy needs a safe lane";
+            if (hops > ship.Fuel) return "Cells convoy needs fuel";
+        }
+        return "Booked Cells delivery is delayed";
+    }
+
+    public SiegeReadiness AssessSiege(SectorId at)
+    {
+        if (!Valid(at) || At(at).Port is not { } port) return default;
         var local = at == Flagship.Sector;
         var threats = 0;
         var interrupted = 0;
@@ -28,7 +61,7 @@ public sealed partial class Campaign
             else if (next is null || strike.DueAt < next) next = strike.DueAt;
         }
         var seconds = next is { } due ? (int?)Math.Ceiling(Math.Max(0, due - State.Tick) / (double)TicksPerSecond) : null;
-        return new(port.BatteryPolicy, port.Stock.Cells, threats, seconds, interrupted, ForecastSupply(at, Material.Cells, StockPool.Depot));
+        return new(threats, seconds, interrupted, port.ReinforcedSeconds);
     }
 
     private ActionResult PrepareBattery(SectorId at, BatteryPolicy policy)
@@ -76,16 +109,18 @@ public sealed partial class Campaign
         if (port.ReinforcedSeconds > 0) return hostile;
         siegeShips.Sort(static (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         var portRatio = Math.Clamp((float)port.Integrity / port.MaximumIntegrity, 0f, 1f);
-        var sustainedDefense = port.Has(Facility.Battery) && port.Stock.Cells > 0 && port.BatteryPolicy == BatteryPolicy.FireWhenReady;
         var batteryFired = FireBattery(port, local, clock, portRatio);
         var defenders = tacticalRuntime.GetBannerScreen(port.Owner);
         var mitigation = defenders / (defenders + TacticalRuntime.PortScreenHalfWeight);
+        var warrant = ClaimWarrantDamageFactor(sector.Id, port.Owner);
         foreach (var attacker in siegeShips)
         {
             if (!attacker.Alive || attacker.Assault is not { Interrupted: false } due || due.DueAt > State.Tick) continue;
             var weapon = attacker.Fit.Gun switch { Module.ArcLance => 1.20f, Module.Scattergun => 0.80f, _ => 1f };
-            var baseDamage = Firepower(attacker) * .50f * weapon * (.6f + .4f * TacticalRuntime.HullRatio(attacker));
-            var burstMitigation = batteryFired || sustainedDefense ? .54f : 1f;
+            var baseDamage = Firepower(attacker) * .50f * weapon * CompanySiegeMultiplier(attacker) *
+                (.6f + .4f * TacticalRuntime.HullRatio(attacker));
+            if (attacker.Banner == Banner.Freehold) baseDamage *= warrant;
+            var burstMitigation = batteryFired ? .54f : 1f;
             var damage = Math.Max(2, (int)MathF.Round(baseDamage * burstMitigation * (1f - .72f * mitigation)));
             attacker.Assault = due with { DueAt = State.Tick + AssaultWindup };
             port.Integrity -= damage;
@@ -111,7 +146,7 @@ public sealed partial class Campaign
 
     private bool FireBattery(Port port, bool local, long clock, float integrity)
     {
-        if (!port.Has(Facility.Battery) || port.Stock.Cells == 0) return false;
+        if (!port.Has(Facility.Battery) || DepotSpendable(port, Material.Cells, PortSupplyPriority.Military) < BatteryCellsPerShot) return false;
         var cadence = integrity > .5f && siegeShips.Count >= 2 ? 2 : 3;
         var holding = port.BatteryPolicy == BatteryPolicy.HoldForAssaults;
         if (!holding && clock % cadence != 0) return false;
@@ -127,8 +162,8 @@ public sealed partial class Campaign
         }
         if (target is null) return false;
 
-        port.Stock = port.Stock.Add(Material.Cells, -1);
-        RecordStockFlow(port, Material.Cells, StockPool.Depot, -1);
+        port.Stock = port.Stock.Add(Material.Cells, -BatteryCellsPerShot);
+        RecordStockFlow(port, Material.Cells, StockPool.Depot, -BatteryCellsPerShot);
         if (local)
         {
             var direction = TacticalRuntime.NormalizeOrZero(target.Position);

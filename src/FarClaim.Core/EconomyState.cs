@@ -24,6 +24,8 @@ public sealed partial class PortProcessing
 {
     public int UpkeepSeconds;
     public bool UpkeepThrottled;
+    public bool UpkeepUnfunded;
+    public float RelayStressDrain;
 }
 
 public sealed partial class Campaign
@@ -37,7 +39,16 @@ public sealed partial class Campaign
     private const float UpkeepThrottleOutput = 0.6f;
     private const double WearOverhaulCreditsPerPoint = 0.5;
 
-    public int CycleCrewPay(Ship ship) => Math.Max(0, ship.Crew) * CrewWagePerCrew;
+    public int CycleCrewPay(Ship ship)
+    {
+        var wage = ship.Banner == Banner.Freehold ? State.Governance?.Policy switch
+        {
+            OperatingPolicy.HazardPay => 15,
+            OperatingPolicy.LeanMargins => 9,
+            _ => CrewWagePerCrew
+        } : CrewWagePerCrew;
+        return Math.Max(0, ship.Crew) * wage;
+    }
 
     public int LifetimeNet(Ship ship) => ship.LifetimeMargin - ship.WagesPaid;
 
@@ -59,6 +70,8 @@ public sealed partial class Campaign
             return false;
         }
         treasury.Credits -= wage;
+        RecordEconomy(EconomyEntryKind.CrewPay, ship.Sector, ship.Banner, EconomyAccount.Faction,
+            EconomyAccount.Consumed, wage, ship: ship.Id);
         ship.WagesPaid += wage;
         ship.CrewUnpaid = false;
         return true;
@@ -93,6 +106,8 @@ public sealed partial class Campaign
                 if (treasury.Credits >= wage)
                 {
                     treasury.Credits -= wage;
+                    RecordEconomy(EconomyEntryKind.CrewPay, ship.Sector, ship.Banner, EconomyAccount.Faction,
+                        EconomyAccount.Consumed, wage, ship: ship.Id);
                     ship.WagesPaid += wage;
                     ship.CrewUnpaid = false;
                     ship.UnpaidOrder = null;
@@ -123,13 +138,24 @@ public sealed partial class Campaign
         ship.Withdrawal is null && ship.Posting is null && ship.Freight is null && !ship.Docked &&
         ship.Voyage is Voyage.Working or Voyage.InLane or Voyage.Departing;
 
-    private void OperateFacilityUpkeep(Port port, PortProcessing state, int level, int dt)
+    public int StationUpkeepCost(Port port)
+    {
+        var facilities = Catalog.CountFacilities(port.Facilities);
+        var cost = 0;
+        foreach (var facility in new[] { Facility.Refinery, Facility.Shipyard })
+            if (RequiresFacilityUpkeep(port, port.Level, facility))
+                cost += Catalog.Station(facility).CycleUpkeep(facilities);
+        return cost;
+    }
+
+    private void OperateFacilityUpkeep(SectorId at, Port port, PortProcessing state, int level, int dt)
     {
         if (!RequiresFacilityUpkeep(port, level, Facility.Refinery) &&
             !RequiresFacilityUpkeep(port, level, Facility.Shipyard))
         {
             state.UpkeepSeconds = 0;
             state.UpkeepThrottled = false;
+            state.UpkeepUnfunded = false;
             return;
         }
 
@@ -137,12 +163,21 @@ public sealed partial class Campaign
         while (state.UpkeepSeconds >= UpkeepIntervalSeconds)
         {
             state.UpkeepSeconds -= UpkeepIntervalSeconds;
-            if ((long)port.Stock[Material.Alloy] >= UpkeepAlloyPerCycle &&
-                (long)port.Stock[Material.Silica] >= UpkeepSilicaPerCycle)
+            var cost = StationUpkeepCost(port);
+            state.UpkeepUnfunded = FreeFunds(at) < cost;
+            if (!state.UpkeepUnfunded && DepotSpendable(port, Material.Alloy, PortSupplyPriority.Industry) >= UpkeepAlloyPerCycle &&
+                DepotSpendable(port, Material.Silica, PortSupplyPriority.Industry) >= UpkeepSilicaPerCycle)
             {
                 port.Stock = port.Stock.Add(Material.Alloy, -UpkeepAlloyPerCycle)
                     .Add(Material.Silica, -UpkeepSilicaPerCycle);
                 RecordDepotUse(port, new(Alloy: UpkeepAlloyPerCycle, Silica: UpkeepSilicaPerCycle));
+                port.Funds -= cost;
+                RecordEconomy(EconomyEntryKind.StationUpkeep, at, port.Owner, EconomyAccount.Exchange,
+                    EconomyAccount.Consumed, cost);
+                RecordEconomy(EconomyEntryKind.StationUpkeep, at, port.Owner, EconomyAccount.Depot,
+                    EconomyAccount.Consumed, material: Material.Alloy, units: UpkeepAlloyPerCycle);
+                RecordEconomy(EconomyEntryKind.StationUpkeep, at, port.Owner, EconomyAccount.Depot,
+                    EconomyAccount.Consumed, material: Material.Silica, units: UpkeepSilicaPerCycle);
                 state.UpkeepThrottled = false;
             }
             else

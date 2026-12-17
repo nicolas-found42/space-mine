@@ -1,0 +1,48 @@
+# Far Claim verification
+
+The reference checkout at `3e03059` passed 92 scenarios. It rejected the new `--matrix` command with an argument error. The implementation uses the [research preserved in 1e3e997](../research/). A recursive comparison against the original working copies found all 40 files unchanged.
+
+## Automated checks
+
+Run `scripts/verify_research.sh` on a DesktopGL host with .NET 10 and Python 3. It prints a new evidence directory, uses a null audio driver and keeps test saves with the probes. The following results are from an Apple M5 Pro Mac running the arm64 .NET 10.0.404 SDK. The baseline and candidate used separate output slots.
+
+| Check | Observed result |
+| --- | --- |
+| Release build and scenario runner | Zero warnings and errors. 101 of 101 passed, including 1,536 chart combinations within the chart fixture. |
+| Economy and saves | Ordered allocation, freight, relay consumption and hostile capture matched at strategic boundaries. The 30, 60 and 120 Hz schedules and the 400 ms stall matched at tick 130. The stall discarded 266.667 ms. A separate writer was killed at four publication barriers and the primary and backup were reopened. |
+| Compatibility | The new save inspector opened a real version 10 primary from the baseline capture at seed 41702, tick 1. New saves use version 11. Keep a separate copy of the original slot for rollback. |
+| Fresh production and trade routes | [All six routes](routes.md) matched through Core and DesktopGL. Each desktop run used the save and restore bindings and matched the recorded command results, milestone states and final SHA-256. The six runs use the Seven Claim victory condition. Separate scenario fixtures exercise the other victory paths. |
+| First sortie | The normal and Wake award paths used 12 and 11 visible actions respectively. Both sold 19 t, recorded 90 t delivered by crew and matched their own expected state at tick 2,878. |
+| Expedition controls | The hidden probe exercised chart selection, tracking a fix, towing, stowing, relics, pause, Atlas, rival intelligence, doctrine, a paid warrant and its withdrawal, stance, role, drones, paid repair, priority and all three Grand Drydock stages. It prepares late-game prerequisites directly. |
+| Audio and light | The null sink started 13 base cues, 13 occluded variants, four impact sounds and the full-hold cue. Both bloom implementations passed symmetry, kernel bounds, opaque HUD and directional rim checks. The four production PNGs passed integrity checks. |
+
+The opening probe activates displayed controls. Longer replays feed the recorded campaign commands into the client and check selected UI operations separately. The matrix writes `campaign.replay.json` and `route.json` in each route directory. Use the [README commands](../../README.md) for independent per-tick recordings.
+
+A separate set of seed 41702 desktop replays matched the per-tick recordings for production (91,132 ticks), trade (86,345 ticks) and the recovery drill (73,253 ticks). These commands have different stopping points and pilot actions from the combined matrix.
+
+The extended helm checks exercise flight-button swaps, stick remapping, keyboard reset, profile persistence and controller entry, deletion, submission and cancellation. The contact list, plot and cockpit retain a common selection with changing distances under a fixed sort order. Fleet probes transmit Deliver Once, Sell Above Reserve and Mine Until Full. The Core scenario follows the goods through settlement and save restoration.
+
+## Stress measurements
+
+Run the Release desktop client with `--benchmark <empty-folder>`, `FAR_CLAIM_BENCHMARK_HIDDEN=1` and `FAR_CLAIM_BENCHMARK_SECONDS=60`. For the compact runs also set `FAR_CLAIM_COMPACT_CAPTURE=1` and `FAR_CLAIM_REDUCED_CAPTURE=1`. Each run warms up for two seconds and starts with 250 local and 70 remote ships. Each completed 3,600 ticks, 60 strategic phases, 617 t delivered and two remote battles. All six returned `BB86DA2E6692BFA41AA59F11A3D897B8209B41A1A95701552326CF2D6262916F`.
+
+Times below are milliseconds. The four values in each CPU column are p50 / p95 / p99 / maximum. The last column counts draw-start intervals exceeding 16.67 ms. The maximum measured draw count was 21 calls per frame.
+
+| Layout | Run | Tactical CPU | Tactical with strategy CPU | Draw CPU | Discarded | Long intervals |
+| --- | ---: | --- | --- | --- | ---: | ---: |
+| 1024×640 | 1 | 0.06 / 0.61 / 1.08 / 11.32 | 0.25 / 2.29 / 2.45 / 6.41 | 0.23 / 0.35 / 0.45 / 6.48 | 0.0 | 2/78,383 |
+| 1024×640 | 2 | 0.06 / 0.64 / 1.22 / 1.58 | 0.24 / 2.62 / 3.09 / 6.48 | 0.20 / 0.36 / 0.48 / 9.92 | 0.0 | 2/89,120 |
+| 1024×640 | 3 | 0.06 / 0.89 / 4.53 / 17.85 | 0.28 / 2.92 / 4.08 / 8.55 | 0.31 / 0.50 / 0.73 / 24.25 | 0.0 | 27/50,149 |
+| 1440×900 | 1 | 0.06 / 0.85 / 1.47 / 12.86 | 0.27 / 2.98 / 3.44 / 9.76 | 0.25 / 0.44 / 0.55 / 8.65 | 0.0 | 5/64,675 |
+| 1440×900 | 2 | 0.05 / 0.65 / 0.99 / 8.58 | 0.24 / 2.23 / 2.55 / 6.82 | 0.20 / 0.36 / 0.46 / 13.19 | 11.0 | 5/80,012 |
+| 1440×900 | 3 | 0.08 / 0.92 / 1.64 / 16.33 | 0.30 / 3.33 / 4.00 / 8.74 | 0.38 / 0.60 / 0.91 / 27.05 | 0.0 | 23/35,812 |
+
+A subsequent 1440×900 run with phase logging returned the same digest. The new `battle-phases.csv` associates each draw with the simulation tick, ship count, phase, CPU time, preceding draw-start interval and calls. The peak group includes at least 288 ships. The save group covers one simulated second starting at snapshot capture and the aftermath covers the final quarter. The remaining samples belong to the battle group. Peak, battle, save and aftermath draw CPU p95 were 1.24, 0.50, 0.41 and 0.49 ms respectively. Snapshot capture took 25.24 ms and background publication took 12.50 ms.
+
+These are hidden application measurements with VSync disabled. Other processes shared the host. The longest draw-start interval in the six trials was 141.75 ms. Display presentation, device refresh, GPU execution time and sustained visible performance need separate instrumentation.
+
+## Scope of verification
+
+The [controls](controls.md) and [presentation](presentation.md) notes distinguish injected input, readback tests and native interaction. Extra hidden runs exercised 820×700 and 1920×1080, three low-flash palette variants at 1280×720, and keyboard navigation through disabled Ironman restore. The VoiceOver recording sink checked announcement text without using the system speaker.
+
+An independent [moderated campaign](../playtesting.md), physical controller and Retina pointer checks, actual VoiceOver speech and braille, speaker loopback, and subjective readability, balance and motion comfort remain open. Version 10 compatibility was sampled with one existing save. Process interruption covers the tested filesystem. Power failure and deterministic replay across platforms remain unverified.

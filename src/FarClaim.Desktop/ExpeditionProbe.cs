@@ -1,0 +1,207 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    private readonly bool expeditionCapture = Environment.GetEnvironmentVariable("FAR_CLAIM_EXPEDITION_CAPTURE") == "1";
+
+    private void ExpeditionProbe(int frameIndex)
+    {
+        void Select(string label)
+        {
+            var control = hotspots.FirstOrDefault(x => x.Label == label && x.Enabled) ??
+                throw new InvalidOperationException($"No enabled {label} in {deck} [{string.Join(", ", hotspots.Select(h => h.Label))}]");
+            var center = control.Rect.Center;
+            ProbeClick(center.X, center.Y);
+        }
+
+        switch (frameIndex)
+        {
+            case 1:
+                Navigate(Deck.Setup);
+                break;
+            case 3:
+                ProbeClick(396, 327);
+                break;
+            case 5:
+                ProbeClick(633, 382);
+                break;
+            case 6: Select("CORE SECURITY   /   1 HOP FROM HOME"); break;
+            case 7:
+                ProbeClick(520, 668);
+                captureNext = "01-expedition-setup";
+                break;
+            case 9:
+                if (campaign.State.Tick != 0) throw new InvalidDataException("Setup advanced the clock.");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (deck != Deck.Cockpit || !campaign.IsIronman ||
+                    campaign.State.Config is not { SecurityRadius: 2, Uncharted.Count: 1, DeadspaceSectors.Count: 1 })
+                    throw new InvalidDataException("Setup did not launch the selected chart.");
+                campaign.Local.Port!.SupplySeconds = 3;
+                campaign.Exploration.Relics.Add(RelicKind.FluxCondenser);
+                campaign.Local.Flotsam.Add(new() { Units = 4, Position = campaign.Flagship.Position + new System.Numerics.Vector2(48, 0), TicksLeft = 600 });
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.V), default, true);
+                break;
+            case 11: Select("FIELD INSTRUMENTS"); break;
+            case 12:
+                Select("SURVEY   /   FULL CIRCLE");
+                Select("TOGGLE OVERVIEW TOOLS");
+                break;
+            case 13:
+                if (!campaign.State.DirectionalScan) throw new InvalidDataException("Survey still omnidirectional.");
+                Select("SAVE POSITION");
+                break;
+            case 15: Select("STRUCTURES"); break;
+            case 17: Select("TOW NEAREST CARGO"); break;
+            case 19:
+                if (campaign.TowedCargo?.Units != 4 || campaign.State.Bookmarks?.Count != 1)
+                    throw new InvalidDataException("Cargo tether or position fix missing.");
+                Select("ACTIVATE TRIUMPH");
+                toastSeconds = 0;
+                captureNext = "02-instruments";
+                break;
+            case 21:
+                if (campaign.Local.Port!.SupplySeconds != 18) throw new InvalidDataException("Failed to apply relic.");
+                Select("RELEASE TOW · 4 T");
+                break;
+            case 23: Select("STOW TOOLS"); break;
+            case 25: Select("APPROACH"); break;
+            case 27:
+                if (deck != Deck.Cockpit || !campaign.Flagship.ToolsStowed || ResolveFix() is null)
+                    throw new InvalidDataException("Saved waypoint not connected to helm.");
+                Select("TACTICS");
+                break;
+            case 29: Select("PAUSE FOR ORDERS"); captureNext = "03-tactical-pause"; break;
+            case 31:
+                var tick = campaign.State.Tick;
+                RunTicks(.1, default);
+                if (!campaign.State.TacticalPaused || campaign.State.Tick != tick)
+                    throw new InvalidDataException("Tactical orders did not stop the clock.");
+                Select("RESUME TACTICS");
+                break;
+            case 33:
+                if (campaign.State.TacticalPaused) throw new InvalidDataException("Tactical pause did not release.");
+                OpenMiningOperations();
+                break;
+            case 35: Select("FIELD INSTRUMENTS"); break;
+            case 37: Select("STANDARD  >"); break;
+            case 39: Select("SHOW IN ATLAS"); break;
+            case 41:
+                if (deck != Deck.Atlas || atlasLens != AtlasLens.OreRichness) throw new InvalidDataException("Lens lost.");
+                toastSeconds = 0;
+                captureNext = "04-ore-lens";
+                break;
+            case 43:
+                Select("OUTLINER");
+                captureNext = "05-atlas-outliner";
+                break;
+            case 45:
+                Select("OUTLINER");
+                SelectChartSector(new(4));
+                break;
+            case 47:
+                Select("OPEN EMBASSY");
+                captureNext = "06-embassy";
+                break;
+            case 49:
+                Select($"LAUNCH INTEL PROBE · {campaign.ScanProbePrice} CR");
+                break;
+            case 51:
+                if (campaign.GetBannerIntel(Banner.Meridian) == 0) throw new InvalidDataException("Intel unchanged.");
+                campaign.CaptureSave();
+                PrepareHandlingView();
+                break;
+            case 53: Select("SHIP DESIGNER"); break;
+            case 54: Select("GHOST FITTING"); break;
+            case 55: Select("TACTICAL DOCTRINE"); captureNext = "07-doctrine"; break;
+            case 57:
+                if (!ghostDoctrine) throw new InvalidDataException("Doctrine preview not opened.");
+                Navigate(Deck.Atlas);
+                ChooseAtlasLayer(ChartLayer.Claims);
+                SelectChartSector(new(4));
+                campaign.Of(Banner.Freehold).Credits = Math.Max(campaign.Credits, Campaign.ClaimWarrantCost);
+                probeEnvoyBalance = campaign.Credits;
+                break;
+            case 59: Select("OPEN EMBASSY"); break;
+            case 61:
+                Select("REVIEW WARRANT");
+                toastSeconds = 0;
+                captureNext = "08-warrant-terms";
+                break;
+            case 63:
+                Select($"FILE WARRANT · {Campaign.ClaimWarrantCost} CR");
+                if (campaign.GetClaimWarrant(new(4)) is not { Respondent: Banner.Meridian } ||
+                    campaign.Credits != probeEnvoyBalance - Campaign.ClaimWarrantCost ||
+                    campaign.At(new(4)).Port?.Owner != Banner.Meridian)
+                    throw new InvalidDataException("Filing through the Atlas did not record the paid warrant.");
+                break;
+            case 65:
+                toastSeconds = 0;
+                captureNext = "09-warrant-active";
+                break;
+            case 67:
+                Select("WITHDRAW WARRANT");
+                if (campaign.GetClaimWarrant(new(4)) is not null ||
+                    campaign.Credits != probeEnvoyBalance - Campaign.ClaimWarrantCost)
+                    throw new InvalidDataException("Withdrawing through the Atlas did not clear only the warrant.");
+                Console.WriteLine("Launched the selected chart, tracked a fix, towed cargo, stowed tools, activated a relic, paused combat, used an Atlas lens, probed a rival, inspected a doctrine, and filed and withdrew a paid warrant.");
+                // Seed only the prerequisites for the later desks. Their controls execute the real commands.
+                campaign.State.Progress.Sold = Campaign.FirstSaleTons;
+                campaign.State.Progress.Won = true;
+                campaign.Of(Banner.Freehold).Credits = 3000;
+                campaign.Local.Port!.Stock = new(Alloy: 75, Cells: 45);
+                selectedSector = Catalog.Home;
+                selectedShip = campaign.Flagship.Id;
+                Navigate(Deck.Fleet);
+                break;
+            case 69: Select("FLEET COMMAND"); break;
+            case 71: Select("TACTICS"); break;
+            case 73: Select($"ROLE · {HumanName(FleetRole.Standard)}"); break;
+            case 75: Select($"STANCE · {HumanName(TargetingDoctrine.Balanced)}"); break;
+            case 77: Select($"DRONES · {HumanName(DroneMode.None)}"); break;
+            case 79:
+                if (campaign.Flagship is not { Role: FleetRole.EwarWebber, Doctrine: TargetingDoctrine.ScreenEscorts, Drones: DroneMode.Mining })
+                    throw new InvalidDataException("Fleet tactics did not update the selected hull.");
+                toastSeconds = 0;
+                captureNext = "10-fleet-tactics";
+                break;
+            case 81: Select("COMPANY"); break;
+            case 83: Select("PAID FLAGSHIP YARD REPAIR · OFF"); break;
+            case 85:
+                if (campaign.State.Governance?.FlagshipAutoRepair != true)
+                    throw new InvalidDataException("Company repair policy did not commit.");
+                toastSeconds = 0;
+                captureNext = "11-company";
+                break;
+            case 87: Select("TENDERS"); captureNext = "12-tenders"; break;
+            case 89:
+                service = ServicePage.Facilities;
+                Navigate(Deck.Station);
+                break;
+            case 91: Select("INDUSTRY"); break;
+            case 93:
+                if (campaign.Local.Port!.Processing.SupplyPriority != PortSupplyPriority.Industry)
+                    throw new InvalidDataException("Hub priority unchanged.");
+                captureNext = "13-hub";
+                break;
+            case 95: Select("OPEN SECTOR"); break;
+            case 97: Select("GRAND DRYDOCK · 0/3"); break;
+            case 99: Select("GRAND DRYDOCK · 1/3"); break;
+            case 101: Select("GRAND DRYDOCK · 2/3"); break;
+            case 103:
+                if (campaign.State.Endgame?.Megastructures.Single() is not { Kind: MegastructureKind.GrandDrydock, Complete: true } ||
+                    campaign.Credits != 1200 || campaign.Local.Port!.Stock.Total != 0)
+                    throw new InvalidDataException("Drydock inputs or progress disagree with the panel.");
+                captureNext = "14-open-sector";
+                break;
+            case 105:
+                Console.WriteLine("Changed stance, role, drones, paid repairs and depot priority, then funded all three Grand Drydock stages.");
+                Exit();
+                break;
+        }
+    }
+}

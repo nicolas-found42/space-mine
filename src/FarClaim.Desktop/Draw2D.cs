@@ -34,6 +34,7 @@ internal sealed class AtlasFont : IDisposable
     private readonly Dictionary<char, Glyph> glyphs = [];
     private readonly Glyph[] direct = new Glyph[DirectCount];
     private readonly Texture2D atlas;
+    private readonly Rectangle region;
     private readonly float nativeSize;
     private readonly float ascent;
     private readonly float baselineOffset;
@@ -49,57 +50,52 @@ internal sealed class AtlasFont : IDisposable
         set => uiScale = float.IsFinite(value) && value > 0f ? Math.Clamp(value, 0.25f, 4f) : 1f;
     }
 
-    public AtlasFont(GraphicsDevice device, string name)
+    public AtlasFont(Texture2D atlas, Rectangle region, string name)
     {
+        this.atlas = atlas;
+        this.region = region;
         var assembly = typeof(AtlasFont).Assembly;
         var prefix = $"FarClaim.Desktop.Assets.{name}";
-        using (var bitmap = assembly.GetManifestResourceStream(prefix + ".png")
-            ?? throw new InvalidOperationException($"Font atlas '{prefix}.png' is not embedded in {assembly.GetName().Name}."))
-            atlas = Texture2D.FromStream(device, bitmap);
 
         Span<float> field = stackalloc float[FieldCount];
-        try
+        using var stream = assembly.GetManifestResourceStream(prefix + ".txt")
+            ?? throw new InvalidOperationException($"Font metrics '{prefix}.txt' are not embedded in {assembly.GetName().Name}.");
+        using var reader = new StreamReader(stream);
+        if (reader.ReadLine() is not { } header || ReadFields(header, field) < 2)
+            throw new InvalidDataException($"Font metrics '{prefix}.txt' need a '<size> <ascent>' header line.");
+
+        // A non-positive em would turn every scale into Infinity/NaN; fall back to a unit em.
+        nativeSize = field[0] > 0f ? field[0] : 1f;
+        ascent = field[1];
+        baselineOffset = Math.Min(ascent * BaselineFactor, nativeSize * BaselineFactor);
+
+        while (reader.ReadLine() is { } line)
         {
-            using var stream = assembly.GetManifestResourceStream(prefix + ".txt")
-                ?? throw new InvalidOperationException($"Font metrics '{prefix}.txt' are not embedded in {assembly.GetName().Name}.");
-            using var reader = new StreamReader(stream);
-            if (reader.ReadLine() is not { } header || ReadFields(header, field) < 2)
-                throw new InvalidDataException($"Font metrics '{prefix}.txt' need a '<size> <ascent>' header line.");
-
-            // A non-positive em would turn every scale into Infinity/NaN; fall back to a unit em.
-            nativeSize = field[0] > 0f ? field[0] : 1f;
-            ascent = field[1];
-            baselineOffset = Math.Min(ascent * BaselineFactor, nativeSize * BaselineFactor);
-
-            while (reader.ReadLine() is { } line)
-            {
-                // Blank, truncated or non-numeric rows are skipped instead of aborting the whole font.
-                if (ReadFields(line, field) < FieldCount) continue;
-                var code = ToInt(field[0]);
-                if (code is < char.MinValue or > char.MaxValue) continue;
-                var texture = Clip(field[1], field[2], field[3], field[4], out var trimLeft, out var trimTop);
-                // Last definition wins; a duplicated code point must not take the game down at boot.
-                glyphs[(char)code] = new Glyph(texture, field[5] + trimLeft, field[6] + trimTop, field[7]);
-            }
-
-            // Unknown characters render as '?'. Without one they become an invisible space-wide gap,
-            // which keeps layout stable instead of throwing mid-frame.
-            fallback = glyphs.TryGetValue('?', out var question)
-                ? question
-                : new Glyph(default, 0f, 0f, glyphs.TryGetValue(' ', out var blank) ? blank.Advance : nativeSize * 0.5f);
-            var space = glyphs.TryGetValue(' ', out var gap) ? gap : fallback;
-            tabAdvance = space.Advance * TabColumns;
-            if (!glyphs.ContainsKey('\u00A0'))
-                glyphs['\u00A0'] = new Glyph(default, 0f, 0f, space.Advance);
-
-            for (var i = 0; i < DirectCount; i++)
-                direct[i] = glyphs.TryGetValue((char)i, out var known) ? known : fallback;
+            // Blank, truncated or non-numeric rows are skipped instead of aborting the whole font.
+            if (ReadFields(line, field) < FieldCount) continue;
+            var code = ToInt(field[0]);
+            if (code is < char.MinValue or > char.MaxValue) continue;
+            var texture = Clip(field[1], field[2], field[3], field[4], out var trimLeft, out var trimTop);
+            // Last definition wins; a duplicated code point must not take the game down at boot.
+            glyphs[(char)code] = new Glyph(texture, field[5] + trimLeft, field[6] + trimTop, field[7]);
         }
-        catch
-        {
-            atlas.Dispose();
-            throw;
-        }
+
+        // These mathematical and typographic labels share shapes with the shipped ASCII set.
+        foreach (var (symbol, ascii) in new[] { ('−', '-'), ('–', '-'), ('‹', '<'), ('›', '>') })
+            if (glyphs.TryGetValue(ascii, out var replacement)) glyphs.TryAdd(symbol, replacement);
+
+        // Unknown characters render as '?'. Without one they become an invisible space-wide gap,
+        // which keeps layout stable instead of throwing mid-frame.
+        fallback = glyphs.TryGetValue('?', out var question)
+            ? question
+            : new Glyph(default, 0f, 0f, glyphs.TryGetValue(' ', out var blank) ? blank.Advance : nativeSize * 0.5f);
+        var space = glyphs.TryGetValue(' ', out var gap) ? gap : fallback;
+        tabAdvance = space.Advance * TabColumns;
+        if (!glyphs.ContainsKey('\u00A0'))
+            glyphs['\u00A0'] = new Glyph(default, 0f, 0f, space.Advance);
+
+        for (var i = 0; i < DirectCount; i++)
+            direct[i] = glyphs.TryGetValue((char)i, out var known) ? known : fallback;
     }
 
     /// <summary>Baseline-to-baseline distance used for '\n' at the given size.</summary>
@@ -202,7 +198,6 @@ internal sealed class AtlasFont : IDisposable
     {
         if (disposed) return;
         disposed = true;
-        atlas.Dispose();
     }
 
     // !(size > 0) also rejects NaN, which would otherwise poison every vertex in the batch.
@@ -238,14 +233,14 @@ internal sealed class AtlasFont : IDisposable
         trimTop = 0f;
         int x = ToInt(cellX), y = ToInt(cellY), width = ToInt(cellWidth), height = ToInt(cellHeight);
         if (width <= 0 || height <= 0) return default;
-        var left = Math.Clamp(x, 0, atlas.Width);
-        var top = Math.Clamp(y, 0, atlas.Height);
-        var right = Math.Clamp(x + width, 0, atlas.Width);
-        var bottom = Math.Clamp(y + height, 0, atlas.Height);
+        var left = Math.Clamp(x, 0, region.Width);
+        var top = Math.Clamp(y, 0, region.Height);
+        var right = Math.Clamp(x + width, 0, region.Width);
+        var bottom = Math.Clamp(y + height, 0, region.Height);
         if (right <= left || bottom <= top) return default;
         trimLeft = left - x;
         trimTop = top - y;
-        return new Rectangle(left, top, right - left, bottom - top);
+        return new Rectangle(region.X + left, region.Y + top, right - left, bottom - top);
     }
 }
 
@@ -254,14 +249,14 @@ internal sealed class Drawing : IDisposable
     public SpriteBatch Batch { get; }
     public AtlasFont Mono { get; }
     public AtlasFont Display { get; }
-    public Texture2D Pixel { get; }
-    public Texture2D GlowTexture { get; }
-    public Texture2D SurfaceLight { get; }
+    private readonly DrawingAtlas atlas;
     private readonly RasterizerState clipped;
-    public Texture2D VerticalGradTexture { get; }
-    public Texture2D HorizontalGradTexture { get; }
-    public Texture2D HazardStripeTexture { get; }
-    public Texture2D VignetteTexture { get; }
+    private Texture2D? worldPrimitives;
+    private Texture2D PrimitiveTexture => worldPrimitives ?? atlas.Texture;
+    private Rectangle SolidPixel => worldPrimitives is null ? atlas.Pixel : FragmentAtlas.WorldPixel;
+    private Rectangle GlowRegion => worldPrimitives is null ? atlas.Glow : FragmentAtlas.WorldGlow;
+
+    public void UseWorldPrimitives(Texture2D? texture) => worldPrimitives = texture;
 
     // Left-centre pivot of the 1x1 pixel: scaling X gives length, scaling Y gives centred thickness.
     private static readonly Vector2 LineOrigin = new(0f, 0.5f);
@@ -281,16 +276,8 @@ internal sealed class Drawing : IDisposable
     {
         SpriteBatch? batch = null;
         BlendState? blend = null;
-        Texture2D? pixel = null;
-        Texture2D? glow = null;
-        Texture2D? surfaceLight = null;
+        DrawingAtlas? sheet = null;
         RasterizerState? clipState = null;
-        Texture2D? vGrad = null;
-        Texture2D? hGrad = null;
-        Texture2D? hazard = null;
-        Texture2D? vignette = null;
-        AtlasFont? mono = null;
-        AtlasFont? display = null;
         try
         {
             batch = new SpriteBatch(device);
@@ -304,70 +291,22 @@ internal sealed class Drawing : IDisposable
                 AlphaDestinationBlend = Blend.One,
                 AlphaBlendFunction = BlendFunction.Add
             };
-            pixel = new Texture2D(device, 1, 1);
-            pixel.SetData(new[] { Color.White });
-            glow = Procedural.Texture(device, 96, 96, (x, y) =>
-            {
-                var radial = new Vector2(x / 47.5f - 1, y / 47.5f - 1).Length();
-                return new Color(255, 255, 255, (int)(MathF.Pow(Math.Max(0, 1 - radial), 2.1f) * 255));
-            });
-            surfaceLight = Procedural.Texture(device, 64, 96, (x, y) =>
-            {
-                var t = y / 95f;
-                var inset = Math.Min(1, Math.Min(x, 63 - x) / 4f) * Math.Min(1, Math.Min(y, 95 - y) / 4f);
-                var sheen = 34 * MathF.Exp(-3.6f * t) + 7 * t * t;
-                return new Color(150, 178, 203, (int)(inset * sheen));
-            });
-            vGrad = Procedural.Texture(device, 1, 64, (_, y) =>
-                new Color(255, 255, 255, (int)((1f - y / 63f) * 255f)));
-            hGrad = Procedural.Texture(device, 64, 1, (x, _) =>
-                new Color(255, 255, 255, (int)((1f - x / 63f) * 255f)));
-            hazard = Procedural.Texture(device, 512, 32, (x, y) =>
-            {
-                var band = ((x + y) % 16 + 16) % 16;
-                return band < 7 ? new Color(255, 255, 255, 92) : Color.Transparent;
-            });
-            vignette = Procedural.Texture(device, 192, 192, (x, y) =>
-            {
-                var nx = x / 95.5f - 1f;
-                var ny = y / 95.5f - 1f;
-                var edge = MathF.Max(MathF.Abs(nx), MathF.Abs(ny));
-                var radial = MathF.Sqrt(nx * nx + ny * ny) * 0.78f;
-                var t = Math.Clamp((MathF.Max(edge, radial) - 0.56f) / 0.44f, 0f, 1f);
-                return new Color(3, 6, 12, (int)(t * t * 170f));
-            });
-            mono = new AtlasFont(device, "Mono");
-            display = new AtlasFont(device, "Display");
+            sheet = new DrawingAtlas(device);
+            Mono = new AtlasFont(sheet.Texture, sheet.Mono, "Mono");
+            Display = new AtlasFont(sheet.Texture, sheet.Display, "Display");
         }
         catch
         {
-            // A missing font must not strand the GPU resources created before it.
-            display?.Dispose();
-            mono?.Dispose();
-            surfaceLight?.Dispose();
+            sheet?.Dispose();
             clipState?.Dispose();
-            vignette?.Dispose();
-            hazard?.Dispose();
-            hGrad?.Dispose();
-            vGrad?.Dispose();
-            glow?.Dispose();
-            pixel?.Dispose();
             blend?.Dispose();
             batch?.Dispose();
             throw;
         }
         Batch = batch;
         uiBlend = blend;
-        Pixel = pixel;
-        GlowTexture = glow;
-        SurfaceLight = surfaceLight;
+        atlas = sheet;
         clipped = clipState;
-        VerticalGradTexture = vGrad;
-        HorizontalGradTexture = hGrad;
-        HazardStripeTexture = hazard;
-        VignetteTexture = vignette;
-        Mono = mono;
-        Display = display;
     }
 
     public int RasterScale { get; set; } = 1;
@@ -383,13 +322,13 @@ internal sealed class Drawing : IDisposable
         }
     }
 
-    public void Begin(Matrix? transform = null, BlendState? blend = null, bool scissor = false)
+    public void Begin(Matrix? transform = null, BlendState? blend = null, bool scissor = false, Effect? effect = null)
     {
         // Camera and HUD translations stay in logical units. Scale only the final raster.
         if (RasterScale != 1)
             transform = (transform ?? Matrix.Identity) * Matrix.CreateScale(RasterScale, RasterScale, 1f);
         Batch.Begin(SpriteSortMode.Deferred, blend ?? uiBlend, SamplerState.LinearClamp,
-            DepthStencilState.None, scissor ? clipped : RasterizerState.CullNone, null, transform);
+            DepthStencilState.None, scissor ? clipped : RasterizerState.CullNone, effect, transform);
     }
     public void End() => Batch.End();
 
@@ -398,13 +337,13 @@ internal sealed class Drawing : IDisposable
         // !(v > 0) rejects NaN as well as empty extents.
         if (!(width > 0f) || !(height > 0f)) return;
         if (!float.IsFinite(x) || !float.IsFinite(y) || float.IsInfinity(width) || float.IsInfinity(height)) return;
-        Batch.Draw(Pixel, new Vector2(x, y), null, color, 0f, Vector2.Zero, new Vector2(width, height), SpriteEffects.None, 0f);
+        Batch.Draw(PrimitiveTexture, new Vector2(x, y), SolidPixel, color, 0f, Vector2.Zero, new Vector2(width, height), SpriteEffects.None, 0f);
     }
 
     public void Box(Rectangle box, Color color)
     {
         if (box.Width <= 0 || box.Height <= 0) return;
-        Batch.Draw(Pixel, box, color);
+        Batch.Draw(PrimitiveTexture, box, SolidPixel, color);
     }
 
     public void Outline(Rectangle rect, Color color) => Outline(rect, color, 1);
@@ -433,7 +372,7 @@ internal sealed class Drawing : IDisposable
         var lengthSquared = dx * dx + dy * dy;
         // One test covers zero length, NaN endpoints and overflowed deltas.
         if (!(lengthSquared > 0f) || float.IsInfinity(lengthSquared) || !(width > 0f) || float.IsInfinity(width)) return;
-        Batch.Draw(Pixel, a, null, color, MathF.Atan2(dy, dx), LineOrigin,
+        Batch.Draw(PrimitiveTexture, a, SolidPixel, color, MathF.Atan2(dy, dx), LineOrigin,
             new Vector2(MathF.Sqrt(lengthSquared), width), SpriteEffects.None, 0f);
     }
 
@@ -477,7 +416,7 @@ internal sealed class Drawing : IDisposable
         var rotation = start + step * 0.5f + (step > 0f ? MathF.PI * 0.5f : -MathF.PI * 0.5f);
         for (var i = 0; i < segments; i++)
         {
-            Batch.Draw(Pixel, new Vector2(center.X + cos * radius, center.Y + sin * radius), null, color,
+            Batch.Draw(PrimitiveTexture, new Vector2(center.X + cos * radius, center.Y + sin * radius), SolidPixel, color,
                 rotation, LineOrigin, scale, SpriteEffects.None, 0f);
             var next = cos * cosStep - sin * sinStep;
             sin = sin * cosStep + cos * sinStep;
@@ -524,7 +463,7 @@ internal sealed class Drawing : IDisposable
             if (from < 0f) from = 0f;
             if (to > length) to = length;
             if (!(to > from)) continue;
-            Batch.Draw(Pixel, new Vector2(a.X + unitX * from, a.Y + unitY * from), null, color, rotation,
+            Batch.Draw(PrimitiveTexture, new Vector2(a.X + unitX * from, a.Y + unitY * from), SolidPixel, color, rotation,
                 LineOrigin, new Vector2(to - from, width), SpriteEffects.None, 0f);
         }
     }
@@ -538,18 +477,29 @@ internal sealed class Drawing : IDisposable
         Rect(x, y, width * filled, height, fill);
     }
 
-    public void Sprite(Texture2D texture, Vector2 point, float width, float height, float angle, Color color)
+    public void Sprite(Texture2D texture, Vector2 point, float width, float height, float angle, Color color,
+        Rectangle? source = null)
     {
         if (texture is null || texture.IsDisposed) return;
         // Negative extents stay legal (they mirror the sprite); zero and non-finite ones do not draw.
         if (width == 0f || height == 0f || !float.IsFinite(width) || !float.IsFinite(height)) return;
         if (!float.IsFinite(point.X) || !float.IsFinite(point.Y)) return;
         if (!float.IsFinite(angle)) angle = 0f;
-        Batch.Draw(texture, point, null, color, angle, new Vector2(texture.Width * 0.5f, texture.Height * 0.5f),
-            new Vector2(width / texture.Width, height / texture.Height), SpriteEffects.None, 0f);
+        var spriteWidth = source?.Width ?? texture.Width;
+        var spriteHeight = source?.Height ?? texture.Height;
+        Batch.Draw(texture, point, source, color, angle, new Vector2(spriteWidth * 0.5f, spriteHeight * 0.5f),
+            new Vector2(width / spriteWidth, height / spriteHeight), SpriteEffects.None, 0f);
     }
 
-    public void Glow(Vector2 point, float size, Color tint) => Sprite(GlowTexture, point, size, size, 0, tint);
+    public void Glow(Vector2 point, float size, Color tint)
+    {
+        if (size == 0f || !float.IsFinite(size) || !float.IsFinite(point.X) || !float.IsFinite(point.Y)) return;
+        var region = GlowRegion;
+        Batch.Draw(PrimitiveTexture, point, region, tint, 0f, new Vector2(region.Width * .5f, region.Height * .5f),
+            new Vector2(size / region.Width, size / region.Height), SpriteEffects.None, 0f);
+    }
+
+    public void SurfaceSheen(Rectangle box, Color tint) => Batch.Draw(atlas.Texture, box, atlas.SurfaceLight, tint);
 
     /// <summary>
     /// Sub-pixel softened line: a crisp core plus one low-alpha shoulder quad either side so rotated
@@ -696,9 +646,9 @@ internal sealed class Drawing : IDisposable
     {
         if (!(width > 0f) || !(height > 0f)) return;
         if (!float.IsFinite(x) || !float.IsFinite(y) || float.IsInfinity(width) || float.IsInfinity(height)) return;
-        Batch.Draw(Pixel, new Vector2(x, y), null, bottom, 0f, Vector2.Zero, new Vector2(width, height), SpriteEffects.None, 0f);
-        Batch.Draw(VerticalGradTexture, new Vector2(x, y), null, top, 0f, Vector2.Zero,
-            new Vector2(width, height / VerticalGradTexture.Height), SpriteEffects.None, 0f);
+        Batch.Draw(PrimitiveTexture, new Vector2(x, y), SolidPixel, bottom, 0f, Vector2.Zero, new Vector2(width, height), SpriteEffects.None, 0f);
+        Batch.Draw(atlas.Texture, new Vector2(x, y), atlas.VerticalGradient, top, 0f, Vector2.Zero,
+            new Vector2(width, height / atlas.VerticalGradient.Height), SpriteEffects.None, 0f);
     }
 
     public void GradRect(Rectangle rect, Color top, Color bottom) =>
@@ -708,9 +658,9 @@ internal sealed class Drawing : IDisposable
     public void HorizGradRect(Rectangle rect, Color left, Color right)
     {
         if (rect.Width <= 0 || rect.Height <= 0) return;
-        Batch.Draw(Pixel, rect, right);
-        Batch.Draw(HorizontalGradTexture, new Vector2(rect.X, rect.Y), null, left, 0f, Vector2.Zero,
-            new Vector2((float)rect.Width / HorizontalGradTexture.Width, rect.Height), SpriteEffects.None, 0f);
+        Batch.Draw(PrimitiveTexture, rect, SolidPixel, right);
+        Batch.Draw(atlas.Texture, new Vector2(rect.X, rect.Y), atlas.HorizontalGradient, left, 0f, Vector2.Zero,
+            new Vector2((float)rect.Width / atlas.HorizontalGradient.Width, rect.Height), SpriteEffects.None, 0f);
     }
 
     /// <summary>Corner registration L-brackets around <paramref name="rect"/>.</summary>
@@ -774,12 +724,12 @@ internal sealed class Drawing : IDisposable
         var shift = ((int)MathF.Floor(phase) % 16 + 16) % 16;
         var x = rect.X;
         var remaining = rect.Width;
-        var h = Math.Min(rect.Height, HazardStripeTexture.Height);
+        var h = Math.Min(rect.Height, atlas.HazardStripe.Height);
         while (remaining > 0)
         {
-            var chunk = Math.Min(remaining, HazardStripeTexture.Width - shift);
-            Batch.Draw(HazardStripeTexture, new Rectangle(x, rect.Y, chunk, rect.Height),
-                new Rectangle(shift, 0, chunk, h), tint);
+            var chunk = Math.Min(remaining, atlas.HazardStripe.Width - shift);
+            Batch.Draw(atlas.Texture, new Rectangle(x, rect.Y, chunk, rect.Height),
+                new Rectangle(atlas.HazardStripe.X + shift, atlas.HazardStripe.Y, chunk, h), tint);
             x += chunk;
             remaining -= chunk;
             shift = 0;
@@ -878,7 +828,7 @@ internal sealed class Drawing : IDisposable
     }
 
     public void Vignette(int width, int height, Color tint) =>
-        Batch.Draw(VignetteTexture, new Rectangle(0, 0, width, height), tint);
+        Batch.Draw(atlas.Texture, new Rectangle(0, 0, width, height), atlas.Vignette, tint);
     public void Text(string value, float x, float y, float size, Color tint) => Mono.Draw(Batch, value, new(x, y), size, tint);
     public void Head(string value, float x, float y, float size, Color tint) => Display.Draw(Batch, value, new(x, y), size, tint);
     public void Right(string value, float x, float y, float size, Color tint) => Text(value, x - Mono.Measure(value, size), y, size, tint);
@@ -897,16 +847,10 @@ internal sealed class Drawing : IDisposable
         disposed = true;
         Batch.Dispose();
         uiBlend.Dispose();
-        Pixel.Dispose();
-        GlowTexture.Dispose();
-        SurfaceLight.Dispose();
         clipped.Dispose();
-        VerticalGradTexture.Dispose();
-        HorizontalGradTexture.Dispose();
-        HazardStripeTexture.Dispose();
-        VignetteTexture.Dispose();
         Mono.Dispose();
         Display.Dispose();
+        atlas.Dispose();
     }
 }
 

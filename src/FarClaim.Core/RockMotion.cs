@@ -88,9 +88,12 @@ public sealed partial class Campaign
         b.Push(-impulse, armB, massB);
     }
 
-    private static void DriftDebris(Sector sector, Flotsam item)
+    private const float LooseCargoRadius = 4;
+
+    private static void DriftDebris(Sector sector, Flotsam item, Vector2 start)
     {
         var piece = item.Body;
+        var touched = false;
         if (piece != null)
         {
             piece.Velocity = item.Velocity;
@@ -109,13 +112,47 @@ public sealed partial class Campaign
             else
             {
                 var delta = item.Position - rock.Position;
-                if (delta.LengthSquared() >= (rock.Bounds + 4) * (rock.Bounds + 4)) continue;
+                var reach = rock.Bounds + LooseCargoRadius;
+                if (delta.LengthSquared() >= reach * reach) continue;
                 var body = rock.Shape;
-                if (!body.Contact(delta, 4, out var normal, out var overlap, out _)) continue;
+                if (!body.Contact(delta, LooseCargoRadius, out var normal, out var overlap, out _)) continue;
                 item.Position += normal * overlap;
-                item.Velocity -= normal * (1.4f * Math.Min(0, Vector2.Dot(item.Velocity - body.Velocity, normal)));
+                DeflectLooseCargo(item, normal, body.Velocity);
+                touched = true;
             }
         }
+        if (piece == null && !touched && Vector2.DistanceSquared(start, item.Position) >
+            4 * LooseCargoRadius * LooseCargoRadius) CatchFastCargo(sector, item, start);
+    }
+
+    private static void DeflectLooseCargo(Flotsam item, Vector2 normal, Vector2 surfaceVelocity) =>
+        item.Velocity -= normal * (1.4f * Math.Min(0, Vector2.Dot(item.Velocity - surfaceVelocity, normal)));
+
+    private static void CatchFastCargo(Sector sector, Flotsam item, Vector2 start)
+    {
+        var travel = item.Position - start;
+        var normal = Vector2.Zero;
+        var surfaceVelocity = Vector2.Zero;
+        var earliest = 1f;
+        foreach (var rock in sector.Rocks)
+        {
+            var frameTravel = (rock.Body?.Velocity ?? Vector2.Zero) * StepTime;
+            var relative = travel - frameTravel;
+            var offset = start - rock.Position + frameTravel;
+            var t = Math.Clamp(-Vector2.Dot(relative, offset) / Math.Max(.0001f, relative.LengthSquared()), 0, earliest);
+            var reach = rock.Bounds + LooseCargoRadius;
+            if ((offset + relative * t).LengthSquared() > reach * reach) continue;
+            var body = rock.Shape;
+            var hit = earliest;
+            if (!body.SweptContact(offset, relative, LooseCargoRadius, ref hit, out var impactNormal) ||
+                impactNormal == default || Vector2.Dot(impactNormal, relative) >= 0) continue;
+            normal = impactNormal;
+            earliest = hit;
+            surfaceVelocity = body.Velocity;
+        }
+        if (normal == default) return;
+        item.Position = start + travel * earliest + normal * .001f;
+        DeflectLooseCargo(item, normal, surfaceVelocity);
     }
 
     private static Flotsam? CastCargo(Sector sector, Vector2 origin, Vector2 axis, ref float distance)
@@ -201,7 +238,7 @@ public sealed partial class Campaign
 
     private void CollideRock(Ship ship, Sector sector)
     {
-        const float hull = 12;
+        var hull = PilotClearance(ship);
         foreach (var rock in sector.Rocks)
         {
             var delta = ship.Position - rock.Position;

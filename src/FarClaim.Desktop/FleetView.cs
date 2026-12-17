@@ -6,9 +6,18 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private enum FleetFilter { All, Industry, Combat, Alerts }
-    private enum FleetAux { None, Officers, Squadrons, Overheat }
+    private enum FleetAux { None, Officers, Squadrons, Overheat, Tactics, Company, Tenders }
     private FleetFilter fleetFilter;
     private FleetAux fleetAux;
+    private OrderMode draftOrderMode;
+    private int draftOrderTons;
+    private Hull squadronDraftHull = Hull.Escort;
+    private int squadronDraftCount = 2;
+    private int fleetSquadronOffset;
+    private OfficerId? reviewingCaptain;
+    private ShipId? reviewingCaptainShip;
+    private OfficerTrait draftCaptainTrait = OfficerTrait.PrecisionCutter;
+    private OfficerTrait draftChiefTrait = OfficerTrait.ChiefMetallurgist;
     private static readonly string[] FleetFilterLabels = ["ALL", "TRADE/MINE", "COMBAT", "ALERTS"];
     private const string OriginStockStatus = "Origin stock ";
 
@@ -23,7 +32,8 @@ internal sealed partial class FarClaimGame
     private static bool AtStockTarget(Ship ship) => ship.Voyage == Voyage.Waiting && ship.Order is { Duty: Duty.Haul, StockTarget: > 0 } &&
         ship.Status.StartsWith("Holding ", StringComparison.Ordinal) && ship.Status.Contains(" stock target · ", StringComparison.Ordinal);
 
-    private static bool IsStalled(Ship ship) => ship.Voyage == Voyage.Waiting && !AtStockTarget(ship);
+    private static bool IsStalled(Ship ship) => ship.Voyage == Voyage.Waiting &&
+        !AtStockTarget(ship) && !Campaign.ExpectedAutonomyWait(ship);
 
     private static bool WaitingForDepotRoom(Ship ship) => ship.Voyage == Voyage.Waiting && IsCargoDuty(ship.Order.Duty) &&
         !ship.Order.SettleAtExchange && (ship.Status.StartsWith("Depot has no free space · ", StringComparison.Ordinal) ||
@@ -34,6 +44,43 @@ internal sealed partial class FarClaimGame
 
     private string StandingOrderStatus(Ship ship) => ship.Voyage != Voyage.Departing ? ship.Status :
         planningPaused ? "Order accepted · starts on resume" : "Order accepted · crew preparing";
+
+    private OrderMode DraftModeForDuty => orderDuty switch
+    {
+        Duty.Haul when draftOrderMode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve => draftOrderMode,
+        Duty.Mine when draftOrderMode == OrderMode.MineUntilFull => draftOrderMode,
+        _ => OrderMode.Recurring
+    };
+
+    private Order FleetOrderDraft()
+    {
+        var mode = DraftModeForDuty;
+        return new(orderDuty, orderStart, mode == OrderMode.MineUntilFull ? orderStart : orderEnd, orderMaterial,
+            mode == OrderMode.SellAboveReserve || mode != OrderMode.MineUntilFull && sellFleetCargo,
+            orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul && mode == OrderMode.Recurring ? deliveryStockTarget : 0,
+            orderDuty == Duty.Escort ? orderWard : null, new(mode, mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve ? draftOrderTons : 0));
+    }
+
+    private void AdvanceFleetAutonomy(Ship ship)
+    {
+        draftOrderMode = (orderDuty, DraftModeForDuty) switch
+        {
+            (Duty.Haul, OrderMode.Recurring) => OrderMode.DeliverOnce,
+            (Duty.Haul, OrderMode.DeliverOnce) => OrderMode.SellAboveReserve,
+            (Duty.Mine, OrderMode.Recurring) => OrderMode.MineUntilFull,
+            _ => OrderMode.Recurring
+        };
+        draftOrderTons = draftOrderMode == OrderMode.DeliverOnce ? Math.Min(10, ship.Capacity) :
+            draftOrderMode == OrderMode.SellAboveReserve ? 10 : 0;
+    }
+
+    private static string OrderModeLabel(OrderMode mode) => mode switch
+    {
+        OrderMode.DeliverOnce => "DELIVER ONCE",
+        OrderMode.SellAboveReserve => "SELL ABOVE RESERVE",
+        OrderMode.MineUntilFull => "MINE UNTIL FULL",
+        _ => "REPEAT ORDER"
+    };
 
     private void DrawFleet()
     {
@@ -52,16 +99,16 @@ internal sealed partial class FarClaimGame
         Metric(new(1066, 132, 153, 61), "DELIVERED", $"{campaign.State.Progress.Delivered:N0} T", Ink.Mint);
         var alerts = fleet.Count(FleetAlert);
         Metric(new(1242, 132, 161, 61), "ALERTS", $"{alerts:N0}", alerts == 0 ? Ink.Dim : Ink.Amber);
-        Control(new(560, 136, 150, 48), "OFFICERS & SQUADRONS & HEAT",
+        Control(new(560, 136, 150, 48), "FLEET COMMAND",
             () => fleetAux = fleetAux == FleetAux.None ? FleetAux.Officers : FleetAux.None,
             true, fleetAux != FleetAux.None, style: fleetAux != FleetAux.None ? ControlStyle.Primary : ControlStyle.Secondary,
-            glyph: Mark.Fleet, visible: fleetAux != FleetAux.None ? "CLOSE TOOLS" : "CREW & HEAT");
+            glyph: Mark.Fleet, visible: fleetAux != FleetAux.None ? "CLOSE TOOLS" : "FLEET COMMAND");
         Surface(new(38, 218, 400, 625), Cyan);
         Surface(new(455, 218, 950, 625), Ink.Amber);
         draw.Head("Active registry", 59, 231, 33, Ink.Text);
         draw.Right($"{(listing.Length == 0 ? 0 : fleetOffset + 1)}-{Math.Min(listing.Length, fleetOffset + visibleRows)} OF {listing.Length}",
             417, 246, 12, Ink.Dim);
-        var y = 304;
+        var y = FirstRegistryCard.Y;
         foreach (var item in listing.Skip(fleetOffset).Take(visibleRows))
         {
             DrawRegistryCard(item, item.Id == ship.Id, y);
@@ -131,10 +178,11 @@ internal sealed partial class FarClaimGame
                     () => Apply(new ResumeDuty(ship.Id, !resume)), ship.HitPoints >= .9f * ship.MaximumHull, resume,
                     disabledReason: resumeBlocker);
             }
-            else if ((withdrawal is null || withdrawal.Phase == WithdrawalPhase.YardLost) && campaign.FindWithdrawalYard(ship) is { } yard)
+            else if ((withdrawal is null || withdrawal.Phase is WithdrawalPhase.YardLost or WithdrawalPhase.WaitingForLane) &&
+                campaign.FindWithdrawalYard(ship, withdrawal?.Yard) is { } yard)
             {
                 var withdrawBlocker = ship.Crew < ship.RequiredCrew ? $"NEED {ship.RequiredCrew - ship.Crew} CREW" : null;
-                Button(new(922, 297, 284, 34), $"WITHDRAW TO {Catalog.Sector(yard).Mark}",
+                Button(new(922, 297, 284, 34), $"{(withdrawal is null ? "WITHDRAW TO" : "REROUTE TO")} {Catalog.Sector(yard).Mark}",
                     () => Apply(new Withdraw(ship.Id, yard)), ship.Crew >= ship.RequiredCrew,
                     disabledReason: withdrawBlocker);
             }
@@ -149,7 +197,8 @@ internal sealed partial class FarClaimGame
             ship.Status.StartsWith(OriginStockStatus, StringComparison.Ordinal);
         var orderPending = ship.Voyage == Voyage.Departing;
         var depotOrigin = haulOrigin?.Owner == ship.Banner;
-        var status = peaceBlocker is { } atPeace ? $"Staged for assault · {Catalog.Faction(atPeace).Name} is at peace" :
+        var status = ship.Withdrawal is not null ? ship.Status :
+            peaceBlocker is { } atPeace ? $"Staged for assault · {Catalog.Faction(atPeace).Name} is at peace" :
             routeBlocker is { } blockedAt ? DescribeBlockedHaulPort(blockedAt) :
             stockBlocked ? $"{Catalog.Sector(ship.Order.Source).Name} {(depotOrigin ? "depot" : "Exchange")} stock {ship.Status[OriginStockStatus.Length..]}" :
             AtStockTarget(ship) ? $"{Catalog.Sector(ship.Order.Destination).Name} · Active stock target met ({ship.Order.StockTarget} T)" :
@@ -195,6 +244,12 @@ internal sealed partial class FarClaimGame
             var time = (int)Math.Ceiling(Math.Max(0, assault.DueAt - campaign.State.Tick) / (double)Campaign.TicksPerSecond);
             Label(assault.Interrupted ? $"ASSAULT INTERRUPTED · SHIELD BREAK · RETRY IN {time}s" :
                 $"ASSAULT WINDING · {Catalog.Sector(assault.Target).Name} · STRIKE IN {time}s", 489, 436, Ink.Amber);
+        }
+        else if (ship.Order.Duty == Duty.Standby && ship.LastOneOffDelivery is { } deliveryReceipt)
+        {
+            var settlement = deliveryReceipt.Payout > 0 ? $"{deliveryReceipt.Payout:N0} CR" : "DEPOT STOCK";
+            DrawTrimmed($"{Catalog.Sector(deliveryReceipt.Source).Mark} → {Catalog.Sector(deliveryReceipt.Destination).Mark} · {settlement}",
+                489, 436, 835, 14, Ink.Mint);
         }
         else if (stockBlocked)
         {
@@ -259,9 +314,13 @@ internal sealed partial class FarClaimGame
             draw.HorizGradRect(new(bay.X, bay.Y, 495, bay.Height), Ink.Background, Color.Transparent);
         }
         Section(owner ? "FLAGSHIP  /  SHIPYARD" : "STANDING ORDERS", 489, 491, Ink.Amber, Mark.Charter);
-        var draftDestination = campaign.At(orderEnd).Port;
+        var orderDraft = FleetOrderDraft();
+        var mode = orderDraft.Autonomy.Mode;
+        var draftDestination = campaign.At(orderDraft.Destination).Port;
         var exchangeRequired = draftDestination is not null && draftDestination.Owner != ship.Banner;
-        var willSell = exchangeRequired || sellFleetCargo;
+        var willSell = mode != OrderMode.MineUntilFull && (exchangeRequired || orderDraft.SettleAtExchange);
+        var draftBlocker = draftDestination is null ? "NO STATION AT DELIVERY SECTOR" :
+            willSell && !draftDestination.Has(Facility.Exchange) ? "DESTINATION EXCHANGE NOT BUILT" : null;
         if (owner)
         {
             Label("This ship is under manual control.", 489, 530, Ink.Text);
@@ -272,14 +331,25 @@ internal sealed partial class FarClaimGame
         {
             Keycap("PGUP", 674, 486, Cyan);
             draw.Text("FOCUS DUTY", 736, 491, 13, Ink.Dim);
-            if (IsCargoDuty(orderDuty))
+            if (orderDuty is Duty.Haul or Duty.Mine)
             {
-                var exchangeMissing = willSell && draftDestination is not null && !draftDestination.Has(Facility.Exchange);
-                var delivery = draftDestination is null ? "NO STATION AT DELIVERY SECTOR" :
-                    exchangeMissing ? "DRAFT · DESTINATION EXCHANGE NOT BUILT" : willSell ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" :
-                    "DRAFT · STORE IN DEPOT WITHOUT PAYOUT";
-                draw.Right(delivery, 1354, 492, 14, draftDestination is null || exchangeMissing ? Ink.Amber : Cyan);
+                Control(new(829, 479, 204, 37), OrderModeLabel(mode), () => AdvanceFleetAutonomy(ship), true,
+                    mode != OrderMode.Recurring, ControlStyle.Tab, Mark.Fleet);
+                if (mode != OrderMode.Recurring)
+                {
+                    var preview = campaign.PreviewAutonomy(ship, orderDraft);
+                    var estimate = preview.TravelSeconds is { } travel ? $" · ~{travel}s lane time" : "";
+                    var info = preview.Blocker ?? (mode == OrderMode.MineUntilFull
+                        ? $"{preview.Achievable} T available at belt"
+                        : $"{preview.Achievable} T · {preview.Receiving} T buyer room{estimate}");
+                    DrawTrimmed(info, 1043, 491, 311, 12, preview.Blocker is null ? Cyan : Ink.Amber);
+                }
+                else DrawTrimmed(draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE" : "DRAFT · STORE IN DEPOT"),
+                    1043, 491, 311, 12, draftBlocker is not null ? Ink.Amber : Cyan);
             }
+            else if (IsCargoDuty(orderDuty))
+                draw.Right(draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" : "DRAFT · STORE IN DEPOT WITHOUT PAYOUT"),
+                    1354, 492, 14, draftBlocker is not null ? Ink.Amber : Cyan);
             else if (orderDuty == Duty.Patrol && orderStart == Catalog.Home && orderEnd == Catalog.Home &&
                 !(ship.Order.Duty == Duty.Patrol && ship.Order.Source == Catalog.Home && ship.Order.Destination == Catalog.Home) &&
                 HomeDefenceAlert() is { Defence: not null })
@@ -311,12 +381,14 @@ internal sealed partial class FarClaimGame
                     !campaign.Accessible(ship.Banner, orderStart) ? "ORIGIN PORT CLOSED" : pickup.Owner == ship.Banner
                     ? $"DEPOT STOCK · {pickup.Stock[orderMaterial]} T" : $"EXCHANGE STOCK · {pickup.MarketStock[orderMaterial]} T";
                 Label(pickupTitle, 489, 587);
-                Label("DELIVERY / RETURN PORT", 789, 587);
+                Label(mode == OrderMode.MineUntilFull ? "RETENTION" : "DELIVERY / RETURN PORT", 789, 587);
                 DrawMark(Mark.Transit, new(768, 634), 8, Cyan);
                 DrawMark(Mark.Transit, new(1069, 634), 8, Cyan);
                 Label(orderDuty == Duty.Escort ? "ESCORT WARD" : "COMMODITY", 1090, 587);
                 CycleSector(488, 615, orderStart, id => orderStart = id);
-                CycleSector(788, 615, orderEnd, id => orderEnd = id);
+                if (mode == OrderMode.MineUntilFull)
+                    DrawTrimmed("HOLD CARGO AT THE BELT", 801, 626, 240, 13, Ink.Text);
+                else CycleSector(788, 615, orderEnd, id => orderEnd = id);
                 if (orderDuty == Duty.Escort)
                     Button(new(1089, 615, 264, 39), orderWard is { } wardId ? campaign.Find(wardId)?.Name ?? "WARD LOST" : "LANE SCREEN",
                         () => CycleWard(ship), orderWard is not null || fleet.Any(candidate => campaign.CanEscortWard(ship, candidate)));
@@ -324,13 +396,18 @@ internal sealed partial class FarClaimGame
             }
             var captured = ship.Id;
             var needsCrew = ship.Crew < ship.RequiredCrew;
-            var canTransmit = ship.Withdrawal is null && ship.Posting is null && (orderDuty == Duty.Standby ||
-                !needsCrew && (orderDuty != Duty.Haul || orderStart != orderEnd));
+            var modeCanTransmit = mode != OrderMode.SellAboveReserve || campaign.At(orderStart).Port?.Owner == ship.Banner;
+            var quantityFits = mode != OrderMode.DeliverOnce || draftOrderTons is > 0 && draftOrderTons <= ship.Capacity;
+            var canTransmit = ship.Withdrawal is null && ship.Posting is null && modeCanTransmit && quantityFits &&
+                (orderDuty == Duty.Standby || !needsCrew && (orderDuty != Duty.Haul || orderStart != orderEnd));
             var transmitBlocker = ship.Withdrawal is not null ? "FINISH WITHDRAWAL" :
                 ship.Posting is not null ? "FINISH POSTING" :
                 needsCrew ? $"NEED {ship.RequiredCrew - ship.Crew} CREW" :
+                !modeCanTransmit ? "PICK AN OWNED ORIGIN DEPOT" :
+                !quantityFits ? "QUANTITY MUST FIT IN HOLD" :
                 orderDuty == Duty.Haul && orderStart == orderEnd ? "PICK TWO DIFFERENT PORTS" : null;
-            Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo, orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul ? deliveryStockTarget : 0, orderDuty == Duty.Escort ? orderWard : null))),
+            // A pointer edit and keyboard confirmation may arrive before the next draw.
+            Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, FleetOrderDraft())),
                 canTransmit, style: unchangedBlockedDraft ? ControlStyle.Secondary : ControlStyle.Primary,
                 glyph: Mark.Radio, primaryFocus: !unchangedBlockedDraft && !needsCrew && canTransmit,
                 disabledReason: canTransmit ? null : transmitBlocker);
@@ -355,7 +432,7 @@ internal sealed partial class FarClaimGame
             Control(new(489, 729, 271, 28), "DELIVER ONE FUEL CELL", () => Apply(new DeliverFuel(id)),
                 fuelBlocker is null, glyph: Mark.Cells, visible: fuelBlocker ?? $"TRANSFER CELL · +{HopsPerFuelCell} HOPS",
                 disabledReason: fuelBlocker);
-            var canEditSettlement = IsCargoDuty(orderDuty);
+            var canEditSettlement = IsCargoDuty(orderDuty) && mode is not (OrderMode.SellAboveReserve or OrderMode.MineUntilFull);
             Control(new(775, 729, 132, 28), "DEPOT SETTLEMENT", () => sellFleetCargo = false,
                 canEditSettlement && !exchangeRequired, !willSell, ControlStyle.Tab, Mark.Depot, visible: "DEPOT");
             Control(new(914, 729, 132, 28), "EXCHANGE SETTLEMENT", () => sellFleetCargo = true,
@@ -363,6 +440,17 @@ internal sealed partial class FarClaimGame
             if (orderDuty == Duty.Mine)
                 Button(new(1062, 729, 271, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
                     () => prospectNearby = !prospectNearby, true, prospectNearby);
+            else if (mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve)
+            {
+                var floor = mode == OrderMode.DeliverOnce ? 1 : 0;
+                var limit = mode == OrderMode.DeliverOnce ? Math.Min(ship.Capacity, OrderAutonomy.MaximumTons) : OrderAutonomy.MaximumTons;
+                var label = mode == OrderMode.DeliverOnce ? "QUANTITY" : $"{orderMaterial.ToString().ToUpperInvariant()} RESERVE";
+                Control(new(1062, 729, 44, 28), "LESS", () => draftOrderTons = Math.Max(floor, draftOrderTons - 1),
+                    draftOrderTons > floor, visible: "-");
+                DrawTrimmed($"{label} · {draftOrderTons} T", 1114, 737, 168, 12, Cyan);
+                Control(new(1289, 729, 44, 28), "MORE", () => draftOrderTons = Math.Min(limit, draftOrderTons + 1),
+                    draftOrderTons < limit, visible: "+");
+            }
             else if (orderDuty == Duty.Haul)
                 Control(new(1062, 729, 271, 28), "STOCK TARGET",
                     () => deliveryStockTarget = deliveryStockTarget switch { 0 => 15, 15 => 30, 30 => 60, 60 => 90, _ => 0 },
@@ -430,6 +518,8 @@ internal sealed partial class FarClaimGame
         return ship.Withdrawal is not null || ship.Posting is not null ? "CLOSE THE ACTIVE ASSIGNMENT" : null;
     }
 
+    private static readonly Rectangle FirstRegistryCard = new(59, 304, 360, 43);
+
     private void DrawRegistryCard(Ship ship, bool selected, int y)
     {
         var helm = ship.Id == campaign.State.Flagship;
@@ -440,7 +530,8 @@ internal sealed partial class FarClaimGame
             WaitingForDepotRoom(ship) ? "DEPOT WAIT" :
             ship.Voyage == Voyage.Waiting ? "STALLED" :
             ship.Voyage == Voyage.InLane ? "IN LANE" : ship.Order.Duty.ToString().ToUpperInvariant();
-        var box = new Rectangle(59, y, 360, 43);
+        var box = FirstRegistryCard;
+        box.Y = y;
         var label = ship.Name.ToUpperInvariant() + (helm ? " / HELM" : $" / {ship.Crew}/{ship.RequiredCrew}");
         Control(box, label, () => SelectShip(ship), true, selected, tint: tone, visible: "");
         draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(83, y + 22), 44, 44, 0, Color.White);
@@ -681,64 +772,131 @@ internal sealed partial class FarClaimGame
         prospectNearby = order.ProspectNearby;
         deliveryStockTarget = order.StockTarget;
         orderWard = order.Ward;
+        draftOrderMode = order.Autonomy.Mode;
+        draftOrderTons = order.Autonomy.Tons;
         Apply(new Assign(ship.Id, order));
     }
 
     private void DrawFleetAuxPanel(Ship ship, bool owner)
     {
-        Control(new(489, 478, 208, 34), "ORDER DRAFT", () => fleetAux = FleetAux.None, true, false, ControlStyle.Tab);
-        Control(new(705, 478, 208, 34), "OFFICERS", () => fleetAux = FleetAux.Officers, true, fleetAux == FleetAux.Officers,
-            ControlStyle.Tab, Mark.Charter);
-        Control(new(921, 478, 204, 34), "SQUADRONS", () => fleetAux = FleetAux.Squadrons, true, fleetAux == FleetAux.Squadrons,
-            ControlStyle.Tab, Mark.Fleet);
-        Control(new(1133, 478, 236, 34), "OVERHEAT", () => fleetAux = FleetAux.Overheat, true, fleetAux == FleetAux.Overheat,
-            ControlStyle.Tab, Mark.Core);
+        var tabs = new[]
+        {
+            (FleetAux.None, "ORDERS", Mark.Transit), (FleetAux.Officers, "OFFICERS", Mark.Charter),
+            (FleetAux.Squadrons, "SQUADRONS", Mark.Fleet), (FleetAux.Overheat, "OVERHEAT", Mark.Core),
+            (FleetAux.Tactics, "TACTICS", Mark.Battery), (FleetAux.Company, "COMPANY", Mark.Station),
+            (FleetAux.Tenders, "TENDERS", Mark.Depot)
+        };
+        for (var i = 0; i < tabs.Length; i++)
+        {
+            var (tab, title, glyph) = tabs[i];
+            Control(new(489 + i * 126, 478, 120, 34), title, () => fleetAux = tab,
+                true, fleetAux == tab, ControlStyle.Tab, glyph);
+        }
         switch (fleetAux)
         {
             case FleetAux.Officers: DrawFleetOfficers(ship); break;
             case FleetAux.Squadrons: DrawFleetSquadrons(ship); break;
             case FleetAux.Overheat: DrawFleetOverheat(ship); break;
+            case FleetAux.Tactics: DrawFleetTactics(ship); break;
+            case FleetAux.Company: DrawCompanyDoctrine(ship); break;
+            case FleetAux.Tenders: DrawFleetTenders(); break;
         }
     }
 
     private void DrawFleetOfficers(Ship ship)
     {
-        var gov = campaign.Governance;
+        var gov = campaign.State.Governance ?? new CompanyGovernance();
         var hireBlocker = campaign.Credits < Campaign.OfficerRecruitCost
             ? $"NEED {Campaign.OfficerRecruitCost} CR" : null;
-        Control(new(489, 526, 432, 36), $"RECRUIT CAPTAIN ({Campaign.OfficerRecruitCost} CR)", () =>
-            Apply(new RecruitOfficer($"Capt. {gov.NextOfficerId + 1}", OfficerRole.Captain, OfficerTrait.PrecisionCutter)),
+        Control(new(489, 526, 227, 36), $"CAPTAIN · {Campaign.OfficerRecruitCost} CR", () =>
+            Apply(new RecruitOfficer($"Capt. {gov.NextOfficerId + 1}", OfficerRole.Captain, draftCaptainTrait)),
             hireBlocker is null, glyph: Mark.Charter, disabledReason: hireBlocker);
-        Control(new(929, 526, 440, 36), $"RECRUIT CHIEF ({Campaign.OfficerRecruitCost} CR)", () =>
-            Apply(new RecruitOfficer($"Chief {gov.NextOfficerId + 1}", OfficerRole.StationChief, OfficerTrait.ChiefMetallurgist)),
+        Control(new(724, 526, 196, 36), HumanName(draftCaptainTrait), () => draftCaptainTrait = draftCaptainTrait switch
+        {
+            OfficerTrait.PrecisionCutter => OfficerTrait.ConvoyRunner,
+            OfficerTrait.ConvoyRunner => OfficerTrait.GunneryChief,
+            OfficerTrait.GunneryChief => OfficerTrait.SiegeBreaker,
+            _ => OfficerTrait.PrecisionCutter
+        });
+        Control(new(929, 526, 228, 36), $"STATION CHIEF · {Campaign.OfficerRecruitCost} CR", () =>
+            Apply(new RecruitOfficer($"Chief {gov.NextOfficerId + 1}", OfficerRole.StationChief, draftChiefTrait)),
             hireBlocker is null, glyph: Mark.Industry, disabledReason: hireBlocker);
+        Control(new(1165, 526, 204, 36), HumanName(draftChiefTrait), () =>
+            draftChiefTrait = draftChiefTrait == OfficerTrait.ChiefMetallurgist ? OfficerTrait.Quartermaster : OfficerTrait.ChiefMetallurgist);
         DrawTrimmed($"DATA {gov.OperationalData} · RESPEC DEBT {gov.RespecDebt} · AUTHORITY {gov.CharterAuthority} · POLICY {gov.Policy}",
             489, 574, 880, 13, Ink.Dim);
         var oy = 602;
+        if (gov.Officers.Count > 5)
+        {
+            fleetOfficerOffset = Math.Clamp(fleetOfficerOffset, 0, gov.Officers.Count - 5);
+            Control(new(1130, 568, 112, 25), "PREVIOUS", () => fleetOfficerOffset = Math.Max(0, fleetOfficerOffset - 5),
+                fleetOfficerOffset > 0);
+            Control(new(1250, 568, 119, 25), "NEXT", () => fleetOfficerOffset += 5, fleetOfficerOffset + 5 < gov.Officers.Count);
+        }
         if (gov.Officers.Count == 0)
         {
             draw.Card(new(489, oy, 880, 46), Ink.CardTop, Ink.Inset, Ink.Border, Ink.Dim, 2);
             Label("No officers recruited yet.", 503, oy + 14, Ink.Dim);
             return;
         }
-        for (var i = 0; i < Math.Min(gov.Officers.Count, 5); i++)
+        for (var i = fleetOfficerOffset; i < Math.Min(gov.Officers.Count, fleetOfficerOffset + 5); i++)
         {
             var o = gov.Officers[i];
             var loyaltyTint = o.Loyalty < 30 ? Ink.Red : o.Loyalty >= 70 ? Ink.Mint : Ink.Amber;
             draw.Card(new(489, oy - 3, 278, 36), Ink.CardTop, Ink.Inset, Ink.Border, loyaltyTint, 3);
-            DrawTrimmed($"{o.Name} L{o.Level} · {o.Role} · {o.Loyalty}%", 500, oy + 2, 256, 13, o.Loyalty < 30 ? Ink.Red : Ink.Text);
-            Segments(500, oy + 21, 250, 5, o.Loyalty / 100f, loyaltyTint, 8);
+            var posting = o.AssignedShip is { } hull ? campaign.Find(hull)?.Name : o.AssignedSector is { } station
+                ? Catalog.Sector(station).Name : null;
+            DrawTrimmed($"{o.Name} L{o.Level} · {o.Loyalty}% loyalty · {o.Trait}", 500, oy + 1, 256, 12,
+                o.Loyalty < 30 ? Ink.Red : Ink.Text);
+            var qualified = o.QualifyingDeliveries;
+            var detail = o.Role == OfficerRole.Captain
+                ? $"{posting ?? "Available"} · M {qualified.Mining} / F {qualified.Freight} / S {qualified.Salvage}"
+                : $"{posting ?? "Available"} · {o.Xp} XP";
+            DrawTrimmed(detail, 500, oy + 16, 256, 12, loyaltyTint);
             var assignBlocker = o.Role == OfficerRole.StationChief && campaign.At(selectedSector).Port is not { Owner: Banner.Freehold }
                 ? "SELECT AN OWNED PORT" : null;
-            Control(new(777, oy, 250, 30), o.Role == OfficerRole.Captain ? "ASSIGN TO SHIP" : "ASSIGN TO PORT", () =>
-                Apply(o.Role == OfficerRole.Captain
-                    ? new AssignOfficer(o.Id, Ship: ship.Id)
-                    : new AssignOfficer(o.Id, Sector: selectedSector)),
-                assignBlocker is null, glyph: Mark.Fleet, disabledReason: assignBlocker);
+            var pendingTransfer = reviewingCaptain == o.Id && reviewingCaptainShip == ship.Id;
+            var postingLabel = o.Role == OfficerRole.StationChief ? "ASSIGN TO PORT" :
+                pendingTransfer ? "CONFIRM CAPTAIN TRANSFER" : "REVIEW CAPTAIN TRANSFER";
+            Control(new(777, oy, 250, 30), postingLabel, () =>
+            {
+                if (o.Role == OfficerRole.StationChief) Apply(new AssignOfficer(o.Id, Sector: selectedSector));
+                else if (pendingTransfer)
+                {
+                    Apply(new AssignOfficer(o.Id, Ship: ship.Id));
+                    reviewingCaptain = null;
+                    reviewingCaptainShip = null;
+                }
+                else
+                {
+                    reviewingCaptain = o.Id;
+                    reviewingCaptainShip = ship.Id;
+                }
+            }, assignBlocker is null, pendingTransfer, glyph: Mark.Fleet, disabledReason: assignBlocker);
             var bonusBlocker = campaign.Credits < 100 ? "NEED 100 CR" : null;
-            Control(new(1037, oy, 332, 30), "BONUS 100 CR", () => Apply(new RewardOfficer(o.Id, 100)),
+            Control(new(1037, oy, 155, 30), "BONUS 100 CR", () => Apply(new RewardOfficer(o.Id, 100)),
                 bonusBlocker is null, glyph: Mark.Credits, disabledReason: bonusBlocker);
+            Control(new(1200, oy, 169, 30), "RETURN TO ROSTER", () => Apply(new AssignOfficer(o.Id)), posting is not null, glyph: Mark.Fleet);
             oy += 40;
+        }
+        var certification = Campaign.CertificateFor(ship.Order.Duty);
+        if (ship.Id != campaign.State.Flagship && certification is { } need)
+            Control(new(489, 805, 342, 29), ship.RequiresCaptainCertificate ? $"CERTIFIED {need} ONLY" : $"REQUIRE {need} CERTIFICATION",
+                () => Apply(new SetCertifiedDuty(ship.Id, !ship.RequiresCaptainCertificate)), true, ship.RequiresCaptainCertificate, ControlStyle.Toggle);
+        if (reviewingCaptainShip == ship.Id && reviewingCaptain is { } captainId && campaign.FindOfficer(captainId) is { } candidate)
+        {
+            var preview = campaign.PreviewCaptainTransfer(candidate, ship).Split(". ", 2);
+            DrawTrimmed(preview[0], 842, 802, 526, 12, Ink.Amber);
+            if (preview.Length == 2) DrawTrimmed(preview[1], 842, 819, 526, 12, Ink.Text);
+            if (candidate.DeliveryHistory?.LastOrDefault() is { } delivery)
+                DrawTrimmed($"Latest qualifying delivery · {delivery.Units} T at {Catalog.Sector(delivery.Destination).Mark}",
+                    859, 574, 262, 11, Ink.Dim);
+        }
+        else
+        {
+            DrawTrimmed("M/F/S: mining, freight, salvage deliveries", 842, 802, 526, 12, Ink.Dim);
+            DrawTrimmed($"{Campaign.CaptainCertificationDeliveries} deliveries of {Campaign.CaptainCertificationMinimumTons} t each to qualify.",
+                842, 819, 526, 12, Ink.Dim);
         }
     }
 
@@ -749,14 +907,21 @@ internal sealed partial class FarClaimGame
             autoRes ? "AUTO-RESUME WITHDRAWALS: ON" : "AUTO-RESUME WITHDRAWALS: OFF",
             () => Apply(new SetAutoResumeWithdrawals(!autoRes)), true, autoRes, ControlStyle.Toggle);
         var homeYard = campaign.At(ship.Sector).Port is { Owner: Banner.Freehold } hp && hp.Has(Facility.Shipyard)
-            ? ship.Sector : Catalog.Home;
+            ? ship.Sector : campaign.State.Sectors.FirstOrDefault(sector =>
+                sector.Port is { Owner: Banner.Freehold, Integrity: > 0 } port && port.Has(Facility.Shipyard))?.Id ?? Catalog.Home;
         var hasYard = campaign.At(homeYard).Port is { Owner: Banner.Freehold, Integrity: > 0 } yp && yp.Has(Facility.Shipyard);
         var yardBlocker = hasYard ? null : "NEED AN OWNED SHIPYARD";
-        Control(new(929, 526, 440, 34), "CREATE PATROL SQUADRON (2x ESCORT)", () =>
-            Apply(new CreateSquadron($"Wing {(campaign.State.Squadrons?.Count ?? 0) + 1}", homeYard,
-                new Order(Duty.Patrol, homeYard, homeYard), Hull.Escort, 2)),
-            yardBlocker is null, glyph: Mark.Fleet, disabledReason: yardBlocker);
-        var y = 578;
+        var order = ship.Order.Duty == Duty.Standby ? new Order(Duty.Patrol, homeYard, homeYard) : ship.Order;
+        Control(new(929, 526, 222, 34), $"HULL · {Catalog.Ship(squadronDraftHull).Name}", () =>
+            squadronDraftHull = NextEnum(squadronDraftHull), true, glyph: Mark.Fleet);
+        Control(new(1159, 526, 210, 34), $"TARGET · {squadronDraftCount} HULLS", () =>
+            squadronDraftCount = squadronDraftCount % 12 + 1, true);
+        Control(new(489, 567, 432, 34), $"CREATE {order.Duty} SQUADRON · {Catalog.Sector(homeYard).Mark}", () =>
+            Apply(new CreateSquadron($"Wing {campaign.State.NextSquadronId + 1}", homeYard,
+                order, squadronDraftHull, squadronDraftCount)), yardBlocker is null, glyph: Mark.Fleet, disabledReason: yardBlocker);
+        DrawTrimmed($"{Catalog.Sector(order.Source).Name} → {Catalog.Sector(order.Destination).Name}",
+            933, 578, 435, 13, Ink.Dim);
+        var y = 615;
         var snap = campaign.GetOutlinerSnapshot();
         if (snap.Squadrons.Count == 0)
         {
@@ -764,7 +929,15 @@ internal sealed partial class FarClaimGame
             Label("No squadrons defined yet.", 503, y + 14, Ink.Dim);
             return;
         }
-        for (var i = 0; i < Math.Min(snap.Squadrons.Count, 5); i++)
+        if (snap.Squadrons.Count > 4)
+        {
+            fleetSquadronOffset = Math.Clamp(fleetSquadronOffset, 0, snap.Squadrons.Count - 4);
+            Control(new(489, 790, 213, 30), "PREVIOUS SQUADRONS", () => fleetSquadronOffset = Math.Max(0, fleetSquadronOffset - 4),
+                fleetSquadronOffset > 0);
+            Control(new(710, 790, 213, 30), "NEXT SQUADRONS", () => fleetSquadronOffset += 4,
+                fleetSquadronOffset + 4 < snap.Squadrons.Count);
+        }
+        for (var i = fleetSquadronOffset; i < Math.Min(snap.Squadrons.Count, fleetSquadronOffset + 4); i++)
         {
             var squad = snap.Squadrons[i];
             var ready = squad.ActiveMembers >= squad.TargetCount;
@@ -818,9 +991,8 @@ internal sealed partial class FarClaimGame
     {
         var cost = campaign.QuoteCorridorCrisisCost(CorridorCrisisResponse.IndustrialLeverage);
         var leverageBlocker = cost > campaign.Credits ? $"NEED {cost - campaign.Credits:N0} CR" : null;
-        var hasTactical = AnyTacticalCrisisPresence();
-        var tacticalBlocker = hasTactical ? null : "NEED ESCORT, BATTERY, OR PRISM/STASIS HULL";
-        var tacticalSector = TacticalCrisisSector();
+        var tacticalSector = campaign.QuoteTacticalCrisisSector();
+        var tacticalBlocker = tacticalSector is not null ? null : "NEED ESCORT, BATTERY, OR PRISM/STASIS HULL";
         Section("CORRIDOR CRISIS", 60, 602, Ink.Red, Mark.Warning);
         draw.Card(new(60, 628, 360, 68), Ink.CardTop, Ink.Inset, Ink.Border, Ink.Red, 3);
         DrawTrimmed($"{crisis.Kind} · {crisis.SecondsLeft}s · {crisis.RequiredClaims} CLAIMS",
@@ -835,32 +1007,4 @@ internal sealed partial class FarClaimGame
             leverageBlocker is null, glyph: Mark.Exchange, disabledReason: leverageBlocker);
     }
 
-    private SectorId? TacticalCrisisSector()
-    {
-        if (SectorHasTacticalPresence(selectedSector)) return selectedSector;
-        return null;
-    }
-
-    private bool AnyTacticalCrisisPresence()
-    {
-        foreach (var sector in campaign.State.Sectors)
-            if (SectorHasTacticalPresence(sector.Id)) return true;
-        return false;
-    }
-
-    private bool SectorHasTacticalPresence(SectorId sector)
-    {
-        if (!Campaign.Valid(sector)) return false;
-        var local = campaign.At(sector);
-        if (local.Port is { Owner: Banner.Freehold, Integrity: > 0 } port && port.Has(Facility.Battery))
-            return true;
-        foreach (var ship in campaign.State.Ships)
-        {
-            if (!ship.Alive || ship.Banner != Banner.Freehold || ship.Sector != sector || ship.TransitSeconds != 0) continue;
-            if (ship.Crew < ship.RequiredCrew) continue;
-            if (ship.Hull is Hull.Escort or Hull.Frigate or Hull.Capital ||
-                ship.Fit.Gun is Module.PrismDriver or Module.StasisOrb) return true;
-        }
-        return false;
-    }
 }

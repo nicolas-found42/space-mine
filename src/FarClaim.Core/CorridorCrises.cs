@@ -39,7 +39,7 @@ public sealed partial class Campaign
 {
     public const int CeasefireFee = 150;
     public const int CeasefireTruceSeconds = 60;
-    private const double CrisisBeaconExtraBurnPerRelaySecond = 0.5 / 12.0;
+    private const int MeridianCargoDuty = 12;
     private const int CrisisQuotaCells = 8;
     private const int CrisisQuotaAlloy = 4;
 
@@ -64,6 +64,8 @@ public sealed partial class Campaign
         if (State.RivalPlannerTick != State.Tick)
             RunRivals(clock);
 
+        if (State.Config?.CrisisEnabled == false || State.Config?.PeacefulSandbox == true) return;
+
         var claims = Math.Max(Charter_CountSuppliedClaims(), ConnectedClaims());
         if (claims >= 3) Charter_TryTriggerCrisis(CorridorCrisisKind.MeridianTariffSqueeze, 1, 3);
         if (claims >= 5) Charter_TryTriggerCrisis(CorridorCrisisKind.CinderRaiderSurge, 2, 5);
@@ -82,11 +84,6 @@ public sealed partial class Campaign
             else
                 Charter_ApplyCrisisEffects(state);
         }
-        else if (state.HasActive && state.ActiveResolved)
-        {
-            ClearCorridorCrisisJamming(state);
-            state.BeaconBurnAccumulator = 0;
-        }
     }
 
     private void Charter_TryTriggerCrisis(CorridorCrisisKind kind, int tier, int requiredClaims)
@@ -98,10 +95,7 @@ public sealed partial class Campaign
 
         if (state.HasActive && !state.ActiveResolved && state.ActiveKind != kind)
         {
-            var priorBit = 1u << (int)state.ActiveKind;
-            state.ResolvedMask |= priorBit;
             Report($"Corridor crisis {state.ActiveKind} subsides as {kind} escalates.", NoticeKind.Info);
-            ClearCorridorCrisisJamming(state);
         }
 
         state.TriggeredMask |= bit;
@@ -110,7 +104,7 @@ public sealed partial class Campaign
         state.HasActive = true;
         state.ActiveResolved = (state.ResolvedMask & bit) != 0;
         state.StartedTick = State.Tick;
-        state.DeadlineTick = State.Tick + Charter_CrisisDurationSeconds(kind) * TicksPerSecond;
+        state.DeadlineTick = State.Tick + (long)(Charter_CrisisDurationSeconds(kind) * (State.Config?.CrisisStrength ?? 1f) * TicksPerSecond);
         state.TargetSectorA = -1;
         state.TargetSectorB = -1;
         state.JammedSector = -1;
@@ -121,10 +115,18 @@ public sealed partial class Campaign
         switch (kind)
         {
             case CorridorCrisisKind.MeridianTariffSqueeze:
+            {
                 state.ContestRival = Banner.Meridian;
-                state.Status = "Meridian demands transit dues on shared lanes. Pay a concession (Industrial Leverage) or run escorted convoys through their customs patrol (Tactical Steel).";
-                Report("CORRIDOR CRISIS: The Meridian Tariff Squeeze — transit dues demanded on shared lanes.", NoticeKind.Alert);
+                Charter_FindHighestThroughputLane(out var from, out var destination);
+                if (FindLane(from, destination, Banner.Freehold, true, out var next, out _))
+                    destination = next;
+                state.TargetSectorA = from.Value;
+                state.TargetSectorB = destination.Value;
+                var lane = $"{Catalog.Sector(from).Name}–{Catalog.Sector(destination).Name}";
+                state.Status = $"Meridian customs charges {MeridianCargoDuty} cr per loaded crossing of {lane}. Screen either end or negotiate a concession.";
+                Report($"CORRIDOR CRISIS: Meridian customs meters cargo on {lane}.", NoticeKind.Alert);
                 break;
+            }
 
             case CorridorCrisisKind.CinderRaiderSurge:
             {
@@ -136,11 +138,6 @@ public sealed partial class Campaign
                 state.JammedSector = jam;
                 var jamName = jam >= 0 ? Catalog.Sector(new SectorId(jam)).Name : "frontier relay";
                 state.Status = $"Cinder raiding wings target the {Catalog.Sector(from).Name}–{Catalog.Sector(to).Name} hauling lane and jam {jamName}. Intercept with escorts and batteries (Tactical Steel) or pay for screening (Industrial Leverage).";
-                if (jam >= 0)
-                {
-                    var sector = At(new SectorId(jam));
-                    sector.HostileSeconds = Math.Min(30, Math.Max(sector.HostileSeconds, BorderFriction(Banner.Cinder) >= 5f ? 16 : 12));
-                }
                 Report($"CORRIDOR CRISIS: Cinder Raider Surge — raiders target the {Catalog.Sector(from).Name}–{Catalog.Sector(to).Name} lane and jam {jamName}.", NoticeKind.Alert);
                 break;
             }
@@ -149,9 +146,11 @@ public sealed partial class Campaign
             {
                 var rival = Charter_MostRivalrousBanner();
                 state.ContestRival = rival;
+                state.JammedSector = Charter_FindFrontierRelayTarget();
                 var rivalName = Catalog.Faction(rival).Name;
-                state.Status = $"Ratification Stress Test: relays burn 1.5x beacon cells during the final hold while {rivalName} mounts a contestation push. Hold the corridor or answer the challenge.";
-                Report($"CORRIDOR CRISIS: Ratification Stress Test — 1.5x relay beacon burn and {rivalName} contestation during the final hold.", NoticeKind.Alert);
+                var target = state.JammedSector >= 0 ? Catalog.Sector(new(state.JammedSector)).Name : "the frontier";
+                state.Status = $"Relays discharge 50% faster. {rivalName} jams {target} for 3 seconds every minute after a 30-second warning unless screened.";
+                Report($"CORRIDOR CRISIS: Ratification Stress Test — {state.Status}", NoticeKind.Alert);
                 break;
             }
         }
@@ -166,61 +165,48 @@ public sealed partial class Campaign
 
     private void Charter_ApplyCrisisEffects(CorridorCrisisState state)
     {
-        switch (state.ActiveKind)
-        {
-            case CorridorCrisisKind.CinderRaiderSurge:
-            {
-                var jam = Charter_EnsureJammedRelay(state);
-                if (jam >= 0)
-                {
-                    var sector = At(new SectorId(jam));
-                    if (sector.HostileSeconds < 8)
-                        sector.HostileSeconds = Math.Min(30, 8);
-                }
-                break;
-            }
+        if (state.ActiveKind is CorridorCrisisKind.CinderRaiderSurge or CorridorCrisisKind.RatificationStressTest)
+            Charter_EnsureJammedRelay(state);
 
-            case CorridorCrisisKind.RatificationStressTest:
-            {
-                var holding = State.Progress.CampaignHolds > 0 && !State.Progress.Won;
-                if (!holding)
-                {
-                    state.BeaconBurnAccumulator = 0;
-                }
-                else
-                {
-                    var relays = 0;
-                    foreach (var sector in State.Sectors)
-                        if (sector.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay) && port.Integrity > 0)
-                            relays++;
-                    state.BeaconBurnAccumulator = Math.Min(4.0, state.BeaconBurnAccumulator + relays * CrisisBeaconExtraBurnPerRelaySecond);
-                    while (state.BeaconBurnAccumulator >= 1.0)
-                    {
-                        state.BeaconBurnAccumulator -= 1.0;
-                        if (!Charter_ConsumeExtraRelayCell())
-                        {
-                            state.BeaconBurnAccumulator = 0;
-                            break;
-                        }
-                    }
-                }
-
-                break;
-            }
-        }
+        if (state.ActiveKind == CorridorCrisisKind.CinderRaiderSurge && state.JammedSector >= 0 &&
+            State.Tick - state.StartedTick >= 40 * TicksPerSecond && State.Endgame is null or { Crisis: CrisisKind.None })
+            IgniteFrontierCrisis(CrisisKind.RogueSwarm, new(state.JammedSector));
     }
 
-    private bool Charter_ConsumeExtraRelayCell()
+    public bool IsCorridorContested(SectorId id)
     {
-        foreach (var sector in State.Sectors)
-        {
-            if (sector.Port is not { Owner: Banner.Freehold } port || !port.Has(Facility.Relay) || port.Integrity <= 0) continue;
-            if (port.Stock.Cells <= 0) continue;
-            port.Stock = port.Stock.Add(Material.Cells, -1);
-            RecordStockFlow(port, Material.Cells, StockPool.Depot, -1);
-            return true;
-        }
-        return false;
+        if (!Valid(id)) return false;
+        if (At(id).HostileSeconds > 0) return true;
+        if (State.Config?.CrisisEnabled == false || State.Config?.PeacefulSandbox == true ||
+            State.CorridorCrises is not { HasActive: true, ActiveResolved: false } state || id.Value != state.JammedSector ||
+            State.Tick >= state.DeadlineTick || State.Progress.Won) return false;
+        var elapsed = (State.Tick - state.StartedTick) / TicksPerSecond - 30;
+        var jammed = state.ActiveKind == CorridorCrisisKind.CinderRaiderSurge ||
+            state.ActiveKind == CorridorCrisisKind.RatificationStressTest && elapsed >= 0 && elapsed % 60 < 3;
+        return jammed && !Charter_SectorTacticalPresence(id);
+    }
+
+    public bool RelayStressActive(SectorId id) =>
+        State.Config?.CrisisEnabled != false && State.Config?.PeacefulSandbox != true &&
+        State.Progress is { Won: false, CampaignHolds: > 0 } &&
+        State.CorridorCrises is { HasActive: true, ActiveResolved: false, ActiveKind: CorridorCrisisKind.RatificationStressTest } state &&
+        State.Tick < state.DeadlineTick && At(id).Port?.Owner == Banner.Freehold;
+
+    public int MeridianTransitDuty(SectorId origin, SectorId destination)
+    {
+        if (State.Config?.CrisisEnabled == false || State.Config?.PeacefulSandbox == true ||
+            State.CorridorCrises is not { HasActive: true, ActiveResolved: false, ActiveKind: CorridorCrisisKind.MeridianTariffSqueeze } state ||
+            State.Tick >= state.DeadlineTick || !((state.TargetSectorA == origin.Value && state.TargetSectorB == destination.Value) ||
+            (state.TargetSectorB == origin.Value && state.TargetSectorA == destination.Value))) return 0;
+        return Charter_HasTreatyQuotaWith(Banner.Meridian) || Charter_SectorTacticalPresence(origin) ||
+            Charter_SectorTacticalPresence(destination) ? 0 : Math.Min(MeridianCargoDuty, int.MaxValue - Of(Banner.Meridian).Credits);
+    }
+
+    private void CollectMeridianTransitDuty(int duty)
+    {
+        if (duty <= 0) return;
+        Of(Banner.Freehold).Credits -= duty;
+        Of(Banner.Meridian).Credits += duty;
     }
 
     private int Charter_EnsureJammedRelay(CorridorCrisisState state)
@@ -228,22 +214,19 @@ public sealed partial class Campaign
         if (state.JammedSector >= 0)
         {
             var id = new SectorId(state.JammedSector);
-            if (Valid(id) && At(id).Port is { Owner: Banner.Freehold } p && p.Has(Facility.Relay)) return state.JammedSector;
+            if (Valid(id) && At(id).Port is { Owner: Banner.Freehold, Integrity: > 0 } p && p.Has(Facility.Relay)) return state.JammedSector;
         }
         var replacement = Charter_FindFrontierRelayTarget();
+        if (replacement != state.JammedSector && replacement >= 0)
+        {
+            var target = Catalog.Sector(new SectorId(replacement)).Name;
+            state.Status = state.ActiveKind == CorridorCrisisKind.RatificationStressTest
+                ? $"Relays discharge 50% faster. The rival pressure now targets {target}."
+                : $"Cinder jammers now target {target}. Screen the relay or negotiate a concession.";
+            Report(state.Status, NoticeKind.Alert);
+        }
         state.JammedSector = replacement;
         return replacement;
-    }
-
-    private void ClearCorridorCrisisJamming(CorridorCrisisState state)
-    {
-        if (state.JammedSector < 0) return;
-        var id = new SectorId(state.JammedSector);
-        if (Valid(id))
-        {
-            var sector = At(id);
-            if (sector.HostileSeconds > 0) sector.HostileSeconds = 0;
-        }
     }
 
     private void Charter_ResolveCrisisState(CorridorCrisisState state, string status, bool survived)
@@ -255,7 +238,8 @@ public sealed partial class Campaign
         state.DeadlineTick = State.Tick;
         state.Status = status;
         state.BeaconBurnAccumulator = 0;
-        ClearCorridorCrisisJamming(state);
+        RecordCareerBottleneck(state);
+
         Report($"Corridor crisis {(survived ? "weathered" : "resolved")}: {state.ActiveKind} — {status}", NoticeKind.Claim);
     }
 
@@ -292,6 +276,8 @@ public sealed partial class Campaign
             return ActionResult.Reject("The crisis concession terms changed. Review the current cost.");
         if (plan.Cost > 0 && Credits < plan.Cost)
             return ActionResult.Reject($"Industrial Leverage needs {plan.Cost:N0} cr (have {Credits:N0} cr).");
+        if (plan.Cost > int.MaxValue - Of(Charter_CrisisRival(state)).Credits)
+            return ActionResult.Reject("The rival treasury cannot receive the concession. Review a physical or tactical response.");
 
         if (plan.Cost > 0)
         {
@@ -393,12 +379,16 @@ public sealed partial class Campaign
         return Charter_MostRivalrousBanner();
     }
 
+    public SectorId? QuoteTacticalCrisisSector() => State.CorridorCrises is { HasActive: true } state &&
+        Charter_HasTacticalCrisisCounter(state, null, out var sector) ? sector : null;
+
     private bool Charter_HasTacticalCrisisCounter(CorridorCrisisState state, SectorId? requested, out SectorId holdingSector)
     {
         holdingSector = requested ?? default;
         if (requested is { } target)
         {
-            if (Charter_SectorTacticalPresence(target))
+            if ((target.Value == state.TargetSectorA || target.Value == state.TargetSectorB ||
+                target.Value == state.JammedSector) && Charter_SectorTacticalPresence(target))
             {
                 holdingSector = target;
                 return true;
@@ -419,13 +409,6 @@ public sealed partial class Campaign
         if (state.TargetSectorB >= 0 && Charter_SectorTacticalPresence(new SectorId(state.TargetSectorB)))
         {
             holdingSector = new SectorId(state.TargetSectorB);
-            return true;
-        }
-        foreach (var sector in State.Sectors)
-        {
-            if (sector.Controller != Banner.Freehold && sector.Port?.Owner != Banner.Freehold) continue;
-            if (!Charter_SectorTacticalPresence(sector.Id)) continue;
-            holdingSector = sector.Id;
             return true;
         }
         return false;

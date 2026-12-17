@@ -68,7 +68,9 @@ public sealed partial class Campaign
         if (ship.JumpCooldown > 0) ship.JumpCooldown--;
         Cool(ship, ship.Docked ? 38 : FlightCooling);
         if (ship.Docked) { ship.TravelTicks = 0; ClearPulse(); return; }
-        var highPower = !input.Brake && !input.Retro && input.Thrust >= 0 && !input.Mine && !input.Assay &&
+        if (ship.ToolsStowed) input = input with { Mine = false, Assay = false, Pulse = false, Strip = false, Skim = false };
+        var tow = TowedCargo;
+        var highPower = tow == null && !input.Brake && !input.Retro && input.Thrust >= 0 && !input.Mine && !input.Assay &&
             !input.Pulse && !input.Strip && !input.Skim && !input.Fire && ship.Heat < 92 &&
             Suspended(ship) != HeatGuard.Drive && !IsModuleBurnedOut(ship, Slot.Drive);
         ship.TravelTicks = input.Travel && highPower ? Math.Min(TravelSpool, ship.TravelTicks + 1) : 0;
@@ -85,10 +87,15 @@ public sealed partial class Campaign
                 input with { Aim = ship.Position - ship.Velocity * 3, Thrust = 0 };
         var headingError = input.Aim is { } aim && Vector2.DistanceSquared(aim, ship.Position) > 64 ?
             Wrap(Angle(aim - ship.Position) - ship.Heading) : 0;
-        var mass = FlightDynamics.Mass(ship);
+        var mass = ManeuveringMass(ship);
         var tune = ship.Fit.Tune;
         var turnRate = TurnRate(mass) * tune.Turn();
         var turnSlew = FlightDynamics.TurnSlew(mass) * tune.Slew();
+        if (ship.ToolsStowed)
+        {
+            turnRate *= 1.18f;
+            turnSlew *= 1.25f;
+        }
         if (cruising)
         {
             turnRate *= .23f;
@@ -194,7 +201,8 @@ public sealed partial class Campaign
     private void Scan(Ship ship, Sector sector)
     {
         ship.ScanCooldown = ship.Fit.Tune.ScanTicks();
-        var max = ship.Fit.ScanRadius();
+        var max = SurveyReach;
+        var facing = Unit(ship.Heading);
         var range = max * FlightDynamics.Efficiency((float)ship.Heat);
         var count = 0;
         var masked = 0;
@@ -205,6 +213,7 @@ public sealed partial class Campaign
             var offset = rock.Position - ship.Position;
             var squared = offset.LengthSquared();
             if (squared > max * max) continue;
+            if (State.DirectionalScan && Vector2.Dot(offset, facing) < MathF.Sqrt(squared) * MathF.Cos(ScanHalfAngle)) continue;
             if (squared > range * range) faded++;
             else if (FlightDynamics.Eclipsed(sector, rock, ship.Position, offset, squared)) masked++;
             else
@@ -215,7 +224,7 @@ public sealed partial class Campaign
         }
         State.Progress.Surveyed += count;
         if (count != 0) State.Progress.SurveyMask |= 1 << sector.Id.Value;
-        Emit(NoticeKind.Scan, ship.Position, new(range, 0), ship.Banner);
+        Emit(NoticeKind.Scan, ship.Position, new(range, 0), ship.Banner, scanHeading: State.DirectionalScan ? ship.Heading : null);
         var report = count > 0 ? $"Survey returned {count} new seams." :
             masked + faded > 0 ? "Survey returned no new seams." : "Survey clear. Approach an uncharted belt.";
         if (masked > 0) report += $" {masked} eclipsed by nearer rock: change your angle.";
@@ -297,7 +306,8 @@ public sealed partial class Campaign
             (rock.TraceRemaining > 0 || relicSeam);
         FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * (precision ? 1.31f : strip ? 1.45f : 1) * output);
         var standoff = hit.Distance;
-        var flux = beam.Rating * ship.Fit.Cutting(precision) * OverheatOutputMultiplier(ship, Slot.Beam) * output * FlightDynamics.BeamFocus(standoff, reach);
+        var flux = beam.Rating * ship.Fit.Cutting(precision) * OverheatOutputMultiplier(ship, Slot.Beam) *
+            CompanyExtractionMultiplier(ship) * output * FlightDynamics.BeamFocus(standoff, reach);
         var hardness = Hardness(rock);
         var body = rock.Body ??= rock.Shape;
         var work = flux * StepTime * (precision ? .79f : rock.Scanned ? 1.22f : .83f);
@@ -357,12 +367,13 @@ public sealed partial class Campaign
             for (var i = 0; i < flotsam.Count && !freed; i++)
             {
                 var old = flotsam[i];
+                if (old.Towed) continue;
                 var host = -1;
                 var nearest = float.MaxValue;
                 for (var j = 0; old.Units > 0 && j < flotsam.Count; j++)
                 {
                     var other = flotsam[j];
-                    if (j == i || other.Units <= 0 || !same.Equals(other.Material, old.Material)) continue;
+                    if (j == i || other.Towed || other.Units <= 0 || !same.Equals(other.Material, old.Material)) continue;
                     var gap = Vector2.DistanceSquared(other.Position, old.Position);
                     if (gap >= nearest) continue;
                     nearest = gap;
@@ -386,14 +397,14 @@ public sealed partial class Campaign
                 for (var i = 0; i < flotsam.Count; i++)
                 {
                     var lone = flotsam[i];
-                    if (lone.Units <= 0 || !same.Equals(lone.Material, material)) continue;
+                    if (lone.Towed || lone.Units <= 0 || !same.Equals(lone.Material, material)) continue;
                     lone.Body = null;
                     lone.Velocity = (lone.Velocity * lone.Units + velocity * units) / (lone.Units + units);
                     lone.Units += units;
                     lone.TicksLeft = FlightDynamics.DebrisLifetime;
                     return;
                 }
-                flotsam.RemoveAt(0);
+                flotsam.RemoveAt(flotsam.FindIndex(static item => !item.Towed));
             }
         }
         flotsam.Add(new()
@@ -413,12 +424,18 @@ public sealed partial class Campaign
                 sector.Flotsam.RemoveAt(i);
                 continue;
             }
+            var cargoStart = item.Position;
+            if (item.Towed && UpdateTow(ship, item))
+            {
+                item.Position += item.Velocity * StepTime;
+                DriftDebris(sector, item, cargoStart);
+                continue;
+            }
             var offset = ship.Position - item.Position;
             var range = offset.LengthSquared();
             var intake = ship.Fit.CargoGear.Intake(ship, item.Material);
-            var blocked = range > 1 && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() &&
-                CastRocks(sector, ship.Position, -Vector2.Normalize(offset), MathF.Sqrt(range)) != null;
-            if (!ship.Docked && !blocked && intake > 0 && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && ship.Cargo.Total < ship.Capacity)
+            var blocked = range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && CargoLineBlocked(ship, item, range);
+            if (!ship.Docked && !ship.ToolsStowed && !blocked && intake > 0 && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && ship.Cargo.Total < ship.Capacity)
             {
                 var pull = offset * (FlightDynamics.TractorRate * FlightDynamics.TractorRate) +
                     (ship.Velocity - item.Velocity) * (2 * FlightDynamics.TractorRate);
@@ -434,9 +451,13 @@ public sealed partial class Campaign
                 item.Position += item.Velocity * StepTime;
                 item.Velocity *= item.Body == null ? .985f : .996f;
             }
-            DriftDebris(sector, item);
+            DriftDebris(sector, item, cargoStart);
             var mouth = ship.Fit.CargoGear.CaptureRadius(item.Units, Vector2.DistanceSquared(ship.Velocity, item.Velocity));
-            if (blocked || ship.Docked || range >= mouth * mouth) continue;
+            if (blocked || ship.Docked || ship.ToolsStowed || range >= mouth * mouth) continue;
+            // The fragment or its obstructing face can move during contact resolution.
+            // Require a clear line at the fragment's final capture position as well.
+            var gapAfterContact = Vector2.DistanceSquared(ship.Position, item.Position);
+            if (gapAfterContact >= mouth * mouth || CargoLineBlocked(ship, item, gapAfterContact)) continue;
             var quantity = Math.Min(item.Units, intake);
             if (quantity <= 0) continue;
             ship.Cargo = ship.Cargo.Add(item.Material, quantity);
@@ -467,6 +488,7 @@ public sealed partial class Campaign
         if (speedSquared > MaximumDockSpeed * MaximumDockSpeed)
             return ActionResult.Reject(
                 $"Brake below {MaximumDockSpeed} u/s to dock. Now at {MathF.Ceiling(MathF.Sqrt(speedSquared)):0} u/s.");
+        if (OffloadTow(ship) is { } towIssue) return ActionResult.Reject(towIssue);
         ship.TravelTicks = 0;
         ship.Docked = true;
         ship.Velocity = default;
@@ -479,9 +501,11 @@ public sealed partial class Campaign
     private ActionResult TryJump(SectorId destination, Departure departure)
     {
         var ship = Flagship;
-        if (!Valid(destination) || !Connected(ship.Sector, destination))
-            return ActionResult.Reject("This drive needs a neighboring lane.");
+        var fastGate = HasJumpGateLink(ship.Sector, destination);
+        if (!fastGate && !Connected(ship.Sector, destination))
+            return ActionResult.Reject("This drive needs a neighboring lane or an operational jump gate pair.");
         if (ship.Docked) return ActionResult.Reject("Reach the selected jump marker first. Clamps are still secure.");
+        if (TowedCargo != null) return ActionResult.Reject("Offload or release the tow before jumping.");
         if (ship.JumpCooldown > 0)
             return ActionResult.Reject(
                 $"Jump drive recharging: {MathF.Ceiling(ship.JumpCooldown * StepTime):0} s before the next lane.");
@@ -491,6 +515,9 @@ public sealed partial class Campaign
                 $"Reach the selected jump marker first. {MathF.Ceiling(MathF.Sqrt(gap) - JumpRadius):0} u to go.");
         if (PlanDeparture(departure, destination, out var arrivals) is { } rejection) return rejection;
         var from = ship.Sector;
+        var tariff = ship.Payload > 0 ? MeridianTransitDuty(from, destination) : 0;
+        if (tariff > Credits) return ActionResult.Reject($"Meridian customs requires {tariff} cr for this cargo crossing.");
+        CollectMeridianTransitDuty(tariff);
         var top = FlightDynamics.TopSpeed(Catalog.Part(ship.Fit.Drive).Rating * ship.Fit.Tune.Thrust(), FlightDynamics.Mass(ship));
         var exit = FlightDynamics.LaneExitSpeed(ship.Velocity.Length(), top);
         ship.Sector = destination;
@@ -500,7 +527,7 @@ public sealed partial class Campaign
         ship.TurnSpeed = 0;
         ship.Velocity = Unit(ship.Heading) * exit;
         ship.TravelTicks = 0;
-        ship.JumpCooldown = 160;
+        ship.JumpCooldown = fastGate ? JumpGateCooldownTicks : 160;
         if (State.Wing.Shape == WingShape.Hold) State.Wing = State.Wing with { Shape = WingShape.Loose, Anchor = default };
         if (arrivals != null)
             foreach (var (escort, point) in arrivals)
@@ -518,7 +545,9 @@ public sealed partial class Campaign
         State.Shots.Clear();
         State.Progress.VisitedMask |= 1 << destination.Value;
         Emit(NoticeKind.Jump, ship.Position, default, ship.Banner);
-        return ActionResult.Accept($"Lane clear. Entering {Catalog.Sector(destination).Name}.");
+        var crossing = fastGate ? "Jump gate clear" : "Lane clear";
+        return ActionResult.Accept($"{crossing}. Entering {Catalog.Sector(destination).Name}." +
+            (tariff > 0 ? $" Paid {tariff} cr Meridian dues." : ""));
     }
 
     private static class FlightDynamics

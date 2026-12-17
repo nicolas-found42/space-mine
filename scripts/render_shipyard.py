@@ -1,4 +1,5 @@
 """Build original Far Claim scenery with Blender 5.2. Run in a factory-startup background session."""
+import argparse
 import math
 from pathlib import Path
 from random import Random
@@ -8,11 +9,13 @@ import bpy
 from mathutils import Euler, Vector
 from mathutils.noise import fractal
 
-args = sys.argv[sys.argv.index("--") + 1:]
-if not args or args[0] not in ("Exchange", "Hangar", "Mining"):
-    raise ValueError("Expected Exchange, Hangar or Mining")
-scene_name = args[0]
-preview = "--preview" in args
+parser = argparse.ArgumentParser()
+parser.add_argument("scene", choices=("Exchange", "Hangar", "Mining"))
+parser.add_argument("--preview", action="store_true")
+parser.add_argument("--output", type=Path, help="Directory for the resulting PNG.")
+args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+scene_name = args.scene
+preview = args.preview
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = "CYCLES"
@@ -339,6 +342,7 @@ if scene_name == "Exchange":
     sun((-5, 6, 7), (1, .86, .64), 6)
     sun((8, -3, 1), (.35, .61, 1), 4)
 
-folder = Path(__file__).resolve().parents[1] / (".afk/ui" if preview else "src/FarClaim.Desktop/Assets")
+folder = args.output or Path(__file__).resolve().parents[1] / (".afk/ui" if preview else "src/FarClaim.Desktop/Assets")
+folder.mkdir(parents=True, exist_ok=True)
 scene.render.filepath = str(folder / (scene_name + ".png"))
 bpy.ops.render.render(write_still=True)

@@ -446,6 +446,7 @@ public readonly record struct DriveSample(float Thrust, float Brake, float Rever
 
 public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner, Material Material = Material.Ore)
 {
+    public float? ScanHeading { get; init; }
     public Module? Emitter { get; init; }
     public ShipId? Source { get; init; }
     public ShipId? Subject { get; init; }
@@ -540,7 +541,8 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
 public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destination, Material Material = Material.Ore, bool SettleAtExchange = false,
     bool ProspectNearby = false, int StockTarget = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    ShipId? Ward = null)
+    ShipId? Ward = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] OrderAutonomy Autonomy = default)
 {
     public static Order StandbyAt(SectorId sector) => new(Duty.Standby, sector, sector);
 
@@ -561,6 +563,7 @@ public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destina
         !DomainGuard.IsDefined(Duty) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Duty), (int)Duty))
         : !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material))
         : Ward is not null && Duty != Duty.Escort ? ActionResult.Reject("Only an escort can name a ward.")
+        : !Autonomy.ValidFor(this) ? ActionResult.Reject("Autonomy mode or quantity does not match the standing order.")
         : ActionResult.Accept(string.Empty);
 }
 
@@ -588,6 +591,10 @@ public readonly record struct ActionResult(bool Ok, string Message)
 }
 
 [JsonPolymorphic]
+[JsonDerivedType(typeof(SetCertifiedDuty), "SetCertifiedDuty")]
+[JsonDerivedType(typeof(EstablishTenderGroup), "EstablishTenderGroup")]
+[JsonDerivedType(typeof(OrderTenderDelivery), "OrderTenderDelivery")]
+[JsonDerivedType(typeof(RecallTenderGroup), "RecallTenderGroup")]
 [JsonDerivedType(typeof(Dock), "Dock")]
 [JsonDerivedType(typeof(Jump), "Jump")]
 [JsonDerivedType(typeof(FormWing), "FormWing")]
@@ -660,9 +667,16 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(LaunchScanProbe), "LaunchScanProbe")]
 [JsonDerivedType(typeof(ResolveAnomaly), "ResolveAnomaly")]
 [JsonDerivedType(typeof(ResearchBlueprint), "ResearchBlueprint")]
+[JsonDerivedType(typeof(DevelopBlueprint), "DevelopBlueprint")]
 [JsonDerivedType(typeof(ActivateRelicTriumph), "ActivateRelicTriumph")]
 [JsonDerivedType(typeof(EnforceStatusQuo), "EnforceStatusQuo")]
 [JsonDerivedType(typeof(OfferVassalage), "OfferVassalage")]
+[JsonDerivedType(typeof(CharterBondedPassage), "CharterBondedPassage")]
+[JsonDerivedType(typeof(SetBorderAim), "SetBorderAim")]
+[JsonDerivedType(typeof(WithdrawBorderAim), "WithdrawBorderAim")]
+[JsonDerivedType(typeof(FileClaimWarrant), "FileClaimWarrant")]
+[JsonDerivedType(typeof(WithdrawClaimWarrant), "WithdrawClaimWarrant")]
+[JsonDerivedType(typeof(SettleBorderAim), "SettleBorderAim")]
 [JsonDerivedType(typeof(TriggerCommercialFlip), "TriggerCommercialFlip")]
 [JsonDerivedType(typeof(PlaceLimitOrder), "PlaceLimitOrder")]
 [JsonDerivedType(typeof(StartLift), "StartLift")]
@@ -680,6 +694,17 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(ChooseCharterReward), "ChooseCharterReward")]
 [JsonDerivedType(typeof(RespondToCrisis), "RespondToCrisis")]
 [JsonDerivedType(typeof(DropBookmark), "DropBookmark")]
+[JsonDerivedType(typeof(SelectRatificationPath), "SelectRatificationPath")]
+[JsonDerivedType(typeof(ChooseCouncilLicense), "ChooseCouncilLicense")]
+[JsonDerivedType(typeof(SetDrillSurfaceMode), "SetDrillSurfaceMode")]
+[JsonDerivedType(typeof(CollectDrillStock), "CollectDrillStock")]
+[JsonDerivedType(typeof(ToggleTowAnchor), "ToggleTowAnchor")]
+[JsonDerivedType(typeof(SetDirectionalScan), "SetDirectionalScan")]
+[JsonDerivedType(typeof(ToggleStowedTools), "ToggleStowedTools")]
+[JsonDerivedType(typeof(SetFlagshipAutoRepair), "SetFlagshipAutoRepair")]
+[JsonDerivedType(typeof(RemoveBookmark), "RemoveBookmark")]
+[JsonDerivedType(typeof(CancelLimitOrder), "CancelLimitOrder")]
+[JsonDerivedType(typeof(SetPortSupplyPriority), "SetPortSupplyPriority")]
 public abstract record Command
 {
     protected static readonly ActionResult WellFormed = ActionResult.Accept(string.Empty);

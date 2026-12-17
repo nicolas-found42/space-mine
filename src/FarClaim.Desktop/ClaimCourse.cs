@@ -54,7 +54,10 @@ internal sealed partial class FarClaimGame
         if (campaign.PlotFlight(selectedSector, waypoint) is not { } route)
             return $"No safe course   ·   {stop}";
         var fuel = route.WingFuel is { } tank ? $"   ·   Wing {tank} fuel / {route.ToStop} needed" : "";
-        return $"{tip} · {route.Hops} hops   ·   {stop}{fuel}";
+        var duty = campaign.Flagship.Payload > 0 && route.Hops > 0
+            ? campaign.MeridianTransitDuty(campaign.Flagship.Sector, route.Next) : 0;
+        var customs = duty > 0 ? $"   ·   Next crossing customs {duty} CR" : "";
+        return $"{tip} · {route.Hops} hops   ·   {stop}{fuel}{customs}";
     }
 
     private void MarkWaypoint()

@@ -48,8 +48,9 @@ public sealed partial class Campaign
     {
         var count = 0;
         foreach (var sector in State.Sectors)
-            if (sector.Port?.Build is { Squadron: { } squadId } build && squadId == id && (hull is null || build.Hull == hull.Value))
-                count++;
+            if (sector.Port is { Owner: Banner.Freehold, Build: { Buyer: Banner.Freehold, Squadron: { } squadId } build } &&
+                squadId == id && (hull is null || build.Hull == hull.Value))
+                count += 1 + build.ExtraCopies;
         return count;
     }
 
@@ -75,7 +76,7 @@ public sealed partial class Campaign
         {
             if (!ship.Alive || ship.Banner != Banner.Freehold || ship.Id == State.Flagship) continue;
             var attention = ship.Withdrawal is not null || ship.Fuel == 0 || ship.HitPoints < ship.MaximumHull * 0.5f ||
-                ship.Crew < ship.RequiredCrew;
+                ship.Crew < ship.RequiredCrew || ship.CrewUnpaid || ship.Voyage == Voyage.Waiting && ship.Order.StockTarget == 0 && !ExpectedAutonomyWait(ship);
             ships.Add(new(ship.Id, ship.Name, ship.Hull, ship.Sector, ship.Order.Duty, ship.Status, attention));
         }
 
@@ -105,6 +106,12 @@ public sealed partial class Campaign
             return ActionResult.Reject("Squadron name must be 1 to 32 characters.");
         if (!Valid(cmd.HomeYard) || At(cmd.HomeYard).Port is not { Owner: Banner.Freehold } port || !port.Has(Facility.Shipyard))
             return ActionResult.Reject("Select an owned shipyard as the squadron home yard.");
+        if (!Valid(cmd.StandingOrder.Source) || !Valid(cmd.StandingOrder.Destination) ||
+            cmd.StandingOrder.Duty == Duty.Found ||
+            cmd.StandingOrder is { Duty: Duty.Haul } haul && haul.Source == haul.Destination ||
+            cmd.StandingOrder.StockTarget is < 0 or > 250 ||
+            cmd.StandingOrder.StockTarget > 0 && cmd.StandingOrder.Duty != Duty.Haul)
+            return ActionResult.Reject("Select a valid reusable standing order for the squadron.");
         if (cmd.TargetCount < 1 || cmd.TargetCount > 12)
             return ActionResult.Reject("Target hull count must be between 1 and 12.");
 
@@ -129,14 +136,17 @@ public sealed partial class Campaign
         if (Find(cmd.Ship) is not { Alive: true, Banner: Banner.Freehold } ship || ship.Id == State.Flagship)
             return ActionResult.Reject("Select a living Freehold crew ship.");
 
+        if (ship.Order != squad.StandingOrder)
+        {
+            var ordered = OrderShip(ship.Id, squad.StandingOrder);
+            if (!ordered.Ok) return ordered;
+        }
         if (State.Squadrons is not null)
             foreach (var other in State.Squadrons)
                 other.Members.Remove(ship.Id);
 
         if (!squad.Members.Contains(ship.Id))
             squad.Members.Add(ship.Id);
-        if (ship.Crew >= ship.RequiredCrew)
-            SetStandingOrder(ship, squad.StandingOrder);
         return ActionResult.Accept($"{ship.Name} assigned to squadron '{squad.Name}'.");
     }
 
@@ -182,7 +192,7 @@ public sealed partial class Campaign
         var bestHops = int.MaxValue;
         foreach (var sector in State.Sectors)
         {
-            if (sector.Port is not { Owner: Banner.Freehold, Build: null } port || !port.Has(Facility.Shipyard)) continue;
+            if (sector.Port is not { Owner: Banner.Freehold, Build: null, Integrity: > 0 } port || !port.Has(Facility.Shipyard)) continue;
             if (hull == Hull.Frigate && port.Level < 2 || hull == Hull.Capital && port.Level < 3) continue;
             if (sector.Id == preferred) return preferred;
             if (FindLane(preferred, sector.Id, Banner.Freehold, false, out _, out var hops) && hops < bestHops)
@@ -205,8 +215,11 @@ public sealed partial class Campaign
             Hire(ship.Id, missingCrew);
         if (ship.Crew >= ship.RequiredCrew)
         {
-            SetStandingOrder(ship, squad.StandingOrder);
-            ship.Status = $"Reinforcing {squad.Name}";
+            var order = squad.StandingOrder;
+            if (order.Ward is { } ward && (!CanEscort(ship) || !CanWard(ship, Find(ward))))
+                order = order with { Ward = null };
+            if (ship.Order == order || OrderShip(ship.Id, order).Ok)
+                ship.Status = $"Reinforcing {squad.Name}";
         }
     }
 

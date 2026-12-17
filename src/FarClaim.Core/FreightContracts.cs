@@ -4,7 +4,7 @@ public readonly record struct FreightId(int Value);
 public enum FreightPhase { AwaitingPickup, Loaded }
 public enum FreightOutcome { Delivered, Cancelled, Expired, AccessLost, VesselLost }
 public readonly record struct FreightTerms(SectorId Supplier, SectorId Destination, Banner OriginOwner, Banner Receiver,
-    Material Material, int Units, int Purchase, int Payout, int Seconds);
+    Material Material, int Units, int Purchase, int Payout, int Seconds, int Collateral = 0, ShipId? RelievesShip = null);
 public sealed record FreightContract(FreightId Id, FreightTerms Terms, long Deadline, FreightPhase Phase = FreightPhase.AwaitingPickup);
 public sealed record FreightReceipt(FreightId Id, FreightTerms Terms, FreightOutcome Outcome, long At);
 
@@ -12,7 +12,7 @@ public sealed partial class Campaign
 {
     public FreightTerms? QuoteFreight(Banner carrier, SectorId source, SectorId destination, Material material)
     {
-        if (!Enum.IsDefined(carrier) || material is not (Material.Alloy or Material.Cells) || source == destination ||
+        if (!Enum.IsDefined(carrier) || material is not (Material.Alloy or Material.Cells or Material.Ore or Material.Ice) || source == destination ||
             !Valid(source) || !Valid(destination) || At(source).Port is not { } supplier || At(destination).Port is not { } receiver ||
             !supplier.Has(Facility.Exchange) || !Accessible(carrier, source) || !Accessible(carrier, destination) ||
             !FindLane(source, destination, carrier, false, out _, out var hops) || hops > 4) return null;
@@ -21,15 +21,24 @@ public sealed partial class Campaign
             job.Phase == FreightPhase.AwaitingPickup && job.Terms.Supplier == source))) return null;
 
         var desire = material == Material.Alloy && receiver.Build is { Phase: YardPhase.AwaitingFunding } project ?
-            project.Materials.Alloy - receiver.Stock.Alloy : material == Material.Cells && receiver.Has(Facility.Relay) ?
-            (receiver.SupplySeconds <= 4 ? 17 : 12) - receiver.Stock.Cells : 0;
+            project.Materials.Alloy - project.StagedInputs.Alloy - receiver.Stock.Alloy : material == Material.Cells && receiver.Has(Facility.Relay) ?
+            (receiver.SupplySeconds <= 4 ? 17 : 12) - receiver.Stock.Cells :
+            material is (Material.Ore or Material.Ice) && receiver.Has(Facility.Refinery) && receiver.Stock[material] < 2 ?
+            8 - receiver.Stock[material] : 0;
         desire -= Inventory(destination, material).PrivateInbound;
         var units = Math.Min(12, Math.Min(desire, Math.Min(supplier.MarketStock[material], AvailableCapacity(destination, false))));
-        if (units < 5) return null;
+        if (units < 2) return null;
+        var relief = carrier == Banner.Freehold && receiver.Owner == Banner.Freehold
+            ? BlockedSupplyRoute(source, destination, material) : null;
+        if (units < 5 && relief is null) return null;
         var purchase = MarketCost(source, supplier, material, units, true, carrier);
         var payout = purchase + units * (7 + hops * 3);
         if (payout > FreeFunds(destination) || (long)supplier.Funds + purchase > int.MaxValue) return null;
-        return new(source, destination, supplier.Owner, receiver.Owner, material, units, purchase, payout, 26 + hops * 17);
+        var collateral = carrier != receiver.Owner && Between(carrier, receiver.Owner) == Relation.Neutral
+            ? units * (carrier == Banner.Freehold && State.Council?.BondedFreight == true ? 2 : 4)
+            : 0;
+        return new(source, destination, supplier.Owner, receiver.Owner, material, units, purchase, payout,
+            26 + hops * 17, collateral, relief?.Id);
     }
 
     public IEnumerable<FreightTerms> ListFreight(Banner carrier, SectorId supplier)
@@ -38,7 +47,57 @@ public sealed partial class Campaign
         {
             if (QuoteFreight(carrier, supplier, sector.Id, Material.Cells) is { } cells) yield return cells;
             if (QuoteFreight(carrier, supplier, sector.Id, Material.Alloy) is { } alloy) yield return alloy;
+            if (QuoteFreight(carrier, supplier, sector.Id, Material.Ore) is { } ore) yield return ore;
+            if (QuoteFreight(carrier, supplier, sector.Id, Material.Ice) is { } ice) yield return ice;
         }
+    }
+
+    // Reverse the ordinary freight office lookup at a distressed destination.
+    // The same quote, reservation, pickup and delivery commands settle the lot.
+    public IEnumerable<FreightTerms> ListBreachFreight(SectorId destination)
+    {
+        foreach (var supplier in State.Sectors)
+        {
+            if ((State.Progress.VisitedMask & (1 << supplier.Id.Value)) == 0) continue;
+            foreach (var material in Catalog.Materials)
+                if (QuoteFreight(Banner.Freehold, supplier.Id, destination, material) is { RelievesShip: not null } offer)
+                    yield return offer;
+        }
+    }
+
+    private Ship? BlockedSupplyRoute(SectorId replacementSupplier, SectorId destination, Material material)
+    {
+        foreach (var ship in State.Ships)
+        {
+            var order = ship.Order;
+            if (!ship.Alive || ship.Banner != Banner.Freehold || ship.Id == State.Flagship ||
+                order.Duty != Duty.Haul || order.Source == replacementSupplier ||
+                order.Destination != destination || order.Material != material || order.SettleAtExchange ||
+                ship.Crew < ship.RequiredCrew || ship.Freight is not null || ship.Shipment is not null ||
+                ship.TransitSeconds > 0) continue;
+
+            var route = PreviewOrder(ship.Id, order);
+            if (route.Condition is RouteCondition.MissingPort or RouteCondition.WaitingForLane or RouteCondition.WaitingForFuel)
+                return ship;
+            if (ship.Cargo[material] > 0 || At(order.Source).Port is not { } supplier) continue;
+            var available = supplier.Owner == ship.Banner
+                ? supplier.Processing.SupplyPriority.HasValue
+                    ? DepotSpendable(supplier, material, PortSupplyPriority.Market)
+                    : supplier.Stock[material] - (material is Material.Alloy or Material.Cells ? 10 : 4)
+                : supplier.MarketStock[material];
+            if (available <= 0) return ship;
+        }
+        return null;
+    }
+
+    public int? FreightDeliveryEstimate(Ship ship, FreightTerms terms)
+    {
+        var start = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
+        if (!FindLane(start, terms.Supplier, ship.Banner, false, out _, out var pickup) ||
+            !FindLane(terms.Supplier, terms.Destination, ship.Banner, false, out _, out var delivery)) return null;
+        if (ship.Id == Flagship.Id) return (pickup + delivery) * 17 + 1;
+        return pickup + delivery > ship.Fuel ? null :
+            ship.TransitSeconds + (pickup + delivery) * LaneTravelSeconds(ship) + 1;
     }
 
     private ActionResult SignFreightContract(Banner carrier, ShipId shipId, FreightTerms terms)
@@ -55,9 +114,16 @@ public sealed partial class Campaign
         var receiver = At(terms.Destination).Port!;
         supplier.MarketStock = supplier.MarketStock.Add(terms.Material, -terms.Units);
         receiver.Funds -= terms.Payout;
-        Of(carrier).Credits -= terms.Purchase;
+        Of(carrier).Credits -= terms.Purchase + terms.Collateral;
         ship.Freight = new(new(++State.LatestFreightId), terms,
             (State.Tick / TicksPerSecond + terms.Seconds + pickup * 17L + ship.TransitSeconds) * TicksPerSecond);
+        var id = ship.Freight.Id;
+        RecordEconomy(EconomyEntryKind.FreightReservation, terms.Supplier, carrier, EconomyAccount.Exchange,
+            EconomyAccount.Escrow, material: terms.Material, units: terms.Units, ship: ship.Id, freight: id);
+        RecordEconomy(EconomyEntryKind.FreightReservation, terms.Supplier, carrier, EconomyAccount.Faction,
+            EconomyAccount.Escrow, terms.Purchase + terms.Collateral, ship: ship.Id, freight: id);
+        RecordEconomy(EconomyEntryKind.FreightReservation, terms.Destination, carrier, EconomyAccount.Exchange,
+            EconomyAccount.Escrow, terms.Payout, ship: ship.Id, freight: id);
         return ActionResult.Accept($"Reserved {terms.Units} t for {ship.Name}. Payment {terms.Payout:N0} cr on delivery.");
     }
 
@@ -71,7 +137,9 @@ public sealed partial class Campaign
         }
         else if (ship.Crew < ship.RequiredCrew) return "Recruit the crew to operate this carrier.";
         if (ship.Cargo.Total > ship.Capacity - terms.Units) return $"The reserved lot needs {terms.Units} t of free hold space.";
-        if (Of(ship.Banner).Credits < terms.Purchase) return $"The pickup needs {terms.Purchase:N0} cr available.";
+        var deposit = (long)terms.Purchase + terms.Collateral;
+        if (Of(ship.Banner).Credits < deposit)
+            return $"Signing needs {deposit:N0} cr including {terms.Collateral:N0} cr refundable collateral.";
         if (State.LatestFreightId == int.MaxValue) return "The freight registry is full.";
 
         var start = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
@@ -122,23 +190,34 @@ public sealed partial class Campaign
             TrackProofPickup(ship, terms.Supplier, terms.Material, terms.Units);
             RecordStockFlow(port, terms.Material, StockPool.Exchange, -terms.Units);
             ship.Freight = job with { Phase = FreightPhase.Loaded };
+            RecordEconomy(EconomyEntryKind.FreightPickup, at, ship.Banner, EconomyAccount.Escrow,
+                EconomyAccount.Exchange, terms.Purchase, ship: ship.Id, freight: id);
+            RecordEconomy(EconomyEntryKind.FreightPickup, at, ship.Banner, EconomyAccount.Escrow, EconomyAccount.Vessel,
+                material: terms.Material, units: terms.Units, ship: ship.Id, freight: id);
             return ActionResult.Accept($"Loaded {terms.Units} t for {Catalog.Sector(terms.Destination).Name}.");
         }
 
         if (ship.Cargo[terms.Material] < terms.Units || port.WarehouseCapacity - port.Stock.Total < terms.Units ||
-            (long)Of(ship.Banner).Credits + terms.Payout > int.MaxValue)
+            (long)Of(ship.Banner).Credits + terms.Payout + terms.Collateral > int.MaxValue)
             return ActionResult.Reject("Delivery needs the contracted cargo, reserved depot room and room for payment.");
         ship.Cargo = ship.Cargo.Add(terms.Material, -terms.Units);
         port.Stock = port.Stock.Add(terms.Material, terms.Units);
         TrackProofDischarge(ship, at, terms.Material, terms.Units, intoDepot: true);
         RecordStockFlow(port, terms.Material, StockPool.Depot, terms.Units);
-        Of(ship.Banner).Credits += terms.Payout;
+        Of(ship.Banner).Credits += terms.Payout + terms.Collateral;
+        RecordEconomy(EconomyEntryKind.FreightDelivery, at, ship.Banner, EconomyAccount.Escrow,
+            EconomyAccount.Faction, terms.Payout + terms.Collateral, ship: ship.Id, freight: id);
+        RecordEconomy(EconomyEntryKind.FreightDelivery, at, ship.Banner, EconomyAccount.Vessel, EconomyAccount.Depot,
+            material: terms.Material, units: terms.Units, ship: ship.Id, freight: id);
         Of(ship.Banner).Shipped += terms.Units;
         ship.Deliveries++;
+        CreditCaptainDelivery(ship, Duty.Haul, terms.Destination, terms.Units);
         ship.TonsDelivered += terms.Units;
         ship.LifetimeMargin += terms.Payout - terms.Purchase;
         if (ship.Banner == Banner.Freehold) { State.Progress.Delivered += terms.Units; State.Progress.HaulDeliveries++; }
         ship.Freight = null;
+        RecordCareerFreightDelivery(ship);
+        RecordFirstAutonomousDelivery(ship, at);
         ship.LastFreight = new(id, terms, FreightOutcome.Delivered, State.Tick);
         return ActionResult.Accept($"Delivered {terms.Units} t. Payment {terms.Payout:N0} cr received.");
     }
@@ -148,14 +227,27 @@ public sealed partial class Campaign
         var terms = job.Terms;
         var source = At(terms.Supplier).Port;
         var receiver = At(terms.Destination).Port;
+        var forfeited = job.Phase == FreightPhase.Loaded && reason is
+            (FreightOutcome.Cancelled or FreightOutcome.Expired or FreightOutcome.VesselLost) ? terms.Collateral : 0;
+        var carrierRefund = terms.Collateral - forfeited;
         if (job.Phase == FreightPhase.AwaitingPickup)
         {
             if (source is not null) source.MarketStock = source.MarketStock.Add(terms.Material, terms.Units);
             else AddDebris(At(terms.Supplier), default, default, terms.Material, terms.Units);
-            Of(ship.Banner).Credits = checked(Of(ship.Banner).Credits + terms.Purchase);
+            carrierRefund += terms.Purchase;
+            RecordEconomy(EconomyEntryKind.FreightRelease, terms.Supplier, ship.Banner, EconomyAccount.Escrow,
+                source is null ? EconomyAccount.Debris : EconomyAccount.Exchange, material: terms.Material,
+                units: terms.Units, ship: ship.Id, freight: job.Id);
         }
-        if (receiver is not null) receiver.Funds = checked(receiver.Funds + terms.Payout);
-        else Of(terms.Receiver).Credits = checked(Of(terms.Receiver).Credits + terms.Payout);
+        Of(ship.Banner).Credits = checked(Of(ship.Banner).Credits + carrierRefund);
+        var receiverRefund = terms.Payout + forfeited;
+        if (receiver is not null) receiver.Funds = checked(receiver.Funds + receiverRefund);
+        else Of(terms.Receiver).Credits = checked(Of(terms.Receiver).Credits + receiverRefund);
+        ship.LifetimeMargin -= forfeited;
+        RecordEconomy(EconomyEntryKind.FreightRelease, terms.Supplier, ship.Banner, EconomyAccount.Escrow,
+            EconomyAccount.Faction, carrierRefund, ship: ship.Id, freight: job.Id);
+        RecordEconomy(EconomyEntryKind.FreightRelease, terms.Destination, ship.Banner, EconomyAccount.Escrow,
+            receiver is null ? EconomyAccount.Faction : EconomyAccount.Exchange, receiverRefund, ship: ship.Id, freight: job.Id);
         ship.Freight = null;
         ship.LastFreight = new(job.Id, terms, reason, State.Tick);
         if (ship.Banner == Banner.Freehold) Report($"{ship.Name} freight {reason.ToString().ToLowerInvariant()}.", NoticeKind.Info);
@@ -189,8 +281,11 @@ public sealed partial class Campaign
 
     private static bool ValidFreightTerms(FreightTerms terms) => Valid(terms.Supplier) && Valid(terms.Destination) &&
         terms.Supplier != terms.Destination && Enum.IsDefined(terms.OriginOwner) && Enum.IsDefined(terms.Receiver) &&
-        terms.Material is Material.Alloy or Material.Cells && terms.Units is >= 5 and <= 12 && terms.Purchase > 0 &&
-        terms.Payout > terms.Purchase && terms.Seconds is >= 26 and <= 94;
+        terms.Material is (Material.Alloy or Material.Cells or Material.Ore or Material.Ice) &&
+        terms.Units >= (terms.RelievesShip is null ? 5 : 2) && terms.Units <= 12 &&
+        (terms.RelievesShip is not { } relieves || relieves.Value > 0) &&
+        terms.Purchase > 0 && terms.Payout > terms.Purchase && terms.Seconds is >= 26 and <= 94 &&
+        terms.Collateral >= 0 && terms.Collateral <= terms.Units * 4 && (long)terms.Payout + terms.Collateral <= int.MaxValue;
 
     private int? FreightArrival(Ship ship, FreightContract job)
     {

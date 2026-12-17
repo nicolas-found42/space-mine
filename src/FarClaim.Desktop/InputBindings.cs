@@ -102,6 +102,23 @@ internal sealed class InputBindings
         new(Bind.DisplayToggle, "Display mode", Keys.F11)
     ];
 
+    public static readonly (Buttons Button, string Label)[] FlightActions =
+    [
+        (Buttons.A, "Berth"), (Buttons.B, "Jump"), (Buttons.X, "Survey"), (Buttons.Y, "Mining operations"),
+        (Buttons.LeftTrigger, "Cut"), (Buttons.RightTrigger, "Fire"), (Buttons.LeftShoulder, "Brake"),
+        (Buttons.RightShoulder, "Boost"), (Buttons.LeftStick, "Travel"), (Buttons.RightStick, "Retro burn"),
+        (Buttons.DPadUp, "Nearest gate"), (Buttons.DPadDown, "Flight assist"),
+        (Buttons.DPadLeft, "Previous cutter mode"), (Buttons.DPadRight, "Next cutter mode")
+    ];
+
+    public bool SwapFlightSticks { get; set; }
+    public Dictionary<Buttons, Buttons> FlightButtons { get; set; } = DefaultFlightButtons();
+
+    private static Dictionary<Buttons, Buttons> DefaultFlightButtons() =>
+        FlightActions.ToDictionary(pair => pair.Button, pair => pair.Button);
+
+    public void ResetFlightButtons() => FlightButtons = DefaultFlightButtons();
+
     [JsonPropertyName("keys")]
     public Dictionary<string, Keys> Map { get; set; } = new();
 
@@ -143,15 +160,29 @@ internal sealed class InputBindings
 
     public void Normalize()
     {
+        if (FlightButtons is null || FlightButtons.Count != FlightActions.Length ||
+            FlightActions.Any(pair => !FlightButtons.ContainsKey(pair.Button) || !FlightButtons.ContainsValue(pair.Button)))
+            ResetFlightButtons();
+        Map ??= new Dictionary<string, Keys>();
         var used = new HashSet<Keys>();
+        var missing = new List<ActionBinding>();
         foreach (var action in Actions)
         {
-            if (!Map.TryGetValue(action.Id, out var key) || !Enum.IsDefined(key)) key = action.DefaultKey;
-            if (used.Contains(key))
-            {
-                var fallback = action.DefaultKey;
-                if (!used.Contains(fallback)) key = fallback;
-            }
+            if (!Map.TryGetValue(action.Id, out var key) || !IsAssignable(action.Id, key) || !used.Add(key))
+                missing.Add(action);
+        }
+        // Keep a valid custom mapping when another action's default was taken.
+        var fallbackActions = new List<ActionBinding>();
+        foreach (var action in missing)
+        {
+            if (used.Add(action.DefaultKey)) Map[action.Id] = action.DefaultKey;
+            else fallbackActions.Add(action);
+        }
+        foreach (var action in fallbackActions)
+        {
+            var available = Enum.GetValues<Keys>().Where(key => IsAssignable(action.Id, key) && !used.Contains(key));
+            var key = available.FirstOrDefault(key => key is >= Keys.A and <= Keys.Z);
+            if (key == Keys.None) key = available.First();
             Map[action.Id] = key;
             used.Add(key);
         }
@@ -176,6 +207,17 @@ internal sealed class InputBindings
         }
         return null;
     }
+
+    public static bool IsAssignable(string action, Keys key) => Enum.IsDefined(key) && (key switch
+    {
+        Keys.Escape => action == Bind.Back,
+        Keys.S => action == Bind.Brake,
+        Keys.M or Keys.F6 => action == Bind.Atlas,
+        Keys.None or Keys.Enter or Keys.PageUp or Keys.PageDown or Keys.F12 or
+        Keys.Up or Keys.Down or Keys.Left or Keys.Right or Keys.OemOpenBrackets or Keys.OemCloseBrackets or
+        Keys.OemMinus or Keys.OemPlus or >= Keys.D0 and <= Keys.D9 => false,
+        _ => true
+    });
 
     public static string KeyLabel(Keys key) => key switch
     {
@@ -218,12 +260,17 @@ internal sealed class GameSettings
     public bool OnboardingEnabled { get; set; } = true;
     public bool MouseSteering { get; set; } = true;
     public bool ReducedMotion { get; set; }
+    public bool LowFlash { get; set; }
+    public bool AudioCaptions { get; set; }
+    public bool VoiceOverAnnouncements { get; set; }
+    public bool FieldLegibility { get; set; }
     public int UiScalePercent { get; set; } = 100;
     public int ColorblindMode { get; set; }
     public int DisplayMode { get; set; }
     public float MasterLevel { get; set; } = 1f;
     public float EffectsLevel { get; set; } = 1f;
     public float ThrustersLevel { get; set; } = 1f;
+    public float BedLevel { get; set; } = 1f;
     public float MusicLevel { get; set; } = 1f;
     public float UiLevel { get; set; } = 1f;
 
@@ -265,6 +312,7 @@ internal sealed class GameSettings
         MasterLevel = Math.Clamp(MasterLevel, 0f, 1f);
         EffectsLevel = Math.Clamp(EffectsLevel, 0f, 1f);
         ThrustersLevel = Math.Clamp(ThrustersLevel, 0f, 1f);
+        BedLevel = Math.Clamp(BedLevel, 0f, 1f);
         MusicLevel = Math.Clamp(MusicLevel, 0f, 1f);
         UiLevel = Math.Clamp(UiLevel, 0f, 1f);
     }

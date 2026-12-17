@@ -34,12 +34,17 @@ public readonly record struct PartSet(byte Mask)
     }
 }
 
+public sealed record DevelopBlueprint(Hull Hull) : Command
+{
+    public override ActionResult ValidateShape() => !Enum.IsDefined(Hull) ? ActionResult.Reject("Choose a valid hull.") : WellFormed;
+}
+
 public sealed record CatalogDesign(FitDoctrineId Id, string Name, DesignTag Tag) : Command;
 
 public sealed record Blueprint(int Version, string Name, Hull Hull, Fitting Fit, DesignTag Tag, PartSet Parts)
 {
     public const int Limit = 16384;
-    private static readonly JsonSerializerOptions Options = new()
+    internal static readonly JsonSerializerOptions Options = new()
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectRequiredConstructorParameters = true,
@@ -64,6 +69,28 @@ public sealed record Blueprint(int Version, string Name, Hull Hull, Fitting Fit,
 
     internal static bool ValidName(string? name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 32 &&
         !name.Any(c => c is < ' ' or > '~');
+}
+
+public sealed record BlueprintListing(int Version, string Author, Blueprint Plan)
+{
+    public string Export() => JsonSerializer.Serialize(this, Blueprint.Options);
+    public int BuildPrice() => Campaign.DesignPrice(Plan.Hull, Plan.Fit);
+
+    public static BlueprintListing Import(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > Blueprint.Limit)
+            throw new InvalidDataException("Check listing length.");
+        BlueprintListing? listing;
+        try { listing = JsonSerializer.Deserialize<BlueprintListing>(text, Blueprint.Options); }
+        catch (JsonException e) { throw new InvalidDataException("Unreadable blueprint listing.", e); }
+        if (listing is not { Version: 1, Plan: { Version: 1 } plan } ||
+            !Blueprint.ValidName(listing.Author) || !Blueprint.ValidName(plan.Name) ||
+            plan.Parts != default || !Enum.IsDefined(plan.Tag))
+            throw new InvalidDataException("Unknown listing format, author or design.");
+        if (Campaign.DesignBlocker(plan.Hull, plan.Fit) is { } issue)
+            throw new InvalidDataException(issue);
+        return listing;
+    }
 }
 
 public sealed partial class Campaign

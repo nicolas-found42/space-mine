@@ -29,7 +29,13 @@ internal sealed partial class FarClaimGame
             1036, 394, 346, 13, Ink.Text);
         DrawTrimmed($"Integrity {port.Integrity:0}/{port.MaximumIntegrity} · {BatteryStatus(port)}",
             1036, 415, 346, 13, Ink.Dim);
-        DrawTrimmed("Trade retains current port ownership.", 1036, 436, 346, 13, Ink.Dim);
+        var siege = campaign.AssessSiege(at);
+        var timing = siege.ReinforcedSeconds > 0 ? $"REINFORCEMENT · {siege.ReinforcedSeconds}S" :
+            siege.NextStrikeSeconds is { } due ? $"COMMITTED STRIKE · {due}S" :
+            siege.Interrupted > 0 ? "ASSAULT INTERRUPTED BY SHIELD BREAK" : null;
+        if (timing is not null) DrawTrimmed(timing, 1036, 455, 346, 12, Ink.Red);
+        var influence = campaign.GetCommercialInfluence(at);
+        DrawTrimmed($"Commercial acquisition · influence {influence}/100", 1036, 436, 346, 13, Ink.Dim);
 
         Section("AFTER CAPTURE", 1036, 474, Cyan, Mark.Relay);
         DrawTrimmed(port.Has(Facility.Relay) ? "Supply the relay with Flux cells." : "Install a relay and supply it with Flux cells.",
@@ -40,7 +46,7 @@ internal sealed partial class FarClaimGame
             "No adjacent Home-linked sector", 1036, 542, 346, 13, link is null ? Ink.Amber : Ink.Mint);
         draw.Rect(1035, 568, 349, 1, Ink.Line);
 
-        var ship = campaign.State.Ships.FirstOrDefault(CanPlanClaimAssault);
+        var ship = FindClaimAssaulter(at);
         if (ship is not null)
         {
             var start = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
@@ -68,15 +74,77 @@ internal sealed partial class FarClaimGame
         if (!atWar)
             Control(new(1035, 670, 349, 39), "REVIEW WAR TERMS", () => OpenPostureReview(at, port.Owner, Relation.War),
                 style: ControlStyle.Secondary, glyph: Mark.Diplomacy);
-        Control(new(1035, 729, 349, 39), "BACK TO SECTOR", () => occupiedClaimReview = null, shortcut: "ESC");
+        Control(new(1035, 713, 171, 35), "OPEN EMBASSY", () => OpenEmbassy(at, port.Owner), glyph: Mark.Diplomacy);
+        Control(new(1213, 713, 171, 35), "REVIEW WARRANT", () =>
+        {
+            OpenPostureReview(at, port.Owner, campaign.Between(Banner.Freehold, port.Owner));
+            postureDraft = postureDraft! with { Warrant = true };
+        }, glyph: Mark.Found);
+        Control(new(1035, 758, 349, 36), "BACK TO SECTOR", () => occupiedClaimReview = null, shortcut: "ESC");
     }
+
+    private void DrawClaimWarrant(PostureDraft draft)
+    {
+        var sector = campaign.At(draft.Market);
+        var terms = campaign.QuoteClaimWarrant(sector.Id);
+        var warrant = campaign.GetClaimWarrant(sector.Id);
+        draw.Head("Claim warrant", 1035, 245, 34, Ink.Text);
+        Glyph(draft.Banner, new(1371, 267), 13, AtlasBoard.BannerColor(draft.Banner));
+        DrawTrimmed(Catalog.Sector(sector.Id).Name.ToUpperInvariant(), 1036, 294, 346, 15, Ink.Text);
+        DrawTrimmed($"{terms.Fee} CR FILING FEE", 1036, 326, 346, 14, Ink.Amber);
+        draw.Rect(1035, 350, 349, 1, Ink.Line);
+        DrawTrimmed($"{terms.PreparationSeconds}S NOTICE · {terms.WindowSeconds}S ASSAULT WINDOW", 1036, 368, 346, 14, Ink.Text);
+        DrawTrimmed($"+{terms.SiegeBonusPercent}% DAMAGE TO THIS PORT DURING WAR", 1036, 397, 346, 13, Ink.Text);
+        DrawTrimmed("The defender can dispatch a patrol.", 1036, 425, 346, 13, Ink.Dim);
+        DrawTrimmed("Capture and hold a supplied relay.", 1036, 453, 346, 13, Ink.Dim);
+        DrawTrimmed("The defender receives the fee on filing.", 1036, 481, 346, 13, Ink.Dim);
+        if (campaign.GetClaimBreach(sector.Id) is { } breach)
+        {
+            DrawTrimmed($"CONVOY HOLDING · {breach.ConvoyName}", 1036, 520, 346, 13, Ink.Red);
+            DrawTrimmed($"SCREEN ON WATCH · {breach.ScreenName}", 1036, 548, 346, 13, Ink.Amber);
+        }
+
+        if (warrant is not null)
+        {
+            var now = campaign.State.Tick;
+            var atWar = campaign.Between(Banner.Freehold, draft.Banner) == Relation.War;
+            var remaining = (int)Math.Ceiling((warrant.ExpiresAt - now) / (double)Campaign.TicksPerSecond);
+            var ready = (int)Math.Ceiling((warrant.ReadyAt - now) / (double)Campaign.TicksPerSecond);
+            var state = ready > 0 ? $"NOTICE PUBLISHED · READY IN {ready}S" :
+                atWar ? $"ASSAULT COORDINATION ACTIVE · {Math.Max(0, remaining)}S" :
+                    $"AWAITING WAR · WINDOW CLOSES IN {Math.Max(0, remaining)}S";
+            DrawTrimmed(state, 1036, 600, 346, 13, Ink.Amber);
+            Control(new(1035, 635, 349, 39), "WITHDRAW WARRANT", () => Apply(new WithdrawClaimWarrant(sector.Id)),
+                glyph: Mark.Check, style: ControlStyle.Hazard);
+        }
+        else
+        {
+            if (terms.Blocker is { } blocker) DrawTrimmed(blocker, 1036, 600, 346, 13, Ink.Amber);
+            Control(new(1035, 635, 349, 39), $"FILE WARRANT · {terms.Fee} CR", () => Apply(new FileClaimWarrant(sector.Id)),
+                terms.Blocker is null, style: ControlStyle.Primary, glyph: Mark.Found, disabledReason: terms.Blocker);
+        }
+        Control(new(1035, 709, 349, 42), draft.Embassy ? "BACK TO EMBASSY" : "BACK TO CLAIM OPTIONS",
+            () => postureDraft = draft.Embassy ? draft with { Warrant = false } : null, shortcut: "ESC");
+    }
+
+    private Ship? FindClaimAssaulter(SectorId target) => campaign.State.Ships.Where(CanPlanClaimAssault)
+        .Select(ship =>
+        {
+            var start = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
+            var reachable = campaign.FindLane(start, target, ship.Banner, true, out _, out var hops);
+            return (Ship: ship, Hops: reachable ? hops : int.MaxValue);
+        })
+        .OrderBy(candidate => candidate.Hops > candidate.Ship.Fuel)
+        .ThenBy(candidate => candidate.Hops)
+        .ThenBy(candidate => candidate.Ship.Id.Value)
+        .Select(candidate => candidate.Ship).FirstOrDefault();
 
     private static string BatteryStatus(Port port) =>
         !port.Has(Facility.Battery) ? "no battery" : port.Stock.Cells > 0 ? "battery supplied" : "battery out of cells";
 
     private bool CanPlanClaimAssault(Ship ship) =>
         ship is { Alive: true, Banner: Banner.Freehold, Hull: Hull.Escort or Hull.Frigate or Hull.Capital,
-            Withdrawal: null, Posting: null, Freight: null, Shipment: null } &&
+            Withdrawal: null, Posting: null, Freight: null, Shipment: null, CrewUnpaid: false } &&
         ship.Id != campaign.Flagship.Id && ship.Crew >= ship.RequiredCrew;
 
     private void DraftClaimAssault(SectorId target, ShipId id)

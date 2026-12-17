@@ -54,6 +54,8 @@ public sealed partial class CampaignState
     public Dictionary<int, ShipId>? SectorFocusTargets { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool TacticalPaused { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DirectionalScan { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CompanyGovernance? Governance { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -136,6 +138,11 @@ public sealed class Relations
 
 public sealed class Sector
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DrillSurfaceMode { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int DrillSurfaceStock { get; set; }
+
     private List<Rock> rocks = [];
     private List<Flotsam> flotsam = [];
     private Dictionary<Material, MarketPressure> tradePressure = [];
@@ -252,6 +259,9 @@ public sealed class Rock
 
 public sealed class Flotsam
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Towed { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RockBody? Body { get; set; }
 
@@ -267,6 +277,11 @@ public sealed class Flotsam
 
 public sealed partial class Ship
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ToolsStowed { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long ToolsChangeTick { get; set; }
+
     private string name = "";
     private Vector2 position;
     private Vector2 velocity;
@@ -370,7 +385,15 @@ public sealed class Projectile
 }
 
 public sealed record Shipment(SectorId Origin, SectorId Destination, Banner Receiver, Material Material, int Units,
-    int BuyCost, int Payout, long BookedAt, bool Sale = false);
+    int BuyCost, int Payout, long BookedAt, bool Sale = false)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RecordSoloRun { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int FuelHops { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int WaitingSeconds { get; init; }
+}
 
 public readonly record struct MarketPressure(double Pressure, long Tick)
 {

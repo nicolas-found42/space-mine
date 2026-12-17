@@ -71,6 +71,19 @@ public sealed partial class Campaign
         return new(bid, ask);
     }
 
+    public const int AssayIntakeTarget = 4;
+    public const int MaximumAssayPremiumPercent = 24;
+
+    private static bool HasAssayOffice(SectorId sector, Port port) =>
+        port.Has(Facility.Exchange) && (sector == Catalog.Home || port.Level >= 2);
+
+    public int OpenAssayIntake(SectorId at) =>
+        Valid(at) && At(at).Port is { Integrity: > 0 } port && HasAssayOffice(at, port) &&
+        Accessible(Banner.Freehold, at) && FreeFunds(at) > 0
+            ? Math.Min(MarketIntake(at, Material.Relics),
+                Math.Max(0, AssayIntakeTarget - port.MarketStock.Relics - Inventory(at, Material.Relics).PublicInbound))
+            : 0;
+
     public int TradeQuote(SectorId sector, Material material, int amount)
     {
         if (!Valid(sector) || !Enum.IsDefined(material) || amount is 0 or < -MaxOrderUnits or > MaxOrderUnits ||
@@ -127,7 +140,9 @@ public sealed partial class Campaign
         return lower;
     }
 
-    public BuyerAlternative? FindAlternateBuyer(ShipId id, Order order)
+    public BuyerAlternative? FindAlternateBuyer(ShipId id, Order order) => FindAlternateBuyer(id, order, null);
+
+    public BuyerAlternative? FindAlternateBuyer(ShipId id, Order order, Func<SectorId, bool>? observable)
     {
         if (Find(id) is not { Alive: true, Banner: Banner.Freehold } ship || order.Duty != Duty.Haul ||
             !Valid(order.Source) || !Valid(order.Destination) || !Enum.IsDefined(order.Material)) return null;
@@ -146,7 +161,7 @@ public sealed partial class Campaign
         var hasCurrentPath = FindLane(start, order.Destination, ship.Banner, false, out _, out var currentHops);
         foreach (var sector in State.Sectors)
         {
-            if (sector.Id == order.Destination || sector.Id == order.Source ||
+            if (sector.Id == order.Destination || sector.Id == order.Source || observable?.Invoke(sector.Id) == false ||
                 !FindLane(start, sector.Id, ship.Banner, false, out _, out var hops)) continue;
             var quote = QuoteBuyer(sector.Id, material, units);
             if (quote.ExecutableUnits == 0) continue;
@@ -201,7 +216,8 @@ public sealed partial class Campaign
             Flow: flow,
             ChainMultiplier: chainMultiplier,
             Relation: relation,
-            IsDomestic: isDomestic);
+            IsDomestic: isDomestic,
+            AssayOffice: material == Material.Relics && HasAssayOffice(sector, port));
     }
 
     private static PricingContext BuildStaticContext(Port port, Material material, int stock)
@@ -221,10 +237,12 @@ public sealed partial class Campaign
             Flow: 0.0,
             ChainMultiplier: ValueChainMultiplier(port, material),
             Relation: Relation.Neutral,
-            IsDomestic: false);
+            IsDomestic: false,
+            AssayOffice: false);
     }
 
-    private static TradeEvaluation EvaluateOrder(in PricingContext ctx, int units, bool buy)
+    private static TradeEvaluation EvaluateOrder(in PricingContext ctx, int units, bool buy,
+        int? limitPrice = null, int budget = int.MaxValue)
     {
         var stock = ctx.Stock;
         var occupied = ctx.Occupied;
@@ -235,9 +253,12 @@ public sealed partial class Campaign
 
         // Integrate unit-by-unit over marginal state transitions so order splitting
         // produces the exact same total as a single bulk order.
-        for (var i = 0; i < units; i++)
+        var filled = 0;
+        for (; filled < units; filled++)
         {
             var unitPrice = MarginalPrice(ctx, stock, occupied, freeFunds, flow, buy);
+            if (limitPrice is { } limit && ((buy ? unitPrice > limit : unitPrice < limit) || total + unitPrice > budget))
+                break;
             total += unitPrice;
 
             if (buy)
@@ -256,7 +277,7 @@ public sealed partial class Campaign
             }
         }
 
-        return new TradeEvaluation(total, flow);
+        return new TradeEvaluation(total, flow, filled);
     }
 
     private static int MarginalPrice(in PricingContext ctx, int stock, int occupied, long freeFunds, double flow, bool buy)
@@ -273,7 +294,12 @@ public sealed partial class Campaign
 
         var scarcity = ScarcityMultiplier(ctx.Material, midStock, ctx.Target);
         var flowImpact = 1.0 + midFlow * 0.22;
-        var mid = ctx.Basis * scarcity * ctx.ChainMultiplier * flowImpact;
+        // Apply the premium to the common midpoint. A buy and an immediate
+        // resale traverse the same assay-depth tiers with the ordinary spread.
+        var assayPremium = ctx.AssayOffice
+            ? MaximumAssayPremiumPercent / 100.0 * Math.Clamp(1.0 - midStock / AssayIntakeTarget, 0.0, 1.0)
+            : 0.0;
+        var mid = ctx.Basis * scarcity * ctx.ChainMultiplier * flowImpact * (1.0 + assayPremium);
 
         // Port storage congestion depresses bids steeply when berths near capacity,
         // while keeping ask relief bounded well inside the bid-ask spread.
@@ -483,6 +509,7 @@ public sealed partial class Campaign
                 total += item.Units;
         if (!market && State.Tender is { Bay: LaunchBay.Pod } pod && pod.Sector == at && port.Owner == Banner.Freehold)
             total += pod.Units;
+        if (!market && port.Build is { Phase: YardPhase.AwaitingFunding } project) total += project.StagedInputs.Total;
         return total + FreightHeldAt(at, market);
     }
 
@@ -577,6 +604,11 @@ public sealed partial class Campaign
         port.MarketStock = port.MarketStock.Add(material, -amount);
         RecordStockFlow(port, material, StockPool.Exchange, -amount);
         port.MarketVolume += units;
+        RecordEconomy(EconomyEntryKind.SpotTrade, at, ship.Banner, EconomyAccount.Faction, EconomyAccount.Exchange,
+            debit, ship: ship.Id);
+        RecordEconomy(EconomyEntryKind.SpotTrade, at, ship.Banner,
+            buying ? EconomyAccount.Exchange : EconomyAccount.Vessel, buying ? EconomyAccount.Vessel : EconomyAccount.Exchange,
+            material: material, units: units, ship: ship.Id);
 
         SetFlow(at, material, eval.FinalFlow);
         RecordBilateralTrade(ship.Banner, port.Owner, value);
@@ -697,8 +729,9 @@ public sealed partial class Campaign
 
         if (amount > 0)
         {
-            if (port.Stock[material] < amount)
-                return ActionResult.Reject($"Warehouse only holds {port.Stock[material]} t {MaterialName(material)}.");
+            var available = DepotSpendable(port, material, PortSupplyPriority.Market);
+            if (available < amount)
+                return ActionResult.Reject($"Warehouse has {available} t {MaterialName(material)} available after depot reserves.");
             var freeHold = Math.Max(0, ship.Capacity - ship.Cargo.Total);
             if (freeHold < amount)
                 return ActionResult.Reject($"Hold needs {amount} t free ({freeHold} t available).");
@@ -719,6 +752,9 @@ public sealed partial class Campaign
         if (amount > 0) TrackProofPickup(ship, ship.Sector, material, amount);
         else TrackProofDischarge(ship, ship.Sector, material, -amount, intoDepot: true);
         RecordStockFlow(port, material, StockPool.Depot, -amount);
+        RecordEconomy(EconomyEntryKind.DepotTransfer, ship.Sector, ship.Banner,
+            amount > 0 ? EconomyAccount.Depot : EconomyAccount.Vessel, amount > 0 ? EconomyAccount.Vessel : EconomyAccount.Depot,
+            material: material, units: Math.Abs(amount), ship: ship.Id);
         return ActionResult.Accept($"{(amount > 0 ? "Withdrew" : "Deposited")} {Math.Abs(amount)} t {MaterialName(material)}.");
     }
 
@@ -739,8 +775,9 @@ public sealed partial class Campaign
 
         var batches = ship.Fit.Tune.Plant == Processing.Batch ? 2 : 1;
         var amount = (material == Material.Ore ? 3 : 2) * batches;
-        if (ship.Cargo[material] < amount)
-            return ActionResult.Reject($"Needs {amount} t {MaterialName(material)} feedstock (have {ship.Cargo[material]} t).");
+        var availableFeedstock = UncommittedCargo(ship, material);
+        if (availableFeedstock < amount)
+            return ActionResult.Reject($"Needs {amount} t {MaterialName(material)} feedstock (have {availableFeedstock} t available).");
         var heat = ship.Fit.Tune.Plant switch { Processing.Cold => 7, Processing.Batch => 30, _ => 13 };
         if (ship.Heat > Math.Min(82, 100 - heat))
             return ActionResult.Reject($"Processing plant too hot ({ship.Heat:0}/{Math.Min(82, 100 - heat)} max).");
@@ -749,6 +786,10 @@ public sealed partial class Campaign
         ship.Cargo = ship.Cargo.Add(material, -amount).Add(product, batches);
         ship.Heat += heat;
         State.Progress.Smelted += batches;
+        RecordEconomy(EconomyEntryKind.FeedstockConsumed, ship.Sector, ship.Banner, EconomyAccount.Vessel,
+            EconomyAccount.Industry, material: material, units: amount, ship: ship.Id);
+        RecordEconomy(EconomyEntryKind.ProductMade, ship.Sector, ship.Banner, EconomyAccount.Industry,
+            EconomyAccount.Vessel, material: product, units: batches, ship: ship.Id);
         return ActionResult.Accept($"Onboard plant produced {batches} t {MaterialName(product)}.");
     }
 
@@ -778,6 +819,8 @@ public sealed partial class Campaign
             return new(fitting, cost, "Bring the Freehold ship to an available service yard.");
         if (part.Slot == Slot.Plant && Catalog.Ship(ship.Hull).Slots < 8)
             return new(fitting, cost, "This hull has no processing slot.");
+        if (fitting.Frame.LayoutBlocker(ship.Hull, fitting.HasPlant()) is { } layoutIssue)
+            return new(fitting, cost, layoutIssue);
         if (Catalog.Draw(fitting) > Catalog.Part(fitting.Core).Rating)
             return new(fitting, cost, "Fit a higher-output core first.");
         if (ship.Cargo.Total > Catalog.Ship(ship.Hull).Cargo + Catalog.Part(fitting.Hold).Rating)
@@ -802,6 +845,7 @@ public sealed partial class Campaign
         var previousFit = ship.Fit;
         Of(ship.Banner).Credits -= cost;
         port.Funds += cost;
+        RecordEconomy(EconomyEntryKind.Refit, ship.Sector, ship.Banner, EconomyAccount.Faction, EconomyAccount.Exchange, cost, ship: ship.Id);
         ship.Fit = offer.Plan;
         ship.Shield = Math.Min(ship.Shield, ship.MaximumShield);
         State.Progress.Refit++;
@@ -833,13 +877,13 @@ public sealed partial class Campaign
         var faction = Of(buyer);
         if (faction.Credits < spec.Price)
             return ActionResult.Reject($"Commissioning needs {spec.Price:N0} cr (have {faction.Credits:N0} cr).");
-        if (!port.Stock.Covers(spec.Materials))
-            return ActionResult.Reject("Shipyard warehouse lacks construction materials.");
+        if (Catalog.Materials.Any(material => DepotSpendable(port, material, PortSupplyPriority.Industry) < spec.Materials[material]))
+            return ActionResult.Reject("Shipyard warehouse lacks unreserved construction materials.");
 
         if ((long)port.Funds + spec.Price > int.MaxValue)
             return ActionResult.Reject("Shipyard treasury limit reached.");
         FundHull(port, sector, buyer, hull, spec.Materials, spec.Price);
-        var ship = LaunchHull(port, sector, buyer, hull);
+        var ship = LaunchHull(port, sector, buyer, hull, spec.Materials);
         return ActionResult.Accept($"{ship.Name} commissioned at {Catalog.Sector(sector).Name}.");
     }
 
@@ -882,6 +926,8 @@ public sealed partial class Campaign
         if ((long)port.Funds + cost > int.MaxValue) return ActionResult.Reject("The yard treasury is full.");
         Of(ship.Banner).Credits -= cost;
         port.Funds += cost;
+        RecordEconomy(EconomyEntryKind.CrewRecruitment, ship.Sector, ship.Banner, EconomyAccount.Faction, EconomyAccount.Exchange,
+            cost, ship: ship.Id);
         port.Hired += count;
         ship.Crew += count;
         State.Progress.CrewHired += count;
@@ -954,6 +1000,10 @@ public sealed partial class Campaign
         port.Funds += quote.Price;
         port.Stock = port.Stock.Add(Material.Alloy, -quote.Alloy);
         RecordStockFlow(port, Material.Alloy, StockPool.Depot, -quote.Alloy);
+        RecordEconomy(EconomyEntryKind.VesselRepair, ship.Sector, ship.Banner, EconomyAccount.Faction, EconomyAccount.Exchange,
+            quote.Price, ship: ship.Id);
+        RecordEconomy(EconomyEntryKind.VesselRepair, ship.Sector, ship.Banner, EconomyAccount.Depot, EconomyAccount.Consumed,
+            material: Material.Alloy, units: quote.Alloy, ship: ship.Id);
         ship.HitPoints = ship.MaximumHull;
         if (ship.ModuleWear is { } wear) Array.Clear(wear);
         if (ship.Banner == Banner.Freehold) State.Progress.Repairs++;
@@ -1035,8 +1085,9 @@ public sealed partial class Campaign
         double Flow,
         double ChainMultiplier,
         Relation Relation,
-        bool IsDomestic);
+        bool IsDomestic,
+        bool AssayOffice);
 
-    private readonly record struct TradeEvaluation(long TotalValue, double FinalFlow);
+    private readonly record struct TradeEvaluation(long TotalValue, double FinalFlow, int FilledUnits);
 
 }

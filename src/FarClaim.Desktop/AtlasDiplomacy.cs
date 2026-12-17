@@ -7,7 +7,7 @@ internal sealed partial class FarClaimGame
 {
     private const int RoutesPerReviewPage = 4;
     private sealed record PostureDraft(SectorId Market, Banner Banner, Relation Target, Material Commodity,
-        PostureReview Review, long RefreshedAt, int Page = 0);
+        PostureReview Review, long RefreshedAt, int Page = 0, bool Embassy = false, bool Operations = false, bool Warrant = false);
     private readonly record struct BeltClosure(string CrewAndBelt, string Warning);
     private PostureDraft? postureDraft;
 
@@ -18,8 +18,26 @@ internal sealed partial class FarClaimGame
         if (stackedAtlas && !atlasDossier) SetAtlasDossier(true);
     }
 
+    private void OpenEmbassy(SectorId market, Banner banner)
+    {
+        OpenPostureReview(market, banner, campaign.Between(Banner.Freehold, banner));
+        postureDraft = postureDraft! with { Embassy = true };
+    }
+
     private void DrawPostureReview(PostureDraft draft)
     {
+        if (draft.Warrant)
+        {
+            DrawClaimWarrant(draft);
+            return;
+        }
+        if (draft.Embassy)
+        {
+            if (draft.Operations) DrawBorderOperations(draft);
+            else DrawEmbassy(draft);
+            return;
+        }
+
         if (campaign.State.Tick >= draft.RefreshedAt + Campaign.TicksPerSecond)
         {
             var current = campaign.ReviewPosture(draft.Banner, draft.Target, draft.Market, draft.Commodity);
@@ -56,7 +74,7 @@ internal sealed partial class FarClaimGame
 
         if (closing)
             Label("PORTS CLOSED TO FREEHOLD", 1036, 399, Ink.Red);
-        else if (review.ProposedMarket.Ask > 0)
+        else if (review.ProposedMarket.Ask > 0 && atlasBoard.Telemetry.IsLive(draft.Market))
         {
             Section($"{ShortMaterial(draft.Commodity)} BID / ASK", 1036, 394,
                 Procedural.Materials[(int)draft.Commodity], CommodityMarks[(int)draft.Commodity]);
@@ -72,6 +90,8 @@ internal sealed partial class FarClaimGame
         else if (draft.Target == Relation.Trade && campaign.At(draft.Market).Port is { } tradePort &&
                  !tradePort.Has(Facility.Exchange))
             Label("NO EXCHANGE AT THIS PORT", 1036, 399, Ink.Amber);
+        else if (draft.Target == Relation.Trade)
+            Label("PRICE IMPACT AWAITS A LIVE QUOTE", 1036, 399, Ink.Amber);
         if (draft.Target == Relation.Trade) Label($"{review.ContinuingRoutes} ROUTES RETAIN ACCESS", 1036, 425);
         if (stagedCount > 0) Label($"STAGED ASSAULTS CLEARED TO ENGAGE · {stagedCount}", 1036, 425, Ink.Red);
         Label($"{review.Routes.Count} ASSIGNED CARGO ROUTE CHANGES", 1036, 452, Ink.Amber);
@@ -149,17 +169,133 @@ internal sealed partial class FarClaimGame
         return terms;
     }
 
-    private void DrawInspectorCeasefire(Banner banner)
+    private void DrawInspectorEmbassy(Banner banner)
     {
-        var terms = campaign.QuoteCeasefire(banner);
-        var visible = terms.Blocker is null
-            ? $"BORDER CEASEFIRE (60S) · {terms.Fee} CR"
-            : terms.CooldownSeconds > 0 ? $"CEASEFIRE · {terms.CooldownSeconds}S" : "CEASEFIRE · NOT AT WAR";
-        Control(new(1035, 817, 349, 24), "BORDER CEASEFIRE (60S)", () =>
+        var dossier = campaign.RivalIntelligence(banner);
+        Control(new(1035, 817, 349, 24), "OPEN EMBASSY", () => OpenEmbassy(selectedSector, banner),
+            style: ControlStyle.Secondary, glyph: Mark.Diplomacy,
+            visible: dossier.WarWarningSeconds is { } warning ? $"BORDER ULTIMATUM · {warning}S" : "EMBASSY · TREATIES AND INTEL");
+    }
+
+    private void DrawEmbassy(PostureDraft draft)
+    {
+        var dossier = campaign.RivalIntelligence(draft.Banner);
+        var relation = campaign.Between(Banner.Freehold, draft.Banner);
+        var color = AtlasBoard.BannerColor(draft.Banner);
+        var risk = campaign.AssessLaneRaid(draft.Market);
+        var influence = campaign.GetCommercialInfluence(draft.Market);
+        draw.Head("Embassy", 1035, 245, 34, Ink.Text);
+        Glyph(draft.Banner, new(1371, 267), 13, color);
+        DrawTrimmed(Catalog.Faction(draft.Banner).Name.ToUpperInvariant(), 1036, 290, 346, 15, color);
+        DrawTrimmed($"{relation.ToString().ToUpperInvariant()} · WAR EXHAUSTION {dossier.Exhaustion}%", 1036, 322, 346, 13, Ink.Text);
+        var pressure = dossier.WarWarningSeconds is { } warning
+            ? $"BORDER ULTIMATUM · REVIEW IN {warning}S"
+            : risk.WarningSeconds is { } attack ? $"RAIDER STRIKE IN {attack}S" : $"LOCAL RAIDER HEAT {risk.Heat:0}/100";
+        DrawTrimmed(pressure, 1036, 348, 346, 13, dossier.WarWarningSeconds is not null || risk.WarningSeconds is not null ? Ink.Red : Ink.Dim);
+        draw.Rect(1035, 377, 349, 1, Ink.Line);
+        Section($"RIVAL INTEL {dossier.Intel}/100 · {dossier.Tier}", 1036, 394, Cyan, Mark.Diplomacy);
+
+        var fleet = dossier.ActiveHulls is { } count ? $"ACTIVE HULLS {count}" : "HULL COUNT UNVERIFIED";
+        var funds = dossier.Treasury is { } treasury ? $"{treasury:N0} CR IN TREASURY" : "TREASURY UNVERIFIED";
+        DrawTrimmed($"{fleet} · {funds}", 1036, 423, 346, 12, Ink.Dim);
+        if (dossier.Founding is { } founding)
+        {
+            var status = founding.Project is { } project
+                ? $"{Catalog.Sector(project.Site).Name} · {founding.Blocker ?? project.Phase.ToString()}"
+                : founding.Blocker ?? "No frontier project reported";
+            DrawTrimmed(status, 1036, 446, 346, 12, Ink.Dim);
+        }
+        Control(new(1035, 473, 349, 34), $"LAUNCH INTEL PROBE · {campaign.ScanProbePrice} CR",
+            () => Apply(new LaunchScanProbe(draft.Market)), campaign.Credits >= campaign.ScanProbePrice, glyph: Mark.Scanner);
+
+        if (relation == Relation.War)
+        {
+            DrawCeasefireControl(new(1035, 526, 349, 34), draft.Banner);
+            Control(new(1035, 568, 349, 34), "ENFORCE STATUS QUO · 180S TRUCE",
+                () => Apply(new EnforceStatusQuo(draft.Banner)), dossier.Exhaustion >= 100,
+                glyph: Mark.Diplomacy, disabledReason: "Requires 100% rival war exhaustion.");
+        }
+        if (dossier.TributePercent > 0)
+            DrawTrimmed($"SUBCONTRACTOR PACT · {dossier.TributePercent}% TRIBUTE", 1036, 614, 346, 12, Ink.Mint);
+        else
+            Control(new(1035, 609, 349, 34), "OFFER SUBCONTRACTOR PACT · 15%",
+                () => Apply(new OfferVassalage(draft.Banner, 15)), relation == Relation.Trade || dossier.Exhaustion >= 80,
+                glyph: Mark.Diplomacy, disabledReason: "Requires Trade or 80% rival war exhaustion.");
+
+        var port = campaign.At(draft.Market);
+        var canAcquire = relation != Relation.War && port.HostileSeconds == 0 && influence >= 100 && !campaign.IsDeadspace(draft.Market);
+        Control(new(1035, 650, 349, 34), $"ACQUIRE PORT · INFLUENCE {influence}/100", () =>
+        {
+            if (Apply(new TriggerCommercialFlip(draft.Market)).Ok) postureDraft = null;
+        }, canAcquire, glyph: Mark.Station, disabledReason: "Requires 100 influence and a clear, non-hostile anchor.");
+        Control(new(1035, 709, 103, 42), "BACK TO SECTOR", () => postureDraft = null, shortcut: "ESC", visible: "BACK");
+        Control(new(1145, 709, 115, 42), "BORDER OPERATIONS", () => postureDraft = draft with { Operations = true },
+            glyph: Mark.Passage, visible: "BORDER OPS");
+        Control(new(1267, 709, 117, 42), "REVIEW WARRANT", () => postureDraft = draft with { Warrant = true },
+            glyph: Mark.Found, visible: "WARRANT");
+    }
+
+    private void DrawBorderOperations(PostureDraft draft)
+    {
+        draw.Head("Border operations", 1035, 245, 31, Ink.Text);
+        var color = AtlasBoard.BannerColor(draft.Banner);
+        DrawTrimmed(Catalog.Faction(draft.Banner).Name.ToUpperInvariant(), 1036, 290, 346, 15, color);
+        var relation = campaign.Between(Banner.Freehold, draft.Banner);
+        if (relation == Relation.War)
+        {
+            Section("LIMITED WAR OBJECTIVE", 1036, 333, Ink.Amber, Mark.Assault);
+            DrawTrimmed("Fulfill an objective to negotiate a 180s truce.", 1036, 366, 346, 13, Ink.Dim);
+            if (campaign.GetBorderAim(draft.Banner) is { } aim)
             {
-                if (Apply(new Ceasefire(banner, terms.Fee)).Ok) postureDraft = null;
-            }, terms.Blocker is null, style: ControlStyle.Secondary, glyph: Mark.Diplomacy, visible: visible,
-            disabledReason: terms.Blocker);
+                var objective = aim.Kind == BorderAimKind.RelayOffline ? "RELAY OFFLINE" : "SCREENED ARRIVALS";
+                DrawTrimmed($"{objective} · {aim.Progress}/{aim.Target}", 1036, 409, 346, 13, Ink.Text);
+                DrawTrimmed(Catalog.Sector(aim.Port).Name, 1036, 437, 346, 13, Ink.Dim);
+                Control(new(1035, 473, 349, 35), "SETTLE OBJECTIVE", () => Apply(new SettleBorderAim(draft.Banner)),
+                    aim.Complete, glyph: Mark.Diplomacy, disabledReason: "The objective remains open.");
+                Control(new(1035, 517, 349, 35), "WITHDRAW OBJECTIVE", () => Apply(new WithdrawBorderAim(draft.Banner)),
+                    glyph: Mark.Check);
+            }
+            else
+            {
+                var screen = campaign.FindBorderScreenPort(draft.Market);
+                var relay = campaign.At(draft.Market).Port?.Has(Facility.Relay) == true;
+                Control(new(1035, 425, 349, 36), "KEEP THIS RIVAL RELAY OFFLINE FOR 20S",
+                    () => Apply(new SetBorderAim(draft.Banner, draft.Market, BorderAimKind.RelayOffline)),
+                    relay, glyph: Mark.Relay, disabledReason: "Select a rival port with an installed relay.");
+                Control(new(1035, 479, 349, 36), "SCREEN TWO LOADED CONVOY ARRIVALS",
+                    () => { if (screen is { } at) Apply(new SetBorderAim(draft.Banner, at, BorderAimKind.ScreenedPassages)); },
+                    screen is not null, glyph: Mark.Escort, disabledReason: "Requires an adjacent Freehold port.",
+                    visible: screen is { } site ? $"SCREEN TWO ARRIVALS · {Catalog.Sector(site).Mark}" : null);
+            }
+        }
+        else
+        {
+            Section("BONDED PASSAGE", 1036, 333, Cyan, Mark.Passage);
+            DrawTrimmed($"Neutral passage protects the approach from raiders.", 1036, 366, 346, 13, Ink.Dim);
+            DrawTrimmed($"Arrive within 90s · {Campaign.PassageServiceFee} cr fee · balance returned.", 1036, 393, 346, 13, Ink.Dim);
+            DrawTrimmed("Loss, diversion or missing cargo forfeits the bond.", 1036, 420, 346, 13, Ink.Dim);
+            var candidates = campaign.State.Ships.Where(ship => ship.Banner == Banner.Freehold &&
+                (ship.Order.Destination == draft.Market && ship.Order.Duty == Duty.Haul ||
+                 ship.Freight is { Phase: FreightPhase.Loaded } job && job.Terms.Destination == draft.Market))
+                .OrderBy(ship => ship.Id.Value).ToArray();
+            var page = Math.Clamp(draft.Page, 0, Math.Max(0, candidates.Length - 1));
+            if (candidates.Length > 0)
+            {
+                var ship = candidates[page];
+                if (page > 0) Button(new(1276, 450, 45, 28), "‹", () => postureDraft = draft with { Page = page - 1 });
+                if (page + 1 < candidates.Length) Button(new(1339, 450, 45, 28), "›", () => postureDraft = draft with { Page = page + 1 });
+                DrawTrimmed(ship.Name, 1036, 458, 225, 13, Ink.Text);
+                var terms = campaign.QuoteBondedPassage(ship.Id, draft.Market);
+                Control(new(1035, 494, 349, 36), $"POST PASSAGE BOND · {terms.Bond} CR",
+                    () => Apply(new CharterBondedPassage(ship.Id, draft.Market)), terms.Blocker is null,
+                    glyph: Mark.Credits, disabledReason: terms.Blocker);
+                if (terms.Blocker is { } blocker) DrawTrimmed(blocker, 1036, 550, 346, 12, Ink.Amber);
+            }
+            else
+                DrawTrimmed("No loaded Freehold freighter is bound for this port.", 1036, 486, 346, 13, Ink.Amber);
+        }
+        Control(new(1035, 709, 349, 42), "BACK TO EMBASSY",
+            () => postureDraft = draft with { Operations = false, Page = 0 });
     }
 
     private void DrawWarOperations(Ship? stagedShip, bool berthReleases, BeltClosure? beltClosure)

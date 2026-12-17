@@ -183,8 +183,9 @@ internal sealed partial class FarClaimGame
             Label("Transmit to replace the active order.", 1036, 643, Ink.Amber);
             if (ship is not null && HaulRoundTrip(ship.Banner, order.Source, order.Destination) is { } roundTrip)
             {
-                Label($"{roundTrip} HOPS ROUND TRIP · +{HopsPerFuelCell} PER CELL", 1036, 681, Cyan);
-                Label($"AUTO-REFUEL AT {AutomaticFuelReserve} HOPS OR LESS", 1036, 708, Ink.Dim);
+                var cellYield = campaign.FuelHopsPerCell(ship, order.Source);
+                Label($"{roundTrip} HOPS ROUND TRIP · +{cellYield} PER SOURCE CELL", 1036, 681, Cyan);
+                Label($"AUTO-REFUEL AT {campaign.RefuelAt(ship)} HOPS OR LESS", 1036, 708, Ink.Dim);
             }
         }
         else

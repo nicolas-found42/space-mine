@@ -34,7 +34,9 @@ The shape generator uses an independent sequence keyed by rock ID. It deforms a 
 
 A core pulse with a Bore resonator on a large aggregate searches 35 transverse sections. It scores the amount of solid material crossing each section and rejects candidates that leave too little on either side. The best section competes with the main bore for a finite number of cells, starting at the actual contact. The crack display uses the same order in which the simulation will remove cells. A cut can run out of material budget before reaching an edge. The model omits self-gravity, tidal evolution and long-term reaccumulation. The release velocities, object sizes and 60 Hz timing are game parameters.
 
-The [flight fixture](../../tests/FarClaim.Scenarios/OutcropFlight.cs) starts seed 41731 with a fitted ship 190 units to the left of an ore outcrop. The [scenario](../../tests/FarClaim.Scenarios/FractureScenarios.cs) runs 1,140 ticks and compares the flight to a parallel run resumed after separation. The pilot controls only the ship after setup.
+The [flight fixture](../../tests/FarClaim.Scenarios/OutcropFlight.cs) starts seed 41731 with a fitted ship 190 units to the left of an ore outcrop. The [scenario](../../tests/FarClaim.Scenarios/FractureScenarios.cs) runs 1,800 ticks and compares the flight to a parallel run resumed after separation. The pilot controls only the ship after setup.
+
+The table below records the `FlyThrough` scenario's output; it was not re-run this pass.
 
 | Measurement | Observed result |
 | --- | --- |
@@ -64,3 +66,5 @@ The older faceted-shape experiment collected all six tons of ice but missed its 
 | [Jacobson and Scheeres, Dynamics of rotationally fissioned asteroids](https://arxiv.org/abs/1404.0801) | Rotational fission model | Evolution of fragments in multiple-body systems |
 | [Sugiura et al., Toward Understanding the Origin of Asteroid Geometries](https://arxiv.org/abs/1804.11039) | Equal-mass impact simulations | Range of resulting shapes |
 | [Wimarsson et al., The diverse shapes of binary asteroid satellites born from sub-escape-velocity moonlet mergers](https://arxiv.org/abs/2510.12694) | Merger and tidal reshaping simulations | Bilobate bodies with distinct necks |
+
+**Audit 2026-12-16 (HEAD 3e03059).** Corrected the flight-scenario length from 1,140 to 1,800 ticks (`tests/FarClaim.Scenarios/FractureScenarios.cs:327`) and labelled the result table as recorded output from that scenario. Implementation claims match source and scout 31: 16-bearing seeded outline with largest 4-connected component and pitch fitted to radius (`src/FarClaim.Core/RockBody.cs:30-69`), 92-unit outcrop radius (`Campaign.cs:499-501`), the 35-section resonator search (`RockBody.cs:286-304`), and the shared preview/removal order (`CoreMining.cs:100-118`). The 14 arXiv links were checked for resolution; paper details were not re-verified this pass.

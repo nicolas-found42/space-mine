@@ -185,23 +185,87 @@ public sealed class RockBody
         return closest < r * r;
     }
 
-    internal bool SweptContact(Vector2 delta, Vector2 velocity, float radius, ref float seconds)
+    internal bool SweptContact(Vector2 delta, Vector2 velocity, float radius, ref float seconds, out Vector2 normal)
     {
-        // Sweep relative motion against the union of expanded cell bounds. The
-        // square corners err on the early side. Future rotation is not predicted.
-        var p = Grid(delta);
-        var d = Rotate(velocity, -Angle) / Pitch;
+        // Sweep against the rounded expansion of each solid cell. Physics
+        // queries use the fixed material pose of the current simulation tick.
+        var found = SweepGrid(Grid(delta), Rotate(velocity, -Angle) / Pitch, radius, ref seconds, out normal);
+        normal = Rotate(normal, Angle);
+        return found;
+    }
+
+    internal bool ForecastContact(Vector2 delta, Vector2 velocity, float radius, ref float seconds)
+    {
+        if (Math.Abs(Spin) < .001f || seconds <= 0) return SweptContact(delta, velocity, radius, ref seconds, out _);
+        var reach = Extent + radius + 1;
+        var v2 = velocity.LengthSquared();
+        var entry = 0f;
+        var end = seconds;
+        if (v2 > .0001f)
+        {
+            var nearest = -Vector2.Dot(delta, velocity) / v2;
+            var cross = (delta + nearest * velocity).LengthSquared();
+            if (cross > reach * reach) return false;
+            var half = MathF.Sqrt((reach * reach - cross) / v2);
+            entry = Math.Max(0, nearest - half);
+            end = Math.Min(end, nearest + half);
+        }
+        if (entry > end) return false;
+        var slices = Math.Max(1, (int)MathF.Ceiling((end - entry) * Math.Max(16, Math.Abs(Spin) * 12)));
+        Vector2 LocalAt(float t) => Center + Rotate(delta + velocity * t, -Angle - Spin * t) / Pitch;
+        var before = LocalAt(entry);
+        for (var i = 0; i < slices; i++)
+        {
+            var from = entry + (end - entry) * i / slices;
+            var to = entry + (end - entry) * (i + 1) / slices;
+            var after = LocalAt(to);
+            var fraction = 1f;
+            if (SweepGrid(before, after - before, radius, ref fraction, out _))
+            {
+                seconds = from + fraction * (to - from);
+                return true;
+            }
+            before = after;
+        }
+        return false;
+    }
+
+    private bool SweepGrid(Vector2 p, Vector2 d, float radius, ref float seconds, out Vector2 normal)
+    {
         var r = radius / Pitch;
+        var directionLength = d.LengthSquared();
+        normal = default;
         var found = false;
         foreach (var cell in Cells(Rows))
         {
             float enter = 0, leave = seconds;
-            var top = Cell(cell) - new Vector2(.5f + r);
+            var min = Cell(cell) - new Vector2(.5f);
+            var max = min + Vector2.One;
+            var top = min - new Vector2(r);
             var scale = Size / (1 + r * 2);
             if (!Clip((p.X - top.X) * scale, d.X * scale, ref enter, ref leave) ||
                 !Clip((p.Y - top.Y) * scale, d.Y * scale, ref enter, ref leave)) continue;
+            var point = p + enter * d;
+            var closest = Vector2.Clamp(point, min, max);
+            var outward = point - closest;
+            if (outward.LengthSquared() > r * r + 1e-6f)
+            {
+                if (directionLength <= 0) continue;
+                var start = p - closest;
+                var along = Vector2.Dot(start, d);
+                var side = start - d * (along / directionLength);
+                var reach = r * r - side.LengthSquared();
+                if (reach < 0) continue;
+                var closestTime = -along / directionLength;
+                var half = MathF.Sqrt(reach / directionLength);
+                enter = Math.Max(enter, closestTime - half);
+                leave = Math.Min(leave, closestTime + half);
+                if (enter > leave) continue;
+                outward = p + enter * d - closest;
+            }
             seconds = enter;
             found = true;
+            normal = outward.LengthSquared() > 1e-8f ? Vector2.Normalize(outward) : default;
         }
         return found;
     }

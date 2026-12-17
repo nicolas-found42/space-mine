@@ -1196,6 +1196,17 @@ public static class Catalog
             }
         }
 
+        var auxiliaryRating = 0f;
+        if (fit.Frame.AuxiliaryGun is { } auxiliary && Fitting.Fits(Slot.Gun, auxiliary))
+        {
+            var weapon = Part(auxiliary);
+            auxiliaryRating = weapon.Rating * (auxiliary == Module.Scattergun ? 3 : 1) * ShipFrame.AuxiliaryOutput;
+            gunHeat += Math.Max(0, weapon.Heat);
+            peakHeat += Math.Max(0, weapon.Heat);
+        }
+        if (fit.Frame.LayoutBlocker(hull, fit.HasPlant()) is not null)
+            flags |= FitAuditFlags.SlotLimitExceeded;
+
         drawLong += fit.AddedDraw();
         activeCoolingUnits += fit.AddedCooling();
         if (!fit.Rigs.Valid() || fit.Rigs.Calibration() > RigPair.Limit(hull)) flags |= FitAuditFlags.SlotLimitExceeded;
@@ -1311,7 +1322,7 @@ public static class Catalog
         var extractionRate = beamRating * fit.Cutting(false) * powerEfficiency * thermalThrottle / env.MiningDifficulty;
 
         var gunScaleFactor = hullSpec.GunScaleMultiplier();
-        var burstDps = gunRating * gunVolleyCount * gunScaleFactor * powerEfficiency * thermalThrottle;
+        var burstDps = (gunRating * gunVolleyCount * gunScaleFactor + auxiliaryRating) * powerEfficiency * thermalThrottle;
 
         // Sustained weapon output accounts for thermal duty cycle while cruising + shielding.
         float sustainedDps;

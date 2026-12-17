@@ -9,9 +9,19 @@ internal sealed partial class FarClaimGame
 {
     // A topology is immutable. Moving or rotating it requires no GPU uploads. Retire
     // obsolete textures at the start of a frame, outside the preceding sprite batch.
-    private readonly Dictionary<RockBody, Texture2D> fragments = [];
+    private readonly Dictionary<RockBody, (FragmentAtlas.Tile Tile, DirectionalRim Rim)> fragments = [];
+    private readonly FragmentAtlas fragmentAtlas = new();
     private readonly HashSet<RockBody> visibleFragments = [];
     private readonly Dictionary<Texture2D, Color[]> stonePixels = [];
+
+    private void ClearFragmentTextures()
+    {
+        foreach (var (_, rim) in fragments.Values) rim.Dispose();
+        fragmentAtlas.Dispose();
+        fragments.Clear();
+        visibleFragments.Clear();
+        stonePixels.Clear();
+    }
 
     private void RetireFragments()
     {
@@ -20,17 +30,18 @@ internal sealed partial class FarClaimGame
             foreach (var pair in fragments)
                 if (!visibleFragments.Contains(pair.Key))
                 {
-                    pair.Value.Dispose();
+                    pair.Value.Tile.Release();
+                    pair.Value.Rim.Dispose();
                     fragments.Remove(pair.Key);
                 }
         }
         visibleFragments.Clear();
     }
 
-    private Texture2D FragmentTile(RockBody body, Biome biome, Material material)
+    private (FragmentAtlas.Tile Tile, DirectionalRim Rim) FragmentTile(RockBody body, Biome biome, Material material)
     {
         visibleFragments.Add(body);
-        if (fragments.TryGetValue(body, out var tile)) return tile;
+        if (fragments.TryGetValue(body, out var visual)) return visual;
         var texture = art.Rock(biome, body.Source);
         if (!stonePixels.TryGetValue(texture, out var pixels))
         {
@@ -45,7 +56,7 @@ internal sealed partial class FarClaimGame
         const int scale = 4;
         const int size = RockBody.Size * scale;
         float Fill(int x, int y) => body.Solid(x, y) ? 1 : 0;
-        tile = Procedural.Texture(GraphicsDevice, size, size, (x, y) =>
+        Color Shade(int x, int y)
         {
             // Interpolate just the rim of the physical mask. The texture stays in
             // parent coordinates, so the two sides of a break share matching facets.
@@ -67,9 +78,20 @@ internal sealed partial class FarClaimGame
                 shade = Color.Lerp(shade, fresh, .8f * (1 - coverage) + .32f);
             }
             return shade * Math.Clamp((coverage - .33f) * 3.5f, 0, 1);
-        });
-        fragments.Add(body, tile);
-        return tile;
+        }
+        var shaded = new Color[size * size];
+        var opacity = new byte[shaded.Length];
+        for (var y = 0; y < size; y++)
+        for (var x = 0; x < size; x++)
+        {
+            var index = y * size + x;
+            var pixel = Shade(x, y);
+            shaded[index] = pixel;
+            opacity[index] = pixel.A;
+        }
+        visual = (fragmentAtlas.Add(GraphicsDevice, shaded), new DirectionalRim(size, opacity));
+        fragments.Add(body, visual);
+        return visual;
     }
 
     private void DrawStone(Biome biome, Rock rock, Vector2 point, float diameter)
@@ -141,6 +163,9 @@ internal sealed partial class FarClaimGame
     {
         var center = point + X(body.Offset(new Numerics(RockBody.Size * .5f))) * scale;
         var span = RockBody.Size * body.Pitch * scale;
-        draw.Sprite(FragmentTile(body, biome, material), center, span, span, body.Angle, Color.White);
+        var (tile, rim) = FragmentTile(body, biome, material);
+        draw.Sprite(tile.Texture, center, span, span, body.Angle, Color.White, tile.Region);
+        if (!compressedContacts && span * FlightZoom >= 56f)
+            DrawSectorRim(rim, center, span, body.Angle, biome, 52);
     }
 }

@@ -222,7 +222,7 @@ internal static class MiningScenarios
         ship.Fuel = 22;
         Check.Give(game, new ReclaimIce());
         Check.That(ship.Fuel == 24 && ship.Cargo.Ice == 0 && ship.Packed.Ice == 8, "Fuel draw ignored seal.");
-        ship.Packed = new(Ore: 2, Ice: 1);
+        ship.Packed = new(Ore: 9, Ice: 1);
         try { Campaign.Deserialize(game.Serialize()); }
         catch (InvalidDataException) { return; }
         throw new InvalidOperationException("Accepted a malformed pallet.");

@@ -19,6 +19,16 @@ public sealed class CharterRewardState
 {
     public List<CharterRewardRecord> Claims { get; set; } = [];
     public List<int> DeliveredFreightIds { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? FulfilledFreightCount { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public uint CompletedPostingMask { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int SquadronTons { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int FeederTons { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TacticalSupport { get; set; }
 }
 
 public sealed partial class CampaignState
@@ -46,6 +56,18 @@ public sealed partial class Campaign
         "Mara Voss", "Ilan Reed", "Sora Chen", "Dalia Ward", "Tomas Pike", "Nia Okoro",
         "Vale Mercer", "Rin Sato", "Cassian Holt", "Ada Quill", "Juno Bram", "Oren Tal"
     ];
+
+    public int CompletedCareerFreight =>
+        State.CharterRewards is { } rewards ? rewards.FulfilledFreightCount ?? rewards.DeliveredFreightIds.Count : 0;
+
+    private void RecordCareerFreightDelivery(Ship ship)
+    {
+        if (ship.Banner != Banner.Freehold) return;
+        var legacyCount = Charter_RecordFreightDeliveries();
+        var rewards = State.CharterRewards ??= new();
+        rewards.FulfilledFreightCount = legacyCount + 1;
+        rewards.DeliveredFreightIds.Clear();
+    }
 
     public bool CharterRewardSettled(int award) =>
         award >= 0 && award < Charters.Count && (State.Progress.Settled & (1UL << award)) != 0;
@@ -174,9 +196,10 @@ public sealed partial class Campaign
     private int Charter_RecordFreightDeliveries()
     {
         var rewards = State.CharterRewards;
+        if (rewards?.FulfilledFreightCount is { } fulfilled) return fulfilled;
         foreach (var ship in State.Ships)
         {
-            if (ship.LastFreight is not { Outcome: FreightOutcome.Delivered } receipt) continue;
+            if (ship.Banner != Banner.Freehold || ship.LastFreight is not { Outcome: FreightOutcome.Delivered } receipt) continue;
             if (rewards is null)
             {
                 rewards = new();
@@ -326,6 +349,7 @@ public sealed partial class Campaign
         foreach (var sector in State.Sectors)
         {
             if (added >= 3) break;
+            if (!Charted(sector.Id)) continue;
             if (exp.Anomalies.Any(anomaly => anomaly.Sector == sector.Id && !anomaly.Resolved)) continue;
             var kind = (AnomalyKind)((sector.Id.Value + State.Seed) & 3);
             exp.Anomalies.Add(new SectorAnomaly
