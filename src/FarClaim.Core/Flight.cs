@@ -534,6 +534,7 @@ public sealed partial class Campaign
         if (OffloadTow(ship) is { } towIssue) return ActionResult.Reject(towIssue);
         ship.TravelTicks = 0;
         ship.Docked = true;
+        StepPower(ship, 0);
         ship.Velocity = default;
         ship.TurnSpeed = 0;
         ship.Position = new(0, 95);

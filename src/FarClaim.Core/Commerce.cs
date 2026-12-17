@@ -1033,6 +1033,7 @@ public sealed partial class Campaign
         next.Order = new(Duty.Standby, next.Sector, next.Sector);
         next.Voyage = Voyage.Idle;
         next.Docked = true;
+        StepPower(next, 0);
         next.Position = old.Position;
         next.Velocity = default;
         next.Status = "Flagship";

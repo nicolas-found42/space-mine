@@ -129,8 +129,9 @@ internal static class ShipSystemsScenarios
             $"A shut-down shield kept its charge ({held:0} -> {player.Shield:0}).");
 
         // Docking clears the brownout and refills the capacitor.
-        player.Docked = true;
-        Check.Tick(game, 1);
+        player.Position = new(0, 95);
+        player.Velocity = default;
+        Check.Give(game, new Dock());
         Check.That(player.Brownout == 0 && player.CapacitorDrain == 0, "A berthed ship stayed browned out.");
 
         // A default fit runs at half its core and never browns out, even badly damaged and hot.
