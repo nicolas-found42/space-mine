@@ -262,7 +262,8 @@ internal sealed partial class FarClaimGame
     private static (Vector2 Point, byte Tone, byte Layer)[] MakeStars()
     {
         var random = new Random(25001);
-        var stars = new (Vector2 Point, byte Tone, byte Layer)[480];
+        // 780 seeded points across four depth layers, the target density in note 12.
+        var stars = new (Vector2 Point, byte Tone, byte Layer)[780];
         for (var i = 0; i < stars.Length; i++)
         {
             var magnitude = random.NextSingle();
