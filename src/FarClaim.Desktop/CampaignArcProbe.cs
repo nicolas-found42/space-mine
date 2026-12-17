@@ -228,6 +228,35 @@ internal sealed partial class FarClaimGame
             case 91:
                 captureNext = "180-yard-crew-quote";
                 break;
+            case 92:
+                campaign = Campaign.New();
+                SelectShip(campaign.Flagship);
+                campaign.Of(Banner.Freehold).Credits = 3000;
+                var outfitted = campaign.Flagship;
+                outfitted.Sector = outfitted.Next = Catalog.Home;
+                outfitted.Position = System.Numerics.Vector2.UnitY * 105;
+                outfitted.Velocity = System.Numerics.Vector2.Zero;
+                if (!outfitted.Docked && !campaign.Execute(new Dock()).Ok)
+                    throw new InvalidOperationException("The flagship could not dock at the Home yard.");
+                foreach (var part in new[] { Module.Torch, Module.VectorDrive })
+                    if (!campaign.Execute(new Equip(outfitted.Id, part)).Ok)
+                        throw new InvalidOperationException($"The Home yard did not fit {part}.");
+                if (campaign.SpareCount(Catalog.Home, Module.Torch) != 1)
+                    throw new InvalidOperationException("The removed torch did not reach the Home spare pool.");
+                selectedSector = Catalog.Home;
+                service = ServicePage.Fittings;
+                slot = Slot.Drive;
+                fullTradeIn = false;
+                toastSeconds = 0;
+                Navigate(Deck.Station);
+                break;
+            case 93:
+                var torchOffer = campaign.QuoteRefit(campaign.Flagship, Module.Torch);
+                if (torchOffer is not { FromSpares: true, NetCost: 0 })
+                    throw new InvalidOperationException($"The torch row did not quote the yard spare: {torchOffer}.");
+                captureNext = "181-yard-spare-parts";
+                Console.WriteLine("The Home yard stored a removed torch and quoted it back from spares at no charge.");
+                break;
             default:
                 Exit();
                 break;

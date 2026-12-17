@@ -712,8 +712,8 @@ internal sealed partial class FarClaimGame
             var designQuote = fullTradeIn && !installed ? campaign.QuoteDesign(exchange) : default;
             var price = fullTradeIn && !installed ? designQuote.NetCost : offer.NetCost;
             var refitBlocker = fullTradeIn && !installed ? designQuote.Blocker : offer.Blocker;
-            Label(installed ? "IN SERVICE" : price < 0 ? $"REFUND {-price:N0} CR" : ship.Fit.At(slot) is null ?
-                $"INSTALL PRICE {price:N0} CR" : fullTradeIn ? $"FULL CREDIT · {price:N0} CR" : $"AFTER TRADE-IN {price:N0} CR",
+            Label(installed ? "IN SERVICE" : SparePriceLabel(offer, fullTradeIn, price) ?? (price < 0 ? $"REFUND {-price:N0} CR" : ship.Fit.At(slot) is null ?
+                $"INSTALL PRICE {price:N0} CR" : fullTradeIn ? $"FULL CREDIT · {price:N0} CR" : $"AFTER TRADE-IN {price:N0} CR"),
                 418, y + 40, Ink.Amber);
             if (!installed && slot is Slot.Drive or Slot.Hold or Slot.Core)
                 DrawTrimmed($"ACCEL {predicted.ColdAcceleration:0} ({predicted.ColdAcceleration - fitted.ColdAcceleration:+0;-0;0}) · BRAKE {predicted.BrakeSeconds:0.00}S",
@@ -751,6 +751,7 @@ internal sealed partial class FarClaimGame
                 disabledReason: installed ? "MODULE ALREADY INSTALLED" : atYard ? refitBlocker : "DOCK AT AN AVAILABLE SHIPYARD");
             y += 102;
         }
+        DrawSparePool(ship);
         var footerText = atYard ? "Cool thrust at load. Brake to 10%, thrust released." :
             "Dock flagship at an available service yard.";
         draw.Card(new(59, 756, 262, 52), Ink.CardTop, Ink.Inset, Ink.Border, atYard ? Ink.Cyan : Ink.Red, 3);

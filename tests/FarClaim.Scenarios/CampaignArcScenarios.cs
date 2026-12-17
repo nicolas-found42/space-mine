@@ -514,5 +514,61 @@ internal static class CampaignArcScenarios
         Check.That(game.QuoteCrewHire(new SectorId(-1), 2) == default && game.QuoteCrewHire(Catalog.Home, 0) == default,
             "An invalid crew quote returned terms.");
     }
+
+    public static void SpareParts()
+    {
+        var game = Campaign.New();
+        Check.Park(game, Catalog.Home);
+        game.Of(Banner.Freehold).Credits = 3000;
+        var home = game.At(Catalog.Home).Port!;
+        var ship = game.Flagship;
+        var first = game.QuoteRefit(ship, Module.Torch);
+        Check.That(!first.FromSpares && !first.ToSpares && first.NetCost < Catalog.Part(Module.Torch).Price,
+            "A standard-issue Vernier went to the spare pool instead of trading in.");
+        Check.Give(game, new Equip(ship.Id, Module.Torch));
+        Check.That(home.SpareParts is null, "The yard stored a standard-issue part.");
+
+        var before = game.Credits;
+        var upgrade = game.QuoteRefit(ship, Module.VectorDrive);
+        Check.That(upgrade is { FromSpares: false, ToSpares: true } && upgrade.NetCost == Catalog.Part(Module.VectorDrive).Price,
+            $"Storing the torch should forgo its trade-in: {upgrade}.");
+        Check.Give(game, new Equip(ship.Id, Module.VectorDrive));
+        Check.That(before - game.Credits == upgrade.NetCost && game.SpareCount(Catalog.Home, Module.Torch) == 1,
+            "The removed torch did not reach the yard's spare pool.");
+
+        before = game.Credits;
+        var back = game.QuoteRefit(ship, Module.Torch);
+        var result = game.Execute(new Equip(ship.Id, Module.Torch));
+        Check.That(back is { FromSpares: true, ToSpares: true, NetCost: 0 } && result.Ok && game.Credits == before &&
+            ship.Fit.Drive == Module.Torch && game.SpareCount(Catalog.Home, Module.Torch) == 0 &&
+            game.SpareCount(Catalog.Home, Module.VectorDrive) == 1 && result.Message.Contains("yard spares", StringComparison.Ordinal),
+            $"The stored torch was not drawn before buying: {back} / {result.Message}");
+
+        var restored = Campaign.Deserialize(game.Serialize());
+        Check.That(restored.SpareCount(Catalog.Home, Module.VectorDrive) == 1, "The spare pool did not survive a save.");
+
+        Check.Give(game, new UndoRefit(ship.Id));
+        Check.That(ship.Fit.Drive == Module.VectorDrive && game.Credits == before &&
+            game.SpareCount(Catalog.Home, Module.Torch) == 1 && game.SpareCount(Catalog.Home, Module.VectorDrive) == 0,
+            "Undoing a spare-pool refit did not put both parts back.");
+
+        var meridian = game.State.Sectors.First(sector => sector.Port is { Owner: Banner.Meridian } port &&
+            port.Has(Facility.Shipyard)).Id;
+        Check.Park(game, meridian);
+        var foreign = game.QuoteRefit(ship, Module.Torch);
+        Check.That(!foreign.FromSpares && !foreign.ToSpares && game.SpareCount(meridian, Module.Torch) == 0,
+            "A foreign yard used the Freehold spare pool.");
+
+        home.SpareParts = Enumerable.Repeat(Module.Torch, Campaign.SparePartsCap + 1).ToList();
+        Check.That(!Loads(game), "A spare pool over the cap passed save validation.");
+        home.SpareParts = [Module.Torch];
+        Check.World(game);
+
+        static bool Loads(Campaign game)
+        {
+            try { Campaign.Deserialize(game.Serialize()); return true; }
+            catch (InvalidDataException) { return false; }
+        }
+    }
 }
 
