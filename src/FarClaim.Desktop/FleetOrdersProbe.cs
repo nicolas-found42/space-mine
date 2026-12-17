@@ -1,0 +1,142 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+
+namespace FarClaim.Desktop;
+
+// Helm-capture probe steps for the fleet and wing order work. Runs after the
+// fleet autonomy probe and ends the helm capture run.
+internal sealed partial class FarClaimGame
+{
+    private ShipId probeWingTarget;
+
+    private void FleetOrdersProbe(int frame, Action<string> click)
+    {
+        switch (frame)
+        {
+            case 73:
+                PrepareWingOrderProbe();
+                break;
+            case 74:
+                ProbeWingQuickOrders();
+                captureNext = "160-wing-order-hud";
+                break;
+            case 75:
+                if (!WingOrderBadgeShown || !WingOrderLabel().StartsWith("WING ATTACK", StringComparison.Ordinal))
+                    throw new InvalidOperationException("The wing order badge was not shown on the flight HUD.");
+                Console.WriteLine("Fleet order probes passed.");
+                Exit();
+                break;
+        }
+    }
+
+    private void PrepareWingOrderProbe()
+    {
+        campaign = Campaign.New();
+        campaign.Local.Rocks.Clear();
+        var pilot = campaign.Flagship;
+        pilot.Docked = false;
+        pilot.Position = new(750, 0);
+        pilot.Velocity = default;
+        pilot.Heading = 0;
+        for (var i = 0; i < 2; i++)
+        {
+            var escort = new Ship
+            {
+                Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Name = $"Probe wing {i + 1}",
+                Hull = Hull.Escort, Fit = Catalog.DefaultFit(Hull.Escort), Sector = pilot.Sector, Next = pilot.Sector,
+                Position = new(680, i == 0 ? 90 : -90), Order = new(Duty.Escort, pilot.Sector, pilot.Sector, Ward: pilot.Id)
+            };
+            escort.HitPoints = escort.MaximumHull;
+            escort.Shield = escort.MaximumShield;
+            escort.Crew = escort.RequiredCrew;
+            escort.Fuel = 12;
+            campaign.State.Ships.Add(escort);
+        }
+        var raider = new Ship
+        {
+            Id = new(campaign.State.NextShip++), Banner = Banner.Meridian, Name = "Probe raider",
+            Hull = Hull.Escort, Fit = Catalog.DefaultFit(Hull.Escort), Sector = pilot.Sector, Next = pilot.Sector,
+            Position = new(-900, 900), Crew = 3, Order = new(Duty.Patrol, pilot.Sector, pilot.Sector)
+        };
+        raider.HitPoints = raider.MaximumHull;
+        raider.Shield = raider.MaximumShield;
+        campaign.State.Ships.Add(raider);
+        probeWingTarget = raider.Id;
+        if (!campaign.Execute(new SetRelation(Banner.Meridian, Relation.War)).Ok)
+            throw new InvalidOperationException("The wing probe could not declare war on its raider.");
+        selectedShip = pilot.Id;
+        selectedSector = pilot.Sector;
+        selectedOverviewContact = null;
+        reference = Reference.None;
+        showHelm = false;
+        toastSeconds = 0;
+        Navigate(Deck.Cockpit);
+        camera = X(pilot.Position);
+        zoom = desiredZoom = 0.9f;
+    }
+
+    private void ProbeWingQuickOrders()
+    {
+        var wheel = lastMouse.ScrollWheelValue;
+        var pointer = ProbePointer(700, 300, wheel);
+        navCooldown = 0;
+        void Frame(params Keys[] keys) => ReadInput(Campaign.StepTime, new KeyboardState(keys), pointer, true);
+        void Pad(Buttons buttons) =>
+            ReadInput(Campaign.StepTime, default, pointer, true, new GamePadState(default, default, 0, 0, buttons));
+        void Expect(WingOrder order, string action)
+        {
+            if (campaign.ActiveWingOrder != order)
+                throw new InvalidOperationException($"{action} left the wing on {campaign.ActiveWingOrder}, expected {order}.");
+        }
+
+        Frame();
+        Frame(Keys.LeftControl);
+        Frame(Keys.LeftControl, Keys.D3);
+        Expect(WingOrder.Regroup, "Ctrl+3");
+        if (reference != Reference.None)
+            throw new InvalidOperationException("Ctrl+3 also changed the helm reference.");
+        Frame(Keys.LeftControl);
+        Frame(Keys.LeftControl, Keys.D4);
+        Expect(WingOrder.Hold, "Ctrl+4");
+        Frame(Keys.LeftControl);
+        Frame(Keys.LeftControl, Keys.D2);
+        Expect(WingOrder.Cover, "Ctrl+2");
+        Frame();
+        Frame(Keys.D3);
+        if (campaign.ActiveWingOrder != WingOrder.Cover || reference != Reference.Seam && reference != Reference.None)
+            throw new InvalidOperationException("A plain digit issued a wing order instead of a helm reference.");
+        reference = Reference.None;
+        showHelm = false;
+
+        // Controller: hold the brake shoulder and press the D-pad.
+        var mode = cutMode;
+        var gateLocked = laneLocked;
+        Pad(0);
+        Pad(Buttons.LeftShoulder);
+        Pad(Buttons.LeftShoulder | Buttons.DPadDown);
+        Expect(WingOrder.Regroup, "LB+D-pad down");
+        Pad(Buttons.LeftShoulder);
+        Pad(Buttons.LeftShoulder | Buttons.DPadRight);
+        Expect(WingOrder.Hold, "LB+D-pad right");
+        if (cutMode != mode || laneLocked != gateLocked)
+            throw new InvalidOperationException("A controller wing order also ran the plain D-pad action.");
+        Pad(Buttons.LeftShoulder);
+        Pad(Buttons.LeftShoulder | Buttons.DPadLeft);
+        Expect(WingOrder.Cover, "LB+D-pad left");
+        Pad(0);
+
+        // Attack uses the selected overview contact when it is hostile.
+        SelectOverviewContact(new(OverviewContactKind.Vessel, probeWingTarget.Value), revealRow: false);
+        Frame();
+        Frame(Keys.LeftControl);
+        Frame(Keys.LeftControl, Keys.D1);
+        Expect(WingOrder.Attack, "Ctrl+1");
+        if (campaign.WingAttackTarget?.Id != probeWingTarget)
+            throw new InvalidOperationException("Ctrl+1 did not send the wing at the selected hostile contact.");
+        Frame();
+        showHelm = false;
+        reference = Reference.None;
+        Console.WriteLine("Wing quick orders passed: Ctrl+1-4 and LB+D-pad set Attack, Cover, Regroup and Hold; Attack took the selected contact.");
+    }
+}

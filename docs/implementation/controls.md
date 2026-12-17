@@ -31,3 +31,7 @@ Operations → Field Instruments provides the same contact selection in its list
 The controller text picker uses the D-pad to select a character, X to add it, Y to erase, A to confirm, and B to cancel. Settings can swap or reset 14 flight button bindings. Pilots can exchange the aim and thrust sticks independently. Deck navigation stays fixed. Reset Keys asks for a second activation before restoring keyboard defaults.
 
 The hidden helm probe exercised list-to-map selection, map-to-flight continuity, Control-click selection, live measurements with frozen positions, and a retained last observation after disappearance. Captures 148 and 149 record map and world selection.
+
+## Wing quick orders
+
+In flight, Control+1 to Control+4 order the flagship's wing to Attack, Cover, Regroup or Hold. On a controller, hold the brake shoulder (LB by default) and press the D-pad: up attacks, left covers, down regroups and right holds. The plain digits keep their helm references, and the plain D-pad keeps gate selection, assist and cutter modes. The helm probe drives both input paths and captures the HUD strip as 160.

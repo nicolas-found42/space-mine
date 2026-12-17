@@ -16,6 +16,7 @@ public sealed partial class Campaign
         StepLifts();
         StepEndgameCrisisAndMegastructures();
         StepCorridorCrises();
+        StepFleetOrders();
     }
 
     private ActionResult ExecuteExtension(Command command) => command switch
@@ -101,6 +102,7 @@ public sealed partial class Campaign
         SetFlagshipAutoRepair autoRepair => ToggleFlagshipAutoRepair(autoRepair.Enabled),
         RemoveBookmark pin => DeleteBookmark(pin.Id),
         DropBookmark bookmark => AddTacticalBookmark(bookmark),
+        FleetOrderCommand fleet => ExecuteFleetOrder(fleet),
         _ => ActionResult.Reject("Unknown instruction.")
     };
 }

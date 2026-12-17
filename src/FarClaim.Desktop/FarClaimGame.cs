@@ -593,6 +593,7 @@ internal sealed partial class FarClaimGame : Game
                     else JumpFromHelm();
                 }
                 else if (FlightPressed(Buttons.Y)) OpenMiningOperations();
+                else if (ReadControllerWingOrder(FlightPressed, FlightDown(pad, Buttons.LeftShoulder))) { }
                 else if (FlightPressed(Buttons.DPadUp)) ChooseNearestGate();
                 else if (FlightPressed(Buttons.DPadDown)) ToggleFlightAssist();
                 else if (FlightPressed(Buttons.DPadLeft)) CycleCutMode(-1);
@@ -652,8 +653,8 @@ internal sealed partial class FarClaimGame : Game
         drifting = Down(Bind.Drift);
         var dash = PressBind(Bind.Dash);
         var vent = PressBind(Bind.Vent);
-        var helmReferencePressed = Press(Keys.D1) || Press(Keys.D2) || Press(Keys.D3) ||
-            Press(Keys.D4) || Press(Keys.D5) || Press(Keys.D6);
+        var helmReferencePressed = !CtrlHeld(keyboard) && (Press(Keys.D1) || Press(Keys.D2) || Press(Keys.D3) ||
+            Press(Keys.D4) || Press(Keys.D5) || Press(Keys.D6));
         var cursorAim = !contactPicking && (!controllerActive || shiftHeld || mouseMine || mouseFire) && onCanvas && overFlight && !RadialOpen &&
             (mouseSteering ? true : shiftHeld) &&
             (reference == Reference.None && !helmReferencePressed || mouseMine || mouseFire || shiftHeld);
@@ -664,7 +665,11 @@ internal sealed partial class FarClaimGame : Game
                 fire, aim, assayInput, pulseInput, stripInput, skimInput, Math.Clamp(strafe, -1f, 1f), flightAssist,
                 boost, travel, retro, drifting, dash, vent)
             : new FlightInput(0, 0, true, false, false, false);
-        if (deck == Deck.Cockpit && navCooldown == 0 && !RadialOpen) ReadHelm(keyboard, controls);
+        if (deck == Deck.Cockpit && navCooldown == 0 && !RadialOpen)
+        {
+            ReadWingOrders(keyboard);
+            ReadHelm(keyboard, controls);
+        }
         if (deck != Deck.Help && deck != Deck.Settings && !planningPaused) RunTicks(elapsed, controls);
         lastKeyboard = keyboard;
         lastMouse = mouse;

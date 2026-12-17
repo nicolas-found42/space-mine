@@ -75,7 +75,6 @@ internal sealed partial class FarClaimGame
                         Duty: Duty.Mine, SettleAtExchange: false })
                     throw new InvalidOperationException("The hold-at-belt mode was not transmitted from the Fleet draft.");
                 Console.WriteLine("Fleet autonomy controls passed: Deliver Once, Sell Above Reserve, Mine Until Full.");
-                Exit();
                 break;
         }
 
