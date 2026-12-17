@@ -413,6 +413,7 @@ internal sealed partial class FarClaimGame
         var spec = Catalog.Sector(current.Id);
         driftVectorShown = false;
         berthRangePresented = false;
+        ResetCombatPresentation();
         seismographRock = null;
         seismographTrace = 0;
         seismographEnergy = 0;
@@ -531,6 +532,7 @@ internal sealed partial class FarClaimGame
             shotsDrawn++;
             DrawProjectile(shot, compressedContacts);
         }
+        DrawFlak();
         draw.End();
         DrawEmissiveBloom();
         draw.Begin(RenderWorldMatrix, BlendState.Additive);
@@ -556,6 +558,7 @@ internal sealed partial class FarClaimGame
         DrawStationCallout(current);
         if (!needsCourseCue) DrawWaypoint(ship, current, sortie);
         if (!compressedContacts) DrawDriftVector(ship);
+        DrawGimbalLock(ship);
         if (sortie == SortieTask.Complete) DrawFlightLabels(ship, current);
         DrawCheckoutCallouts(ship, current);
         DrawWorldOverviewContact(ship);
@@ -941,6 +944,7 @@ internal sealed partial class FarClaimGame
             draw.Line(rear, rear - drift * (size * .22f), Ink.Alpha(Ink.Dim, 68), 1.25f);
         }
 
+        if (output.Boosting) DrawBoostPlume(rear, forward, size, tint, player);
         if (Math.Abs(output.Strafe) > .025f)
         {
             var jet = -across * Math.Sign(output.Strafe);
@@ -1360,7 +1364,8 @@ internal sealed partial class FarClaimGame
             draw.Text($"THRUST LIMITED  {output:0%}", 781, 845, 14, Ink.Background);
         }
 
-        if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
+        if (ship.Fault != Subsystem.None) DrawFaultReadout(ship);
+        else if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
             draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
 
         if (campaign.State.PulseTarget == null && campaign.NearbyCloud() is { } cloud &&

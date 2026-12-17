@@ -323,6 +323,15 @@ public sealed partial class Ship
     public int DashCooldown { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int VentTicks { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int PointDefenceCooldown { get; set; }
+    // Subsystem knocked out by a heavy hit: offline while FaultTicks runs, then degraded if FaultLasting.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Subsystem Fault { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int FaultTicks { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FaultLasting { get; set; }
     public int ShieldDelay { get; set; }
     public int ActiveTicks { get; set; }
     public Order Order { get; set; }

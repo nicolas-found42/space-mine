@@ -110,7 +110,13 @@ var scenarios = new (string Name, Action Run)[]
     ("war exhaustion truces, border ceasefire, vassals, commercial flipping, raider heat, and limit orders", FeatureGapScenarios.StrategicDiplomacyAndMarkets),
     ("corridor crises, situations, and post-Charter megastructures", FeatureGapScenarios.CrisisMegastructuresAndVictories),
     ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry),
-    ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run)
+    ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run),
+    ("AI hulls boost to pursue and flee at the player's shield and heat price", CombatSimulationScenarios.PursuitBoost),
+    ("Gimballed guns lay bolts on the lead point of a locked target inside the cone", CombatSimulationScenarios.GimballedGuns),
+    ("A point-defence rig downs some hostile bolts for heat and never friendly ones", CombatSimulationScenarios.PointDefence),
+    ("Heavy hull hits knock a subsystem offline, and critical ones leave it degraded until a port", CombatSimulationScenarios.SubsystemDamage),
+    ("Hulls of different banners part softly, bounce and scrape on a fast ram", CombatSimulationScenarios.HullContact),
+    ("A local port battery fires bolts that strike a raider holding course and miss one that jinks", CombatSimulationScenarios.BatteryBolts)
 };
 try
 {

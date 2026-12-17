@@ -12,7 +12,7 @@ public sealed partial class Campaign
     {
         // A damaged drive retains emergency steerage for the trip home.
         var rating = Catalog.Part(ship.Fit.Drive).Rating * ship.Fit.Tune.Thrust() *
-            Math.Max(.25f, OverheatOutputMultiplier(ship, Slot.Drive));
+            Math.Max(.25f, OverheatOutputMultiplier(ship, Slot.Drive)) * SubsystemOutput(ship, Subsystem.Drive);
         return Suspended(ship) == HeatGuard.Drive ? rating * .25f : rating;
     }
 

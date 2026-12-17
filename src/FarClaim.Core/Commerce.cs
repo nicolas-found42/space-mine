@@ -927,7 +927,8 @@ public sealed partial class Campaign
     {
         if (!CanServiceAtYard(ship)) return new(0, 0, "Return to an available service yard.");
         var damage = (double)(ship.MaximumHull - ship.HitPoints);
-        var wearCost = ModuleOverhaulCost(ship);
+        // A subsystem left degraded by a heavy hit is refitted with the hull at a flat yard fee.
+        var wearCost = ModuleOverhaulCost(ship) + (ship.FaultLasting ? FaultRepairCost : 0);
         if (damage <= 0.0 && wearCost <= 0)
             return new(0, 0, "Hull is already sound.");
 
@@ -980,6 +981,7 @@ public sealed partial class Campaign
             material: Material.Alloy, units: quote.Alloy, ship: ship.Id);
         ship.HitPoints = ship.MaximumHull;
         if (ship.ModuleWear is { } wear) Array.Clear(wear);
+        ClearFault(ship);
         if (ship.Banner == Banner.Freehold) State.Progress.Repairs++;
 
         // Major hull repairs pull modestly on local Alloy demand.

@@ -780,6 +780,19 @@ public static class Catalog
         return PartList[index];
     }
 
+    // Gimbal half-angle in radians: how far a gun mount slews off the bow to meet a locked target's lead point.
+    // Long-range lances stay nearly bow-fixed; close-range and utility mounts swing wider. Non-guns return 0.
+    public static float Gimbal(Module gun) => gun switch
+    {
+        Module.Coilgun => 4f * MathF.PI / 180f,
+        Module.ArcLance => 1.5f * MathF.PI / 180f,
+        Module.Scattergun => 6f * MathF.PI / 180f,
+        Module.PrismDriver => 3f * MathF.PI / 180f,
+        Module.StasisOrb => 8f * MathF.PI / 180f,
+        Module.ShieldLeech => 5f * MathF.PI / 180f,
+        _ => 0f
+    };
+
     public static HullSpec Ship(Hull hull)
     {
         var index = (int)hull;
