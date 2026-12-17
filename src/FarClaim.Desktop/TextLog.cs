@@ -19,7 +19,16 @@ internal sealed partial class Drawing
     public List<TextDraw>? TextLog { get; set; }
 
     /// <summary>Forgets text already drawn under an opaque popover, so the gate judges only what stays visible.</summary>
-    public void CoverText(Rectangle panel) => TextLog?.RemoveAll(text => panel.Intersects(text.Bounds));
+    /// <remarks>The panel is in layout units. It is mapped like the text bounds, so a dense scene raster still matches.</remarks>
+    public void CoverText(Rectangle panel)
+    {
+        if (TextLog is null) return;
+        var a = Vector2.Transform(new Vector2(panel.Left, panel.Top), textTransform);
+        var b = Vector2.Transform(new Vector2(panel.Right, panel.Bottom), textTransform);
+        var covered = new Rectangle((int)MathF.Floor(MathF.Min(a.X, b.X)), (int)MathF.Floor(MathF.Min(a.Y, b.Y)),
+            (int)MathF.Ceiling(MathF.Abs(b.X - a.X)), (int)MathF.Ceiling(MathF.Abs(b.Y - a.Y)));
+        TextLog.RemoveAll(text => text.Target == textTarget && covered.Intersects(text.Bounds));
+    }
 
     private void NoteBegin(Matrix? transform, BlendState? blend, bool scissor)
     {
