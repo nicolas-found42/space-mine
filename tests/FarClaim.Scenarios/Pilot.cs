@@ -180,7 +180,7 @@ internal sealed partial class Pilot(int seed, bool recordProof = false)
         else Segments.Add(new(count, input, []));
     }
 
-    public void ConfirmResume(int ticks, FlightInput input = default, string context = "late war")
+    public void ConfirmResume(int ticks, FlightInput input = default, string context = "late war", Action? validate = null)
     {
         if (ticks < 0) throw new ArgumentOutOfRangeException(nameof(ticks), ticks, "A resume window cannot run backwards; tick counts must not be negative.");
         var restored = Campaign.Deserialize(Game.Serialize());
@@ -195,6 +195,7 @@ internal sealed partial class Pilot(int seed, bool recordProof = false)
             var step = Math.Min(stride, ticks - done);
             Check.Tick(restored, step, input);
             Tick(step, input);
+            validate?.Invoke();
             done += step;
             identical = restored.Digest() == Game.Digest();
             if (identical && firstBad < 0) lastGood = done;

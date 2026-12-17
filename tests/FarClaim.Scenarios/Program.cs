@@ -159,7 +159,7 @@ try
         Console.WriteLine($"{route} replay: seed {seed}, {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
         return 0;
     }
-    if (args.Length != 0) throw new ArgumentException("Use --inspect-playtest-save file, --record directory [--trade-led | --opening | --opening-award | --frontier-recovery] [--seed n], or omit arguments to run the scenarios.");
+    if (args.Length != 0) throw new ArgumentException("Use --inspect-playtest-save file, --matrix directory [--route production|trade [--seed n]], --record directory [--trade-led | --opening | --opening-award | --frontier-recovery] [--seed n], or omit arguments to run the scenarios.");
     var failed = 0;
     foreach (var scenario in scenarios)
     {
@@ -566,7 +566,7 @@ static void PlayFurther(Pilot pilot, bool tradeLed, bool recovery)
         ship.Crew >= ship.RequiredCrew).Take(farPorts.Length).ToArray();
     for (var reserve = 0; reserve < reservePilots.Length; reserve++)
         pilot.Command(new Assign(reservePilots[reserve].Id,
-            new(Duty.Haul, Catalog.Home, farPorts[reserve], Material.Cells, StockTarget: 28)));
+            new(Duty.Haul, Catalog.Home, farPorts[reserve], Material.Cells, StockTarget: tradeLed ? 16 : 28)));
     pilot.Mark("16-relay-supply-fleet");
 
     var suppliedMarker = false;
@@ -614,6 +614,13 @@ static void PlayFurther(Pilot pilot, bool tradeLed, bool recovery)
     pilot.Mark("18-campaign-victory");
     if (recovery)
     {
+        if (game.ConnectedClaims() < 7 && game.Credits < 350)
+        {
+            foreach (var crew in game.State.Ships.Where(ship => ship is { Banner: Banner.Freehold, Alive: true } &&
+                ship.Id != pilot.Ship.Id && ship.Order.Duty is Duty.Haul or Duty.Mine).ToArray())
+                pilot.Command(new Assign(crew.Id, Order.StandbyAt(crew.Sector)));
+            RaiseCashAbroad(pilot, 1800);
+        }
         for (var refill = 0; refill < 22 && game.ConnectedClaims() < 7; refill++)
             ResupplyCorridor(pilot, ownership);
         ExerciseFrontierRecovery(pilot, ownership);
@@ -709,12 +716,16 @@ static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned)
 {
     var game = pilot.Game;
     const int replacement = 6;
-    var at = owned.Where(id => id != Catalog.Home && game.At(id).Port is { Stock.Cells: > 0 } relay &&
+    var candidates = owned.Where(id => id != Catalog.Home && game.At(id).Port is { Stock.Cells: > 0 } relay &&
             relay.Stock.Cells < pilot.Ship.Capacity - replacement && !relay.Has(Facility.Refinery) &&
             !game.State.Ships.Any(ship => ship is { Banner: Banner.Freehold, Alive: true, Order.Duty: Duty.Haul,
                 Order.Material: Material.Cells } && ship.Order.Destination == id))
         .OrderBy(id => LaneDistance(game, pilot.Ship.Sector, id))
-        .ThenBy(id => Catalog.Neighbors(id).ToArray().Count(owned.Contains)).ThenBy(id => id.Value).First();
+        .ThenBy(id => Catalog.Neighbors(id).ToArray().Count(owned.Contains)).ThenBy(id => id.Value).ToArray();
+    var at = candidates[0];
+    if (owned.Count(id => id != at && game.At(id).Port!.Stock.Cells < 6) >= 2)
+        at = candidates.Where(id => Campaign.Connected(Catalog.Home, id))
+            .OrderBy(id => game.At(id).Port!.Stock.Cells).DefaultIfEmpty(at).First();
     MoveToPort(pilot, at);
     var sector = game.At(at);
     var port = sector.Port!;
@@ -727,6 +738,8 @@ static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned)
     Check.That(initialConnected >= 7 && sector.Controller == Banner.Freehold && game.Supplied(at),
         $"Recovery exercise did not start with an operating seven-sector corridor ({initialConnected}; " +
         $"{string.Join(", ", owned.Select(id => $"{id.Value}:{game.At(id).Port?.Stock.Cells}/{game.At(id).Port?.SupplySeconds}"))}).");
+    Console.WriteLine("    starting recovery: " + string.Join(", ", owned.Select(id =>
+        $"{id.Value}:{game.At(id).Port?.Stock.Cells}/{game.At(id).Port?.SupplySeconds}/{game.At(id).Controller}")));
     var removed = port.Stock.Cells;
     var previousCargo = pilot.Ship.Cargo.Cells;
     if (pilot.Ship.Capacity - pilot.Ship.Cargo.Total < removed + replacement)
@@ -751,20 +764,85 @@ static void ExerciseFrontierRecovery(Pilot pilot, IReadOnlyList<SectorId> owned)
     MoveToPort(pilot, Catalog.Home);
     Await(pilot, () => game.Local.Port!.Stock.Cells >= replacement, 95, "replacement cells for interrupted relay");
     pilot.Command(new Store(Material.Cells, replacement));
+    var spare = 0;
+    if (owned.Any(id => id != Catalog.Home && id != at && game.At(id).Port!.Stock.Cells < 4))
+    {
+        spare = Math.Max(0, Math.Min(game.Local.Port!.Stock.Cells - 4,
+            Math.Min(12, pilot.Ship.Capacity - pilot.Ship.Cargo.Total)));
+        if (spare > 0) pilot.Command(new Store(Material.Cells, spare));
+        var buy = Math.Min(game.Local.Port!.MarketStock.Cells,
+            Math.Min(20 - spare, pilot.Ship.Capacity - pilot.Ship.Cargo.Total));
+        while (buy > 0)
+        {
+            if (pilot.TryAvailable(new Exchange(Material.Cells, buy)).Ok) { spare += buy; break; }
+            buy /= 2;
+        }
+    }
     pilot.Mark($"20-claim-routes-{at.Value}");
     MoveToPort(pilot, at);
     pilot.Command(new Store(Material.Cells, -replacement));
-    Check.That(port.Stock.Cells == replacement && pilot.Ship.Cargo.Cells == held,
+    Check.That(port.Stock.Cells == replacement && pilot.Ship.Cargo.Cells == held + spare,
         "The recovery delivery duplicated, lost or diverted the replacement cells.");
     Await(pilot, () => sector.Controller == Banner.Freehold, 70, "replacement lot to restore the claim");
-    Check.That(game.Supplied(at) && pilot.Ship.Cargo.Cells == held,
+    Check.That(game.Supplied(at) && pilot.Ship.Cargo.Cells >= held,
         "The physically delivered lot did not restore the named relay or changed custody of the original cells.");
+    Console.WriteLine("    after six-cell recovery: " + string.Join(", ", owned.Select(id =>
+        $"{id.Value}:{game.At(id).Port?.Stock.Cells}/{game.At(id).Port?.SupplySeconds}/{game.At(id).Controller}")));
+    const int holdSeconds = 20;
+    bool EntireCorridorSupplied() => owned.All(id => game.ProofEndpointsInCorridor(
+        new(CorridorEvidence.ReserveEndurance, Catalog.Home, id), fullySupplied: true));
+    bool ReadyForHold() => EntireCorridorSupplied() && owned.All(id =>
+        game.At(id).Port is { } relay && relay.SupplySeconds + relay.Stock.Cells * 10 >= holdSeconds + 3);
+    for (var refill = 0; refill < 12 && !ReadyForHold(); refill++)
+    {
+        if (pilot.Ship.Cargo.Cells - held < 15 && game.Credits < 150)
+            ProcessRecoveryIce(pilot, owned);
+        ResupplyCorridor(pilot, owned, retainedCells: held, reserveSeconds: 105);
+    }
+    Check.That(ReadyForHold() && pilot.Ship.Cargo.Cells >= held && sector.Controller == Banner.Freehold,
+        "Could not secure the restored corridor: " + string.Join(", ",
+            owned.Select(id => $"{id.Value}:{game.At(id).Port?.Stock.Cells}/{game.At(id).Port?.SupplySeconds}/hp{game.At(id).Port?.Integrity}/" +
+            $"{game.At(id).Port?.Owner}/{game.At(id).Controller}/{game.At(id).HostileSeconds}")));
     pilot.Mark($"20-claim-restored-{at.Value}");
-    pilot.ConfirmResume(20 * Campaign.TicksPerSecond, context: "restored corridor");
-    Check.That(game.Supplied(at) && sector.Controller == Banner.Freehold,
-        "The restored relay did not stay supplied through the follow-up hold.");
+    pilot.ConfirmResume(holdSeconds * Campaign.TicksPerSecond, context: "restored corridor", validate: () =>
+        Check.That(EntireCorridorSupplied() && game.Supplied(at) && sector.Controller == Banner.Freehold &&
+            pilot.Ship.Cargo.Cells >= held,
+            $"The whole corridor did not stay supplied at tick {game.State.Tick}: {game.ConnectedClaims()} linked claims."));
     pilot.Mark($"20-claim-stable-{at.Value}");
     Console.WriteLine($"    {Catalog.Sector(at).Name} recharged from {replacement} t delivered, with {removed} t of withdrawn cells still aboard.");
+}
+
+static void ProcessRecoveryIce(Pilot pilot, IReadOnlyList<SectorId> owned)
+{
+    var game = pilot.Game;
+    if (pilot.Ship.Fit.Plant != Module.Fractionator) return;
+    var room = pilot.Ship.Capacity - pilot.Ship.Cargo.Total;
+    if (room < 8) return;
+    var origin = pilot.Ship.Sector;
+    var source = owned.Where(at => game.FindLane(origin, at, Banner.Freehold, false, out _, out _) &&
+            game.At(at).Rocks.Any(rock => rock.Material == Material.Ice && rock.Units > 0))
+        .OrderBy(at => LaneDistance(game, origin, at)).ThenByDescending(at => game.At(at).Port!.Stock.Ice)
+        .Select(at => (SectorId?)at).FirstOrDefault();
+    if (source is not { } at) return;
+    MoveToPort(pilot, at);
+    var desired = Math.Min(room, 46);
+    var stocked = Math.Min(desired, game.Local.Port!.Stock.Ice);
+    if (stocked > 0) pilot.Command(new Store(Material.Ice, stocked));
+    var visited = new HashSet<Rock>();
+    while (pilot.Ship.Cargo.Ice < desired && pilot.Ship.Cargo.Total < pilot.Ship.Capacity && visited.Count < 6)
+    {
+        var rock = game.Local.Rocks.Where(rock => rock.Material == Material.Ice && !visited.Contains(rock))
+            .MinBy(rock => Vector2.DistanceSquared(pilot.Ship.Position, rock.Position));
+        if (rock is null) break;
+        visited.Add(rock);
+        pilot.Mine(rock, desired - pilot.Ship.Cargo.Ice, material: Material.Ice);
+    }
+    pilot.Dock();
+    while (pilot.Ship.Cargo.Ice >= 2)
+    {
+        if (pilot.Ship.Heat > 82) pilot.Tick(Campaign.TicksPerSecond);
+        else pilot.Command(new ServicePlant(Material.Ice));
+    }
 }
 
 static void SellHomeStockAbroad(Pilot pilot, Material material, int quantity, SectorId? market = null)
@@ -1203,22 +1281,24 @@ static void ResumeIceCrew(Pilot pilot, Port refinery)
     if (crew?.UnpaidOrder is { } order) pilot.Command(new Assign(crew.Id, order));
 }
 
-static void ResupplyCorridor(Pilot pilot, IReadOnlyList<SectorId> ownership)
+static void ResupplyCorridor(Pilot pilot, IReadOnlyList<SectorId> ownership,
+    int retainedCells = 0, int reserveSeconds = 245)
 {
     var game = pilot.Game;
     int Stock(SectorId at) => game.At(at).Port!.Stock.Cells;
+    int Available() => pilot.Ship.Cargo.Cells - retainedCells;
     int Endurance(SectorId at) => 14 * Stock(at) + game.At(at).Port!.SupplySeconds;
     int Hops(SectorId from, SectorId to) => game.FindLane(from, to, Banner.Freehold, false, out _, out var hops)
         ? hops : int.MaxValue;
 
-    var threatened = ownership.Where(at => Endurance(at) < 245).OrderBy(Endurance).ThenBy(at => at.Value).ToList();
+    var threatened = ownership.Where(at => Endurance(at) < reserveSeconds).OrderBy(Endurance).ThenBy(at => at.Value).ToList();
     if (threatened.Count == 0)
     {
         pilot.Tick(25 * Campaign.TicksPerSecond);
         return;
     }
 
-    var kept = pilot.Ship.Cargo.Cells;
+    var kept = Available();
     var room = pilot.Ship.Capacity - pilot.Ship.Cargo.Total;
     if (kept < 15 && room > 0)
     {
@@ -1233,7 +1313,7 @@ static void ResupplyCorridor(Pilot pilot, IReadOnlyList<SectorId> ownership)
             if (take > 0) pilot.Command(new Store(Material.Cells, take));
         }
     }
-    if (pilot.Ship.Cargo.Cells < 35 && pilot.Ship.Fit.Plant == Module.Fractionator)
+    if (Available() < 35 && pilot.Ship.Fit.Plant == Module.Fractionator)
     {
         var iceSource = ownership.Where(at => game.At(at).Port!.Stock.Ice >= 24)
             .OrderByDescending(at => Math.Min(70, game.At(at).Port!.Stock.Ice) - 8 * Hops(pilot.Ship.Sector, at))
@@ -1241,7 +1321,7 @@ static void ResupplyCorridor(Pilot pilot, IReadOnlyList<SectorId> ownership)
         if (iceSource is { } iceAt)
         {
             MoveToPort(pilot, iceAt);
-            for (var batch = 0; batch < 2 && pilot.Ship.Cargo.Cells < 58; batch++)
+            for (var batch = 0; batch < 2 && Available() < 58; batch++)
             {
                 var ice = Math.Min(game.Local.Port!.Stock.Ice, pilot.Ship.Capacity - pilot.Ship.Cargo.Total);
                 ice -= ice % 2;
@@ -1255,7 +1335,7 @@ static void ResupplyCorridor(Pilot pilot, IReadOnlyList<SectorId> ownership)
             }
         }
     }
-    if (pilot.Ship.Cargo.Cells < 20 && room > 0 && game.Credits >= 50)
+    if (Available() < 20 && room > 0 && game.Credits >= 50)
     {
         var seller = game.State.Sectors.Where(sector => sector.Port is { MarketStock.Cells: >= 5 } port &&
             port.Has(Facility.Exchange) && game.Accessible(Banner.Freehold, sector.Id))
@@ -1269,21 +1349,22 @@ static void ResupplyCorridor(Pilot pilot, IReadOnlyList<SectorId> ownership)
             while (buy > 0 && !pilot.TryAvailable(new Exchange(Material.Cells, buy)).Ok) buy /= 2;
         }
     }
-    if (pilot.Ship.Cargo.Cells == 0)
+    if (Available() == 0)
     {
         MoveToPort(pilot, Catalog.Home);
         RaiseWakeFunds(pilot);
         pilot.Tick(14 * Campaign.TicksPerSecond);
         return;
     }
-    while (threatened.Count > 0 && pilot.Ship.Cargo.Cells > 0)
+    while (threatened.Count > 0 && Available() > 0)
     {
         // Imminent outages go first. Otherwise prefer a short replenishment leg.
         var endpoint = threatened.OrderBy(at => Endurance(at) + 22 * Hops(pilot.Ship.Sector, at))
             .ThenBy(at => at.Value).First();
         threatened.Remove(endpoint);
         MoveToPort(pilot, endpoint);
-        var give = Math.Min(pilot.Ship.Cargo.Cells, Math.Max(0, 27 - Stock(endpoint)));
+        var desiredStock = retainedCells > 0 ? 8 : 27;
+        var give = Math.Min(Available(), Math.Max(0, desiredStock - Stock(endpoint)));
         give = Math.Min(give, game.AvailableCapacity(endpoint, false));
         if (give > 0) pilot.Command(new Store(Material.Cells, -give));
     }

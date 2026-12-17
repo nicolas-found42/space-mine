@@ -23,9 +23,15 @@ run scenarios dotnet "$core"
 run assets python3 scripts/art_workbench.py --verify --output src/FarClaim.Desktop/Assets
 run matrix dotnet "$core" --matrix "$out/routes"
 for seed in 41702 41703 41704; do
-    for route in production trade; do
-        run "replay-$seed-$route" dotnet "$desktop" --playtest "$out/routes/$seed-$route"
-    done
+    # Each replay writes only to its own route directory and report.
+    run "replay-$seed-production" dotnet "$desktop" --playtest "$out/routes/$seed-production" &
+    production=$!
+    run "replay-$seed-trade" dotnet "$desktop" --playtest "$out/routes/$seed-trade" &
+    trade=$!
+    failed=0
+    wait "$production" || failed=1
+    wait "$trade" || failed=1
+    test "$failed" = 0 || exit 1
 done
 for path in opening opening-award; do
     run "$path" dotnet "$core" --record "$out/$path" "--$path"
