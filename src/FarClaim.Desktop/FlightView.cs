@@ -888,6 +888,11 @@ internal sealed partial class FarClaimGame
         var aim = X(Campaign.Unit(ship.Heading));
         var tint = Procedural.Banners[(int)ship.Banner];
         var size = Campaign.ShipRadius(ship) * (player ? 3.55f : 2.7f);
+        if (!player && ShowsHullGlyph(ship, size))
+        {
+            DrawHullGlyph(ship, position, aim, tint);
+            return;
+        }
         if (!ship.Docked && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.56f))
             DrawDrive(ship, position, aim, size, Procedural.Pigment(ship.Fit.Paintwork.Trail, tint), player);
         DrawShipAssembly(ship, position, size, ship.Heading, player || !compressedContacts,
