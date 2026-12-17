@@ -18,6 +18,9 @@ internal sealed partial class Drawing
     /// <summary>Set by the capture probe for one frame; every Text and Head call is recorded while it is set.</summary>
     public List<TextDraw>? TextLog { get; set; }
 
+    /// <summary>Forgets text already drawn under an opaque popover, so the gate judges only what stays visible.</summary>
+    public void CoverText(Rectangle panel) => TextLog?.RemoveAll(text => panel.Intersects(text.Bounds));
+
     private void NoteBegin(Matrix? transform, BlendState? blend, bool scissor)
     {
         textTransform = transform ?? Matrix.Identity;
