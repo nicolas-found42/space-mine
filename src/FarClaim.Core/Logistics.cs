@@ -452,6 +452,8 @@ public sealed partial class Campaign
         var amount = sampling ? 1 : Math.Min(Math.Min(rock.Units, ship.Capacity - ship.Cargo.Total),
             CompanyCrewCut(ship));
         var material = sampling ? ship.Order.Material : rock.Material;
+        // Topping up a hold the depot only partly took continues the paid trip.
+        if (ship.Cargo.Total == 0) ship.TripWagesPaid = false;
         ship.Cargo = ship.Cargo.Add(material, amount);
         if (sampling) rock.TraceRemaining--;
         Extract(sector, rock, amount, ship.Position);
@@ -636,6 +638,7 @@ public sealed partial class Campaign
             Wait(ship, "Origin will not release cargo");
             return;
         }
+        ship.TripWagesPaid = false;
         Carry(ship, ship.Shipment!, clock);
     }
 
@@ -758,6 +761,7 @@ public sealed partial class Campaign
         var oneOffOrder = ship.Order.Autonomy.Mode == OrderMode.DeliverOnce;
         var configuredSource = ship.Order.Source;
         var paidCrew = ChargeDeliveryCrewPay(ship);
+        ship.TripWagesPaid = paidCrew && ship.Cargo.Total > 0;
         if (paidCrew)
         {
             ship.Voyage = Voyage.Delivering;

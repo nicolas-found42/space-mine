@@ -55,7 +55,7 @@ public sealed partial class Campaign
     private bool ChargeDeliveryCrewPay(Ship ship)
     {
         if (ship.Banner != Banner.Freehold || ship.Id == State.Flagship ||
-            ship.Order.Duty is not (Duty.Mine or Duty.Haul)) return true;
+            ship.Order.Duty is not (Duty.Mine or Duty.Haul) || ship.TripWagesPaid) return true;
         return ChargeCrewPay(ship, "delivery");
     }
 
