@@ -206,4 +206,32 @@ internal sealed partial class FarClaimGame
                 : $"NEXT · STOCK A CELL IN {name} DEPOT TO RECHARGE";
         }
     }
+
+    // Shield-link state for a Freehold escort (its own link) or for a ship an escort is guarding
+    // (the best link covering it), in the short form the tactical contact label has room for.
+    private string? WardTag(Ship ship)
+    {
+        if (ship.Banner != Banner.Freehold) return null;
+        if (ship.Order.Ward is not null) return $"WARD {ShortWard(campaign.AssessWard(ship))}";
+        WardCoverage? best = null;
+        foreach (var escort in campaign.State.Ships)
+        {
+            if (!escort.Alive || escort.Order.Ward != ship.Id) continue;
+            var coverage = campaign.AssessWard(escort);
+            if (best is null || coverage.Condition == WardCondition.Ready ||
+                coverage.Condition == WardCondition.Recovering && best.Value.Condition != WardCondition.Ready) best = coverage;
+        }
+        return best is { } link ? $"WARDED {ShortWard(link)}" : null;
+
+        static string ShortWard(WardCoverage coverage) => coverage.Condition switch
+        {
+            WardCondition.Ready => "READY",
+            WardCondition.InTransit => "IN TRANSIT",
+            WardCondition.OutOfRange => "OUT OF RANGE",
+            WardCondition.ShieldEmpty => "SHIELDS DOWN",
+            WardCondition.Recovering => $"RECOVERS {coverage.RecoverySeconds}s",
+            WardCondition.WardMissing => "LOST",
+            _ => "OFF"
+        };
+    }
 }

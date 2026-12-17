@@ -401,7 +401,45 @@ internal sealed partial class FarClaimGame
                 Expect("NEXT · KEEP BOTH RELAYS CLAIMED, SUPPLIED AND CLEAR", "A contested witnessed proof did not name the hold condition.");
                 Console.WriteLine("Corridor proof dossier names the next step: load, store, recharge, stock a cell, then hold.");
                 break;
-            case 96:
+            case 100:
+            {
+                campaign = Campaign.New();
+                var flagship = campaign.Flagship;
+                flagship.Position = default;
+                flagship.Velocity = default;
+                flagship.Docked = false;
+                camera = default;
+                zoom = desiredZoom = 1;
+                var escort = AddProbeShip(Hull.Escort);
+                escort.Position = new(380, 120);
+                escort.Order = new(Duty.Escort, Catalog.Home, Catalog.Home, Ward: flagship.Id);
+                probeReadoutShip = escort.Id;
+                var hauler = AddProbeShip(Hull.Hauler);
+                hauler.Position = new(470, -190);
+                hauler.Order = new(Duty.Haul, Catalog.Home, Catalog.Neighbors(Catalog.Home)[0]);
+                var second = AddProbeShip(Hull.Escort);
+                second.Position = new(560, 40);
+                second.Order = new(Duty.Escort, Catalog.Home, Catalog.Home, Ward: hauler.Id);
+                second.Shield = 0;
+                Navigate(Deck.Cockpit);
+                break;
+            }
+            case 101:
+                captureNext = "173-tactical-ward-status";
+                break;
+            case 102:
+                if (campaign.AssessWard(campaign.Find(probeReadoutShip)!).Condition != WardCondition.Ready)
+                    throw new InvalidOperationException("The readout probe escort was not in ready shield range.");
+                Expect("WARD READY", "A ready escort did not show its shield link in its contact label.");
+                Expect("WARD SHIELDS DOWN", "An escort with empty shields did not show the broken link.");
+                Expect("WARDED SHIELDS DOWN", "A guarded hauler did not show its escort's link state.");
+                campaign.Find(probeReadoutShip)!.Position = new(-520, -120);
+                break;
+            case 104:
+                Expect("WARD OUT OF RANGE", "An escort beyond shield range did not report it.");
+                Console.WriteLine("Tactical contact labels show escort and ward shield-link status.");
+                break;
+            case 105:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
