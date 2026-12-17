@@ -7,7 +7,8 @@ public sealed partial class StrategicDiplomacyState
 {
     public int NextFoundingProject { get; set; }
     public List<FrontierFounding> FoundingProjects { get; set; } = [];
-    public Dictionary<Banner, FoundingReadiness> FoundingDecisions { get; set; } = [];
+    // Sorted so a save written after a remove and re-add matches one written after a reload.
+    public SortedDictionary<Banner, FoundingReadiness> FoundingDecisions { get; set; } = [];
     public Dictionary<Banner, RivalWarWarning> WarWarnings { get; set; } = [];
     public Dictionary<int, RaiderWarning> RaiderWarnings { get; set; } = [];
     public Dictionary<int, long> RaiderCooldowns { get; set; } = [];
