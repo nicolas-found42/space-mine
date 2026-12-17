@@ -1259,6 +1259,7 @@ internal sealed partial class FarClaimGame : Game
         frame.Dispose();
         denseFrame?.Dispose();
         emissiveBloom?.Dispose();
+        displayFilter?.Dispose();
         dossierFrame?.Dispose();
         base.UnloadContent();
     }
@@ -1381,7 +1382,7 @@ internal sealed partial class FarClaimGame : Game
             using var scaled = new RenderTarget2D(GraphicsDevice, size.BackBufferWidth, size.BackBufferHeight);
             GraphicsDevice.SetRenderTarget(scaled);
             GraphicsDevice.Clear(Ink.Background);
-            draw.Begin(blend: BlendState.Opaque);
+            draw.Begin(blend: BlendState.Opaque, effect: PresentationFilter());
             PresentCanvas();
             draw.End();
             DrawPresentationNotice(size.BackBufferWidth, size.BackBufferHeight);
@@ -1393,7 +1394,7 @@ internal sealed partial class FarClaimGame : Game
             captureNext = null;
         }
         GraphicsDevice.Clear(new Color(5, 8, 15));
-        draw.Begin(blend: BlendState.Opaque);
+        draw.Begin(blend: BlendState.Opaque, effect: PresentationFilter());
         PresentCanvas();
         draw.End();
         var presentation = GraphicsDevice.PresentationParameters;

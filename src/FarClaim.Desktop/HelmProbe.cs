@@ -277,6 +277,7 @@ internal sealed partial class FarClaimGame
                 if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != Math.Min(24, InputBindings.Actions.Length - 24))
                     throw new InvalidOperationException("Bindings were lost across pagination.");
                 ProbeBloomSetting(Click);
+                ProbeDisplayFilter(Click);
                 Pad(0);
                 Pad(Buttons.B);
                 if (deck != Deck.Help) throw new InvalidOperationException("Controller Back did not return from Settings.");
@@ -308,6 +309,7 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Controller navigated decks, adjusted audio, reflowed the 130% bindings table, and flew with analog thrust and aim.");
                 break;
             case 35:
+                settings.DisplayFilter = 0;
                 ResizeProbeWindow(1024, 640);
                 OpenSettings();
                 break;

@@ -336,8 +336,9 @@ internal sealed partial class FarClaimGame
         var half = (width - 12) / 2;
         Section("DISPLAY & COMFORT", left, box.Y + 16, Cyan, Mark.Menu);
         var row = box.Y + 52;
-        var height = spacious ? 66 : 34;
-        var rowStep = spacious ? 84 : 42;
+        // Seven rows clear the autosave line at the bottom; compact rows keep 60 px hit targets.
+        var height = spacious ? 60 : 28;
+        var rowStep = spacious ? 69 : 32;
         Control(new(left, row, half, height), "DISPLAY MODE", CycleDisplayMode,
             style: ControlStyle.Secondary,
             visible: $"DISPLAY · {DisplayModeNames[settings.DisplayMode]}");
@@ -376,6 +377,9 @@ internal sealed partial class FarClaimGame
         Control(new(left + half + 12, row, half, height), "BLOOM", CycleBloom, enabled: ForcedBloom is null,
             disabledReason: "FAR_CLAIM_BLOOM sets the bloom backend for this run.", style: ControlStyle.Secondary,
             visible: BloomCaption, accessibleText: $"{BloomCaption}. Low Flash and reduced motion suppress it.");
+        row += rowStep;
+        Control(new(left, row, half, height), "DISPLAY FILTER", CycleDisplayFilter, style: ControlStyle.Secondary,
+            visible: DisplayFilterCaption, accessibleText: $"{DisplayFilterCaption}. Greyscale removes hue; high contrast deepens panels and lifts dim text.");
         row += rowStep;
         Control(new(left, row, half, height), "SAVE CAMPAIGN", () => Save(announce: true),
             style: ControlStyle.Primary, glyph: Mark.Check, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Save)),
