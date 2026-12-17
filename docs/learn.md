@@ -1,0 +1,53 @@
+# From a single ship to seven claims
+
+You can fly one ship at a time. A distant relay still needs fuel while you’re cutting rock at home. The campaign gives you a way to keep supplies moving while you fly elsewhere.
+
+## Save slots
+
+A slot holds one campaign and its recent saves. An empty slot opens the chart. A populated slot resumes your expedition. The demo and each [data mod](implementation/data-mods.md) use separate slots. [Keep a second campaign](saves.md) if you want to compare two starts.
+
+## The chart
+
+A seed determines the layout you preview. Classic lanes use the original network. Seeded lanes vary with the seed. A slash through a system means deadspace. Ships can pass through, but you can’t place a relay there. Count the usable stops when you plan a route.
+
+[Campaign settings](controls.md#campaign-settings) let you change how much pressure you face while learning to fly.
+
+## Survey and recovery
+
+A survey reveals what’s inside a rock. The cut lands where the beam touches its face. When a piece breaks away, the cut may point through empty space. Move the beam to a fresh face to keep working.
+
+Loose ore still needs a clear path to the tractor and room in your hold. If the hold stays empty, ease closer or move around the fragment blocking the path. A heavy ship takes longer to stop. Start braking early on the trip home.
+
+Different beams change what you can recover. [Choose a fitting](fittings.md) for the job before leaving port.
+
+## Exchange and depot
+
+The Exchange buys cargo for credits. A depot holds physical stock for industry and supply. For example, selling ore funds a new ship, while unloading ore at a depot gives a refinery material for alloy. Check the receiver before dispatching a load.
+
+## Charters and crew orders
+
+A charter pays for reaching a milestone. Filing **Cash at the Wake** can fund a fitting or freight. A second hull lets you put a crew on a repeatable order while you keep control of the flagship.
+
+A mining order names a work sector, a commodity and a receiver. The delivery counts when the receiver unloads the cargo. A full hold on a stationary miner can mean that the receiver has no room. [Follow a first order](crew.md) from hiring through delivery.
+
+## Ship designs
+
+A blueprint records a ship design so you can reuse it or share it with another pilot. The [Workshop](implementation/workshop.md) lets you test a layout before spending credits. Blueprint Exchange reads designs from a local folder.
+
+## Claims and ratification
+
+A relay stakes a claim. Its depot needs flux cells to keep the beacon powered. A shortage or hostile presence can split an otherwise connected corridor. Check the Routes layer of the Atlas before expanding.
+
+For the Seven-Claim Charter, maintain seven connected, supplied and uncontested claims, five crewed ships and at least 100 t delivered by fleet orders. Meet the military or treaty requirement and complete the corridor proof in the Charter Office. Keep the corridor stable through the 180-second hold.
+
+Before the hold begins, you can choose Logistics Hegemony, Trade Alliance or Frontier Defense. Each changes the qualifying work and hold time. See [career progression](implementation/career.md) for the shared proof and pressure rules.
+
+## Simulation and replay
+
+The simulation advances in fixed steps called ticks. A recording saves commands and checkpoints. The desktop client can replay those commands and compare the resulting state with the recorded digest.
+
+A matching digest checks the simulated outcome. A [moderated playtest](playtesting.md) answers a different question. Can a new pilot discover the route unaided?
+
+### Rendering and diagnostics
+
+The desktop client draws the simulation, processes input and plays sound. A hidden capture still needs an OpenGL context. A benchmark measures application timing. Physical display latency and speaker output need separate measurements. See [diagnostic options](reference.md#desktop-diagnostics).
