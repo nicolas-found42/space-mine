@@ -274,7 +274,7 @@ internal sealed partial class FarClaimGame
                 if (bindingPage != 1) throw new InvalidOperationException("Controller could not page scaled bindings.");
                 break;
             case 34:
-                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != InputBindings.Actions.Length - 24)
+                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != Math.Min(24, InputBindings.Actions.Length - 24))
                     throw new InvalidOperationException("Bindings were lost across pagination.");
                 Pad(0);
                 Pad(Buttons.B);
@@ -296,13 +296,14 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Controller aim and thrust did not reach the helm.");
                 ProbeHeldMouseFire();
                 ProbeFlightVerbsAndInputOptions();
+                ProbeReboundContextKeys();
                 var normalized = InputBindings.CreateDefault();
                 normalized.Set(Bind.Thrust, Keys.A);
-                normalized.Set(Bind.Dock, Keys.Enter);
+                normalized.Set(Bind.Dock, Keys.F12);
                 normalized.Normalize();
-                if (normalized.Get(Bind.Thrust) != Keys.A || normalized.Get(Bind.Dock) != Keys.E ||
-                    InputBindings.Actions.Select(action => normalized.Get(action.Id)).Distinct().Count() != InputBindings.Actions.Length)
-                    throw new InvalidOperationException("Custom and corrupted bindings did not normalize to unique supported keys.");
+                if (normalized.Get(Bind.Thrust) != Keys.A || normalized.Get(Bind.Dock) != Keys.E || normalized.FirstConflict() is not null)
+                    throw new InvalidOperationException("Custom and corrupted bindings did not normalize to unique supported keys: " +
+                        $"thrust {normalized.Get(Bind.Thrust)}, dock {normalized.Get(Bind.Dock)}, {normalized.FirstConflict()}.");
                 Console.WriteLine("Controller navigated decks, adjusted audio, reflowed the 130% bindings table, and flew with analog thrust and aim.");
                 break;
             case 35:
@@ -333,11 +334,11 @@ internal sealed partial class FarClaimGame
                 break;
             case 38:
                 CheckViewport(1280, 720, compact: true);
-                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != InputBindings.Actions.Length - 24 ||
+                if (hotspots.Count(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)) != Math.Min(24, InputBindings.Actions.Length - 24) ||
                     hotspots.Where(item => item.Label.StartsWith("REBIND ", StringComparison.Ordinal)).Any(item => item.Rect.Height < 45))
                     throw new InvalidOperationException("Compact bindings lost the selected page or failed to enlarge hit targets.");
                 Click("KEY BINDING PAGE");
-                if (bindingPage != 0) throw new InvalidOperationException("Mapped pointer could not page bindings at 1280×720.");
+                if (bindingPage != 2 % ((InputBindings.Actions.Length + 23) / 24)) throw new InvalidOperationException("Mapped pointer could not page bindings at 1280×720.");
                 captureNext = "142-settings-1280x720";
                 break;
             case 39:

@@ -1885,7 +1885,10 @@ internal sealed partial class FarClaimGame
         draw.Circle(center, 174, Ink.Alpha(Cyan, 72), 1.6f, 48);
         draw.Circle(center, 112, Ink.Alpha(Cyan, 112), 1.2f, 44);
         draw.Center(CutModeNames[cutMode].Label.ToUpperInvariant(), new Vector2(center.X, center.Y - 16), 17, Ink.Amber);
-        draw.Center("WHEEL / 1-5 / CLICK", new Vector2(center.X, center.Y + 8), 12, Ink.Dim);
+        var wheelKeys = Bind.CutModes.Select(bindings.Get).ToArray();
+        var digits = wheelKeys.Select((key, i) => key == Keys.D1 + i).All(match => match) ? "1-5" :
+            string.Join(" ", wheelKeys.Select(InputBindings.KeyLabel));
+        draw.Center($"WHEEL / {digits} / CLICK", new Vector2(center.X, center.Y + 8), 12, Ink.Dim);
         for (var i = 0; i < CutModeNames.Length; i++)
         {
             var index = i;

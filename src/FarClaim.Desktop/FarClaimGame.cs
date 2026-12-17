@@ -354,7 +354,9 @@ internal sealed partial class FarClaimGame : Game
         var offset = new Vector2(mouse.X * (float)GraphicsDevice.PresentationParameters.BackBufferWidth / Math.Max(1, bounds.Width),
             mouse.Y * (float)GraphicsDevice.PresentationParameters.BackBufferHeight / Math.Max(1, bounds.Height));
         var onCanvas = TryMapPointer(offset, out cursor);
-        bool Press(Keys key) => keyboard.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
+        bool Press(Keys key) => key != Keys.None && keyboard.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
+        bool Down(string action) => bindings.Get(action) is var key && key != Keys.None && keyboard.IsKeyDown(key);
+        bool PressBind(string action) => Press(bindings.Get(action));
         if (!active)
         {
             lastKeyboard = keyboard;
@@ -374,12 +376,12 @@ internal sealed partial class FarClaimGame : Game
         if (deck == Deck.Setup)
         {
             var direction = pad.IsConnected ? RepeatControllerDirection(pad, elapsed) : Point.Zero;
-            if (Press(Keys.PageDown)) FocusPrimaryAction();
-            if (direction.Y != 0 || Press(Keys.Up) || Press(Keys.Down))
-                MoveFocusVertically(direction.Y != 0 ? direction.Y : Press(Keys.Down) ? 1 : -1);
-            if (direction.X != 0 || Press(Keys.Left) || Press(Keys.Right))
-                MoveFocusAcross(direction.X != 0 ? direction.X : Press(Keys.Right) ? 1 : -1);
-            if (Press(Keys.Enter) || PadPressed(Buttons.A))
+            if (PressBind(Bind.PrimaryFocus)) FocusPrimaryAction();
+            if (direction.Y != 0 || PressBind(Bind.FocusUp) || PressBind(Bind.FocusDown))
+                MoveFocusVertically(direction.Y != 0 ? direction.Y : PressBind(Bind.FocusDown) ? 1 : -1);
+            if (direction.X != 0 || PressBind(Bind.FocusLeft) || PressBind(Bind.FocusRight))
+                MoveFocusAcross(direction.X != 0 ? direction.X : PressBind(Bind.FocusRight) ? 1 : -1);
+            if (PressBind(Bind.Activate) || PadPressed(Buttons.A))
             {
                 if (focus < 0 || focus >= hotspots.Count) FocusPrimaryAction();
                 ActivateFocused();
@@ -392,7 +394,7 @@ internal sealed partial class FarClaimGame : Game
         }
         if (deck == Deck.Recovery)
         {
-            if (Press(Keys.Enter) || Press(Keys.Escape) || PadPressed(Buttons.A)) AcceptRecovery();
+            if (PressBind(Bind.Activate) || PressBind(Bind.Back) || PadPressed(Buttons.A)) AcceptRecovery();
             else if (onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released)
                 ActivateAt(cursor);
             lastKeyboard = keyboard;
@@ -419,12 +421,10 @@ internal sealed partial class FarClaimGame : Game
             return;
         }
         var controllerOwnsFrame = ReadControllerDeck(pad, previousPad, elapsed);
-        bool Down(string action) => keyboard.IsKeyDown(bindings.Get(action));
-        bool PressBind(string action) => Press(bindings.Get(action));
         if (deck == Deck.Cockpit && PressBind(Bind.Power))
             Apply(new RoutePower(campaign.Flagship.Id, NextEnum(campaign.Flagship.Fit.Tune.Power)));
         if (PressBind(Bind.Pilot)) Navigate(Deck.Cockpit);
-        if (PressBind(Bind.Atlas) || Press(Keys.M)) Navigate(deck == Deck.Atlas ? Deck.Cockpit : Deck.Atlas);
+        if (PressBind(Bind.Atlas) || PressBind(Bind.AtlasAlt)) Navigate(deck == Deck.Atlas ? Deck.Cockpit : Deck.Atlas);
         if (PressBind(Bind.Fleet))
         {
             if (FleetLockReason is { } reason) Toast(reason, false);
@@ -436,7 +436,7 @@ internal sealed partial class FarClaimGame : Game
             else Navigate(Deck.Charter);
         }
         if (PressBind(Bind.Station)) OpenLocalStation();
-        if (Press(Keys.F6)) Navigate(Deck.Atlas);
+        if (PressBind(Bind.AtlasOpen)) Navigate(Deck.Atlas);
         if (PressBind(Bind.DisplayToggle)) CycleDisplayMode();
         if (PressBind(Bind.Operations)) OpenMiningOperations();
         if (PressBind(Bind.Save)) Save(announce: true);
@@ -481,14 +481,14 @@ internal sealed partial class FarClaimGame : Game
         if (deck == Deck.Cockpit && PressBind(Bind.Gate)) ChooseNearestGate();
         if (deck == Deck.Atlas && routeDraft is null && postureDraft is null)
         {
-            if (occupiedClaimReview is null && Press(Keys.R)) MarkWaypoint();
-            else if (occupiedClaimReview is null && Press(Keys.G)) PlotFlight();
-            else if (Press(Keys.D1)) ChooseAtlasLayer(ChartLayer.Claims);
-            else if (Press(Keys.D2)) ChooseAtlasLayer(ChartLayer.Routes);
-            else if (Press(Keys.D3)) ChooseAtlasLayer(ChartLayer.Markets);
-            else if (Press(Keys.D4)) ChooseAtlasLayer(ChartLayer.Production);
+            if (occupiedClaimReview is null && PressBind(Bind.AtlasWaypoint)) MarkWaypoint();
+            else if (occupiedClaimReview is null && PressBind(Bind.AtlasPlot)) PlotFlight();
+            else if (PressBind(Bind.LayerClaims)) ChooseAtlasLayer(ChartLayer.Claims);
+            else if (PressBind(Bind.LayerRoutes)) ChooseAtlasLayer(ChartLayer.Routes);
+            else if (PressBind(Bind.LayerMarkets)) ChooseAtlasLayer(ChartLayer.Markets);
+            else if (PressBind(Bind.LayerProduction)) ChooseAtlasLayer(ChartLayer.Production);
         }
-        if (Press(Keys.PageUp)) FocusCommandWorkspace();
+        if (PressBind(Bind.WorkspaceFocus)) FocusCommandWorkspace();
         // The wheel opens on the middle button so a held right button keeps firing.
         var middleDown = deck == Deck.Cockpit && navCooldown == 0 && mouse.MiddleButton == ButtonState.Pressed;
         if (!middleDown)
@@ -501,8 +501,8 @@ internal sealed partial class FarClaimGame : Game
         radialHeld = middleDown && radialHoldSeconds >= .16f && !radialSelectedThisHold;
         if (deck == Deck.Cockpit && RadialOpen)
         {
-            for (var i = 0; i < 5; i++)
-                if (Press(Keys.D1 + i)) { SelectCutMode(i); break; }
+            for (var i = 0; i < Bind.CutModes.Length; i++)
+                if (PressBind(Bind.CutModes[i])) { SelectCutMode(i); break; }
         }
         if (onCanvas && mouse.ScrollWheelValue != lastMouse.ScrollWheelValue)
         {
@@ -544,19 +544,19 @@ internal sealed partial class FarClaimGame : Game
                 }
             }
         }
-        if (deck != Deck.Cockpit && (Press(Keys.Down) || Press(Keys.Up)))
-            MoveDeckFocusVertically(Press(Keys.Down) ? 1 : -1);
-        if (deck != Deck.Cockpit && (Press(Keys.Right) || Press(Keys.Left)))
+        if (deck != Deck.Cockpit && (PressBind(Bind.FocusDown) || PressBind(Bind.FocusUp)))
+            MoveDeckFocusVertically(PressBind(Bind.FocusDown) ? 1 : -1);
+        if (deck != Deck.Cockpit && (PressBind(Bind.FocusRight) || PressBind(Bind.FocusLeft)))
         {
-            var direction = Press(Keys.Right) ? 1 : -1;
+            var direction = PressBind(Bind.FocusRight) ? 1 : -1;
             var name = focus >= 0 && focus < hotspots.Count ? hotspots[focus].Label : null;
             var adjustLevel = (deck == Deck.Help || deck == Deck.Settings) &&
                 (keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift));
             if (adjustLevel && IsMixerLabel(name)) AdjustSettingSlider(name!, direction * .05f);
             else if (!MoveChartFocus(direction, 0)) MoveFocusAcross(direction);
         }
-        if (deck != Deck.Cockpit && Press(Keys.PageDown)) FocusPrimaryAction();
-        if (deck != Deck.Cockpit && Press(Keys.Enter)) ActivateFocused();
+        if (deck != Deck.Cockpit && PressBind(Bind.PrimaryFocus)) FocusPrimaryAction();
+        if (deck != Deck.Cockpit && PressBind(Bind.Activate)) ActivateFocused();
         var usedClick = onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released &&
             ActivateAt(cursor);
         bool FlightPressed(Buttons action) => FlightDown(pad, action) && !FlightDown(previousPad, action);
@@ -599,17 +599,17 @@ internal sealed partial class FarClaimGame : Game
                 else if (FlightPressed(Buttons.DPadRight)) CycleCutMode(1);
             }
         }
-        var turn = (Down(Bind.TurnRight) || keyboard.IsKeyDown(Keys.Right) ? 1 : 0) -
-            (Down(Bind.TurnLeft) || keyboard.IsKeyDown(Keys.Left) ? 1 : 0);
+        var turn = (Down(Bind.TurnRight) || Down(Bind.TurnRightAlt) ? 1 : 0) -
+            (Down(Bind.TurnLeft) || Down(Bind.TurnLeftAlt) ? 1 : 0);
         if (deck == Deck.Cockpit && PressBind(Bind.FlightAssist)) ToggleFlightAssist();
-        var thrust = (Down(Bind.Thrust) || keyboard.IsKeyDown(Keys.Up) ? 1 : 0) -
+        var thrust = (Down(Bind.Thrust) || Down(Bind.ThrustAlt) ? 1 : 0) -
             (Down(Bind.Reverse) ? 1 : 0) + padThrust;
         var strafe = (Down(Bind.StrafeRight) ? 1 : 0) - (Down(Bind.StrafeLeft) ? 1 : 0) + padStrafe;
-        var brake = padFlight && FlightDown(pad, Buttons.LeftShoulder) || Down(Bind.Brake) || keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down);
-        var shiftHeld = Down(Bind.CursorAim) || keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
+        var brake = padFlight && FlightDown(pad, Buttons.LeftShoulder) || Down(Bind.Brake) || Down(Bind.BrakeAlt) || Down(Bind.BrakeArrow);
+        var shiftHeld = Down(Bind.CursorAim) || Down(Bind.CursorAimAlt);
         if (settings.ToggleCursorAim)
         {
-            if (deck == Deck.Cockpit && PressBind(Bind.CursorAim)) cursorAimLatched = !cursorAimLatched;
+            if (deck == Deck.Cockpit && (PressBind(Bind.CursorAim) || PressBind(Bind.CursorAimAlt))) cursorAimLatched = !cursorAimLatched;
             shiftHeld = cursorAimLatched;
         }
         else cursorAimLatched = false;
@@ -652,8 +652,7 @@ internal sealed partial class FarClaimGame : Game
         drifting = Down(Bind.Drift);
         var dash = PressBind(Bind.Dash);
         var vent = PressBind(Bind.Vent);
-        var helmReferencePressed = Press(Keys.D1) || Press(Keys.D2) || Press(Keys.D3) ||
-            Press(Keys.D4) || Press(Keys.D5) || Press(Keys.D6);
+        var helmReferencePressed = Array.Exists(Bind.HelmReferences, PressBind);
         var cursorAim = !contactPicking && (!controllerActive || shiftHeld || mouseMine || mouseFire) && onCanvas && overFlight && !RadialOpen &&
             (mouseSteering ? true : shiftHeld) &&
             (reference == Reference.None && !helmReferencePressed || mouseMine || mouseFire || shiftHeld);

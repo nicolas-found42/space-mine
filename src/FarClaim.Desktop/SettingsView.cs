@@ -257,9 +257,17 @@ internal sealed partial class FarClaimGame
             rebindingAction = null;
             return;
         }
+        if (key == Keys.Delete && action.Optional)
+        {
+            bindings.Set(action.Id, Keys.None);
+            rebindingAction = null;
+            bindingNotice = $"CLEARED {action.Label.ToUpperInvariant()}";
+            SaveBindingsQuietly();
+            return;
+        }
         if (!InputBindings.IsAssignable(action.Id, key))
         {
-            bindingNotice = $"{InputBindings.KeyLabel(key)} IS RESERVED BY THE FLIGHT COMPUTER OR DECK NAVIGATION";
+            bindingNotice = $"{InputBindings.KeyLabel(key)} IS RESERVED";
             return;
         }
         var conflict = bindings.Conflict(action.Id, key);
@@ -480,7 +488,7 @@ internal sealed partial class FarClaimGame
         DrawTrimmed("Select a row, then press the new key · Esc cancels.",
             left + 200, box.Y + 18, width - 840, 12, Ink.Dim);
         DrawTrimmed(bindingNotice.Length > 0 ? bindingNotice : controllerActive ? ControllerFlightHint :
-                "Keyboard changes take effect immediately. Reserved controls stay available.",
+                "Changes apply at once. Flight and deck keys may share a key; Delete clears an alternate.",
             left, box.Y + 43, width, 12, bindingNotice.StartsWith("CONFLICT", StringComparison.Ordinal) ? Ink.Red : Ink.Amber);
         const int gap = 10;
         var columnWidth = (width - gap * (columns - 1)) / columns;
@@ -499,7 +507,8 @@ internal sealed partial class FarClaimGame
                 {
                     confirmResetKeys = false;
                     rebindingAction = id;
-                    bindingNotice = $"PRESS A KEY FOR {action.Label.ToUpperInvariant()} · ESC CANCELS";
+                    bindingNotice = $"PRESS A KEY FOR {action.Label.ToUpperInvariant()} · ESC CANCELS" +
+                        (action.Optional ? " · DEL CLEARS" : "");
                 }, style: ControlStyle.Secondary, selected: rebindingAction == id,
                 shortcut: rebindingAction == id ? "..." : InputBindings.KeyLabel(bindings.Get(id)),
                 visible: action.Label);

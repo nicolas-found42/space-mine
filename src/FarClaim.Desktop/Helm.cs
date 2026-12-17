@@ -53,23 +53,24 @@ internal sealed partial class FarClaimGame
 
     private void ReadHelm(KeyboardState keys, FlightInput input)
     {
-        bool Press(Keys key) => keys.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
+        bool Press(string action) => bindings.Get(action) is var key && key != Keys.None &&
+            keys.IsKeyDown(key) && lastKeyboard.IsKeyUp(key);
         var ship = campaign.Flagship;
         if (ship.Docked) { ReleaseHelm(); return; }
-        if (Press(Keys.OemOpenBrackets) || Press(Keys.OemCloseBrackets))
+        if (Press(Bind.Formation) || Press(Bind.Spacing))
         {
             var wing = campaign.State.Wing;
-            var formation = Press(Keys.OemOpenBrackets) ? NextEnum(wing.Shape) : wing.Shape;
-            if (Apply(new FormWing(formation, wing.Wide ^ Press(Keys.OemCloseBrackets))).Ok) showHelm = true;
+            var formation = Press(Bind.Formation) ? NextEnum(wing.Shape) : wing.Shape;
+            if (Apply(new FormWing(formation, wing.Wide ^ Press(Bind.Spacing))).Ok) showHelm = true;
         }
-        if (Press(bindings.Get(Bind.HelpGuide)))
+        if (Press(Bind.HelpGuide))
         {
             if (showHelm) ReleaseHelm();
             else showHelm = true;
         }
-        for (var i = 1; i <= 6; i++)
+        for (var i = 1; i <= Bind.HelmReferences.Length; i++)
         {
-            if (!Press(Keys.D0 + i)) continue;
+            if (!Press(Bind.HelmReferences[i - 1])) continue;
             recoverTicks = 0;
             var next = (Reference)i;
             var cycle = reference == next;
@@ -105,16 +106,16 @@ internal sealed partial class FarClaimGame
             }
         }
         if (reference == Reference.None) return;
-        var step = (Press(Keys.OemPlus) ? 1 : 0) - (Press(Keys.OemMinus) ? 1 : 0);
+        var step = (Press(Bind.RangeOut) ? 1 : 0) - (Press(Bind.RangeIn) ? 1 : 0);
         if (step != 0) holdRanges[(int)ship.Hull] = Math.Clamp(HoldRange + step * 25, 100, 450);
-        if (Press(Keys.D7)) maneuver = Maneuver.Match;
-        if (Press(Keys.D8))
+        if (Press(Bind.MatchVelocity)) maneuver = Maneuver.Match;
+        if (Press(Bind.Approach))
         {
             maneuver = Maneuver.Approach;
             inboundDrift = ship.Velocity;
         }
-        if (Press(Keys.D9)) maneuver = Maneuver.Hold;
-        if (Press(Keys.D0)) maneuver = maneuver == Maneuver.Clockwise ? Maneuver.Counterclockwise : Maneuver.Clockwise;
+        if (Press(Bind.HoldStation)) maneuver = Maneuver.Hold;
+        if (Press(Bind.Orbit)) maneuver = maneuver == Maneuver.Clockwise ? Maneuver.Counterclockwise : Maneuver.Clockwise;
         if (input.ManualOverride) maneuver = Maneuver.Manual;
     }
 
