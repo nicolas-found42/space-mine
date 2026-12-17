@@ -538,7 +538,8 @@ public sealed partial class Campaign
                 !Valid(ship.Next) || ship.ProspectingSector is { } prospect && !Valid(prospect) || !Valid(ship.Order.Source) || !Valid(ship.Order.Destination) ||
                 !Finite(ship.Position) || !Finite(ship.Velocity) || !float.IsFinite(ship.Heading) ||
                 !float.IsFinite(ship.TurnSpeed) || !float.IsFinite(ship.Heat) || !float.IsFinite(ship.HitPoints) ||
-                ship.TravelTicks is < 0 or > TravelSpool || !float.IsFinite(ship.Shield) || ship.TransitSeconds is < 0 or > 20 ||
+                ship.TravelTicks is < 0 or > TravelSpool || ship.DashCooldown is < 0 or > DashRecharge ||
+                ship.VentTicks is < 0 or > VentDuration || !float.IsFinite(ship.Shield) || ship.TransitSeconds is < 0 or > 20 ||
                 ship.Fuel is < 0 or > 24 || !Nonnegative(ship.Cargo) || ship.Name is not { Length: > 0 and <= 45 } ||
                 ship.Crew < 0 || ship.Crew > Catalog.Ship(ship.Hull).Crew)
                 throw new InvalidDataException("Save has invalid ship state.");

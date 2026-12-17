@@ -34,6 +34,12 @@ public readonly record struct FlightPerformance(float LoadedMass, float ColdAcce
 public sealed partial class Campaign
 {
     public const int TravelSpool = 45;
+    public const int DashRecharge = 150;
+    public const int VentDuration = 90;
+    public const float DashImpulse = 170f;
+    public const float DashShieldCost = 14f;
+    private const float DashHeat = 12f;
+    private const float VentCooling = 70f;
     public const int MaximumDockSpeed = 105;
     private const int FlightCooling = 15;
     private const float ReverseJet = .68f;
@@ -66,8 +72,28 @@ public sealed partial class Campaign
         if (ship.FireCooldown > 0) ship.FireCooldown--;
         if (ship.ScanCooldown > 0) ship.ScanCooldown--;
         if (ship.JumpCooldown > 0) ship.JumpCooldown--;
+        if (ship.DashCooldown > 0) ship.DashCooldown--;
         Cool(ship, ship.Docked ? 38 : FlightCooling);
-        if (ship.Docked) { ship.TravelTicks = 0; ClearPulse(); return; }
+        if (ship.Docked) { ship.TravelTicks = 0; ship.VentTicks = 0; ClearPulse(); return; }
+        if (input.Vent && ship.VentTicks == 0 && ship.Heat > 0)
+        {
+            // Venting routes heat through the shield emitters, so the shield drops and stays down while it runs.
+            ship.VentTicks = VentDuration;
+            ship.Shield = 0;
+        }
+        var venting = ship.VentTicks > 0;
+        if (venting)
+        {
+            ship.VentTicks--;
+            ship.Heat -= VentCooling * StepTime;
+            ship.ShieldDelay = Math.Max(ship.ShieldDelay, ship.VentTicks + 1);
+            input = input with { Fire = false, Mine = false, Assay = false, Pulse = false, Strip = false, Skim = false,
+                Boost = false, Travel = false, Dash = false };
+        }
+        // Drift kills the drive: velocity is kept exactly and the nose turns freely.
+        if (input.Drift)
+            input = input with { Thrust = 0, Strafe = 0, Brake = false, Retro = false, Boost = false, Travel = false,
+                Dash = false, Assist = FlightAssist.Free };
         if (ship.ToolsStowed) input = input with { Mine = false, Assay = false, Pulse = false, Strip = false, Skim = false };
         var tow = TowedCargo;
         var highPower = tow == null && !input.Brake && !input.Retro && input.Thrust >= 0 && !input.Mine && !input.Assay &&
@@ -101,6 +127,11 @@ public sealed partial class Campaign
             turnRate *= .23f;
             turnSlew *= .4f;
         }
+        else if (input.Drift)
+        {
+            turnRate *= 1.15f;
+            turnSlew *= 1.3f;
+        }
         var turnTarget = input.Turn != 0 ? input.Turn * turnRate :
             FlightDynamics.AimRate(headingError, turnRate, turnSlew);
         ship.TurnSpeed = Approach(ship.TurnSpeed, turnTarget, StepTime * turnSlew);
@@ -119,6 +150,17 @@ public sealed partial class Campaign
             FlightDynamics.AddHeat(ship, (boost ? 34 : 10) * StepTime);
         }
         var efficiency = FlightDynamics.Efficiency(ship.Heat);
+        if (input.Dash && ship.DashCooldown == 0 && !cruising && ship.Shield >= DashShieldCost &&
+            Suspended(ship) != HeatGuard.Drive && !IsModuleBurnedOut(ship, Slot.Drive))
+        {
+            var lateral = Math.Sign(input.Strafe);
+            var direction = lateral != 0 ? right * lateral : input.Thrust < 0 ? -forward : forward;
+            ship.Velocity += direction * (DashImpulse * efficiency);
+            ship.Shield -= DashShieldCost;
+            ship.ShieldDelay = Math.Max(ship.ShieldDelay, TicksPerSecond);
+            FlightDynamics.AddHeat(ship, DashHeat);
+            ship.DashCooldown = DashRecharge;
+        }
         if (input.Retro && input.Turn == 0 && !input.Brake && Math.Abs(headingError) < .14f)
             input = input with { Thrust = Math.Min(1, ship.Velocity.Length() / (authority * efficiency * StepTime)) };
         var side = input.Strafe;

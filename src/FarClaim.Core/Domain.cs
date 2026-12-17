@@ -478,10 +478,11 @@ public enum FlightAssist { Coast, Free, Course }
 
 public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, bool Scan, bool Mine, bool Fire,
     Vector2? Aim = null, bool Assay = false, bool Pulse = false, bool Strip = false, bool Skim = false,
-    float Strafe = 0, FlightAssist Assist = FlightAssist.Coast, bool Boost = false, bool Travel = false, bool Retro = false)
+    float Strafe = 0, FlightAssist Assist = FlightAssist.Coast, bool Boost = false, bool Travel = false, bool Retro = false,
+    bool Drift = false, bool Dash = false, bool Vent = false)
 {
     [JsonIgnore]
-    public bool ManualOverride => Turn != 0 || Thrust != 0 || Strafe != 0 || Brake || Retro || Boost || Travel || Aim != null;
+    public bool ManualOverride => Turn != 0 || Thrust != 0 || Strafe != 0 || Brake || Retro || Boost || Travel || Drift || Dash || Aim != null;
 
     public static FlightInput Neutral => default;
 
@@ -507,7 +508,7 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
     }
 
     public bool IsIdle() =>
-        Axis(Strafe) == 0f && Axis(Turn) == 0f && Axis(Thrust) == 0f && !Boost && !Travel && !Retro && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
+        Axis(Strafe) == 0f && Axis(Turn) == 0f && Axis(Thrust) == 0f && !Boost && !Travel && !Retro && !Drift && !Dash && !Vent && !Brake && !Scan && !Mine && !Fire && !Assay && !Pulse && !Strip && !Skim;
 
     public bool TryGetAim(out Vector2 aim)
     {
