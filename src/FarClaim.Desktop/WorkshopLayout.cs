@@ -5,6 +5,8 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private (Bench Bench, Fitting Fit) footprintProbe;
+
     private void DrawHullLayout()
     {
         var frame = Draft.Frame;
@@ -36,7 +38,8 @@ internal sealed partial class FarClaimGame
                 _ => !occupied ? "+ PANEL" : layout.ServiceCell == cell ? "SERVICE" : "PANEL"
             };
             Button(new(62 + cell % 5 * 110, 443 + cell / 5 * 45, 103, 39), text,
-                () => Draft = Draft with { Frame = frame with { Layout = layout.Toggle(cell) } }, !locked, occupied);
+                () => Draft = Draft with { Frame = frame with { Layout = layout.Toggle(cell) } }, !locked, occupied,
+                disabledReason: cell is 5 or 9 ? "KEEP CLEAR FOR THE DRIVE AND CUTTER" : "FIXED KEEL MOUNT");
         }
 
         var supportsGun = mockup.Hull is not (Hull.Rig or Hull.Miner);
@@ -48,7 +51,7 @@ internal sealed partial class FarClaimGame
             while (index < guns.Length && guns[index] != frame.AuxiliaryGun) index++;
             var next = index == guns.Length ? guns[0] : index + 1 < guns.Length ? (Module?)guns[index + 1] : null;
             Draft = Draft with { Frame = frame with { AuxiliaryGun = next } };
-        }, supportsGun, frame.AuxiliaryGun.HasValue);
+        }, supportsGun, frame.AuxiliaryGun.HasValue, disabledReason: "THIS HULL CANNOT TAKE THE RECOIL");
         Button(new(632, 489, 333, 39), "MOVE SERVICE TRUNK", () =>
         {
             for (var step = 1; step < HullLayout.CellCount; step++)
@@ -58,7 +61,7 @@ internal sealed partial class FarClaimGame
                 Draft = Draft with { Frame = frame with { Layout = next } };
                 return;
             }
-        }, supportsGun);
+        }, supportsGun, disabledReason: "THIS HULL CANNOT TAKE THE RECOIL");
         Button(new(632, 535, 333, 39), "MOVE BRIDGE", () =>
         {
             for (var step = 1; step < HullLayout.CellCount; step++)
@@ -78,9 +81,26 @@ internal sealed partial class FarClaimGame
             () => Draft = Draft with { Frame = frame with { Layout = default, AuxiliaryGun = null } });
         Label($"PANELS {layout.Panels}/{layout.PanelLimit(mockup.Hull)}  ·  EXTRA BUILD INPUTS {frame.ConstructionExtras().Alloy} T ALLOY / {frame.ConstructionExtras().Cells} T CELLS",
             62, 608, Ink.Amber);
+        // The same footprint the campaign collides with and judges cut entrances by (HullFootprint).
+        var footprintShip = new Ship { Hull = mockup.Hull, Fit = Draft };
+        Label($"FOOTPRINT  ·  ENTRANCE CLEARANCE {Campaign.PilotClearance(footprintShip):0} U  ·  REACH {Campaign.PilotReach(footprintShip):0} U",
+            62, 628, Ink.Text);
+        DrawFootprint(layout, new(850, 668), 15f);
         DrawTrimmed(frame.LayoutBlocker(mockup.Hull, Draft.HasPlant()) ??
             (supportsGun ? "The side hardpoint shares its service trunk with the processing plant." :
-                "This hull's frame rating supports panels and its primary weapon."), 62, 648, 900, 15, Ink.Text);
+                "This hull's frame rating supports panels and its primary weapon."), 62, 652, 640, 15, Ink.Text);
+    }
+
+    // Top-down footprint discs, prow to the right, over the dim circle a hull without a layout keeps.
+    private void DrawFootprint(HullLayout layout, Vector2 center, float pitch)
+    {
+        draw.Circle(center, pitch * 1.5f, Ink.Dim, 1f, 32);
+        for (var cell = 0; cell < HullLayout.CellCount; cell++)
+        {
+            if (!layout.Occupied(cell)) continue;
+            var at = center + new Vector2(HullFootprint.Offset(cell).X, HullFootprint.Offset(cell).Y) * pitch;
+            draw.Circle(at, pitch * .5f, cell == layout.BridgeCell ? Ink.Mint : Ink.Amber, 1.5f, 16);
+        }
     }
 
     private void DrawModularHull(Ship ship, Vector2 center, float size, float heading)

@@ -31,7 +31,7 @@ public sealed partial class Campaign
         foreach (var rock in Local.Rocks)
         {
             var offset = rock.Position - ship.Position;
-            var hull = PilotClearance(ship);
+            var hull = PilotReach(ship);
             var reach = rock.Bounds + hull;
             var seconds = distance / speed;
             var relative = ship.Velocity - (rock.Body?.Velocity ?? default);
