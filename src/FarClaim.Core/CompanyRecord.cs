@@ -90,6 +90,7 @@ public sealed partial class Campaign
 
     private void ConsumeSettlementFact(SettlementFact fact)
     {
+        RecordDependenceFact(fact);
         ConsumeOpportunityFact(fact);
         if (BranchForFact(fact) is not { } branch) return;
         ConsumeSettlementFactForBranch(branch, fact.Quantity,

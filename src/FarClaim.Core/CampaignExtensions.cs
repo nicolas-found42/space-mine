@@ -31,6 +31,7 @@ public sealed partial class Campaign
         Stage("requisitions", StepRequisitions);
         Stage("commercial-depth", StepCommercialSystems);
         Stage("discovery-systems", StepDiscoverySystems);
+        Stage("institutions", StepInstitutions);
         Stage("strategic", StepStrategicDiplomacyAndMarkets);
         Stage("lifts", StepLifts);
         Stage("endgame", StepEndgameCrisisAndMegastructures);
@@ -113,6 +114,14 @@ public sealed partial class Campaign
         StartTechnology startTech => StartTechnologyAction(startTech),
         CancelTechnology cancelTech => CancelTechnologyAction(cancelTech),
         RecoverLostOfficer recoverOfficer => RecoverOfficerAction(recoverOfficer),
+        RecruitSettlementWorkers recruitWorkers => RecruitSettlementLabor(recruitWorkers.Sector, recruitWorkers.Workers),
+        TrainSettlementWorker trainWorker => TrainSettlementCrew(trainWorker.Sector),
+        SignTreaty signTreaty => SignTreatyAction(signTreaty),
+        PayRestitution restitution => SettleRestitutionAction(restitution),
+        OrderCommission commission => OrderForeignCommissionAction(commission),
+        CancelCommission cancelCommission => CancelForeignCommissionAction(cancelCommission),
+        ConfigureDelegation delegation => SetDelegation(delegation),
+        SelectAmbition ambition => SelectAmbitionAction(ambition),
         ResolveAnomaly anom => WorkAnomaly(anom),
         ResearchBlueprint bp => AdvanceBlueprintResearch(bp),
         DevelopBlueprint bp => InventHullBlueprint(bp),

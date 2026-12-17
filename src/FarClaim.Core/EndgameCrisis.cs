@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace FarClaim.Core;
 
-public enum CrisisKind { None, RogueSwarm, FluxStorm }
+public enum CrisisKind { None, RogueSwarm, FluxStorm, RefugeeEmergency, CommodityShortage, LaborStrike, FuelContamination, PoliticalEmbargo, IndustrialAccident }
 public enum SituationApproach { Contain, Overcharge, Evacuate }
 public enum MegastructureKind { JumpGatePair, DeepCoreStripper, GrandDrydock }
 

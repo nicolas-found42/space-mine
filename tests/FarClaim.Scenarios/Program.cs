@@ -23,6 +23,7 @@ var scenarios = new (string Name, Action Run)[]
     ("phase 2: supply opportunities, branch privileges, agreements, reports, insurance", PhaseTwoAndThreeScenarios.AgreementsReportsAndInsurance),
     ("phase 2: single funded obligation and branch privileges", PhaseTwoAndThreeScenarios.OpportunitiesAndPrivileges),
     ("phase 3: discovery sites, technology, artifacts and officer rescue", PhaseTwoAndThreeScenarios.SitesTechnologyArtifactsAndRescue),
+    ("phase 4-5: settlements, dependence, treaties, commissions, delegation and ambitions", InstitutionsScenarios.SettlementsDependenceTreatiesAndCommissions),
     ("flight outcome signals", PresentationScenarios.Run),
     ("economy ledger, upkeep and bonded freight", EconomyDepthScenarios.Run),
     ("alternate ratification, corridor pressure and frontier crisis", CareerProgressionScenarios.Run),

@@ -46,7 +46,25 @@ internal sealed partial class FarClaimGame
         }
         else if (me is not null || te is not null)
             DrawTrimmed(me == te ? me! : $"Materials: {me ?? "ready"} · Time: {te ?? "ready"}", 62, 660, 900, 15, Ink.Amber);
+        if (campaign.ActiveRelicLab is { } lab)
+        {
+            DrawTrimmed($"RELIC EXPERIMENT · {Catalog.Ship(lab.Hull).Name} · {(_labSeconds(lab) > 0 ? $"{_labSeconds(lab)}s" : "ready")}",
+                62, 682, 548, 13, Ink.Mint);
+            Button(new(627, 676, 338, 34), "CANCEL RELIC EXPERIMENT",
+                () => Apply(new CancelRelicLab(lab.Port)), glyph: Mark.Station);
+        }
+        else
+        {
+            var relicQuote = campaign.QuoteRelicExperiment(Catalog.Home, hull);
+            DrawTrimmed($"RELIC LAB · {relicQuote.Relics} t relics · bid {relicQuote.ExchangeBid:N0} cr vs savings {relicQuote.ProjectedSavings:N0} cr" +
+                (relicQuote.Blocker is { } issue ? $" · {issue}" : ""), 62, 682, 548, 12, relicQuote.Blocker is null ? Ink.Dim : Ink.Amber);
+            Button(new(627, 676, 338, 34), $"RUN {Catalog.Ship(hull).Name.ToUpperInvariant()} EXPERIMENT",
+                () => Apply(new StartRelicLab(Catalog.Home, hull)), relicQuote.Blocker is null,
+                disabledReason: relicQuote.Blocker, glyph: Mark.Scanner);
+        }
     }
+
+    private int _labSeconds(RelicLabRun lab) => (int)Math.Max(0, (lab.Ready - campaign.State.Tick) / Campaign.TicksPerSecond);
 
     private bool PublishBlueprint(FitDoctrine design, string author)
     {

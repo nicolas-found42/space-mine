@@ -30,6 +30,7 @@ internal static class Check
 
     public static long Money(Campaign game) =>
         (game.State.Opportunities?.Sum(opportunity => (long)opportunity.HeldCredits) ?? 0) +
+        (game.State.ForeignCommissions?.Sum(commission => (long)commission.HeldCredits) ?? 0) +
         (game.State.Strategic?.FoundingProjects.Sum(project => (long)project.HeldCredits) ?? 0) +
         (game.State.Strategic?.PassageBonds.Values.Sum(bond => (long)bond.HeldCredits) ?? 0) +
         game.State.Factions.Sum(faction => (long)faction.Credits) +

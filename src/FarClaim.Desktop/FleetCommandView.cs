@@ -245,7 +245,7 @@ internal sealed partial class FarClaimGame
         var directiveEffect = draftDirective switch
         {
             ExecutiveDirective.EmergencyOverclock => "+40 shipyard work. Station chief loses 5 loyalty.",
-            ExecutiveDirective.RequisitionConvoy => "Deliver 12 alloy and 6 cells to the Freehold depot.",
+            ExecutiveDirective.RequisitionConvoy => "Mobilizes a funded supplier convoy: 12 alloy and 6 cells travel physically with an available carrier.",
             _ => "Survey the sector and reveal its resource seams."
         };
         DrawTrimmed(directiveEffect, 489, 768, 880, 13, Ink.Dim);

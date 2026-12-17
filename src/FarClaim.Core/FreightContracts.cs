@@ -17,6 +17,7 @@ public sealed partial class Campaign
         if (!Enum.IsDefined(carrier) || material is not (Material.Alloy or Material.Cells or Material.Ore or Material.Ice) || source == destination ||
             requirement is { } required && !Enum.IsDefined(required) ||
             !Valid(source) || !Valid(destination) || At(source).Port is not { } supplier || At(destination).Port is not { } receiver ||
+            carrier == Banner.Freehold && IsCommercialRestricted(Banner.Freehold, receiver.Owner, material) ||
             !supplier.Has(Facility.Exchange) || !Accessible(carrier, source) || !Accessible(carrier, destination) ||
             !FindLane(source, destination, carrier, false, out _, out var hops) || hops > 4) return null;
         if (requirement is not null && carrier != Banner.Freehold) return null;

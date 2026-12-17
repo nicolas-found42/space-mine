@@ -700,6 +700,14 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(StartTechnology), "StartTechnology")]
 [JsonDerivedType(typeof(CancelTechnology), "CancelTechnology")]
 [JsonDerivedType(typeof(RecoverLostOfficer), "RecoverLostOfficer")]
+[JsonDerivedType(typeof(RecruitSettlementWorkers), "RecruitSettlementWorkers")]
+[JsonDerivedType(typeof(TrainSettlementWorker), "TrainSettlementWorker")]
+[JsonDerivedType(typeof(SignTreaty), "SignTreaty")]
+[JsonDerivedType(typeof(PayRestitution), "PayRestitution")]
+[JsonDerivedType(typeof(OrderCommission), "OrderCommission")]
+[JsonDerivedType(typeof(CancelCommission), "CancelCommission")]
+[JsonDerivedType(typeof(ConfigureDelegation), "ConfigureDelegation")]
+[JsonDerivedType(typeof(SelectAmbition), "SelectAmbition")]
 [JsonDerivedType(typeof(ResolveAnomaly), "ResolveAnomaly")]
 [JsonDerivedType(typeof(ResearchBlueprint), "ResearchBlueprint")]
 [JsonDerivedType(typeof(DevelopBlueprint), "DevelopBlueprint")]
@@ -912,6 +920,14 @@ public sealed record RelocateArtifact(RelicKind Relic, ArtifactHostKind Host, Se
 public sealed record StartTechnology(TechnologyField Field, Hull Hull, SectorId Lab) : Command;
 public sealed record CancelTechnology(int Id) : Command;
 public sealed record RecoverLostOfficer(OfficerId Officer, OfficerRecovery Method) : Command;
+public sealed record RecruitSettlementWorkers(SectorId Sector, int Workers) : Command;
+public sealed record TrainSettlementWorker(SectorId Sector) : Command;
+public sealed record SignTreaty(Banner Counterparty, TreatyKind Kind, Material? Material, int Quota, int Fee, Banner? Witness = null) : Command;
+public sealed record PayRestitution(Banner Counterparty, int Amount) : Command;
+public sealed record OrderCommission(SectorId Yard, Hull Hull, Banner Buyer) : Command;
+public sealed record CancelCommission(int Id) : Command;
+public sealed record ConfigureDelegation(DelegationScope Scope, int SpendingCap, int ProtectedReserve, bool AllowDanger, bool RequireExclusiveApproval) : Command;
+public sealed record SelectAmbition(AmbitionKind Kind) : Command;
 public sealed record ResolveAnomaly(int AnomalyId, AnomalyChoice Choice) : Command
 {
     public override ActionResult ValidateShape() =>
