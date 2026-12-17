@@ -48,4 +48,65 @@ internal sealed partial class FarClaimGame
                 break;
         }
     }
+
+    // Frames after the fleet autonomy probe: charter revocation and the economy controls. The last frame exits.
+    private void CampaignArcProbe(int frame, Action<string> click)
+    {
+        switch (frame)
+        {
+            case 73:
+                campaign = Campaign.New();
+                SelectShip(campaign.Flagship);
+                Navigate(Deck.Cockpit);
+                campaign.State.HeldSuppliedClaim = true;
+                campaign.Of(Banner.Freehold).Credits = 30;
+                foreach (var sector in campaign.State.Sectors)
+                    if (sector.Port is { } port) port.Facilities &= ~Facilities.Relay;
+                for (var tick = 0; tick < 3 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                if (campaign.RevocationSecondsLeft is not (> 290 and <= 300))
+                    throw new InvalidOperationException("Insolvency without claims did not open a charter review.");
+                toastSeconds = 0;
+                captureNext = "172-charter-review-warning";
+                break;
+            case 74:
+                if (hotspots.All(item => !item.Label.StartsWith("CHARTER REVIEW ", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("The cockpit did not show the charter review countdown.");
+                campaign.State.Tick = (Campaign.RevocationGraceSeconds + 10) * Campaign.TicksPerSecond;
+                campaign.State.InsolventSince = campaign.State.Tick - (Campaign.RevocationGraceSeconds - 1) * Campaign.TicksPerSecond;
+                for (var tick = 0; tick < 2 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
+                if (campaign.State.Revocation is null || deck != Deck.Ending)
+                    throw new InvalidOperationException("Revocation did not open the ending.");
+                campaign.State.Config ??= new CampaignConfig { Seed = campaign.State.Seed };
+                campaign.State.Config.Ironman = true;
+                captureNext = "173-ironman-revocation";
+                break;
+            case 75:
+                if (hotspots.Any(item => item.Label == "FLY ON [ENTER]") || hotspots.All(item => item.Label != "RETURN TO TITLE [ENTER]"))
+                    throw new InvalidOperationException("The Ironman revocation offered a way back into the campaign.");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Escape), default, true);
+                if (deck != Deck.Ending || campaign.PendingEnding is null)
+                    throw new InvalidOperationException("Escape left a final Ironman revocation.");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (deck != Deck.Setup || campaign.PendingEnding is null || campaign.State.EndingAcknowledged)
+                    throw new InvalidOperationException("Return to Title closed a final Ironman revocation.");
+                campaign.State.Config!.Ironman = false;
+                Navigate(Deck.Cockpit);
+                RunTicks(Campaign.StepTime, default);
+                break;
+            case 76:
+                if (deck != Deck.Ending || hotspots.All(item => item.Label != "FLY ON [ENTER]"))
+                    throw new InvalidOperationException("A standard revocation did not offer to fly on.");
+                ReadInput(0, default, default, true);
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (deck != Deck.Cockpit || campaign.PendingEnding is not null)
+                    throw new InvalidOperationException("Fly On did not close a standard revocation.");
+                Console.WriteLine("Charter review counted down in the cockpit; Ironman revocation stayed final; standard revocation flew on.");
+                break;
+            default:
+                Exit();
+                break;
+        }
+    }
 }

@@ -193,7 +193,7 @@ internal sealed partial class FarClaimGame
 
     private Rectangle WorldBox(Numerics point, float worldRadius) => Around(Project(point), worldRadius * FlightZoom);
 
-    private bool ShowCharterAward => !campaign.State.Progress.Won &&
+    private bool ShowCharterAward => campaign.RevocationSecondsLeft is not null || !campaign.State.Progress.Won &&
         (campaign.State.Progress.Earned & ~campaign.State.Progress.Settled) != 0;
 
     private bool ClearFlightBounds(Numerics point, float worldRadius)

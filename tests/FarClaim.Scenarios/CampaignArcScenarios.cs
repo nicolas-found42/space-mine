@@ -80,4 +80,87 @@ internal static class CampaignArcScenarios
         fast.State.RatificationRecord = best with { Score = 0, Grade = null };
         Check.That(Loads(fast), "A ratification filed before scoring no longer loads.");
     }
+
+    static bool Loads(Campaign game)
+    {
+        try { Campaign.Deserialize(game.Serialize()); return true; }
+        catch (InvalidDataException) { return false; }
+    }
+
+    static bool Logged(Campaign game, string start) =>
+        game.State.Log.Any(entry => entry.Text.StartsWith(start, StringComparison.Ordinal));
+
+    // Two supplied claims, then every relay pulled so the Freehold holds none, and a balance under the floor.
+    static Campaign Insolvent(bool ironman = false)
+    {
+        var game = CareerProgressionScenarios.Corridor(2, crises: false);
+        if (ironman) game.State.Config!.Ironman = true;
+        Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(game.State.HeldSuppliedClaim && game.State.InsolventSince == 0, "Supplied claims were not recorded.");
+        foreach (var sector in game.State.Sectors.Where(s => s.Port is { Owner: Banner.Freehold }))
+            sector.Port!.Facilities &= ~Facilities.Relay;
+        game.Of(Banner.Freehold).Credits = 40;
+        return game;
+    }
+
+    public static void Revocation()
+    {
+        var opening = Campaign.New();
+        opening.Of(Banner.Freehold).Credits = 0;
+        foreach (var sector in opening.State.Sectors.Where(s => s.Port is not null)) sector.Port!.Facilities &= ~Facilities.Relay;
+        Check.Tick(opening, (Campaign.RevocationGraceSeconds + 30) * Campaign.TicksPerSecond);
+        Check.That(!opening.State.HeldSuppliedClaim && opening.State.Revocation is null && opening.State.InsolventSince == 0,
+            "A broke opening that never held a supplied claim was put under review.");
+
+        var game = Insolvent();
+        Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(game.State.InsolventSince > 0 && game.RevocationSecondsLeft is > 290 and <= 300 &&
+            Logged(game, "Charter review: no supplied claim"), "Insolvency without claims did not open a warned review.");
+        Check.Tick(game, 60 * Campaign.TicksPerSecond);
+        game.Of(Banner.Freehold).Credits = Campaign.RevocationCreditFloor;
+        Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(game.State.InsolventSince == 0 && game.RevocationSecondsLeft is null && Logged(game, "Charter review closed"),
+            "Reaching the credit floor did not close the review.");
+
+        game.Of(Banner.Freehold).Credits = 10;
+        Check.Tick(game, (Campaign.RevocationGraceSeconds - 100) * Campaign.TicksPerSecond);
+        Check.That(game.State.Revocation is null && Logged(game, "Charter review: 120 s until revocation"),
+            "The two-minute warning did not arrive before revocation.");
+        var reopened = Campaign.Deserialize(game.Serialize());
+        Check.That(reopened.RevocationSecondsLeft == game.RevocationSecondsLeft, "The review clock changed across a save.");
+        Check.Tick(game, 110 * Campaign.TicksPerSecond);
+        Check.That(game.State.Revocation is { } revoked && revoked.Credits == 10 && game.PendingEnding == revoked.Tick &&
+            Logged(game, "Charter review: 30 s") && Logged(game, "The registry revoked"),
+            "A sustained insolvency did not revoke the charter after its warnings.");
+        game.State.Progress.Delivered = 400;
+        game.State.Progress.CampaignHolds = 179;
+        Check.Tick(game, 2 * Campaign.TicksPerSecond);
+        Check.That(!game.State.Progress.Won && game.State.RatificationRecord is null, "A revoked charter could still ratify.");
+        var at = game.PendingEnding!.Value;
+        var standard = Campaign.Deserialize(game.Serialize());
+        Check.Give(standard, new AcknowledgeEnding(at));
+        Check.That(standard.PendingEnding is null && Loads(standard), "A standard revocation could not be closed to fly on.");
+
+        var ironman = Insolvent(ironman: true);
+        Check.Tick(ironman, (Campaign.RevocationGraceSeconds + 2) * Campaign.TicksPerSecond);
+        Check.That(ironman.State.Revocation is not null && ironman.EndingIsFinal, "The Ironman campaign was not revoked.");
+        var final = ironman.PendingEnding!.Value;
+        Check.That(!ironman.Execute(new AcknowledgeEnding(final)).Ok && Campaign.Deserialize(ironman.Serialize()).PendingEnding == final,
+            "An Ironman revocation could be closed or did not survive a save.");
+        ironman.State.EndingAcknowledged = true;
+        Check.That(!Loads(ironman), "A save that closed an Ironman revocation was accepted.");
+
+        var recovered = Insolvent();
+        Check.Tick(recovered, 200 * Campaign.TicksPerSecond);
+        foreach (var sector in recovered.State.Sectors.Where(s => s.Port is { Owner: Banner.Freehold }))
+        {
+            sector.Port!.Facilities |= Facilities.Relay;
+            sector.Port.SupplySeconds = 20;
+            sector.Controller = Banner.Freehold;
+            sector.ControlSeconds = Campaign.MaximumClaimStrength;
+        }
+        Check.Tick(recovered, 3 * Campaign.TicksPerSecond);
+        Check.That(recovered.State.InsolventSince == 0 && recovered.State.Revocation is null,
+            "Restoring a supplied claim did not close the review.");
+    }
 }

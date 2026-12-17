@@ -1354,6 +1354,9 @@ internal sealed partial class FarClaimGame : Game
                 DrawDeck();
                 if (portraitConsole) DrawConsolePaneControls();
             }
+            else if (campaign.RevocationSecondsLeft is { } review)
+                Control(CharterAction, $"CHARTER REVIEW {review / 60}:{review % 60:00} [F3]", () => Navigate(Deck.Charter),
+                    style: ControlStyle.Hazard, glyph: Mark.Warning);
             else if (ShowCharterAward)
                 Control(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), style: ControlStyle.Primary, glyph: Mark.Charter);
             if (!promoProbe && deck is not (Deck.Recovery or Deck.Setup or Deck.Ending))

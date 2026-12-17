@@ -388,7 +388,7 @@ public sealed partial class Campaign
     private void EvaluateVictory()
     {
         var log = State.Progress;
-        if (log.Won) return;
+        if (log.Won || State.Revocation is not null) return;
 
         if (log.CampaignHolds < 0) log.CampaignHolds = 0;
 

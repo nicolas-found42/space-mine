@@ -74,6 +74,13 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(log.Won ? $"RECORDED HOLD {corridor.Hold}/{ratification.HoldSeconds} S"
             : $"{corridor.Supplied}/{corridor.Claims} SUPPLIED · HOLD {corridor.Hold}/{ratification.HoldSeconds} S", 61, 713, 265, 13, Ink.Dim);
         Segments(61, 736, 265, 6, corridor.Hold / (float)ratification.HoldSeconds, Ink.Mint, 18);
+        if (campaign.RevocationSecondsLeft is { } review)
+        {
+            Label($"CHARTER REVIEW · REVOKED IN {review / 60}:{review % 60:00}", 61, 758, Ink.Red);
+            DrawTrimmed($"Supply a claim or hold {Campaign.RevocationCreditFloor} cr.", 61, 780, 265, 13, Ink.Text);
+        }
+        else if (campaign.State.Revocation is not null)
+            Label("CHARTER REVOKED · RATIFICATION CLOSED", 61, 758, Ink.Red);
         var pending = log.Earned & ~log.Settled;
         var canRedeem = pending != 0;
         var canFile = campaign.CanFileRatification;

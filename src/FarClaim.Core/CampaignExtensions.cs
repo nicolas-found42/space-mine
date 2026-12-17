@@ -16,6 +16,7 @@ public sealed partial class Campaign
         StepLifts();
         StepEndgameCrisisAndMegastructures();
         StepCorridorCrises();
+        StepCharterSolvency();
     }
 
     private ActionResult ExecuteExtension(Command command) => command switch

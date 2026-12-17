@@ -21,6 +21,7 @@ internal sealed partial class FarClaimGame
 
     private bool CloseEnding()
     {
+        if (campaign.EndingIsFinal) return true;
         if (campaign.PendingEnding is not { } at || !Apply(new AcknowledgeEnding(at)).Ok) return false;
         campaignDirty = true;
         saveRevision++;
@@ -29,8 +30,8 @@ internal sealed partial class FarClaimGame
 
     private void ContinueAfterEnding()
     {
-        if (!CloseEnding()) return;
-        Navigate(Deck.Charter);
+        if (campaign.EndingIsFinal || !CloseEnding()) return;
+        Navigate(campaign.State.Revocation is null ? Deck.Charter : Deck.Cockpit);
     }
 
     // The title is the expedition chart. Save first: leaving from the chart screen does not write the campaign.
@@ -47,8 +48,46 @@ internal sealed partial class FarClaimGame
         return seconds >= 3600 ? $"{seconds / 3600} H {seconds / 60 % 60:00} M" : $"{seconds / 60} M {seconds % 60:00} S";
     }
 
+    private void DrawRevocation(CharterRevocation revoked)
+    {
+        Surface(new(299, 170, 842, 590), Ink.Red);
+        CutFill(new(326, 192, 788, 176), 8, Ink.Mix(Instrument, Ink.Red, .15f));
+        for (var stripe = 0; stripe < 11; stripe++)
+        {
+            var x = 341 + stripe * 9;
+            draw.Line(new(x, 205), new(x + 7, 194), Ink.Alpha(Ink.Red, 135), 2);
+        }
+        Section("CHARTER REVOKED", 343, 211, Ink.Red, Mark.Warning);
+        draw.Head("The registry withdrew the claim", 342, 246, 46, Ink.Text);
+        DrawTrimmed($"No supplied claim and under {Campaign.RevocationCreditFloor} cr for " +
+            $"{Campaign.RevocationGraceSeconds / 60} minutes.", 343, 322, 752, 17, Ink.Dim);
+        var progress = campaign.State.Progress;
+        Metric(new(343, 398, 238, 60), "DELIVERED", $"{progress.Delivered:N0} T", Ink.Text);
+        Metric(new(601, 398, 238, 60), "HULL LOSSES", $"{campaign.Of(Banner.Freehold).Losses:N0}", Ink.Amber);
+        Metric(new(859, 398, 238, 60), "BALANCE AT REVOCATION", $"{revoked.Credits:N0} CR", Ink.Red);
+        Metric(new(343, 480, 238, 60), "CAPTURES", $"{progress.Captures:N0}", Ink.Text);
+        Metric(new(601, 480, 238, 60), "ELAPSED", ElapsedLabel(revoked.Tick), Ink.Text);
+        Metric(new(859, 480, 238, 60), "SEED", $"{campaign.State.Seed}", Ink.Text);
+        if (campaign.EndingIsFinal)
+        {
+            DrawTrimmed("Ironman: this revocation is final. The save cannot be flown again.", 343, 600, 752, 15, Ink.Amber);
+            Control(new(343, 664, 754, 48), "RETURN TO TITLE [ENTER]", ReturnToTitle,
+                style: ControlStyle.Primary, glyph: Mark.Menu, primaryFocus: true);
+            return;
+        }
+        DrawTrimmed("You may fly on without a charter. Ratification is closed to this campaign.", 343, 600, 752, 15, Ink.Dim);
+        Control(new(343, 664, 400, 48), "FLY ON [ENTER]", ContinueAfterEnding,
+            style: ControlStyle.Primary, glyph: Mark.Pilot, primaryFocus: true);
+        Control(new(763, 664, 334, 48), "RETURN TO TITLE", ReturnToTitle, glyph: Mark.Menu);
+    }
+
     private void DrawEnding()
     {
+        if (campaign.State.Revocation is { } revoked)
+        {
+            DrawRevocation(revoked);
+            return;
+        }
         if (campaign.State.RatificationRecord is not { } record) return;
         var terms = campaign.QuoteRatification(record.Path);
         Surface(new(299, 170, 842, 590), Ink.Mint);
