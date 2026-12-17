@@ -101,7 +101,7 @@ public sealed partial class Campaign
             Suspended(ship) != HeatGuard.Drive && !IsModuleBurnedOut(ship, Slot.Drive);
         ship.TravelTicks = input.Travel && highPower ? Math.Min(TravelSpool, ship.TravelTicks + 1) : 0;
         var cruising = ship.TravelTicks == TravelSpool;
-        const float burstCost = 18 * StepTime;
+        const float burstCost = BoostShieldPerSecond * StepTime;
         var boost = input.Boost && highPower && !cruising && ship.Shield >= burstCost;
         if (boost)
         {
@@ -144,10 +144,10 @@ public sealed partial class Campaign
         var authority = rating * 128 / mass;
         if (boost || cruising)
         {
-            maximumSpeed *= cruising ? 2.3f : 1.5f;
-            authority *= cruising ? 2.1f : 3f;
+            maximumSpeed *= cruising ? 2.3f : BoostSpeedScale;
+            authority *= cruising ? 2.1f : BoostAuthorityScale;
             input = input with { Thrust = 1, Strafe = 0, Assist = FlightAssist.Coast };
-            FlightDynamics.AddHeat(ship, (boost ? 34 : 10) * StepTime);
+            FlightDynamics.AddHeat(ship, (boost ? BoostHeatPerSecond : 10) * StepTime);
         }
         var efficiency = FlightDynamics.Efficiency(ship.Heat);
         if (input.Dash && ship.DashCooldown == 0 && !cruising && ship.Shield >= DashShieldCost &&

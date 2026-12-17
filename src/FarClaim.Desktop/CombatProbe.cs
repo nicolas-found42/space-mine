@@ -1,0 +1,62 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework.Input;
+using Numerics = System.Numerics.Vector2;
+
+namespace FarClaim.Desktop;
+
+// Helm-probe frames 52-53: stage a live skirmish and assert the combat cues from research note 39 reach the
+// flight view. Frame 52 stages and steps the simulation; the draw after it sets the Presented flags that
+// frame 53 checks.
+internal sealed partial class FarClaimGame
+{
+    private ShipId probeCombatHunter;
+
+    private void CombatProbe(int frame)
+    {
+        void Hold(int ticks)
+        {
+            navCooldown = 0;
+            for (var i = 0; i < ticks; i++)
+                ReadInput(Campaign.StepTime, new KeyboardState(), default, true);
+        }
+
+        switch (frame)
+        {
+            case 52:
+                campaign = Campaign.New();
+                SelectShip(campaign.Flagship);
+                Navigate(Deck.Cockpit);
+                var ship = campaign.Flagship;
+                campaign.Local.Rocks.Clear();
+                campaign.State.Ships.RemoveAll(other => other.Id != ship.Id && other.Sector == ship.Sector);
+                ship.Docked = false;
+                ship.Position = new(0, 700);
+                ship.Velocity = default;
+                ship.Heading = MathF.PI;
+                camera = X(ship.Position);
+                zoom = desiredZoom = 1;
+                if (!campaign.Execute(new SetRelation(Banner.Cinder, Relation.War)).Ok)
+                    throw new InvalidOperationException("The combat probe could not declare war.");
+                var fit = Catalog.DefaultFit(Hull.Escort) with { Shield = Module.Bulwark };
+                var hunter = new Ship
+                {
+                    Id = new(campaign.State.NextShip++), Name = "Probe hunter", Banner = Banner.Cinder, Hull = Hull.Escort,
+                    Sector = ship.Sector, Next = ship.Sector, Fit = fit, Position = ship.Position - new Numerics(560, 0),
+                    HitPoints = Catalog.Ship(Hull.Escort).HullPoints, Shield = Catalog.Part(Module.Bulwark).Rating,
+                    Crew = Catalog.Ship(Hull.Escort).Crew, Order = new(Duty.Patrol, ship.Sector, ship.Sector)
+                };
+                campaign.State.Ships.Add(hunter);
+                probeCombatHunter = hunter.Id;
+                Hold(10);
+                if (!hunter.DriveOutput.Boosting)
+                    throw new InvalidOperationException("A hostile escort far outside its gun reach did not boost to close.");
+                captureNext = "148-combat-skirmish";
+                break;
+            case 53:
+                if (!hostileBoostPresented)
+                    throw new InvalidOperationException("The flight view did not draw the hostile boost plume.");
+                Console.WriteLine("Combat probe: a hostile escort boosted to close and its plume reached the flight view.");
+                break;
+        }
+    }
+}

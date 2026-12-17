@@ -317,6 +317,8 @@ public sealed partial class Campaign
             var desiredVelocity = Vector2.Zero;
             var desiredHeading = ship.Heading;
             var fireAllowed = false;
+            var pursuing = false;
+            var fleeing = false;
 
             if (ship.Withdrawal is { } withdrawal)
             {
@@ -352,6 +354,7 @@ public sealed partial class Campaign
                     var defensiveShot = enemyDist < MathF.Min(weapon.MaxFireRange, 340f) && hullRatio > 0.45f;
                     desiredHeading = defensiveShot ? aimAngle : Angle(fleeDir);
                     fireAllowed = defensiveShot;
+                    fleeing = !defensiveShot;
                 }
                 else
                 {
@@ -373,6 +376,7 @@ public sealed partial class Campaign
                     var closingFromAfar = enemyDist > weapon.MaxFireRange * 1.28f;
                     desiredHeading = closingFromAfar ? Angle(maneuverDir) : aimAngle;
                     fireAllowed = true;
+                    pursuing = !retreating && enemyDist > weapon.MaxFireRange * AiBoostPursuitReach;
                 }
 
                 if (fireAllowed && ship.FireCooldown == 0 && enemyDist <= weapon.MaxFireRange)
@@ -430,6 +434,12 @@ public sealed partial class Campaign
                 desiredVelocity += inward * (maxSpeed * 0.85f * rimPressure);
             }
 
+            var boosting = AiBoost(ship, desiredVelocity, pursuing, fleeing);
+            if (boosting)
+            {
+                maxSpeed *= BoostSpeedScale;
+                desiredVelocity *= BoostSpeedScale;
+            }
             desiredVelocity += separation;
             var desiredSpeedSq = desiredVelocity.LengthSquared();
             if (desiredSpeedSq > maxSpeed * maxSpeed)
@@ -440,7 +450,11 @@ public sealed partial class Campaign
             var headingDiff = Wrap(desiredHeading - ship.Heading);
             ship.Heading = Wrap(ship.Heading + Math.Clamp(headingDiff, -maxTurn, maxTurn));
 
-            var throttleRatio = TacticalRuntime.IntegrateFlight(ship, desiredVelocity, maxSpeed, dt);
+            // The boosted speed cap already raises acceleration by BoostSpeedScale; the rest makes up the player's
+            // 3x burst authority.
+            var throttleRatio = TacticalRuntime.IntegrateFlight(ship, desiredVelocity, maxSpeed, dt,
+                boosting ? BoostAuthorityScale / BoostSpeedScale : 1f);
+            if (boosting) ship.DriveOutput = ship.DriveOutput with { Thrust = 1f, Boosting = true };
             var coolRate = TacticalRuntime.RadiatorCoolingRate(ship.Heat, throttleRatio);
             Cool(ship, coolRate);
 
@@ -1250,7 +1264,7 @@ public sealed partial class Campaign
             return Campaign.Unit(angle) * MathF.Max(BerthRadius + 65f, baseRadius + laneOffset);
         }
 
-        public static float IntegrateFlight(Ship ship, Vector2 desiredVelocity, float maxSpeed, float dt)
+        public static float IntegrateFlight(Ship ship, Vector2 desiredVelocity, float maxSpeed, float dt, float authority = 1f)
         {
             var accelFactor = ship.Hull switch
             {
@@ -1259,7 +1273,7 @@ public sealed partial class Campaign
                 Hull.Hauler => 1.90f,
                 _ => 3.10f
             };
-            var mainAccel = maxSpeed * accelFactor;
+            var mainAccel = maxSpeed * accelFactor * authority;
             var maxFwdDv = mainAccel * dt;
             var maxRevDv = mainAccel * 0.60f * dt;
             var maxLatDv = mainAccel * 0.58f * dt;

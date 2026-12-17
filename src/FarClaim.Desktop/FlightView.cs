@@ -413,6 +413,7 @@ internal sealed partial class FarClaimGame
         var spec = Catalog.Sector(current.Id);
         driftVectorShown = false;
         berthRangePresented = false;
+        ResetCombatPresentation();
         seismographRock = null;
         seismographTrace = 0;
         seismographEnergy = 0;
@@ -941,6 +942,7 @@ internal sealed partial class FarClaimGame
             draw.Line(rear, rear - drift * (size * .22f), Ink.Alpha(Ink.Dim, 68), 1.25f);
         }
 
+        if (output.Boosting) DrawBoostPlume(rear, forward, size, tint, player);
         if (Math.Abs(output.Strafe) > .025f)
         {
             var jet = -across * Math.Sign(output.Strafe);
