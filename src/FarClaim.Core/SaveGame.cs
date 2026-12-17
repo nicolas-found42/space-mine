@@ -399,6 +399,10 @@ public sealed partial class Campaign
         ValidateGovernance(state);
         ValidateDepotTenders(state);
         ValidateFleetOrders(state);
+        if (!ValidCivicAccounts(state))
+            throw new InvalidDataException("Invalid civic account totals.");
+        if (!ValidFieldStores(state))
+            throw new InvalidDataException("Invalid field stores.");
         if (!ValidCareerState(state) || !ValidCampaignArc(state) || !ValidRelief(state) || !ValidStanding(state) || !ValidSensorKits(state) || !ValidTollBatch(state) || !ValidSpareParts(state) || !ValidRenewingDeposits(state) || !IsValidEconomyLedger(state) || !ValidExpedition(state))
             throw new InvalidDataException("Invalid campaign progress, transactions or exploration data.");
         if (!ValidStrategic(state.Strategic, state.Tick))

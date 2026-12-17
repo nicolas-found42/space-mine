@@ -256,9 +256,10 @@ internal sealed partial class FarClaimGame
         Metric(new(984, 377, 149, 49), "HULL", $"{ship.HitPoints:0}/{ship.MaximumHull}", statusTone,
             ship.HitPoints / ship.MaximumHull);
         var net = campaign.LifetimeNet(ship);
-        DrawTrimmed($"{ship.Deliveries:N0} DELIVERIES · {ship.TonsDelivered:N0} T", 1154, 378, 220, 12, Ink.Dim);
-        DrawTrimmed($"NET PROFIT {net:+#,0;-#,0;0} CR", 1154, 395, 220, 13, net >= 0 ? Ink.Mint : Ink.Red);
-        DrawTrimmed($"CREW PAY {campaign.CycleCrewPay(ship):N0} CR/CYCLE", 1154, 412, 220, 12, Ink.Amber);
+        DrawTrimmed($"{ship.Deliveries:N0} DELIVERIES · {ship.TonsDelivered:N0} T", 1154, 375, 220, 12, Ink.Dim);
+        DrawTrimmed($"NET PROFIT {net:+#,0;-#,0;0} CR", 1154, 390, 220, 12, net >= 0 ? Ink.Mint : Ink.Red);
+        DrawTrimmed($"CREW PAY {campaign.CycleCrewPay(ship):N0} CR/CYCLE", 1154, 405, 220, 12, Ink.Amber);
+        DrawFieldStores(ship, 1154, 420);
         var deliveryAt = ship.Shipment?.Destination ?? ship.Order.Destination;
         var deliverySpec = Catalog.Sector(deliveryAt);
         var depotDelivery = !owner && routeBlocker is null && IsCargoDuty(ship.Order.Duty) &&

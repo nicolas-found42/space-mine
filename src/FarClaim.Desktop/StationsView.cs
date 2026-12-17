@@ -1067,8 +1067,9 @@ internal sealed partial class FarClaimGame
     private void DrawEconomyLedger(SectorId at)
     {
         draw.Head("Transaction ledger", 1034, 245, 29, Ink.Text);
-        var y = 295;
-        foreach (var entry in campaign.RecentEconomyEntries(at).Take(12))
+        DrawCivicAccount(at, 288);
+        var y = 372;
+        foreach (var entry in campaign.RecentEconomyEntries(at).Take(9))
         {
             var movement = entry.Material is { } material ? $"{entry.Units} T {ShortMaterial(material)}" : $"{entry.Credits:N0} CR";
             var label = entry.Kind switch
@@ -1091,13 +1092,14 @@ internal sealed partial class FarClaimGame
                 EconomyEntryKind.CrewRecruitment => "CREW RECRUITMENT",
                 EconomyEntryKind.VesselRepair => "VESSEL REPAIR",
                 EconomyEntryKind.SeamRenewal => "SEAM RENEWED",
+                EconomyEntryKind.Services => "SERVICE FEE",
                 _ => "REFIT"
             };
             DrawTrimmed($"{label} · {movement}", 1038, y, 339, 14, Ink.Text);
             DrawTrimmed($"{entry.From} → {entry.To} · T+{entry.Tick / Campaign.TicksPerSecond}s", 1038, y + 17, 339, 12, Ink.Dim);
             y += 42;
         }
-        if (y == 295) Label("No transactions recorded at this port.", 1035, 304, Ink.Dim);
+        if (y == 372) Label("No transactions recorded at this port.", 1035, 381, Ink.Dim);
     }
 
     private void DrawPortTelemetry(Sector sector, Port port)

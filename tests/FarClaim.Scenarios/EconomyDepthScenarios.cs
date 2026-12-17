@@ -248,7 +248,7 @@ internal static class EconomyDepthScenarios
         Check.That(cost > 0, "Advanced industrial port did not quote upkeep.");
         Check.Tick(game, Campaign.TicksPerSecond);
         Check.That(game.RecentEconomyEntries(Catalog.Home).Any(entry => entry.Kind == EconomyEntryKind.StationUpkeep &&
-            entry.Credits == cost && entry.To == EconomyAccount.Consumed) &&
+            entry.Credits == cost && entry.To == EconomyAccount.Civilian) &&
             !port.Processing.UpkeepThrottled, "A funded upkeep cycle was not charged and recorded.");
         port.Funds = 0;
         port.Processing.UpkeepSeconds = 119;
