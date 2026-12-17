@@ -865,7 +865,7 @@ internal sealed partial class FarClaimGame
             glyph: Mark.Battery, disabledReason: armBlocker);
         var hubNote = port.ReinforcedSeconds > 0 ? $"REINFORCED WINDOW {port.ReinforcedSeconds}s REMAINING" :
             port.Specialization == HubSpecialization.Bastion ? "BASTION ARMS SIEGE REINFORCEMENT" :
-            port.Specialization == HubSpecialization.Industrial ? "+15% REFINERY RATE WITH RELAY SUPPLY" :
+            port.Specialization == HubSpecialization.Industrial ? "-25% REFINERY BATCH TIME WITH RELAY SUPPLY" :
             port.Specialization == HubSpecialization.Logistics ? "FEEDER THROUGHPUT 3 T PER MATERIAL AND CYCLE" :
             "HUB BONUS APPLIES TO CONNECTED YARDS";
         DrawTrimmed(hubNote, 1035, 554, 346, 12, port.ReinforcedSeconds > 0 ? Ink.Amber : Ink.Dim);

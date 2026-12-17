@@ -161,6 +161,7 @@ internal sealed partial class FarClaimGame
             case 83:
                 var refinery = campaign.At(Catalog.Home).Port!;
                 refinery.Facilities |= Facilities.Refinery;
+                refinery.Specialization = HubSpecialization.Industrial;
                 refinery.Stock = refinery.Stock with { Silica = 30, Cells = 30 };
                 for (var tick = 0; tick < 31 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
                 if (refinery.Processing.SensorKits != 1)

@@ -118,7 +118,8 @@ var scenarios = new (string Name, Action Run)[]
     ("relaxed deadlines give freight contracts half again as long, set at launch", CampaignArcScenarios.RelaxedDeadlines),
     ("faction standing rises with deliveries and treaties, falls with war, and moves freight pay and access", CampaignArcScenarios.Standing),
     ("quick charter filing settles through the cash-or-grant reward office", CampaignArcScenarios.QuickFiling),
-    ("Freehold refineries turn Silica and Cells into sensor kits that pay for scan probes", CampaignArcScenarios.SensorKits)
+    ("Freehold refineries turn Silica and Cells into sensor kits that pay for scan probes", CampaignArcScenarios.SensorKits),
+    ("an Industrial hub with relay supply cuts refinery batch time by a quarter", CampaignArcScenarios.IndustrialHub)
 };
 try
 {

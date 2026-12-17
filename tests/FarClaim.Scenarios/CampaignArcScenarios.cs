@@ -393,4 +393,34 @@ internal static class CampaignArcScenarios
         try { Campaign.Deserialize(game.Serialize()); return true; }
         catch (InvalidDataException) { return false; }
     }
+
+    public static void IndustrialHub()
+    {
+        static (Campaign Game, Port Home) Refinery(HubSpecialization spec)
+        {
+            var game = Campaign.New();
+            var home = game.At(Catalog.Home).Port!;
+            home.Facilities |= Facilities.Refinery;
+            home.Specialization = spec;
+            home.Stock = home.Stock with { Ore = 60, Silica = 40, Cells = 40 };
+            return (game, home);
+        }
+
+        var (plain, plainHome) = Refinery(HubSpecialization.None);
+        var (hub, hubHome) = Refinery(HubSpecialization.Industrial);
+        Check.Tick(plain, 47 * Campaign.TicksPerSecond);
+        Check.Tick(hub, 47 * Campaign.TicksPerSecond);
+        Check.That(plainHome.Processing.SensorKits == 1 && hubHome.Processing.SensorKits == 2,
+            $"A 30 s kit batch took {plainHome.Processing.SensorKits} kits plain and {hubHome.Processing.SensorKits} " +
+            "at an Industrial hub in 47 s; the hub should cut it to 22.5 s.");
+        Check.That(hubHome.Stock.Alloy > plainHome.Stock.Alloy,
+            $"The Industrial hub smelted {hubHome.Stock.Alloy} alloy against {plainHome.Stock.Alloy} without it.");
+
+        var (cut, cutHome) = Refinery(HubSpecialization.Industrial);
+        cutHome.Facilities &= ~Facilities.Relay;
+        Check.Tick(cut, 47 * Campaign.TicksPerSecond);
+        Check.That(cutHome.Processing.SensorKits == 1, "The Industrial hub cut batch time without relay supply.");
+        Check.World(hub);
+    }
 }
+

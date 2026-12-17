@@ -18,7 +18,10 @@ public sealed partial class Campaign
 
     public bool CanLaunchScanProbe => SensorKitsStocked > 0 || Credits >= ScanProbePrice;
 
-    private void OperateSensorLine(SectorId at, Port port, PortProcessing state, int level, bool underFire, int dt)
+    private bool IndustrialHubActive(SectorId at, Port port, bool relayOnline, bool underFire) =>
+        relayOnline && !underFire && port.Specialization == HubSpecialization.Industrial && !IsCorridorContested(at);
+
+    private void OperateSensorLine(SectorId at, Port port, PortProcessing state, int level, bool relayOnline, bool underFire, int dt)
     {
         if (port.Owner != Banner.Freehold || !port.Has(Facility.Refinery) || port.Integrity <= 0 || underFire ||
             state.SensorKits >= Catalog.SensorKitCap ||
@@ -30,6 +33,7 @@ public sealed partial class Campaign
         }
 
         var rate = level * UpkeepOutputFactor(port, state, Facility.Refinery) / Catalog.SensorKitSeconds;
+        if (IndustrialHubActive(at, port, relayOnline, underFire)) rate /= Catalog.IndustrialHubBatchTime;
         state.SensorWork = Math.Min(2f, state.SensorWork + rate * dt);
         if (state.SensorWork < 1f) return;
         state.SensorWork -= 1f;

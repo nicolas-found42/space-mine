@@ -1431,6 +1431,9 @@ public static class Catalog
     public const int SensorKitCap = 6;
     public const int SensorKitSeconds = 30;
 
+    // An Industrial hub with relay supply cuts every refinery batch time, sensor kits included, by a quarter.
+    public const float IndustrialHubBatchTime = 0.75f;
+
     // Closed-loop refining conservation: ConsumedInput + RemainingInput == clampedInput,
     // and ProducedOutput * recipe.InputUnits == ConsumedInput * recipe.OutputUnits.
     public static RefiningResult RefineExact(Material input, int availableUnits, int maxBatches = int.MaxValue)
