@@ -166,14 +166,14 @@ public sealed partial class Campaign
         RecordStockFlow(port, Material.Cells, StockPool.Depot, -BatteryCellsPerShot);
         RecordEconomy(EconomyEntryKind.Combat, at, port.Owner, EconomyAccount.Depot, EconomyAccount.Consumed,
             material: Material.Cells, units: BatteryCellsPerShot);
+        var damage = Math.Max(10, (int)MathF.Round(13 + 13 * integrity));
         if (local)
         {
-            var direction = TacticalRuntime.NormalizeOrZero(target.Position);
-            var muzzle = direction * BerthRadius;
-            Emit(NoticeKind.Shot, muzzle, muzzle + direction * 44, port.Owner);
+            LaunchBatteryBolt(port, target, damage);
+            return true;
         }
         tacticalRuntime.StruckShips.Add(target.Id.Value);
-        Damage(target, Math.Max(10, (int)MathF.Round(13 + 13 * integrity)), target.Position, port.Owner);
+        Damage(target, damage, target.Position, port.Owner);
         return true;
     }
 }

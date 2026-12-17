@@ -438,4 +438,57 @@ internal static class CombatSimulationScenarios
         Check.Tick(berth, 10);
         Check.That(docked.Velocity == Vector2.Zero, "A docked flagship was shoved by contact.");
     }
+
+    public static void BatteryBolts()
+    {
+        // A Cinder escort assaults the flagship's home port while its battery holds cells.
+        var game = Arena();
+        var port = game.Local.Port!;
+        port.Facilities |= Facilities.Battery;
+        port.Stock = port.Stock.Add(Material.Cells, 30);
+        var raider = Spawn(game, Banner.Cinder, Hull.Escort, new(740, 330), Duty.Assault, MathF.PI);
+        var instantHits = 0;
+        Projectile? bolt = null;
+        for (var tick = 0; tick < 6 * Campaign.TicksPerSecond && bolt is null; tick++)
+        {
+            Check.Tick(game, 1, observe: signal => instantHits += signal.Kind == NoticeKind.Hit && signal.Subject == raider.Id ? 1 : 0);
+            bolt = game.State.Shots.FirstOrDefault(Campaign.IsPortFire);
+        }
+        Check.That(bolt is not null && bolt.Banner == Banner.Freehold && instantHits == 0 &&
+            bolt.Position.Length() is > Campaign.BerthRadius - 1 and < Campaign.BerthRadius + 15,
+            "The local battery struck instantly instead of firing a bolt from the berth edge.");
+
+        // From the launch tick, fly the raider by hand: once holding course, once jinking across the bolt's path.
+        (bool Struck, int Ticks) Fly(Campaign run, float jink)
+        {
+            var target = run.Find(raider.Id)!;
+            var (start, course) = (target.Position, target.Velocity);
+            var swerve = jink * Vector2.Normalize(new(-course.Y, course.X));
+            var struck = false;
+            var ticks = 0;
+            while (run.State.Shots.Any(Campaign.IsPortFire) && ticks < Campaign.BatteryBoltTicks + 2)
+            {
+                ticks++;
+                Check.Tick(run, 1, observe: signal => struck |= signal.Kind == NoticeKind.Hit && signal.Subject == raider.Id);
+                target.Velocity = course + swerve;
+                target.Position = start + (course + swerve) * ticks * Campaign.StepTime;
+            }
+            return (struck, ticks);
+        }
+        var held = Fly(Campaign.Deserialize(game.Serialize()), 0);
+        var jinked = Fly(Campaign.Deserialize(game.Serialize()), 220);
+        Console.WriteLine($"  battery: bolt launched at {raider.Position.Length():0} u, raider {raider.Velocity.Length():0} u/s; " +
+            $"held course {(held.Struck ? "struck" : "missed")} after {held.Ticks} ticks, " +
+            $"jinked {(jinked.Struck ? "struck" : "missed")} after {jinked.Ticks} ticks");
+        Check.That(held.Struck, "A battery bolt missed a raider holding its course.");
+        Check.That(!jinked.Struck && jinked.Ticks > held.Ticks, "A battery bolt still struck a raider that jinked off its lead.");
+
+        // A bolt in flight survives a save and reopens to the same tick; the hit carries no ship as its source.
+        var replay = Campaign.Deserialize(game.Serialize());
+        var sources = new List<ShipId?>();
+        Check.Tick(game, 30, observe: signal => { if (signal.Kind == NoticeKind.Hit && signal.Subject == raider.Id) sources.Add(signal.Source); });
+        Check.Tick(replay, 30);
+        Check.That(game.Digest() == replay.Digest(), "A battery bolt in flight diverged after reopening.");
+        Check.That(sources.Count > 0 && sources.All(source => source is null), "A battery hit named a ship as its source.");
+    }
 }

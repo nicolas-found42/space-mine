@@ -115,7 +115,8 @@ var scenarios = new (string Name, Action Run)[]
     ("Gimballed guns lay bolts on the lead point of a locked target inside the cone", CombatSimulationScenarios.GimballedGuns),
     ("A point-defence rig downs some hostile bolts for heat and never friendly ones", CombatSimulationScenarios.PointDefence),
     ("Heavy hull hits knock a subsystem offline, and critical ones leave it degraded until a port", CombatSimulationScenarios.SubsystemDamage),
-    ("Hulls of different banners part softly, bounce and scrape on a fast ram", CombatSimulationScenarios.HullContact)
+    ("Hulls of different banners part softly, bounce and scrape on a fast ram", CombatSimulationScenarios.HullContact),
+    ("A local port battery fires bolts that strike a raider holding course and miss one that jinks", CombatSimulationScenarios.BatteryBolts)
 };
 try
 {

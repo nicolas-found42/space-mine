@@ -13,9 +13,8 @@
 // retreats when shields break at low HP, and avoids stacking; ArcLance fires past 630u and Scattergun holds fire
 // past 290u; high heat adds slight fire cooldown/dispersion; recoil/knockback nudges ships; off-screen battles
 // respect escort screens without list-order bias; RecoverFlagship picks safest Exchange port and clears delays.
-// Subsystem hits live in Subsystems.cs. Left out (requires other files): persistent per-ship morale/target locks
-// on Ship, ammo pools, and physical port-battery projectiles (ShipId type is external so batteries emit
-// NoticeKind.Shot locally).
+// Subsystem hits live in Subsystems.cs and local port-battery bolts in BatteryBolts.cs. Left out: persistent
+// per-ship morale/target locks on Ship and ammo pools.
 using System.Numerics;
 
 namespace FarClaim.Core;
@@ -678,7 +677,7 @@ public sealed partial class Campaign
 
                 var shieldBefore = hit.Shield;
                 var hullBefore = hit.HitPoints;
-                Damage(hit, effectiveDamage, impactPoint, shot.Banner, shot.Owner,
+                Damage(hit, effectiveDamage, impactPoint, shot.Banner, IsPortFire(shot) ? null : shot.Owner,
                     type: WeaponDamageType(shot.Emitter));
                 StrikeSubsystem(hit, hullBefore - hit.HitPoints);
                 if (shot.Emitter == Module.ShieldLeech) Siphon(Find(shot.Owner), hit, shieldBefore);
