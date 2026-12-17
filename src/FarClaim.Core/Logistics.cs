@@ -65,6 +65,11 @@ public sealed partial class Campaign
             !Enum.IsDefined(order.Material) || Find(id) is not { Banner: Banner.Freehold, Alive: true } ship ||
             id == State.Flagship)
             return ActionResult.Reject("Select a crew ship and valid route endpoints.");
+        if (!order.Autonomy.ValidFor(order) ||
+            order.Autonomy.Mode == OrderMode.DeliverOnce && order.Autonomy.Tons > ship.Capacity)
+            return ActionResult.Reject("Set an autonomy mode and quantity this hull can carry.");
+        if (order.Autonomy.Mode == OrderMode.SellAboveReserve && At(order.Source).Port?.Owner != ship.Banner)
+            return ActionResult.Reject("Sell above reserve needs an owned origin depot.");
         if (order.Duty != Duty.Standby && ship.Crew < ship.RequiredCrew)
             return ActionResult.Reject($"{ship.Name} needs {ship.RequiredCrew - ship.Crew} more crew.");
         if (ship.Withdrawal is not null)
@@ -281,6 +286,7 @@ public sealed partial class Campaign
             case Duty.Standby:
                 ship.Voyage = Voyage.Idle;
                 ship.Status = ship.CrewUnpaid ? "Crew unpaid · standing down at berth" :
+                    ship.LastOneOffDelivery is { } completed ? $"Delivered once · {completed.Units} t {MaterialName(completed.Material)}" :
                     ship.Cargo.Total == 0 ? "Standing by" : $"Standing by with {ship.Cargo.Total} t";
                 break;
             case Duty.Mine:
@@ -323,8 +329,14 @@ public sealed partial class Campaign
 
     private void MineOrder(Ship ship, long clock)
     {
-        if (ship.Cargo.Total >= DispatchAt(ship) ||
-            ship.Sector == ship.Order.Destination && ship.Cargo.Total > 0 && ship.Voyage == Voyage.Delivering)
+        var waitWhenFull = ship.Order.Autonomy.Mode == OrderMode.MineUntilFull;
+        if (waitWhenFull && ship.Cargo.Total >= ship.Capacity)
+        {
+            Wait(ship, $"Hold full · waiting at {Catalog.Sector(ship.Sector).Name} for new orders");
+            return;
+        }
+        if (!waitWhenFull && (ship.Cargo.Total >= DispatchAt(ship) ||
+            ship.Sector == ship.Order.Destination && ship.Cargo.Total > 0 && ship.Voyage == Voyage.Delivering))
         {
             DepositMine(ship, clock);
             return;
@@ -333,7 +345,7 @@ public sealed partial class Campaign
         var rock = MiningTarget(source, ship);
         var accessible = MiningGroundAccessible(ship, source);
         var sampling = false;
-        if ((rock is null || !accessible) && ship.Order.ProspectNearby && ship.Fit.Scanner == Module.SurveyArray &&
+        if (!waitWhenFull && (rock is null || !accessible) && ship.Order.ProspectNearby && ship.Fit.Scanner == Module.SurveyArray &&
             PostedSurveyAt(ship.Order.Destination) is { } bulletin && bulletin.Trace == ship.Order.Material &&
             MiningGroundAccessible(ship, bulletin.Site) && FindLane(ship.Sector, bulletin.Site, ship.Banner, false, out _, out var approach) &&
             FindLane(bulletin.Site, ship.Order.Destination, ship.Banner, false, out _, out var returnLeg) && approach + returnLeg <= ship.Fuel)
@@ -345,7 +357,7 @@ public sealed partial class Campaign
         }
         if ((rock is null || !accessible) && ship.Order.ProspectNearby)
         {
-            if (ship.Cargo.Total != 0)
+            if (!waitWhenFull && ship.Cargo.Total != 0)
             {
                 DepositMine(ship, clock);
                 return;
@@ -369,7 +381,7 @@ public sealed partial class Campaign
         var sector = At(source);
         if (rock is null)
         {
-            if (ship.Cargo.Total != 0) DepositMine(ship, clock);
+            if (!waitWhenFull && ship.Cargo.Total != 0) DepositMine(ship, clock);
             else Wait(ship, ship.Order.ProspectNearby
                 ? $"No reachable {MaterialName(ship.Order.Material)} seams"
                 : $"No {MaterialName(ship.Order.Material)} seam · set a new belt or enable prospecting");
@@ -411,10 +423,12 @@ public sealed partial class Campaign
         var bestScore = int.MinValue;
         foreach (var sector in State.Sectors)
         {
+            var returnHops = 0;
             if (!MiningGroundAccessible(ship, sector.Id) ||
                 !FindLane(ship.Order.Source, sector.Id, ship.Banner, false, out _, out var searchHops) || searchHops > ship.Fit.CargoGear.SearchHops(ship.Deliveries) ||
                 !FindLane(ship.Sector, sector.Id, ship.Banner, false, out _, out var outward) ||
-                !FindLane(sector.Id, ship.Order.Destination, ship.Banner, false, out _, out var returnHops) ||
+                ship.Order.Autonomy.Mode != OrderMode.MineUntilFull &&
+                    !FindLane(sector.Id, ship.Order.Destination, ship.Banner, false, out _, out returnHops) ||
                 outward + returnHops > ship.Fuel)
                 continue;
             var fuelExpense = outward + returnHops;
@@ -459,6 +473,7 @@ public sealed partial class Campaign
     private void HaulOrder(Ship ship, long clock)
     {
         var from = ship.Order.Source;
+        var exact = ship.Order.Autonomy.Mode == OrderMode.DeliverOnce ? ship.Order.Autonomy.Tons : 0;
         var to = ship.Order.Destination;
         var material = ship.Order.Material;
         if (At(from).Port is not { } source || At(to).Port is not { } target ||
@@ -467,16 +482,25 @@ public sealed partial class Campaign
             Wait(ship, "Route needs two accessible ports");
             return;
         }
+        if (ship.Order.Autonomy.Mode == OrderMode.SellAboveReserve && source.Owner != ship.Banner)
+        {
+            Wait(ship, "Origin reserve requires a Freehold depot");
+            return;
+        }
         if (!FindLane(from, to, ship.Banner, false, out _, out _))
         {
             Wait(ship, "No safe lane · escort or reroute");
             return;
         }
-        if (ship.Cargo[material] > 0)
+        var aboard = ship.Cargo[material];
+        if (aboard > 0 && aboard >= exact)
         {
-            if (Book(ship, ship.Sector, to, material, Math.Min(ship.Cargo[material], Receiving(ship, to, material, target)), 0, clock))
+            var intake = Receiving(ship, to, material, target);
+            var cargo = exact > 0 ? exact : Math.Min(aboard, intake);
+            if (cargo <= intake && Book(ship, ship.Sector, to, material, cargo, 0, clock))
                 Carry(ship, ship.Shipment!, clock);
-            else Wait(ship, DeliveryBlocker(ship, to, material, target));
+            else Wait(ship, exact > intake ? $"Deliver once needs {exact} t intake · {intake} t available" :
+                DeliveryBlocker(ship, to, material, target));
             return;
         }
         var remaining = Receiving(ship, to, material, target);
@@ -493,14 +517,16 @@ public sealed partial class Campaign
         }
         if (!Move(ship, from)) return;
         var sourceLoad = source.Owner == ship.Banner ? source.Stock : source.MarketStock;
-        var stockFloor = 0;
-        if (source.Owner == ship.Banner)
-            stockFloor = source.Processing.SupplyPriority.HasValue
-                ? source.Stock[material] - DepotSpendable(source, material, PortSupplyPriority.Market)
-                : material is Material.Alloy or Material.Cells ? 10 : 4;
+        var stockFloor = HaulSourceFloor(ship.Banner, source, ship.Order);
         var holdRoom = ship.Capacity - ship.Cargo.Total;
         var originStock = sourceLoad[material];
-        var amount = Math.Min(Math.Min(holdRoom, Math.Max(0, originStock - stockFloor)), remaining);
+        var sourceAvailable = Math.Max(0, originStock - stockFloor);
+        var amount = exact > 0 ? exact - aboard : Math.Min(Math.Min(holdRoom, sourceAvailable), remaining);
+        if (exact > 0 && (amount > holdRoom || amount > sourceAvailable || exact > remaining))
+        {
+            Wait(ship, $"Deliver once needs {exact} t · {aboard} aboard / {sourceAvailable} at origin / {remaining} intake");
+            return;
+        }
         if (amount == 0)
         {
             var status = holdRoom == 0 ? $"Hold full · {ship.Cargo.Total}/{ship.Capacity} t" :
@@ -512,18 +538,19 @@ public sealed partial class Campaign
         var buyCost = 0;
         while (amount > 0)
         {
+            var settleUnits = exact > 0 ? exact : amount;
             buyCost = source.Owner == ship.Banner ? 0 : MarketCost(from, source, material, amount, true, ship.Banner);
-            var payout = target.Owner == ship.Banner && !ship.Order.SettleAtExchange ? 0 : MarketCost(to, target, material, amount, false, ship.Banner);
+            var payout = target.Owner == ship.Banner && !ship.Order.SettleAtExchange ? 0 : MarketCost(to, target, material, settleUnits, false, ship.Banner);
             if (Of(ship.Banner).Credits >= buyCost && payout <= FreeFunds(to) && (buyCost == 0 || payout > buyCost || target.Owner == ship.Banner))
                 break;
-            amount--;
+            amount = exact > 0 ? 0 : amount - 1;
         }
         if (amount == 0)
         {
             Wait(ship, "Quote has no workable margin or funds");
             return;
         }
-        if (!Book(ship, from, to, material, amount, buyCost, clock))
+        if (!Book(ship, from, to, material, exact > 0 ? exact : amount, buyCost, clock))
         {
             Wait(ship, "Destination cannot reserve space or funds");
             return;
@@ -563,11 +590,13 @@ public sealed partial class Campaign
             : $"{MaterialName(material)} depot limit · {remedy}";
     }
 
-    private int Receiving(Ship ship, SectorId at, Material material, Port receiver)
+    private int Receiving(Ship ship, SectorId at, Material material, Port receiver) => Receiving(ship, ship.Order, at, material, receiver);
+
+    private int Receiving(Ship ship, Order order, SectorId at, Material material, Port receiver)
     {
-        var market = receiver.Owner != ship.Banner || ship.Order.SettleAtExchange;
+        var market = receiver.Owner != ship.Banner || order.SettleAtExchange;
         var inventory = Inventory(at, material);
-        var target = StockGap(ship, inventory, market);
+        var target = StockGap(order, inventory, market);
         if (market) return Math.Min(MarketIntake(at, material), target);
         var committed = inventory.Private + inventory.PrivateInbound;
         var room = AvailableCapacity(at, false);
@@ -575,11 +604,13 @@ public sealed partial class Campaign
         return Math.Min(target, Math.Min(room, Math.Max(0, cap - committed)));
     }
 
-    private static int StockGap(Ship ship, StockPosition inventory, bool market)
+    private static int StockGap(Ship ship, StockPosition inventory, bool market) => StockGap(ship.Order, inventory, market);
+
+    private static int StockGap(Order order, StockPosition inventory, bool market)
     {
-        if (ship.Order.Duty != Duty.Haul || ship.Order.StockTarget == 0) return int.MaxValue;
+        if (order.Duty != Duty.Haul || order.StockTarget == 0) return int.MaxValue;
         var committed = market ? inventory.OnHand + inventory.PublicInbound : inventory.Private + inventory.PrivateInbound;
-        return Math.Max(0, ship.Order.StockTarget - committed);
+        return Math.Max(0, order.StockTarget - committed);
     }
 
     private bool Book(Ship ship, SectorId from, SectorId to, Material material, int amount, int buyCost, long clock)
@@ -654,6 +685,8 @@ public sealed partial class Campaign
             if (haulDuty) State.Progress.HaulDeliveries++;
             if (shipment.Sale) State.Progress.TradeProfit += margin;
         }
+        var oneOffOrder = ship.Order.Autonomy.Mode == OrderMode.DeliverOnce;
+        var configuredSource = ship.Order.Source;
         var paidCrew = ChargeDeliveryCrewPay(ship);
         if (paidCrew)
         {
@@ -664,6 +697,15 @@ public sealed partial class Campaign
         {
             ship.Voyage = Voyage.Idle;
             ship.Status = $"Unloaded {shipment.Units} t · crew unpaid · standing down";
+        }
+        if (oneOffOrder)
+        {
+            ship.LastOneOffDelivery = new(configuredSource, shipment.Destination, shipment.Material, shipment.Units, shipment.Payout, State.Tick);
+            ship.Order = Order.StandbyAt(ship.Sector);
+            ship.UnpaidOrder = paidCrew ? null : ship.Order;
+            ship.Voyage = Voyage.Idle;
+            ship.Status = $"Delivered once · {shipment.Units} t {MaterialName(shipment.Material)}" +
+                (paidCrew ? "" : " · crew unpaid");
         }
         if (ship.Banner == Banner.Freehold && ship.Deliveries is 1 or 5 or 15)
             Report($"{ship.Name}: {ship.Status}.", NoticeKind.Trade);

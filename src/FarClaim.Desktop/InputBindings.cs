@@ -102,6 +102,23 @@ internal sealed class InputBindings
         new(Bind.DisplayToggle, "Display mode", Keys.F11)
     ];
 
+    public static readonly (Buttons Button, string Label)[] FlightActions =
+    [
+        (Buttons.A, "Berth"), (Buttons.B, "Jump"), (Buttons.X, "Survey"), (Buttons.Y, "Mining operations"),
+        (Buttons.LeftTrigger, "Cut"), (Buttons.RightTrigger, "Fire"), (Buttons.LeftShoulder, "Brake"),
+        (Buttons.RightShoulder, "Boost"), (Buttons.LeftStick, "Travel"), (Buttons.RightStick, "Retro burn"),
+        (Buttons.DPadUp, "Nearest gate"), (Buttons.DPadDown, "Flight assist"),
+        (Buttons.DPadLeft, "Previous cutter mode"), (Buttons.DPadRight, "Next cutter mode")
+    ];
+
+    public bool SwapFlightSticks { get; set; }
+    public Dictionary<Buttons, Buttons> FlightButtons { get; set; } = DefaultFlightButtons();
+
+    private static Dictionary<Buttons, Buttons> DefaultFlightButtons() =>
+        FlightActions.ToDictionary(pair => pair.Button, pair => pair.Button);
+
+    public void ResetFlightButtons() => FlightButtons = DefaultFlightButtons();
+
     [JsonPropertyName("keys")]
     public Dictionary<string, Keys> Map { get; set; } = new();
 
@@ -143,6 +160,9 @@ internal sealed class InputBindings
 
     public void Normalize()
     {
+        if (FlightButtons is null || FlightButtons.Count != FlightActions.Length ||
+            FlightActions.Any(pair => !FlightButtons.ContainsKey(pair.Button) || !FlightButtons.ContainsValue(pair.Button)))
+            ResetFlightButtons();
         Map ??= new Dictionary<string, Keys>();
         var used = new HashSet<Keys>();
         var missing = new List<ActionBinding>();

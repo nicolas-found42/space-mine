@@ -18,7 +18,7 @@ An empty save opens **Chart a new campaign**. Choose a seed, 9–12 charted syst
 
 | Control | Action |
 | --- | --- |
-| **V** | Open Mining. Select Field Instruments to freeze the contact list with Shift, save or approach a local fix, tow cargo, stow tools, activate a relic or set an Atlas lens. |
+| **V** | Open Mining. Select Field Instruments to track a contact in the list, plot and cockpit. Shift locks row order. Flight Tools lets you save or approach a local fix, tow cargo, stow tools, activate a relic or set an Atlas lens. |
 | **Q** | Survey the belt. In Mining, switch between the full circle and a forward 60-degree cone with 60% more reach. Scanned rocks reveal their contents and yield more material per cut. |
 | **W**, **A/D**, **Space** | Thrust, rotate, and brake. Release thrust to coast. |
 | **U**, **,** and **.**, **Backspace** | Reverse, slide left or right, and retro burn. |
@@ -38,9 +38,11 @@ An empty save opens **Chart a new campaign**. Choose a seed, 9–12 charted syst
 | **F2**, **F3**, **F4** | Fleet, charter office, station services (Fleet and Charters unlock after the first Exchange sale). |
 | **F5**, **F8**, **F10** | Save, restore, and Pilot Handbook. **Esc** opens the dedicated Settings modal. |
 
-**F10 → Outfit & First Crew Order** follows your first sale through fitting, assignment and the crew's first delivery receipt. For controller users, the handbook includes the button map. Settings has input, audio, text scale, contrast, motion and flash options.
+In **Fleet**, cycle the order mode to make a hauler deliver an exact quantity once or sell only the surplus above an origin reserve. A miner can fill its hold and wait at the belt for new orders.
 
-On macOS, enable **VoiceOver** in the game under **Settings → Audio Mixer**, or press **Control + Shift + F9** from any deck. With system VoiceOver already running, Far Claim announces the deck, focused control and its unavailable reason, and important action and flight feedback. Use the game's arrow keys or controller focus controls, and Enter or A to select.
+**F10 → Outfit & First Crew Order** follows your first sale through fitting, assignment and the crew's first delivery receipt. For controller users, the handbook includes the button map. In Settings, open **Controller** in the bindings section and select two flight actions to swap their buttons. The stick switch exchanges aim and thrust. Deck navigation stays fixed. When entering a name, use the D-pad to choose a character, X to add, Y to erase, A to accept or B to cancel. Settings has input, audio, text scale, contrast, motion and flash options.
+
+On macOS, enable **VoiceOver** in the game under **Settings → Audio Mixer**, or press **Control + Shift + F9** from any deck. With system VoiceOver already running, Far Claim announces the deck, focused control and its unavailable reason, and important action and flight feedback. Use the game's arrow keys or controller focus controls, and Enter or A to select. **Control + Shift + F10** reads your current sector, speed or berth, hull, shields, heat, cargo, credits and gate lock on demand.
 
 The opening **Wake Check-Out** is a five-step guided contract: scan the three starter boulders, cut and tractor the first chunk, demonstrate precision/core splitting on the Grade-3 ice boulder, berth and sell at the Exchange, then unlock the Fleet and Charter decks progressively. It can be turned off in Settings. Key bindings live in `bindings.json` under `FarClaim` in Local Application Data and can be remapped in-game with conflict checks; a twin-stick gamepad is also supported.
 

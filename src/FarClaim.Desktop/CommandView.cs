@@ -25,7 +25,7 @@ internal sealed partial class FarClaimGame
         TabButton(new(41, 206, 142, 34), $"MINING   {Shortcut(Bind.Operations)}", () => commandTab = CommandTab.Mining, true, !telemetry);
         TabButton(new(196, 206, 225, 34), "FIELD INSTRUMENTS", () =>
         {
-            heldOverview = null;
+            overviewOrdering.Clear();
             commandTab = CommandTab.Telemetry;
         }, true, telemetry);
         var focused = campaign.State.DirectionalScan;

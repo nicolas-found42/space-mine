@@ -10,7 +10,7 @@ internal sealed partial class FarClaimGame
     private int overviewPage;
     private int fixIndex;
     private bool pinSort;
-    private IReadOnlyList<OverviewRow>? heldOverview;
+    private readonly OverviewOrdering overviewOrdering = new();
     private TacticalBookmark? chartFix;
     private RelicKind selectedRelic;
 
@@ -30,40 +30,62 @@ internal sealed partial class FarClaimGame
     {
         var pilot = campaign.Flagship;
         var sector = pilot.Sector;
+        SynchronizeOverviewScope();
         var holding = pinSort || lastKeyboard.IsKeyDown(Keys.LeftShift) || lastKeyboard.IsKeyDown(Keys.RightShift);
-        if (!holding) heldOverview = null;
-        var rows = holding ? heldOverview ??= campaign.GetSectorOverview(overview) : campaign.GetSectorOverview(overview);
+        var live = campaign.GetSectorOverview(overview);
+        var rows = overviewOrdering.Arrange(live, holding);
+        if (revealOverviewSelection && selectedOverviewContact is { } selected)
+        {
+            for (var index = 0; index < rows.Count; index++)
+                if (rows[index]?.Contact == selected) { overviewPage = index / OverviewPageSize; break; }
+            revealOverviewSelection = false;
+        }
         Surface(new(41, 254, 780, 580), Cyan);
         Section(Catalog.Sector(sector).Name.ToUpperInvariant(), 66, 280, Cyan, Mark.Scanner);
-        draw.Right($"{Words(campaign.GetSecurityTier(sector).ToString())}    /    {rows.Count} CONTACTS", 795, 280, 15, Ink.Dim);
+        draw.Right($"{Words(campaign.GetSecurityTier(sector).ToString())}    /    {live.Count} CONTACTS", 795, 280, 15, Ink.Dim);
         foreach (var page in Enum.GetValues<OverviewTab>())
             TabButton(new(66 + (int)page * 184, 318, 177, 36), page.ToString().ToUpperInvariant(), () =>
             {
                 overview = page;
                 overviewPage = 0;
-                heldOverview = null;
+                overviewOrdering.Clear();
             }, true, overview == page);
-        const int perPage = 9;
-        var pages = Math.Max(1, (rows.Count + perPage - 1) / perPage);
+        var pages = Math.Max(1, (rows.Count + OverviewPageSize - 1) / OverviewPageSize);
         overviewPage = Math.Clamp(overviewPage, 0, pages - 1);
-        for (var i = 0; i < perPage && overviewPage * perPage + i < rows.Count; i++)
+        for (var i = 0; i < OverviewPageSize && overviewPage * OverviewPageSize + i < rows.Count; i++)
         {
-            var row = rows[overviewPage * perPage + i];
             var y = 379 + 41 * i;
-            draw.Rect(66, y - 8, 728, 1, Ink.Line);
-            DrawTrimmed(row.Label, 66, y, 206, 16, Ink.Text);
+            var position = overviewPage * OverviewPageSize + i;
+            if (rows[position] is not { } row)
+            {
+                DrawTrimmed("CONTACT LEFT VIEW", 77, y, 310, 13, Ink.Faint);
+                continue;
+            }
+            var selectedRow = row.Contact == selectedOverviewContact;
+            var box = new Rectangle(66, y - 7, 728, 36);
+            Control(box, $"OVERVIEW CONTACT {row.Contact.Kind} {row.Contact.Id}",
+                () => SelectOverviewContact(row.Contact, revealRow: false), selected: selectedRow, visible: "",
+                accessibleText: $"{row.Label}, {row.Category}");
+            DrawTrimmed(row.Label, 77, y, 194, 16, selectedRow ? Ink.Amber : Ink.Text);
             DrawTrimmed(row.Category, 286, y, 153, 15, Cyan);
             DrawTrimmed(row.Detail, 450, y, 204, 15, Ink.Dim);
-            draw.Right($"{row.Distance:0} U", 795, y, 16, Ink.Text);
+            draw.Right($"{row.Distance:0} U", 780, y, 16, Ink.Text);
         }
-        if (rows.Count == 0) Label("No matching contacts in this sector.", 66, 390);
-        TabButton(new(66, 766, 306, 40), holding ? "FROZEN SNAPSHOT" : "FREEZE LIST   /   HOLD SHIFT",
+        if (live.Count == 0 && rows.Count == 0) Label("No matching contacts in this sector.", 66, 390);
+        TabButton(new(66, 766, 306, 40), holding ? "ROW ORDER LOCKED" : "LOCK ROW ORDER   /   HOLD SHIFT",
             () => pinSort = !pinSort, true, holding);
         Button(new(521, 766, 75, 40), "PREV", () => overviewPage--, overviewPage > 0);
         draw.Center($"{overviewPage + 1} / {pages}", new(657, 775), 15, Ink.Text);
         Button(new(720, 766, 75, 40), "NEXT", () => overviewPage++, overviewPage < pages - 1);
 
         Surface(new(841, 254, 560, 580), Ink.Amber);
+        Control(new(1125, 264, 250, 37), "TOGGLE OVERVIEW TOOLS", () => overviewTools = !overviewTools,
+            visible: overviewTools ? "CONTACT MAP" : "FLIGHT TOOLS", glyph: overviewTools ? Mark.Atlas : Mark.Drive);
+        if (!overviewTools)
+        {
+            DrawOverviewMap(live);
+            return;
+        }
         Section("FLIGHT TOOLS", 867, 280, Ink.Amber, Mark.Drive);
         var tow = campaign.TowedCargo;
         Button(new(867, 315, 246, 38), tow == null ? "TOW NEAREST CARGO" : $"RELEASE TOW · {tow.Units} T",
@@ -82,10 +104,7 @@ internal sealed partial class FarClaimGame
         Button(new(867, 499, 164, 36), "SAVE POSITION", () =>
         {
             if (Apply(new DropBookmark(sector, $"Fix {campaign.State.Tick}", pilot.Position)).Ok)
-            {
                 fixIndex = marks.Length;
-                heldOverview = null;
-            }
         });
         Button(new(1041, 499, 161, 36), "APPROACH", () =>
         {
@@ -98,7 +117,6 @@ internal sealed partial class FarClaimGame
         Button(new(1212, 499, 163, 36), "REMOVE", () =>
         {
             Apply(new RemoveBookmark(fix!.Id));
-            heldOverview = null;
         }, fix != null);
 
         Section("RELIC ARCHIVE", 867, 569, Ink.Mint, Mark.Relics);

@@ -1,4 +1,5 @@
 using FarClaim.Core;
+using Microsoft.Xna.Framework.Input;
 using Microsoft.Xna.Framework;
 
 namespace FarClaim.Desktop;
@@ -60,27 +61,27 @@ internal sealed partial class FarClaimGame
     private HandbookPage handbookPage;
     private int handbookGroup;
 
-    private static readonly (string Heading, (string[] Keys, string Text)[] Rows)[] ControllerHandbook =
+    private (string Heading, (string[] Keys, string Text)[] Rows)[] ControllerHandbook =>
     [
         ("FLY THE SHIP", [
-            (["LS", "RS"], "Thrust and strafe / aim and turn"),
-            (["LB", "RB"], "Brake / shield boost"),
-            (["L3", "R3"], "Spool travel / turn and stop"),
-            (["A", "B"], "Berth / jump through the locked gate"),
-            (["DPAD UP", "DPAD DOWN"], "Lock nearest gate / cycle flight assist")]),
+            ([bindings.SwapFlightSticks ? "RS" : "LS", bindings.SwapFlightSticks ? "LS" : "RS"], "Thrust and strafe / aim and turn"),
+            ([FlightKey(Buttons.LeftShoulder), FlightKey(Buttons.RightShoulder)], "Brake / shield boost"),
+            ([FlightKey(Buttons.LeftStick), FlightKey(Buttons.RightStick)], "Spool travel / turn and stop"),
+            ([FlightKey(Buttons.A), FlightKey(Buttons.B)], "Berth / jump through the locked gate"),
+            ([FlightKey(Buttons.DPadUp), FlightKey(Buttons.DPadDown)], "Lock nearest gate / cycle flight assist")]),
         ("CUT & NAVIGATE", [
-            (["X"], "Survey an aimed rock"),
-            (["LT", "RT"], "Use the selected tool / fire gun"),
-            (["DPAD LEFT", "DPAD RIGHT"], "Cycle mining mode"),
-            (["LT", "LB"], "Core mode · hold both to steady"),
-            (["Y", "VIEW"], "Mining operations / Atlas"),
+            ([FlightKey(Buttons.X)], "Survey an aimed rock"),
+            ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.RightTrigger)], "Use the selected tool / fire gun"),
+            ([FlightKey(Buttons.DPadLeft), FlightKey(Buttons.DPadRight)], "Cycle mining mode"),
+            ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.LeftShoulder)], "Core mode · hold both to steady"),
+            ([FlightKey(Buttons.Y), "VIEW"], "Mining operations / Atlas"),
             (["MENU"], "Open or close Settings")]),
         ("OPERATE A DECK", [
             (["DPAD", "LS"], "Move focus; hold to repeat"),
             (["A", "B"], "Activate / go back"),
             (["LB", "RB"], "Workspace / focus primary action"),
             (["DPAD LEFT", "DPAD RIGHT"], "Adjust a focused mixer slider"),
-            (["KEYBOARD"], "Type names and change key bindings")])
+            (["X", "Y"], "Naming · add chosen letter / erase")])
     ];
 
     private string Shortcut(string action) => InputBindings.KeyLabel(bindings.Get(action));

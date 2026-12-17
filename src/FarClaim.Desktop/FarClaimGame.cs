@@ -343,10 +343,12 @@ internal sealed partial class FarClaimGame : Game
             lastMouse = mouse;
             return;
         }
-        if (Press(Keys.F9) && (keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl)) &&
+        if ((Press(Keys.F9) || Press(Keys.F10) && settings.VoiceOverAnnouncements) &&
+            (keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl)) &&
             (keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift)) && MacVoiceOver.Supported)
         {
-            ToggleVoiceOver();
+            if (Press(Keys.F9)) ToggleVoiceOver();
+            else QueueVoiceOverStatus(DescribeFlightStatus(), urgent: true);
             lastKeyboard = keyboard;
             lastMouse = mouse;
             return;
@@ -381,9 +383,7 @@ internal sealed partial class FarClaimGame : Game
         }
         if (naming != null)
         {
-            if (PadPressed(Buttons.B)) EditName(new KeyboardState(Keys.Escape));
-            else if (PadPressed(Buttons.A)) EditName(new KeyboardState(Keys.Enter));
-            else EditName(keyboard);
+            EditControllerName(pad, previousPad, elapsed, keyboard);
             lastKeyboard = keyboard;
             lastMouse = mouse;
             return;
@@ -511,6 +511,7 @@ internal sealed partial class FarClaimGame : Game
         if (deck != Deck.Cockpit && Press(Keys.Enter)) ActivateFocused();
         var usedClick = onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released &&
             ActivateAt(cursor);
+        bool FlightPressed(Buttons action) => FlightDown(pad, action) && !FlightDown(previousPad, action);
         var padFlight = pad.IsConnected && deck == Deck.Cockpit && !controllerOwnsFrame;
         var padThrust = 0f;
         var padStrafe = 0f;
@@ -520,32 +521,34 @@ internal sealed partial class FarClaimGame : Game
         var padScan = false;
         if (padFlight)
         {
-            padThrust = ControllerAxis(pad.ThumbSticks.Left.Y);
-            padStrafe = ControllerAxis(pad.ThumbSticks.Left.X);
-            var aimX = ControllerAxis(pad.ThumbSticks.Right.X);
-            var aimY = ControllerAxis(pad.ThumbSticks.Right.Y);
+            var movement = bindings.SwapFlightSticks ? pad.ThumbSticks.Right : pad.ThumbSticks.Left;
+            var aimStick = bindings.SwapFlightSticks ? pad.ThumbSticks.Left : pad.ThumbSticks.Right;
+            padThrust = ControllerAxis(movement.Y);
+            padStrafe = ControllerAxis(movement.X);
+            var aimX = ControllerAxis(aimStick.X);
+            var aimY = ControllerAxis(aimStick.Y);
             if (aimX != 0 || aimY != 0)
             {
                 var direction = new Numerics(aimX, -aimY);
                 var length = direction.Length();
                 if (length > .001f) padAim = N(campaign.Flagship.Position + direction / length * 320f);
             }
-            padMine = pad.Triggers.Left > .22f;
-            padFire = pad.Triggers.Right > .22f;
-            padScan = pad.IsButtonDown(Buttons.X);
+            padMine = FlightDown(pad, Buttons.LeftTrigger);
+            padFire = FlightDown(pad, Buttons.RightTrigger);
+            padScan = FlightDown(pad, Buttons.X);
             if (navCooldown == 0)
             {
-                if (PadPressed(Buttons.A)) ToggleHelmBerth();
-                else if (PadPressed(Buttons.B))
+                if (FlightPressed(Buttons.A)) ToggleHelmBerth();
+                else if (FlightPressed(Buttons.B))
                 {
                     if (radialPinned) radialPinned = false;
                     else JumpFromHelm();
                 }
-                else if (PadPressed(Buttons.Y)) OpenMiningOperations();
-                else if (PadPressed(Buttons.DPadUp)) ChooseNearestGate();
-                else if (PadPressed(Buttons.DPadDown)) ToggleFlightAssist();
-                else if (PadPressed(Buttons.DPadLeft)) CycleCutMode(-1);
-                else if (PadPressed(Buttons.DPadRight)) CycleCutMode(1);
+                else if (FlightPressed(Buttons.Y)) OpenMiningOperations();
+                else if (FlightPressed(Buttons.DPadUp)) ChooseNearestGate();
+                else if (FlightPressed(Buttons.DPadDown)) ToggleFlightAssist();
+                else if (FlightPressed(Buttons.DPadLeft)) CycleCutMode(-1);
+                else if (FlightPressed(Buttons.DPadRight)) CycleCutMode(1);
             }
         }
         var turn = (Down(Bind.TurnRight) || keyboard.IsKeyDown(Keys.Right) ? 1 : 0) -
@@ -554,10 +557,15 @@ internal sealed partial class FarClaimGame : Game
         var thrust = (Down(Bind.Thrust) || keyboard.IsKeyDown(Keys.Up) ? 1 : 0) -
             (Down(Bind.Reverse) ? 1 : 0) + padThrust;
         var strafe = (Down(Bind.StrafeRight) ? 1 : 0) - (Down(Bind.StrafeLeft) ? 1 : 0) + padStrafe;
-        var brake = padFlight && pad.IsButtonDown(Buttons.LeftShoulder) || Down(Bind.Brake) || keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down);
+        var brake = padFlight && FlightDown(pad, Buttons.LeftShoulder) || Down(Bind.Brake) || keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down);
         var shiftHeld = Down(Bind.CursorAim) || keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
         var overFlight = onCanvas && cursor.Y > 90 && cursor.Y < 747 + FlightHudOffset && !OverQuickCutHud(cursor);
-        var mouseMine = overFlight && !usedClick && mouse.LeftButton == ButtonState.Pressed && !RadialOpen;
+        var contactPicking = deck == Deck.Cockpit && overFlight && !RadialOpen &&
+            (keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl));
+        if (contactPicking && !usedClick && mouse.LeftButton == ButtonState.Pressed &&
+            lastMouse.LeftButton == ButtonState.Released)
+            PickWorldOverviewContact(cursor);
+        var mouseMine = overFlight && !contactPicking && !usedClick && mouse.LeftButton == ButtonState.Pressed && !RadialOpen;
         var mouseFire = overFlight && mouse.RightButton == ButtonState.Pressed && !RadialOpen;
         var cutHeld = mouseMine || Down(Bind.Cut) || padMine;
         var mineInput = cutMode == 0 && cutHeld;
@@ -567,12 +575,12 @@ internal sealed partial class FarClaimGame : Game
         var skimInput = Down(Bind.Skim) || cutMode == 4 && cutHeld;
         var scanInput = Down(Bind.Scan) || padScan;
         var fire = mouseFire || Down(Bind.Fire) || padFire;
-        var boost = padFlight && pad.IsButtonDown(Buttons.RightShoulder) || Down(Bind.Boost);
-        var travel = padFlight && pad.IsButtonDown(Buttons.LeftStick) || Down(Bind.Travel);
-        var retro = padFlight && pad.IsButtonDown(Buttons.RightStick) || Down(Bind.Retro);
+        var boost = padFlight && FlightDown(pad, Buttons.RightShoulder) || Down(Bind.Boost);
+        var travel = padFlight && FlightDown(pad, Buttons.LeftStick) || Down(Bind.Travel);
+        var retro = padFlight && FlightDown(pad, Buttons.RightStick) || Down(Bind.Retro);
         var helmReferencePressed = Press(Keys.D1) || Press(Keys.D2) || Press(Keys.D3) ||
             Press(Keys.D4) || Press(Keys.D5) || Press(Keys.D6);
-        var cursorAim = (!controllerActive || shiftHeld || mouseMine || mouseFire) && onCanvas && overFlight && !RadialOpen &&
+        var cursorAim = !contactPicking && (!controllerActive || shiftHeld || mouseMine || mouseFire) && onCanvas && overFlight && !RadialOpen &&
             (mouseSteering ? true : shiftHeld) &&
             (reference == Reference.None && !helmReferencePressed || mouseMine || mouseFire || shiftHeld);
         Numerics? aim = cursorAim && !campaign.Flagship.Docked ? N(Unproject(cursor)) : null;
@@ -1198,6 +1206,8 @@ internal sealed partial class FarClaimGame : Game
         prospectNearby = ship.Order.ProspectNearby;
         deliveryStockTarget = ship.Order.StockTarget;
         orderWard = ship.Order.Ward;
+        draftOrderMode = ship.Order.Autonomy.Mode;
+        draftOrderTons = ship.Order.Autonomy.Tons;
     }
 
     private void SaveGrayDiagnostic(string name)

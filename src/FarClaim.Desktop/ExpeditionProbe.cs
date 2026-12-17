@@ -47,7 +47,10 @@ internal sealed partial class FarClaimGame
                 ReadInput(0, new KeyboardState(Keys.V), default, true);
                 break;
             case 11: Select("FIELD INSTRUMENTS"); break;
-            case 12: Select("SURVEY   /   FULL CIRCLE"); break;
+            case 12:
+                Select("SURVEY   /   FULL CIRCLE");
+                Select("TOGGLE OVERVIEW TOOLS");
+                break;
             case 13:
                 if (!campaign.State.DirectionalScan) throw new InvalidDataException("Survey still omnidirectional.");
                 Select("SAVE POSITION");

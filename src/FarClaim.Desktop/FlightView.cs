@@ -1,4 +1,5 @@
 using FarClaim.Core;
+using Microsoft.Xna.Framework.Input;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Numerics = System.Numerics.Vector2;
@@ -519,6 +520,7 @@ internal sealed partial class FarClaimGame
         if (!compressedContacts) DrawDriftVector(ship);
         if (sortie == SortieTask.Complete) DrawFlightLabels(ship, current);
         DrawCheckoutCallouts(ship, current);
+        DrawWorldOverviewContact(ship);
         draw.End();
     }
 
@@ -1444,11 +1446,11 @@ internal sealed partial class FarClaimGame
         {
             gateAction.Width = 186;
             Control(new(DockControl.Right - 144, DockControl.Y, 144, DockControl.Height), "LOCAL DOCK", ToggleHelmBerth,
-                shortcut: controllerActive ? "A" : Shortcut(Bind.Dock), yHitOffset: FlightHudOffset);
+                shortcut: controllerActive ? FlightKey(Buttons.A) : Shortcut(Bind.Dock), yHitOffset: FlightHudOffset);
         }
         Control(gateAction, label, () => JumpFromHelm(), ready, style: ControlStyle.Primary, glyph: Mark.Transit, tint: Cyan,
             visible: ready ? "JUMP READY" : canDock && remaining > 0 ? $"{remaining:0} U TO JUMP" : null,
-            shortcut: ready ? controllerActive ? "B" : Shortcut(Bind.Jump) : null, yHitOffset: FlightHudOffset,
+            shortcut: ready ? controllerActive ? FlightKey(Buttons.B) : Shortcut(Bind.Jump) : null, yHitOffset: FlightHudOffset,
             disabledReason: ready ? null : remaining > 0 ? $"{remaining:0} u to the jump envelope." : $"Jump drive ready in {ship.JumpCooldown * Campaign.StepTime:0.0} s.");
     }
 
@@ -1748,11 +1750,11 @@ internal sealed partial class FarClaimGame
             draw.Rect(pipX + (i - 1) * 20, box.Y + 15, 16, 4,
                 i == step ? Ink.Amber : CheckoutDone(i) ? Ink.Mint : Ink.Line);
         var progress = campaign.State.Progress;
-        var scanKey = controllerActive ? "X" : Shortcut(Bind.Scan);
-        var cutKey = controllerActive ? "LT" : Shortcut(Bind.Cut);
-        var traceKey = controllerActive ? "DPAD" : Shortcut(Bind.Precision);
-        var dockKey = controllerActive ? "A" : Shortcut(Bind.Dock);
-        var coreKeys = controllerActive ? "LT+LB" : $"{Shortcut(Bind.Pulse)}+{Shortcut(Bind.Brake)}";
+        var scanKey = controllerActive ? FlightKey(Buttons.X) : Shortcut(Bind.Scan);
+        var cutKey = controllerActive ? FlightKey(Buttons.LeftTrigger) : Shortcut(Bind.Cut);
+        var traceKey = controllerActive ? FlightKey(Buttons.DPadRight) : Shortcut(Bind.Precision);
+        var dockKey = controllerActive ? FlightKey(Buttons.A) : Shortcut(Bind.Dock);
+        var coreKeys = controllerActive ? $"{cutKey}+{FlightKey(Buttons.LeftShoulder)}" : $"{Shortcut(Bind.Pulse)}+{Shortcut(Bind.Brake)}";
         var stationHint = controllerActive ? "Station in the deck menu" : $"Station [{Shortcut(Bind.Station)}]";
         string heading;
         string action;
@@ -1783,7 +1785,7 @@ internal sealed partial class FarClaimGame
                 var demo = sector.Id == Catalog.Home && sector.Rocks.Count > 2 ? sector.Rocks[2] : null;
                 heading = "PRECISION / CORE SPLIT DEMO";
                 action = controllerActive
-                    ? $"D-pad left/right selects Precision or Core. Use LT to assay or {coreKeys} to split."
+                    ? $"{FlightKey(Buttons.DPadLeft)}/{traceKey} selects Precision or Core. Use {cutKey} to assay or {coreKeys} to split."
                     : $"Hold {traceKey} to assay, or {coreKeys} to split the third Ice boulder.";
                 detail = demo is null
                     ? $"Aim at a scanned boulder at close range; {coreKeys} steadies a core pulse."

@@ -80,6 +80,10 @@ internal sealed class AtlasFont : IDisposable
             glyphs[(char)code] = new Glyph(texture, field[5] + trimLeft, field[6] + trimTop, field[7]);
         }
 
+        // These mathematical and typographic labels share shapes with the shipped ASCII set.
+        foreach (var (symbol, ascii) in new[] { ('−', '-'), ('–', '-'), ('‹', '<'), ('›', '>') })
+            if (glyphs.TryGetValue(ascii, out var replacement)) glyphs.TryAdd(symbol, replacement);
+
         // Unknown characters render as '?'. Without one they become an invisible space-wide gap,
         // which keeps layout stable instead of throwing mid-frame.
         fallback = glyphs.TryGetValue('?', out var question)

@@ -100,7 +100,7 @@ internal sealed partial class FarClaimGame
             }
             if (ResolveFix() == null)
             {
-                Toast(next == Reference.Cloud ? $"Survey ice with {(controllerActive ? "X" : Shortcut(Bind.Scan))} to track a cloud." : $"No local {next.ToString().ToLowerInvariant()} to track.", false);
+                Toast(next == Reference.Cloud ? $"Survey ice with {(controllerActive ? FlightKey(Buttons.X) : Shortcut(Bind.Scan))} to track a cloud." : $"No local {next.ToString().ToLowerInvariant()} to track.", false);
                 reference = Reference.None;
             }
         }
@@ -192,7 +192,7 @@ internal sealed partial class FarClaimGame
         var tint = stream.Surge ? Ink.Red : Cyan;
         var direction = stream.North ? "EAST" : "WEST";
         var phase = stream.Surge ? "HOT" : "OPEN";
-        var scan = controllerActive ? "X" : Shortcut(Bind.Scan);
+        var scan = controllerActive ? FlightKey(Buttons.X) : Shortcut(Bind.Scan);
         var detail = fresh ? $"CENTER {phase} · {stream.Seconds:0.0} S" : $"{scan} CHECK CENTER";
         var box = new Rectangle(48, FlightSafe.Bottom - 42, 384, 31);
         if (!Reserve(box, 4)) return;
@@ -206,7 +206,7 @@ internal sealed partial class FarClaimGame
         var track = campaign.PredictDrift();
         var danger = track.Contact != null;
         if (!danger && !showHelm && ship.TravelTicks == 0 && !ship.DriveOutput.Boosting && !settings.FieldLegibility) return;
-        var brake = controllerActive ? "LB" : Shortcut(Bind.Brake);
+        var brake = controllerActive ? FlightKey(Buttons.LeftShoulder) : Shortcut(Bind.Brake);
         var text = danger
             ? $"ROCK {track.Distance:0} U   {track.ImpactIn:0.0} S   " + (track.Distance <= track.BrakeDistance ? "DIVERT" : brake + " BRAKE")
             : $"{brake} STOP {track.BrakeDistance:0} U    REVERSE ~{track.ReverseDistance:0} U";

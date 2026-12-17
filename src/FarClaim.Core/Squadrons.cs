@@ -76,7 +76,7 @@ public sealed partial class Campaign
         {
             if (!ship.Alive || ship.Banner != Banner.Freehold || ship.Id == State.Flagship) continue;
             var attention = ship.Withdrawal is not null || ship.Fuel == 0 || ship.HitPoints < ship.MaximumHull * 0.5f ||
-                ship.Crew < ship.RequiredCrew || ship.CrewUnpaid || ship.Voyage == Voyage.Waiting && ship.Order.StockTarget == 0;
+                ship.Crew < ship.RequiredCrew || ship.CrewUnpaid || ship.Voyage == Voyage.Waiting && ship.Order.StockTarget == 0 && !ExpectedAutonomyWait(ship);
             ships.Add(new(ship.Id, ship.Name, ship.Hull, ship.Sector, ship.Order.Duty, ship.Status, attention));
         }
 

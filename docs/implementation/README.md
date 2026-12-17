@@ -19,7 +19,7 @@ The [40 research notes](../research/) describe earlier builds, proposals, experi
 
 An empty slot starts at the chart. Seeds select a connected subset of the twelve existing systems, keeping the five starting ports, stable sector IDs and at least seven mutually reachable claimable systems. Deadspace permits transit. Omitted systems are unavailable. Reduced rival counts leave public markets in place. Core security suppresses raider heat within the chosen number of hops. The chart tests enumerate 1,536 combinations of seed, size and deadspace. They sample actual routing, save restoration and forbidden actions separately.
 
-The forward survey reaches 1.6 times the normal cold range in a 60-degree arc centered on the ship. It shares heat loss, occlusion and recharge with the full-circle pulse. Field Instruments lists local contacts, supports a frozen snapshot, and lets the pilot save and approach a position. Campaign saves now use version 11. Keep the original slot and its backup if an older game build will be needed.
+The forward survey reaches 1.6 times the normal cold range in a 60-degree arc centered on the ship. It shares heat loss, occlusion and recharge with the full-circle pulse. Field Instruments lists local contacts, keeps live values visible while the row order is locked, and lets the pilot save and approach a position. Campaign saves now use version 11. Keep the original slot and its backup if an older game build will be needed.
 
 ## Reproduction and limits
 

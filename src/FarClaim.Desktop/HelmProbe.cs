@@ -41,6 +41,10 @@ internal sealed partial class FarClaimGame
         {
             case 1:
                 AccessibleAnnouncementsProbe.Run();
+                var summary = DescribeFlightStatus();
+                if (!summary.Contains($"Hold {campaign.Flagship.Cargo.Total} of {campaign.Flagship.Capacity} tonnes") ||
+                    !summary.Contains($"{campaign.Credits} credits") || !summary.Contains(Catalog.Sector(campaign.Flagship.Sector).Name))
+                    throw new InvalidOperationException("VoiceOver status omitted position, hold or funds.");
                 Console.WriteLine("VoiceOver text pipeline passed against a silent recording sink.");
                 if (CompactWorkspace)
                 {
@@ -405,8 +409,57 @@ internal sealed partial class FarClaimGame
                 captureNext = "146-first-order-receipt";
                 break;
             case 48:
-                Exit();
+                OpenSettings();
+                settingsPage = SettingsPage.Keyboard;
                 break;
+            case 49:
+                bindings.Map[Bind.Thrust] = Keys.K;
+                Click("RESET KEY BINDINGS");
+                if (bindings.Get(Bind.Thrust) != Keys.K) throw new InvalidOperationException("Reset lost keys before confirmation.");
+                Click("RESET KEY BINDINGS");
+                if (bindings.Get(Bind.Thrust) != InputBindings.CreateDefault().Get(Bind.Thrust))
+                    throw new InvalidOperationException("Keyboard reset failed.");
+                Click("SWITCH BINDING DEVICE");
+                break;
+            case 50:
+                Click("SWAP FLIGHT STICKS");
+                Click("FLIGHT BUTTON Survey");
+                Click("FLIGHT BUTTON Cut");
+                if (FlightKey(Buttons.X) != "LT" || FlightKey(Buttons.LeftTrigger) != "X" ||
+                    !FlightDown(new GamePadState(default, default, .3f, 0, Buttons.A), Buttons.X))
+                    throw new InvalidOperationException("The controller swap lost the trigger threshold.");
+                var profile = Path.Combine(probeDirectory!, "probe.bindings.json");
+                bindings.Save(profile);
+                var loadedPad = InputBindings.Load(profile);
+                if (!loadedPad.SwapFlightSticks || loadedPad.FlightButtons[Buttons.X] != Buttons.LeftTrigger)
+                    throw new InvalidOperationException("Flight button profile did not round-trip.");
+                loadedPad.FlightButtons[Buttons.X] = Buttons.A;
+                loadedPad.Normalize();
+                if (loadedPad.FlightButtons[Buttons.X] != Buttons.X)
+                    throw new InvalidOperationException("Corrupt flight bindings hid the default survey button.");
+                captureNext = "147-controller-buttons";
+                break;
+            case 51:
+                Click("RESET FLIGHT BUTTONS");
+                if (bindings.SwapFlightSticks || FlightKey(Buttons.X) != "X") throw new InvalidOperationException("Flight button reset failed.");
+                CloseSettings();
+                BeginName(Naming.Search);
+                Pad(0);
+                Pad(Buttons.DPadRight);
+                Pad(Buttons.X);
+                Pad(0);
+                Pad(Buttons.X);
+                Pad(Buttons.Y);
+                Pad(Buttons.A);
+                if (naming is not null || search != "B") throw new InvalidOperationException("Controller text entry failed.");
+                BeginName(Naming.Search);
+                Pad(Buttons.X);
+                Pad(Buttons.B);
+                if (naming is not null || search != "B") throw new InvalidOperationException("Controller cancel committed text.");
+                Console.WriteLine("Controller swap, save, invalid profile reset, text entry, erase, commit and cancel passed.");
+                break;
+            case >= 60: FleetAutonomyProbe(frame, Click); break;
+            case >= 54: TacticalOverviewProbe(frame); break;
         }
     }
 }

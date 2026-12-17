@@ -498,12 +498,14 @@ public sealed partial class Campaign
         {
             if (ship is null || ship.Id.Value <= 0 || ship.Id.Value >= state.NextShip || !ships.Add(ship.Id) ||
                 !Enum.IsDefined(ship.Banner) || !Enum.IsDefined(ship.Hull) || !Enum.IsDefined(ship.Order.Duty) ||
-                !Enum.IsDefined(ship.Order.Material) || ship.Order.StockTarget is < 0 or > 250 ||
+                !Enum.IsDefined(ship.Order.Material) || !ship.Order.Autonomy.ValidFor(ship.Order) ||
+                ship.Order.StockTarget is < 0 or > 250 ||
                 ship.Order.StockTarget > 0 && ship.Order.Duty != Duty.Haul || !Enum.IsDefined(ship.Voyage) || !Valid(ship.Sector) ||
                 ship.ToolsChangeTick < 0 || ship.ToolsChangeTick > state.Tick ||
                 ship.WagesPaid < 0 || ship.CrewPaySeconds is < 0 or >= CrewPayIntervalSeconds ||
                 ship.UnpaidOrder is { } unpaid && (!ship.CrewUnpaid || !Valid(unpaid.Source) || !Valid(unpaid.Destination) ||
-                    !Enum.IsDefined(unpaid.Duty) || !Enum.IsDefined(unpaid.Material) || unpaid.StockTarget is < 0 or > 250 ||
+                    !Enum.IsDefined(unpaid.Duty) || !Enum.IsDefined(unpaid.Material) || !unpaid.Autonomy.ValidFor(unpaid) ||
+                    unpaid.StockTarget is < 0 or > 250 ||
                     unpaid.StockTarget > 0 && unpaid.Duty != Duty.Haul ||
                     unpaid.Ward is { } escort && (unpaid.Duty != Duty.Escort || escort == ship.Id ||
                         escort.Value < 1 || escort.Value >= state.NextShip)) ||
@@ -526,6 +528,10 @@ public sealed partial class Campaign
                 contract.Phase == FreightPhase.AwaitingPickup && !freightSuppliers.Add(contract.Terms.Supplier) ||
                 contract.Phase == FreightPhase.Loaded && ship.Cargo[contract.Terms.Material] < contract.Terms.Units))
                 throw new InvalidDataException("Save has an invalid freight commitment.");
+            if (ship.LastOneOffDelivery is { } delivery && (!Valid(delivery.Source) || !Valid(delivery.Destination) ||
+                delivery.Source == delivery.Destination || !Enum.IsDefined(delivery.Material) || delivery.Units is < 1 or > OrderAutonomy.MaximumTons ||
+                delivery.Payout < 0 || delivery.At < 0 || delivery.At > state.Tick))
+                throw new InvalidDataException("Save has an invalid one-off delivery receipt.");
             if (ship.LastFreight is { } receipt && (receipt.Id.Value < 1 || receipt.Id.Value > state.LatestFreightId ||
                 !ValidFreightTerms(receipt.Terms) || !Enum.IsDefined(receipt.Outcome) || receipt.At < 0 || receipt.At > state.Tick))
                 throw new InvalidDataException("Save has an invalid freight receipt.");

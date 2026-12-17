@@ -12,6 +12,7 @@ internal sealed partial class FarClaimGame
     private static readonly string[] DisplayModeNames = ["WINDOWED", "BORDERLESS", "FULLSCREEN"];
 
     private int bindingPage;
+    private bool confirmResetKeys;
     private const int BindingRows = 8;
     private enum SettingsPage { Comfort, Mixer, Keyboard }
     private SettingsPage settingsPage;
@@ -72,6 +73,9 @@ internal sealed partial class FarClaimGame
         if (deck is Deck.Settings or Deck.Recovery) return;
         rebindingAction = null;
         bindingNotice = "";
+        confirmResetKeys = false;
+        showControllerBindings = false;
+        pendingPadSwap = null;
         settingsPage = SettingsPage.Comfort;
         settingsReturnDeck = deck;
         Navigate(Deck.Settings);
@@ -274,7 +278,7 @@ internal sealed partial class FarClaimGame
         Control(new(498, 210, 444, 49), "SETTINGS AUDIO PAGE", () => settingsPage = SettingsPage.Mixer,
             selected: settingsPage == SettingsPage.Mixer, glyph: Mark.Radio, visible: "AUDIO MIXER");
         Control(new(958, 210, 444, 49), "SETTINGS KEYBOARD PAGE", () => settingsPage = SettingsPage.Keyboard,
-            selected: settingsPage == SettingsPage.Keyboard, glyph: Mark.Drive, visible: "KEY BINDINGS");
+            selected: settingsPage == SettingsPage.Keyboard, glyph: Mark.Drive, visible: "INPUT BINDINGS");
 
         var box = new Rectangle(38, 277, 1364, 555);
         switch (settingsPage)
@@ -407,6 +411,26 @@ internal sealed partial class FarClaimGame
         Surface(box, Ink.Amber);
         var left = box.X + 18;
         var width = box.Width - 36;
+        Control(new(box.Right - 422, box.Y + 7, 201, 32), "SWITCH BINDING DEVICE", () =>
+        {
+            confirmResetKeys = false;
+            showControllerBindings = !showControllerBindings;
+            pendingPadSwap = null;
+            bindingNotice = "";
+        }, visible: showControllerBindings ? "KEYBOARD" : "CONTROLLER");
+        if (showControllerBindings)
+        {
+            DrawControllerBindings(box, spacious);
+            return;
+        }
+        Control(new(box.Right - 625, box.Y + 7, 192, 32), "RESET KEY BINDINGS", () =>
+        {
+            if (!confirmResetKeys) { confirmResetKeys = true; return; }
+            confirmResetKeys = false;
+            bindings.Map = InputBindings.CreateDefault().Map;
+            bindingNotice = "KEYBOARD DEFAULTS RESTORED";
+            SaveBindingsQuietly();
+        }, visible: confirmResetKeys ? "CONFIRM RESET" : "RESET KEYS", selected: confirmResetKeys);
         Section("KEY BINDINGS", left, box.Y + 16, Ink.Amber, Mark.Drive);
         var columns = settings.UiScalePercent == 100 ? 5 : 3;
         var perPage = columns * BindingRows;
@@ -416,7 +440,7 @@ internal sealed partial class FarClaimGame
             Control(new(box.Right - 211, box.Y + 7, 189, 32), "KEY BINDING PAGE",
                 () => bindingPage = (bindingPage + 1) % pages, visible: $"PAGE {bindingPage + 1}/{pages} · NEXT");
         DrawTrimmed("Select a row, then press the new key · Esc cancels.",
-            left + 200, box.Y + 18, width - 429, 12, Ink.Dim);
+            left + 200, box.Y + 18, width - 840, 12, Ink.Dim);
         DrawTrimmed(bindingNotice.Length > 0 ? bindingNotice : controllerActive ? ControllerFlightHint :
                 "Keyboard changes take effect immediately. Reserved controls stay available.",
             left, box.Y + 43, width, 12, bindingNotice.StartsWith("CONFLICT", StringComparison.Ordinal) ? Ink.Red : Ink.Amber);
@@ -435,6 +459,7 @@ internal sealed partial class FarClaimGame
             var rect = new Rectangle(left + column * (columnWidth + gap), startY + row * rowHeight, columnWidth, rowHeight - 4);
             Control(rect, $"REBIND {id}", () =>
                 {
+                    confirmResetKeys = false;
                     rebindingAction = id;
                     bindingNotice = $"PRESS A KEY FOR {action.Label.ToUpperInvariant()} · ESC CANCELS";
                 }, style: ControlStyle.Secondary, selected: rebindingAction == id,

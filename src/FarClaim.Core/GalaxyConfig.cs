@@ -24,7 +24,10 @@ public sealed class CampaignConfig
 
 public sealed record TacticalBookmark(int Id, SectorId Sector, string Label, Vector2 Position);
 public readonly record struct SideObjective(SideObjectiveKind Kind, string Title, string Hint);
-public readonly record struct OverviewRow(string Label, string Category, float Distance, string Detail);
+public enum OverviewContactKind { Rock, Vessel, Port, Bookmark }
+public readonly record struct OverviewContact(OverviewContactKind Kind, int Id);
+public readonly record struct OverviewRow(string Label, string Category, float Distance, string Detail,
+    OverviewContact Contact, Vector2 Position, Banner? Affiliation = null);
 public readonly record struct AtlasLensReading(float Intensity, string Label);
 
 public sealed partial class Campaign
@@ -135,6 +138,37 @@ public sealed partial class Campaign
         return ActionResult.Accept($"Dropped tactical bookmark '{label}' in {Catalog.Sector(cmd.Sector).Name}.");
     }
 
+    public bool TryGetOverviewPosition(OverviewContact contact, out Vector2 position, out string label)
+    {
+        var ship = Flagship;
+        var sector = Local;
+        switch (contact.Kind)
+        {
+            case OverviewContactKind.Rock when sector.Rocks.Find(rock => rock.Id.Value == contact.Id && rock.Units > 0) is { } rock:
+                position = rock.Position;
+                label = $"Rock #{rock.Id.Value}";
+                return true;
+            case OverviewContactKind.Vessel when Find(new ShipId(contact.Id)) is { Alive: true, TransitSeconds: 0 } vessel &&
+                vessel.Id != ship.Id && vessel.Sector == sector.Id:
+                position = vessel.Position;
+                label = vessel.Name;
+                return true;
+            case OverviewContactKind.Port when contact.Id == sector.Id.Value && sector.Port is not null:
+                position = Vector2.Zero;
+                label = Catalog.Sector(sector.Id).Name + " Port";
+                return true;
+            case OverviewContactKind.Bookmark when State.Bookmarks?.Find(bookmark => bookmark.Id == contact.Id &&
+                bookmark.Sector == sector.Id) is { } bookmark:
+                position = bookmark.Position;
+                label = bookmark.Label;
+                return true;
+            default:
+                position = default;
+                label = "";
+                return false;
+        }
+    }
+
     public IReadOnlyList<OverviewRow> GetSectorOverview(OverviewTab tab, bool sortFrozen = false)
     {
         var ship = Flagship;
@@ -148,17 +182,19 @@ public sealed partial class Campaign
                 if (rock.Units <= 0) continue;
                 var dist = Vector2.Distance(ship.Position, rock.Position);
                 rows.Add(new($"Rock #{rock.Id.Value}", rock.Scanned ? rock.Material.ToString() : "Unsurveyed", dist,
-                    rock.Scanned ? $"{rock.Units}t (G{rock.Grade})" : "Scan to identify"));
+                    rock.Scanned ? $"{rock.Units}t (G{rock.Grade})" : "Scan to identify",
+                    new(OverviewContactKind.Rock, rock.Id.Value), rock.Position));
             }
         }
         else if (tab == OverviewTab.Combat)
         {
             foreach (var s in State.Ships)
             {
-                if (!s.Alive || s.Sector != ship.Sector || s.Id == ship.Id) continue;
+                if (!s.Alive || s.Sector != ship.Sector || s.Id == ship.Id || s.TransitSeconds > 0) continue;
                 if (!Hostile(ship.Banner, s.Banner) && !s.Order.IsCombat()) continue;
                 var dist = Vector2.Distance(ship.Position, s.Position);
-                rows.Add(new(s.Name, s.Banner.ToString(), dist, $"{s.HitPoints:0}/{s.MaximumHull} HP"));
+                rows.Add(new(s.Name, s.Banner.ToString(), dist, $"{s.HitPoints:0}/{s.MaximumHull} HP",
+                    new(OverviewContactKind.Vessel, s.Id.Value), s.Position, s.Banner));
             }
         }
         else if (tab == OverviewTab.Logistics)
@@ -167,17 +203,20 @@ public sealed partial class Campaign
             {
                 if (!s.Alive || s.Sector != ship.Sector || s.Banner != Banner.Freehold || s.Id == ship.Id) continue;
                 var dist = Vector2.Distance(ship.Position, s.Position);
-                rows.Add(new(s.Name, s.Order.Duty.ToString(), dist, $"{s.Cargo.Total}/{s.Capacity}t"));
+                rows.Add(new(s.Name, s.Order.Duty.ToString(), dist, $"{s.Cargo.Total}/{s.Capacity}t",
+                    new(OverviewContactKind.Vessel, s.Id.Value), s.Position, s.Banner));
             }
         }
         else if (tab == OverviewTab.Structures)
         {
             if (sector.Port is { } p)
-                rows.Add(new(Catalog.Sector(sector.Id).Name + " Port", p.Owner.ToString(), ship.Position.Length(), $"L{p.Level} {p.Integrity}/{p.MaximumIntegrity}"));
+                rows.Add(new(Catalog.Sector(sector.Id).Name + " Port", p.Owner.ToString(), ship.Position.Length(), $"L{p.Level} {p.Integrity}/{p.MaximumIntegrity}",
+                    new(OverviewContactKind.Port, sector.Id.Value), Vector2.Zero, p.Owner));
             if (State.Bookmarks is not null)
                 foreach (var bm in State.Bookmarks)
                     if (bm.Sector == ship.Sector)
-                        rows.Add(new(bm.Label, "Bookmark", Vector2.Distance(ship.Position, bm.Position), "Saved Vector"));
+                        rows.Add(new(bm.Label, "Bookmark", Vector2.Distance(ship.Position, bm.Position), "Saved Vector",
+                            new(OverviewContactKind.Bookmark, bm.Id), bm.Position));
         }
 
         if (!sortFrozen)

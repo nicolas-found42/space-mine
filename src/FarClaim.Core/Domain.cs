@@ -541,7 +541,8 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
 public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destination, Material Material = Material.Ore, bool SettleAtExchange = false,
     bool ProspectNearby = false, int StockTarget = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    ShipId? Ward = null)
+    ShipId? Ward = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] OrderAutonomy Autonomy = default)
 {
     public static Order StandbyAt(SectorId sector) => new(Duty.Standby, sector, sector);
 
@@ -562,6 +563,7 @@ public readonly record struct Order(Duty Duty, SectorId Source, SectorId Destina
         !DomainGuard.IsDefined(Duty) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Duty), (int)Duty))
         : !DomainGuard.IsDefined(Material) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Material), (int)Material))
         : Ward is not null && Duty != Duty.Escort ? ActionResult.Reject("Only an escort can name a ward.")
+        : !Autonomy.ValidFor(this) ? ActionResult.Reject("Autonomy mode or quantity does not match the standing order.")
         : ActionResult.Accept(string.Empty);
 }
 

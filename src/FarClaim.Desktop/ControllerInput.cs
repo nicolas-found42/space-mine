@@ -9,7 +9,9 @@ internal sealed partial class FarClaimGame
     private bool controllerActive;
     private Point controllerDirection;
     private float controllerRepeat;
-    private const string ControllerFlightHint = "LS thrust/strafe · RS aim · LB brake · LT cut · RT fire · A berth · B jump · X survey";
+    private string ControllerFlightHint =>
+        $"{(bindings.SwapFlightSticks ? "RS" : "LS")} thrust/strafe · {(bindings.SwapFlightSticks ? "LS" : "RS")} aim · {FlightKey(Buttons.LeftShoulder)} brake · {FlightKey(Buttons.LeftTrigger)} cut · " +
+        $"{FlightKey(Buttons.RightTrigger)} fire · {FlightKey(Buttons.A)} berth · {FlightKey(Buttons.B)} jump · {FlightKey(Buttons.X)} survey";
     private const string ControllerDeckHint = "D-pad / LS move · A select · B back · RB primary · Menu Settings";
 
     private static bool GamepadPressed(GamePadState pad, GamePadState previous, Buttons button) =>

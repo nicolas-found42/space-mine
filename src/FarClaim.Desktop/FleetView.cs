@@ -9,6 +9,8 @@ internal sealed partial class FarClaimGame
     private enum FleetAux { None, Officers, Squadrons, Overheat, Tactics, Company, Tenders }
     private FleetFilter fleetFilter;
     private FleetAux fleetAux;
+    private OrderMode draftOrderMode;
+    private int draftOrderTons;
     private Hull squadronDraftHull = Hull.Escort;
     private int squadronDraftCount = 2;
     private int fleetSquadronOffset;
@@ -30,7 +32,8 @@ internal sealed partial class FarClaimGame
     private static bool AtStockTarget(Ship ship) => ship.Voyage == Voyage.Waiting && ship.Order is { Duty: Duty.Haul, StockTarget: > 0 } &&
         ship.Status.StartsWith("Holding ", StringComparison.Ordinal) && ship.Status.Contains(" stock target · ", StringComparison.Ordinal);
 
-    private static bool IsStalled(Ship ship) => ship.Voyage == Voyage.Waiting && !AtStockTarget(ship);
+    private static bool IsStalled(Ship ship) => ship.Voyage == Voyage.Waiting &&
+        !AtStockTarget(ship) && !Campaign.ExpectedAutonomyWait(ship);
 
     private static bool WaitingForDepotRoom(Ship ship) => ship.Voyage == Voyage.Waiting && IsCargoDuty(ship.Order.Duty) &&
         !ship.Order.SettleAtExchange && (ship.Status.StartsWith("Depot has no free space · ", StringComparison.Ordinal) ||
@@ -41,6 +44,43 @@ internal sealed partial class FarClaimGame
 
     private string StandingOrderStatus(Ship ship) => ship.Voyage != Voyage.Departing ? ship.Status :
         planningPaused ? "Order accepted · starts on resume" : "Order accepted · crew preparing";
+
+    private OrderMode DraftModeForDuty => orderDuty switch
+    {
+        Duty.Haul when draftOrderMode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve => draftOrderMode,
+        Duty.Mine when draftOrderMode == OrderMode.MineUntilFull => draftOrderMode,
+        _ => OrderMode.Recurring
+    };
+
+    private Order FleetOrderDraft()
+    {
+        var mode = DraftModeForDuty;
+        return new(orderDuty, orderStart, mode == OrderMode.MineUntilFull ? orderStart : orderEnd, orderMaterial,
+            mode == OrderMode.SellAboveReserve || mode != OrderMode.MineUntilFull && sellFleetCargo,
+            orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul && mode == OrderMode.Recurring ? deliveryStockTarget : 0,
+            orderDuty == Duty.Escort ? orderWard : null, new(mode, mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve ? draftOrderTons : 0));
+    }
+
+    private void AdvanceFleetAutonomy(Ship ship)
+    {
+        draftOrderMode = (orderDuty, DraftModeForDuty) switch
+        {
+            (Duty.Haul, OrderMode.Recurring) => OrderMode.DeliverOnce,
+            (Duty.Haul, OrderMode.DeliverOnce) => OrderMode.SellAboveReserve,
+            (Duty.Mine, OrderMode.Recurring) => OrderMode.MineUntilFull,
+            _ => OrderMode.Recurring
+        };
+        draftOrderTons = draftOrderMode == OrderMode.DeliverOnce ? Math.Min(10, ship.Capacity) :
+            draftOrderMode == OrderMode.SellAboveReserve ? 10 : 0;
+    }
+
+    private static string OrderModeLabel(OrderMode mode) => mode switch
+    {
+        OrderMode.DeliverOnce => "DELIVER ONCE",
+        OrderMode.SellAboveReserve => "SELL ABOVE RESERVE",
+        OrderMode.MineUntilFull => "MINE UNTIL FULL",
+        _ => "REPEAT ORDER"
+    };
 
     private void DrawFleet()
     {
@@ -205,6 +245,12 @@ internal sealed partial class FarClaimGame
             Label(assault.Interrupted ? $"ASSAULT INTERRUPTED · SHIELD BREAK · RETRY IN {time}s" :
                 $"ASSAULT WINDING · {Catalog.Sector(assault.Target).Name} · STRIKE IN {time}s", 489, 436, Ink.Amber);
         }
+        else if (ship.Order.Duty == Duty.Standby && ship.LastOneOffDelivery is { } deliveryReceipt)
+        {
+            var settlement = deliveryReceipt.Payout > 0 ? $"{deliveryReceipt.Payout:N0} CR" : "DEPOT STOCK";
+            DrawTrimmed($"{Catalog.Sector(deliveryReceipt.Source).Mark} → {Catalog.Sector(deliveryReceipt.Destination).Mark} · {settlement}",
+                489, 436, 835, 14, Ink.Mint);
+        }
         else if (stockBlocked)
         {
             var material = Campaign.MaterialName(ship.Order.Material);
@@ -268,9 +314,11 @@ internal sealed partial class FarClaimGame
             draw.HorizGradRect(new(bay.X, bay.Y, 495, bay.Height), Ink.Background, Color.Transparent);
         }
         Section(owner ? "FLAGSHIP  /  SHIPYARD" : "STANDING ORDERS", 489, 491, Ink.Amber, Mark.Charter);
-        var draftDestination = campaign.At(orderEnd).Port;
+        var orderDraft = FleetOrderDraft();
+        var mode = orderDraft.Autonomy.Mode;
+        var draftDestination = campaign.At(orderDraft.Destination).Port;
         var exchangeRequired = draftDestination is not null && draftDestination.Owner != ship.Banner;
-        var willSell = exchangeRequired || sellFleetCargo;
+        var willSell = exchangeRequired || orderDraft.SettleAtExchange;
         if (owner)
         {
             Label("This ship is under manual control.", 489, 530, Ink.Text);
@@ -281,14 +329,25 @@ internal sealed partial class FarClaimGame
         {
             Keycap("PGUP", 674, 486, Cyan);
             draw.Text("FOCUS DUTY", 736, 491, 13, Ink.Dim);
-            if (IsCargoDuty(orderDuty))
+            if (orderDuty is Duty.Haul or Duty.Mine)
             {
-                var exchangeMissing = willSell && draftDestination is not null && !draftDestination.Has(Facility.Exchange);
-                var delivery = draftDestination is null ? "NO STATION AT DELIVERY SECTOR" :
-                    exchangeMissing ? "DRAFT · DESTINATION EXCHANGE NOT BUILT" : willSell ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" :
-                    "DRAFT · STORE IN DEPOT WITHOUT PAYOUT";
-                draw.Right(delivery, 1354, 492, 14, draftDestination is null || exchangeMissing ? Ink.Amber : Cyan);
+                Control(new(829, 479, 204, 37), OrderModeLabel(mode), () => AdvanceFleetAutonomy(ship), true,
+                    mode != OrderMode.Recurring, ControlStyle.Tab, Mark.Fleet);
+                if (mode != OrderMode.Recurring)
+                {
+                    var preview = campaign.PreviewAutonomy(ship, orderDraft);
+                    var estimate = preview.TravelSeconds is { } travel ? $" · ~{travel}s lane time" : "";
+                    var info = preview.Blocker ?? (mode == OrderMode.MineUntilFull
+                        ? $"{preview.Achievable} T available at belt"
+                        : $"{preview.Achievable} T · {preview.Receiving} T buyer room{estimate}");
+                    DrawTrimmed(info, 1043, 491, 311, 12, preview.Blocker is null ? Cyan : Ink.Amber);
+                }
+                else DrawTrimmed(willSell ? "DRAFT · SELL AT EXCHANGE" : "DRAFT · STORE IN DEPOT",
+                    1043, 491, 311, 12, draftDestination is null ? Ink.Amber : Cyan);
             }
+            else if (IsCargoDuty(orderDuty))
+                draw.Right(willSell ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" : "DRAFT · STORE IN DEPOT WITHOUT PAYOUT",
+                    1354, 492, 14, draftDestination is null ? Ink.Amber : Cyan);
             else if (orderDuty == Duty.Patrol && orderStart == Catalog.Home && orderEnd == Catalog.Home &&
                 !(ship.Order.Duty == Duty.Patrol && ship.Order.Source == Catalog.Home && ship.Order.Destination == Catalog.Home) &&
                 HomeDefenceAlert() is { Defence: not null })
@@ -320,12 +379,14 @@ internal sealed partial class FarClaimGame
                     !campaign.Accessible(ship.Banner, orderStart) ? "ORIGIN PORT CLOSED" : pickup.Owner == ship.Banner
                     ? $"DEPOT STOCK · {pickup.Stock[orderMaterial]} T" : $"EXCHANGE STOCK · {pickup.MarketStock[orderMaterial]} T";
                 Label(pickupTitle, 489, 587);
-                Label("DELIVERY / RETURN PORT", 789, 587);
+                Label(mode == OrderMode.MineUntilFull ? "RETENTION" : "DELIVERY / RETURN PORT", 789, 587);
                 DrawMark(Mark.Transit, new(768, 634), 8, Cyan);
                 DrawMark(Mark.Transit, new(1069, 634), 8, Cyan);
                 Label(orderDuty == Duty.Escort ? "ESCORT WARD" : "COMMODITY", 1090, 587);
                 CycleSector(488, 615, orderStart, id => orderStart = id);
-                CycleSector(788, 615, orderEnd, id => orderEnd = id);
+                if (mode == OrderMode.MineUntilFull)
+                    DrawTrimmed("HOLD CARGO AT THE BELT", 801, 626, 240, 13, Ink.Text);
+                else CycleSector(788, 615, orderEnd, id => orderEnd = id);
                 if (orderDuty == Duty.Escort)
                     Button(new(1089, 615, 264, 39), orderWard is { } wardId ? campaign.Find(wardId)?.Name ?? "WARD LOST" : "LANE SCREEN",
                         () => CycleWard(ship), orderWard is not null || fleet.Any(candidate => campaign.CanEscortWard(ship, candidate)));
@@ -333,13 +394,17 @@ internal sealed partial class FarClaimGame
             }
             var captured = ship.Id;
             var needsCrew = ship.Crew < ship.RequiredCrew;
-            var canTransmit = ship.Withdrawal is null && ship.Posting is null && (orderDuty == Duty.Standby ||
-                !needsCrew && (orderDuty != Duty.Haul || orderStart != orderEnd));
+            var modeCanTransmit = mode != OrderMode.SellAboveReserve || campaign.At(orderStart).Port?.Owner == ship.Banner;
+            var quantityFits = mode != OrderMode.DeliverOnce || draftOrderTons is > 0 && draftOrderTons <= ship.Capacity;
+            var canTransmit = ship.Withdrawal is null && ship.Posting is null && modeCanTransmit && quantityFits &&
+                (orderDuty == Duty.Standby || !needsCrew && (orderDuty != Duty.Haul || orderStart != orderEnd));
             var transmitBlocker = ship.Withdrawal is not null ? "FINISH WITHDRAWAL" :
                 ship.Posting is not null ? "FINISH POSTING" :
                 needsCrew ? $"NEED {ship.RequiredCrew - ship.Crew} CREW" :
+                !modeCanTransmit ? "PICK AN OWNED ORIGIN DEPOT" :
+                !quantityFits ? "QUANTITY MUST FIT IN HOLD" :
                 orderDuty == Duty.Haul && orderStart == orderEnd ? "PICK TWO DIFFERENT PORTS" : null;
-            Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, new(orderDuty, orderStart, orderEnd, orderMaterial, sellFleetCargo, orderDuty == Duty.Mine && prospectNearby, orderDuty == Duty.Haul ? deliveryStockTarget : 0, orderDuty == Duty.Escort ? orderWard : null))),
+            Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, orderDraft)),
                 canTransmit, style: unchangedBlockedDraft ? ControlStyle.Secondary : ControlStyle.Primary,
                 glyph: Mark.Radio, primaryFocus: !unchangedBlockedDraft && !needsCrew && canTransmit,
                 disabledReason: canTransmit ? null : transmitBlocker);
@@ -364,7 +429,7 @@ internal sealed partial class FarClaimGame
             Control(new(489, 729, 271, 28), "DELIVER ONE FUEL CELL", () => Apply(new DeliverFuel(id)),
                 fuelBlocker is null, glyph: Mark.Cells, visible: fuelBlocker ?? $"TRANSFER CELL · +{HopsPerFuelCell} HOPS",
                 disabledReason: fuelBlocker);
-            var canEditSettlement = IsCargoDuty(orderDuty);
+            var canEditSettlement = IsCargoDuty(orderDuty) && mode is not (OrderMode.SellAboveReserve or OrderMode.MineUntilFull);
             Control(new(775, 729, 132, 28), "DEPOT SETTLEMENT", () => sellFleetCargo = false,
                 canEditSettlement && !exchangeRequired, !willSell, ControlStyle.Tab, Mark.Depot, visible: "DEPOT");
             Control(new(914, 729, 132, 28), "EXCHANGE SETTLEMENT", () => sellFleetCargo = true,
@@ -372,6 +437,17 @@ internal sealed partial class FarClaimGame
             if (orderDuty == Duty.Mine)
                 Button(new(1062, 729, 271, 28), prospectNearby ? "BELTS / PROSPECT NEARBY" : "BELTS / FIXED SOURCE",
                     () => prospectNearby = !prospectNearby, true, prospectNearby);
+            else if (mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve)
+            {
+                var floor = mode == OrderMode.DeliverOnce ? 1 : 0;
+                var limit = mode == OrderMode.DeliverOnce ? Math.Min(ship.Capacity, OrderAutonomy.MaximumTons) : OrderAutonomy.MaximumTons;
+                var label = mode == OrderMode.DeliverOnce ? "QUANTITY" : $"{orderMaterial.ToString().ToUpperInvariant()} RESERVE";
+                Control(new(1062, 729, 44, 28), "LESS", () => draftOrderTons = Math.Max(floor, draftOrderTons - 1),
+                    draftOrderTons > floor, visible: "-");
+                DrawTrimmed($"{label} · {draftOrderTons} T", 1114, 737, 168, 12, Cyan);
+                Control(new(1289, 729, 44, 28), "MORE", () => draftOrderTons = Math.Min(limit, draftOrderTons + 1),
+                    draftOrderTons < limit, visible: "+");
+            }
             else if (orderDuty == Duty.Haul)
                 Control(new(1062, 729, 271, 28), "STOCK TARGET",
                     () => deliveryStockTarget = deliveryStockTarget switch { 0 => 15, 15 => 30, 30 => 60, 60 => 90, _ => 0 },
@@ -693,6 +769,8 @@ internal sealed partial class FarClaimGame
         prospectNearby = order.ProspectNearby;
         deliveryStockTarget = order.StockTarget;
         orderWard = order.Ward;
+        draftOrderMode = order.Autonomy.Mode;
+        draftOrderTons = order.Autonomy.Tons;
         Apply(new Assign(ship.Id, order));
     }
 

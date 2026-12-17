@@ -55,6 +55,17 @@ internal sealed partial class FarClaimGame
         if (message is not null) QueueVoiceOverStatus(message, urgent: signal.Kind is NoticeKind.Hit or NoticeKind.Alert);
     }
 
+    private string DescribeFlightStatus()
+    {
+        var ship = campaign.Flagship;
+        var course = laneLocked ? $"Gate locked for {Catalog.Sector(selectedJump).Name}." : "No gate locked.";
+        return $"{ship.Name}, {Catalog.Sector(ship.Sector).Name}. " +
+            (ship.Docked ? "Berthed. " : $"Speed {ship.Velocity.Length():0}. ") +
+            $"Hull {ship.HitPoints:0} of {ship.MaximumHull}. Shields {ship.Shield:0} of {ship.MaximumShield}. " +
+            $"Heat {ship.Heat:0} percent. Hold {ship.Cargo.Total} of {ship.Capacity} tonnes. " +
+            $"{campaign.Credits} credits. {course}";
+    }
+
     private void AnnounceVoiceOverContext()
     {
         if (!CanAnnounce)
@@ -77,6 +88,14 @@ internal sealed partial class FarClaimGame
             Deck.Setup => "New campaign",
             _ => "Far Claim"
         };
+        if (naming is not null)
+        {
+            var next = ControllerAlphabet[nameCharacter];
+            var choice = controllerActive ? $" Add {(next == ' ' ? "space" : next.ToString())} with X." : "";
+            voiceOver.Update("Editing " + naming, (lettering.Length == 0 ? "Empty" : lettering) + choice, null,
+                Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
+            return;
+        }
         var control = deck != Deck.Cockpit && focus >= 0 && focus < hotspots.Count ? hotspots[focus] : null;
         var label = rebindingAction is not null && deck == Deck.Settings
             ? bindingNotice

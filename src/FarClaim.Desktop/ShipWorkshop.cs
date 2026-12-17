@@ -71,6 +71,7 @@ internal sealed partial class FarClaimGame
 
     private void BeginName(Naming field)
     {
+        nameCharacter = 0;
         naming = field;
         lettering = field == Naming.Search ? search : "";
     }
@@ -173,7 +174,13 @@ internal sealed partial class FarClaimGame
             draw.Box(new(62, 498, 895, 56), Ink.Raised);
             draw.Outline(new(62, 498, 895, 56), Ink.Amber);
             Label(lettering + "_", 79, 518, Ink.Text);
-            Label("Enter to confirm   /   Backspace to erase   /   Esc to cancel", 64, 589, Ink.Amber);
+            if (controllerActive)
+            {
+                var selected = ControllerAlphabet[nameCharacter];
+                Label($"D-pad selects   /   Up or Down skips ten   /   X adds [ {(selected == ' ' ? "SPACE" : selected.ToString())} ]", 64, 589, Ink.Amber);
+                Label("Y erases   /   A confirms   /   B cancels", 64, 622, Ink.Text);
+            }
+            else Label("Enter to confirm   /   Backspace to erase   /   Esc to cancel", 64, 589, Ink.Amber);
             return;
         }
 

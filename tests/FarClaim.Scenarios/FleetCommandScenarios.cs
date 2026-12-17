@@ -13,6 +13,7 @@ internal static class FleetCommandScenarios
         SimultaneousDepotTenders();
         CompletedMegaprojectsOperate();
         LimpingConvoyKeepsItsManifest();
+        ExplicitAutonomyOrders();
     }
 
     private static void GovernanceAndOfficerRoster()
@@ -364,6 +365,118 @@ internal static class FleetCommandScenarios
             ship.Shield = ship.MaximumShield;
             ship.Crew = ship.RequiredCrew;
             game.State.Ships.Add(ship);
+            return ship;
+        }
+    }
+
+    private static void ExplicitAutonomyOrders()
+    {
+        var game = Campaign.New(41702);
+        var home = Catalog.Home;
+        var neighbor = Catalog.Neighbors(home)[0];
+        var depot = new Port
+        {
+            Owner = Banner.Freehold, Facilities = Facilities.Depot, Level = 1, Integrity = 120,
+            Stock = new(Ore: 5, Cells: 20)
+        };
+        game.At(home).Port = depot;
+        game.At(neighbor).Port = new Port
+        {
+            Owner = Banner.Freehold, Facilities = Facilities.Depot | Facilities.Exchange,
+            Level = 1, Integrity = 180, Funds = 5000
+        };
+        game.State.Ships.RemoveAll(ship => ship.Id != game.State.Flagship);
+        foreach (var faction in game.State.Factions) faction.Credits = faction.Banner == Banner.Freehold ? 5000 : 0;
+
+        var hauler = AddHull(Hull.Hauler);
+        hauler.Cargo = new(Ore: 3);
+        var once = new Order(Duty.Haul, home, neighbor, Material.Ore,
+            Autonomy: new(OrderMode.DeliverOnce, 8));
+        var first = game.PreviewAutonomy(hauler, once);
+        Check.That(first.Aboard == 3 && first.Supply == 1 && first.Achievable == 4,
+            "One-off quantity preview did not account for cargo aboard and the source floor.");
+        Check.That(!game.Execute(new Assign(hauler.Id, once with
+        {
+            Autonomy = new(OrderMode.DeliverOnce, hauler.Capacity + 1)
+        })).Ok, "Oversize one-off order was accepted.");
+        Check.Give(game, new Assign(hauler.Id, once));
+        Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(hauler.Shipment is null && hauler.Cargo.Ore == 3 && depot.Stock.Ore == 5,
+            "Deliver once loaded a partial shipment instead of waiting for the full quantity.");
+        depot.Stock = depot.Stock with { Ore = 30 };
+        Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(hauler.Shipment?.Units == 8 && hauler.Cargo.Ore == 8 && depot.Stock.Ore == 25 && hauler.TransitSeconds > 0,
+            "Deliver once did not reserve the exact quantity combining the existing hold and depot stock.");
+        var loaded = Campaign.Deserialize(game.Serialize());
+        Check.Tick(loaded, 35 * Campaign.TicksPerSecond);
+        var carrier = loaded.Find(hauler.Id)!;
+        var buyer = loaded.At(neighbor).Port!;
+        Check.That(carrier is { Order.Duty: Duty.Standby, Cargo.Ore: 0, Shipment: null, Deliveries: 1,
+                LastOneOffDelivery: { Units: 8 } } && buyer.Stock.Ore == 8 && loaded.At(home).Port!.Stock.Ore == 25,
+            "Reloaded Deliver once failed to settle exactly once and leave a receipt.");
+
+        var reserve = new Order(Duty.Haul, home, neighbor, Material.Ore, SettleAtExchange: true,
+            Autonomy: new(OrderMode.SellAboveReserve, 20));
+        carrier.Sector = carrier.Next = home;
+        var from = loaded.At(home).Port!;
+        var sourceCells = from.Stock.Cells;
+        Check.That(loaded.PreviewAutonomy(carrier, reserve).Supply == 5, "Reserve preview included protected stock.");
+        Check.Give(loaded, new Assign(carrier.Id, reserve));
+        for (var i = 0; i < 35 && carrier.Deliveries == 1; i++) Check.Tick(loaded, Campaign.TicksPerSecond);
+        Check.That(carrier.Deliveries == 2 && buyer.MarketStock.Ore == 5,
+            "Reserve sale did not make a single trade of the five surplus tonnes.");
+        Check.Tick(loaded, 20 * Campaign.TicksPerSecond);
+        Check.That(from.Stock.Ore == 20 && from.Stock.Cells == sourceCells &&
+            carrier.Order.Autonomy == reserve.Autonomy && carrier.Deliveries == 2,
+            $"Reserve sale ended with {from.Stock.Ore} ore, {from.Stock.Cells} cells, and {carrier.Deliveries} deliveries.");
+
+        var miner = AddHull(Hull.Miner, loaded);
+        var mine = new Order(Duty.Mine, home, home, Material.Ore, Autonomy: new(OrderMode.MineUntilFull, 0));
+        var rock = loaded.At(home).Rocks.First(rock => rock.Material == Material.Ore);
+        rock.Scanned = true;
+
+        foreach (var candidate in loaded.At(home).Rocks) candidate.Priority = candidate.Id == rock.Id;
+        miner.Cargo = new(Ore: miner.Capacity - 2);
+        var rockBefore = rock.Units;
+        Check.Give(loaded, new Assign(miner.Id, mine));
+        Check.Tick(loaded, 10 * Campaign.TicksPerSecond);
+        Check.That(miner.Order == mine && miner.Sector == home && miner.Cargo.Ore == miner.Capacity &&
+            miner.Status.StartsWith("Hold full") && miner.Shipment is null && miner.Deliveries == 0 &&
+            rock.Units == rockBefore - 2 && from.Stock.Ore == 20,
+            $"Mine until full ended with {miner.Cargo.Ore}/{miner.Capacity} t aboard, {miner.Deliveries} deliveries, " +
+            $"{rockBefore - rock.Units} t extracted, and {miner.Status}.");
+        var reopened = Campaign.Deserialize(loaded.Serialize());
+        Check.That(reopened.Find(miner.Id)?.Order == mine && reopened.Find(miner.Id)?.Cargo == miner.Cargo &&
+            reopened.Find(carrier.Id)?.Order == reserve && reopened.Find(carrier.Id)?.LastOneOffDelivery?.Units == 8,
+            "Mine, reserve mode or the one-off receipt failed to round-trip.");
+
+        var oldOrder = System.Text.Json.JsonSerializer.Serialize(new Order(Duty.Haul, home, neighbor));
+        Check.That(!oldOrder.Contains("Autonomy", StringComparison.OrdinalIgnoreCase),
+            "Default recurring autonomy changed historical order serialization.");
+        var malformed = reserve with { Autonomy = new(OrderMode.MineUntilFull, 7) };
+        Check.That(!loaded.Execute(new Assign(carrier.Id, malformed)).Ok, "Mismatched autonomy passed command validation.");
+        carrier.Order = malformed;
+        try
+        {
+            Campaign.Deserialize(loaded.Serialize());
+            throw new InvalidOperationException("Malformed autonomy passed save validation.");
+        }
+        catch (InvalidDataException)
+        {
+        }
+
+        Ship AddHull(Hull hull, Campaign? state = null)
+        {
+            state ??= game;
+            var ship = new Ship
+            {
+                Id = new(state.State.NextShip++), Banner = Banner.Freehold, Hull = hull, Name = $"Autonomy {hull}",
+                Fit = Catalog.DefaultFit(hull), Sector = home, Next = home, Position = new(420, 0), Order = Order.StandbyAt(home)
+            };
+            ship.HitPoints = ship.MaximumHull;
+            ship.Shield = ship.MaximumShield;
+            ship.Crew = ship.RequiredCrew;
+            state.State.Ships.Add(ship);
             return ship;
         }
     }
