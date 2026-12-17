@@ -294,10 +294,10 @@ internal static class CatalogMath
     }
 }
 
-public static class Catalog
+public static partial class Catalog
 {
     public static readonly Material[] Materials = Enum.GetValues<Material>();
-    public static readonly Module[] Modules = Enum.GetValues<Module>();
+    public static Module[] Modules { get; private set; } = Enum.GetValues<Module>();
     public static readonly Slot[] Slots = Enum.GetValues<Slot>();
     public static readonly Hull[] Hulls = Enum.GetValues<Hull>();
     public static readonly Facility[] Facilities = Enum.GetValues<Facility>();
@@ -775,9 +775,9 @@ public static class Catalog
     public static ModuleSpec Part(Module module)
     {
         var index = (int)module;
-        if ((uint)index >= (uint)PartList.Length)
+        if ((uint)index >= (uint)Parts.Length)
             throw new ArgumentOutOfRangeException(nameof(module), module, "Unknown module.");
-        return PartList[index];
+        return Parts[index];
     }
 
     // Gimbal half-angle in radians: how far a gun mount slews off the bow to meet a locked target's lead point.
@@ -798,7 +798,7 @@ public static class Catalog
         var index = (int)hull;
         if ((uint)index >= (uint)HullList.Length)
             throw new ArgumentOutOfRangeException(nameof(hull), hull, "Unknown hull.");
-        return HullList[index];
+        return Ships[index];
     }
 
     public static FacilitySpec Station(Facility facility)
@@ -828,9 +828,9 @@ public static class Catalog
     public static bool TryPart(Module module, out ModuleSpec? spec)
     {
         var index = (int)module;
-        if ((uint)index < (uint)PartList.Length)
+        if ((uint)index < (uint)Parts.Length)
         {
-            spec = PartList[index];
+            spec = Parts[index];
             return true;
         }
 
@@ -843,7 +843,7 @@ public static class Catalog
         var index = (int)hull;
         if ((uint)index < (uint)HullList.Length)
         {
-            spec = HullList[index];
+            spec = Ships[index];
             return true;
         }
 
@@ -911,7 +911,7 @@ public static class Catalog
         return false;
     }
 
-    public static int BasePrice(Material material) => material switch
+    public static int BasePrice(Material material) => ActivePack?.Prices.TryGetValue(material, out var price) == true ? price : material switch
     {
         Material.Ore => 15,
         Material.Silica => 20,
@@ -963,6 +963,7 @@ public static class Catalog
         if ((uint)s >= (uint)CanonicalSlots.Length)
             throw new ArgumentOutOfRangeException(nameof(slot), slot, "Unknown slot.");
 
+        if (packedSlots != null) return packedSlots[s];
         var start = SlotModuleOffsets[s];
         var count = SlotModuleOffsets[s + 1] - start;
         return ModulesBySlot.AsSpan(start, count);

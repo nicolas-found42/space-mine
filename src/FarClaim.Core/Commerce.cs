@@ -827,7 +827,7 @@ public sealed partial class Campaign
 
     private RefitOffer QuoteRefit(Ship ship, Module module, int available, int discount)
     {
-        if (!Enum.IsDefined(module)) return new(ship.Fit, 0, "Select a valid component.");
+        if (!DomainGuard.IsDefined(module)) return new(ship.Fit, 0, "Select a valid component.");
         if (!Valid(ship.Sector)) return new(ship.Fit, 0, "Select a ship in a valid sector.");
         var part = Catalog.Part(module);
         var old = ship.Fit.At(part.Slot);

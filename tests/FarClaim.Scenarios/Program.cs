@@ -16,6 +16,7 @@ var scenarios = new (string Name, Action Run)[]
     ("alternate ratification, corridor pressure and frontier crisis", CareerProgressionScenarios.Run),
     ("industrial flight and physical drill collection", MiningOperationsScenarios.Run),
     ("frontier projects, escalation and piracy", DiplomacyScenarios.Run),
+    ("data mods validate modules, hulls, prices and protect incompatible saves", DataModScenarios.Run),
     ("workshop layout, doctrine and blueprint construction", WorkshopExpansionScenarios.Run),
     ("specialist equipment, yard pricing, trials, saves and refunds", FractureScenarios.Specialists),
     ("independent fork contacts and centered precision", FractureScenarios.Fork),

@@ -286,7 +286,9 @@ internal sealed partial class FarClaimGame
 
     private void DrawSettings()
     {
+        if (modMenu) { DrawMods(); return; }
         Heading("Settings", controllerActive ? ControllerDeckHint : $"{Shortcut(Bind.Back)} returns to the previous deck · {Shortcut(Bind.Handbook)} opens the Pilot Handbook.");
+        Control(new(770, 128, 168, 44), "DATA MODS", () => modMenu = true, glyph: Mark.Menu);
         Control(new(958, 128, 200, 44), "PRACTICE", OpenDrills, glyph: Mark.Pilot);
         Control(new(1180, 128, 224, 44), "BACK TO DECK [ESC]", CloseSettings,
             style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: controllerActive ? "B" : Shortcut(Bind.Back), visible: "BACK TO DECK");
@@ -398,6 +400,7 @@ internal sealed partial class FarClaimGame
         var storage = saveProtection switch
         {
             SaveProtection.Unreadable => "F5 REPLACES THE UNREADABLE SAVE",
+            SaveProtection.ModMismatch => "RESTORE THE ORIGINAL DATA MOD",
             SaveProtection.NewerVersion => "CAMPAIGN NEEDS A NEWER BUILD",
             _ => $"AUTO SAVE READY · NEXT IN {Math.Max(0, 90 - autosave):0} s"
         };

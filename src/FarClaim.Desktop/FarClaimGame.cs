@@ -16,7 +16,7 @@ using Numerics = System.Numerics.Vector2;
 namespace FarClaim.Desktop;
 
 internal enum ProbeMode { None, Capture, Campaign, Opening, Benchmark, Promo }
-internal enum SaveProtection { None, Unreadable, NewerVersion }
+internal enum SaveProtection { None, Unreadable, NewerVersion, ModMismatch }
 internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Settings, Recovery, Setup, Ending }
 internal enum ChartLayer { Claims, Routes, Markets, Production }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
@@ -153,6 +153,11 @@ internal sealed partial class FarClaimGame : Game
         demoMode = demo;
         saveFile = directory is not null ? Path.Combine(directory, mode == ProbeMode.Benchmark ? "benchmark.save.json" : "probe.save.json") :
             campaignSave ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FarClaim", demo ? "demo.save.json" : "campaign.save.json");
+        if (directory is null && ReadMods() is { } pack)
+        {
+            Catalog.SetDataPack(pack);
+            saveFile += "." + pack.Id;
+        }
         probeDirectory = directory;
         benchmarkProbe = mode == ProbeMode.Benchmark;
         interpolateRender = directory is null;
@@ -229,10 +234,10 @@ internal sealed partial class FarClaimGame : Game
                 campaign = loaded.Campaign;
                 Toast(RestoredMessage(loaded), true);
             }
-            catch (NewerCampaignSaveException error)
+            catch (Exception error) when (error is NewerCampaignSaveException or DataPackMismatchException)
             {
                 campaign = Campaign.New();
-                saveProtection = SaveProtection.NewerVersion;
+                saveProtection = error is DataPackMismatchException ? SaveProtection.ModMismatch : SaveProtection.NewerVersion;
                 Toast(error.Message, false, 20);
             }
             catch (InvalidDataException error)
@@ -252,6 +257,7 @@ internal sealed partial class FarClaimGame : Game
         selectedJump = FirstLane(campaign.Flagship.Sector);
         selectedShip = campaign.Flagship.Id;
         if (probeDirectory is null) campaign.CaptureSave();
+        if (modNotice.Length > 0 && saveProtection == SaveProtection.None) Toast(modNotice, false, 16);
         if (probeDirectory is not null) Directory.CreateDirectory(probeDirectory);
         OpenPendingRecovery();
         OpenPendingEnding();
@@ -381,6 +387,13 @@ internal sealed partial class FarClaimGame : Game
         {
             if (Press(Keys.F9)) ToggleVoiceOver();
             else QueueVoiceOverStatus(DescribeFlightStatus(), urgent: true);
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (modMenu && (PressBind(Bind.Back) || PadPressed(Buttons.B)))
+        {
+            modMenu = false;
             lastKeyboard = keyboard;
             lastMouse = mouse;
             return;
@@ -980,6 +993,7 @@ internal sealed partial class FarClaimGame : Game
         if (deck == next || practice != null && next != Deck.Cockpit) return;
         if (deck == Deck.Settings)
         {
+            modMenu = false;
             rebindingAction = null;
             bindingNotice = "";
         }
@@ -1309,9 +1323,9 @@ internal sealed partial class FarClaimGame : Game
             Toast(RestoredMessage(loaded), true);
             OpenPendingRecovery();
         }
-        catch (NewerCampaignSaveException error)
+        catch (Exception error) when (error is NewerCampaignSaveException or DataPackMismatchException)
         {
-            saveProtection = SaveProtection.NewerVersion;
+            saveProtection = error is DataPackMismatchException ? SaveProtection.ModMismatch : SaveProtection.NewerVersion;
             Toast(error.Message, false, 12);
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)

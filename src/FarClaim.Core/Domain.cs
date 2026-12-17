@@ -365,6 +365,7 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
             case Module.Smelter: case Module.Fractionator:
                 slot = Slot.Plant; return true;
             default:
+                if (Catalog.TryPart(part, out var extra)) { slot = extra!.Slot; return true; }
                 slot = default; return false;
         }
     }
@@ -969,7 +970,7 @@ public static class DomainGuard
     public static bool IsDefined(Biome value) => unchecked((uint)value) <= (uint)Biome.Dark;
     public static bool IsDefined(Hull value) => unchecked((uint)value) <= (uint)Hull.Capital;
     public static bool IsDefined(Slot value) => unchecked((uint)value) <= (uint)Slot.Plant;
-    public static bool IsDefined(Module value) => unchecked((uint)value) <= (uint)Module.ShieldLeech;
+    public static bool IsDefined(Module value) => Catalog.TryPart(value, out _);
     public static bool IsDefined(Facility value) => unchecked((uint)value) <= (uint)Facility.Relay;
     public static bool IsDefined(Duty value) => unchecked((uint)value) <= (uint)Duty.Found;
     public static bool IsDefined(Voyage value) => unchecked((uint)value) <= (uint)Voyage.Waiting;

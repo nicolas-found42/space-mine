@@ -41,7 +41,7 @@ public sealed partial class Campaign
                 if (!TryRead(file, out _, out _, out problem)) problem ??= "Unreadable.";
                 else if (stamp?.Generation != number) problem = "Its stamp names another generation.";
             }
-            catch (NewerCampaignSaveException error) { problem = error.Message; }
+            catch (Exception error) when (error is NewerCampaignSaveException or DataPackMismatchException) { problem = error.Message; }
             list.Add(new(number, stamp?.Tick ?? -1, stamp?.Digest ?? "", file, problem is null, problem));
         }
         return list;
@@ -85,6 +85,7 @@ public sealed partial class Campaign
         foreach (var candidate in candidates)
         {
             if (!TryRead(candidate.Path, out var campaign, out _, out _)) continue;
+            if (candidate.Order == 1 && ReadStampFromFile(candidate.Path)?.Generation != candidate.Generation) continue;
             var recovered = candidate.Rank < newest.Rank;
             var skipped = !recovered ? null : newest.Rank == UnstampedPrimaryRank ? "the primary save" :
                 $"generation {newest.Generation}";
@@ -159,7 +160,13 @@ public sealed partial class Campaign
     // parses, such as a changed digit inside the state.
     private static string? CheckStamp(ReadOnlySpan<byte> bytes, Campaign campaign)
     {
-        if (ReadStamp(bytes) is not { } stamp) return null;
+        if (ReadStamp(bytes) is not { } stamp)
+        {
+            using var document = JsonDocument.Parse(bytes.ToArray());
+            var root = document.RootElement;
+            return root.TryGetProperty("Generation", out _) || root.TryGetProperty("Digest", out _) ||
+                root.TryGetProperty("Tick", out _) ? "Incomplete generation stamp." : null;
+        }
         if (stamp.Tick != campaign.State.Tick) return $"Stamped tick {stamp.Tick:N0}, state tick {campaign.State.Tick:N0}.";
         return stamp.Digest == campaign.Digest() ? null : "Contents differ from its saved digest.";
     }

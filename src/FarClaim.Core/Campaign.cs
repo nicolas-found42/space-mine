@@ -211,6 +211,7 @@ public sealed partial class Campaign
     private void Populate()
     {
         var game = this;
+        game.State.DataPack = Catalog.ActivePack?.Fingerprint;
         game.State.Progress.RequiresCorridorProof = true;
         foreach (var banner in Catalog.Banners)
             game.State.Factions.Add(new() { Banner = banner, Credits = banner == Banner.Freehold ? 265 : 3500 });

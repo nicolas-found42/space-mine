@@ -82,6 +82,10 @@ internal static class SaveGenerationScenarios
             Check.That(listed is [{ Number: 3, Readable: false, Problem: not null }, { Number: 2, Readable: true }, { Number: 1, Readable: true }],
                 "The generation list did not flag the tampered generation as unreadable.");
 
+            File.Copy(Campaign.SaveGenerationPath(path, 1), Campaign.SaveGenerationPath(path, 3), true);
+            Check.That(Campaign.Open(path) is { Recovered: true, Generation: 2 },
+                "A renamed generation outranked the actual newest readable save.");
+
             // Truncate generation 2 as well. The backup still holds generation 2, so loading lands there.
             var second = Campaign.SaveGenerationPath(path, 2);
             File.WriteAllBytes(second, File.ReadAllBytes(second)[..4000]);
@@ -103,6 +107,11 @@ internal static class SaveGenerationScenarios
             loaded.Campaign.Save(path);
             Check.That(Campaign.Open(path) is { Generation: 4, Recovered: false } fresh && fresh.Campaign.Digest() == digests[0],
                 "Saving after a fallback did not publish the next generation number.");
+
+            var malformed = JsonNode.Parse(File.ReadAllBytes(path))!.AsObject();
+            malformed["Digest"] = "truncated";
+            File.WriteAllText(path, malformed.ToJsonString());
+            Check.That(Campaign.Open(path).Generation == 4, "A damaged stamp passed as a legacy save.");
 
             // An unstamped primary comes from an older build and is the newest thing in the slot.
             File.WriteAllBytes(path, game.Serialize());

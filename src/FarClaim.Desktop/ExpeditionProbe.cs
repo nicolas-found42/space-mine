@@ -264,6 +264,27 @@ internal sealed partial class FarClaimGame
                 EndDrill();
                 if (drillScores[0] <= 0) throw new InvalidDataException("Flight drill did not score movement.");
                 Console.WriteLine("All three drills scored and left the original campaign and its save history alone.");
+                break;
+            case 125:
+                Select("LEAVE RANGE");
+                probeModRoot = Directory.CreateTempSubdirectory("farclaim-mod-probe-").FullName;
+                Directory.CreateDirectory(ModsFolder);
+                File.WriteAllText(Path.Combine(ModsFolder, "demo.json"),
+                    """{"Version":1,"Id":"cinder","Modules":[],"Hulls":[],"Prices":{"Ice":19}}""");
+                ReadMods();
+                break;
+            case 127: Select("DATA MODS"); break;
+            case 129:
+                Select("cinder");
+                if (ReadMods()?.Id != "cinder" || Catalog.ActivePack != null)
+                    throw new InvalidDataException("Mod selection did not persist independently of the live campaign.");
+                captureNext = "20-data-mods";
+                break;
+            case 131:
+                Select("DISABLE MODS");
+                if (ReadMods() != null) throw new InvalidDataException("Could not disable the selected mod.");
+                Directory.Delete(probeModRoot!, recursive: true);
+                Console.WriteLine("Data mods selected and disabled in the isolated slot.");
                 Exit();
                 break;
         }

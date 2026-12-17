@@ -143,6 +143,7 @@ public sealed partial class Campaign
         RejectNewerVersion(envelope?.Version);
         if (envelope is not { Version: > 0 and <= SaveVersion, State: not null })
             throw new InvalidDataException("Save version is unsupported.");
+        RequireDataPack(envelope.State);
         Migrate(envelope.State, envelope.Version);
         Validate(envelope.State);
         return new(envelope.State);
@@ -236,6 +237,7 @@ public sealed partial class Campaign
             campaign = null;
             return false;
         }
+        catch (DataPackMismatchException) { throw; }
         catch (NewerCampaignSaveException) { throw; }
         catch (IOException error) { problem = error.Message; return false; }
         catch (InvalidDataException error) { problem = error.Message; return false; }
@@ -381,8 +383,14 @@ public sealed partial class Campaign
         return true;
     }
 
+    private static void RequireDataPack(CampaignState state)
+    {
+        if (state.DataPack != Catalog.ActivePack?.Fingerprint) throw new DataPackMismatchException(state.DataPack);
+    }
+
     private static void Validate(CampaignState state)
     {
+        RequireDataPack(state);
         if (!Enum.IsDefined(state.Wing.Shape) || !Finite(state.Wing.Anchor))
             throw new InvalidDataException("Invalid escort formation.");
         if (state.PulseTarget is { Value: <= 0 } || !float.IsFinite(state.PulseEnergy) ||

@@ -55,6 +55,7 @@ internal sealed partial class FarClaimGame
             DrawDemoEnd();
             return;
         }
+        if (modMenu) { DrawMods(); return; }
         if (drillMenu)
         {
             DrawDrillMenu();
@@ -122,8 +123,9 @@ internal sealed partial class FarClaimGame
             "Inactive fleets keep their ports open for trade.", 746, 675, 584, 15, Ink.Text);
         DrawTrimmed(setup.RelaxedDeadlines ? "Freight contracts allow half again as long to deliver." :
             "Freight contracts run on standard delivery windows.", 746, 712, 584, 15, Ink.Text);
-        Control(new(725, 68, 240, 46), "PRACTICE", OpenDrills, glyph: Mark.Pilot);
-        Control(new(986, 68, 378, 46), generatedLanes ? "LANES   /   SEEDED" : "LANES   /   CLASSIC",
+        Control(new(730, 68, 150, 46), "DATA MODS", () => modMenu = true);
+        Control(new(892, 68, 164, 46), "PRACTICE", OpenDrills, glyph: Mark.Pilot);
+        Control(new(1068, 68, 296, 46), generatedLanes ? "LANES   /   SEEDED" : "LANES   /   CLASSIC",
             () => generatedLanes = !generatedLanes, glyph: Mark.Atlas);
         Button(new(76, 770, 282, 54), "RANDOM SEED", () => setup.Seed = Random.Shared.Next());
         Control(new(380, 770, 492, 54),

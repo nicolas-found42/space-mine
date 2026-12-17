@@ -43,7 +43,7 @@ public sealed partial class Campaign
 
     private static bool ValidSpareParts(CampaignState state) => state.Sectors.All(sector =>
         sector.Port?.SpareParts is not { } spares ||
-        spares.Count is > 0 and <= SparePartsCap && spares.All(Enum.IsDefined)) &&
-        state.RefitUndo?.All(entry => entry.Drawn is not { } drawn || Enum.IsDefined(drawn)) != false &&
-        state.RefitUndo?.All(entry => entry.Stored is not { } stored || Enum.IsDefined(stored)) != false;
+        spares.Count is > 0 and <= SparePartsCap && spares.All(DomainGuard.IsDefined)) &&
+        state.RefitUndo?.All(entry => entry.Drawn is not { } drawn || DomainGuard.IsDefined(drawn)) != false &&
+        state.RefitUndo?.All(entry => entry.Stored is not { } stored || DomainGuard.IsDefined(stored)) != false;
 }
