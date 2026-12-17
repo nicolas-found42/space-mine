@@ -425,8 +425,12 @@ internal sealed partial class FarClaimGame
             }
             if (item == Facility.Refinery)
             {
-                DrawTrimmed("ORE→ALLOY · ICE→CELL · SILICA→KIT", 534, y + 34, 240, 12, tint);
-                if (installed && port is { Integrity: > 0 })
+                DrawTrimmed(port is { Owner: not Banner.Freehold } ? "2 ORE→1 ALLOY · 2 ICE→1 CELL" :
+                    "ORE→ALLOY · ICE→CELL · SILICA→KIT", 534, y + 34, 240, 12, tint);
+                if (installed && port is { Integrity: > 0, Owner: not Banner.Freehold } &&
+                    (local || campaign.State.TollBatch?.Port == sector.Id))
+                    DrawTollRefining(sector.Id, 534, y + 1);
+                else if (installed && port is { Integrity: > 0 })
                 {
                     var alloy = port.Stock.Ore < 2 ? "NEED ORE" : $"ALLOY {port.Processing.AlloyWork:P0}";
                     var cells = port.Stock.Ice < 2 ? "NEED ICE" : $"CELLS {port.Processing.CellsWork:P0}";

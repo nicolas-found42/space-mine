@@ -119,7 +119,8 @@ var scenarios = new (string Name, Action Run)[]
     ("faction standing rises with deliveries and treaties, falls with war, and moves freight pay and access", CampaignArcScenarios.Standing),
     ("quick charter filing settles through the cash-or-grant reward office", CampaignArcScenarios.QuickFiling),
     ("Freehold refineries turn Silica and Cells into sensor kits that pay for scan probes", CampaignArcScenarios.SensorKits),
-    ("an Industrial hub with relay supply cuts refinery batch time by a quarter", CampaignArcScenarios.IndustrialHub)
+    ("an Industrial hub with relay supply cuts refinery batch time by a quarter", CampaignArcScenarios.IndustrialHub),
+    ("a foreign refinery smelts the flagship's ore for a toll and holds the alloy until it docks", CampaignArcScenarios.TollRefining)
 };
 try
 {

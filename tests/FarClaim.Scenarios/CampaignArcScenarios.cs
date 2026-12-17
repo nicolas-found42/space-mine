@@ -422,5 +422,70 @@ internal static class CampaignArcScenarios
         Check.That(cutHome.Processing.SensorKits == 1, "The Industrial hub cut batch time without relay supply.");
         Check.World(hub);
     }
+
+    public static void TollRefining()
+    {
+        var game = Campaign.New();
+        var meridian = game.State.Sectors.First(sector => sector.Port is { Owner: Banner.Meridian } port &&
+            port.Has(Facility.Refinery)).Id;
+        var ship = game.Flagship;
+        Check.Park(game, Catalog.Home);
+        game.At(Catalog.Home).Port!.Facilities |= Facilities.Refinery;
+        ship.Cargo = new(Ore: 25);
+        Check.That(game.QuoteTollRefining(Catalog.Home).Blocker == "FREEHOLD REFINERIES USE DEPOT ORE",
+            "The Freehold was offered a toll at its own port.");
+
+        Check.Park(game, meridian);
+        game.Of(Banner.Freehold).Credits = 20;
+        var poor = game.QuoteTollRefining(meridian);
+        Check.That(poor is { Ore: 20, Alloy: 10, Toll: 30, Seconds: 20, Blocker: "NEED 30 CR" } &&
+            !game.Execute(new TollRefine(meridian)).Ok && ship.Cargo.Ore == 25,
+            $"A toll ran without the fee: {poor}.");
+
+        game.Of(Banner.Freehold).Credits = 500;
+        var port = game.At(meridian).Port!;
+        var funds = port.Funds;
+        var audit = game.AuditEconomy();
+        Check.Give(game, new TollRefine(meridian));
+        Check.That(ship.Cargo.Ore == 5 && game.Credits == 470 && port.Funds == funds + 30 &&
+            game.State.TollBatch is { Ore: 20, Alloy: 10, Toll: 30 },
+            "The toll refinery did not take 20 t ore and 30 cr into a pending batch.");
+        Check.That(!game.Execute(new TollRefine(meridian)).Ok, "A second toll batch started while the first was in the furnace.");
+        var after = game.AuditEconomy();
+        Check.That(after.WorldCredits - after.ExpectedCredits == audit.WorldCredits - audit.ExpectedCredits,
+            "Paying the toll broke credit conservation.");
+
+        var restored = Campaign.Deserialize(game.Serialize());
+        Check.That(restored.State.TollBatch == game.State.TollBatch, "The toll batch did not survive a save.");
+
+        Check.Tick(game, 10 * Campaign.TicksPerSecond);
+        Check.That(ship.Cargo.Alloy == 0 && game.State.TollBatch is not null && game.TollSecondsLeft is > 0 and <= 10,
+            "The toll alloy arrived before the batch time.");
+        ship.Docked = false;
+        Check.Tick(game, 12 * Campaign.TicksPerSecond);
+        Check.That(ship.Cargo.Alloy == 0 && game.State.TollBatch is not null,
+            "Toll alloy reached an undocked flagship.");
+        ship.Docked = true;
+        Check.Tick(game, 2 * Campaign.TicksPerSecond);
+        Check.That(ship.Cargo.Alloy == 10 && game.State.TollBatch is null,
+            $"The docked flagship did not collect 10 t alloy (has {ship.Cargo.Alloy} t).");
+
+        ship.Cargo = new(Ore: 3);
+        Check.That(game.QuoteTollRefining(meridian) is { Ore: 2, Alloy: 1, Toll: 3, Blocker: null },
+            "An odd ore load did not round down to whole batches.");
+        game.State.Diplomacy.Single(pair => pair.A == Banner.Freehold && pair.B == Banner.Meridian).Status = Relation.War;
+        Check.That(game.QuoteTollRefining(meridian).Blocker == "REFUSED AT WAR", "A refinery at war took a toll.");
+
+        game.State.TollBatch = new(meridian, 20, 10, 31, game.State.Tick);
+        Check.That(!Loads(game), "A toll batch with a forged fee passed save validation.");
+        game.State.TollBatch = null;
+        Check.World(game);
+
+        static bool Loads(Campaign game)
+        {
+            try { Campaign.Deserialize(game.Serialize()); return true; }
+            catch (InvalidDataException) { return false; }
+        }
+    }
 }
 

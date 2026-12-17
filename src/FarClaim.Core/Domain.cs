@@ -631,6 +631,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(AcknowledgeRecovery), "AcknowledgeRecovery")]
 [JsonDerivedType(typeof(AcknowledgeEnding), "AcknowledgeEnding")]
 [JsonDerivedType(typeof(AcceptRelief), "AcceptRelief")]
+[JsonDerivedType(typeof(TollRefine), "TollRefine")]
 [JsonDerivedType(typeof(CreateSquadron), "CreateSquadron")]
 [JsonDerivedType(typeof(AssignToSquadron), "AssignToSquadron")]
 [JsonDerivedType(typeof(ReinforceSquadron), "ReinforceSquadron")]

@@ -187,6 +187,36 @@ internal sealed partial class FarClaimGame
                 if (campaign.Credits != credits || campaign.SensorKitsStocked != 0)
                     throw new InvalidOperationException("Launching the probe did not spend the sensor kit instead of credits.");
                 Console.WriteLine("Home refinery assembled a sensor kit and the embassy probe spent it instead of credits.");
+                campaign = Campaign.New();
+                SelectShip(campaign.Flagship);
+                var tollPort = campaign.State.Sectors.First(sector => sector.Port is { Owner: Banner.Meridian } port &&
+                    port.Has(Facility.Refinery)).Id;
+                var hauler = campaign.Flagship;
+                hauler.Sector = hauler.Next = tollPort;
+                hauler.Position = System.Numerics.Vector2.UnitY * 105;
+                hauler.Velocity = System.Numerics.Vector2.Zero;
+                if (!campaign.Execute(new Dock()).Ok) throw new InvalidOperationException("The flagship could not dock at the toll refinery.");
+                hauler.Cargo = new(Ore: 20);
+                campaign.Of(Banner.Freehold).Credits = 500;
+                selectedSector = tollPort;
+                service = ServicePage.Facilities;
+                toastSeconds = 0;
+                Navigate(Deck.Station);
+                break;
+            case 87:
+                if (hotspots.Find(item => item.Label == "TOLL 20 T · 30 CR") is not { Enabled: true } toll)
+                    throw new InvalidOperationException("The foreign refinery row did not offer a toll for the flagship's ore.");
+                captureNext = "178-toll-refining-offer";
+                break;
+            case 88:
+                hotspots.Find(item => item.Label == "TOLL 20 T · 30 CR")!.Activate();
+                if (campaign.State.TollBatch is not { Alloy: 10 } || campaign.Credits != 470)
+                    throw new InvalidOperationException("The toll button did not start a paid batch.");
+                toastSeconds = 0;
+                break;
+            case 89:
+                captureNext = "179-toll-batch-running";
+                Console.WriteLine("Toll refining took the flagship's ore and fee at a Meridian refinery.");
                 break;
             default:
                 Exit();

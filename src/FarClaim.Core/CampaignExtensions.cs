@@ -18,6 +18,7 @@ public sealed partial class Campaign
         StepCorridorCrises();
         StepCharterSolvency();
         StepReliefHaul();
+        StepTollRefining();
     }
 
     private ActionResult ExecuteExtension(Command command) => command switch
@@ -83,6 +84,7 @@ public sealed partial class Campaign
         ChooseCharterReward reward => SettleCharterReward(reward),
         AcknowledgeEnding ending => AcknowledgeCampaignEnding(ending),
         AcceptRelief relief => AcceptReliefHaul(relief),
+        TollRefine toll => StartTollRefining(toll),
         StartLift lift => ScheduleLift(lift),
         OpenLift cmd => FractureLift(cmd.Sector),
         PressOre cmd => UsePress(cmd),
