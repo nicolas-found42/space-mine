@@ -425,14 +425,8 @@ internal sealed partial class FarClaimGame
             }
             if (item == Facility.Refinery)
             {
-                draw.Text("2 ORE → 1 ALLOY  /  2 ICE → 1 CELL", 534, y + 34, 12, tint);
-                if (installed && port is { Integrity: > 0 })
-                {
-                    var alloy = port.Stock.Ore < 2 ? "NEED ORE" : $"ALLOY {port.Processing.AlloyWork:P0}";
-                    var cells = port.Stock.Ice < 2 ? "NEED ICE" : $"CELLS {port.Processing.CellsWork:P0}";
-                    DrawTrimmed($"{alloy} · {cells}", 534, y + 6, 240, 12,
-                        port.Stock.Ore < 2 || port.Stock.Ice < 2 ? Ink.Amber : Ink.Mint);
-                }
+                if (installed && port is { Integrity: > 0 }) DrawRefineryInputs(sector.Id, port, y);
+                else draw.Text("2 ORE → 1 ALLOY  /  2 ICE → 1 CELL", 534, y + 34, 12, tint);
             }
             if (item == Facility.Relay && !installed)
                 draw.Text("STORE EXTRA CELLS TO POWER THE RELAY", 526, y + 34, 12, Ink.Amber);

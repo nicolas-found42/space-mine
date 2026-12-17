@@ -82,4 +82,38 @@ internal sealed partial class FarClaimGame
         draw.Rect(chip.X, chip.Y, chip.Width, chip.Height, Ink.Amber);
         draw.Text(tag, chip.X + 4, chip.Y + 1, 9, Ink.Background);
     }
+
+    // The refinery spends only depot stock that the port's supply priority leaves to industry, two
+    // tons per batch. Showing the reserved share and inbound freight beside the batch size explains
+    // a line that idles with ore visibly in the depot.
+    private void DrawRefineryInputs(SectorId sector, Port port, int y)
+    {
+        draw.Text("INPUT", 534, y - 5, 10, Ink.Dim);
+        draw.Right("AVAIL", 621, y - 5, 10, Ink.Dim);
+        draw.Right("RESV", 664, y - 5, 10, Ink.Dim);
+        draw.Right("INBD", 712, y - 5, 10, Ink.Dim);
+        draw.Right("BATCH", 772, y - 5, 10, Ink.Dim);
+        var row = y + 9;
+        var status = new List<string>(2);
+        var starved = false;
+        foreach (var (input, output, work) in new[]
+            { (Material.Ore, "ALLOY", port.Processing.AlloyWork), (Material.Ice, "CELLS", port.Processing.CellsWork) })
+        {
+            var spendable = Campaign.DepotSpendable(port, input, PortSupplyPriority.Industry);
+            var reserved = port.Stock[input] - spendable;
+            var forecast = campaign.ForecastSupply(sector, input, StockPool.Depot);
+            var shortfall = spendable < RefineryBatch;
+            starved |= shortfall;
+            draw.Text(ShortMaterial(input), 534, row, 11, shortfall ? Ink.Amber : Ink.Text);
+            draw.Right($"{spendable} T", 621, row, 11, shortfall ? Ink.Amber : Ink.Mint);
+            draw.Right(reserved > 0 ? $"{reserved} T" : "—", 664, row, 11, reserved > 0 ? Ink.Amber : Ink.Dim);
+            draw.Right(forecast.Inbound > 0 ? $"+{forecast.Inbound} T" : "—", 712, row, 11, forecast.Inbound > 0 ? Cyan : Ink.Dim);
+            draw.Right($"{RefineryBatch} T", 772, row, 11, Ink.Text);
+            status.Add(shortfall ? $"NEED {ShortMaterial(input)}" : $"{output} {work:P0}");
+            row += 14;
+        }
+        DrawTrimmed(string.Join(" · ", status), 534, row + 1, 240, 11, starved ? Ink.Amber : Ink.Mint);
+    }
+
+    private const int RefineryBatch = 2;
 }

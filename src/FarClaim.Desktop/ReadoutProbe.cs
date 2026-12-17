@@ -149,7 +149,44 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("A transmitted order was still drawn as pending.");
                 Console.WriteLine("Fleet duty edits show PENDING until transmitted and clear once the ship holds the order.");
                 break;
-            case 38:
+            case 40:
+            {
+                campaign = Campaign.New();
+                campaign.Flagship.Docked = true;
+                var port = campaign.At(Catalog.Home).Port!;
+                port.Facilities |= Facilities.Refinery;
+                // Market priority holds back 4 - exchange stock of each input, so 3 of the 4 ore are reserved.
+                port.Processing.SupplyPriority = PortSupplyPriority.Market;
+                port.MarketStock = new(Ore: 1, Ice: 10);
+                port.Stock = new(Ore: 4, Ice: 6);
+                var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+                var hauler = AddProbeShip(Hull.Hauler);
+                hauler.Sector = hauler.Next = neighbor;
+                hauler.Cargo = new(Ore: 6);
+                hauler.Shipment = new(neighbor, Catalog.Home, Banner.Freehold, Material.Ore, 6, 0, 0,
+                    campaign.State.Tick / Campaign.TicksPerSecond);
+                selectedSector = Catalog.Home;
+                service = ServicePage.Facilities;
+                Navigate(Deck.Station);
+                break;
+            }
+            case 42:
+            {
+                var port = campaign.At(Catalog.Home).Port!;
+                if (Campaign.DepotSpendable(port, Material.Ore, PortSupplyPriority.Industry) != 1)
+                    throw new InvalidOperationException("The refinery probe expected one spendable ton of ore.");
+                foreach (var header in new[] { "AVAIL", "RESV", "INBD", "BATCH" })
+                    Expect(header, "The refinery input table lost a column header.");
+                Expect("3 T", "The refinery did not show the reserved ore.");
+                Expect("+6 T", "The refinery did not show inbound ore.");
+                Expect("NEED ORE · CELLS", "The refinery status did not name the starved line.");
+                captureNext = "165-refinery-inputs";
+                break;
+            }
+            case 43:
+                Console.WriteLine("Refinery rows show available, reserved, inbound and the 2 t batch need per input.");
+                break;
+            case 44:
                 Console.WriteLine("Interface readout probe passed.");
                 draw.TextLog = null;
                 Exit();
