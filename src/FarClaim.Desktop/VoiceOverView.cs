@@ -66,6 +66,22 @@ internal sealed partial class FarClaimGame
             $"{campaign.Credits} credits. {course}";
     }
 
+    private string DeckTitle => deck switch
+    {
+        Deck.Cockpit => "Pilot cockpit",
+        Deck.Atlas => "Sector atlas",
+        Deck.Fleet => "Fleet deck",
+        Deck.Station => "Station services",
+        Deck.Charter => "Charters",
+        Deck.Command => "Operations",
+        Deck.Help => "Pilot handbook",
+        Deck.Settings => "Settings",
+        Deck.Recovery => "Vessel recovery",
+        Deck.Setup => "New campaign",
+        Deck.Ending => campaign.State.Revocation is null ? "Charter ratified" : "Charter revoked",
+        _ => "Far Claim"
+    };
+
     private void AnnounceVoiceOverContext()
     {
         if (!CanAnnounce)
@@ -74,21 +90,7 @@ internal sealed partial class FarClaimGame
             return;
         }
         if (VoiceOver() is not { } voiceOver) return;
-        var title = deck switch
-        {
-            Deck.Cockpit => "Pilot cockpit",
-            Deck.Atlas => "Sector atlas",
-            Deck.Fleet => "Fleet deck",
-            Deck.Station => "Station services",
-            Deck.Charter => "Charters",
-            Deck.Command => "Operations",
-            Deck.Help => "Pilot handbook",
-            Deck.Settings => "Settings",
-            Deck.Recovery => "Vessel recovery",
-            Deck.Setup => "New campaign",
-            Deck.Ending => campaign.State.Revocation is null ? "Charter ratified" : "Charter revoked",
-            _ => "Far Claim"
-        };
+        var title = DeckTitle;
         if (naming is not null)
         {
             var next = ControllerAlphabet[nameCharacter];

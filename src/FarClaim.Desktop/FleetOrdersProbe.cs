@@ -341,8 +341,8 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("ROUTE RECORD did not return to the traffic view.");
                 Console.WriteLine("Route record passed: the Routes inspector listed runs, loss rate and margin per route, then returned to traffic.");
                 Console.WriteLine("Fleet order probes passed.");
-                Exit();
                 break;
+            case >= 104: PlatformProbe(frame - 104); break;
         }
     }
 
