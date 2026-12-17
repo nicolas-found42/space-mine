@@ -151,6 +151,7 @@ var scenarios = new (string Name, Action Run)[]
     ("save generations: a tampered or truncated newest generation falls back to the next readable one", SaveGenerationScenarios.CorruptNewestFallsBack),
     ("civic accounts: upkeep, fees and wages fund named sector accounts that pay civilians, conserved across reload", EconomyEndgameScenarios.CivicAccounts),
     ("field stores: ships away from Freehold ports draw stores, run short softly, restock from depot Cells and survive reload", EconomyEndgameScenarios.FieldStores),
+    ("hull footprint: occupied cells set rock contact and cut clearance, old hulls keep the circle", HullFootprintScenarios.Run),
 };
 try
 {

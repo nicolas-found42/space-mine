@@ -238,16 +238,29 @@ public sealed partial class Campaign
 
     private void CollideRock(Ship ship, Sector sector)
     {
-        var hull = PilotClearance(ship);
+        // A modular hull meets rock with one disc per occupied cell (HullFootprint); others with one circle.
+        var reach = PilotReach(ship);
+        Span<Vector2> discs = stackalloc Vector2[HullLayout.CellCount];
+        var discCount = HullFootprint.Discs(ship, RockCircle(ship), discs, out var hull);
         foreach (var rock in sector.Rocks)
         {
             var delta = ship.Position - rock.Position;
-            if (delta.LengthSquared() >= (rock.Bounds + hull) * (rock.Bounds + hull)) continue;
+            if (delta.LengthSquared() >= (rock.Bounds + reach) * (rock.Bounds + reach)) continue;
             var body = rock.Shape;
-            if (!body.Contact(delta, hull, out var normal, out var overlap, out var cell)) continue;
+            var touched = false;
+            var normal = Vector2.Zero;
+            var overlap = 0f;
+            var cell = -1;
+            var disc = Vector2.Zero;
+            for (var i = 0; i < discCount; i++)
+            {
+                if (!body.Contact(delta + discs[i], hull, out var n, out var o, out var c) || touched && o <= overlap) continue;
+                (touched, normal, overlap, cell, disc) = (true, n, o, c, discs[i]);
+            }
+            if (!touched) continue;
             rock.Body = body;
             ship.Position += normal * overlap;
-            var point = ship.Position - normal * hull;
+            var point = ship.Position + disc - normal * hull;
             var arm = point - rock.Position;
             var relative = ship.Velocity - body.SurfaceVelocity(arm);
             var speed = -Vector2.Dot(normal, relative);

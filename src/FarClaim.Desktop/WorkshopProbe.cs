@@ -160,10 +160,29 @@ internal sealed partial class FarClaimGame
             case 188: ProbeClick(610, 258); break;
             case 191: ProbeClick(610, 382); break;
             case 194: ProbeClick(825, 382); break;
+            case 196: draw.DrawnStrings = []; break;
             case 197:
                 if (bench != Bench.Trial || draftRun.Wear < 80 || !conditions.Loaded || ship.ModuleWear != null)
                     throw new InvalidOperationException("Trial missed the boost or wore live parts.");
+                Expect("Hull footprint · entrance clearance / reach", "The trial did not show the hull footprint.");
                 captureNext = "85-design-trial";
+                break;
+            case 198:
+                // Show the modular layout page with a keel-only outline, then put the draft back untouched.
+                footprintProbe = (bench, mockup.Fit);
+                bench = Bench.Parts;
+                layoutPage = true;
+                mockup.Fit = mockup.Fit with { Frame = new() { Layout = HullLayout.Starter.Toggle(2).Toggle(12) } };
+                draw.DrawnStrings = [];
+                captureNext = "85b-hull-footprint";
+                break;
+            case 199:
+                Expect($"FOOTPRINT  ·  ENTRANCE CLEARANCE {Campaign.PilotClearance(mockup):0} U", "The layout page did not show the footprint.");
+                if (Campaign.PilotClearance(mockup) >= Campaign.RockCircle(mockup))
+                    throw new InvalidOperationException("A keel-only layout kept the full circular clearance.");
+                (bench, mockup.Fit) = footprintProbe;
+                layoutPage = false;
+                draw.DrawnStrings = null;
                 break;
             case 200: ProbeClick(705, 260); break;
             case 202: ProbeClick(165, 409); break;
