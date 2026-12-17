@@ -152,6 +152,7 @@ var scenarios = new (string Name, Action Run)[]
     ("civic accounts: upkeep, fees and wages fund named sector accounts that pay civilians, conserved across reload", EconomyEndgameScenarios.CivicAccounts),
     ("field stores: ships away from Freehold ports draw stores, run short softly, restock from depot Cells and survive reload", EconomyEndgameScenarios.FieldStores),
     ("hull footprint: occupied cells set rock contact and cut clearance, old hulls keep the circle", HullFootprintScenarios.Run),
+    ("capacitor brownouts: capacitor bridges a spike, lowest power priority shuts down first, re-rank, sag, save and berth", ShipSystemsScenarios.Brownouts),
 };
 try
 {

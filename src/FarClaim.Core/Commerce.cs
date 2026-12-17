@@ -797,6 +797,8 @@ public sealed partial class Campaign
         };
         if (required != material)
             return ActionResult.Reject("Fit the appropriate processing unit.");
+        if (PowerShed(ship, Slot.Plant))
+            return ActionResult.Reject("The plant is shut down by a brownout. Cool the core or raise its power priority.");
 
         var batches = ship.Fit.Tune.Plant == Processing.Batch ? 2 : 1;
         var amount = (material == Material.Ore ? 3 : 2) * batches;

@@ -189,7 +189,7 @@ public sealed partial class Campaign
         Constrain(ship);
         var sector = At(ship.Sector);
         CollideRock(ship, sector);
-        if (input.Scan && ship.ScanCooldown == 0) Scan(ship, sector);
+        if (input.Scan && ship.ScanCooldown == 0 && !PowerShed(ship, Slot.Scanner)) Scan(ship, sector);
         var available = ship.Heat < 94 && Suspended(ship) != HeatGuard.Cutters && !IsModuleBurnedOut(ship, Slot.Beam);
         if (input.Skim)
         {

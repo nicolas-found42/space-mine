@@ -21,6 +21,7 @@ public sealed partial class Campaign
         StepTollRefining();
         StepRenewingDeposits();
         StepFleetOrders();
+        StepShipSystems();
     }
 
     private ActionResult ExecuteExtension(Command command) => command switch
@@ -110,6 +111,7 @@ public sealed partial class Campaign
         RemoveBookmark pin => DeleteBookmark(pin.Id),
         DropBookmark bookmark => AddTacticalBookmark(bookmark),
         FleetOrderCommand fleet => ExecuteFleetOrder(fleet),
+        ShipSystemsCommand systems => ExecuteShipSystems(systems),
         _ => ActionResult.Reject("Unknown instruction.")
     };
 }

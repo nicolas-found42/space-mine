@@ -67,7 +67,6 @@ internal sealed partial class FarClaimGame
                 break;
             }
             case 3:
-                Exit();
                 break;
         }
     }
