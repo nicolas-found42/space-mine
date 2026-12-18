@@ -20,6 +20,18 @@ Loose ore still needs a clear path to the tractor and room in your hold. If the 
 
 Different beams change what you can recover. [Choose a fitting](fittings.md) for the job before leaving port.
 
+## Fuel ice
+
+Survey the three starter rocks at Needle’s Wake. One holds 20 t of **Fuel ice**. Look for blue facets and a moving ring marked with a lightning bolt. Cut the rock normally or fly into its cloud. Both draw from the same supply.
+
+**Collect vapor.** Stay in Bulk, aim clear of solid targets and hold the usual cutter (**R**, left mouse, **LT** or **L2**). Brake to 65 u/s or less and stay below 70% heat. With room in the hold you collect one tonne per second, straight into cargo. Aim back at a rock to cut it. **H** or the dedicated **Skim** tool forces vapor collection even when the cutter has a target.
+
+**Keep it or refuel.** Keep flying to carry the ice back for sale. To refuel, open Mining with **V** or the controller’s **Y** / **Triangle** while carrying loose fuel ice. Press opens with the conversion and **Keep in Hold** choices. Confirming conversion spends 2 t to add 2 fuel and 18 heat. You need room in the tank, heat at 82% or below and two tonnes free of shipment commitments. Unpack sealed ice first.
+
+**Upgrade your ship.** An Ice fractionator doubles the fuel yield to 4. You can instead operate the fitted plant with **K** to make one cell per 2 t. The same cargo cannot supply both outputs.
+
+**Supply your fleet.** Deliver fuel ice to the depot of a working refinery to produce cells at the same 2-to-1 ratio. Cells keep relays powered and supply ships. A repeating Haul order with **Refine Return** can bring the cells back to the source depot.
+
 ## Exchange and depot
 
 The Exchange buys cargo for credits. A depot holds physical stock for industry and supply. For example, selling ore funds a new ship, while unloading ore at a depot gives a refinery material for alloy. Check the receiver before dispatching a load.

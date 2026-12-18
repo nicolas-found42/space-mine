@@ -24,6 +24,8 @@ Classic keyboard and standard Xbox controls both work for this flight. Keep **Bu
 4. Bring **12 t** back to Wake Exchange. Brake to **105 u/s or slower** inside the ring and press **E** or the controller’s **A** to dock.
 5. Check that **Sell Hold** is selected in the Exchange, then press **Enter** or **A**. After the first 12 t sale, select **Charters** to review **Cash at the Wake**.
 
+The blue rock holds [fuel ice](learn.md#fuel-ice). Hold the same cutter inside its vapor ring and aim clear of solid targets to skim. Keep the ice for sale or open Mining to review fuel options.
+
 Next, [commission a miner and collect its first receipt](crew.md). For different bindings or a gamepad, see [Controls](controls.md).
 
 ## Try the demo

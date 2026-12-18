@@ -97,6 +97,7 @@
 /learn/#claims-and-ratification
 /learn/#exchange-and-depot
 /learn/#from-a-single-ship-to-seven-claims
+/learn/#fuel-ice
 /learn/#rendering-and-diagnostics
 /learn/#save-slots
 /learn/#ship-designs

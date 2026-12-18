@@ -926,7 +926,9 @@ internal sealed partial class FarClaimGame : Game
     private void RunTicks(double elapsed, FlightInput input, int maxSteps = int.MaxValue)
     {
         if (campaign.State.TacticalPaused) return;
+        skimHeld = input.Skim;
         cutterHeld = input.Mine || input.Assay || input.Strip || input.Pulse || input.Skim;
+        var previousIce = campaign.Flagship.Cargo.Ice;
         var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
         for (var i = 0; i < steps; i++)
         {
@@ -944,6 +946,13 @@ internal sealed partial class FarClaimGame : Game
             }
         }
         if (steps > 0) RecordPoses(poseAfter);
+        fuelTipSeconds = Math.Max(0, fuelTipSeconds - steps * Campaign.StepTime);
+        if (deck == Deck.Cockpit && previousIce == 0 && campaign.Flagship.Cargo.Ice > 0 &&
+            fuelTipShownFor != campaign.State.Progress)
+        {
+            fuelTipShownFor = campaign.State.Progress;
+            fuelTipSeconds = 8;
+        }
         if (practice is { } run)
         {
             UpdateDrill(run);
@@ -1289,6 +1298,7 @@ internal sealed partial class FarClaimGame : Game
 
     private void Toast(string message, bool good, float lifetime = 4f, bool trade = false)
     {
+        message = DisplayStatus(message);
         toast = message;
         toastGood = good;
         toastTrade = trade;
@@ -1511,6 +1521,12 @@ internal sealed partial class FarClaimGame : Game
             focus = nextHotspots.FindIndex(item => item.Enabled && item.Rect == previous.Rect);
         if (focus < 0 && deck is Deck.FirstRun or Deck.Setup && !drillMenu && !modMenu)
             focus = nextHotspots.FindIndex(item => item.Enabled && item.PrimaryFocus);
+        if (focusFuelChoice)
+        {
+            focusFuelChoice = false;
+            if (deck == Deck.Command && commandTab == CommandTab.Mining && millPage == MillPage.Press)
+                focus = nextHotspots.FindIndex(item => item.Enabled && item.Label is "CONVERT FUEL ICE" or "KEEP IN HOLD");
+        }
         if (focusFirstSale)
         {
             focusFirstSale = false;

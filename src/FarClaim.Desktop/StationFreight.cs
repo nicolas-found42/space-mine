@@ -125,7 +125,7 @@ internal sealed partial class FarClaimGame
         Segments(64, 516, 893, 7, time / (float)Math.Max(1, scale), time < 12 ? Ink.Red : Ink.Amber, 25);
         DrawTrimmed($"{(loaded ? "DELIVER TO" : "PICK UP AT")} {at.Name.ToUpperInvariant()} · PAYOUT {terms.Payout:N0} CR",
             64, 533, 893, 14, Ink.Mint);
-        if (ship.Id != campaign.Flagship.Id) DrawTrimmed(ship.Status, 64, 554, 830, 15, Ink.Dim);
+        if (ship.Id != campaign.Flagship.Id) DrawTrimmed(DisplayStatus(ship.Status), 64, 554, 830, 15, Ink.Dim);
         else
         {
             var atBerth = docked && sector == next;
@@ -187,7 +187,7 @@ internal sealed partial class FarClaimGame
         if (ship.Id != campaign.Flagship.Id)
             DrawTrimmed($"THEN RESUME {ship.Order.Duty}", 1036, 508, 347, 12, Ink.Dim);
         var status = ship.Id == campaign.Flagship.Id ? freight.Phase == FreightPhase.Loaded ? "DELIVER FROM THE FREIGHT OFFICE" :
-            "LOAD FROM THE FREIGHT OFFICE" : ship.Status;
+            "LOAD FROM THE FREIGHT OFFICE" : DisplayStatus(ship.Status);
         DrawTrimmed(status, 1036, 526, 347, 13, ship.Voyage == Voyage.Waiting ? Ink.Amber : Ink.Dim);
         Button(new(1035, 558, 349, 35), "OPEN CONTRACT SHIP", () => { SelectShip(ship); Navigate(Deck.Fleet); });
     }

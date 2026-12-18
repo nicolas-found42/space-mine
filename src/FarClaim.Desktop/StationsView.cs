@@ -191,7 +191,7 @@ internal sealed partial class FarClaimGame
             if (selected) CutOutline(box, 5, Ink.Alpha(tint, 142));
             draw.Rect(61, y + 44, 904, 1, Ink.Line);
             DrawMark(CommodityMarks[(int)material], new(77, y + 20), 10, tint);
-            Label(Campaign.MaterialName(material), 97, y + 10, tint);
+            Label(MaterialLabel(material), 97, y + 10, tint);
             Label($"{inv.OnHand} T", 290, y + 4, Ink.Text);
             Segments(290, y + 28, 95, 5, inv.OnHand / (float)port.MarketCapacity, tint, 10);
             if (inv.Inbound > 0) StatusTag($"+{inv.Inbound} T", new(410, y + 7, 96, 27), Ink.Mint);
@@ -206,7 +206,7 @@ internal sealed partial class FarClaimGame
             Label($"{inv.Private} / {ship.Cargo[material]} T", 665, y + 4);
             Segments(665, y + 28, 66, 5, inv.Private / (float)port.WarehouseCapacity, tint, 8);
             Segments(740, y + 28, 55, 5, ship.Cargo[material] / (float)ship.Capacity, Cyan, 7);
-            Control(new(807, y + 2, 150, 36), $"SELECT {Campaign.MaterialName(material)}", () => commodity = current,
+            Control(new(807, y + 2, 150, 36), $"SELECT {MaterialLabel(material)}", () => commodity = current,
                 selected: selected, visible: selected ? "SELECTED" : "SELECT");
             y += 52;
         }
@@ -214,7 +214,7 @@ internal sealed partial class FarClaimGame
         CutFill(tradePanel, 8, Ink.Mix(Instrument, Ink.Amber, .10f));
         CutOutline(tradePanel, 8, Ink.Alpha(Ink.Amber, 147));
         var tintSelected = Procedural.Materials[(int)commodity];
-        Section(Campaign.MaterialName(commodity).ToUpperInvariant(), 70, 694, tintSelected, CommodityMarks[(int)commodity]);
+        Section(MaterialLabel(commodity).ToUpperInvariant(), 70, 694, tintSelected, CommodityMarks[(int)commodity]);
         var market = port.Has(Facility.Exchange);
         var holdFree = Math.Max(0, ship.Capacity - ship.Cargo.Total);
         if (docked && ship.Packed.Total > 0)
@@ -1018,7 +1018,7 @@ internal sealed partial class FarClaimGame
         var quote = campaign.Market(sector.Id, commodity);
         var history = campaign.GetPriceHistory(sector.Id, commodity);
         CutFill(new(1035, 292, 346, 62), 6, Ink.Mix(Instrument, Ink.Amber, .08f));
-        Label($"{Campaign.MaterialName(commodity)} · {Catalog.Sector(sector.Id).Name}", 1047, 302, Ink.Text);
+        Label($"{MaterialLabel(commodity)} · {Catalog.Sector(sector.Id).Name}", 1047, 302, Ink.Text);
         Label(port is null ? "NO PORT" : !exchange ? "EXCHANGE OFFLINE" :
             $"ASK {quote.Ask} / BID {quote.Bid} · {history.Count} SAMPLES", 1047, 330, exchange ? Ink.Mint : Ink.Amber);
         Label("LOT", 1035, 372, Ink.Amber);
@@ -1122,7 +1122,7 @@ internal sealed partial class FarClaimGame
             var y = 488 + i * 28;
             var tint = Procedural.Materials[i];
             DrawMark(CommodityMarks[i], new(1045, y + 8), 7, tint);
-            Label(Campaign.MaterialName(material), 1062, y, tint);
+            Label(MaterialLabel(material), 1062, y, tint);
             Segments(1208, y + 7, 91, 5, port.Stock[material] / (float)port.WarehouseCapacity, tint, 10);
             draw.Right($"{port.Stock[material],3} T", 1379, y, 15, Ink.Text);
         }

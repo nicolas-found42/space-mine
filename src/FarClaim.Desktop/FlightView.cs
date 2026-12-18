@@ -1360,7 +1360,8 @@ internal sealed partial class FarClaimGame
         Surface(new(236, 733, 749, 138), tint);
         Surface(new(997, 733, 411, 138), sector.Port is { } port ? Procedural.Banners[(int)port.Owner] : tint);
         DrawRadar(new(102, 802), sector, ship);
-        if (!GuidingReturn || ship.Cargo.Total >= ship.Capacity) DrawMiningJobStrip(ship, sector);
+        var scoop = !GuidingReturn && campaign.State.PulseTarget == null ? SkimTarget() : null;
+        if (scoop == null && (!GuidingReturn || ship.Cargo.Total >= ship.Capacity)) DrawMiningJobStrip(ship, sector);
         draw.Text("SCOPE", 162, 760, 13, Cyan);
         draw.Head("2.6K", 162, 780, 23, Ink.Text);
         draw.Text("U RANGE", 162, 805, 10, Ink.Dim);
@@ -1424,7 +1425,7 @@ internal sealed partial class FarClaimGame
         else if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
             draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
 
-        if (!GuidingReturn && campaign.State.PulseTarget == null && campaign.NearbyCloud() is { } cloud &&
+        if (scoop is { } cloud &&
             !ShowDockAction(ship, sector) && LockedGate(ship) == null && constructionAnchor != sector.Id)
             DrawScoop(ship, cloud);
         else if (campaign.AimedRock() is { Scanned: true } target &&
@@ -1795,9 +1796,17 @@ internal sealed partial class FarClaimGame
     }
 
     private static string PortName(SectorId id) => id == Catalog.Home ? "Wake Exchange" : Catalog.Sector(id).Name + " Orbital";
+    // Replays compare saved crew status and command results byte for byte.
+    // Translate the historical name only at the display boundary.
+    private const string FuelIce = "Fuel ice";
+    private static string MaterialLabel(Material material) =>
+        material == Material.Ice ? FuelIce : Campaign.MaterialName(material);
+    private static string DisplayStatus(string text) =>
+        text.Replace(Campaign.MaterialName(Material.Ice), FuelIce, StringComparison.Ordinal);
+
     private static string ShortMaterial(Material material) => material switch
     {
-        Material.Ice => "ICE", Material.Alloy => "ALLOY", Material.Cells => "CELLS",
+        Material.Ice => "FUEL ICE", Material.Alloy => "ALLOY", Material.Cells => "CELLS",
         Material.Relics => "RELIC", Material.Silica => "SILICA", _ => "ORE"
     };
 
@@ -1822,6 +1831,20 @@ internal sealed partial class FarClaimGame
             visible: radialPinned ? "CLOSE" : "RADIAL", tint: Ink.Amber);
         DrawSeismograph();
         if (!settings.OnboardingEnabled) return;
+        if (!ship.Docked && ship.Cargo.Ice > 0 && fuelTipShownFor == campaign.State.Progress && fuelTipSeconds > 0 &&
+            !ShowDockAction(ship, sector) && LockedGate(ship) == null)
+        {
+            var tip = new Rectangle(420, 152, 616, settings.UiScalePercent == 100 ? 86 : 101);
+            if (Reserve(tip, 6))
+            {
+                CutFill(tip, 8, Instrument);
+                CutOutline(tip, 8, Cyan);
+                Section("FUEL ICE COLLECTED", 434, 162, Cyan, Mark.Ice);
+                DrawTrimmed($"Keep it to sell, or convert 2 t into {campaign.IceFuelYield} fuel.", 434, 188, 588, 16, Ink.Text);
+                DrawTrimmed($"{OperationsKey} · Fuel options    Keep flying to keep your cargo", 434, 211, 588, 14, Ink.Dim);
+                return;
+            }
+        }
         var sortie = SortieTaskFor(ship, sector);
         var step = sortie switch
         {
@@ -1856,6 +1879,14 @@ internal sealed partial class FarClaimGame
                 break;
             case 2:
             case 3:
+                if (SkimTarget() != null)
+                {
+                    heading = $"FUEL ICE · LOAD {TonsToLoad} T MORE";
+                    promptKey = SkimKey;
+                    action = $"Hold {SkimKey} in the cloud to skim fuel ice.";
+                    detail = $"Brake with {BrakeKey} · Stay at {Campaign.SkimSpeed} u/s or less and below {Campaign.SkimHeat}% heat.";
+                    break;
+                }
                 var collecting = sortie == SortieTask.Collect;
                 heading = collecting ? "PICK UP LOOSE CARGO" : step == 2 ? "FIRST CUT" : $"LOAD {TonsToLoad} T MORE";
                 promptKey = collecting ? ThrustKey : CutKey;

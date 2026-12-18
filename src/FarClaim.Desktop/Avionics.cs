@@ -344,7 +344,10 @@ internal sealed partial class FarClaimGame
             case Mark.Credits: Ring(.95f); Stroke([(2, -2), (-2, -2), (-2, 2), (2, 2)]); break;
             case Mark.Ore: Stroke([(-4, 1), (-2, -2), (1, -4), (4, -1), (3, 3), (-1, 4)], true); Stroke([(-2, -2), (0, 0), (4, -1)]); break;
             case Mark.Silica: Stroke([(-4, 3), (1, -4), (4, 1), (2, 4)], true); Stroke([(1, -4), (2, 4)]); break;
-            case Mark.Ice: Stroke([(-4, 0), (4, 0)]); Stroke([(-2, -4), (2, 4)]); Stroke([(2, -4), (-2, 4)]); break;
+            case Mark.Ice:
+                Stroke([(0, -4), (3, -1), (3, 2), (0, 4), (-3, 2), (-3, -1)], true);
+                Stroke([(1, -2), (-1, 0), (1, 0), (-1, 2)]);
+                break;
             case Mark.Alloy: Stroke([(-4, 1), (-1, -2), (4, -2), (4, 2), (1, 3), (-4, 3)], true); Stroke([(-4, 1), (1, 1), (4, -2)]); break;
             case Mark.Cells: Stroke([(-3, -2), (3, -2), (3, 4), (-3, 4)], true); Stroke([(-1, -4), (1, -4)]); Stroke([(1, -1), (-1, 1), (1, 1), (-1, 3)]); break;
             case Mark.Relics: Ring(1); Stroke([(0, -2), (2, 0), (0, 2), (-2, 0)], true); break;

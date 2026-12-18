@@ -193,10 +193,12 @@ public sealed partial class Campaign
         CollideRock(ship, sector);
         if (input.Scan && ship.ScanCooldown == 0 && !PowerShed(ship, Slot.Scanner)) Scan(ship, sector);
         var available = ship.Heat < 94 && Suspended(ship) != HeatGuard.Cutters && !IsModuleBurnedOut(ship, Slot.Beam);
-        if (input.Skim)
+        var bulk = input.Mine && !input.Assay && !input.Pulse && !input.Strip;
+        var cloud = input.Skim ? NearbyCloud() : bulk ? BulkCloud() : null;
+        if (input.Skim || cloud != null)
         {
             ClearPulse();
-            SkimVapor(ship);
+            if (cloud != null) SkimVapor(ship, cloud);
         }
         else if (input.Pulse || (State.PulseTarget != null && !input.Mine && !input.Assay && !input.Strip))
             WorkCore(ship, sector, input, available);

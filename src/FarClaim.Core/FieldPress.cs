@@ -44,14 +44,22 @@ public sealed partial class Campaign
         return ActionResult.Accept($"Compressed {amount} t {MaterialName(cmd.Feed)} onto the outer rail. Unpack before sale.");
     }
 
-    private ActionResult RecoverFuel()
+    public int IceFuelYield => Flagship.Fit.Plant == Module.Fractionator ? 4 : 2;
+
+    public string? IceFuelBlocker()
     {
         var ship = Flagship;
         if (!ship.Alive || ship.Shipment != null || UncommittedCargo(ship, Material.Ice) < 2)
-            return ActionResult.Reject("Requires 2 t loose ice.");
-        var fuel = ship.Fit.Plant == Module.Fractionator ? 4 : 2;
-        if (ship.Fuel > 24 - fuel) return ActionResult.Reject($"Make room for {fuel} fuel first.");
-        if (ship.Heat > 82) return ActionResult.Reject("Cool to 82% to reclaim ice.");
+            return "Requires 2 t loose ice.";
+        if (ship.Fuel > 24 - IceFuelYield) return $"Make room for {IceFuelYield} fuel first.";
+        return ship.Heat > 82 ? "Cool to 82% to reclaim ice." : null;
+    }
+
+    private ActionResult RecoverFuel()
+    {
+        if (IceFuelBlocker() is { } reason) return ActionResult.Reject(reason);
+        var ship = Flagship;
+        var fuel = IceFuelYield;
         ship.Cargo = ship.Cargo.Add(Material.Ice, -2);
         ship.Fuel += fuel;
         ship.Heat += 18;

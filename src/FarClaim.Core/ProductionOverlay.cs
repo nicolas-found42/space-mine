@@ -32,7 +32,7 @@ public sealed record ProductionOverlay(Material Commodity, int WindowSeconds, IR
             parts.Add(material switch
             {
                 Material.Ore => "REFINES ORE → ALLOY",
-                Material.Ice => "REFINES ICE → CELLS",
+                Material.Ice => "REFINES FUEL ICE → CELLS",
                 Material.Alloy or Material.Cells => "REFINERY OUTPUT",
                 _ => "REFINERY STOCK"
             });

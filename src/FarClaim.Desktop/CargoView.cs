@@ -22,7 +22,7 @@ internal sealed partial class FarClaimGame
             Baffle.Bulk => "40 u above 2 t or 90 u/s · 16 u otherwise",
             _ => "26 u capture radius at any closing speed"
         });
-        Select("PRIORITY", Campaign.MaterialName(gear.Priority), gear with { Priority = NextEnum(gear.Priority) },
+        Select("PRIORITY", MaterialLabel(gear.Priority), gear with { Priority = NextEnum(gear.Priority) },
             "Reserved intake · pod cargo · collector preference");
         Select("PARTITION", gear.Reserve.ToString(), gear with { Reserve = NextEnum(gear.Reserve) },
             $"Protect {gear.Protected(mockup.Capacity)} of {mockup.Capacity} t during loose pickup only");

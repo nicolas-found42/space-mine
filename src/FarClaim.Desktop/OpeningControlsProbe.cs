@@ -144,6 +144,79 @@ internal sealed partial class FarClaimGame
                 captureNext = "27-wake-review";
                 Console.WriteLine("First award passed: right enters choices, review focuses cash without spending, right selects license.");
                 Console.WriteLine("Opening controls passed: RB launch focus, X survey, LT approach, failed jump, remapped SQUARE, swapped sticks, F cut hint, CROSS dock and sell, Charters focus, R1 station and L1 reward.");
+                break;
+            case 30:
+                campaign = Campaign.New();
+                SelectShip(campaign.Flagship);
+                Navigate(Deck.Cockpit);
+                laneLocked = false;
+                flightClock.Reset();
+                bindings = InputBindings.CreateDefault();
+                settings = new GameSettings();
+                cutMode = 0;
+                toastSeconds = 0;
+                navCooldown = 0;
+                var ice = campaign.Local.Rocks[2];
+                campaign.Local.Rocks.RemoveAll(rock => rock != ice);
+                ice.Scanned = true;
+                ice.Position = new(600, 200);
+                var ship = campaign.Flagship;
+                ship.Fuel = 14;
+                ship.Position = campaign.VaporCenter(ice);
+                ship.Heading = MathF.Atan2(ship.Position.Y - ice.Position.Y, ship.Position.X - ice.Position.X);
+                camera = X(ship.Position);
+                for (var tick = 0; tick < 125; tick++)
+                    ReadInput(1d / Campaign.TicksPerSecond, default, default, true, new GamePadState(default, default, 1, 0, (Buttons)0));
+                break;
+            case 32:
+                if (campaign.Flagship.Cargo.Ice != 2 || campaign.State.Progress.Condensed != 2)
+                    throw new InvalidOperationException($"Bulk trigger skimmed {campaign.Flagship.Cargo.Ice} at tick {campaign.State.Tick}, {deck}, cloud={campaign.BulkCloud()?.Units}, heat={campaign.Flagship.Heat}, cut={cutterHeld}.");
+                Expect("Hold LT to skim", "Controller did not show the normal trigger in vapor.");
+                Expect("FUEL ICE COLLECTED", "First collection did not explain fuel ice.");
+                captureNext = "28-fuel-ice";
+                break;
+            case 33:
+                Pad(Buttons.Y);
+                break;
+            case 35:
+                RequireFocus("CONVERT FUEL ICE");
+                captureNext = "29-fuel-options";
+                break;
+            case 36:
+                Pad(Buttons.DPadRight);
+                RequireFocus("KEEP IN HOLD");
+                Pad(Buttons.A);
+                if (deck != Deck.Cockpit || campaign.Flagship.Cargo.Ice != 2 || campaign.Flagship.Fuel != 14)
+                    throw new InvalidOperationException("Keeping fuel ice spent cargo or stranded the player.");
+                break;
+            case 38:
+                Pad(Buttons.Y);
+                break;
+            case 40:
+                RequireFocus("CONVERT FUEL ICE");
+                Pad(Buttons.A);
+                if (campaign.Flagship.Cargo.Ice != 0 || campaign.Flagship.Fuel != 16)
+                    throw new InvalidOperationException("Pad fuel conversion did not settle exactly once.");
+                Console.WriteLine("Fuel ice passed: LT skimmed 2 t, Y reviewed fuel, Keep preserved cargo, A converted it to 2 fuel.");
+                Pad(Buttons.B);
+                break;
+            case 42:
+                navCooldown = 0;
+                for (var tick = 0; tick < 123; tick++)
+                    ReadInput(1d / Campaign.TicksPerSecond, new KeyboardState(Keys.R), default, true);
+                if (campaign.Flagship.Cargo.Ice != 2) throw new InvalidOperationException("R failed to skim in Bulk.");
+                break;
+            case 44:
+                Expect("Hold R to skim", "Keyboard vapor hint ignored Bulk.");
+                if (Shown("FUEL ICE COLLECTED")) throw new InvalidOperationException("Repeated first collection tip.");
+                ReadInput(0, new KeyboardState(Keys.V), default, true);
+                break;
+            case 46:
+                RequireFocus("CONVERT FUEL ICE");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (campaign.Flagship.Cargo.Ice != 0 || campaign.Flagship.Fuel != 18)
+                    throw new InvalidOperationException("Keyboard conversion failed.");
+                Console.WriteLine("R skimmed another 2 t. V and Enter made 2 fuel without repeating the pickup lesson.");
                 Exit();
                 break;
         }

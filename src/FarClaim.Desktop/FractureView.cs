@@ -104,6 +104,18 @@ internal sealed partial class FarClaimGame
             var ty = (int)((.5f + .68f * uv.Y) * texture.Height);
             var shade = pixels[ty * texture.Width + tx];
             if (shade.A < 245) shade = Color.Lerp(new Color(47, 40, 43), tint, .15f);
+            if (material == Material.Ice)
+            {
+                // Cut glass planes stay in the parent texture frame as shards separate.
+                var along = uv.X * 8 + uv.Y * 3;
+                var across = uv.Y * 6 - uv.X * 2;
+                var facet = MathF.Floor(along) * 31 + MathF.Floor(across) * 7 + body.Source;
+                var split = (along - MathF.Floor(along)) + (across - MathF.Floor(across)) - 1;
+                var light = .31f + .28f * MathF.Sin(facet + (split < 0 ? 0 : 2)) + .46f * (shade.G / 255f);
+                if (MathF.Abs(split) < .045f && light > .48f) light = 1;
+                var glass = Color.Lerp(new Color(12, 43, 90), new Color(176, 251, 255), light);
+                shade = Color.Lerp(shade, glass, .81f);
+            }
             if (coverage < 1)
             {
                 var bevel = Math.Clamp(.35f + .45f * (b - a) + .1f * MathF.Sin(x * 3 + y * 7), 0, 1);
