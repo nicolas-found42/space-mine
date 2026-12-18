@@ -6,174 +6,177 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-var scenarios = new (string Name, Action Run)[]
+var runnerStartedAt = DateTimeOffset.UtcNow;
+var runnerWatch = Stopwatch.StartNew();
+
+var scenarios = new Scenario[]
 {
-    ("seeded charts, deadspace, route connectivity and Ironman", ExpeditionScenarios.Charts),
-    ("navigation fixes, drift intercepts, tactical pause, relic passives and save rejection", ExpeditionScenarios.Instruments),
-    ("fleet governance, roles, tactical pause and reinforcement", FleetCommandScenarios.Run),
-    ("foundation: observation is side-effect free, settled facts persist once and save v12 migrates", FoundationScenarios.ObservationFactsAndSaveV12),
-    ("charter rewards: compatible roles, actual refinery output, hub choice and legacy reassignment", FoundationScenarios.CharterRewardUsability),
-    ("officer careers: real work, recovery, mentoring, loss and conflicting posts", CareerSystemsScenarios.OfficerWorkingHistories),
-    ("qualifications: premium freight, credentials and specialized postings", CareerSystemsScenarios.QualificationsAndPremiumWork),
-    ("charter evidence: verified outcomes and persistent company record", CareerSystemsScenarios.CharterEvidenceAndCompanyRecord),
-    ("sensor hubs: coverage, focus, scouts and kit sources", PhaseOneSystemsScenarios.SensorHubsUseful),
-    ("paired gates: automated traffic, preview and interrupted crossing", PhaseOneSystemsScenarios.PairedGatesTraffic),
-    ("standing: shared quotes, bonds, embargo recovery and transit terms", PhaseOneSystemsScenarios.StandingOutsideFreight),
-    ("relics: experimental blueprint runs, sale fork and yard consumption", PhaseOneSystemsScenarios.RelicsProductiveUse),
-    ("phase 2: supply opportunities, branch privileges, agreements, reports, insurance", PhaseTwoAndThreeScenarios.AgreementsReportsAndInsurance),
-    ("phase 2: single funded obligation and branch privileges", PhaseTwoAndThreeScenarios.OpportunitiesAndPrivileges),
-    ("phase 3: discovery sites, technology, artifacts and officer rescue", PhaseTwoAndThreeScenarios.SitesTechnologyArtifactsAndRescue),
-    ("phase 4-5: settlements, dependence, treaties, commissions, delegation and ambitions", InstitutionsScenarios.SettlementsDependenceTreatiesAndCommissions),
-    ("flight outcome signals", PresentationScenarios.Run),
-    ("economy ledger, upkeep and bonded freight", EconomyDepthScenarios.Run),
-    ("alternate ratification, corridor pressure and frontier crisis", CareerProgressionScenarios.Run),
-    ("industrial flight and physical drill collection", MiningOperationsScenarios.Run),
-    ("frontier projects, escalation and piracy", DiplomacyScenarios.Run),
-    ("data mods validate modules, hulls, prices and protect incompatible saves", DataModScenarios.Run),
-    ("workshop layout, doctrine and blueprint construction", WorkshopExpansionScenarios.Run),
-    ("specialist equipment, yard pricing, trials, saves and refunds", FractureScenarios.Specialists),
-    ("independent fork contacts and centered precision", FractureScenarios.Fork),
-    ("trace recovery, cargo retrieval, cover and conservation", FractureScenarios.Recovery),
-    ("prism separation, interception and mid-flight replay", FractureScenarios.Prism),
-    ("stasis on spinning rock, loose cargo and traffic", FractureScenarios.Stasis),
-    ("shield recovery depends on actual loss and available capacity", FractureScenarios.Leech),
-    ("irregular outlines and continuous ice plumes across reloads", FractureScenarios.Shapes),
-    ("resonant split, hull clearance and an independent cut on every remnant", FractureScenarios.FlyThrough),
-    ("local stress, physical chips and persistent cut surfaces", FractureScenarios.Faces),
-    ("opposite strikes change the crater and reverse the spin", FractureScenarios.MomentArm),
-    ("bore channel, connected islands and conserved material", FractureScenarios.Split),
-    ("rock impacts with ships and neighbouring bodies", FractureScenarios.Contacts),
-    ("swept impacts, moving cargo and equipment profiles", FractureScenarios.Cover),
-    ("cutter footprints and tractor clearance through mined channels", FractureScenarios.Tools),
-    ("persistent core anchor and second-face shear", FractureScenarios.Anchor),
-    ("mining pressure, cargo and traffic occlusion", FractureScenarios.Interception),
-    ("full belt impact conservation across repeated reloads", FractureScenarios.Stress),
-    ("first ore through automated delivery", Opening),
-    ("seeded lanes through first automated delivery", SeededOpening),
-    ("opening award funds distinct legal sorties and settles once", WakeAwardRoutes),
-    ("earned charters use uncommitted Home funds after civilian exhaustion", CharterFundingRecovery),
-    ("mining facilities respect depot reservations", MiningScenarios.DepotRoom),
-    ("pulse anchors, thermal loss, strip residue and conserved trace", MiningScenarios.Core),
-    ("lunar deadlines, fallback recovery, physical clusters and crew targeting", MiningScenarios.Lifts),
-    ("finite deep deposits, refuge, energy, bin pressure and loss of control", MiningScenarios.Taps),
-    ("sealed pallet custody, full hold, crew assistance and fuel reclaim", MiningScenarios.Press),
-    ("moving vapor scoop shares ice with the surface and respects intake", MiningScenarios.Vapor),
-    ("remote cutters recheck the marked rock before taking cargo", MiningScenarios.Drone),
-    ("draft trials expose cutting losses without spending campaign reserves", MiningScenarios.Bench),
-    ("new campaign from surveyed face to financed lunar cluster through serialized inputs", MiningScenarios.MiningRoute),
-    ("precision assay and mass balance", Assay),
-    ("shield burst, travel spool, thermal locks and retro burn", FlightScenarios.Drive),
-    ("drift, dash and heat vent", FlightScenarios.Verbs),
-    ("relative guidance, orbit reversal, skimming and manual takeover", FlightScenarios.Guidance),
-    ("closing paths, braking markers and clear passes", FlightScenarios.Instruments),
-    ("curved slipstreams, quiet edges and recurring thermal fronts", FlightScenarios.Current),
-    ("wing formations, fuel refusal and reserved convoy arrivals", FlightScenarios.Convoy),
-    ("berth approach around an intervening asteroid", FlightScenarios.Divert),
-    ("optional waypoints and dynamic lane closures", FlightScenarios.Itinerary),
-    ("body jets, shared thrust and selectable drift", FlightScenarios.Jets),
-    ("handling trade-offs and denial preserve state", Handling),
-    ("braking and thermal thrust match the helm profile", FlightProfile),
-    ("market spread and warehouse separation", ExchangeRules),
-    ("depot forecasts and buyer capacity follow physical bookings", SupplyAndBuyer),
-    ("reservation cancellation and deterministic recovery", Reservation),
-    ("freight contracts settle physical cargo and both escrows once", FreightCommitments),
-    ("patrol endpoints and manual fuel rescue", WatchAndFuel),
-    ("named wards share a bounded hit with exactly one ready escort", NamedWard),
-    ("plotted standing orders share lane rules and preserve committed transit", PlottedRoute),
-    ("diplomatic reviews price the envoy fee and show real lane and freight effects", DiplomacyReview),
-    ("prospecting from a depleted belt", Prospecting),
-    ("regional postings sample surveyed ore and prioritize a real packet load", RegionalPostings),
-    ("stock target shares a depot with other routes", HaulTarget),
-    ("shipyard work funds once and launches after supply and siege recover", FundedYard),
-    ("a hosted yard can rebuild a fleet after the last owned yard falls", HostedYardRecovery),
-    ("displaced rival founder delivers its construction kit back home", RivalFounding),
-    ("rival expansion, industry, trade, and combat", RivalSoak),
-    ("relay warnings follow actual depot fuel", RelayWarnings),
-    ("supported claims, combat capture, and victory", Strategy),
-    ("physical corridor proofs reject diverted cargo and witness actual recharge", CorridorProofs),
-    ("committed assaults and battery cells resolve in the same strategic tick", CommittedAssault),
-    ("damaged crew withdrawal spends fuel once and resumes after physical repair", WithdrawalRecovery),
-    ("tactical bolts resolve the first hull intersection", ProjectileImpact),
-    ("malformed and interrupted save recovery", Persistence),
-    ("process interruption preserves complete save generations at publication boundaries", SaveProcessInterruption),
-    ("legacy save migration and active feedback histories", HistorySave),
-    ("replay proof identifies a divergent tick across frame cadences", ReplayCadence),
-    ("250-ship tactical workload", Stress),
-    ("shared native load moves freight while tactical and remote combat run", CombinedLoad),
-    ("squadron templates reinforce from nearest yard and player withdrawals auto-resume", FeatureGapScenarios.SquadronsAndOutliner),
-    ("mining trials compare graded feed, tender fuel and loose returns", CargoScenarios.Trials),
-    ("feed baffles, protected intake and experienced prospecting", CargoScenarios.Intake),
-    ("depot pods and remote collectors conserve cargo in transit", CargoScenarios.Tenders),
-    ("portable blueprints, saved part sets and tag persistence", BlueprintScenarios.Exchange),
-    ("yard supply quotes match two tickets and reject stale orders", BlueprintScenarios.Supplies),
-    ("frame tradeoffs, exchange credits and targeted service", BlueprintScenarios.FrameTrades),
-    ("loaded undo and invalid ship designs", ShipDesignScenarios.RefitSafety),
-    ("repeat design orders and atomic group refits", ShipDesignScenarios.FleetDesigns),
-    ("drive, power routing, mining optics, survey and tractor behavior", ShipDesignScenarios.Tuning),
-    ("salvaged ship parts, finishes and registry persistence", ShipDesignScenarios.Liveries),
-    ("isolated ship trials for all hulls and every module", ShipDesignScenarios.Trials),
-    ("squadron design snapshots, supply rules and yard palettes", ShipDesignScenarios.CrewPatterns),
-    ("two-sided component exchange preserves gear, money, wear and loaded holds", ShipDesignScenarios.Transfers),
-    ("replay design commands and reopen older save data", ShipDesignScenarios.DesignPersistence),
-    ("calibrated utility rails have physical costs and distinct outcomes", ShipDesignScenarios.Utility),
-    ("ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FeatureGapScenarios.FitDoctrinesAndUndo),
-    ("per-module overheating, burnout, repair paste, and damage-type counters", FeatureGapScenarios.OverheatAndDamageMatrix),
-    ("combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", FeatureGapScenarios.CombinedArmsAndTactics),
-    ("specialized sector hubs, supply-line bonuses, auto-feeders, and siege reinforcement timers", FeatureGapScenarios.HubsFeedersAndReinforcement),
-    ("named officers, loyalty, doctrine tree with XP-debt respec, policies, and directives", FeatureGapScenarios.OfficersDoctrinesAndDirectives),
-    ("probe scanning, multi-stage excavations, blueprint ME/TE research, relics, and graded intel", FeatureGapScenarios.ExplorationRelicsAndIntel),
-    ("war exhaustion truces, border ceasefire, vassals, commercial flipping, raider heat, and limit orders", FeatureGapScenarios.StrategicDiplomacyAndMarkets),
-    ("corridor crises, situations, and post-Charter megastructures", FeatureGapScenarios.CrisisMegastructuresAndVictories),
-    ("campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry),
-    ("research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run),
-    ("AI hulls boost to pursue and flee at the player's shield and heat price", CombatSimulationScenarios.PursuitBoost),
-    ("Gimballed guns lay bolts on the lead point of a locked target inside the cone", CombatSimulationScenarios.GimballedGuns),
-    ("A point-defence rig downs some hostile bolts for heat and never friendly ones", CombatSimulationScenarios.PointDefence),
-    ("Heavy hull hits knock a subsystem offline, and critical ones leave it degraded until a port", CombatSimulationScenarios.SubsystemDamage),
-    ("Hulls of different banners part softly, bounce and scrape on a fast ram", CombatSimulationScenarios.HullContact),
-    ("A local port battery fires bolts that strike a raider holding course and miss one that jinks", CombatSimulationScenarios.BatteryBolts),
-    ("freight outlook reports deadline, arrival and the first delivery blocker without changing state", InterfaceReadoutScenarios.FreightOutlook),
-    ("ratification opens an ending that can be closed once and survives a save", CampaignArcScenarios.Ending),
-    ("ratification records score, grade and elapsed time from civic standing, pace and losses", CampaignArcScenarios.Score),
-    ("sustained insolvency without claims warns, then revokes the charter; Ironman revocation is final", CampaignArcScenarios.Revocation),
-    ("a ruined Freehold gets one sealed registry relief haul from its refuge berth", CampaignArcScenarios.Relief),
-    ("relaxed deadlines give freight contracts half again as long, set at launch", CampaignArcScenarios.RelaxedDeadlines),
-    ("faction standing rises with deliveries and treaties, falls with war, and moves freight pay and access", CampaignArcScenarios.Standing),
-    ("quick charter filing settles through the cash-or-grant reward office", CampaignArcScenarios.QuickFiling),
-    ("Freehold refineries turn Silica and Cells into sensor kits that pay for scan probes", CampaignArcScenarios.SensorKits),
-    ("an Industrial hub with relay supply cuts refinery batch time by a quarter", CampaignArcScenarios.IndustrialHub),
-    ("a foreign refinery smelts the flagship's ore for a toll and holds the alloy until it docks", CampaignArcScenarios.TollRefining),
-    ("the yard quotes crew cost and rested hands, matching what recruiting charges", CampaignArcScenarios.CrewQuote),
-    ("Freehold yards store removed upgrade parts and fit them again before buying new", CampaignArcScenarios.SpareParts),
-    ("a long-stripped belt renews one seam with a Scan notice and a natural ledger source", CampaignArcScenarios.RenewingDeposits),
-    ("ship breakup cue names the lost hull", ShipKillScenarios.Run),
-    ("wing quick orders: attack, cover, regroup and hold from the cockpit", FleetOrdersScenarios.WingQuickOrders),
-    ("hunt a named raider flotilla with a ship or a squadron", FleetOrdersScenarios.HuntNamedRaiderFlotilla),
-    ("escort posting: shield an unescorted hauler for a depot fee", FleetOrdersScenarios.EscortPosting),
-    ("postings offer a choice of the two best open postings", FleetOrdersScenarios.PostingChoiceOfTwo),
-    ("clone a squadron and queue its reinforcements", FleetOrdersScenarios.CloneSquadronQueuesReinforcements),
-    ("opt-in flagship tow keeps fit and cargo, loaner as fallback", FleetOrdersScenarios.FlagshipTowKeepsFitAndCargo),
-    ("miner bulk pick leaves high-grade rock intact", FleetOrdersScenarios.MinerPickBulkLeavesHighGradeIntact),
-    ("refine and return haul brings back only its own product", FleetOrdersScenarios.RefineAndReturnHaul),
-    ("weighted routes avoid queues, tolls and threat", FleetOrdersScenarios.WeightedRoutesAvoidQueuesTollsAndThreat),
-    ("route records track deliveries, losses and margin", FleetOrdersScenarios.RouteRecordsTrackDeliveriesLossesAndMargin),
-    ("rock openings: passage, recess, tight tunnel and sealed pocket by ship clearance", OpeningScenarios.Run),
-    ("rock cohesion field: separate from outline, shared by remnants, weak material cut first", CohesionScenarios.Run),
-    ("unlock graph: valid catalog, acyclic prerequisites, opening reaches every hull and facility, bootstrap deadlock reported", UnlockGraphScenarios.Run),
-    ("founding edges: exact affordability, reversed candidate order and saves before the decision and the spend", FoundingEdgeScenarios.Run),
-    ("convoy truth: shared headroom, save mid-transit, then fill, cut the lane or lose the carrier and resume", ConvoyTruthScenarios.Run),
-    ("save generations: five saves keep the newest three stamped generations, each round-trips, and restoring an older one saves as a new number", SaveGenerationScenarios.RotationAndRoundTrip),
-    ("save generations: a tampered or truncated newest generation falls back to the next readable one", SaveGenerationScenarios.CorruptNewestFallsBack),
-    ("civic accounts: upkeep, fees and wages fund named sector accounts that pay civilians, conserved across reload", EconomyEndgameScenarios.CivicAccounts),
-    ("field stores: ships away from Freehold ports draw stores, run short softly, restock from depot Cells and survive reload", EconomyEndgameScenarios.FieldStores),
-    ("hull footprint: occupied cells set rock contact and cut clearance, old hulls keep the circle", HullFootprintScenarios.Run),
-    ("capacitor brownouts: capacitor bridges a spike, lowest power priority shuts down first, re-rank, sag, save and berth", ShipSystemsScenarios.Brownouts),
-    ("boarding: disabled target, broken contact and a saved boarding party", ShipSystemsScenarios.Boarding),
-    ("phase 2 completion: obligations, templates, directives, repeat agreements, reports and risk", PhaseTwoCompletionScenarios.PhaseTwoCompletion),
-    ("phase 3 completion: rival expeditions, licenses, hull recovery, site work, evidence and artifacts", PhaseThreeCompletionScenarios.PhaseThreeCompletion),
-    ("phase 4 completion: labor, dependence, treaties, joint projects, industrial risk and company identity", PhaseFourCompletionScenarios.PhaseFourCompletion),
-    ("phase 5 completion: incidents, emergencies, evacuation, gates, strippers, drydock and open-sector politics", PhaseFiveCompletionScenarios.PhaseFiveCompletion),
-    ("seed soak sample: one generated seed keeps world, money and save invariants and a resumed save tracks the uninterrupted run", SeedSoak.Sample),
+    new("seeded-charts-deadspace-route-connectivity-and-ironman", "seeded charts, deadspace, route connectivity and Ironman", ExpeditionScenarios.Charts, new[] { "expedition" }, "in-memory", Weight: 8),
+    new("navigation-fixes-drift-intercepts-tactical-pause-relic-passives-and-save-rejection", "navigation fixes, drift intercepts, tactical pause, relic passives and save rejection", ExpeditionScenarios.Instruments, new[] { "expedition" }, "in-memory"),
+    new("fleet-governance-roles-tactical-pause-and-reinforcement", "fleet governance, roles, tactical pause and reinforcement", FleetCommandScenarios.Run, new[] { "fleet-command" }, "in-memory", Weight: 2),
+    new("foundation-observation-is-side-effect-free-settled-facts-persist-once-and-save-v12-migrates", "foundation: observation is side-effect free, settled facts persist once and save v12 migrates", FoundationScenarios.ObservationFactsAndSaveV12, new[] { "foundation" }, "in-memory"),
+    new("charter-rewards-compatible-roles-actual-refinery-output-hub-choice-and-legacy-reassignment", "charter rewards: compatible roles, actual refinery output, hub choice and legacy reassignment", FoundationScenarios.CharterRewardUsability, new[] { "foundation" }, "in-memory"),
+    new("officer-careers-real-work-recovery-mentoring-loss-and-conflicting-posts", "officer careers: real work, recovery, mentoring, loss and conflicting posts", CareerSystemsScenarios.OfficerWorkingHistories, new[] { "career-systems" }, "in-memory"),
+    new("qualifications-premium-freight-credentials-and-specialized-postings", "qualifications: premium freight, credentials and specialized postings", CareerSystemsScenarios.QualificationsAndPremiumWork, new[] { "career-systems" }, "in-memory"),
+    new("charter-evidence-verified-outcomes-and-persistent-company-record", "charter evidence: verified outcomes and persistent company record", CareerSystemsScenarios.CharterEvidenceAndCompanyRecord, new[] { "career-systems" }, "in-memory"),
+    new("sensor-hubs-coverage-focus-scouts-and-kit-sources", "sensor hubs: coverage, focus, scouts and kit sources", PhaseOneSystemsScenarios.SensorHubsUseful, new[] { "phase-one-systems" }, "in-memory"),
+    new("paired-gates-automated-traffic-preview-and-interrupted-crossing", "paired gates: automated traffic, preview and interrupted crossing", PhaseOneSystemsScenarios.PairedGatesTraffic, new[] { "phase-one-systems" }, "in-memory"),
+    new("standing-shared-quotes-bonds-embargo-recovery-and-transit-terms", "standing: shared quotes, bonds, embargo recovery and transit terms", PhaseOneSystemsScenarios.StandingOutsideFreight, new[] { "phase-one-systems" }, "in-memory"),
+    new("relics-experimental-blueprint-runs-sale-fork-and-yard-consumption", "relics: experimental blueprint runs, sale fork and yard consumption", PhaseOneSystemsScenarios.RelicsProductiveUse, new[] { "phase-one-systems" }, "in-memory"),
+    new("phase-2-supply-opportunities-branch-privileges-agreements-reports-insurance", "phase 2: supply opportunities, branch privileges, agreements, reports, insurance", PhaseTwoAndThreeScenarios.AgreementsReportsAndInsurance, new[] { "phase-two-and-three" }, "in-memory", Weight: 2),
+    new("phase-2-single-funded-obligation-and-branch-privileges", "phase 2: single funded obligation and branch privileges", PhaseTwoAndThreeScenarios.OpportunitiesAndPrivileges, new[] { "phase-two-and-three" }, "in-memory"),
+    new("phase-3-discovery-sites-technology-artifacts-and-officer-rescue", "phase 3: discovery sites, technology, artifacts and officer rescue", PhaseTwoAndThreeScenarios.SitesTechnologyArtifactsAndRescue, new[] { "phase-two-and-three" }, "in-memory"),
+    new("phase-4-5-settlements-dependence-treaties-commissions-delegation-and-ambitions", "phase 4-5: settlements, dependence, treaties, commissions, delegation and ambitions", InstitutionsScenarios.SettlementsDependenceTreatiesAndCommissions, new[] { "institutions" }, "in-memory"),
+    new("flight-outcome-signals", "flight outcome signals", PresentationScenarios.Run, new[] { "presentation" }, "in-memory"),
+    new("economy-ledger-upkeep-and-bonded-freight", "economy ledger, upkeep and bonded freight", EconomyDepthScenarios.Run, new[] { "economy-depth" }, "in-memory", Weight: 4),
+    new("alternate-ratification-corridor-pressure-and-frontier-crisis", "alternate ratification, corridor pressure and frontier crisis", CareerProgressionScenarios.Run, new[] { "career-progression" }, "in-memory", Weight: 2),
+    new("industrial-flight-and-physical-drill-collection", "industrial flight and physical drill collection", MiningOperationsScenarios.Run, new[] { "mining-operations" }, "in-memory"),
+    new("frontier-projects-escalation-and-piracy", "frontier projects, escalation and piracy", DiplomacyScenarios.Run, new[] { "diplomacy" }, "in-memory", Weight: 2),
+    new("data-mods-validate-modules-hulls-prices-and-protect-incompatible-saves", "data mods validate modules, hulls, prices and protect incompatible saves", DataModScenarios.Run, new[] { "data-mod", "exclusive" }, "temp-dir", true),
+    new("workshop-layout-doctrine-and-blueprint-construction", "workshop layout, doctrine and blueprint construction", WorkshopExpansionScenarios.Run, new[] { "workshop-expansion" }, "in-memory"),
+    new("specialist-equipment-yard-pricing-trials-saves-and-refunds", "specialist equipment, yard pricing, trials, saves and refunds", FractureScenarios.Specialists, new[] { "fracture" }, "in-memory"),
+    new("independent-fork-contacts-and-centered-precision", "independent fork contacts and centered precision", FractureScenarios.Fork, new[] { "fracture" }, "in-memory"),
+    new("trace-recovery-cargo-retrieval-cover-and-conservation", "trace recovery, cargo retrieval, cover and conservation", FractureScenarios.Recovery, new[] { "fracture" }, "in-memory"),
+    new("prism-separation-interception-and-mid-flight-replay", "prism separation, interception and mid-flight replay", FractureScenarios.Prism, new[] { "fracture" }, "in-memory"),
+    new("stasis-on-spinning-rock-loose-cargo-and-traffic", "stasis on spinning rock, loose cargo and traffic", FractureScenarios.Stasis, new[] { "fracture" }, "in-memory"),
+    new("shield-recovery-depends-on-actual-loss-and-available-capacity", "shield recovery depends on actual loss and available capacity", FractureScenarios.Leech, new[] { "fracture" }, "in-memory"),
+    new("irregular-outlines-and-continuous-ice-plumes-across-reloads", "irregular outlines and continuous ice plumes across reloads", FractureScenarios.Shapes, new[] { "fracture" }, "in-memory"),
+    new("resonant-split-hull-clearance-and-an-independent-cut-on-every-remnant", "resonant split, hull clearance and an independent cut on every remnant", FractureScenarios.FlyThrough, new[] { "fracture" }, "in-memory", Weight: 2),
+    new("local-stress-physical-chips-and-persistent-cut-surfaces", "local stress, physical chips and persistent cut surfaces", FractureScenarios.Faces, new[] { "fracture" }, "in-memory"),
+    new("opposite-strikes-change-the-crater-and-reverse-the-spin", "opposite strikes change the crater and reverse the spin", FractureScenarios.MomentArm, new[] { "fracture" }, "in-memory"),
+    new("bore-channel-connected-islands-and-conserved-material", "bore channel, connected islands and conserved material", FractureScenarios.Split, new[] { "fracture" }, "in-memory"),
+    new("rock-impacts-with-ships-and-neighbouring-bodies", "rock impacts with ships and neighbouring bodies", FractureScenarios.Contacts, new[] { "fracture" }, "in-memory"),
+    new("swept-impacts-moving-cargo-and-equipment-profiles", "swept impacts, moving cargo and equipment profiles", FractureScenarios.Cover, new[] { "fracture" }, "in-memory"),
+    new("cutter-footprints-and-tractor-clearance-through-mined-channels", "cutter footprints and tractor clearance through mined channels", FractureScenarios.Tools, new[] { "fracture" }, "in-memory"),
+    new("persistent-core-anchor-and-second-face-shear", "persistent core anchor and second-face shear", FractureScenarios.Anchor, new[] { "fracture" }, "in-memory"),
+    new("mining-pressure-cargo-and-traffic-occlusion", "mining pressure, cargo and traffic occlusion", FractureScenarios.Interception, new[] { "fracture" }, "in-memory"),
+    new("full-belt-impact-conservation-across-repeated-reloads", "full belt impact conservation across repeated reloads", FractureScenarios.Stress, new[] { "fracture" }, "in-memory"),
+    new("first-ore-through-automated-delivery", "first ore through automated delivery", Opening, new[] { "program" }, "in-memory"),
+    new("seeded-lanes-through-first-automated-delivery", "seeded lanes through first automated delivery", SeededOpening, new[] { "program" }, "in-memory", Weight: 2),
+    new("opening-award-funds-distinct-legal-sorties-and-settles-once", "opening award funds distinct legal sorties and settles once", WakeAwardRoutes, new[] { "program" }, "in-memory"),
+    new("earned-charters-use-uncommitted-home-funds-after-civilian-exhaustion", "earned charters use uncommitted Home funds after civilian exhaustion", CharterFundingRecovery, new[] { "program" }, "in-memory"),
+    new("mining-facilities-respect-depot-reservations", "mining facilities respect depot reservations", MiningScenarios.DepotRoom, new[] { "mining" }, "in-memory"),
+    new("pulse-anchors-thermal-loss-strip-residue-and-conserved-trace", "pulse anchors, thermal loss, strip residue and conserved trace", MiningScenarios.Core, new[] { "mining" }, "in-memory"),
+    new("lunar-deadlines-fallback-recovery-physical-clusters-and-crew-targeting", "lunar deadlines, fallback recovery, physical clusters and crew targeting", MiningScenarios.Lifts, new[] { "mining" }, "in-memory"),
+    new("finite-deep-deposits-refuge-energy-bin-pressure-and-loss-of-control", "finite deep deposits, refuge, energy, bin pressure and loss of control", MiningScenarios.Taps, new[] { "mining" }, "in-memory"),
+    new("sealed-pallet-custody-full-hold-crew-assistance-and-fuel-reclaim", "sealed pallet custody, full hold, crew assistance and fuel reclaim", MiningScenarios.Press, new[] { "mining" }, "in-memory"),
+    new("moving-vapor-scoop-shares-ice-with-the-surface-and-respects-intake", "moving vapor scoop shares ice with the surface and respects intake", MiningScenarios.Vapor, new[] { "mining" }, "in-memory"),
+    new("remote-cutters-recheck-the-marked-rock-before-taking-cargo", "remote cutters recheck the marked rock before taking cargo", MiningScenarios.Drone, new[] { "mining" }, "in-memory"),
+    new("draft-trials-expose-cutting-losses-without-spending-campaign-reserves", "draft trials expose cutting losses without spending campaign reserves", MiningScenarios.Bench, new[] { "mining" }, "in-memory"),
+    new("new-campaign-from-surveyed-face-to-financed-lunar-cluster-through-serialized-inputs", "new campaign from surveyed face to financed lunar cluster through serialized inputs", MiningScenarios.MiningRoute, new[] { "mining" }, "temp-dir", Weight: 2),
+    new("precision-assay-and-mass-balance", "precision assay and mass balance", Assay, new[] { "program" }, "in-memory"),
+    new("shield-burst-travel-spool-thermal-locks-and-retro-burn", "shield burst, travel spool, thermal locks and retro burn", FlightScenarios.Drive, new[] { "flight" }, "in-memory"),
+    new("drift-dash-and-heat-vent", "drift, dash and heat vent", FlightScenarios.Verbs, new[] { "flight" }, "in-memory"),
+    new("relative-guidance-orbit-reversal-skimming-and-manual-takeover", "relative guidance, orbit reversal, skimming and manual takeover", FlightScenarios.Guidance, new[] { "flight" }, "in-memory"),
+    new("closing-paths-braking-markers-and-clear-passes", "closing paths, braking markers and clear passes", FlightScenarios.Instruments, new[] { "flight" }, "in-memory"),
+    new("curved-slipstreams-quiet-edges-and-recurring-thermal-fronts", "curved slipstreams, quiet edges and recurring thermal fronts", FlightScenarios.Current, new[] { "flight" }, "in-memory"),
+    new("wing-formations-fuel-refusal-and-reserved-convoy-arrivals", "wing formations, fuel refusal and reserved convoy arrivals", FlightScenarios.Convoy, new[] { "flight" }, "in-memory"),
+    new("berth-approach-around-an-intervening-asteroid", "berth approach around an intervening asteroid", FlightScenarios.Divert, new[] { "flight" }, "in-memory"),
+    new("optional-waypoints-and-dynamic-lane-closures", "optional waypoints and dynamic lane closures", FlightScenarios.Itinerary, new[] { "flight" }, "in-memory"),
+    new("body-jets-shared-thrust-and-selectable-drift", "body jets, shared thrust and selectable drift", FlightScenarios.Jets, new[] { "flight" }, "in-memory"),
+    new("handling-trade-offs-and-denial-preserve-state", "handling trade-offs and denial preserve state", Handling, new[] { "program" }, "in-memory"),
+    new("braking-and-thermal-thrust-match-the-helm-profile", "braking and thermal thrust match the helm profile", FlightProfile, new[] { "program" }, "in-memory"),
+    new("market-spread-and-warehouse-separation", "market spread and warehouse separation", ExchangeRules, new[] { "program" }, "in-memory"),
+    new("depot-forecasts-and-buyer-capacity-follow-physical-bookings", "depot forecasts and buyer capacity follow physical bookings", SupplyAndBuyer, new[] { "program" }, "in-memory"),
+    new("reservation-cancellation-and-deterministic-recovery", "reservation cancellation and deterministic recovery", Reservation, new[] { "program" }, "in-memory"),
+    new("freight-contracts-settle-physical-cargo-and-both-escrows-once", "freight contracts settle physical cargo and both escrows once", FreightCommitments, new[] { "program" }, "in-memory"),
+    new("patrol-endpoints-and-manual-fuel-rescue", "patrol endpoints and manual fuel rescue", WatchAndFuel, new[] { "program" }, "in-memory"),
+    new("named-wards-share-a-bounded-hit-with-exactly-one-ready-escort", "named wards share a bounded hit with exactly one ready escort", NamedWard, new[] { "program" }, "in-memory"),
+    new("plotted-standing-orders-share-lane-rules-and-preserve-committed-transit", "plotted standing orders share lane rules and preserve committed transit", PlottedRoute, new[] { "program" }, "in-memory"),
+    new("diplomatic-reviews-price-the-envoy-fee-and-show-real-lane-and-freight-effects", "diplomatic reviews price the envoy fee and show real lane and freight effects", DiplomacyReview, new[] { "program" }, "in-memory"),
+    new("prospecting-from-a-depleted-belt", "prospecting from a depleted belt", Prospecting, new[] { "program" }, "in-memory"),
+    new("regional-postings-sample-surveyed-ore-and-prioritize-a-real-packet-load", "regional postings sample surveyed ore and prioritize a real packet load", RegionalPostings, new[] { "program" }, "in-memory"),
+    new("stock-target-shares-a-depot-with-other-routes", "stock target shares a depot with other routes", HaulTarget, new[] { "program" }, "in-memory"),
+    new("shipyard-work-funds-once-and-launches-after-supply-and-siege-recover", "shipyard work funds once and launches after supply and siege recover", FundedYard, new[] { "program" }, "in-memory"),
+    new("a-hosted-yard-can-rebuild-a-fleet-after-the-last-owned-yard-falls", "a hosted yard can rebuild a fleet after the last owned yard falls", HostedYardRecovery, new[] { "program" }, "in-memory"),
+    new("displaced-rival-founder-delivers-its-construction-kit-back-home", "displaced rival founder delivers its construction kit back home", RivalFounding, new[] { "program" }, "in-memory"),
+    new("rival-expansion-industry-trade-and-combat", "rival expansion, industry, trade, and combat", RivalSoak, new[] { "program" }, "in-memory", Weight: 8),
+    new("relay-warnings-follow-actual-depot-fuel", "relay warnings follow actual depot fuel", RelayWarnings, new[] { "program" }, "in-memory"),
+    new("supported-claims-combat-capture-and-victory", "supported claims, combat capture, and victory", Strategy, new[] { "program" }, "in-memory", Weight: 2),
+    new("physical-corridor-proofs-reject-diverted-cargo-and-witness-actual-recharge", "physical corridor proofs reject diverted cargo and witness actual recharge", CorridorProofs, new[] { "program" }, "in-memory"),
+    new("committed-assaults-and-battery-cells-resolve-in-the-same-strategic-tick", "committed assaults and battery cells resolve in the same strategic tick", CommittedAssault, new[] { "program" }, "in-memory"),
+    new("damaged-crew-withdrawal-spends-fuel-once-and-resumes-after-physical-repair", "damaged crew withdrawal spends fuel once and resumes after physical repair", WithdrawalRecovery, new[] { "program" }, "in-memory"),
+    new("tactical-bolts-resolve-the-first-hull-intersection", "tactical bolts resolve the first hull intersection", ProjectileImpact, new[] { "program" }, "in-memory"),
+    new("malformed-and-interrupted-save-recovery", "malformed and interrupted save recovery", Persistence, new[] { "program" }, "temp-dir"),
+    new("process-interruption-preserves-complete-save-generations-at-publication-boundaries", "process interruption preserves complete save generations at publication boundaries", SaveProcessInterruption, new[] { "program" }, "temp-dir; child-process", Weight: 8),
+    new("legacy-save-migration-and-active-feedback-histories", "legacy save migration and active feedback histories", HistorySave, new[] { "program" }, "in-memory"),
+    new("replay-proof-identifies-a-divergent-tick-across-frame-cadences", "replay proof identifies a divergent tick across frame cadences", ReplayCadence, new[] { "program" }, "in-memory", Weight: 2),
+    new("250-ship-tactical-workload", "250-ship tactical workload", Stress, new[] { "program", "timing-sensitive", "exclusive" }, "in-memory", true, Weight: 4),
+    new("shared-native-load-moves-freight-while-tactical-and-remote-combat-run", "shared native load moves freight while tactical and remote combat run", CombinedLoad, new[] { "program" }, "in-memory", Weight: 4),
+    new("squadron-templates-reinforce-from-nearest-yard-and-player-withdrawals-auto-resume", "squadron templates reinforce from nearest yard and player withdrawals auto-resume", FeatureGapScenarios.SquadronsAndOutliner, new[] { "feature-gap" }, "in-memory"),
+    new("mining-trials-compare-graded-feed-tender-fuel-and-loose-returns", "mining trials compare graded feed, tender fuel and loose returns", CargoScenarios.Trials, new[] { "cargo" }, "in-memory"),
+    new("feed-baffles-protected-intake-and-experienced-prospecting", "feed baffles, protected intake and experienced prospecting", CargoScenarios.Intake, new[] { "cargo" }, "in-memory"),
+    new("depot-pods-and-remote-collectors-conserve-cargo-in-transit", "depot pods and remote collectors conserve cargo in transit", CargoScenarios.Tenders, new[] { "cargo" }, "in-memory"),
+    new("portable-blueprints-saved-part-sets-and-tag-persistence", "portable blueprints, saved part sets and tag persistence", BlueprintScenarios.Exchange, new[] { "blueprint" }, "in-memory"),
+    new("yard-supply-quotes-match-two-tickets-and-reject-stale-orders", "yard supply quotes match two tickets and reject stale orders", BlueprintScenarios.Supplies, new[] { "blueprint" }, "in-memory"),
+    new("frame-tradeoffs-exchange-credits-and-targeted-service", "frame tradeoffs, exchange credits and targeted service", BlueprintScenarios.FrameTrades, new[] { "blueprint" }, "in-memory"),
+    new("loaded-undo-and-invalid-ship-designs", "loaded undo and invalid ship designs", ShipDesignScenarios.RefitSafety, new[] { "ship-design" }, "in-memory"),
+    new("repeat-design-orders-and-atomic-group-refits", "repeat design orders and atomic group refits", ShipDesignScenarios.FleetDesigns, new[] { "ship-design" }, "in-memory"),
+    new("drive-power-routing-mining-optics-survey-and-tractor-behavior", "drive, power routing, mining optics, survey and tractor behavior", ShipDesignScenarios.Tuning, new[] { "ship-design" }, "in-memory"),
+    new("salvaged-ship-parts-finishes-and-registry-persistence", "salvaged ship parts, finishes and registry persistence", ShipDesignScenarios.Liveries, new[] { "ship-design" }, "in-memory"),
+    new("isolated-ship-trials-for-all-hulls-and-every-module", "isolated ship trials for all hulls and every module", ShipDesignScenarios.Trials, new[] { "ship-design" }, "in-memory"),
+    new("squadron-design-snapshots-supply-rules-and-yard-palettes", "squadron design snapshots, supply rules and yard palettes", ShipDesignScenarios.CrewPatterns, new[] { "ship-design" }, "in-memory"),
+    new("two-sided-component-exchange-preserves-gear-money-wear-and-loaded-holds", "two-sided component exchange preserves gear, money, wear and loaded holds", ShipDesignScenarios.Transfers, new[] { "ship-design" }, "in-memory"),
+    new("replay-design-commands-and-reopen-older-save-data", "replay design commands and reopen older save data", ShipDesignScenarios.DesignPersistence, new[] { "ship-design" }, "in-memory"),
+    new("calibrated-utility-rails-have-physical-costs-and-distinct-outcomes", "calibrated utility rails have physical costs and distinct outcomes", ShipDesignScenarios.Utility, new[] { "ship-design" }, "in-memory"),
+    new("ghost-fitting-simulator-saved-doctrines-100-swap-refund-and-refit-undo", "ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo", FeatureGapScenarios.FitDoctrinesAndUndo, new[] { "feature-gap" }, "in-memory"),
+    new("per-module-overheating-burnout-repair-paste-and-damage-type-counters", "per-module overheating, burnout, repair paste, and damage-type counters", FeatureGapScenarios.OverheatAndDamageMatrix, new[] { "feature-gap" }, "in-memory"),
+    new("combined-arms-ewar-repair-tenders-utility-drones-focus-fire-and-tactical-pause", "combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause", FeatureGapScenarios.CombinedArmsAndTactics, new[] { "feature-gap" }, "in-memory"),
+    new("specialized-sector-hubs-supply-line-bonuses-auto-feeders-and-siege-reinforcement-timers", "specialized sector hubs, supply-line bonuses, auto-feeders, and siege reinforcement timers", FeatureGapScenarios.HubsFeedersAndReinforcement, new[] { "feature-gap" }, "in-memory"),
+    new("named-officers-loyalty-doctrine-tree-with-xp-debt-respec-policies-and-directives", "named officers, loyalty, doctrine tree with XP-debt respec, policies, and directives", FeatureGapScenarios.OfficersDoctrinesAndDirectives, new[] { "feature-gap" }, "in-memory"),
+    new("probe-scanning-multi-stage-excavations-blueprint-me-te-research-relics-and-graded-intel", "probe scanning, multi-stage excavations, blueprint ME/TE research, relics, and graded intel", FeatureGapScenarios.ExplorationRelicsAndIntel, new[] { "feature-gap" }, "in-memory"),
+    new("war-exhaustion-truces-border-ceasefire-vassals-commercial-flipping-raider-heat-and-limit-orders", "war exhaustion truces, border ceasefire, vassals, commercial flipping, raider heat, and limit orders", FeatureGapScenarios.StrategicDiplomacyAndMarkets, new[] { "feature-gap" }, "in-memory"),
+    new("corridor-crises-situations-and-post-charter-megastructures", "corridor crises, situations, and post-Charter megastructures", FeatureGapScenarios.CrisisMegastructuresAndVictories, new[] { "feature-gap" }, "in-memory"),
+    new("campaign-setup-sliders-security-tiers-deadspace-side-objectives-bookmarks-overview-and-atlas-lenses", "campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses", FeatureGapScenarios.GalaxyConfigAndTelemetry, new[] { "feature-gap" }, "in-memory"),
+    new("research-briefs-ledger-conservation-overlays-freight-flow-plans-temporary-orders-lane-slots-claim-grace-raiders-and-chart-matrix", "research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix", ResearchBriefScenarios.Run, new[] { "research-brief" }, "in-memory"),
+    new("ai-hulls-boost-to-pursue-and-flee-at-the-player-s-shield-and-heat-price", "AI hulls boost to pursue and flee at the player's shield and heat price", CombatSimulationScenarios.PursuitBoost, new[] { "combat-simulation" }, "in-memory"),
+    new("gimballed-guns-lay-bolts-on-the-lead-point-of-a-locked-target-inside-the-cone", "Gimballed guns lay bolts on the lead point of a locked target inside the cone", CombatSimulationScenarios.GimballedGuns, new[] { "combat-simulation" }, "in-memory"),
+    new("a-point-defence-rig-downs-some-hostile-bolts-for-heat-and-never-friendly-ones", "A point-defence rig downs some hostile bolts for heat and never friendly ones", CombatSimulationScenarios.PointDefence, new[] { "combat-simulation" }, "in-memory"),
+    new("heavy-hull-hits-knock-a-subsystem-offline-and-critical-ones-leave-it-degraded-until-a-port", "Heavy hull hits knock a subsystem offline, and critical ones leave it degraded until a port", CombatSimulationScenarios.SubsystemDamage, new[] { "combat-simulation" }, "in-memory"),
+    new("hulls-of-different-banners-part-softly-bounce-and-scrape-on-a-fast-ram", "Hulls of different banners part softly, bounce and scrape on a fast ram", CombatSimulationScenarios.HullContact, new[] { "combat-simulation" }, "in-memory"),
+    new("a-local-port-battery-fires-bolts-that-strike-a-raider-holding-course-and-miss-one-that-jinks", "A local port battery fires bolts that strike a raider holding course and miss one that jinks", CombatSimulationScenarios.BatteryBolts, new[] { "combat-simulation" }, "in-memory"),
+    new("freight-outlook-reports-deadline-arrival-and-the-first-delivery-blocker-without-changing-state", "freight outlook reports deadline, arrival and the first delivery blocker without changing state", InterfaceReadoutScenarios.FreightOutlook, new[] { "interface-readout" }, "in-memory"),
+    new("ratification-opens-an-ending-that-can-be-closed-once-and-survives-a-save", "ratification opens an ending that can be closed once and survives a save", CampaignArcScenarios.Ending, new[] { "campaign-arc" }, "in-memory"),
+    new("ratification-records-score-grade-and-elapsed-time-from-civic-standing-pace-and-losses", "ratification records score, grade and elapsed time from civic standing, pace and losses", CampaignArcScenarios.Score, new[] { "campaign-arc" }, "in-memory"),
+    new("sustained-insolvency-without-claims-warns-then-revokes-the-charter-ironman-revocation-is-final", "sustained insolvency without claims warns, then revokes the charter; Ironman revocation is final", CampaignArcScenarios.Revocation, new[] { "campaign-arc" }, "in-memory", Weight: 2),
+    new("a-ruined-freehold-gets-one-sealed-registry-relief-haul-from-its-refuge-berth", "a ruined Freehold gets one sealed registry relief haul from its refuge berth", CampaignArcScenarios.Relief, new[] { "campaign-arc" }, "in-memory"),
+    new("relaxed-deadlines-give-freight-contracts-half-again-as-long-set-at-launch", "relaxed deadlines give freight contracts half again as long, set at launch", CampaignArcScenarios.RelaxedDeadlines, new[] { "campaign-arc" }, "in-memory"),
+    new("faction-standing-rises-with-deliveries-and-treaties-falls-with-war-and-moves-freight-pay-and-access", "faction standing rises with deliveries and treaties, falls with war, and moves freight pay and access", CampaignArcScenarios.Standing, new[] { "campaign-arc" }, "in-memory"),
+    new("quick-charter-filing-settles-through-the-cash-or-grant-reward-office", "quick charter filing settles through the cash-or-grant reward office", CampaignArcScenarios.QuickFiling, new[] { "campaign-arc" }, "in-memory"),
+    new("freehold-refineries-turn-silica-and-cells-into-sensor-kits-that-pay-for-scan-probes", "Freehold refineries turn Silica and Cells into sensor kits that pay for scan probes", CampaignArcScenarios.SensorKits, new[] { "campaign-arc" }, "in-memory"),
+    new("an-industrial-hub-with-relay-supply-cuts-refinery-batch-time-by-a-quarter", "an Industrial hub with relay supply cuts refinery batch time by a quarter", CampaignArcScenarios.IndustrialHub, new[] { "campaign-arc" }, "in-memory"),
+    new("a-foreign-refinery-smelts-the-flagship-s-ore-for-a-toll-and-holds-the-alloy-until-it-docks", "a foreign refinery smelts the flagship's ore for a toll and holds the alloy until it docks", CampaignArcScenarios.TollRefining, new[] { "campaign-arc" }, "in-memory"),
+    new("the-yard-quotes-crew-cost-and-rested-hands-matching-what-recruiting-charges", "the yard quotes crew cost and rested hands, matching what recruiting charges", CampaignArcScenarios.CrewQuote, new[] { "campaign-arc" }, "in-memory"),
+    new("freehold-yards-store-removed-upgrade-parts-and-fit-them-again-before-buying-new", "Freehold yards store removed upgrade parts and fit them again before buying new", CampaignArcScenarios.SpareParts, new[] { "campaign-arc" }, "in-memory"),
+    new("a-long-stripped-belt-renews-one-seam-with-a-scan-notice-and-a-natural-ledger-source", "a long-stripped belt renews one seam with a Scan notice and a natural ledger source", CampaignArcScenarios.RenewingDeposits, new[] { "campaign-arc" }, "in-memory"),
+    new("ship-breakup-cue-names-the-lost-hull", "ship breakup cue names the lost hull", ShipKillScenarios.Run, new[] { "ship-kill" }, "in-memory"),
+    new("wing-quick-orders-attack-cover-regroup-and-hold-from-the-cockpit", "wing quick orders: attack, cover, regroup and hold from the cockpit", FleetOrdersScenarios.WingQuickOrders, new[] { "fleet-orders" }, "in-memory"),
+    new("hunt-a-named-raider-flotilla-with-a-ship-or-a-squadron", "hunt a named raider flotilla with a ship or a squadron", FleetOrdersScenarios.HuntNamedRaiderFlotilla, new[] { "fleet-orders" }, "in-memory"),
+    new("escort-posting-shield-an-unescorted-hauler-for-a-depot-fee", "escort posting: shield an unescorted hauler for a depot fee", FleetOrdersScenarios.EscortPosting, new[] { "fleet-orders" }, "in-memory"),
+    new("postings-offer-a-choice-of-the-two-best-open-postings", "postings offer a choice of the two best open postings", FleetOrdersScenarios.PostingChoiceOfTwo, new[] { "fleet-orders" }, "in-memory"),
+    new("clone-a-squadron-and-queue-its-reinforcements", "clone a squadron and queue its reinforcements", FleetOrdersScenarios.CloneSquadronQueuesReinforcements, new[] { "fleet-orders" }, "in-memory"),
+    new("opt-in-flagship-tow-keeps-fit-and-cargo-loaner-as-fallback", "opt-in flagship tow keeps fit and cargo, loaner as fallback", FleetOrdersScenarios.FlagshipTowKeepsFitAndCargo, new[] { "fleet-orders" }, "in-memory"),
+    new("miner-bulk-pick-leaves-high-grade-rock-intact", "miner bulk pick leaves high-grade rock intact", FleetOrdersScenarios.MinerPickBulkLeavesHighGradeIntact, new[] { "fleet-orders" }, "in-memory"),
+    new("refine-and-return-haul-brings-back-only-its-own-product", "refine and return haul brings back only its own product", FleetOrdersScenarios.RefineAndReturnHaul, new[] { "fleet-orders" }, "in-memory"),
+    new("weighted-routes-avoid-queues-tolls-and-threat", "weighted routes avoid queues, tolls and threat", FleetOrdersScenarios.WeightedRoutesAvoidQueuesTollsAndThreat, new[] { "fleet-orders" }, "in-memory"),
+    new("route-records-track-deliveries-losses-and-margin", "route records track deliveries, losses and margin", FleetOrdersScenarios.RouteRecordsTrackDeliveriesLossesAndMargin, new[] { "fleet-orders" }, "in-memory"),
+    new("rock-openings-passage-recess-tight-tunnel-and-sealed-pocket-by-ship-clearance", "rock openings: passage, recess, tight tunnel and sealed pocket by ship clearance", OpeningScenarios.Run, new[] { "opening" }, "in-memory", Weight: 2),
+    new("rock-cohesion-field-separate-from-outline-shared-by-remnants-weak-material-cut-first", "rock cohesion field: separate from outline, shared by remnants, weak material cut first", CohesionScenarios.Run, new[] { "cohesion" }, "in-memory"),
+    new("unlock-graph-valid-catalog-acyclic-prerequisites-opening-reaches-every-hull-and-facility-bootstrap-deadlock-reported", "unlock graph: valid catalog, acyclic prerequisites, opening reaches every hull and facility, bootstrap deadlock reported", UnlockGraphScenarios.Run, new[] { "unlock-graph" }, "in-memory"),
+    new("founding-edges-exact-affordability-reversed-candidate-order-and-saves-before-the-decision-and-the-spend", "founding edges: exact affordability, reversed candidate order and saves before the decision and the spend", FoundingEdgeScenarios.Run, new[] { "founding-edge" }, "in-memory"),
+    new("convoy-truth-shared-headroom-save-mid-transit-then-fill-cut-the-lane-or-lose-the-carrier-and-resume", "convoy truth: shared headroom, save mid-transit, then fill, cut the lane or lose the carrier and resume", ConvoyTruthScenarios.Run, new[] { "convoy-truth" }, "in-memory"),
+    new("save-generations-five-saves-keep-the-newest-three-stamped-generations-each-round-trips-and-restoring-an-older-one-saves-as-a-new-number", "save generations: five saves keep the newest three stamped generations, each round-trips, and restoring an older one saves as a new number", SaveGenerationScenarios.RotationAndRoundTrip, new[] { "save-generation" }, "temp-dir"),
+    new("save-generations-a-tampered-or-truncated-newest-generation-falls-back-to-the-next-readable-one", "save generations: a tampered or truncated newest generation falls back to the next readable one", SaveGenerationScenarios.CorruptNewestFallsBack, new[] { "save-generation" }, "temp-dir"),
+    new("civic-accounts-upkeep-fees-and-wages-fund-named-sector-accounts-that-pay-civilians-conserved-across-reload", "civic accounts: upkeep, fees and wages fund named sector accounts that pay civilians, conserved across reload", EconomyEndgameScenarios.CivicAccounts, new[] { "economy-endgame" }, "in-memory"),
+    new("field-stores-ships-away-from-freehold-ports-draw-stores-run-short-softly-restock-from-depot-cells-and-survive-reload", "field stores: ships away from Freehold ports draw stores, run short softly, restock from depot Cells and survive reload", EconomyEndgameScenarios.FieldStores, new[] { "economy-endgame" }, "in-memory"),
+    new("hull-footprint-occupied-cells-set-rock-contact-and-cut-clearance-old-hulls-keep-the-circle", "hull footprint: occupied cells set rock contact and cut clearance, old hulls keep the circle", HullFootprintScenarios.Run, new[] { "hull-footprint" }, "in-memory"),
+    new("capacitor-brownouts-capacitor-bridges-a-spike-lowest-power-priority-shuts-down-first-re-rank-sag-save-and-berth", "capacitor brownouts: capacitor bridges a spike, lowest power priority shuts down first, re-rank, sag, save and berth", ShipSystemsScenarios.Brownouts, new[] { "ship-systems" }, "in-memory"),
+    new("boarding-disabled-target-broken-contact-and-a-saved-boarding-party", "boarding: disabled target, broken contact and a saved boarding party", ShipSystemsScenarios.Boarding, new[] { "ship-systems" }, "in-memory"),
+    new("phase-2-completion-obligations-templates-directives-repeat-agreements-reports-and-risk", "phase 2 completion: obligations, templates, directives, repeat agreements, reports and risk", PhaseTwoCompletionScenarios.PhaseTwoCompletion, new[] { "phase-two-completion" }, "in-memory"),
+    new("phase-3-completion-rival-expeditions-licenses-hull-recovery-site-work-evidence-and-artifacts", "phase 3 completion: rival expeditions, licenses, hull recovery, site work, evidence and artifacts", PhaseThreeCompletionScenarios.PhaseThreeCompletion, new[] { "phase-three-completion" }, "in-memory"),
+    new("phase-4-completion-labor-dependence-treaties-joint-projects-industrial-risk-and-company-identity", "phase 4 completion: labor, dependence, treaties, joint projects, industrial risk and company identity", PhaseFourCompletionScenarios.PhaseFourCompletion, new[] { "phase-four-completion" }, "in-memory"),
+    new("phase-5-completion-incidents-emergencies-evacuation-gates-strippers-drydock-and-open-sector-politics", "phase 5 completion: incidents, emergencies, evacuation, gates, strippers, drydock and open-sector politics", PhaseFiveCompletionScenarios.PhaseFiveCompletion, new[] { "phase-five-completion" }, "in-memory"),
+    new("seed-soak-sample-one-generated-seed-keeps-world-money-and-save-invariants-and-a-resumed-save-tracks-the-uninterrupted-run", "seed soak sample: one generated seed keeps world, money and save invariants and a resumed save tracks the uninterrupted run", SeedSoak.Sample, new[] { "seed-soak" }, "temp-dir", Weight: 2),
 };
 try
 {
@@ -227,24 +230,7 @@ try
         Console.WriteLine($"{route} replay: seed {seed}, {pilot.Segments.Count:N0} segments, {pilot.Game.State.Tick:N0} ticks, {pilot.Game.Digest()}");
         return 0;
     }
-    // --only narrows a local run to scenarios whose description contains the text.
-    if (args is ["--only", var only]) scenarios = scenarios.Where(s => s.Name.Contains(only, StringComparison.OrdinalIgnoreCase)).ToArray();
-    else if (args.Length != 0) throw new ArgumentException("Use --inspect-playtest-save file, --matrix directory [--route production|trade [--seed n]], --record directory [--trade-led | --opening | --opening-award | --frontier-recovery] [--seed n], --only text, or omit arguments to run the scenarios.");
-    var failed = 0;
-    foreach (var scenario in scenarios)
-    {
-        var time = Stopwatch.StartNew();
-        try { scenario.Run(); }
-        catch (Exception failure)
-        {
-            Console.Error.WriteLine($"FAIL {scenario.Name}\n{failure}");
-            failed++;
-            continue;
-        }
-        Console.WriteLine($"PASS {scenario.Name} [{time.Elapsed.TotalMilliseconds:F0} ms]");
-    }
-    Console.WriteLine($"{scenarios.Length - failed}/{scenarios.Length} scenarios passed.");
-    return failed == 0 ? 0 : 1;
+    return ScenarioRunner.Run(args, scenarios, runnerStartedAt, runnerWatch, Console.Out, Console.Error);
 }
 catch (Exception error)
 {
@@ -2849,30 +2835,57 @@ static void SaveProcessInterruption()
     var root = Directory.CreateTempSubdirectory("farclaim-save-kill-");
     try
     {
-        foreach (var boundary in Enum.GetValues<SaveBoundary>())
+        var executable = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate this scenario's executable.");
+        var running = new List<(SaveBoundary Boundary, string Path, Process Process, string ExpectedPrimary, string ExpectedBackup)>();
+        try
         {
-            var path = Path.Combine(root.CreateSubdirectory(boundary.ToString()).FullName, "campaign.json");
-            var campaign = Campaign.New(318);
-            Check.Park(campaign, Catalog.Home);
-            campaign.Save(path);
-            var older = campaign.Digest();
-            Check.Tick(campaign, 67);
-            campaign.Save(path);
-            var previous = campaign.Digest();
-            Check.Tick(campaign, 77);
-            var writing = campaign.Digest();
+            foreach (var boundary in Enum.GetValues<SaveBoundary>())
+            {
+                var path = Path.Combine(root.CreateSubdirectory(boundary.ToString()).FullName, "campaign.json");
+                var campaign = Campaign.New(318);
+                Check.Park(campaign, Catalog.Home);
+                campaign.Save(path);
+                var older = campaign.Digest();
+                Check.Tick(campaign, 67);
+                campaign.Save(path);
+                var previous = campaign.Digest();
+                Check.Tick(campaign, 77);
+                var writing = campaign.Digest();
+                var expectedPrimary = boundary == SaveBoundary.PrimaryPublished ? writing : previous;
+                var expectedBackup = boundary is SaveBoundary.BackupPublished or SaveBoundary.PrimaryPublished ? previous : older;
 
-            var executable = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate this scenario's executable.");
-            var args = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardOutput = true };
-            if (Path.GetFileNameWithoutExtension(executable) == "dotnet")
-                args.ArgumentList.Add(System.Reflection.Assembly.GetExecutingAssembly().Location);
-            args.ArgumentList.Add("--interrupt-save");
-            args.ArgumentList.Add(path);
-            args.ArgumentList.Add(boundary.ToString());
-            using var process = Process.Start(args) ?? throw new InvalidOperationException("Cannot launch the save writer.");
+                var args = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardOutput = true };
+                if (Path.GetFileNameWithoutExtension(executable) == "dotnet")
+                    args.ArgumentList.Add(System.Reflection.Assembly.GetExecutingAssembly().Location);
+                args.ArgumentList.Add("--interrupt-save");
+                args.ArgumentList.Add(path);
+                args.ArgumentList.Add(boundary.ToString());
+                var process = Process.Start(args) ?? throw new InvalidOperationException("Cannot launch the save writer.");
+                running.Add((boundary, path, process, expectedPrimary, expectedBackup));
+            }
+            Task.WhenAll(running.Select(CheckBoundaryAsync)).GetAwaiter().GetResult();
+            Console.WriteLine("  killed a separate writer at four publication boundaries and reopened the exact primary and backup generations.");
+        }
+        finally
+        {
+            foreach (var item in running)
+            {
+                var process = item.Process;
+                if (!process.HasExited)
+                {
+                    process.Kill();
+                    process.WaitForExit(5000);
+                }
+                process.Dispose();
+            }
+        }
+
+        async Task CheckBoundaryAsync((SaveBoundary Boundary, string Path, Process Process, string ExpectedPrimary, string ExpectedBackup) item)
+        {
+            var (boundary, path, process, expectedPrimary, expectedBackup) = item;
             try
             {
-                var observed = process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(6)).GetAwaiter().GetResult();
+                var observed = await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(6));
                 Check.That(observed == boundary.ToString() && !process.HasExited, $"Writer missed {boundary} (observed {observed}).");
                 process.Kill();
                 Check.That(process.WaitForExit(5000) && process.ExitCode != 0, $"Writer was not interrupted at {boundary}.");
@@ -2886,8 +2899,6 @@ static void SaveProcessInterruption()
                 }
             }
 
-            var expectedPrimary = boundary == SaveBoundary.PrimaryPublished ? writing : previous;
-            var expectedBackup = boundary is SaveBoundary.BackupPublished or SaveBoundary.PrimaryPublished ? previous : older;
             Check.That(Campaign.Open(path).Campaign.Digest() == expectedPrimary &&
                 Campaign.Open(path + ".bak").Campaign.Digest() == expectedBackup,
                 $"Interrupted publication produced incomplete archive generations at {boundary}.");
@@ -2896,7 +2907,6 @@ static void SaveProcessInterruption()
             continued.Save(path);
             Check.That(Campaign.Open(path).Campaign.Digest() == continued.Digest(), $"Saving after {boundary} did not recover normally.");
         }
-        Console.WriteLine("  killed a separate writer at four publication boundaries and reopened the exact primary and backup generations.");
     }
     finally { root.Delete(recursive: true); }
 }
@@ -3040,8 +3050,16 @@ static void CombinedLoad()
     var money = Check.Money(game);
     var snapshot = Campaign.Deserialize(game.Serialize());
     var brake = new FlightInput(0, 0, true, false, false, false);
-    Check.Tick(game, 22 * Campaign.TicksPerSecond, brake);
-    Check.Tick(snapshot, 22 * Campaign.TicksPerSecond, brake);
+    Exception? snapshotFailure = null;
+    var snapshotRun = new Thread(() =>
+    {
+        try { Check.Tick(snapshot, 22 * Campaign.TicksPerSecond, brake); }
+        catch (Exception failure) { snapshotFailure = failure; }
+    }) { IsBackground = true };
+    snapshotRun.Start();
+    try { Check.Tick(game, 22 * Campaign.TicksPerSecond, brake); }
+    finally { snapshotRun.Join(); }
+    if (snapshotFailure is not null) throw new InvalidOperationException("The reopened workload failed.", snapshotFailure);
     var losses = game.State.Factions.Sum(faction => faction.Losses);
     var remote = game.State.Sectors.Count(sector => sector.Id != Catalog.Home && sector.LastBattle > 0);
     // Crew wages pay into civic accounts and stay in circulation.

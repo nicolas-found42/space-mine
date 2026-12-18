@@ -31,7 +31,7 @@ dotnet build -c Release
 dotnet run --project tests/FarClaim.Scenarios -c Release
 ```
 
-The scenario runner works without graphics. See [record and replay a sortie](docs/checks.md) for a rendered check, or follow the [moderator procedure](docs/playtesting.md) for an unaided campaign.
+The scenario runner uses a bounded parallel worker pool by default, serializes two exclusive scenarios, reports the slowest cases and can write a versioned timing report for rerunning failures. See [checks and reports](docs/checks.md) and the [runner options](docs/reference.md#scenario-runner). The scenario runner works without graphics. See [record and replay a sortie](docs/checks.md) for a rendered check, or follow the [moderator procedure](docs/playtesting.md) for an unaided campaign.
 
 ## Explore the project
 

@@ -8,3 +8,4 @@ obj/
 /site/
 /.venv/
 __pycache__/
+.farclaim-*.json
