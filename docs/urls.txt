@@ -6,6 +6,7 @@
 /#try-the-demo
 /checks/
 /checks/#check-a-longer-route
+/checks/#compare-simulation-performance
 /checks/#record-and-replay-a-sortie
 /controls/
 /controls/#campaign-settings

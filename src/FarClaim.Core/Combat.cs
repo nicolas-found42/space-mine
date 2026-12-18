@@ -163,6 +163,12 @@ public sealed partial class Campaign
                     ship.Order.Ward is null && game.Protects(ship, sector));
         }
 
+        public void Clear()
+        {
+            Array.Clear(contacts, 0, count);
+            count = 0;
+        }
+
         public void Build(Campaign game, List<Ship> active, SectorId sector)
         {
             if (active.Count > slots.Length)
@@ -248,14 +254,18 @@ public sealed partial class Campaign
     {
         var dt = MathF.Max(0.001f, StepTime);
         active.Clear();
+        var needsSensors = false;
         foreach (var ship in State.Ships)
         {
             if (ship.Fault != Subsystem.None) TickFault(ship);
             if (!ship.Alive || ship.Sector != sector.Id || ship.TransitSeconds != 0) continue;
             active.Add(ship);
+            if (!needsSensors && ship.Id != flagship.Id && !ship.Docked) needsSensors = true;
         }
 
-        grid.Build(this, active, sector.Id);
+        // Docked crews still cool down and shots still advance when nobody is scanning.
+        if (needsSensors) grid.Build(this, active, sector.Id);
+        else grid.Clear();
         for (var index = 0; index < active.Count; index++)
         {
             var ship = active[index];
