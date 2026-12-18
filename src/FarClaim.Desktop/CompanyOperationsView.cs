@@ -118,18 +118,22 @@ internal sealed partial class FarClaimGame
             }), glyph: Mark.Diplomacy);
         DrawTrimmed(agreement is null ? "No repeat agreement." : $"Agreement {agreement.Id}: {agreement.Material} {agreement.Units}t every {agreement.PeriodTicks / Campaign.TicksPerSecond}s · booked {agreement.PeriodsBooked}/{agreement.PeriodsTotal}" +
             $"{(agreement.Breached ? " · BREACHED" : "")}", 56, 492, 1260, 14, agreement?.Breached == true ? Ink.Red : Ink.Dim);
-        DrawTrimmed(campaign.State.TradeReports is { Count: > 0 } reports ? $"Latest report: {reports[^1].Sector} {reports[^1].Material} v{reports[^1].Version} confidence {reports[^1].Confidence}%" : "No observation reports published.",
+        var report = campaign.State.TradeReports?.LastOrDefault();
+        DrawTrimmed(report == null ? "No observation reports published." :
+            $"Latest report · {Catalog.Sector(report.Sector).Name} · {MaterialLabel(report.Material)} · {(campaign.State.Tick - report.Tick) / Campaign.TicksPerSecond}s ago · confidence {report.Confidence}%",
             56, 520, 1260, 13, Ink.Dim);
-        DrawTrimmed(campaign.State.InsurancePolicies is { Count: > 0 } policies ? $"Insurance reserves {campaign.State.InsuranceReserve} cr · policies {policies.Count} · last {policies[^1].Note}" : "No insurance policies bound.",
+        DrawTrimmed(campaign.State.InsurancePolicies is { Count: > 0 } policies ? $"Insurance reserves {campaign.State.InsuranceReserve} cr · policies {policies.Count} · last #{policies[^1].Id} · {(policies[^1].Active ? "active" : policies[^1].Note)}" : "No insurance policies bound.",
             56, 548, 1260, 13, Ink.Dim);
         Section("ARRANGE DELIVERY", 56, 598, Ink.Amber, Mark.Haul);
         DrawTrimmed($"A two-period agreement funds 2 t of cells to {Catalog.Sector(neighbor).Name} every 30s · 40 cr per period.",
             56, 632, 1270, 16, Ink.Text);
         DrawTrimmed("Signing does not assign a ship. Send a crew with a matching Haul order in Fleet. Check its delivery receipt.",
             56, 663, 1270, 16, Ink.Text);
-        var cover = carrier == null
-            ? "Insurance needs a signed freight contract. Choose a carrier in the freight office and review the deadline."
-            : $"{carrier.Name} · Hull loss · {policy.Premium} cr premium · {policy.Deductible} cr deductible · Up to {policy.MaximumCover} cr covered";
+        var cover = carrier != null
+            ? $"{carrier.Name} · Hull loss · {policy.Premium} cr premium · {policy.Deductible} cr deductible · Up to {policy.MaximumCover} cr covered"
+            : WorkingCarrier is { Freight: { } job } insured
+                ? $"{insured.Name} · Insured to {Catalog.Sector(job.Terms.Destination).Name} · Check the deadline in the freight office."
+                : "Insurance needs a signed freight contract. Choose a carrier in the freight office and review the deadline.";
         DrawTrimmed(cover, 56, 694, 1270, 16, Ink.Text);
         Control(new(56, 728, 300, 38), "OPEN FREIGHT OFFICE", () =>
         {
@@ -238,7 +242,7 @@ internal sealed partial class FarClaimGame
         var joint = campaign.State.PhaseFourJointProjects?.LastOrDefault();
         Control(new(56, 652, 340, 38), "CREATE HOME RELAY JOINT PROJECT",
             () => RunOperation(() => campaign.PhaseFourCreateJointProject(Catalog.Home, Facility.Relay, Banner.Freehold)), glyph: Mark.Industry);
-        DrawTrimmed(joint is null ? "No joint infrastructure project." : $"Joint project {joint.Id}: {joint.Facility} at {joint.Sector} · controller {joint.Controller} · contributions {joint.Contributors.Count} · {joint.Status}",
+        DrawTrimmed(joint is null ? "No joint infrastructure project." : $"Joint project {joint.Id}: {joint.Facility} at {Catalog.Sector(joint.Sector).Name} · controller {joint.Controller} · contributions {joint.Contributors.Count} · {joint.Status}",
             410, 662, 950, 13, Ink.Dim);
         DrawTrimmed($"Waste ledger entries {campaign.State.PhaseFourWaste?.Count ?? 0} · quarantined {campaign.PhaseFourIsQuarantined(Catalog.Home)}",
             56, 720, 1000, 13, Ink.Dim);
