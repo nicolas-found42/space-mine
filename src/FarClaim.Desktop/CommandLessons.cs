@@ -27,13 +27,28 @@ internal sealed partial class FarClaimGame
         return project == null ? campaign.At(Catalog.Home) : campaign.At(project.Sector);
     }
 
+    private string ConstructionFocus()
+    {
+        var build = campaign.State.Endgame?.Megastructures
+            .Where(m => m.Sector == selectedSector).MaxBy(m => m.Stage);
+        var kind = build?.Kind ?? (campaign.At(selectedSector).Port?.Has(Facility.Shipyard) == true
+            ? MegastructureKind.GrandDrydock : MegastructureKind.DeepCoreStripper);
+        var label = kind switch
+        {
+            MegastructureKind.GrandDrydock => "GRAND DRYDOCK",
+            MegastructureKind.DeepCoreStripper => "DEEP-CORE STRIPPER",
+            _ => "JUMP GATE PAIR"
+        };
+        return $"{label} · {build?.Stage ?? 0}/3";
+    }
+
     private (string, string, string) ConstructionNote()
     {
         var sector = ConstructionPort();
         var stock = sector.Port?.Stock ?? default;
         var stage = campaign.State.Endgame?.Megastructures.Where(m => m.Sector == sector.Id).Max(m => (int?)m.Stage) ?? 0;
         return ($"{Catalog.Sector(sector.Id).Name} · Stage {stage}/3 · {stock.Alloy} alloy · {stock.Cells} cells. Each stage costs {Campaign.MegastructureStageCredits} credits, 25 alloy and 15 cells from this depot.",
-            "Open Facilities. In Open Sector choose one project three times. A Grand Drydock speeds up a shipyard. For supplies use Company Plan, Mine Ore and Mine Ice. Check the old job before transmitting.",
+            "Facilities → Open Sector. Pick one project three times. A drydock speeds up a yard. Short at Wake? In Company Plan use Mine Ore for alloy or Mine Ice for cells. Haulers leave only ten cells.",
             "A gate links two owned ports. The first stage fixes the other end. A deep-core stripper mines a finite deposit. In Frontier, survey it, unload the buffer and service the machine.");
     }
 }

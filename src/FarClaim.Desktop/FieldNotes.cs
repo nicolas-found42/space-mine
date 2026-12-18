@@ -220,6 +220,8 @@ internal sealed partial class FarClaimGame
             var build = Station(ServicePage.Facilities, ConstructionPort().Id);
             return (build.Item1, () => { build.Item2(); stationOpenSector = true; });
         }
+        if (index is 28 or 35 && CharterLockReason == null && FleetLockReason != null)
+            return Station(ServicePage.Shipyard, Catalog.Home);
         if (index == 35 && FleetLockReason == null)
         {
             var guard = campaign.State.Ships.Where(CanSuggestWorker)

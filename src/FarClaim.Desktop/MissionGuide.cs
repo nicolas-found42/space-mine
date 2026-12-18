@@ -270,6 +270,10 @@ internal sealed partial class FarClaimGame
             24 when HasMarketReport && UninsuredCarrier == null => deck == Deck.Station && freightBoard &&
                 WorkingCarrier == null ? "SIGN FREIGHT CONTRACT" : GuideButton,
             35 when deck == Deck.Fleet && orderDuty is Duty.Patrol or Duty.Escort => "TRANSMIT ORDER",
+            34 when deck == Deck.Fleet && IsSupplyDraft && campaign.Find(selectedShip)?.Order != FleetOrderDraft() =>
+                "TRANSMIT ORDER",
+            34 when deck == Deck.Station && service == ServicePage.Facilities && stationOpenSector &&
+                selectedSector == ConstructionPort().Id => ConstructionFocus(),
             34 or 35 => GuideButton,
             >= 24 when deck != Deck.Charter => "CHARTERS F3",
             >= 24 when !operationsOpen => "COMPANY OPERATIONS",

@@ -528,6 +528,8 @@ internal sealed partial class FarClaimGame
                 Expect("Sell Hold", "No sale instruction at the actual Exchange.");
                 RequireFocus("SELL HOLD");
                 Pad(Buttons.A);
+                if (LessonDestination(35).Label != LessonDestination(8).Label)
+                    throw new InvalidOperationException("A locked watch needs the shipyard before fleet orders.");
                 if (CurrentLesson() != 6) throw new InvalidOperationException("Confirmed sale did not advance to rewards.");
                 break;
             case 110:

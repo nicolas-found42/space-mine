@@ -187,8 +187,15 @@ internal sealed partial class FarClaimGame
         var relic = Enum.GetValues<RelicKind>().FirstOrDefault(r => campaign.OwnsRelic(r));
         DrawTrimmed(campaign.DiscoverySites.Count > 0 ? $"Sites {campaign.DiscoverySites.Count} · reported {campaign.DiscoverySites.Count(s => s.Status == DiscoveryStatus.Reported)} · reserved {campaign.DiscoverySites.Count(s => s.Status == DiscoveryStatus.Reserved)}" : "No sites discovered.",
             56, 478, 1260, 13, Ink.Dim);
-        DrawTrimmed(campaign.State.UnlockedTechnologies is { Count: > 0 } tech ? $"Unlocked technology: {string.Join(", ", tech)}" : "No technology unlocked yet.",
-            56, 506, 1260, 13, Ink.Dim);
+        var activeResearch = campaign.State.TechnologyProjects?.FirstOrDefault(t => t.Active);
+        var technology = activeResearch != null
+            ? $"{activeResearch.Field} at {Catalog.Sector(activeResearch.Lab).Name} · " +
+                (campaign.Supplied(activeResearch.Lab)
+                    ? $"{Math.Max(0, activeResearch.ReadyTick - campaign.State.Tick + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond}s to prototype"
+                    : "Restore supply to finish research")
+            : campaign.State.UnlockedTechnologies is { Count: > 0 } tech
+                ? $"Unlocked technology · {string.Join(", ", tech)}" : "No technology unlocked yet.";
+        DrawTrimmed(technology, 56, 506, 1260, 13, Ink.Dim);
         DrawTrimmed(campaign.OwnsRelic(relic) ? $"Artifact custody: {relic} · {(campaign.ArtifactHost(relic) is { } host ? host.Host.ToString() : "carried")} · triumph cooldown {Math.Max(0, campaign.Exploration.RelicTriumphCooldownUntil - campaign.State.Tick) / Campaign.TicksPerSecond}s" : "No collectible artifact owned.",
             56, 534, 1260, 13, Ink.Dim);
         var captive = campaign.Governance.Officers.FirstOrDefault(o => o.Captive);

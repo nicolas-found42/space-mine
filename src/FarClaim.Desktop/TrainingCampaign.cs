@@ -66,7 +66,8 @@ internal sealed partial class FarClaimGame
             33 => campaign.State.PhaseFive?.VictoryProjects?.Any(v => v.Complete) == true ||
                 campaign.State.Ambitions?.Any(a => a.Complete) == true,
             34 => campaign.State.Endgame?.Megastructures.Any(m => m.Complete) == true,
-            35 => campaign.State.Ships.Any(s => CanSuggestWorker(s) && s.Order.Duty is Duty.Patrol or Duty.Escort),
+            35 => campaign.State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold && s.Id != campaign.Flagship.Id &&
+                s.Crew >= s.RequiredCrew && s.Order.Duty is Duty.Patrol or Duty.Escort),
             _ => false
         };
     }
