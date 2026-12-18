@@ -4,7 +4,20 @@ You can fly one ship at a time. A distant relay still needs fuel while you’re 
 
 ## Save slots
 
-A slot holds one campaign and its recent saves. An empty slot opens the chart. A populated slot resumes your expedition. The demo and each [data mod](implementation/data-mods.md) use separate slots. [Keep a second campaign](saves.md) if you want to compare two starts.
+A slot holds one campaign and its recent saves. On first launch choose controls and start the guided campaign or skip to the chart. A populated slot resumes your expedition. The demo and each [data mod](implementation/data-mods.md) use separate slots. [Keep a second campaign](saves.md) if you want to compare two starts.
+
+## Guided campaign
+
+Your first shift begins at Needle’s Wake with the standard ship, cargo space and budget. Your sale pays real credits. Your ship orders, crew, depots and territory stay in this save. You can take a different route and the guide will recognize work already done.
+
+- **Flight school** covers survey, cutting, collecting loose fragments, docking and selling 12 t.
+- **Your first company** leads from a charter reward to commissioning a hull, hiring, transmitting a mining order, receiving a delivery and processing stock.
+- **Beyond the home belt** covers gates, relays and supply. You can also track fitting, freight, advanced extraction or vapor collection.
+- **The final charter** covers defense or diplomacy, fleet growth, deliveries, connected claims and the selected victory path. Read the proof in **Charters → Security**. An owned port can be dark or contested.
+
+Follow the objective under the command bar. An urgent alert can take its place. Open **Settings → Tutorial → Current Lesson** for the full instructions. After the first sale, use **Track Side Goal** to work on an optional skill in your campaign. Choose **Follow Main Goal** to switch back early. Separate practice drills leave the campaign untouched.
+
+**Stop Guidance** keeps the campaign. Choose **Resume Guidance** in the tutorial to pick it up again. Check marks reflect campaign progress. Reading a page never completes a goal.
 
 ## The chart
 

@@ -1,26 +1,26 @@
 # Controls and campaign settings
 
-**F10** opens the Pilot Handbook with your current keys and controller map. Press **Esc** to open Settings. On smaller screens, select **Input Bindings** first. Use the device button to move from **Keyboard** to **Controller**, then **Input Options**.
+**F10** opens the Pilot Handbook with your current keys and controller map. Press **Esc** to open Settings. On smaller screens, select **Input Bindings** first. Use the device button to switch between **Controller**, **Keyboard** and **Input Options**. With a gamepad active, Settings opens on controller bindings.
 
 ## First flight
 
-[Fly to your first sale](index.md#make-your-first-sale) using the starting Bulk cutter. The ship turns toward the right stick. Push the left stick up to thrust along its nose, or sideways to strafe. Brake with **LB**, survey with **X** and cut with **LT**. On a PlayStation layout those buttons read **L1**, **Square** and **L2**.
+[Fly to your first sale](index.md#make-your-first-sale) using the starting Bulk cutter. Tilt the left stick slightly to point the ship and its fixed cutter. Push farther to accelerate in that screen direction while the ship turns. Your ship still coasts, and side and reverse jets are weaker. Boost and travel use the nose. Brake with **LB**, survey with **X** and cut with **LT**. On a PlayStation layout those buttons read **L1**, **Square** and **L2**.
 
 In the ring, **A** docks and opens Station. When **Sell Hold** has focus, press **A** again to confirm the sale. **B** returns to the cockpit with the ship still docked. In the docked cockpit, **A** departs, **RB** reopens Station and **LB** opens unlocked Charters. These three shortcuts follow the Berth, Boost and Brake bindings if you swap them. In flight the shoulders return to boost and brake.
 
 ## Control schemes
 
-Choose a layout under **Input Options**. On a fresh install, you can also choose before the chart opens. **Skip** uses Classic.
+Choose a layout under **Input Options**. On a fresh install, you can also choose before the chart opens. **Skip Tutorial** opens the campaign chart with guidance off. You can use a controller or switch to the keyboard.
 
 | Setting | Options | Effect |
 | --- | --- | --- |
 | Keyboard scheme | Classic, Keyboard + mouse | Classic uses A/D to turn. Keyboard + mouse uses A/D to strafe. Rebinding a key or flight button marks the scheme as Custom. Choosing a built-in scheme replaces your custom keys. |
-| Pad preset | Standard, Swapped sticks | Standard uses the left stick to move and the right to aim. Swapped sticks reverses them. |
-| Glyph family | Xbox, PlayStation | Changes button names in hints without moving any actions. |
+| Pad preset | Standard, Swapped sticks | Standard uses the left stick to steer and the right to aim guns. Swapped sticks reverses them. |
+| Glyph family | Auto, Xbox, PlayStation, Nintendo | Auto uses the first pad’s reported name and identifier. An unknown controller uses Xbox icons. Override this if an adapter hides your device. |
 
 ## Flight and mining
 
-### Classic keyboard (default)
+### Classic keyboard
 
 | Input | Action |
 | --- | --- |
@@ -60,7 +60,11 @@ To board a disabled hostile ship, bring at least two crew within 240 units. Sele
 
 ## Controller and accessibility
 
-With Standard, the left stick controls thrust and strafe. The right stick aims. Use **X** (Xbox) or **Square** (PlayStation) to survey, the left shoulder to brake and the bottom face button to berth. On a deck, use the D-pad to move, the bottom face button to select and the right face button to go back. Labels follow the selected glyph family.
+With Standard, the left stick moves the ship relative to the screen. The right stick aims guns within their mount limits. The reticle turns amber at the limit. Release the stick for automatic lead. For nose-relative thrust and right-stick turning, switch **Ship** to **RS turns** in **Settings → Input Options**. Use **X** (Xbox) or **Square** (PlayStation) to survey, the left shoulder to brake and the bottom face button to berth. In menus, point with the left stick and click with **A** or **Cross**. The D-pad returns to focus navigation. The right face button goes back. Labels follow the selected glyph family.
+
+Tap **Create** (DualSense) or **View** (Xbox) for Atlas. Hold it to point at cockpit controls with the left stick. Select with **Cross** or **A**. The right stick has no effect on the fixed cutter. In a menu, the left stick remains the pointer even with swapped flight sticks.
+
+On DualSense, press **Options** then **Triangle** for the [campaign guide](learn.md#guided-campaign). On Xbox, press **Menu** then **Y**. With a keyboard, open **Settings → Tutorial**.
 
 Choose **Controller** from the key bindings panel, select a flight action and press the new button. Its old action moves to the freed button. **Start** cancels binding. Deck navigation stays fixed.
 

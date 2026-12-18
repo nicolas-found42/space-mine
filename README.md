@@ -14,16 +14,19 @@ Far Claim is a 2D desktop game built with C# and MonoGame DesktopGL. Install the
 dotnet run --project src/FarClaim.Desktop -c Release
 ```
 
-Choose **Launch Expedition** on an empty slot. If the game resumes an existing campaign, you can [start in a separate slot](docs/saves.md) or [play the demo](docs/index.md#try-the-demo).
+Choose **Controller** (recommended) or a keyboard layout, then **Start Guided Campaign**. Your first paying trip begins a normal campaign. **Skip Tutorial** opens the chart for custom settings. If the game resumes an existing campaign, you can [start in a separate slot](docs/saves.md) or [play the demo](docs/index.md#try-the-demo).
 
 ## First sortie
 
 Start with **Bulk**. Survey, aim at a rock and move closer until its brackets thicken. Hold the cutter, then fly slowly through the loose pieces. Bring **12 t** to Wake Exchange, brake inside the ring and dock. Confirm **Sell Hold** to get paid.
 
-| Default | Survey | Aim | Forward | Brake | Cut | Dock | Confirm |
+| Default | Survey | Aim | Move | Brake | Cut | Dock | Confirm |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| DualSense | Square | Left stick turns the ship, right stick aims guns | Push left stick farther | L1 | L2 | Cross | Cross |
+| Xbox | X | Left stick turns the ship, right stick aims guns | Push left stick farther | LB | LT | A | A |
 | Classic keyboard | Q | A / D | W | Space | R | E | Enter |
-| Standard controller | X | Right stick | Left stick up | LB | LT | A | A |
+
+Point with the left stick in menus or use the D-pad. On DualSense, tap **Create** for the Atlas or hold it to point at cockpit controls. Press **Options**, then **Triangle** for your current objective, optional skills or **Stop Guidance**.
 
 - [Learn how cargo, credit and claims fit together](docs/learn.md).
 - [Give a crew its first mining order](docs/crew.md).
