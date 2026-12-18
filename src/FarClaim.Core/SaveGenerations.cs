@@ -34,14 +34,20 @@ public sealed partial class Campaign
         var list = new List<SaveGeneration>();
         foreach (var (number, file) in GenerationFiles(Path.GetFullPath(path)).OrderByDescending(entry => entry.Number))
         {
-            var stamp = ReadStampFromFile(file);
+            SaveStamp? stamp;
             string? problem = null;
             try
             {
-                if (!TryRead(file, out _, out _, out problem)) problem ??= "Unreadable.";
+                var valid = TryRead(file, out _, out var bytes, out problem);
+                stamp = valid ? ReadHeaderStamp(bytes!) : ReadStampFromFile(file);
+                if (!valid) problem ??= "Unreadable.";
                 else if (stamp?.Generation != number) problem = "Its stamp names another generation.";
             }
-            catch (Exception error) when (error is NewerCampaignSaveException or DataPackMismatchException) { problem = error.Message; }
+            catch (Exception error) when (error is NewerCampaignSaveException or DataPackMismatchException)
+            {
+                stamp = ReadStampFromFile(file);
+                problem = error.Message;
+            }
             list.Add(new(number, stamp?.Tick ?? -1, stamp?.Digest ?? "", file, problem is null, problem));
         }
         return list;
@@ -53,9 +59,9 @@ public sealed partial class Campaign
     {
         var file = SaveGenerationPath(path, number);
         if (!File.Exists(file)) throw new InvalidDataException($"Generation {number} is no longer on disk.");
-        if (!TryRead(file, out var campaign, out _, out var problem))
+        if (!TryRead(file, out var campaign, out var bytes, out var problem))
             throw new InvalidDataException($"Generation {number} is unreadable. {problem}");
-        if (ReadStampFromFile(file)?.Generation != number)
+        if (ReadHeaderStamp(bytes!)?.Generation != number)
             throw new InvalidDataException($"Generation {number} carries another generation's stamp.");
         return new(campaign!, file, false, number);
     }
@@ -84,8 +90,8 @@ public sealed partial class Campaign
         var newest = candidates[0];
         foreach (var candidate in candidates)
         {
-            if (!TryRead(candidate.Path, out var campaign, out _, out _)) continue;
-            if (candidate.Order == 1 && ReadStampFromFile(candidate.Path)?.Generation != candidate.Generation) continue;
+            if (!TryRead(candidate.Path, out var campaign, out var bytes, out _)) continue;
+            if (candidate.Order == 1 && ReadHeaderStamp(bytes!)?.Generation != candidate.Generation) continue;
             var recovered = candidate.Rank < newest.Rank;
             var skipped = !recovered ? null : newest.Rank == UnstampedPrimaryRank ? "the primary save" :
                 $"generation {newest.Generation}";
@@ -110,13 +116,14 @@ public sealed partial class Campaign
 
     // The next number is one past anything the slot has stamped, so numbers only ever increase, even after a
     // player restores an older generation.
-    private static long NextSaveGeneration(string file, byte[]? previous)
+    private static long NextSaveGeneration(string file, byte[]? previous, SaveStamp? header, SaveStamp? backupStamp)
     {
         var highest = 0L;
         foreach (var (number, _) in GenerationFiles(file)) highest = Math.Max(highest, number);
+        // Even a damaged primary can carry a number beyond the short ranking header.
         if (previous is not null && ReadStamp(previous) is { } primary) highest = Math.Max(highest, primary.Generation);
-        if (ReadStampFromFile(file) is { } current) highest = Math.Max(highest, current.Generation);
-        if (ReadStampFromFile(file + ".bak") is { } backup) highest = Math.Max(highest, backup.Generation);
+        if (header is { } current) highest = Math.Max(highest, current.Generation);
+        if (backupStamp is { } backup) highest = Math.Max(highest, backup.Generation);
         return highest + 1;
     }
 
@@ -171,11 +178,14 @@ public sealed partial class Campaign
         return stamp.Digest == campaign.Digest() ? null : "Contents differ from its saved digest.";
     }
 
+    private static SaveStamp? ReadHeaderStamp(byte[] bytes) =>
+        ReadStamp(bytes.AsSpan(0, Math.Min(bytes.Length, SaveStampBytes)));
+
     private static SaveStamp? ReadStampFromFile(string path)
     {
         try
         {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: 1);
             Span<byte> header = stackalloc byte[SaveStampBytes];
             var count = file.ReadAtLeast(header, header.Length, false);
             return ReadStamp(header[..count]);
