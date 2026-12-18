@@ -11,13 +11,14 @@ internal sealed partial class FarClaimGame
     private Deck trainingReturn;
     private int lessonIndex, previousCutMode;
     private const int LessonsPerChapter = 6;
-    private static readonly string[] Chapters = ["Flight school", "Your first company", "Beyond the home belt", "The final charter"];
+    private static readonly string[] Chapters = ["Flight school", "First company", "Beyond Wake", "Final charter", "Open sector"];
     private static readonly string[] Lessons =
     [
         "Steer and survey", "Cut a seam", "Collect the fragments", "Fill a sale lot", "Return and dock", "Sell your hold",
         "Claim a reward", "Choose a fitting", "Order a second ship", "Hire its crew", "Dispatch a miner", "Refine the cargo",
         "Read the Atlas", "Build a relay", "Keep a supply line", "Trade and freight", "Advanced extraction", "Fuel and field work",
-        "Fight or negotiate", "Protect a claim", "Grow the fleet", "Prove the route", "Hold the corridor", "Ratify the charter"
+        "Fight or negotiate", "Protect a claim", "Grow the fleet", "Prove the route", "Hold the corridor", "Ratify the charter",
+        "Freight and insurance", "Discover a site", "Supply a settlement", "Delegate purchases", "Post an officer", "Choose an ambition"
     ];
 
     private bool LessonMet(int index)
@@ -50,6 +51,13 @@ internal sealed partial class FarClaimGame
             21 => p.Delivered >= 100,
             22 => ribbonClaims >= 7,
             23 => campaign.State.RatificationRecord != null,
+            24 => campaign.State.TradeReports is { Count: > 0 } || campaign.State.Agreements is { Count: > 0 },
+            25 => campaign.DiscoverySites.Any(s => s.Status is DiscoveryStatus.Verified or DiscoveryStatus.Reserved
+                or DiscoveryStatus.Transferred or DiscoveryStatus.Exhausted) || campaign.State.TechnologyProjects is { Count: > 0 },
+            26 => campaign.State.PhaseFourDemandOrders?.Any(o => o.Sector == Catalog.Home && o.Stage != PhaseFourDemandStage.Cancelled) == true,
+            27 => campaign.State.Delegations?.Any(d => d.Scope == DelegationScope.Purchases) == true,
+            28 => campaign.State.Governance?.Officers.Any(o => o.AssignedShip != null || o.AssignedSector != null) == true,
+            29 => campaign.State.Ambitions is { Count: > 0 },
             _ => false
         };
     }
@@ -61,9 +69,11 @@ internal sealed partial class FarClaimGame
         if (campaign.State.RatificationRecord != null)
         {
             if (IsSpecialization(settings.TrackedLesson) && !LessonMet(settings.TrackedLesson)) return settings.TrackedLesson;
-            for (var skill = 0; skill < Lessons.Length; skill++)
+            for (var skill = 24; skill < Lessons.Length; skill++)
+                if (!LessonMet(skill)) return skill;
+            for (var skill = 0; skill < 23; skill++)
                 if (IsSpecialization(skill) && !LessonMet(skill)) return skill;
-            return Lessons.Length - 1;
+            return 23;
         }
         if (!FirstSaleComplete && TonsToLoad == 0) return campaign.Flagship.Docked ? 5 : 4;
         var pinned = settings.TrackedLesson;
@@ -76,7 +86,7 @@ internal sealed partial class FarClaimGame
             if (FirstSaleComplete && i < 6) continue;
             if (!LessonMet(i)) return i;
         }
-        return Lessons.Length - 1;
+        return 23;
     }
 
     private static bool IsSpecialization(int index) => index is 7 or 15 or 16 or 17 or 19;
@@ -120,14 +130,16 @@ internal sealed partial class FarClaimGame
                 "Select Mine in Fleet. Pick a belt and a receiving station. Choose Sell at Exchange, then Transmit Order. Watch for a delivery.", "Receive a crew delivery", 19),
             11 => ("A refinery consumes depot stock. Ore sold on the exchange is no longer yours.",
                 "At the station build a refinery under Facilities. Store raw cargo in its depot. Route a miner there without selling. Check the output.", "Process a batch", 0),
-            12 => ("The Atlas shows connected lanes. A plotted destination still needs a jump.",
+            12 => ("A relay claims a sector. Victory needs seven connected, powered relays. Open Field Notes for the packing list.",
                 $"Open Atlas with {atlas}. Select a neighbouring sector and plot a course. Return to flight, follow the gate marker and press {jump} in range.", "Visit another sector", 0),
             13 => ("A relay extends your corridor. Its bill includes materials and credits.",
                 "Pick an empty site next to your territory. Plot Claim Course. After jumping, open Station and Locate Anchor. Brake inside the marker and build Claim Relay.", "Establish a second claim", 0),
             14 => ("A relay with no flux cells goes dark. A disconnected link can cut off every port beyond it.",
                 "Dock at the new port. At Exchange choose Flux cells, then Store. Leave spare cells in its depot for each recharge. Check Atlas → Routes for dark links.", "Stock a second linked relay", 0),
+            15 when NeedsRelayIce => ("The depot needs more than ten cells to supply another relay. The refinery turns ice into cells.",
+                "Open Field Notes. Use the ice draft, check the miner and transmit. After delivery, return to Field Notes for a haul. Keep selling some ore to cover wages.", "Earn a trading profit or finish a haul", 0),
             15 => ("Freight contracts and depot transfers settle differently. A funding hold ties up credits.",
-                "Fleet → pick a crewed ship. Haul flux cells from Wake to the new port. Pick Depot, transmit and check its receipt. Or buy low and sell at a higher price.", "Earn a trading profit or finish a haul", 0),
+                "Open Field Notes for a haul draft, or use Fleet to move cells from Wake to the new depot. Transmit and check its receipt. Or buy low and sell at a higher price.", "Earn a trading profit or finish a haul", 0),
             16 => ("Precision tools recover valuable seams. Excess heat cuts output.",
                 $"Use {nextMode} to select Trace. Aim at a high-grade vein and hold {CutKey}. For a core, select Pulse and steady the ship with {BrakeKey}.", "Assay a vein or split a core", 7),
             17 => ("Fuel ice can save a return trip. Keep the beam clear of solid rock.",
@@ -138,11 +150,12 @@ internal sealed partial class FarClaimGame
             19 => ("An enemy near your relay can interrupt the supply chain even with a full depot.",
                 "Use Atlas to find the contested port. Send an escort or intercept the raiders. Approach a disabled hull with spare crew to board it.", "Repel a raid or capture a ship", 9),
             20 => ("Miners gather stock, haulers distribute it and escorts protect the route.",
-                "Commission and crew more hulls. Assign different jobs and keep enough credits for payroll. Check Fleet for idle ships.", "Operate five crewed ships", 19),
+                "Open Field Notes to reach the Wake shipyard remotely. Order and hire one at a time. Sell ore for cash. Deliver ore and ice to the depot to make parts for more ships.", "Operate five crewed ships", 19),
             21 => ("Receipts prove your routes work. Unloading by hand does not test the crew order.",
                 "Review Fleet delivery totals. Check stalled orders for missing cargo, blocked access or a full destination. Redirect one and watch the next receipt.", "Deliver 100 t by fleet order", 0),
             22 => ("Seven claims must be linked, supplied and uncontested. Owning every claim in a smaller group is not enough.",
-                "Extend one lane at a time. Check Routes after each jump. Resolve shortages and hostile contacts before expanding again.", "Link seven supplied claims", 0),
+                "Open Field Notes for a route. At 100 influence, open a neighbouring port’s Embassy and acquire it. Otherwise build at a vacant anchor. Check Routes for low cells.", "Link seven supplied claims", 0),
+            >= 24 => (FieldNote(index).Concept, FieldNote(index).Try, Lessons[index], 0),
             _ => ($"{terms.Name} · {terms.Requirement}",
                 $"Open Charters and select Security. Pledge and fulfill a delivery or reserve proof. Maintain seven links, five crewed ships, 100 t delivered and path eligibility for {terms.HoldSeconds} seconds.", "Record ratification", 0)
         };
@@ -191,7 +204,7 @@ internal sealed partial class FarClaimGame
         for (var i = 0; i < Chapters.Length; i++)
         {
             var tab = i;
-            Control(new(151 + 286 * i, 246, 276, 44), $"CHAPTER {i + 1}", () => lessonIndex = tab * LessonsPerChapter,
+            Control(new(151 + 228 * i, 246, 218, 44), $"CHAPTER {i + 1}", () => lessonIndex = tab * LessonsPerChapter,
                 selected: i == chapter, style: ControlStyle.Tab, visible: Chapters[i]);
         }
         for (var i = first; i < first + LessonsPerChapter; i++)

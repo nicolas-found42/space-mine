@@ -465,7 +465,7 @@ internal sealed partial class FarClaimGame
                 Pad(Buttons.Back);
                 if (deck != Deck.Atlas) throw new InvalidOperationException("Tap did not open the Atlas.");
                 captureNext = "39-pad-atlas";
-                Console.WriteLine("Training passed: controller launch and skip, live survey, Settings resume, drill return, 24 lessons, ratification not awarded for browsing.");
+                Console.WriteLine("Training passed: controller launch and skip, live survey, Settings resume, drill return, 30 lessons, ratification not awarded for browsing.");
                 break;
             case 74:
                 Pad(Buttons.Start);
@@ -630,15 +630,48 @@ internal sealed partial class FarClaimGame
                 if (LessonMet(14)) throw new InvalidOperationException("Building a port is not proof of fuel delivery.");
                 campaign.State.RatificationRecord = new(campaign.State.Tick, RatificationPath.SevenClaim,
                     log.Delivered, 0, 0, 0, null);
+                if (CurrentLesson() != 24) throw new InvalidOperationException("Victory dropped company operations.");
+                settings.TrackedLesson = 15;
                 if (CurrentLesson() != 15) throw new InvalidOperationException("Victory dropped outstanding freight.");
                 log.HaulDeliveries = 1;
+                settings.TrackedLesson = 16;
                 if (CurrentLesson() != 16) throw new InvalidOperationException("Victory dropped extraction.");
                 log.Assayed = 1;
+                settings.TrackedLesson = 17;
                 if (CurrentLesson() != 17) throw new InvalidOperationException("Victory dropped fuel work.");
                 log.Condensed = 1;
+                settings.TrackedLesson = 19;
                 if (CurrentLesson() != 19) throw new InvalidOperationException("Victory dropped defense.");
                 log.RaidsWon = 1;
-                if (CurrentLesson() != 23 || !LessonMet(23)) throw new InvalidOperationException("No completion after remaining skills.");
+                if (CurrentLesson() != 24 || !LessonMet(23)) throw new InvalidOperationException("Lost charter after remaining skills.");
+                OpenPendingEnding();
+                if (deck != Deck.Ending) throw new InvalidOperationException("Skipped the ending.");
+                ContinueAfterEnding();
+                break;
+            case >= 148 and < 166:
+                lessonIndex = 24 + (frame - 148) / 3;
+                switch ((frame - 148) % 3)
+                {
+                    case 0:
+                        OpenTraining();
+                        lessonIndex = 24 + (frame - 148) / 3;
+                        captureNext = $"50-company-{lessonIndex}";
+                        break;
+                    case 1:
+                        Pad(Buttons.Y);
+                        captureNext = $"49-field-{lessonIndex:00}";
+                        break;
+                    case 2:
+                        MovePointer(982, 165);
+                        Pad(Buttons.A);
+                        if (trainingOpen || (lessonIndex == 28 ? deck != Deck.Fleet || fleetAux != FleetAux.Officers
+                            : deck != Deck.Charter || !operationsOpen || operationsTab != lessonIndex - 24))
+                            throw new InvalidOperationException($"Wrong destination for {lessonIndex} {deck}, {operationsTab} {operationsOpen}, {fieldNotes}, {focus}, {menuPointer}, {trainingOpen}.");
+                        captureNext = $"51-destination-{lessonIndex}";
+                        break;
+                }
+                break;
+            case 166:
                 Console.WriteLine("Continuous guide passed: deck recovery, field notes, fitting, supplies, later skills after victory.");
                 Exit();
                 break;

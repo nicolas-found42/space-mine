@@ -612,7 +612,7 @@ internal sealed partial class FarClaimGame
             ship.Voyage == Voyage.InLane ? "IN LANE" : ship.Order.Duty.ToString().ToUpperInvariant();
         var box = FirstRegistryCard;
         box.Y = y;
-        var label = ship.Name.ToUpperInvariant() + (helm ? " / HELM" : $" / {ship.Crew}/{ship.RequiredCrew}");
+        var label = helm ? ship.Name.ToUpperInvariant() + " / HELM" : RegistryLabel(ship);
         Control(box, label, () => SelectShip(ship), true, selected, tint: tone, visible: "");
         draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(83, y + 22), 44, 44, 0, Color.White);
         var net = campaign.LifetimeNet(ship);
@@ -843,7 +843,7 @@ internal sealed partial class FarClaimGame
         return total;
     }
 
-    private void TransmitRouteTemplate(Ship ship, Order order)
+    private void LoadOrderDraft(Order order)
     {
         orderDuty = order.Duty;
         orderStart = order.Source;
@@ -857,6 +857,11 @@ internal sealed partial class FarClaimGame
         orderWard = order.Ward;
         draftOrderMode = order.Autonomy.Mode;
         draftOrderTons = order.Autonomy.Tons;
+    }
+
+    private void TransmitRouteTemplate(Ship ship, Order order)
+    {
+        LoadOrderDraft(order);
         Apply(new Assign(ship.Id, order));
     }
 

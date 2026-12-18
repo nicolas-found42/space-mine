@@ -6,6 +6,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly string[] OperationsTabs = ["FREIGHT", "DISCOVERY", "INDUSTRY", "DIPLOMACY", "PEOPLE", "FRONTIER"];
     private bool operationsOpen;
     private int operationsTab;
     private string operationsNotice = "Select an operation. Every action shows its quote or refusal here.";
@@ -26,7 +27,7 @@ internal sealed partial class FarClaimGame
     private void DrawOperationsDesk()
     {
         Surface(new(38, 218, 1367, 625), Ink.Amber);
-        string[] tabs = ["FREIGHT", "DISCOVERY", "INDUSTRY", "DIPLOMACY", "PEOPLE", "FRONTIER"];
+        var tabs = OperationsTabs;
         for (var i = 0; i < tabs.Length; i++)
         {
             var index = i;
@@ -121,7 +122,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawOperationsDiscovery()
     {
-        var site = campaign.DiscoverySites.FirstOrDefault(s => s.Status is DiscoveryStatus.Reported or DiscoveryStatus.Verified);
+        var site = campaign.DiscoverySites.FirstOrDefault(s => s.Status is DiscoveryStatus.Reported or DiscoveryStatus.Verified or DiscoveryStatus.Reserved);
         var quote = site is null ? default : campaign.QuoteSite(site.Id);
         DrawTrimmed(site is null ? "No open discovery site. Launch a scan probe from the Atlas to create a lead."
             : $"SITE {site.Id} · {site.Kind} at {Catalog.Sector(site.Sector).Name} · {site.Status} · {site.Remaining} units · {quote.Outcomes}",

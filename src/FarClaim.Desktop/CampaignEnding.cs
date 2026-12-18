@@ -1,5 +1,6 @@
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 
 namespace FarClaim.Desktop;
 
@@ -72,12 +73,14 @@ internal sealed partial class FarClaimGame
         {
             DrawTrimmed("Ironman: this revocation is final. The save cannot be flown again.", 343, 600, 752, 15, Ink.Amber);
             Control(new(343, 664, 754, 48), "RETURN TO TITLE [ENTER]", ReturnToTitle,
-                style: ControlStyle.Primary, glyph: Mark.Menu, primaryFocus: true);
+                style: ControlStyle.Primary, glyph: Mark.Menu, primaryFocus: true,
+            visible: controllerActive ? "RETURN TO TITLE" : null, shortcut: controllerActive ? PadLabel(Buttons.A) : null);
             return;
         }
         DrawTrimmed("You may fly on without a charter. Ratification is closed to this campaign.", 343, 600, 752, 15, Ink.Dim);
         Control(new(343, 664, 400, 48), "FLY ON [ENTER]", ContinueAfterEnding,
-            style: ControlStyle.Primary, glyph: Mark.Pilot, primaryFocus: true);
+            style: ControlStyle.Primary, glyph: Mark.Pilot, primaryFocus: true,
+            visible: controllerActive ? "FLY ON" : null, shortcut: controllerActive ? PadLabel(Buttons.A) : null);
         Control(new(763, 664, 334, 48), "RETURN TO TITLE", ReturnToTitle, glyph: Mark.Menu);
     }
 
@@ -119,7 +122,8 @@ internal sealed partial class FarClaimGame
             : "Keep flying this frontier, or chart a new expedition from the title.",
             343, 600, 752, 15, Ink.Dim);
         Control(new(343, 664, 400, 48), "CONTINUE PLAYING [ENTER]", ContinueAfterEnding,
-            style: ControlStyle.Primary, glyph: Mark.Pilot, primaryFocus: true);
+            style: ControlStyle.Primary, glyph: Mark.Pilot, primaryFocus: true,
+            visible: controllerActive ? "CONTINUE PLAYING" : null, shortcut: controllerActive ? PadLabel(Buttons.A) : null);
         Control(new(763, 664, 334, 48), "RETURN TO TITLE", ReturnToTitle, glyph: Mark.Menu);
     }
 }

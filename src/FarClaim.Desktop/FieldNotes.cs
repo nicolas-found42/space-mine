@@ -57,7 +57,7 @@ internal sealed partial class FarClaimGame
             11 => ("A refinery makes alloy from ore and flux cells from fuel ice. A depot is your warehouse. Market stock belongs to the seller.",
                 "Build the refinery at Wake. Send a miner to bring ice to the Wake depot. Switch the cargo to ore when alloy runs low. Keep another ship selling for wages.",
                 $"Wake depot now has {home?.Stock.Ore ?? 0} ore, {home?.Stock.Ice ?? 0} ice, {home?.Stock.Alloy ?? 0} alloy and {home?.Stock.Cells ?? 0} cells."),
-            12 => ("Dots are sectors. Lines are jump lanes. A gate takes you one hop. You need fuel and a route through friendly or accessible space.",
+            12 => ("Relays claim sectors for your company. Seven connected, powered claims can win the campaign. Dots are sectors. Lines are jump lanes. A gate takes you one hop. You need fuel and a route through friendly or accessible space.",
                 $"Before leaving, withdraw {relay.Cost.Alloy} alloy and more than {relay.Cost.Cells} cells. In Atlas choose a neighbouring empty dot and Plot Claim Course. Undock and fly to the gate.",
                 $"Aboard and available: {cargo.Alloy} alloy, {cargo.Cells} cells. Keep {relay.Price} cr for construction."),
             13 => ("The Freehold is your company. A relay claims its sector and links it to neighbouring relays. Empty sites and occupied ports work differently.",
@@ -66,8 +66,11 @@ internal sealed partial class FarClaimGame
             14 => ("Fuel in the ship pays for jumps. Cells in a depot power the relay. A dark relay breaks the route beyond it.",
                 "Dock at the relay. Open Exchange and Store flux cells. Use Atlas Routes to check supply and inbound shipments. Check reserve floors if the depot will not release stock.",
                 $"Connected now: {ribbonClaims} of seven. Keep cells in a second linked depot after its first recharge."),
+            14 or 15 when NeedsRelayIce => ("A hauler leaves ten cells with its donor. Wake needs more ice to make spare cells. Its refinery turns two tonnes of ice into one cell.",
+                "Open the ice draft above. Check which miner would change jobs. Transmit Order sends ice to the depot instead of earning money. Let a load arrive, then check Wake’s stock.",
+                $"Wake has {home?.Stock.Cells ?? 0} cells and {home?.Stock.Ice ?? 0} ice. Above {DepotHaulReserve} cells, try a haul. Keep a miner selling ore for cash when you can."),
             15 => ("Haul carries your stock. A contract carries a customer's goods to a named buyer before a deadline. Collateral holds some of your money.",
-                "Set a Haul order from a stocked port to a short one. Choose Cells and Depot. Check for a receipt. A tender can serve several routes. A limit order waits for your price.",
+                "Check the draft above. Choose a crewed ship and Transmit Order to haul cells to a short depot. A tender can serve several routes. A limit order waits for your price.",
                 $"Haul deliveries: {p.HaulDeliveries}. Trade profit: {p.TradeProfit} cr. Check the margin after travel and crew costs."),
             16 => ("Bulk breaks rock. Trace follows valuable seams. Pulse splits a core. Different tools can recover different resources from the same rock.",
                 "Scan a fresh rock. Switch to Trace and follow a rich vein. Try Pulse on a core. In Mining, inspect deep deposits and mark a seam before placing a bore at a relay.",
@@ -90,10 +93,57 @@ internal sealed partial class FarClaimGame
             22 => ("Victory counts a single connected group. A gap can cut off several sectors. Check supply, enemy presence and adjacency separately.",
                 "Inspect the Routes layer. Secure the shortest missing link first. Monitor crisis alerts for extra drain and signal jamming. A second path can keep isolated stations connected.",
                 $"Currently linked: {ribbonClaims}/7. Current hold: {p.CampaignHolds}/{terms.HoldSeconds} seconds."),
+            24 => ("A report records a price at a point in time. Agreements commit you to repeat deliveries. A missed deadline puts collateral at risk.",
+                "Charters → Company Operations → Freight. Publish a cells report. Compare it with current prices before acting. Check the payment, deadline and route before accepting a job.",
+                "Look for the report and its age. Insurance covers named losses on a loaded hauler. Check the premium and what counts as a claim before binding a policy."),
+            25 => ("A probe creates a lead. Verification reveals choices. Claiming a site can reserve it for work or transfer the find.",
+                "Open Discovery in Company Operations. Launch a probe if there is no lead. Verify the site. Read the outcome before claiming it. If it says Reserved, choose Work Site.",
+                "Check remaining units and artifact custody before relocating a find. Starting extraction research also counts. Inspect the lab, resources and project before committing."),
+            26 => ("Civilian buyers pay from their own fund. A queued order reserves money while waiting for stock. Workers and maintenance keep local production running.",
+                "Company Operations → Industry. Check Wake’s civilian fund. Stock spare cells and order civilian supply. If the order waits, deliver the missing cells before it expires.",
+                "Check how many tonnes were filled. Train workers for specialist jobs. Watch waste and wear. A foreign commission or a joint project also ties up materials."),
+            27 => ("A treaty governs access between companies. An embargo can cut off your own supply. A delegation limits what your staff may spend.",
+                "Company Operations → Diplomacy. Review dependence on imported cells. Configure purchases to cap spending at 200 credits and protect 100 credits.",
+                "Check the response before trusting a budget. Review standing and obligations before choosing a sponsor. Mediation and restitution can help after a dispute."),
+            28 => ("A captain leads a ship. A station chief runs a port. Experience goes with the officer, so a transfer can weaken an old assignment.",
+                $"Fleet → Command → Officers. Recruit a captain for {Campaign.OfficerRecruitCost} credits if needed. Review and confirm a posting on a ship. Assigning a chief to an owned port also counts.",
+                "Check the posting and loyalty. Company Operations → People handles civilians. Reserve housing before evacuation, dispatch transport and review reconstruction at the affected settlement."),
+            29 => ("Ratification keeps your company in open play. A new ambition commits resources to a longer project. Resolve emergencies before expanding.",
+                "Company Operations → Frontier. Check settlements and keep 100 credits spare. Select an open-sector ambition. Review the progress counter for your new project.",
+                "Contain incidents before they spread. A stripper needs service and unloading. A drydock reserves inputs. A paired gate needs both ends and access rights for crossings."),
             _ => ("The hold and the proof are separate. Reserve Endurance witnesses two actual relay recharges. Frontier Delivery tracks two cells from a specific depot.",
                 "In Charters choose Security. Pledge once. For reserves, stock both ports and wait. For delivery, withdraw the pledged cells at the source, store them at the destination and wait for a recharge.",
                 campaign.State.RatificationRecord != null ? "Continue Playing keeps the same company. File the reward and explore Open Sector projects, crises and paired gates." : MissionStep(23))
         };
+    }
+
+    private bool NeedsRelayIce => campaign.At(Catalog.Home).Port is { Owner: Banner.Freehold } home &&
+        home.Has(Facility.Refinery) && !campaign.State.Sectors.Any(s =>
+            s.Port is { Owner: Banner.Freehold, Stock.Cells: > DepotHaulReserve });
+
+    private Sector? LowRelay() => campaign.State.Sectors
+        .Where(s => s.Port is { Owner: Banner.Freehold } p && p.Has(Facility.Relay))
+        .MinBy(s => s.Port!.Stock.Cells * 20 + s.Port.SupplySeconds);
+
+    // Prepare ordinary editable orders. Only the Fleet screen can transmit them.
+    private (Ship Ship, Order Order)? SupplyDraft()
+    {
+        if (!NeedsRelayIce && LowRelay() is { } destination && SuggestRelaySupply(destination).Plan is { } haul)
+            return (haul.Ship, haul.Order);
+        if (!NeedsRelayIce) return null;
+        var miner = campaign.State.Ships.Where(s => s.Id != campaign.Flagship.Id &&
+            s.Alive && s.Banner == Banner.Freehold && s.Crew >= s.RequiredCrew &&
+            s.Hull is Hull.Rig or Hull.Miner && s.Freight == null && s.Shipment == null &&
+            s.Withdrawal == null && s.Posting == null)
+            .MinBy(s => s.Order is { Duty: Duty.Mine, Material: Material.Ice, SettleAtExchange: false } ? 0 :
+                s.Order.Duty == Duty.Standby ? 1 : s.Cargo.Total == 0 ? 2 : 3);
+        if (miner == null) return null;
+        var start = miner.TransitSeconds > 0 ? miner.Next : miner.Sector;
+        var belt = campaign.State.Sectors.FirstOrDefault(s => campaign.Charted(s.Id) &&
+            s.Rocks.Any(r => r.Material == Material.Ice && r.Units > 0) &&
+            campaign.FindLane(start, s.Id, Banner.Freehold, false, out _, out _) &&
+            campaign.FindLane(s.Id, Catalog.Home, Banner.Freehold, false, out _, out _));
+        return belt == null ? null : (miner, new Order(Duty.Mine, belt.Id, Catalog.Home, Material.Ice));
     }
 
     private Sector? AdjacentSite() => campaign.State.Sectors.FirstOrDefault(s => IsOpenClaimAnchor(s) &&
@@ -126,6 +176,17 @@ internal sealed partial class FarClaimGame
                     OpenEmbassy(sector, port.Owner);
             });
 
+        if (index == 28 && FleetLockReason == null) return ("OFFICERS", () =>
+        {
+            Navigate(Deck.Fleet);
+            fleetAux = FleetAux.Officers;
+        });
+        if (index >= 24 && CharterLockReason == null) return (OperationsTabs[index - 24], () =>
+        {
+            Navigate(Deck.Charter);
+            operationsOpen = true;
+            operationsTab = index - 24;
+        });
         if (index is 6 or 23 && CharterLockReason == null) return (index == 6 ? "PASSAGE" : "SECURITY", () =>
         {
             branch = index == 6 ? Branch.Passage : Branch.Security;
@@ -138,6 +199,16 @@ internal sealed partial class FarClaimGame
         if (index == 11) return Station(ServicePage.Facilities, Catalog.Home);
         if (index is 5 or 12 && ship.Docked) return Station(ServicePage.Exchange, ship.Sector);
         if (index == 13 && campaign.Local.Port == null) return Station(ServicePage.Facilities, ship.Sector);
+        if ((index == 15 || index == 14 && ship.Cargo.Cells == 0 ||
+            index == 22 && LowRelay()?.Port?.Stock.Cells <= 2) && FleetLockReason == null && SupplyDraft() is { } draft)
+            return (draft.Order.Duty == Duty.Mine ? "ICE DRAFT" : "CELL HAUL DRAFT", () =>
+            {
+                Navigate(Deck.Fleet);
+                fleetAux = FleetAux.None;
+                fleetFilter = FleetFilter.All;
+                SelectShip(draft.Ship);
+                LoadOrderDraft(draft.Order);
+            });
         if (index is 9 or 10 or 15 or 19 or 20 or 21 && FleetLockReason == null) return ("FLEET", () =>
         {
             Navigate(Deck.Fleet);

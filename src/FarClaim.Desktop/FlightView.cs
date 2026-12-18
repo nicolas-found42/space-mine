@@ -1860,8 +1860,11 @@ internal sealed partial class FarClaimGame
         Material.Relics => "RELIC", Material.Silica => "SILICA", _ => "ORE"
     };
 
+    private bool showHelmLessonStrip;
+
     private void DrawCheckoutHud(Ship ship, Sector sector)
     {
+        showHelmLessonStrip = settings.GuidedCampaign && FirstSaleComplete && settings.OnboardingEnabled && practice == null;
         if (promoProbe || showHelm || compressedContacts || deck != Deck.Cockpit) return;
         Reserve(QuickCutStrip, 4);
         CutFill(QuickCutStrip, 6, Instrument);
@@ -1908,6 +1911,7 @@ internal sealed partial class FarClaimGame
             var card = new Rectangle(420, 152, 616, 91);
             if (Reserve(card, 6))
             {
+                showHelmLessonStrip = false;
                 CutFill(card, 8, Instrument);
                 CutOutline(card, 8, Cyan);
                 Section(Lessons[index].ToUpperInvariant(), 434, 161, Ink.Amber, Mark.Pilot);
