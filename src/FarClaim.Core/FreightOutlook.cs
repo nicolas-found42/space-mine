@@ -11,7 +11,6 @@ public sealed partial class Campaign
         if (ship.Freight is not { } job) return null;
         var terms = job.Terms;
         var remaining = (int)Math.Ceiling(Math.Max(0, job.Deadline - State.Tick) / (double)TicksPerSecond);
-        var from = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
         string? blocker = null;
         if (At(terms.Destination).Port?.Owner != terms.Receiver || !Accessible(ship.Banner, terms.Destination))
             blocker = "DESTINATION CLOSED";
@@ -22,13 +21,9 @@ public sealed partial class Campaign
             blocker = "HOLD FULL";
         else
         {
-            var hops = 0;
-            var routed = job.Phase != FreightPhase.AwaitingPickup ||
-                FindLane(from, terms.Supplier, ship.Banner, false, out _, out hops);
-            var pickup = job.Phase == FreightPhase.AwaitingPickup ? terms.Supplier : from;
-            if (!routed || !FindLane(pickup, terms.Destination, ship.Banner, false, out _, out var onward))
+            if (!FindFreightRoute(ship, terms, job.Phase, out var pickup, out var onward))
                 blocker = "ROUTE CLOSED";
-            else if (hops + onward > ship.Fuel) blocker = "FUEL SHORT";
+            else if (pickup + onward > ship.Fuel) blocker = "FUEL SHORT";
             else if (FreightArrival(ship, job) is null) blocker = "WILL MISS DEADLINE";
         }
         return new(remaining, blocker is null ? FreightArrival(ship, job) : null, blocker);

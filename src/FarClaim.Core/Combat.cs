@@ -232,6 +232,19 @@ public sealed partial class Campaign
     private bool Protects(Ship ship, SectorId sector) => ship.Withdrawal is null && ship.Order.IsCombat() &&
         (ship.Order.Ward is { } ward ? Find(ward) is { Alive: true, TransitSeconds: 0 } protectee && protectee.Sector == sector :
             ship.Order.Source == sector || ship.Order.Duty != Duty.Assault && ship.Order.Destination == sector);
+
+    private bool IsProtector(Ship ship, bool contactProtector, SectorId sector) =>
+        contactProtector || ship.Order.Ward is not null && Protects(ship, sector);
+
+    private static float TacticalHeatLimit(Ship enemy, float enemyDist, TacticalRuntime.WeaponEnvelope weapon)
+    {
+        if (enemy.Shield == 0 && enemyDist < weapon.PreferredRange * 1.1f)
+            return TacticalRuntime.KillShotHeatCeiling;
+        if (enemyDist > weapon.PreferredRange * 1.25f)
+            return TacticalRuntime.ConservativeHeatCeiling;
+        return TacticalRuntime.StandardHeatCeiling;
+    }
+
     // Abstract combat uses the same gun output the local Fire path applies:
     // overheating scales output, a burned-out module contributes nothing and
     // high heat stretches the firing cycle instead of leaving remote damage flat.
@@ -334,7 +347,7 @@ public sealed partial class Campaign
 
                 if (other.Banner == ship.Banner)
                 {
-                    if (contact.Protector || other.Order.Ward is not null && Protects(other, sector.Id))
+                    if (IsProtector(other, contact.Protector, sector.Id))
                     {
                         friendlyCombatNearby++;
                         if (distSq < nearestProtectorSq)
@@ -364,7 +377,7 @@ public sealed partial class Campaign
                 }
 
                 if ((enemies & (1 << (int)other.Banner)) == 0) continue;
-                if (contact.Protector || other.Order.Ward is not null && Protects(other, sector.Id)) hostileCombatNearby++;
+                if (IsProtector(other, contact.Protector, sector.Id)) hostileCombatNearby++;
 
                 var score = TacticalRuntime.ScoreTarget(ship, other, contact.Vulnerability, delta, distSq, nose, weapon, sector, ship.Order.Ward is null ? flagship : escortWard) *
                     DoctrineTargetPriority(ship, other) * (other.Id == focus ? 8f : 1f);
@@ -458,11 +471,7 @@ public sealed partial class Campaign
 
                 if (fireAllowed && MountReady(ship) && enemyDist <= weapon.MaxFireRange)
                 {
-                    var heatLimit = enemy.Shield == 0 && enemyDist < weapon.PreferredRange * 1.1f
-                        ? TacticalRuntime.KillShotHeatCeiling
-                        : enemyDist > weapon.PreferredRange * 1.25f
-                            ? TacticalRuntime.ConservativeHeatCeiling
-                            : TacticalRuntime.StandardHeatCeiling;
+                    var heatLimit = TacticalHeatLimit(enemy, enemyDist, weapon);
                     var angularTargetSize = MathF.Atan2(ShipRadius(enemy) * 1.1f, enemyDist);
                     var heatTightening = ship.Heat > 55f ? Math.Clamp(1f - (ship.Heat - 55f) * 0.012f, 0.58f, 1f) : 1f;
                     var fireTolerance = MathF.Max(0.045f, (weapon.AimTolerance + angularTargetSize * 0.55f) * heatTightening);

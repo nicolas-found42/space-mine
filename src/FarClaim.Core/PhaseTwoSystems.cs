@@ -2142,6 +2142,21 @@ public sealed partial class Campaign
 
     // ---------- step for 2C ----------
 
+    private int CloseP2Procurement(P2ProcurementOrder order)
+    {
+        var refund = order.HeldCredits;
+        order.HeldCredits = 0;
+        order.Active = false;
+        order.ClosedTick = State.Tick;
+        if (refund > 0)
+        {
+            Of(Banner.Freehold).Credits = checked(Of(Banner.Freehold).Credits + refund);
+            RecordEconomy(EconomyEntryKind.FreightRelease, order.Sector, Banner.Freehold, EconomyAccount.Escrow,
+                EconomyAccount.Faction, refund);
+        }
+        return refund;
+    }
+
     private void StepP2Directives()
     {
         if (State.P2Overclocks is { Count: > 0 } overclocks)
@@ -2247,16 +2262,7 @@ public sealed partial class Campaign
                 if (!order.Active) continue;
                 if (State.Tick >= order.ExpiryTick)
                 {
-                    var refund = order.HeldCredits;
-                    order.HeldCredits = 0;
-                    order.Active = false;
-                    order.ClosedTick = State.Tick;
-                    if (refund > 0)
-                    {
-                        Of(Banner.Freehold).Credits = checked(Of(Banner.Freehold).Credits + refund);
-                        RecordEconomy(EconomyEntryKind.FreightRelease, order.Sector, Banner.Freehold, EconomyAccount.Escrow,
-                            EconomyAccount.Faction, refund);
-                    }
+                    var refund = CloseP2Procurement(order);
                     order.Note = order.Note!.Contains("expired", StringComparison.Ordinal) ? order.Note : $"{order.Note}; expired; unspent {refund} cr refunded";
                     continue;
                 }
@@ -2292,16 +2298,7 @@ public sealed partial class Campaign
                 }
                 if (order.UnitsFilled >= order.Units)
                 {
-                    var refund = order.HeldCredits;
-                    order.HeldCredits = 0;
-                    order.Active = false;
-                    order.ClosedTick = State.Tick;
-                    if (refund > 0)
-                    {
-                        Of(Banner.Freehold).Credits = checked(Of(Banner.Freehold).Credits + refund);
-                        RecordEconomy(EconomyEntryKind.FreightRelease, order.Sector, Banner.Freehold, EconomyAccount.Escrow,
-                            EconomyAccount.Faction, refund);
-                    }
+                    var refund = CloseP2Procurement(order);
                     order.Note = $"Fulfilled {order.Units}/{order.Units} at or below limit {order.LimitPrice}; {refund} cr returned.";
                 }
             }
@@ -3070,6 +3067,18 @@ public sealed partial class Campaign
     public const int P2ReportFreshnessSeconds = 120;
     public const int P2ReportLastKnownSeconds = 30;
 
+    private enum P2ObservationChainIssue { None, Disconnected, Stale }
+
+    private P2ObservationChainIssue P2ObservationChainIssueFor(SectorId sector, RelayReading reading)
+    {
+        if (reading.Source == RelayObservation.None && Flagship.Sector != sector && !TryGetScoutReport(sector, out _))
+            return P2ObservationChainIssue.Disconnected;
+        if (reading.Source == RelayObservation.LastKnown &&
+            State.Tick - (reading.ObservedAt ?? State.Tick) > P2ReportLastKnownSeconds * TicksPerSecond)
+            return P2ObservationChainIssue.Stale;
+        return P2ObservationChainIssue.None;
+    }
+
     public IReadOnlyList<P2Report> P2Reports => State.P2Reports ?? (IReadOnlyList<P2Report>)[];
 
     public P2Report? P2FindReport(int id) => State.P2Reports?.Find(r => r.Id == id);
@@ -3191,14 +3200,13 @@ public sealed partial class Campaign
         var telemetry = new RelayTelemetry();
         telemetry.Refresh(this);
         var reading = telemetry.Read(sector);
-        var observed = reading.Observed && reading.Source != RelayObservation.None ||
-            Flagship.Sector == sector || TryGetScoutReport(sector, out _);
+        var observed = reading.Observed || Flagship.Sector == sector || TryGetScoutReport(sector, out _);
         if (!observed)
             return ActionResult.Reject("No observation of that sector is available to the seller; disconnected sensors cannot be sold.");
-        if (reading.Source == RelayObservation.None && Flagship.Sector != sector && !TryGetScoutReport(sector, out _))
+        var chainIssue = P2ObservationChainIssueFor(sector, reading);
+        if (chainIssue == P2ObservationChainIssue.Disconnected)
             return ActionResult.Reject("The observation chain is disconnected and the report cannot be refreshed.");
-        if (reading.Source == RelayObservation.LastKnown &&
-            State.Tick - (reading.ObservedAt ?? State.Tick) > P2ReportLastKnownSeconds * TicksPerSecond)
+        if (chainIssue == P2ObservationChainIssue.Stale)
             return ActionResult.Reject("The last-known reading is stale beyond the connected window; refresh via relay, scout or probe.");
         if (exclusive && (buyer is not { } only || only == Banner.Freehold || !Enum.IsDefined(only)))
             return ActionResult.Reject("Exclusive sale needs a named foreign buyer.");
@@ -3253,10 +3261,10 @@ public sealed partial class Campaign
         var telemetry = new RelayTelemetry();
         telemetry.Refresh(this);
         var reading = telemetry.Read(report.Sector);
-        if (reading.Source == RelayObservation.None && Flagship.Sector != report.Sector && !TryGetScoutReport(report.Sector, out _))
+        var chainIssue = P2ObservationChainIssueFor(report.Sector, reading);
+        if (chainIssue == P2ObservationChainIssue.Disconnected)
             return new(id, 0, age, report.Uncertainty, fresh, "Observation chain disconnected; the report cannot be sold while sensors are dark.");
-        if (reading.Source == RelayObservation.LastKnown &&
-            State.Tick - (reading.ObservedAt ?? State.Tick) > P2ReportLastKnownSeconds * TicksPerSecond)
+        if (chainIssue == P2ObservationChainIssue.Stale)
             return new(id, 0, age, report.Uncertainty, fresh, "Observation chain disconnected and last-known reading is stale.");
         if (buyer == Banner.Freehold || !Enum.IsDefined(buyer) || !report.PermittedBuyers.Contains((int)buyer))
             return new(id, price, age, report.Uncertainty, fresh, "That buyer is not permitted to purchase this report.");

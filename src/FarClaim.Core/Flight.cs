@@ -65,6 +65,9 @@ public sealed partial class Campaign
 
     private static float TurnRate(float mass) => Math.Clamp(4.8f - mass / 115, 1.6f, 4.1f);
 
+    private static bool DriveModuleOperational(Ship ship) =>
+        Suspended(ship) != HeatGuard.Drive && !IsModuleBurnedOut(ship, Slot.Drive);
+
     private void Fly(Ship ship, FlightInput input)
     {
         input = input.Sanitized();
@@ -98,8 +101,7 @@ public sealed partial class Campaign
         if (ship.ToolsStowed) input = input with { Mine = false, Assay = false, Pulse = false, Strip = false, Skim = false };
         var tow = TowedCargo;
         var highPower = tow == null && !input.Brake && !input.Retro && input.Thrust >= 0 && !input.Mine && !input.Assay &&
-            !input.Pulse && !input.Strip && !input.Skim && !input.Fire && ship.Heat < 92 &&
-            Suspended(ship) != HeatGuard.Drive && !IsModuleBurnedOut(ship, Slot.Drive);
+            !input.Pulse && !input.Strip && !input.Skim && !input.Fire && ship.Heat < 92 && DriveModuleOperational(ship);
         ship.TravelTicks = input.Travel && highPower ? Math.Min(TravelSpool, ship.TravelTicks + 1) : 0;
         var cruising = ship.TravelTicks == TravelSpool;
         const float burstCost = BoostShieldPerSecond * StepTime;
@@ -151,8 +153,7 @@ public sealed partial class Campaign
             FlightDynamics.AddHeat(ship, (boost ? BoostHeatPerSecond : 10) * StepTime);
         }
         var efficiency = FlightDynamics.Efficiency(ship.Heat);
-        if (input.Dash && ship.DashCooldown == 0 && !cruising && ship.Shield >= DashShieldCost &&
-            Suspended(ship) != HeatGuard.Drive && !IsModuleBurnedOut(ship, Slot.Drive))
+        if (input.Dash && ship.DashCooldown == 0 && !cruising && ship.Shield >= DashShieldCost && DriveModuleOperational(ship))
         {
             var lateral = Math.Sign(input.Strafe);
             var direction = lateral != 0 ? right * lateral : input.Thrust < 0 ? -forward : forward;

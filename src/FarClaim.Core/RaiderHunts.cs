@@ -45,6 +45,8 @@ public sealed partial class Campaign
         ship is { Alive: true, Banner: Banner.Freehold, Hull: Hull.Escort or Hull.Frigate or Hull.Capital } &&
         ship.Crew >= ship.RequiredCrew;
 
+    private bool CanSendHunter(Ship ship, ShipId id) => id != State.Flagship && CanHunt(ship);
+
     public IEnumerable<Ship> RaiderHunters(int fleet) =>
         State.Ships.Where(ship => ship.Alive && ship.Hunt?.Fleet == fleet);
 
@@ -57,7 +59,7 @@ public sealed partial class Campaign
         var label = RaiderFleetLabel(fleet);
         if (command.Ship is { } id)
         {
-            if (Find(id) is not { } ship || id == State.Flagship || !CanHunt(ship))
+            if (Find(id) is not { } ship || !CanSendHunter(ship, id))
                 return ActionResult.Reject("Send a crewed Freehold escort, frigate or capital on the hunt.");
             var sent = SendHunter(ship, fleet);
             return sent.Ok ? ActionResult.Accept($"{ship.Name} is hunting {label} at {Catalog.Sector(fleet.Position).Name}.") : sent;
@@ -67,7 +69,7 @@ public sealed partial class Campaign
             return ActionResult.Reject("Squadron not found.");
         var hunters = 0;
         foreach (var member in squad.Members)
-            if (Find(member) is { } ship && ship.Id != State.Flagship && CanHunt(ship) && SendHunter(ship, fleet).Ok)
+            if (Find(member) is { } ship && CanSendHunter(ship, ship.Id) && SendHunter(ship, fleet).Ok)
                 hunters++;
         return hunters == 0
             ? ActionResult.Reject($"Squadron '{squad.Name}' has no crewed armed hull free to hunt.")
