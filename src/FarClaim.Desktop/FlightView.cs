@@ -1513,7 +1513,7 @@ internal sealed partial class FarClaimGame
             anchor.BelowSpeedLimit ? Ink.Mint : Ink.Amber);
         var label = anchor.Ready ? "OPEN FACILITIES" : !anchor.InRange ? "APPROACH ANCHOR" : "BRAKE AT ANCHOR";
         Control(new(1040, 826, 340, 30), label, OpenLocalStation, anchor.Ready, style: ControlStyle.Primary,
-            glyph: Mark.Found, shortcut: anchor.Ready ? "F4" : null, yHitOffset: FlightHudOffset,
+            glyph: Mark.Found, shortcut: anchor.Ready ? StationKey : null, yHitOffset: FlightHudOffset,
             disabledReason: anchor.Ready ? null : !anchor.InRange
                 ? $"Approach within {Campaign.AnchorRange} u of the anchor."
                 : $"Brake below {Campaign.AnchorSpeed} u/s to open local facilities.");

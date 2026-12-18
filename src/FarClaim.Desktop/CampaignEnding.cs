@@ -114,7 +114,9 @@ internal sealed partial class FarClaimGame
         Metric(new(343, 480, 238, 60), "CAPTURES", $"{record.Captures:N0}", Ink.Text);
         Metric(new(601, 480, 238, 60), "ELAPSED", ElapsedLabel(record.Tick), Ink.Text);
         Metric(new(859, 480, 238, 60), "BALANCE", $"{campaign.Credits:N0} CR", Ink.Text);
-        DrawTrimmed("Keep flying this frontier, or chart a new expedition from the title.",
+        DrawTrimmed(settings.GuidedCampaign && CurrentLesson() is var next && next != 23
+            ? $"Continue Playing to learn {Lessons[next]} in this company."
+            : "Keep flying this frontier, or chart a new expedition from the title.",
             343, 600, 752, 15, Ink.Dim);
         Control(new(343, 664, 400, 48), "CONTINUE PLAYING [ENTER]", ContinueAfterEnding,
             style: ControlStyle.Primary, glyph: Mark.Pilot, primaryFocus: true);

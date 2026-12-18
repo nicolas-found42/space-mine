@@ -251,6 +251,11 @@ internal sealed partial class FarClaimGame
             else if (!MoveChartFocus(direction.X, 0)) MoveFocusAcross(direction.X);
             return true;
         }
+        if (Press(Buttons.Y) && CanShowLesson)
+        {
+            OpenTraining();
+            return true;
+        }
         if (Press(Buttons.RightShoulder))
         {
             FocusPrimaryAction();

@@ -443,6 +443,15 @@ internal sealed partial class FarClaimGame : Game
             lastMouse = mouse;
             return;
         }
+        if (trainingOpen && !trainingBeforeLaunch && (PadPressed(Buttons.Y) ||
+            fieldNotes && (PadPressed(Buttons.B) || PressBind(Bind.Back))))
+        {
+            fieldNotes = !fieldNotes;
+            focus = -1;
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
         if (deck is Deck.FirstRun or Deck.Setup)
         {
             var direction = pad.IsConnected ? RepeatControllerDirection(pad, elapsed) : Point.Zero;
@@ -705,7 +714,8 @@ internal sealed partial class FarClaimGame : Game
                     if (radialPinned) radialPinned = false;
                     else JumpFromHelm();
                 }
-                else if (campaign.Flagship.Docked && FlightPressed(Buttons.RightShoulder)) OpenLocalStation();
+                else if (FlightPressed(Buttons.RightShoulder) && (campaign.Flagship.Docked ||
+                    campaign.Local.Port == null && campaign.AssessAnchor(campaign.Flagship.Sector) is { Ready: true })) OpenLocalStation();
                 else if (campaign.Flagship.Docked && CharterLockReason is null && FlightPressed(Buttons.LeftShoulder))
                     Navigate(Deck.Charter);
                 else if (FlightPressed(Buttons.Y)) OpenMiningOperations();

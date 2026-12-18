@@ -16,7 +16,9 @@ internal sealed partial class FarClaimGame
         draw.Rect(248, 398, 940, 1, Ink.Line);
         Section("FIRST OBJECTIVE", 248, 429, Ink.Amber, Mark.Charter);
         DrawGuideParagraph(Briefing(0).How, 248, 468, 928, 18, Ink.Text);
-        DrawGuideParagraph("This is your campaign. Your ship, credits and choices carry forward. Turn guidance off or back on in Settings.",
+        DrawGuideParagraph(controllerActive
+            ? $"Menus: move the left stick to point, {PadLabel(Buttons.A)} to select. {PadLabel(Buttons.RightShoulder)} highlights a suggested action. {PadLabel(Buttons.Start)} then {PadLabel(Buttons.Y)} opens your current lesson."
+            : "This is your campaign. Your ship, credits and choices carry forward. Open Settings → Tutorial for help.",
             248, 568, 928, 16, Ink.Dim);
         Control(new(248, 658, 330, 56), "SKIP TUTORIAL", () => LeaveTraining(true),
             shortcut: controllerActive ? PadLabel(Buttons.B) : Shortcut(Bind.Back));
@@ -49,9 +51,9 @@ internal sealed partial class FarClaimGame
         var p = campaign.State.Progress;
         var terms = campaign.QuoteRatification(campaign.State.RatificationPath);
         if (campaign.State.Revocation != null) return "Charter revoked. Review the ending in Charters.";
-        if (deck == Deck.Cockpit && ship.Docked && index is 12 or 13 or 16 or 17)
+        if (deck == Deck.Cockpit && ship.Docked && index is 13 or 16 or 17)
             return $"Release clamps with {DockKey} to fly.";
-        if (deck == Deck.Cockpit && controllerActive && index is 9 or 10 or 20 or 21)
+        if (deck == Deck.Cockpit && controllerActive && (index is 9 or 10 or 21 || index == 20 && UncrewedShip() != null))
             return $"Hold {PadLabel(Buttons.Back)}. Point LS at Fleet. Press {PadLabel(Buttons.A)}.";
         return index switch
         {
@@ -66,7 +68,7 @@ internal sealed partial class FarClaimGame
                 ? $"Press {BrakeKey} for Charters. Review the Wake reward." : "Open Charters and select Passage.",
             6 when charterRewardAward == Campaign.WakeAward => "Choose a reward. Cash helps pay for the next hull.",
             6 => "Select Review Wake Award or redeem the next award.",
-            7 => "Station · Fittings · Compare cost, mass and capacity.",
+            7 => "Fittings · Select Hold. Fit a Pannier for more cargo space.",
             8 when port?.Build is { Buyer: Banner.Freehold } => "Yard busy. Check inputs and let construction finish.",
             8 when !ship.Docked => $"Dock with {DockKey} at a friendly shipyard.",
             8 when deck == Deck.Station && service == ServicePage.Shipyard => "Queue a Wren rig. Keep credits for hiring.",
@@ -77,30 +79,91 @@ internal sealed partial class FarClaimGame
             10 when campaign.State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold && s.Order.Duty == Duty.Mine)
                 => "Miner dispatched. Check its status and wait for cargo.",
             10 => "Fleet · Mine ore at Wake. Set Exchange. Transmit Order.",
-            11 when port?.Has(Facility.Refinery) != true => "Station · Facilities · Build a refinery at home.",
+            11 when NeedsRefineryCash =>
+                $"Need {campaign.FacilityBuildPrice(Catalog.Home, Facility.Refinery) - campaign.Credits} cr more. Redeem Charters or wait for crew sales.",
+            11 when port?.Has(Facility.Refinery) != true && campaign.Local.Id == Catalog.Home =>
+                $"Facilities · Refinery costs {campaign.FacilityBuildPrice(Catalog.Home, Facility.Refinery)} cr. Select Build.",
+            11 when port?.Has(Facility.Refinery) != true => "Return to Wake. Build a refinery under Facilities.",
             11 when port.Integrity <= 0 => "Repair the station to restart its refinery.",
             11 when Campaign.DepotSpendable(port, Material.Ore, PortSupplyPriority.Industry) >= 2 ||
                 Campaign.DepotSpendable(port, Material.Ice, PortSupplyPriority.Industry) >= 2 =>
                 "Inputs stocked. Watch refinery output and storage.",
             11 => "Deliver 2 t of ore or ice to the refinery depot.",
-            12 => $"Plot a nearby lane in Atlas. Fly to the gate. Jump with {(controllerActive ? FlightKey(Buttons.B) : Shortcut(Bind.Jump))}.",
+            12 => DepartureStep(),
+            13 when port == null && campaign.AssessAnchor(ship.Sector) is { Ready: false } =>
+                "Station · Locate Anchor. Fly to its marker and brake.",
+            13 when port?.Owner == Banner.Freehold => DepartureStep(),
             13 => "Station · Facilities · Check relay costs at a new site.",
-            14 => "Atlas · Routes · Supply the dark relay with cells.",
-            15 => "Compare prices in Atlas or transmit a Haul order.",
+            14 when ship.Sector != Catalog.Home && ship.Cargo.Cells > 0 => ship.Docked
+                ? "Exchange · Flux cells · Store spare cells to power this relay."
+                : $"Dock with {DockKey}. Store your spare cells in the new depot.",
+            14 => "Fleet · Haul cells to the new depot. Check Atlas Routes.",
+            15 => "Fleet · Try Auto-supply local relay or trade for a profit.",
             16 => $"Select Trace. Aim at a rich seam and hold {CutKey}.",
             17 => $"Brake in a vapor ring. Hold {CutKey} clear of rock.",
             18 when campaign.State.RatificationPath != RatificationPath.SevenClaim => terms.Requirement,
-            18 => $"Capture a hull, defeat a hostile or sign treaties ({p.Treaties}/2).",
+            18 => $"Atlas · Foreign port · Review Trade ({p.Treaties}/2) or defeat a hostile.",
             19 => "Protect a relay or board a disabled hostile hull.",
-            20 => "Order more hulls at a yard. Hire crews in Fleet.",
+            20 when UncrewedShip() is { } hull => $"Fleet · Hire crew for {hull.Name}. Assign a job.",
+            20 => $"Wake Shipyard · Order another Wren ({campaign.AssessCorridor().Crewed}/5 crewed).",
             21 => "Check idle orders and routes in Fleet. Keep delivering.",
             22 when campaign.AssessCorridor().Claims > ribbonClaims => "Atlas · Routes · Restore fuel or clear contested links.",
+            22 when AcquisitionTarget() is { } market => $"Atlas · {Catalog.Sector(market.Id).Name} · Embassy · Acquire Port.",
             22 => "Extend a connected lane. Build and supply a relay.",
             23 when p.Won => "Charter ratified. Review your campaign in Charters.",
-            23 when p.RequiresCorridorProof && p.CorridorProof == null => "Charters · Security · Pledge a corridor proof.",
+            23 when p.RequiresCorridorProof && p.CorridorProof == null => "Charters · Security · Pledge Reserve Endurance.",
             23 when p.CorridorProof is { } proof && !campaign.CorridorCertified() => DescribeCorridorProof(proof),
             _ => "Defend the links and keep all seven relays supplied."
         };
+    }
+
+    private bool NeedsRefineryCash => campaign.At(Catalog.Home).Port is { Owner: Banner.Freehold } home &&
+        !home.Has(Facility.Refinery) && campaign.Credits < campaign.FacilityBuildPrice(Catalog.Home, Facility.Refinery);
+
+    private Ship? UncrewedShip() => campaign.State.Ships.FirstOrDefault(s => s.Alive && s.Banner == Banner.Freehold &&
+        s.Id != campaign.Flagship.Id && s.Crew < s.RequiredCrew);
+
+    private Sector? AcquisitionTarget() => campaign.State.Sectors.FirstOrDefault(s =>
+        s.Port is { Owner: not Banner.Freehold } port && campaign.Charted(s.Id) && !campaign.IsDeadspace(s.Id) &&
+        campaign.Between(Banner.Freehold, port.Owner) != Relation.War && s.HostileSeconds <= 0 &&
+        campaign.GetCommercialInfluence(s.Id) >= 100 && BordersFreehold(s.Id));
+
+    private bool BordersFreehold(SectorId sector)
+    {
+        foreach (var neighbor in campaign.Network.Neighbors(sector))
+            if (campaign.At(neighbor).Port?.Owner == Banner.Freehold) return true;
+        return false;
+    }
+
+    private string DepartureStep()
+    {
+        var ship = campaign.Flagship;
+        if (ship.Docked)
+        {
+            var kit = Catalog.Station(Facility.Relay);
+            var cargo = AvailableConstructionCargo(ship);
+            if (!cargo.Covers(kit.Cost) || cargo.Cells == kit.Cost.Cells)
+                return $"Withdraw {kit.Cost.Alloy} alloy and {kit.Cost.Cells + 5} cells. Aboard {cargo.Alloy} and {cargo.Cells}.";
+            if (campaign.Credits < kit.Price) return $"Keep {kit.Price} cr for a relay. Earn cash or redeem awards.";
+            return $"Undock with {DockKey} from Pilot. Open Atlas and pick an empty site.";
+        }
+        if (laneLocked) return $"Fly to the gate. Press {(controllerActive ? FlightKey(Buttons.B) : Shortcut(Bind.Jump))} to jump.";
+        return "Atlas · Claims · Pick a nearby empty dot. Plot Claim Course.";
+    }
+
+    private string? LoadKitFocus()
+    {
+        if (deck != Deck.Station) return "STATION F4";
+        if (service != ServicePage.Exchange) return "EXCHANGE";
+        var kit = Catalog.Station(Facility.Relay);
+        var cargo = AvailableConstructionCargo(campaign.Flagship);
+        var mat = cargo.Alloy < kit.Cost.Alloy ? Material.Alloy : Material.Cells;
+        if (mat == Material.Cells && cargo.Cells > kit.Cost.Cells) return campaign.Credits >= kit.Price ? "DEPART BERTH" : "CHARTERS F3";
+        if (commodity != mat) return $"SELECT {MaterialLabel(mat)}";
+        var need = (mat == Material.Alloy ? kit.Cost.Alloy : kit.Cost.Cells + 5) - cargo[mat];
+        var lot = need >= 5 ? 5 : 1;
+        if (maxMarketLot || marketQuantity != lot) return $"{lot}T";
+        return "WITHDRAW";
     }
 
     // Focus never executes an order. Confirmation is always a separate press.
@@ -110,23 +173,49 @@ internal sealed partial class FarClaimGame
 
     private int GuidedFocus()
     {
-        if (!settings.GuidedCampaign || practice != null || deck is not (Deck.Station or Deck.Fleet or Deck.Charter or Deck.Atlas))
+        if (!CanShowLesson)
             return -1;
         var next = CurrentLesson();
         string? target = next switch
         {
             5 => deck != Deck.Station ? "STATION F4" : service == ServicePage.Exchange ? "SELL HOLD" : "EXCHANGE",
             6 when deck != Deck.Charter => "CHARTERS F3",
+            7 when deck != Deck.Station => "STATION F4",
+            7 => service != ServicePage.Fittings ? "FITTINGS" : slot != Slot.Hold ? "HOLD" : "INSTALL",
             8 when deck != Deck.Station => "STATION F4",
             8 => service == ServicePage.Shipyard ? "ORDER ON SLIPWAY" : "SHIPYARD",
             9 when deck == Deck.Station && service == ServicePage.Shipyard &&
                 campaign.Local.Port?.LastLaunchedHull is { } id && campaign.Find(id) is { Alive: true } ship => $"MANAGE {ship.Name}",
             9 => deck == Deck.Fleet ? "RECRUIT CREW" : "FLEET F2",
             10 => deck == Deck.Fleet ? GuidedDispatchTarget : "FLEET F2",
+            11 when NeedsRefineryCash && (campaign.State.Progress.Earned & ~campaign.State.Progress.Settled) != 0 =>
+                deck == Deck.Charter ? null : "CHARTERS F3",
             11 or 13 when deck != Deck.Station => "STATION F4",
             11 or 13 when service != ServicePage.Facilities => "FACILITIES",
+            11 => "BUILD REFINERY",
+            12 when campaign.Flagship.Docked => LoadKitFocus(),
+            14 when campaign.Flagship.Docked && campaign.Flagship.Sector != Catalog.Home && campaign.Flagship.Cargo.Cells > 0 =>
+                deck != Deck.Station ? "STATION F4" : service != ServicePage.Exchange ? "EXCHANGE" :
+                commodity != Material.Cells ? $"SELECT {MaterialLabel(Material.Cells)}" : !maxMarketLot ? "MAX" : "STORE",
+            15 => deck == Deck.Fleet ? "AUTO-SUPPLY LOCAL RELAY" : "FLEET F2",
+            18 when deck != Deck.Atlas => "ATLAS TAB",
+            18 when postureDraft?.Target == Relation.Trade => "AUTHORIZE",
+            18 when campaign.At(selectedSector).Port is { Owner: not Banner.Freehold } other &&
+                campaign.Between(Banner.Freehold, other.Owner) == Relation.Neutral => "REVIEW TRADE",
+            20 when UncrewedShip() != null => deck == Deck.Fleet ? "RECRUIT CREW" : "FLEET F2",
+            20 when deck != Deck.Station => "STATION F4",
+            20 => service == ServicePage.Shipyard ? "ORDER ON SLIPWAY" : "SHIPYARD",
+            21 when deck != Deck.Fleet => "FLEET F2",
             12 or 14 or 22 when deck != Deck.Atlas => "ATLAS TAB",
-            23 => deck == Deck.Charter ? "SECURITY" : "CHARTERS F3",
+            22 when postureDraft is { Embassy: true } => "ACQUIRE PORT · INFLUENCE 100/100",
+            22 when AcquisitionTarget() is { } port => port.Id == selectedSector ? "OPEN EMBASSY" : Catalog.Sector(port.Id).Name,
+            12 or 22 when layer != ChartLayer.Claims => "CLAIMS",
+            12 or 22 when IsOpenClaimAnchor(campaign.At(selectedSector)) && selectedSector != campaign.Flagship.Sector => "PLOT CLAIM COURSE",
+            12 or 22 when AdjacentSite() is { } site => Catalog.Sector(site.Id).Name,
+            23 when deck != Deck.Charter => "CHARTERS F3",
+            23 when campaign.CanFileRatification => "FILE RATIFICATION",
+            23 when branch != Branch.Security => "SECURITY",
+            23 when campaign.State.Progress.CorridorProof == null => "PLEDGE RESERVE ENDURANCE",
             _ => null
         };
         return target == null ? -1 : hotspots.FindIndex(h => h.Enabled && h.Label == target);
@@ -134,7 +223,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawMissionStrip()
     {
-        if (!settings.GuidedCampaign || practice != null || deck is not (Deck.Station or Deck.Fleet or Deck.Charter or Deck.Atlas)) return;
+        if (!CanShowLesson) return;
         var index = CurrentLesson();
         draw.Rect(0, 84, Width, 25, Instrument);
         DrawMark(Mark.Pilot, new(43, CommandAlertRow.Center.Y), 7, Ink.Amber);
@@ -142,9 +231,9 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(MissionStep(index), 350, 88, 700, 15, Ink.Text);
         var primary = GuidedFocus();
         var canFocus = primary >= 0 || hotspots.Exists(h => h.Enabled && h.PrimaryFocus);
-        var hint = controllerActive && canFocus
-            ? $"{PadLabel(Buttons.RightShoulder)} focus next · {PadLabel(Buttons.A)} confirm"
-            : MissionProgress(index);
-        DrawTrimmed(hint, 1054, 88, 355, 14, Cyan);
+        var hint = !controllerActive ? MissionProgress(index) : canFocus
+            ? $"{PadLabel(Buttons.Y)} lesson · {PadLabel(Buttons.RightShoulder)} focus · {PadLabel(Buttons.A)} confirm"
+            : $"{PadLabel(Buttons.Y)} lesson · LS cursor · {PadLabel(Buttons.A)} select";
+        DrawTrimmed(hint, 1054, 88, 355, RibbonTextSize(hint, 355, 14), Cyan);
     }
 }

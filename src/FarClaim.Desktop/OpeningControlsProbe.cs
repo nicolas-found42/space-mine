@@ -590,6 +590,56 @@ internal sealed partial class FarClaimGame
                 campaign.State.RatificationPath = RatificationPath.Logistics;
                 if (LessonMet(18)) throw new InvalidOperationException("Treaties met a logistics path.");
                 Console.WriteLine("Guided save passed: stable seam, station and yard focus, survey restored, berth fixture sold, charter prompt, commissioned fixture hired, dispatch prompt, optional goal return and path-specific qualification.");
+                campaign.State.RatificationPath = RatificationPath.SevenClaim;
+                settings.TrackedLesson = -1;
+                Pad(Buttons.Y);
+                if (!trainingOpen || lessonIndex != 10) throw new InvalidOperationException("Deck shortcut did not recover dispatch.");
+                break;
+            case 121:
+                Pad(Buttons.Y);
+                if (!fieldNotes) throw new InvalidOperationException("No field notes.");
+                break;
+            case >= 122 and < 146:
+                lessonIndex = frame - 122;
+                captureNext = $"49-field-{lessonIndex:00}";
+                break;
+            case 146:
+                Pad(Buttons.B);
+                if (fieldNotes || !trainingOpen) throw new InvalidOperationException("Notes closed the campaign lesson.");
+                Pad(Buttons.B);
+                if (deck != Deck.Fleet || !settings.GuidedCampaign) throw new InvalidOperationException("Lost fleet on return.");
+                var ledger = campaign.State.Progress;
+                ledger.Delivered = 100;
+                ledger.Smelted = 1;
+                if (CurrentLesson() != 7) throw new InvalidOperationException("Skipped fitting after the first refinery batch.");
+                ledger.Refit = 1;
+                if (CurrentLesson() != 12) throw new InvalidOperationException("Expected first flight to the frontier.");
+                Navigate(Deck.Station);
+                service = ServicePage.Exchange;
+                commodity = Material.Ore;
+                campaign.Flagship.Cargo = default;
+                break;
+            case 147:
+                Pad(Buttons.RightShoulder);
+                RequireFocus($"SELECT {MaterialLabel(Material.Alloy)}");
+                Pad(Buttons.A);
+                var log = campaign.State.Progress;
+                log.Condensed = 0;
+                log.VisitedMask = 3;
+                log.FieldPorts = 1;
+                if (LessonMet(14)) throw new InvalidOperationException("Building a port is not proof of fuel delivery.");
+                campaign.State.RatificationRecord = new(campaign.State.Tick, RatificationPath.SevenClaim,
+                    log.Delivered, 0, 0, 0, null);
+                if (CurrentLesson() != 15) throw new InvalidOperationException("Victory dropped outstanding freight.");
+                log.HaulDeliveries = 1;
+                if (CurrentLesson() != 16) throw new InvalidOperationException("Victory dropped extraction.");
+                log.Assayed = 1;
+                if (CurrentLesson() != 17) throw new InvalidOperationException("Victory dropped fuel work.");
+                log.Condensed = 1;
+                if (CurrentLesson() != 19) throw new InvalidOperationException("Victory dropped defense.");
+                log.RaidsWon = 1;
+                if (CurrentLesson() != 23 || !LessonMet(23)) throw new InvalidOperationException("No completion after remaining skills.");
+                Console.WriteLine("Continuous guide passed: deck recovery, field notes, fitting, supplies, later skills after victory.");
                 Exit();
                 break;
         }

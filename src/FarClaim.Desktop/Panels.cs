@@ -142,6 +142,12 @@ internal sealed partial class FarClaimGame
         draw.Rect(0, CommandAlertRow.Bottom - 1, Width, 1, Ink.Alpha(Ink.Red, 142));
         DrawMark(Mark.Warning, new(43, CommandAlertRow.Center.Y), 7, Ink.Red);
         var messageStart = 61;
+        var alertRight = Width - 36;
+        if (CanShowLesson && controllerActive)
+        {
+            alertRight -= 325;
+            DrawTrimmed($"{PadLabel(Buttons.Y)} lesson · {PadLabel(Buttons.RightShoulder)} focus next", alertRight + 12, 88, 315, 14, Cyan);
+        }
         var textSize = portraitConsole ? 19 : 15;
         var textY = portraitConsole ? 87 : 89;
         if (homeAlert is { } alert)
@@ -154,7 +160,7 @@ internal sealed partial class FarClaimGame
             messageStart = homeAction.Right + 17;
             if (alert.Defence is { } defence)
             {
-                DrawTrimmed(defence, messageStart, textY, Width - messageStart - 36, textSize, Ink.Text);
+                DrawTrimmed(defence, messageStart, textY, alertRight - messageStart, textSize, Ink.Text);
                 return;
             }
         }
@@ -164,7 +170,7 @@ internal sealed partial class FarClaimGame
             var stamp = age == 0 ? "RADIO" : $"RADIO / {age}S AGO";
             draw.Text(stamp, messageStart, 89, 13, Ink.Dim);
             var body = messageStart + (int)draw.Mono.Measure(stamp, 13) + 12;
-            DrawTrimmed(NamedRadioText(radio), body, 89, Width - body - 36, 13, Ink.Text);
+            DrawTrimmed(NamedRadioText(radio), body, 89, alertRight - body, 13, Ink.Text);
         }
     }
 

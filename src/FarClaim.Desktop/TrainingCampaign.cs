@@ -28,7 +28,7 @@ internal sealed partial class FarClaimGame
             0 => p.Surveyed > 0,
             1 => p.HandMined > 0,
             2 => p.Collected > 0,
-            3 => TonsToLoad == 0,
+            3 => FirstSaleComplete || TonsToLoad == 0,
             4 => campaign.Flagship.Docked || FirstSaleComplete,
             5 => FirstSaleComplete,
             6 => p.Settled != 0,
@@ -39,7 +39,8 @@ internal sealed partial class FarClaimGame
             11 => p.Smelted > 0,
             12 => (p.VisitedMask & ~1) != 0,
             13 => p.FieldPorts > 0 || ribbonClaims >= 2,
-            14 => ribbonClaims >= 2,
+            14 => ribbonClaims >= 2 && campaign.State.Sectors.Any(s => s.Id != Catalog.Home &&
+                s.Port is { Owner: Banner.Freehold, Stock.Cells: > 0 } port && port.Has(Facility.Relay) && campaign.Supplied(s.Id)),
             15 => p.TradeProfit > 0 || p.HaulDeliveries > 0,
             16 => p.Assayed > 0 || p.CoresSplit > 0,
             17 => p.Condensed > 0,
@@ -55,13 +56,24 @@ internal sealed partial class FarClaimGame
 
     private int CurrentLesson()
     {
-        if (campaign.State.RatificationRecord != null) return Lessons.Length - 1;
+        // Ratification is permanent. Keep teaching the remaining skills in this save
+        // even if a relay goes dark or a ship is lost during open play.
+        if (campaign.State.RatificationRecord != null)
+        {
+            if (IsSpecialization(settings.TrackedLesson) && !LessonMet(settings.TrackedLesson)) return settings.TrackedLesson;
+            for (var skill = 0; skill < Lessons.Length; skill++)
+                if (IsSpecialization(skill) && !LessonMet(skill)) return skill;
+            return Lessons.Length - 1;
+        }
         if (!FirstSaleComplete && TonsToLoad == 0) return campaign.Flagship.Docked ? 5 : 4;
         var pinned = settings.TrackedLesson;
         if (IsSpecialization(pinned) && !LessonMet(pinned)) return pinned;
-        for (var i = 0; i < Lessons.Length - 1; i++)
+        // Pay the first crew before spending on fittings. Teach freight while
+        // supplying the first outpost. Keep scarce rocks and raids off the critical path.
+        ReadOnlySpan<int> route = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 7, 12, 13, 14, 15, 20, 21, 18, 22];
+        foreach (var i in route)
         {
-            if (IsSpecialization(i) || FirstSaleComplete && i < 6) continue;
+            if (FirstSaleComplete && i < 6) continue;
             if (!LessonMet(i)) return i;
         }
         return Lessons.Length - 1;
@@ -99,7 +111,7 @@ internal sealed partial class FarClaimGame
             6 => ("Charters pay for milestones. A reward choice can close off the other offers.",
                 $"Open Charters{(controllerActive && campaign.Flagship.Docked ? $" with {BrakeKey} in the docked cockpit" : " from the top bar")}. Choose Passage and review Cash at the Wake. Take cash or a blueprint.", "Settle a charter reward", 0),
             7 => ("Extra capacity adds mass. A stronger drive can offset the slower acceleration.",
-                "At the station, open Fittings. Compare hold and thrust before buying. Keep money for wages. This lesson is optional.", "Install a fitting", 18),
+                "At the station, open Fittings. Compare hold and thrust before buying. Keep money for wages. A Pannier frame adds room for relay supplies.", "Install a fitting", 18),
             8 => ("A second hull can earn money while you explore. A queued ship needs time and materials.",
                 "Open Station, then Shipyard. Order a Wren rig. Check the slipway for shortages. Wait for launch before hiring.", "Commission a second hull", 19),
             9 => ("A launched hull needs a crew and a paid shift. An empty ship cannot run an order.",
@@ -111,15 +123,15 @@ internal sealed partial class FarClaimGame
             12 => ("The Atlas shows connected lanes. A plotted destination still needs a jump.",
                 $"Open Atlas with {atlas}. Select a neighbouring sector and plot a course. Return to flight, follow the gate marker and press {jump} in range.", "Visit another sector", 0),
             13 => ("A relay extends your corridor. Its bill includes materials and credits.",
-                "Inspect a neutral destination in Atlas. Bring the listed alloy and cells. Fly to the anchor and establish a relay. Check its owner.", "Establish a second claim", 0),
+                "Pick an empty site next to your territory. Plot Claim Course. After jumping, open Station and Locate Anchor. Brake inside the marker and build Claim Relay.", "Establish a second claim", 0),
             14 => ("A relay with no flux cells goes dark. A disconnected link can cut off every port beyond it.",
-                "Check Routes in Atlas. Store cells at a short depot, then send a hauler from a stocked port. Inspect inbound tonnes and the supply timer.", "Keep two claims connected", 0),
+                "Dock at the new port. At Exchange choose Flux cells, then Store. Leave spare cells in its depot for each recharge. Check Atlas → Routes for dark links.", "Stock a second linked relay", 0),
             15 => ("Freight contracts and depot transfers settle differently. A funding hold ties up credits.",
-                "Compare buy and sell prices across ports. Load a freight lot at its source. Deliver at its named Exchange before the timer, or run a haul order.", "Earn a trading profit or finish a haul", 0),
+                "Fleet → pick a crewed ship. Haul flux cells from Wake to the new port. Pick Depot, transmit and check its receipt. Or buy low and sell at a higher price.", "Earn a trading profit or finish a haul", 0),
             16 => ("Precision tools recover valuable seams. Excess heat cuts output.",
                 $"Use {nextMode} to select Trace. Aim at a high-grade vein and hold {CutKey}. For a core, select Pulse and steady the ship with {BrakeKey}.", "Assay a vein or split a core", 7),
             17 => ("Fuel ice can save a return trip. Keep the beam clear of solid rock.",
-                $"Survey a vapor cloud. Fly inside slowly and hold {CutKey} in Bulk. Open Mining with {OperationsKey} to convert ice or keep it for the depot.", "Condense vapor", 0),
+                $"Survey ice. Enter its ring below {Campaign.SkimSpeed} u/s and {Campaign.SkimHeat}% heat. Point away from rock and hold {CutKey} in Bulk. Open Mining with {OperationsKey} to convert ice.", "Condense vapor", 0),
             18 when campaign.State.RatificationPath != RatificationPath.SevenClaim => (terms.Name, terms.Requirement, "Qualify for your selected path", 0),
             18 => ("A gun can track only inside its arc. Releasing manual aim restores automatic lead.",
                 $"{(controllerActive && !settings.ShipRelativeMovement ? $"Steer with {MoveStick}. Fine-tune guns with {AimStick}. " : "Turn the nose toward the target. ")}Fire with {fire} in bursts. For a peaceful route, sign two trade treaties.", "One defeat, one capture or two treaties", 9),
@@ -141,6 +153,7 @@ internal sealed partial class FarClaimGame
         trainingBeforeLaunch = beforeLaunch;
         trainingReturn = beforeLaunch ? Deck.Setup : deck == Deck.Settings ? settingsReturnDeck : deck;
         trainingOpen = true;
+        fieldNotes = false;
         lessonIndex = beforeLaunch ? 0 : CurrentLesson();
         Navigate(Deck.Setup);
         focus = -1;
@@ -165,6 +178,7 @@ internal sealed partial class FarClaimGame
     private void DrawTraining()
     {
         if (trainingBeforeLaunch) { DrawFirstMission(); return; }
+        if (fieldNotes) { DrawFieldNotes(); return; }
         var chapter = lessonIndex / LessonsPerChapter;
         var first = chapter * LessonsPerChapter;
         var lesson = Briefing(lessonIndex);
@@ -172,6 +186,8 @@ internal sealed partial class FarClaimGame
         Section("FAR CLAIM    /    TRAINING CAMPAIGN", 152, 113, Ink.Amber, Mark.Pilot);
         draw.Head(Chapters[chapter], 149, 152, 46, Ink.Text);
         draw.Right($"{lessonIndex + 1:00}  /  {Lessons.Length}", 1284, 170, 20, Cyan);
+        Control(new(840, 145, 284, 54), "FIELD NOTES", () => { fieldNotes = true; focus = -1; },
+            glyph: Mark.Pilot, shortcut: controllerActive ? PadLabel(Buttons.Y) : null);
         for (var i = 0; i < Chapters.Length; i++)
         {
             var tab = i;
@@ -189,8 +205,8 @@ internal sealed partial class FarClaimGame
         var goal = LessonMet(lessonIndex) ? "DONE" : "GOAL";
         Section(goal, 578, 327, Ink.Mint, Mark.Charter);
         DrawTrimmed(lesson.Goal, 674, 326, 600, 18, Ink.Text);
-        var y = 378 + DrawGuideParagraph(lesson.Why, 578, 378, 696, 17, Ink.Text);
-        DrawGuideParagraph(lesson.How, 578, y + 20, 696, 16, Cyan);
+        var y = 367 + DrawGuideParagraph(lesson.Why, 578, 367, 696, 16, Ink.Text);
+        DrawGuideParagraph(lesson.How, 578, y + 12, 696, 16, Cyan);
         if (lesson.Drill > 0)
             Control(new(578, 605, 410, 43), "PRACTISE LESSON", () =>
             {
@@ -211,9 +227,10 @@ internal sealed partial class FarClaimGame
                 LeaveTraining(false);
             }, visible: tracking ? "FOLLOW MAIN GOAL" : "TRACK SIDE GOAL");
         }
-        var tip = IsSpecialization(lessonIndex) ? "Optional skill. After your first sale you can track this goal in your campaign."
-            : "Check marks follow your save. Practice is separate. Return to the campaign to make progress.";
-        DrawTrimmed(tip, 153, 671, 1120, 15, Ink.Dim);
+        var tip = IsSpecialization(lessonIndex) ? "Continue Playing after victory to finish remaining skills."
+            : "Field notes explain each move. Practice is separate.";
+        DrawTrimmed(controllerActive ? $"Left stick points · {PadLabel(Buttons.A)} selects · {PadLabel(Buttons.Y)} field notes · {PadLabel(Buttons.B)} back" : tip,
+            153, 671, 1120, 15, Ink.Dim);
         Control(new(151, 730, 322, 53), "SKIP TUTORIAL", () => LeaveTraining(true), visible: "STOP GUIDANCE");
         Control(new(493, 730, 290, 53), "CURRENT LESSON", () => lessonIndex = CurrentLesson(),
             visible: "CURRENT LESSON");
