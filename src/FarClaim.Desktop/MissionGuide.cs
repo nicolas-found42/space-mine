@@ -102,9 +102,14 @@ internal sealed partial class FarClaimGame
             14 when ship.Sector != Catalog.Home && port is { Owner: Banner.Freehold, Stock.Cells: > 0 } &&
                 campaign.Local.Controller != Banner.Freehold && ship.Docked =>
                 $"Hold for {Campaign.ClaimThresholdSeconds} s after charging. Check progress in Atlas.",
+            14 or 15 when LowRelay() is { } receiver && CellCarrier(receiver.Id) is { } hauler =>
+                $"{hauler.Name} → {Catalog.Sector(receiver.Id).Name} · {hauler.Status}",
+            14 or 15 when NeedsRelayIce && IceWorker() is { } miner =>
+                IsStalled(miner) ? $"{miner.Name} · {miner.Status}" :
+                    $"Ice order active · Wake {campaign.At(Catalog.Home).Port!.Stock.Cells}/{DepotHaulReserve + 1} cells. Wait or hire a hauler.",
             14 or 15 when deck == Deck.Fleet && IsSupplyDraft => "Check ship and route. Transmit replaces its current job.",
             14 or 15 when NeedsRelayIce => $"Wake has {campaign.At(Catalog.Home).Port!.Stock.Cells}/{DepotHaulReserve + 1} cells. See Field Notes for an ice order.",
-            14 => "Fleet · Haul cells to the new depot. Check Atlas Routes.",
+            14 => "Company Plan · Draft a cell haul. Hire a Wren if all are busy.",
             15 => "Fleet · Haul cells or complete a freight contract.",
             16 => $"Select Trace. Aim at a rich seam and hold {CutKey}.",
             17 => $"Brake in a vapor ring. Hold {CutKey} clear of rock.",
@@ -129,7 +134,7 @@ internal sealed partial class FarClaimGame
             23 when p.CorridorProof is { } proof && !campaign.CorridorCertified() => DescribeCorridorProof(proof),
             24 => "Charters · Company Operations · Freight · Publish a cells report.",
             25 => "Discovery · Verify a site or start extraction research.",
-            26 => "Industry · Check cells at Wake and order civilian supply.",
+            26 => "Industry · Train one skilled worker at Wake for 60 cr.",
             27 => "Diplomacy · Configure a limit for purchases.",
             28 => "Fleet · Command · Officers · Review and confirm a posting.",
             29 => "Frontier · Select an open-sector ambition for 100 cr.",
@@ -217,7 +222,7 @@ internal sealed partial class FarClaimGame
             >= 24 when operationsTab != next - 24 => OperationsTabs[next - 24],
             24 => "PUBLISH CELLS REPORT",
             25 => campaign.DiscoverySites.Any(s => s.Status == DiscoveryStatus.Reported) ? "VERIFY SITE" : "LAUNCH PROBE",
-            26 => "ORDER CELLS CIVILIAN SUPPLY",
+            26 => "TRAIN SKILLED WORKER",
             27 => "CONFIGURE PURCHASES DELEGATION",
             29 => "SELECT OPEN-SECTOR AMBITION",
             5 => deck != Deck.Station ? "STATION F4" : service == ServicePage.Exchange ? "SELL HOLD" : "EXCHANGE",
@@ -242,8 +247,10 @@ internal sealed partial class FarClaimGame
             14 when campaign.Flagship.Docked && campaign.Flagship.Sector != Catalog.Home && campaign.Flagship.Cargo.Cells > 0 =>
                 deck != Deck.Station ? "STATION F4" : service != ServicePage.Exchange ? "EXCHANGE" :
                 commodity != Material.Cells ? $"SELECT {MaterialLabel(Material.Cells)}" : !maxMarketLot ? "MAX" : "STORE",
-            14 or 15 or 22 when deck == Deck.Fleet && IsSupplyDraft => "TRANSMIT ORDER",
+            14 or 15 or 22 when deck == Deck.Fleet && IsSupplyDraft =>
+                campaign.Find(selectedShip)?.Order == FleetOrderDraft() ? GuideButton : "TRANSMIT ORDER",
             14 or 15 when NeedsRelayIce => GuideButton,
+            14 when campaign.Flagship.Cargo.Cells == 0 => GuideButton,
             15 => deck == Deck.Fleet ? "AUTO-SUPPLY LOCAL RELAY" : "FLEET F2",
             18 when deck != Deck.Atlas => "ATLAS TAB",
             18 when postureDraft?.Target == Relation.Trade => "AUTHORIZE",
@@ -263,7 +270,9 @@ internal sealed partial class FarClaimGame
             12 or 22 when AdjacentSite() is { } site => Catalog.Sector(site.Id).Name,
             23 when deck != Deck.Charter => "CHARTERS F3",
             23 when campaign.CanFileRatification => "FILE RATIFICATION",
+            23 when operationsOpen => "BACK TO CHARTERS",
             23 when branch != Branch.Security => "SECURITY",
+            23 when charterRewardAward >= 0 && !campaign.CharterRewardSettled(charterRewardAward) => null,
             23 when campaign.State.Progress.CorridorProof == null => "PLEDGE RESERVE ENDURANCE",
             _ => null
         };

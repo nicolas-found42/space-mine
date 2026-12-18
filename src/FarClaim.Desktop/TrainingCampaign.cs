@@ -18,7 +18,7 @@ internal sealed partial class FarClaimGame
         "Claim a reward", "Choose a fitting", "Order a second ship", "Hire its crew", "Dispatch a miner", "Refine the cargo",
         "Read the Atlas", "Build a relay", "Keep a supply line", "Trade and freight", "Advanced extraction", "Fuel and field work",
         "Fight or negotiate", "Protect a claim", "Grow the fleet", "Prove the route", "Hold the corridor", "Ratify the charter",
-        "Freight and insurance", "Discover a site", "Supply a settlement", "Delegate purchases", "Post an officer", "Choose an ambition"
+        "Freight and insurance", "Discover a site", "Train a worker", "Delegate purchases", "Post an officer", "Choose an ambition"
     ];
 
     private bool LessonMet(int index)
@@ -55,10 +55,10 @@ internal sealed partial class FarClaimGame
             24 => campaign.State.TradeReports is { Count: > 0 } || campaign.State.Agreements is { Count: > 0 },
             25 => campaign.DiscoverySites.Any(s => s.Status is DiscoveryStatus.Verified or DiscoveryStatus.Reserved
                 or DiscoveryStatus.Transferred or DiscoveryStatus.Exhausted) || campaign.State.TechnologyProjects is { Count: > 0 },
-            26 => campaign.State.PhaseFourDemandOrders?.Any(o => o.Sector == Catalog.Home && o.Stage != PhaseFourDemandStage.Cancelled) == true,
+            26 => campaign.State.Settlements?.Any(s => s.Sector == Catalog.Home && s.WorkerTrainingFunded) == true,
             27 => campaign.State.Delegations?.Any(d => d.Scope == DelegationScope.Purchases) == true,
             28 => campaign.State.Governance?.Officers.Any(o => o.AssignedShip != null || o.AssignedSector != null) == true,
-            29 => campaign.State.Ambitions is { Count: > 0 },
+            29 => campaign.State.PhaseFive?.VictoryProjects is { Count: > 0 } || campaign.State.Ambitions is { Count: > 0 },
             _ => false
         };
     }
@@ -86,6 +86,8 @@ internal sealed partial class FarClaimGame
         {
             if (FirstSaleComplete && i < 6) continue;
             if (i == 14 && UncrewedShip() != null) return 20;
+            if (i == 22 && campaign.State.Progress is { RequiresCorridorProof: true, CorridorProof: null } &&
+                campaign.QuoteCorridorProof(CorridorEvidence.ReserveEndurance) != null) return 23;
             // A first miner earns wages while a second crew learns freight.
             if (i == 15 && !LessonMet(15) && campaign.AssessCorridor().Crewed < 3) return 20;
             if (!LessonMet(i)) return i;
@@ -141,6 +143,12 @@ internal sealed partial class FarClaimGame
             14 when campaign.Flagship.Sector != Catalog.Home && campaign.Local.Port is { Owner: Banner.Freehold, Stock.Cells: > 0 }
                 && campaign.Local.Controller != Banner.Freehold => ("Your cells are stored. A relay needs time to charge and establish control.",
                 $"Let {Campaign.ClaimThresholdSeconds} seconds pass after charging. Watch the claim timer in Atlas. Use Company Plan to review the next delivery.", "Hold the powered relay", 0),
+            14 or 15 when campaign.Flagship.Cargo.Cells == 0 && NeedsRelayIce && IceWorker() is { } miner =>
+                ($"{miner.Name} · {miner.Status}. Its ice order is active. The Wake refinery needs two tonnes of ice for each cell.",
+                $"Let the depot build up to {DepotHaulReserve + 1} cells. Hold {WaitKey} to wait in Station while docked. Open Company Plan and draft a haul to the low depot. Hire a spare Wren if both miners are busy.", "Keep the relay supplied", 0),
+            14 or 15 when campaign.Flagship.Cargo.Cells == 0 && !NeedsRelayIce =>
+                ("Cells are available above the ten-tonne reserve. Haulers need an empty hold to load. An ice miner can keep feeding the refinery while a hauler supplies the relay.",
+                "Open Company Plan. If no ship is free, order and crew another Wren. Select Draft Cell Haul for the low depot. Check ship and route, then transmit and wait for unloading.", "Deliver cells to the low depot", 0),
             14 when campaign.Flagship.Cargo.Cells == 0 && NeedsRelayIce =>
                 ("Your refinery needs ice to power both relays. Two tonnes of ice make one cell. Haulers leave ten cells at the source.",
                 "Check the ice draft and transmit in Fleet. Let the refinery build up more than ten cells. Use Company Plan to send a cell haul to the dark relay.", "Restore the supply line", 0),

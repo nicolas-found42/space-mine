@@ -328,10 +328,12 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(gate is null ? "No completed gate pair. Establish one on Atlas to operate gates."
             : $"Gate pair at {Catalog.Sector(gate.Sector).Name} · firm crossings and access terms are managed by the gate operations commands.",
             56, 664, 1320, 13, Ink.Dim);
+        var project = campaign.State.PhaseFive?.VictoryProjects?.LastOrDefault();
         var ambition = campaign.State.Ambitions?.LastOrDefault();
         Control(new(56, 710, 340, 36), "SELECT OPEN-SECTOR AMBITION",
             () => RunOperation(() => campaign.PhaseFiveSelectVictoryProject(new PhaseFiveSelectVictoryProject(AmbitionKind.RestoredRegion, 100))), glyph: Mark.Charter);
-        DrawTrimmed(ambition is null ? "No post-ratification ambition selected." : $"Ambition {ambition.Kind}: {ambition.Progress}/{ambition.Required} {(ambition.Complete ? "complete" : "active")}",
+        DrawTrimmed(project is not null ? $"{project.Name} · {project.Progress}/{project.Required} · {(project.Complete ? "complete" : project.Blocker ?? "active")}" :
+            ambition is null ? "No post-ratification ambition selected." : $"Ambition {ambition.Kind}: {ambition.Progress}/{ambition.Required} {(ambition.Complete ? "complete" : "active")}",
             414, 720, 900, 13, Ink.Dim);
     }
 }

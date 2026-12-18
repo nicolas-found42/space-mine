@@ -105,6 +105,7 @@
 /learn/#simulation-and-replay
 /learn/#survey-and-recovery
 /learn/#the-chart
+/learn/#when-a-supply-line-goes-dark
 /playtesting/
 /playtesting/#blind-veteran-playtest
 /playtesting/#debrief-in-order

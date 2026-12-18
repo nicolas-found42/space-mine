@@ -53,7 +53,7 @@ internal sealed partial class FarClaimGame
             .OrderBy(s => s.Id.Value).ToArray();
         var fleet = campaign.State.Ships.Where(s => s.Alive && s.Banner == Banner.Freehold).ToArray();
         Surface(new(104, 72, 1232, 750), Cyan);
-        Section($"COMPANY PLAN    /    {ribbonClaims} OF 7 LINKED    /    {campaign.AssessCorridor().Crewed} CREWED    /    {campaign.Credits} CR",
+        Section($"COMPANY PLAN    /    {ribbonClaims} OF 7 LINKED    /    {campaign.AssessCorridor().Crewed}/5 CREWED    /    {progress.Delivered} T    /    {campaign.Credits} CR",
             152, 110, Cyan, Mark.Fleet);
         DrawTrimmed("Review in Fleet. Transmit Order replaces that job. Keep one crew selling ore for wages.",
             152, 151, 1134, 16, Ink.Text);
@@ -87,8 +87,7 @@ internal sealed partial class FarClaimGame
             y = 391 + (i - planOffset) * 48;
             var on = campaign.HasUncontestedSupply(sector.Id);
             var supply = SuggestRelaySupply(sector);
-            var hauler = fleet.FirstOrDefault(s => s.Order.Duty == Duty.Haul && s.Order.Material == Material.Cells &&
-                !s.Order.SettleAtExchange && s.Order.Destination == sector.Id);
+            var hauler = CellCarrier(sector.Id);
             var status = sector.HostileSeconds > 0 ? "Contested" : !on ? "Offline" :
                 sector.Controller != Banner.Freehold ? $"{sector.ControlSeconds:0}/{Campaign.ClaimThresholdSeconds}" : "Online";
             Control(new(152, y, 232, 39), Catalog.Sector(sector.Id).Name, () =>
@@ -114,7 +113,7 @@ internal sealed partial class FarClaimGame
             draw.Rect(152, 543, 1128, 1, Ink.Line);
             DrawTrimmed($"After a cell recharges the relay, hold it for {Campaign.ClaimThresholdSeconds} seconds. Keep cells there for the next cycle.",
                 152, 563, 1128, 15, Ink.Text);
-            DrawTrimmed("Use the port name to inspect Routes. Draft a haul when a donor can spare cells and a crew is empty.",
+            DrawTrimmed("Pick a port for Routes. A new Wren can haul cells while your two miners keep working.",
                 152, 597, 1128, 15, Ink.Dim);
         }
         if (ports.Length > rows)

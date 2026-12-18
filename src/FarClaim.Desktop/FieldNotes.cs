@@ -66,6 +66,10 @@ internal sealed partial class FarClaimGame
             14 when ship.Cargo.Cells > 0 && ship.Sector != Catalog.Home => ("A finished relay still needs power. Ship fuel pays for jumps. Depot cells charge the relay.",
                 "Dock at the new station. Select Flux cells in Exchange, choose Max and Store. Storage still works if trading is offline. Leave the cells there and watch for the link.",
                 $"Stored locally: {campaign.Local.Port?.Stock.Cells ?? 0} cells. Hold the sector for {Campaign.ClaimThresholdSeconds} seconds after charging. Check Atlas for progress."),
+            14 or 15 or 22 when NeedsRelayIce && IceWorker() is { } worker =>
+                ($"{worker.Name} is already assigned to bring ice to Wake. Check its status before replacing the order. A refinery needs two tonnes of ice per cell.",
+                $"Open Company Plan. Keep one crew selling ore. Hire a spare Wren to haul cells. Wait in a docked console with {WaitKey}. Expand Wake under Facilities if demand outpaces its refinery.",
+                $"{worker.Name} · {worker.Status}. Wake has {home?.Stock.Ice ?? 0} ice and {home?.Stock.Cells ?? 0} cells. A donor needs at least {DepotHaulReserve + 1} cells to send one."),
             14 => ("Fuel in the ship pays for jumps. Cells in a depot power the relay. A dark relay breaks the route beyond it.",
                 "Dock at the relay. Open Exchange and Store flux cells. Use Atlas Routes to check supply and inbound shipments. Check reserve floors if the depot will not release stock.",
                 $"Connected now: {ribbonClaims} of seven. Keep cells in a second linked depot after its first recharge."),
@@ -103,8 +107,8 @@ internal sealed partial class FarClaimGame
                 "Open Discovery in Company Operations. Launch a probe if there is no lead. Verify the site. Read the outcome before claiming it. If it says Reserved, choose Work Site.",
                 "Check remaining units and artifact custody before relocating a find. Starting extraction research also counts. Inspect the lab, resources and project before committing."),
             26 => ("Civilian buyers pay from their own fund. A queued order reserves money while waiting for stock. Workers and maintenance keep local production running.",
-                "Company Operations → Industry. Check Wake’s civilian fund. Stock spare cells and order civilian supply. If the order waits, deliver the missing cells before it expires.",
-                "Check how many tonnes were filled. Train workers for specialist jobs. Watch waste and wear. A foreign commission or a joint project also ties up materials."),
+                "Company Operations → Industry. Keep Wake supplied. Train one skilled worker for 60 credits. Check employment and the local fund before ordering cells for civilian supply.",
+                "Check skilled workers and filled orders. Deliver missing cells before an order expires. Watch waste and wear. A foreign commission or a joint project also ties up materials."),
             27 => ("A treaty governs access between companies. An embargo can cut off your own supply. A delegation limits what your staff may spend.",
                 "Company Operations → Diplomacy. Review dependence on imported cells. Configure purchases to cap spending at 200 credits and protect 100 credits.",
                 "Check the response before trusting a budget. Review standing and obligations before choosing a sponsor. Mediation and restitution can help after a dispute."),
@@ -120,6 +124,14 @@ internal sealed partial class FarClaimGame
         };
     }
 
+    private Ship? IceWorker() => campaign.State.Ships.FirstOrDefault(s => s.Alive && s.Banner == Banner.Freehold &&
+        s.Id != campaign.Flagship.Id && s.Order is { Duty: Duty.Mine, Material: Material.Ice, SettleAtExchange: false } &&
+        s.Order.Destination == Catalog.Home && s.Crew >= s.RequiredCrew);
+
+    private Ship? CellCarrier(SectorId at) => campaign.State.Ships.FirstOrDefault(s => s.Alive &&
+        s.Banner == Banner.Freehold && s.Id != campaign.Flagship.Id && s.Crew >= s.RequiredCrew &&
+        s.Order is { Duty: Duty.Haul, Material: Material.Cells, SettleAtExchange: false } && s.Order.Destination == at);
+
     private bool NeedsRelayIce => campaign.At(Catalog.Home).Port is { Owner: Banner.Freehold } home &&
         home.Has(Facility.Refinery) && !campaign.State.Sectors.Any(s =>
             s.Port is { Owner: Banner.Freehold, Stock.Cells: > DepotHaulReserve });
@@ -131,6 +143,8 @@ internal sealed partial class FarClaimGame
     // Prepare ordinary editable orders. Only the Fleet screen can transmit them.
     private (Ship Ship, Order Order)? SupplyDraft()
     {
+        if (LowRelay() is { } low && CellCarrier(low.Id) is { } active)
+            return (active, active.Order);
         if (!NeedsRelayIce && LowRelay() is { } destination && SuggestRelaySupply(destination).Plan is { } haul)
             return (haul.Ship, haul.Order);
         if (!NeedsRelayIce) return null;
@@ -223,12 +237,15 @@ internal sealed partial class FarClaimGame
 
     private void DrawLessonLink(Rectangle box)
     {
+        var showPlan = lessonIndex is 14 or 15 && campaign.Flagship.Cargo.Cells == 0 && CanReviewCompany &&
+            (NeedsRelayIce && IceWorker() != null || !NeedsRelayIce && SupplyDraft() == null);
         var destination = LessonDestination(lessonIndex);
         Control(box, LessonLink, () =>
         {
+            if (showPlan) { ToggleCompanyPlan(); return; }
             LeaveTraining(false);
             destination.Visit();
-        }, glyph: Mark.Pilot, tint: Cyan, visible: $"OPEN {destination.Label}",
+        }, glyph: Mark.Pilot, tint: Cyan, visible: showPlan ? "OPEN COMPANY PLAN" : $"OPEN {destination.Label}",
             shortcut: controllerActive ? PadLabel(Buttons.RightShoulder) : null);
     }
 

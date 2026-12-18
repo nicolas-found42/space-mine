@@ -45,7 +45,7 @@ internal sealed partial class FarClaimGame
             }
         }
         if (best is not null) return (best, null);
-        if (!stocked) return (null, $"No donor depot above the {DepotHaulReserve} T reserve.");
+        if (!stocked) return (null, $"No donor above the {DepotHaulReserve} T reserve.");
         if (!campaign.State.Ships.Any(ship => ship.Id != campaign.Flagship.Id && CanDraftRelayCarrier(ship)))
             return (null, "Needs a crewed ship with an empty hold.");
         return (null, "No safe, fueled route to this relay.");
