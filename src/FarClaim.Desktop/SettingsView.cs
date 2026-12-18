@@ -8,7 +8,7 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private static readonly Rectangle[] SettingsActions =
-        [new(770, 128, 168, 44), new(958, 128, 200, 44), new(1180, 128, 224, 44)];
+        [new(788, 128, 167, 44), new(963, 128, 180, 44), new(1151, 128, 253, 44)];
     private static readonly string[] ColorblindPresetNames =
         ["DEFAULT PALETTE", "DEUTERANOPIA", "PROTANOPIA", "TRITANOPIA"];
     private static readonly string[] DisplayModeNames = ["WINDOWED", "BORDERLESS", "FULLSCREEN"];
@@ -81,7 +81,7 @@ internal sealed partial class FarClaimGame
         rebindingAction = null;
         bindingNotice = "";
         confirmResetKeys = false;
-        showControllerBindings = false;
+        showControllerBindings = controllerActive;
         showInputOptions = false;
         pendingPadSwap = null;
         settingsPage = SettingsPage.Comfort;
@@ -147,7 +147,7 @@ internal sealed partial class FarClaimGame
     private void ToggleOnboarding()
     {
         settings.OnboardingEnabled = !settings.OnboardingEnabled;
-        if (!settings.OnboardingEnabled) charterPulseLeft = 0;
+        if (!settings.OnboardingEnabled) { charterPulseLeft = 0; settings.GuidedCampaign = false; }
         SaveSettingsQuietly();
     }
 
@@ -189,7 +189,10 @@ internal sealed partial class FarClaimGame
 
     private void CycleGlyphFamily()
     {
-        settings.GlyphFamily = settings.GlyphFamily == "xbox" ? "playstation" : "xbox";
+        settings.GlyphFamily = settings.GlyphFamily switch
+        {
+            "auto" => "playstation", "playstation" => "xbox", "xbox" => "nintendo", _ => "auto"
+        };
         bindingNotice = $"GLYPHS · {settings.GlyphFamily.ToUpperInvariant()}";
         SaveSettingsQuietly();
     }
@@ -325,6 +328,8 @@ internal sealed partial class FarClaimGame
     {
         if (modMenu) { DrawMods(); return; }
         Heading("Settings", controllerActive ? ControllerDeckHint : $"{Shortcut(Bind.Back)} returns to the previous deck · {Shortcut(Bind.Handbook)} opens the Pilot Handbook.");
+        Control(new(572, 128, 208, 44), "TUTORIAL", () => OpenTraining(), glyph: Mark.Pilot,
+            shortcut: controllerActive ? PadLabel(Buttons.Y) : null);
         Control(SettingsActions[0], "DATA MODS", () => modMenu = true, glyph: Mark.Menu);
         Control(SettingsActions[1], "PRACTICE", OpenDrills, glyph: Mark.Pilot);
         Control(SettingsActions[2], "BACK TO DECK [ESC]", CloseSettings,
@@ -585,7 +590,7 @@ internal sealed partial class FarClaimGame
             visible: $"PAD · {PadPresetInfo.FromId(settings.PadPreset).Name.ToUpperInvariant()}");
         Control(new(left + 2 * (schemeWidth + 12), schemeRow, schemeWidth, 32), "GLYPH FAMILY", CycleGlyphFamily,
             style: ControlStyle.Secondary,
-            visible: $"GLYPHS · {settings.GlyphFamily.ToUpperInvariant()}");
+            visible: $"ICONS · {GlyphCaption}");
         DrawTrimmed("Toggle latches a control on a press; brake or berthing releases it. Stick changes apply at once.",
             left, box.Y + 84, box.Width - 36, 13, Ink.Amber);
         var height = spacious ? 63 : 34;
@@ -612,6 +617,9 @@ internal sealed partial class FarClaimGame
         Toggle(7, "MOUSE STEERING MODE", settings.MouseVelocitySteering,
             () => settings.MouseVelocitySteering = !settings.MouseVelocitySteering,
             "MOUSE · VELOCITY STICK", "MOUSE · POINT TO AIM");
+        Toggle(9, "STICK MOVEMENT", settings.ShipRelativeMovement,
+            () => settings.ShipRelativeMovement = !settings.ShipRelativeMovement,
+            $"SHIP · {AimStick} TURNS", $"SHIP · {MoveStick} STEERS");
         Control(Cell(8), "MOUSE SENSITIVITY", CycleMouseSensitivity, style: ControlStyle.Secondary,
             visible: $"MOUSE SENSITIVITY · {settings.MouseSensitivityPercent}%",
             accessibleText: $"Mouse sensitivity {settings.MouseSensitivityPercent}%. Sets how far the velocity stick moves per pixel.");

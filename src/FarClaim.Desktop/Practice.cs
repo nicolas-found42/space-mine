@@ -158,7 +158,13 @@ internal sealed partial class FarClaimGame
         effects.Clear();
         flightClock.Reset();
         toastSeconds = 0;
-        drillMenu = true;
+        drillMenu = !trainingDrill;
+        if (trainingDrill)
+        {
+            trainingDrill = false;
+            trainingOpen = true;
+            cutMode = previousCutMode;
+        }
         Navigate(Deck.Setup);
     }
 }

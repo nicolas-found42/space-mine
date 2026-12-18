@@ -10,6 +10,45 @@ internal sealed partial class FarClaimGame
     private bool incomingRelief;
     private ShipId? freightCarrier;
 
+    private bool HasMarketReport => campaign.State.TradeReports is { Count: > 0 };
+    private bool HasFreightPolicy => campaign.State.InsurancePolicies?.Any(p => p.Beneficiary == Banner.Freehold) == true;
+    private Ship? UninsuredCarrier => campaign.State.Ships.FirstOrDefault(s => s.Alive && s.Banner == Banner.Freehold &&
+        s.Freight is { } manifest && campaign.State.InsurancePolicies?.Any(p => p.Active && p.Freight == manifest.Id) != true);
+    private Ship? WorkingCarrier => UninsuredCarrier ?? campaign.State.Ships.FirstOrDefault(s =>
+        s.Alive && s.Banner == Banner.Freehold && s.Freight != null);
+
+    private void OpenFreightOffice(Ship? carrier)
+    {
+        // A home exchange can have no offers even when another port has a
+        // funded job. Only select a candidate. Signing stays in the office.
+        var at = carrier?.Freight?.Terms.Supplier ?? Catalog.Home;
+        var index = 0;
+        if (carrier == null)
+        {
+            var ships = OwnedFleet().OrderBy(s => s.Id == campaign.Flagship.Id).ThenBy(s => s.Order.Duty != Duty.Standby).ToArray();
+            foreach (var sector in campaign.State.Sectors.Where(s => campaign.Charted(s.Id)))
+            {
+                index = 0;
+                foreach (var offer in campaign.ListFreight(Banner.Freehold, sector.Id))
+                {
+                    carrier = ships.FirstOrDefault(s => campaign.FreightCarrierBlocker(s, offer) == null);
+                    if (carrier != null) break;
+                    index++;
+                }
+                if (carrier == null) continue;
+                at = sector.Id;
+                break;
+            }
+        }
+        selectedSector = at;
+        service = ServicePage.Exchange;
+        Navigate(Deck.Station);
+        freightBoard = true;
+        incomingRelief = false;
+        freightOfferIndex = carrier == null ? 0 : index;
+        freightCarrier = carrier?.Id;
+    }
+
     private void DrawFreightBoard(SectorId supplier, bool docked)
     {
         draw.Head(incomingRelief ? "Breach runs" : "Freight office", 59, 245, 35, Ink.Text);
@@ -74,7 +113,7 @@ internal sealed partial class FarClaimGame
         DrawFreightTerms(first, 526);
         var spot = campaign.Market(first.Supplier, first.Material);
         var bond = first.Collateral > 0 ? $" · {first.Collateral:N0} CR REFUNDABLE BOND" : "";
-        DrawTrimmed($"{origin.Name.ToUpperInvariant()} SPOT ASK {spot.Ask} CR/T · {first.Seconds}s DELIVERY WINDOW{bond}",
+        DrawTrimmed($"{origin.Name.ToUpperInvariant()} SPOT ASK {spot.Ask} CR/T · {first.Seconds}s DELIVERY + PICKUP TIME{bond}",
             64, 594, 891, 13, Ink.Dim);
         if (offers.Length > 1)
             Button(new(754, 382, 202, 38), $"NEXT OFFER {index + 1}/{offers.Length}", () => freightOfferIndex = (index + 1) % offers.Length);

@@ -86,7 +86,7 @@ internal sealed partial class FarClaimGame
     private (string Heading, (string[] Keys, string Text)[] Rows)[] ControllerHandbook =>
     [
         ("FLY THE SHIP", [
-            ([bindings.SwapFlightSticks ? "RS" : "LS", bindings.SwapFlightSticks ? "LS" : "RS"], "Thrust and strafe / aim and turn"),
+            ([bindings.SwapFlightSticks ? "RS" : "LS", bindings.SwapFlightSticks ? "LS" : "RS"], settings.ShipRelativeMovement ? "Thrust and strafe / aim and turn" : "Steer and move / aim guns within their arc"),
             ([FlightKey(Buttons.LeftShoulder), FlightKey(Buttons.RightShoulder)], "Brake / shield boost"),
             ([FlightKey(Buttons.LeftStick), FlightKey(Buttons.RightStick)], "Spool travel / turn and stop"),
             ([FlightKey(Buttons.A), FlightKey(Buttons.B)], "Berth / jump through the locked gate"),
@@ -99,10 +99,11 @@ internal sealed partial class FarClaimGame
             ([FlightKey(Buttons.Y), PadLabel(Buttons.Back)], "Mining operations / Atlas"),
             ([PadLabel(Buttons.Start)], "Open or close Settings")]),
         ("OPERATE A DECK", [
-            (["DPAD", "LS"], "Move focus; hold to repeat"),
+            (["DPAD", "LS"], "Step through controls / point the cursor"),
+            ([PadLabel(Buttons.Back)], "Hold for the cockpit cursor. Tap for Atlas."),
             ([PadLabel(Buttons.A), PadLabel(Buttons.B)], "Activate / go back"),
             ([PadLabel(Buttons.LeftShoulder), PadLabel(Buttons.RightShoulder)], "Workspace / focus primary action"),
-            (["DPAD LEFT", "DPAD RIGHT"], "Adjust a focused mixer slider"),
+            (["LEFT", "RIGHT"], "Adjust a focused mixer slider"),
             ([PadLabel(Buttons.X), PadLabel(Buttons.Y)], "Naming · add chosen letter / erase")])
     ];
 
@@ -196,7 +197,16 @@ internal sealed partial class FarClaimGame
             var tags = keys.Where(key => !bindings.Map.TryGetValue(key, out var value) || value != Keys.None)
                 .Select(key => bindings.Map.ContainsKey(key) ? Shortcut(key) : key);
             var caption = string.Join(" / ", tags);
-            DrawTrimmed(caption, left, row, keyColumn - 12, keySize, Ink.Amber);
+            if (handbookPage == HandbookPage.Controller)
+            {
+                var at = left;
+                foreach (var key in keys)
+                {
+                    Keycap(key, at, row, Ink.Text);
+                    at += KeyWidth(key) + 12;
+                }
+            }
+            else DrawTrimmed(caption, left, row, keyColumn - 12, keySize, Ink.Amber);
             row += Math.Max(spacious ? WideHandbook ? 32 : 47 : 33,
                 DrawGuideParagraph(description, left + keyColumn, row, width - keyColumn, bodySize, Ink.Text) + 5);
         }
@@ -232,7 +242,7 @@ internal sealed partial class FarClaimGame
             ("Cut and recover cargo", "Cut a surveyed seam. Fly slowly near the freed cargo to collect it."),
             ($"Load {Campaign.FirstSaleTons} t for the Exchange", "Bulk cuts are enough. Trace and Pulse are optional mining techniques."),
             ("Sell at an open Exchange", $"Brake before docking. Open Station → Exchange → Sell Hold and sell {Campaign.FirstSaleTons} t."),
-            ("Commission or crew a second ship", "Use the Shipyard and Crew services to unlock the Fleet deck.")
+            ("Commission or crew a second ship", "Order a ship in Shipyard. After launch, hire its crew in Fleet.")
         };
         for (var i = 0; i < rows.Length; i++)
         {
@@ -278,27 +288,19 @@ internal sealed partial class FarClaimGame
         string? disabled = null;
         var title = "Fund the first outfit";
         var explanation = $"Sell {Campaign.FirstSaleTons} t at the Exchange, then use the proceeds for Fittings or a crew contract.";
-        var hasDispatchedCrew = ship?.Order.Duty is Duty.Mine or Duty.Haul or Duty.Salvage ||
-            ship?.Freight != null || ship?.Posting != null;
-        if (FirstSaleComplete && campaign.State.Progress.Refit == 0 && !hasDispatchedCrew)
-        {
-            title = "Compare a fitting at the station";
-            explanation = "Review the proposed heat, drive and cargo trade-offs before committing. A hold supports longer cargo runs, " +
-                "while a lighter rig preserves acceleration and braking.";
-            actionLabel = "OPEN FITTINGS";
-            next = () =>
-            {
-                SelectShip(campaign.Flagship);
-                service = ServicePage.Fittings;
-                OpenLocalStation();
-            };
-            if (!campaign.Flagship.Docked) disabled = "Berth at an accessible station with fitting services.";
-        }
-        else if (FirstSaleComplete && ship is null)
+        if (FirstSaleComplete && ship is null)
         {
             title = "Get a second hull";
-            explanation = "Build a hull at a shipyard or crew a locally available vessel. The flagship stays under your control " +
-                "while another hull mines or hauls on a repeatable order.";
+            explanation = "Order a ship in the Shipyard. Keep enough credits for hiring and wages. Once it launches, " +
+                "open Fleet and select the new ship to hire its crew. Fitting your flagship first is optional.";
+            if (campaign.State.Progress.Refit == 0)
+                Control(new(left + 504, 543, 380, 52), "OPEN FITTINGS", () =>
+                {
+                    SelectShip(campaign.Flagship);
+                    service = ServicePage.Fittings;
+                    OpenLocalStation();
+                }, campaign.Flagship.Docked, glyph: Mark.Yard,
+                    disabledReason: campaign.Flagship.Docked ? null : "Dock to compare fittings.");
             actionLabel = "OPEN SHIPYARD";
             next = () =>
             {
@@ -313,7 +315,7 @@ internal sealed partial class FarClaimGame
             var needsCrew = ship.Crew < ship.RequiredCrew;
             title = needsCrew ? $"Crew {ship.Name}" : running ? $"Follow {ship.Name}'s delivery" : $"Draft {ship.Name}'s first order";
             explanation = needsCrew
-                ? "Use Recruit Crew to fill the vessel's required complement. Bring enough credits for the hire and subsequent crew pay."
+                ? $"Select Hire {ship.RequiredCrew - ship.Crew} Crew in Fleet. Keep enough credits for wages, then review and transmit the order."
                 : running
                     ? $"{ship.Order.Duty} from {Catalog.Sector(ship.Order.Source).Name} to {Catalog.Sector(ship.Order.Destination).Name}. " +
                       $"{DisplayStatus(ship.Status)}. A delivery counts when the receiver unloads the physical cargo."

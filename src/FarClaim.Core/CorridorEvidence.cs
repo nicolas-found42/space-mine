@@ -114,7 +114,7 @@ public sealed partial class Campaign
             $"Pledged actual recharges at {Catalog.Sector(current.First).Name} and {Catalog.Sector(current.Second).Name}.");
     }
 
-    private bool CorridorCertified()
+    public bool CorridorCertified()
     {
         if (!State.Progress.RequiresCorridorProof) return true;
         if (State.Progress.CorridorProof is not { SecondRecharged: true } proof ||

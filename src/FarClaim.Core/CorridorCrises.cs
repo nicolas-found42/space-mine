@@ -313,7 +313,11 @@ public sealed partial class Campaign
         return ActionResult.Accept(resolution);
     }
 
-    private readonly record struct CrisisConcessionPlan(int Cost, int Sector, int Cells, int Alloy, string Description,
+    internal CrisisConcessionPlan? CrisisTerms(SectorId at) =>
+        State.CorridorCrises is { HasActive: true, ActiveResolved: false } active
+            ? Charter_PlanCrisisConcession(active, at) : null;
+
+    internal readonly record struct CrisisConcessionPlan(int Cost, int Sector, int Cells, int Alloy, string Description,
         string? Blocker);
 
     private CrisisConcessionPlan Charter_PlanCrisisConcession(CorridorCrisisState state, SectorId? preferredSector)

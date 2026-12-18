@@ -7,13 +7,44 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private bool controllerActive;
+    private Vector2? menuPointer;
+    private double cockpitPointerHold;
+    private bool cockpitPointerActive;
+
+    // Tap the map button for Atlas, hold it to reach cockpit controls without leaving flight.
+    private bool ReadCockpitPointer(GamePadState pad, GamePadState previous, double elapsed)
+    {
+        if (deck != Deck.Cockpit || !pad.IsConnected || !controllerActive || whatsNewOpen)
+        {
+            cockpitPointerHold = 0;
+            cockpitPointerActive = false;
+            return false;
+        }
+        if (pad.IsButtonDown(Buttons.Back))
+        {
+            cockpitPointerHold += Math.Clamp(elapsed, 0, .1);
+            if (cockpitPointerHold >= .24)
+            {
+                cockpitPointerActive = true;
+                menuPointer ??= viewport.Center.ToVector2();
+                ReadMenuPointer(pad, previous, elapsed);
+            }
+            return true;
+        }
+        if (!previous.IsButtonDown(Buttons.Back)) return false;
+        if (!cockpitPointerActive && practice == null) Navigate(Deck.Atlas);
+        menuPointer = null;
+        cockpitPointerActive = false;
+        cockpitPointerHold = 0;
+        return true;
+    }
     private Point controllerDirection;
     private float controllerRepeat;
     private string ControllerFlightHint =>
-        $"{(bindings.SwapFlightSticks ? "RS" : "LS")} thrust/strafe · {(bindings.SwapFlightSticks ? "LS" : "RS")} aim · {FlightKey(Buttons.LeftShoulder)} brake · {FlightKey(Buttons.LeftTrigger)} cut · " +
+        $"{MoveStick} {(settings.ShipRelativeMovement ? "thrust/strafe" : "steer")} · {AimStick} {(settings.ShipRelativeMovement ? "aim" : "guns")} · {FlightKey(Buttons.LeftShoulder)} brake · {FlightKey(Buttons.LeftTrigger)} cut · " +
         $"{FlightKey(Buttons.RightTrigger)} fire · {FlightKey(Buttons.A)} berth · {FlightKey(Buttons.B)} jump · {FlightKey(Buttons.X)} survey";
     private string ControllerDeckHint =>
-        $"D-pad / LS move · {PadLabel(Buttons.A)} select · {PadLabel(Buttons.B)} back · {PadLabel(Buttons.RightShoulder)} primary · Menu Settings";
+        $"LS cursor · D-pad focus · {PadLabel(Buttons.A)} select · {PadLabel(Buttons.B)} back · {PadLabel(Buttons.RightShoulder)} primary · {PadLabel(Buttons.Start)} settings";
 
     private static bool GamepadPressed(GamePadState pad, GamePadState previous, Buttons button) =>
         pad.IsConnected && pad.IsButtonDown(button) && !previous.IsButtonDown(button);
@@ -85,6 +116,13 @@ internal sealed partial class FarClaimGame
         rumbleSent = low + high > 0;
     }
 
+    // Read both sticks without axis clipping. The configured radial dead zone also
+    // applies to shallow steering angles and slow pointer movement.
+    private static GamePadState ReadFlightPad() =>
+        GamePad.GetState(PlayerIndex.One, GamePadDeadZone.None, GamePadDeadZone.None);
+
+    private float? manualGunBearing;
+
     private void ObserveController(GamePadState pad, GamePadState previous, KeyboardState keyboard, MouseState mouse)
     {
         if (!pad.IsConnected || keyboard.GetPressedKeyCount() > 0 || mouse.Position != lastMouse.Position ||
@@ -92,9 +130,53 @@ internal sealed partial class FarClaimGame
             mouse.RightButton != lastMouse.RightButton || mouse.MiddleButton != lastMouse.MiddleButton)
             controllerActive = false;
         if (!pad.IsConnected) return;
-        if (pad != previous || ControllerAxis(pad.ThumbSticks.Left.Length()) != 0 ||
+        if (pad.IsConnected != previous.IsConnected || pad.Buttons != previous.Buttons ||
+            pad.DPad != previous.DPad || pad.Triggers != previous.Triggers ||
+            ControllerAxis(pad.ThumbSticks.Left.Length()) != 0 ||
             ControllerAxis(pad.ThumbSticks.Right.Length()) != 0)
             controllerActive = true;
+    }
+
+    // Work in displayed pixels. The same inverse mapping as the mouse handles
+    // letterboxing, stacked charts and multi-column console layouts.
+    private bool ReadMenuPointer(GamePadState pad, GamePadState previous, double elapsed)
+    {
+        if (!controllerActive || deck == Deck.Cockpit && !cockpitPointerActive && !whatsNewOpen || naming != null ||
+            rebindingAction != null || pendingPadSwap != null ||
+            pad.DPad != default || pad.IsButtonDown(Buttons.LeftShoulder) || pad.IsButtonDown(Buttons.RightShoulder) ||
+            pad.IsButtonDown(Buttons.B) || pad.IsButtonDown(Buttons.Start) || pad.IsButtonDown(Buttons.Back) && !cockpitPointerActive)
+        {
+            menuPointer = null;
+            return false;
+        }
+        var stick = pad.ThumbSticks.Left;
+        var strength = ControllerAxis(stick.Length());
+        var screen = GraphicsDevice.PresentationParameters;
+        var bounds = stackedAtlas || AdaptiveConsole
+            ? new Rectangle(0, 0, screen.BackBufferWidth, screen.BackBufferHeight) : viewport;
+        if (bounds.IsEmpty || (menuPointer == null && strength == 0)) return false;
+        var position = menuPointer ?? bounds.Center.ToVector2();
+        if (strength > 0)
+        {
+            var speed = bounds.Height * (.14f * strength + 1.1f * strength * strength);
+            position += Vector2.Normalize(new Vector2(stick.X, -stick.Y)) * speed * Math.Clamp((float)elapsed, 0, .05f);
+        }
+        menuPointer = Vector2.Clamp(position, new(bounds.Left, bounds.Top), new(bounds.Right - 1, bounds.Bottom - 1));
+        var inside = TryMapPointer(menuPointer.Value, out cursor);
+        if (!GamepadPressed(pad, previous, Buttons.A)) return false;
+        if (inside) ActivateAt(cursor);
+        return true;
+    }
+
+    private void DrawMenuPointer()
+    {
+        if (menuPointer is not { } p || deck == Deck.Cockpit && !cockpitPointerActive && !whatsNewOpen) return;
+        var color = lastGamepad.IsButtonDown(Buttons.A) ? Ink.Amber : Ink.Text;
+        draw.Begin();
+        draw.Circle(p, 9, Ink.Background, 5, 24);
+        draw.Circle(p, 9, color, 2, 24);
+        draw.Rect((int)p.X - 2, (int)p.Y - 2, 4, 4, Ink.Amber);
+        draw.End();
     }
 
     private Point RepeatControllerDirection(GamePadState pad, double elapsed)
@@ -102,7 +184,7 @@ internal sealed partial class FarClaimGame
         var stick = pad.ThumbSticks.Left;
         var horizontal = (pad.IsButtonDown(Buttons.DPadRight) ? 1 : 0) - (pad.IsButtonDown(Buttons.DPadLeft) ? 1 : 0);
         var vertical = (pad.IsButtonDown(Buttons.DPadDown) ? 1 : 0) - (pad.IsButtonDown(Buttons.DPadUp) ? 1 : 0);
-        if (horizontal == 0 && vertical == 0 && stick.LengthSquared() >= .55f * .55f)
+        if (naming != null && horizontal == 0 && vertical == 0 && stick.LengthSquared() >= .55f * .55f)
         {
             if (MathF.Abs(stick.X) > MathF.Abs(stick.Y)) horizontal = Math.Sign(stick.X);
             else vertical = -Math.Sign(stick.Y);
@@ -169,6 +251,11 @@ internal sealed partial class FarClaimGame
             else if (!MoveChartFocus(direction.X, 0)) MoveFocusAcross(direction.X);
             return true;
         }
+        if (Press(Buttons.Y) && CanShowLesson)
+        {
+            OpenTraining();
+            return true;
+        }
         if (Press(Buttons.RightShoulder))
         {
             FocusPrimaryAction();
@@ -181,7 +268,8 @@ internal sealed partial class FarClaimGame
         }
         if (Press(Buttons.A))
         {
-            ActivateFocused();
+            if (focus < 0 && settings.GuidedCampaign && deck == Deck.Charter) FocusPrimaryAction();
+            else ActivateFocused();
             return true;
         }
         return false;
@@ -196,10 +284,12 @@ internal sealed partial class FarClaimGame
         else MoveFocus(direction);
     }
 
+    private int PrimaryActionIndex() => GuidedFocus() ??
+        hotspots.FindIndex(item => item is { Enabled: true, PrimaryFocus: true });
+
     private void FocusPrimaryAction()
     {
-        var primary = hotspots.FindIndex(item => item is { Enabled: true, PrimaryFocus: true });
-        if (primary >= 0) focus = primary;
+        focus = PrimaryActionIndex();
     }
 
     private void ActivateFocused()

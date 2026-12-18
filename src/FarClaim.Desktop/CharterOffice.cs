@@ -75,11 +75,11 @@ internal sealed partial class FarClaimGame
         draw.Rect(60, 607, 266, 1, Ink.Line);
         var corridor = campaign.AssessCorridor();
         var ratification = campaign.QuoteRatification(campaign.State.RatificationPath);
-        Label("LARGEST SUPPLIED GROUP", 61, 630, Ink.Amber);
+        Label("CONNECTED FOR VICTORY", 61, 630, Ink.Amber);
         draw.Head($"{corridor.Connected} / {CorridorClaimGoal} sectors", 61, 654, 32, Ink.Text);
         Segments(61, 694, 265, 7, corridor.Connected / (float)CorridorClaimGoal, Ink.Amber, CorridorClaimGoal);
         DrawTrimmed(log.Won ? $"RECORDED HOLD {corridor.Hold}/{ratification.HoldSeconds} S"
-            : $"{corridor.Supplied}/{corridor.Claims} SUPPLIED · HOLD {corridor.Hold}/{ratification.HoldSeconds} S", 61, 713, 265, 13, Ink.Dim);
+            : $"{corridor.Claims - corridor.Supplied} DARK · HOLD {corridor.Hold}/{ratification.HoldSeconds} S", 61, 713, 265, 13, Ink.Dim);
         Segments(61, 736, 265, 6, corridor.Hold / (float)ratification.HoldSeconds, Ink.Mint, 18);
         if (campaign.RevocationSecondsLeft is { } review)
         {
@@ -94,7 +94,7 @@ internal sealed partial class FarClaimGame
         var funding = canRedeem && !canFile ? campaign.QuoteCharterFunding() : default;
         var next = canRedeem && !canFile ? PendingCommission(pending, funding.Reserve, funding.HomeTreasury) : null;
         var wakeAward = next == Campaign.Charters[Campaign.WakeAward];
-        var action = canFile ? "FILE RATIFICATION" : wakeAward ? "REVIEW WAKE AWARD" : "REDEEM NEXT AWARD";
+        var action = canFile ? "CLAIM BLUEPRINT" : wakeAward ? "REVIEW WAKE AWARD" : "REDEEM NEXT AWARD";
         var actionIdentity = next is null ? action : $"{action} · {next.Name}";
         Control(new(61, 760, 265, 48), actionIdentity,
             () =>
@@ -114,7 +114,7 @@ internal sealed partial class FarClaimGame
             disabledReason: campaign.State.Revocation is not null ? "CHARTER REVOKED"
                 : !canRedeem ? "NO AWARD EARNED YET · DELIVER A CHARTER GOAL"
                 : "CHARTER FUNDS EXHAUSTED");
-        if (canFile) Label("FILE WITH FRIGATE BLUEPRINT", 61, 813, Ink.Amber);
+        if (canFile) DrawTrimmed("FRIGATE · OR CHOOSE HUB IN SECURITY", 61, 813, 265, 12, Ink.Amber);
         else if (canRedeem)
         {
             DrawTrimmed(next is { } item ? $"{item.Name} · {item.Reward:N0} CR BASE" : "CHARTER FUNDS EXHAUSTED",
@@ -182,12 +182,14 @@ internal sealed partial class FarClaimGame
             CutFill(dossier, 6, Ink.Mix(Instrument, tint, selectedReward ? .24f : opened && !claimed ? .19f : .035f));
             CutOutline(dossier, 6, Ink.Alpha(tint, selectedReward ? 235 : opened && !claimed ? 194 : 55), selectedReward ? 2 : 1);
             DrawMark(claimed ? Mark.Check : opened ? BranchMarks[(int)branch] : Mark.Lock, new(421, y + 23), 12, tint);
-            draw.Head(charter.Name, 450, y - 1, 27, opened ? Ink.Text : Ink.Dim);
+            // Leave two readable lines for the requirement inside each 71 px row.
+            var titleSize = TextSizeInside(draw.Display, charter.Name, 27, 350, 27);
+            draw.Head(charter.Name, 450, y - 5, titleSize, opened ? Ink.Text : Ink.Dim);
             if (i == Campaign.RatificationAward)
             {
                 DrawTrimmed("7 connected relays · 5 crewed hulls · 100 t delivered · physical proof",
-                    450, y + 24, 715, 16, Ink.Text);
-                DrawTrimmed(ratification.Requirement, 450, y + 43, 715, 16, Ink.Dim);
+                    450, y + 24, 715, Math.Min(16, 17 / draw.UiScale), Ink.Text);
+                DrawTrimmed(ratification.Requirement, 450, y + 43, 715, Math.Min(16, 17 / draw.UiScale), Ink.Dim);
             }
             else DrawCharterRequirement(charter.Requirement, y + 25);
             StatusTag(claimed ? "FILED" : earned ? "CHOOSE REWARD" : opened ? "OPEN" : "LOCKED",
@@ -231,7 +233,7 @@ internal sealed partial class FarClaimGame
                 DrawTrimmed($"{mode} · {Catalog.Sector(completed.First).Name} / {Catalog.Sector(completed.Second).Name}",
                     398, 770, 974, 15, Ink.Mint);
             }
-            if (canFile) Label("PHYSICAL PROOF COMPLETE · FILE THE CHARTER", 398, 797, Ink.Amber);
+            if (canFile) Label("VICTORY RECORDED · CHOOSE YOUR REWARD IN SECURITY", 398, 797, Ink.Amber);
             else if (campaign.State.RatificationRecord is { } record)
                 DrawCareerPostcard(record, ratification);
             else Label("RATIFICATION FILED · FLIGHT OPERATIONS REMAIN OPEN", 398, 797, Ink.Mint);
@@ -273,13 +275,13 @@ internal sealed partial class FarClaimGame
         draw.Circle(seal, 21, Ink.Alpha(tint, 160), 1.3f);
         draw.Circle(seal, 16, Ink.Alpha(tint, 104), 1.2f);
         DrawMark(canFile ? Mark.Charter : Mark.Check, seal, 10, tint);
-        draw.Head(canFile ? "Ratification ready" : "The Far Claim ratified", box.Left + 63, box.Top + 8, 29, Ink.Text);
-        draw.Text(canFile ? "PROOF QUALIFIED" : "CORRIDOR CHARTER SEALED", box.Left + 65, box.Top + 44, 13, tint);
+        draw.Head("The Far Claim ratified", box.Left + 63, box.Top + 8, 29, Ink.Text);
+        draw.Text(canFile ? "VICTORY RECORDED · REWARD READY" : "REWARD CLAIMED", box.Left + 65, box.Top + 44, 13, tint);
     }
 
     private void DrawCharterRequirement(string requirement, int y)
     {
-        const float size = 19;
+        var size = Math.Min(19, 18 / draw.UiScale);
         const int width = 715;
         var fit = draw.Mono.Fit(requirement, size, width);
         if (fit >= requirement.Length)
@@ -292,7 +294,7 @@ internal sealed partial class FarClaimGame
             end = requirement.AsSpan(0, draw.Mono.Fit(requirement, size, width * .78f)).LastIndexOf(' ');
         if (end > 0) fit = end;
         draw.Text(requirement.AsSpan(0, fit), 450, y, size, Ink.Text);
-        DrawTrimmed(requirement.AsSpan(fit).TrimStart(), 450, y + 17, width, size, Ink.Text);
+        DrawTrimmed(requirement.AsSpan(fit).TrimStart(), 450, y + 19, width, size, Ink.Text);
     }
 
     private (int Value, int Target)? CharterReadout(int charter, Ledger log, int holdSeconds) => charter switch
@@ -570,7 +572,8 @@ internal sealed partial class FarClaimGame
             Control(new(x, 746, 238, 34), index == 0 ? "TAKE CASH" : "TAKE HUB LICENSE",
                 () => Apply(new ChooseCharterReward(Campaign.WakeAward, grant.Kind, grant.Cash)),
                 grant.Blocker is null, glyph: CharterRewardMark(grant.Kind), rewardChoice: true);
-            DrawTrimmed(grant.Blocker ?? grant.Label, x, 790, 237, 13, Ink.Dim);
+            DrawGuideParagraph(grant.Blocker ?? grant.Label, x, 786, 237, 13,
+                grant.Blocker is null ? Ink.Dim : Ink.Amber);
         }
 
         for (var index = 0; index < 2; index++)

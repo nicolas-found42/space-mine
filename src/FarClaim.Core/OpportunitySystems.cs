@@ -83,26 +83,31 @@ public sealed partial class Campaign
         return Math.Max(0, need);
     }
 
-    public OpportunityQuote QuoteOpportunityResponse(int id)
+    public OpportunityQuote QuoteOpportunityResponse(int id) => QuoteOpportunityResponse(id, int.MaxValue);
+
+    public OpportunityQuote QuoteOpportunityResponse(int id, int maxUnits)
     {
         if (FindOpportunity(id) is not { } item)
             return new(id, 0, 0, 0, 0, 0, "Freehold treasury", default, 0, 0, "Select an active supply opportunity.");
-        var available = Math.Max(0, item.Units - item.UnitsReserved - item.UnitsFilled);
+        var need = CurrentRelayCellNeed(item.Sector);
+        var unreserved = Math.Max(0, item.Units - item.UnitsReserved - item.UnitsFilled);
+        var available = Math.Min(unreserved, Math.Clamp(maxUnits, 0, need));
         var blocker = item.Status switch
         {
             OpportunityStatus.Open or OpportunityStatus.Accepted => null,
             _ => $"This opportunity is {item.Status.ToString().ToLowerInvariant()}."
         };
         if (blocker is null && State.Tick >= item.DeadlineTick) blocker = "The opportunity deadline has passed.";
-        if (blocker is null && available == 0) blocker = "The shortfall is already fully reserved.";
-        if (blocker is null && CurrentRelayCellNeed(item.Sector) <= 0 && item.UnitsFilled < item.Units)
+        if (blocker is null && unreserved == 0) blocker = "The shortfall is already fully reserved.";
+        if (blocker is null && need == 0)
             blocker = "The shortfall was already resolved.";
+        if (blocker is null && maxUnits <= 0) blocker = "Choose at least one tonne.";
         if (blocker is null && AvailableCapacity(item.Sector, false) < Math.Min(available, 6))
             blocker = "Receiving depot capacity is full.";
         var total = available * item.RewardPerUnit;
-        if (blocker is null && Credits < total && item.HeldCredits == 0) blocker = $"Sponsor needs {total:N0} cr for this lot.";
+        if (blocker is null && Credits < total) blocker = $"Sponsor needs {total:N0} cr for this lot.";
         return new(item.Id, item.Revision, available, item.RewardPerUnit, total, item.HeldCredits,
-            "Freehold treasury", item.Sector, item.DeadlineTick, CurrentRelayCellNeed(item.Sector), blocker);
+            "Freehold treasury", item.Sector, item.DeadlineTick, need, blocker);
     }
 
     private ActionResult AcceptOpportunityResponse(AcceptOpportunity cmd)
@@ -110,14 +115,11 @@ public sealed partial class Campaign
         if (FindOpportunity(cmd.Id) is not { } item) return ActionResult.Reject("Select an active supply opportunity.");
         if (cmd.Revision != item.Revision)
             return ActionResult.Reject("The opportunity terms changed. Review the revised quote.");
-        var quote = QuoteOpportunityResponse(cmd.Id);
+        var quote = QuoteOpportunityResponse(cmd.Id, cmd.Units);
         if (quote.Blocker is { } blocker) return ActionResult.Reject(blocker);
         if (cmd.Units <= 0 || cmd.Units > quote.UnitsAvailable)
             return ActionResult.Reject($"Choose 1 to {quote.UnitsAvailable} unreserved tonnes.");
-        if (State.Tick >= item.DeadlineTick) return ActionResult.Reject("The opportunity deadline has passed.");
-        if (Credits < cmd.Units * item.RewardPerUnit)
-            return ActionResult.Reject($"Sponsor needs {cmd.Units * item.RewardPerUnit:N0} cr.");
-        var hold = cmd.Units * item.RewardPerUnit;
+        var hold = quote.TotalReward;
         Of(Banner.Freehold).Credits -= hold;
         item.HeldCredits = checked(item.HeldCredits + hold);
         item.UnitsReserved = checked(item.UnitsReserved + cmd.Units);
@@ -203,6 +205,21 @@ public sealed partial class Campaign
         }
     }
 
+    private const int OpportunityHistoryLimit = 64;
+
+    // Both a relay scan and a repeat agreement may append several times
+    // between saves. Reclaim closed history only, before booking any money.
+    private bool ReserveOpportunitySlot()
+    {
+        if (State.NextOpportunityId == int.MaxValue) return false;
+        var list = State.Opportunities;
+        if (list == null || list.Count < OpportunityHistoryLimit) return true;
+        var index = list.FindIndex(o => o.Status is not (OpportunityStatus.Open or OpportunityStatus.Accepted));
+        if (index < 0) return false;
+        list.RemoveAt(index);
+        return true;
+    }
+
     internal void StepOpportunities()
     {
         if (State.Tick < State.LastOpportunityScanTick + 5 * TicksPerSecond) return;
@@ -232,12 +249,6 @@ public sealed partial class Campaign
                 continue;
             }
         }
-        while (list.Count > 64)
-        {
-            var closedIndex = list.FindIndex(o => o.Status is not (OpportunityStatus.Open or OpportunityStatus.Accepted));
-            if (closedIndex < 0) break;
-            list.RemoveAt(closedIndex);
-        }
         var activeCauses = list.Where(o => o.Status is OpportunityStatus.Open or OpportunityStatus.Accepted)
             .Select(o => o.CauseKey).ToHashSet(StringComparer.Ordinal);
         var episodes = State.OpportunityEpisodes ??= [];
@@ -249,7 +260,8 @@ public sealed partial class Campaign
             if (activeCauses.Contains(key)) continue;
             if (list.Any(o => o.CauseKey == key && o.Status is OpportunityStatus.Filled or OpportunityStatus.Solved &&
                 State.Tick - o.ClosedTick < OpportunityQuietTicks)) continue;
-            if (list.Count(o => o.Status is OpportunityStatus.Open or OpportunityStatus.Accepted) >= MaximumOpportunities) break;
+            if (list.Count(o => o.Status is OpportunityStatus.Open or OpportunityStatus.Accepted) >= MaximumOpportunities ||
+                !ReserveOpportunitySlot()) break;
             var units = Math.Min(12, need);
             var episode = episodes.GetValueOrDefault(key) + 1;
             episodes[key] = episode;
@@ -389,12 +401,13 @@ public sealed partial class Campaign
         var ids = new HashSet<int>();
         if (state.Opportunities is { } list)
         {
-            if (list.Count > 64) return false;
+            if (list.Count > OpportunityHistoryLimit) return false;
             foreach (var item in list)
                 if (item is null || item.Id <= 0 || item.Id > state.NextOpportunityId || !ids.Add(item.Id) ||
                     !Valid(item.Sector) || !Enum.IsDefined(item.Material) || !Enum.IsDefined(item.Status) ||
                     item.Units is < 1 or > 100 || item.UnitsReserved is < 0 || item.UnitsFilled is < 0 ||
-                    item.UnitsReserved + item.UnitsFilled > item.Units || item.RewardPerUnit is < 1 or > 100 ||
+                    item.UnitsReserved + item.UnitsFilled > item.Units || item.RewardPerUnit < 1 ||
+                    item.RewardPerUnit > (item.CauseKey.StartsWith("agreement:", StringComparison.Ordinal) ? 250 : 100) ||
                     item.HeldCredits < 0 || item.Revision < 1 || item.CreatedTick < 0 || item.CreatedTick > state.Tick ||
                     item.DeadlineTick < item.CreatedTick || item.ClosedTick < 0 || item.ClosedTick > state.Tick ||
                     item.Episode < 1 || item.Urgency < 0 || item.CauseKey.Length > 80 || item.Evidence.Length > 120)

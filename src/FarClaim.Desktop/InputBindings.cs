@@ -391,8 +391,12 @@ internal sealed class GameSettings
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
+#if FAR_CLAIM_PLAYTEST
+    public static string Folder => Path.Combine(AppContext.BaseDirectory, "Playtest Progress");
+#else
     public static string Folder => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FarClaim");
+#endif
 
     public static string SettingsPath => Path.Combine(Folder, "settings.json");
     public static string BindingsPath => Path.Combine(Folder, "bindings.json");
@@ -418,6 +422,7 @@ internal sealed class GameSettings
     public bool ToggleTravel { get; set; }
     public bool ToggleCursorAim { get; set; }
     public int StickDeadZonePercent { get; set; } = 18;
+    public bool ShipRelativeMovement { get; set; }
     public bool InvertThrust { get; set; }
     public bool InvertAim { get; set; }
     public bool ControllerRumble { get; set; } = true;
@@ -429,7 +434,10 @@ internal sealed class GameSettings
     public int MouseSensitivityPercent { get; set; } = 100;
     public string KeyboardScheme { get; set; } = ControlScheme.ClassicId;
     public string PadPreset { get; set; } = PadPresetInfo.Standard.Id;
-    public string GlyphFamily { get; set; } = "xbox";
+    public bool OfferTraining { get; set; }
+    public bool GuidedCampaign { get; set; }
+    public int TrackedLesson { get; set; } = -1;
+    public string GlyphFamily { get; set; } = "auto";
     public bool FirstRunCompleted { get; set; }
 
     public static GameSettings Load(string path)
@@ -481,6 +489,6 @@ internal sealed class GameSettings
         if (ControlScheme.FromId(KeyboardScheme) is null && KeyboardScheme != ControlScheme.CustomId)
             KeyboardScheme = ControlScheme.ClassicId;
         PadPreset = PadPresetInfo.FromId(PadPreset).Id;
-        if (GlyphFamily is not ("xbox" or "playstation")) GlyphFamily = "xbox";
+        if (GlyphFamily is not ("auto" or "xbox" or "playstation" or "nintendo")) GlyphFamily = "auto";
     }
 }

@@ -306,6 +306,7 @@ internal sealed partial class FarClaimGame
                     bindings.Get(Bind.Reverse) != Keys.S || bindings.Get(Bind.TurnLeft) != Keys.Left ||
                     bindings.Get(Bind.StrafeLeft) != Keys.A || bindings.Get(Bind.BrakeAlt) != Keys.None)
                     throw new InvalidDataException("The picker did not apply the keyboard and mouse scheme.");
+                LeaveTraining(true);
                 Navigate(Deck.Help);
                 break;
             case 135:

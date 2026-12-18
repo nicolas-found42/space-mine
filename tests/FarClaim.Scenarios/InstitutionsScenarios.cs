@@ -25,6 +25,7 @@ internal static class InstitutionsScenarios
         var summary = game.SettlementOf(Catalog.Home);
         Check.That(summary.Population > 0 && summary.Jobs > 0 && summary.EssentialCover > 0 && summary.Employed <= summary.Jobs,
             $"Settlement did not initialize from real port activity: {summary}.");
+        Check.That(!game.Settlement(Catalog.Home).WorkerTrainingFunded, "Automatic employment counted as training.");
         Check.Give(game, new TrainSettlementWorker(Catalog.Home));
         var trained = game.SettlementOf(Catalog.Home);
         Check.That(trained.Skilled >= 1, "Training did not create skilled labor.");
@@ -47,6 +48,7 @@ internal static class InstitutionsScenarios
         Check.That(game.SettlementOf(Catalog.Home).EssentialCover > interrupted.EssentialCover,
             "Restored supply did not recover settlement cover.");
         var savedSettlement = Campaign.Deserialize(game.Serialize());
+        Check.That(savedSettlement.Settlement(Catalog.Home).WorkerTrainingFunded, "Reload lost the training contract.");
         Check.That(savedSettlement.SettlementOf(Catalog.Home).Population == game.SettlementOf(Catalog.Home).Population,
             "Settlement record did not survive save/restore.");
 

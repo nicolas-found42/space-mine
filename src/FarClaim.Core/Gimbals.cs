@@ -45,8 +45,15 @@ public sealed partial class Campaign
 
     // How far off the bow this gun fires: the lead offset of the given target (or the player's own lock) inside
     // the cone, otherwise straight ahead.
-    private float GimbalOffset(Ship ship, Ship? target, Module gun)
+    public static float ManualGunOffset(Ship ship, Module gun, float bearing)
     {
+        var cone = Catalog.Gimbal(gun);
+        return Math.Clamp(MathF.IEEERemainder(bearing - ship.Heading, MathF.Tau), -cone, cone);
+    }
+
+    private float GimbalOffset(Ship ship, Ship? target, Module gun, float? bearing)
+    {
+        if (bearing is { } requested) return ManualGunOffset(ship, gun, requested);
         if (target is not null) return Lock(ship, target, gun)?.Offset ?? 0f;
         if (ship.Id != State.Flagship) return 0f;
         return AssessGimbal(ship) is { } held && Find(held.Target) is { } locked ? Lock(ship, locked, gun)?.Offset ?? 0f : 0f;

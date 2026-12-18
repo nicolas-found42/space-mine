@@ -316,7 +316,12 @@ internal sealed partial class FarClaimGame
         else if (!owner && orderDuty != Duty.Standby)
         {
             var missing = ship.RequiredCrew - ship.Crew;
-            if (missing > 0) Label($"Hire {missing} at the current yard wage to activate this order.", 489, 436, Ink.Amber);
+            if (missing > 0)
+            {
+                var quote = campaign.QuoteCrewHire(ship.Sector, missing);
+                DrawTrimmed(quote.Count == 0 ? "Bring the ship to a yard to hire crew."
+                    : $"Hire {missing} for {quote.Cost:N0} cr to activate this order.", 489, 436, 850, 15, Ink.Amber);
+            }
             else if (orderDuty == Duty.Haul && orderStart == orderEnd)
                 Label("Select two different ports for this haul.", 489, 436, Ink.Amber);
             else if (ship.Order.Duty == Duty.Standby)
@@ -359,6 +364,8 @@ internal sealed partial class FarClaimGame
         }
         Section(owner ? "FLAGSHIP  /  SHIPYARD" : "STANDING ORDERS", 489, 491, Ink.Amber, Mark.Charter);
         var orderDraft = FleetOrderDraft();
+        var pending = orderDraft != ship.Order;
+        var orderLabel = pending ? "DRAFT" : "LIVE";
         var mode = orderDraft.Autonomy.Mode;
         var draftDestination = campaign.At(orderDraft.Destination).Port;
         var exchangeRequired = draftDestination is not null && draftDestination.Owner != ship.Banner;
@@ -373,7 +380,7 @@ internal sealed partial class FarClaimGame
         }
         else
         {
-            Keycap("PGUP", 674, 486, Cyan);
+            Keycap(controllerActive ? PadLabel(Microsoft.Xna.Framework.Input.Buttons.LeftShoulder) : "PGUP", 674, 486, Cyan);
             draw.Text("FOCUS DUTY", 736, 491, 13, Ink.Dim);
             if (orderDuty is Duty.Haul or Duty.Mine)
             {
@@ -397,7 +404,7 @@ internal sealed partial class FarClaimGame
                 else
                 {
                     var route = campaign.PreviewOrder(ship.Id, orderDraft);
-                    var detail = draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE" : "DRAFT · STORE IN DEPOT");
+                    var detail = draftBlocker ?? (willSell ? $"{orderLabel} · SELL AT EXCHANGE" : $"{orderLabel} · STORE IN DEPOT");
                     if (draftBlocker is null && route.Condition == RouteCondition.Ready)
                         detail += $" · {route.CompetingCommitments} COMMITTED" +
                             (route.FuelShortfall > 0 ? $" · NEED {route.ReplacementCells} CELL" : "");
@@ -405,7 +412,7 @@ internal sealed partial class FarClaimGame
                 }
             }
             else if (IsCargoDuty(orderDuty))
-                draw.Right(draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" : "DRAFT · STORE IN DEPOT WITHOUT PAYOUT"),
+                draw.Right(draftBlocker ?? (willSell ? $"{orderLabel} · SELL AT EXCHANGE FOR CREDITS" : $"{orderLabel} · STORE IN DEPOT WITHOUT PAYOUT"),
                     1354, 492, 14, draftBlocker is not null ? Ink.Amber : Cyan);
             else if (orderDuty == Duty.Patrol && orderStart == Catalog.Home && orderEnd == Catalog.Home &&
                 !(ship.Order.Duty == Duty.Patrol && ship.Order.Source == Catalog.Home && ship.Order.Destination == Catalog.Home) &&
@@ -468,13 +475,14 @@ internal sealed partial class FarClaimGame
             Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, FleetOrderDraft())),
                 canTransmit, style: unchangedBlockedDraft ? ControlStyle.Secondary : ControlStyle.Primary,
                 glyph: Mark.Radio, primaryFocus: !unchangedBlockedDraft && !needsCrew && canTransmit,
-                disabledReason: canTransmit ? null : transmitBlocker, pending: FleetOrderDraft() != ship.Order);
+                disabledReason: canTransmit ? null : transmitBlocker, pending: pending);
+            var hire = campaign.QuoteCrewHire(ship.Sector, ship.RequiredCrew - ship.Crew);
             Control(new(775, 677, 271, 44), "RECRUIT CREW", () =>
             {
                 if (Apply(new Recruit(captured, ship.RequiredCrew)).Ok && !pointerActivation && ship.Crew >= ship.RequiredCrew)
                     focusOrderAfterRecruit = true;
             },
-                needsCrew, glyph: Mark.Fleet, visible: needsCrew ? $"HIRE {ship.RequiredCrew - ship.Crew} CREW" : null,
+                needsCrew, glyph: Mark.Fleet, visible: hire.Count > 0 ? $"HIRE {hire.Count} CREW · {hire.Cost:N0} CR" : null,
                 primaryFocus: needsCrew, disabledReason: needsCrew ? null : "CREW COMPLEMENT FULL");
             var helmBlocker = HelmBlocker(ship);
             Control(new(1062, 677, 271, 44), "TAKE HELM", () => Apply(new SwitchFlagship(captured)),
@@ -604,15 +612,15 @@ internal sealed partial class FarClaimGame
             ship.Voyage == Voyage.InLane ? "IN LANE" : ship.Order.Duty.ToString().ToUpperInvariant();
         var box = FirstRegistryCard;
         box.Y = y;
-        var label = ship.Name.ToUpperInvariant() + (helm ? " / HELM" : $" / {ship.Crew}/{ship.RequiredCrew}");
+        var label = helm ? ship.Name.ToUpperInvariant() + " / HELM" : RegistryLabel(ship);
         Control(box, label, () => SelectShip(ship), true, selected, tint: tone, visible: "");
         draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(83, y + 22), 44, 44, 0, Color.White);
         var net = campaign.LifetimeNet(ship);
         DrawTrimmed(ship.Name, 109, y + 3, 159, 15, Ink.Text);
         DrawMark(DutyMarks[(int)ship.Order.Duty], new(118, y + 31), 6, tone);
         DrawTrimmed($"{ship.Hull.ToString().ToUpperInvariant()} · {status}", 133, y + 23, 124, 12, tone);
-        // Lifted red: plain red read 4.3:1 on a highlighted card at this 11 px size.
-        draw.Right($"{net:+#;-#;0}", 307, y + 24, 11, net >= 0 ? Ink.Mint : Ink.Mix(Ink.Red, Ink.Text, .25f));
+        // The amber hover on a stalled crew is brighter than an ordinary selection.
+        draw.Right($"{net:+#;-#;0}", 307, y + 24, 11, net >= 0 ? Ink.Mint : Ink.Mix(Ink.Red, Ink.Text, alert ? .5f : .25f));
         Segments(311, y + 8, 95, 5, ship.HitPoints / ship.MaximumHull, alert ? Ink.Amber : Ink.Mint, 8);
         Segments(311, y + 18, 95, 5, helm ? 0 : ship.Fuel / 23f, Ink.Amber, 8);
         Segments(311, y + 28, 95, 5, ship.Cargo.Total / (float)ship.Capacity, Cyan, 8);
@@ -771,7 +779,7 @@ internal sealed partial class FarClaimGame
         }
         if (bestBelt is { } source)
             return (new Order(Duty.Mine, source, destination, bestMaterial), null);
-        return (null, "NO REACHABLE BELT");
+        return (null, "NO REACHABLE BELT OUTSIDE REFINERY SECTOR");
     }
 
     private (Order? Order, string? Blocker) BuildEscortHaulerTemplate(Ship ship)
@@ -835,7 +843,7 @@ internal sealed partial class FarClaimGame
         return total;
     }
 
-    private void TransmitRouteTemplate(Ship ship, Order order)
+    private void LoadOrderDraft(Order order)
     {
         orderDuty = order.Duty;
         orderStart = order.Source;
@@ -849,6 +857,11 @@ internal sealed partial class FarClaimGame
         orderWard = order.Ward;
         draftOrderMode = order.Autonomy.Mode;
         draftOrderTons = order.Autonomy.Tons;
+    }
+
+    private void TransmitRouteTemplate(Ship ship, Order order)
+    {
+        LoadOrderDraft(order);
         Apply(new Assign(ship.Id, order));
     }
 
@@ -1068,22 +1081,43 @@ internal sealed partial class FarClaimGame
 
     private void DrawCorridorCrisisPanel(CorridorCrisisSummary crisis)
     {
-        var cost = campaign.QuoteCorridorCrisisCost(CorridorCrisisResponse.IndustrialLeverage);
+        var terms = campaign.CrisisTerms(selectedSector);
+        var cost = terms?.Cost ?? 0;
         var leverageBlocker = cost > campaign.Credits ? $"NEED {cost - campaign.Credits:N0} CR" : null;
         var tacticalSector = campaign.QuoteTacticalCrisisSector();
         var tacticalBlocker = tacticalSector is not null ? null : "NEED ESCORT, BATTERY, OR PRISM/STASIS HULL";
         Section("CORRIDOR CRISIS", 60, 602, Ink.Red, Mark.Warning);
         draw.Card(new(60, 628, 360, 68), Ink.CardTop, Ink.Inset, Ink.Border, Ink.Red, 3);
-        DrawTrimmed($"{crisis.Kind} · {crisis.SecondsLeft}s · {crisis.RequiredClaims} CLAIMS",
-            72, 636, 336, 12, Ink.Red);
-        DrawTrimmed(crisis.Status, 72, 658, 336, 11, Ink.Text);
+        var warning = crisis.Kind switch
+        {
+            CorridorCrisisKind.RatificationStressTest => "Hold drains relays 50% faster",
+            CorridorCrisisKind.CinderRaiderSurge => "Raiding wings jam a supply lane",
+            _ => "Meridian transit tariff"
+        };
+        DrawTrimmed($"{warning} · {crisis.SecondsLeft}s", 72, 636, 336, 13, Ink.Red);
+        var state = campaign.State.CorridorCrises!;
+        string MarkOf(int id) => id >= 0 && id < Catalog.SectorCount ? Catalog.Sector(new(id)).Mark : "—";
+        var area = state.JammedSector >= 0 ? $"Jamming · {MarkOf(state.JammedSector)}" :
+            $"Lane · {MarkOf(state.TargetSectorA)} to {MarkOf(state.TargetSectorB)}";
+        DrawTrimmed(area, 259, 603, 159, 13, Ink.Text);
+        var payment = terms is { Cells: > 0 } quota
+            ? $"{Catalog.Sector(new(quota.Sector)).Name} · {quota.Cells} cells + {quota.Alloy} alloy"
+            : cost > 0 ? $"Concession · {cost} cr" : "Treaty covers the concession";
+        DrawTrimmed(payment, 72, 661, 336, 14, Ink.Text);
         Control(new(60, 702, 360, 32), "TACTICAL STEEL", () =>
             Apply(new RespondToCrisis(CorridorCrisisResponse.TacticalSteel, tacticalSector, 0)),
             tacticalBlocker is null, glyph: Mark.Battery, disabledReason: tacticalBlocker);
-        var leverageLabel = cost > 0 ? $"INDUSTRIAL LEVERAGE · {cost:N0} CR" : "INDUSTRIAL LEVERAGE · QUOTA";
-        Control(new(60, 740, 360, 32), leverageLabel, () =>
-            Apply(new RespondToCrisis(CorridorCrisisResponse.IndustrialLeverage, selectedSector, cost)),
-            leverageBlocker is null, glyph: Mark.Exchange, disabledReason: leverageBlocker);
+        var price = cost > 0 ? $"{cost:N0} CR" : terms is { Cells: > 0 } ? "QUOTA" : "TREATY";
+        Control(new(60, 740, 360, 32), "INDUSTRIAL LEVERAGE", () =>
+        {
+            if (terms == null || terms != campaign.CrisisTerms(selectedSector))
+            {
+                Toast("Crisis terms changed. Review the cost again.", false);
+                return;
+            }
+            Apply(new RespondToCrisis(CorridorCrisisResponse.IndustrialLeverage, selectedSector, cost));
+        }, leverageBlocker is null && terms != null, visible: $"INDUSTRIAL LEVERAGE · {price}",
+            glyph: Mark.Exchange, disabledReason: leverageBlocker);
     }
 
 }

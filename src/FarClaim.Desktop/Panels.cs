@@ -31,8 +31,8 @@ internal sealed partial class FarClaimGame
         Glyph(Banner.Freehold, seal, 12, Ink.Amber);
         draw.Head("FAR CLAIM", 87, 14, TextSizeInside(draw.Display, "FAR CLAIM", 28, 117, 38), Ink.Text);
         Control(new(210, 12, 112, 37), "SETTINGS ESC", OpenSettings, selected: deck == Deck.Settings,
-            style: ControlStyle.Tab, glyph: controllerActive ? Mark.Menu : Mark.None,
-            shortcut: controllerActive ? null : Shortcut(Bind.Back), visible: controllerActive ? "MENU" : "SETTINGS");
+            style: ControlStyle.Tab, glyph: Mark.None,
+            shortcut: controllerActive ? PadLabel(Buttons.Start) : Shortcut(Bind.Back), visible: controllerActive ? "MENU" : "SETTINGS");
         draw.Rect(89, 60, 5, 5, Ink.Mint);
         draw.Text(Trim($"{sector.Mark} · {sector.Name.ToUpperInvariant()}", 214, 13), 101, 55, 13, Ink.Dim);
         var log = campaign.State.Progress;
@@ -50,7 +50,7 @@ internal sealed partial class FarClaimGame
             var tab = new Rectangle(x, 22, item.Width, 39);
             var label = $"{item.Label} {item.Key}";
             var shortcut = controllerActive
-                ? HasKeyboardFocus(tab, label) && !locked ? PadLabel(Buttons.A) : null
+                ? current == Deck.Atlas ? PadLabel(Buttons.Back) : HasKeyboardFocus(tab, label) && !locked ? PadLabel(Buttons.A) : null
                 : Shortcut(item.Binding);
             Control(tab, label, () =>
             {
@@ -96,7 +96,16 @@ internal sealed partial class FarClaimGame
             Control(new(1100, 34, 123, 31), "RESUME CAMPAIGN", TogglePlanningPause, selected: true,
                 style: ControlStyle.Tab, shortcut: controllerActive ? null : Shortcut(Bind.Pause), visible: "RESUME");
         }
-        else draw.Text(cycle, cycleLeft, 38, RibbonTextSize(cycle, creditLeft - cycleLeft - 7, 14), Ink.Dim);
+        else
+        {
+            if (CanWaitAtPort)
+            {
+                var fast = controllerActive ? lastGamepad.Triggers.Right > .8f : lastKeyboard.IsKeyDown(Keys.RightShift);
+                var wait = fast ? "TIME ×4" : $"HOLD {WaitKey} ×4";
+                draw.Text(wait, cycleLeft, 17, RibbonTextSize(wait, creditLeft - cycleLeft - 7, 12), fast ? Ink.Amber : Cyan);
+            }
+            draw.Text(cycle, cycleLeft, 38, RibbonTextSize(cycle, creditLeft - cycleLeft - 7, 14), Ink.Dim);
+        }
         DrawMark(Mark.Credits, new(1322, 29), 8, Ink.Amber);
         DrawRibbonCredits(campaign.Credits, creditLeft, 1308, 17, 22, Ink.Amber);
         if (creditDeltaSeconds > 0)
@@ -131,13 +140,23 @@ internal sealed partial class FarClaimGame
         var radio = campaign.State.Log.FirstOrDefault(message => message.IsUrgent() &&
             !(toastSeconds > 0 && message.Text == toast) &&
             !message.IsStale(campaign.State.Tick, 30 * Campaign.TicksPerSecond));
-        if (homeAlert is null && radio.IsBlank()) return;
+        if (homeAlert is null && radio.IsBlank())
+        {
+            DrawMissionStrip();
+            return;
+        }
 
         draw.Rect(CommandAlertRow.X, CommandAlertRow.Y, CommandAlertRow.Width, CommandAlertRow.Height,
             Ink.Mix(Instrument, Ink.Red, .11f));
         draw.Rect(0, CommandAlertRow.Bottom - 1, Width, 1, Ink.Alpha(Ink.Red, 142));
         DrawMark(Mark.Warning, new(43, CommandAlertRow.Center.Y), 7, Ink.Red);
         var messageStart = 61;
+        var alertRight = Width - 36;
+        if (CanShowLesson)
+        {
+            alertRight -= 328;
+            DrawGuideButton(alertRight + 12, 315, CurrentLesson());
+        }
         var textSize = portraitConsole ? 19 : 15;
         var textY = portraitConsole ? 87 : 89;
         if (homeAlert is { } alert)
@@ -150,7 +169,7 @@ internal sealed partial class FarClaimGame
             messageStart = homeAction.Right + 17;
             if (alert.Defence is { } defence)
             {
-                DrawTrimmed(defence, messageStart, textY, Width - messageStart - 36, textSize, Ink.Text);
+                DrawTrimmed(defence, messageStart, textY, alertRight - messageStart, textSize, Ink.Text);
                 return;
             }
         }
@@ -160,7 +179,7 @@ internal sealed partial class FarClaimGame
             var stamp = age == 0 ? "RADIO" : $"RADIO / {age}S AGO";
             draw.Text(stamp, messageStart, 89, 13, Ink.Dim);
             var body = messageStart + (int)draw.Mono.Measure(stamp, 13) + 12;
-            DrawTrimmed(NamedRadioText(radio), body, 89, Width - body - 36, 13, Ink.Text);
+            DrawTrimmed(NamedRadioText(radio), body, 89, alertRight - body, 13, Ink.Text);
         }
     }
 
@@ -318,11 +337,12 @@ internal sealed partial class FarClaimGame
         var box = ToastBounds();
         var tint = ToastTint;
         var opacity = reducedMotion ? 1 : Math.Clamp(toastSeconds / .24f, 0, 1);
-        CutFill(box, 8, Ink.Fade(Instrument, opacity));
+        // Keep the text and backing readable through the last frame of the notification.
+        CutFill(box, 8, Instrument);
         CutOutline(box, 8, Ink.Fade(tint, opacity));
         DrawMark(toastGood ? Mark.Radio : Mark.Warning, new(box.X + 15, box.Center.Y), 7, Ink.Fade(tint, opacity));
         var line = Trim(toast, box.Width - 48, 17);
-        draw.Center(line, new(box.Center.X + 10, box.Center.Y - 8), 17, Ink.Fade(Ink.Text, opacity));
+        draw.Center(line, new(box.Center.X + 10, box.Center.Y - 8), 17, Ink.Text);
     }
 
     private Rectangle ToastBounds()

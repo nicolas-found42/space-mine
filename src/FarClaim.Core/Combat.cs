@@ -578,7 +578,7 @@ public sealed partial class Campaign
     private static bool MountReady(Ship ship) => ship.FireCooldown == 0 ||
         ship.Fit.Frame.AuxiliaryGun.HasValue && ship.AuxiliaryCooldown == 0;
 
-    private void Fire(Ship ship, Ship? target = null)
+    private void Fire(Ship ship, Ship? target = null, float? bearing = null)
     {
         // Gun overheat is a direct 1.45x output multiplier on projectile damage; a burned-out
         // gun yields 0 and suppresses the shot. Beam/drive/shield slots apply their own multipliers.
@@ -587,16 +587,16 @@ public sealed partial class Campaign
         if (output <= 0f || mount <= 0f) return;
         var heatLoad = MathF.Max(0f, (ship.Heat - TacticalRuntime.ThermalLagStart) / (100f - TacticalRuntime.ThermalLagStart));
         var delay = 1f + TacticalRuntime.MaxThermalCooldownPenalty * heatLoad;
-        if (ship.FireCooldown == 0) FireMain(ship, target, output, delay / mount, heatLoad);
+        if (ship.FireCooldown == 0) FireMain(ship, target, output, delay / mount, heatLoad, bearing);
         if (ship.AuxiliaryCooldown == 0 && ship.Fit.Frame.AuxiliaryGun is { } auxiliary && State.Shots.Count < ShotLimit)
         {
             ship.AuxiliaryCooldown = (int)MathF.Round(Bolts(auxiliary).Cooldown * delay / mount);
-            FireAuxiliary(ship, auxiliary, ShipRadius(ship), output, target);
+            FireAuxiliary(ship, auxiliary, ShipRadius(ship), output, target, bearing);
         }
 
     }
 
-    private void FireMain(Ship ship, Ship? target, float output, float delay, float heatLoad)
+    private void FireMain(Ship ship, Ship? target, float output, float delay, float heatLoad, float? bearing)
     {
         var gun = Catalog.Part(ship.Fit.Gun);
         var hullSpec = Catalog.Ship(ship.Hull);
@@ -608,7 +608,7 @@ public sealed partial class Campaign
         var baseDamage = Math.Max(1, (int)MathF.Round((gun.Rating + hullSpec.GunScale / rounds) * output * CompanyGunMultiplier(ship)));
         var radius = ShipRadius(ship);
         var fired = 0;
-        var gimbal = GimbalOffset(ship, target, ship.Fit.Gun);
+        var gimbal = GimbalOffset(ship, target, ship.Fit.Gun, bearing);
 
         for (var i = 0; i < rounds && State.Shots.Count < ShotLimit; i++)
         {
@@ -650,7 +650,7 @@ public sealed partial class Campaign
         }
     }
 
-    private void FireAuxiliary(Ship ship, Module auxiliary, float radius, float output, Ship? target)
+    private void FireAuxiliary(Ship ship, Module auxiliary, float radius, float output, Ship? target, float? bearing)
     {
         var weapon = Catalog.Part(auxiliary);
         var profile = Bolts(auxiliary);
@@ -659,7 +659,7 @@ public sealed partial class Campaign
         var side = ship.Fit.Frame.Layout.ServiceCell < HullLayout.Width ? -1f : 1f;
         var offset = Unit(ship.Heading + MathF.PI / 2) * (0.65f * side * radius);
         if (State.Shots.Count >= ShotLimit) return;
-        var gimbal = GimbalOffset(ship, target, auxiliary);
+        var gimbal = GimbalOffset(ship, target, auxiliary, bearing);
         for (var round = 0; round < rounds && State.Shots.Count < ShotLimit; round++)
         {
             var spread = rounds == 3 ? (round - 1) * 0.095f : 0f;

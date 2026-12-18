@@ -15,7 +15,7 @@ internal sealed partial class FarClaimGame
         var thumbHeight = Math.Max(18, track.Height * visible / total);
         var thumbY = track.Y + (int)MathF.Round((track.Height - thumbHeight) * offset / (float)maxOffset);
         var thumb = new Rectangle(track.X, thumbY, track.Width, thumbHeight);
-        var hovered = !controllerActive && track.Contains(cursor.ToPoint());
+        var hovered = (!controllerActive || menuPointer != null) && track.Contains(cursor.ToPoint());
         var focused = HasKeyboardFocus(track, label);
         draw.Rect(track.X, track.Y, track.Width, track.Height, Ink.Alpha(Ink.Background, 170));
         draw.Rect(track.Center.X, track.Y, 1, track.Height, Ink.Alpha(Cyan, hovered ? 90 : 46));

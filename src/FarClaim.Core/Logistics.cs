@@ -130,6 +130,10 @@ public sealed partial class Campaign
             ship.Shipment = null;
             ship.Status = "Reassigned. Cargo retained for delivery.";
         }
+        // Older saves may already have a watch. Remember it before a
+        // reassignment so the guide never asks the player to undo that order.
+        if (order.Duty is Duty.Patrol or Duty.Escort || previousOrder.Duty is Duty.Patrol or Duty.Escort)
+            State.Progress.WatchPosted = true;
         SetStandingOrder(ship, order);
         ship.CrewUnpaid = false;
         ship.ProspectingSector = null;

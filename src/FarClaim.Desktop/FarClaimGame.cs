@@ -98,6 +98,7 @@ internal sealed partial class FarClaimGame : Game
     private int ribbonClaims;
     private float ribbonClaimLossSeconds;
     private float navCooldown;
+    private bool pendingSurvey;
     private float autosave;
     private float hudBump;
     private bool reducedMotion;
@@ -153,7 +154,7 @@ internal sealed partial class FarClaimGame : Game
     {
         demoMode = demo;
         saveFile = directory is not null ? Path.Combine(directory, mode == ProbeMode.Benchmark ? "benchmark.save.json" : "probe.save.json") :
-            campaignSave ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FarClaim", demo ? "demo.save.json" : "campaign.save.json");
+            campaignSave ?? Path.Combine(GameSettings.Folder, demo ? "demo.save.json" : "campaign.save.json");
         if (directory is null && ReadMods() is { } pack)
         {
             Catalog.SetDataPack(pack);
@@ -216,7 +217,7 @@ internal sealed partial class FarClaimGame : Game
             settings = GameSettings.Load(GameSettings.SettingsPath);
             if (ReviewWhatsNew(firstLaunch)) settings.Save(GameSettings.SettingsPath);
             var hadBindings = File.Exists(GameSettings.BindingsPath);
-            showFirstRun = !settings.FirstRunCompleted && !hadBindings;
+            showFirstRun = !settings.FirstRunCompleted && (firstLaunch || !hadBindings || !Campaign.HasSave(saveFile));
             bindings = InputBindings.Load(GameSettings.BindingsPath);
             if (ControlScheme.FromId(settings.KeyboardScheme) is { } scheme) ApplyKeyboardScheme(scheme);
             else ForkSchemeToCustom();
@@ -257,7 +258,11 @@ internal sealed partial class FarClaimGame : Game
         else
         {
             campaign = Campaign.New();
-            if (probeDirectory is null) deck = showFirstRun ? Deck.FirstRun : Deck.Setup;
+            if (probeDirectory is null)
+            {
+                deck = showFirstRun ? Deck.FirstRun : Deck.Setup;
+                if (!showFirstRun && settings.OfferTraining) OpenTraining(beforeLaunch: true);
+            }
         }
         camera = X(campaign.Flagship.Position);
         selectedSector = campaign.Flagship.Sector;
@@ -369,8 +374,15 @@ internal sealed partial class FarClaimGame : Game
 
     private void ReadInput(double elapsed, KeyboardState keyboard, MouseState mouse, bool active, GamePadState? gamepad = null)
     {
-        var pad = gamepad ?? (probeDirectory is null ? GamePad.GetState(PlayerIndex.One) : default);
+        manualGunBearing = null;
+        var startedInCockpit = deck == Deck.Cockpit;
+        var pad = gamepad ?? (probeDirectory is null ? ReadFlightPad() : default);
         var previousPad = lastGamepad;
+        if (probeDirectory is null && pad.IsConnected != previousPad.IsConnected)
+        {
+            UpdatePadIdentity(pad.IsConnected);
+            if (deck == Deck.FirstRun) focus = -1;
+        }
         lastGamepad = pad;
         if (active) ObserveController(pad, previousPad, keyboard, mouse);
         else controllerDirection = Point.Zero;
@@ -384,6 +396,10 @@ internal sealed partial class FarClaimGame : Game
         bool PressBind(string action) => Press(bindings.Get(action));
         if (!active)
         {
+            menuPointer = null;
+            cockpitPointerHold = 0;
+            cockpitPointerActive = false;
+            pendingSurvey = false;
             lastKeyboard = keyboard;
             lastMouse = mouse;
             return;
@@ -413,10 +429,45 @@ internal sealed partial class FarClaimGame : Game
             lastMouse = mouse;
             return;
         }
+        if (ReadCockpitPointer(pad, previousPad, elapsed) || ReadMenuPointer(pad, previousPad, elapsed))
+        {
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (deck == Deck.Settings && !modMenu && saveHistory == null && pendingPadSwap == null &&
+            rebindingAction == null && PadPressed(Buttons.Y))
+        {
+            OpenTraining();
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (trainingOpen && !trainingBeforeLaunch && CanReviewCompany &&
+            (PadPressed(Buttons.X) || companyPlan && (PadPressed(Buttons.B) || PressBind(Bind.Back))))
+        {
+            ToggleCompanyPlan();
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (trainingOpen && !trainingBeforeLaunch && !companyPlan && (PadPressed(Buttons.Y) ||
+            fieldNotes && (PadPressed(Buttons.B) || PressBind(Bind.Back))))
+        {
+            fieldNotes = !fieldNotes;
+            focus = -1;
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
         if (deck is Deck.FirstRun or Deck.Setup)
         {
             var direction = pad.IsConnected ? RepeatControllerDirection(pad, elapsed) : Point.Zero;
-            if (PressBind(Bind.PrimaryFocus) || PadPressed(Buttons.RightShoulder)) FocusPrimaryAction();
+            if (PressBind(Bind.PrimaryFocus) || PadPressed(Buttons.RightShoulder))
+            {
+                if (trainingOpen && !trainingBeforeLaunch && !companyPlan) focus = hotspots.FindIndex(h => h.Label == LessonLink);
+                else FocusPrimaryAction();
+            }
             if (direction.Y != 0 || PressBind(Bind.FocusUp) || PressBind(Bind.FocusDown))
                 MoveFocusVertically(direction.Y != 0 ? direction.Y : PressBind(Bind.FocusDown) ? 1 : -1);
             if (direction.X != 0 || PressBind(Bind.FocusLeft) || PressBind(Bind.FocusRight))
@@ -426,7 +477,12 @@ internal sealed partial class FarClaimGame : Game
                 if (focus < 0 || focus >= hotspots.Count) FocusPrimaryAction();
                 ActivateFocused();
             }
-            else if (deck == Deck.FirstRun && (PressBind(Bind.Back) || PadPressed(Buttons.B))) SkipFirstRun();
+            else if (PressBind(Bind.Back) || PadPressed(Buttons.B))
+            {
+                if (trainingOpen) LeaveTraining(trainingBeforeLaunch);
+                else if (deck == Deck.FirstRun) SkipFirstRun();
+                else if (drillMenu) { drillMenu = false; Navigate(drillReturn); }
+            }
             else if (onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released)
                 ActivateAt(cursor);
             lastKeyboard = keyboard;
@@ -636,37 +692,50 @@ internal sealed partial class FarClaimGame : Game
         {
             var movement = bindings.SwapFlightSticks ? pad.ThumbSticks.Right : pad.ThumbSticks.Left;
             var aimStick = bindings.SwapFlightSticks ? pad.ThumbSticks.Left : pad.ThumbSticks.Right;
-            padThrust = ControllerAxis(settings.InvertThrust ? -movement.Y : movement.Y);
-            padStrafe = ControllerAxis(movement.X);
-            var aimX = ControllerAxis(aimStick.X);
-            var aimY = ControllerAxis(settings.InvertAim ? -aimStick.Y : aimStick.Y);
-            if (aimX != 0 || aimY != 0)
+            var move = new Numerics(movement.X, settings.InvertThrust ? movement.Y : -movement.Y);
+            var sight = new Numerics(aimStick.X, settings.InvertAim ? aimStick.Y : -aimStick.Y);
+            var steer = settings.ShipRelativeMovement ? sight : move;
+            if (steer.LengthSquared() > stickDeadZone * stickDeadZone)
+                padAim = campaign.Flagship.Position + Numerics.Normalize(steer) * 320f;
+            if (settings.ShipRelativeMovement)
             {
-                var direction = new Numerics(aimX, -aimY);
-                var length = direction.Length();
-                if (length > .001f) padAim = N(campaign.Flagship.Position + direction / length * 320f);
+                padThrust = ControllerAxis(-move.Y);
+                padStrafe = ControllerAxis(move.X);
+            }
+            else
+            {
+                // The first quarter of active stick travel turns the hull in place.
+                var power = Math.Max(0, (ControllerAxis(move.Length()) - .25f) / .75f);
+                if (power > 0)
+                {
+                    var demand = Numerics.Normalize(move) * power;
+                    padThrust = -demand.Y;
+                    padStrafe = demand.X;
+                }
+                if (sight.LengthSquared() > stickDeadZone * stickDeadZone && !campaign.Flagship.Docked)
+                    manualGunBearing = MathF.Atan2(sight.Y, sight.X);
             }
             padMine = FlightDown(pad, Buttons.LeftTrigger);
             padFire = FlightDown(pad, Buttons.RightTrigger);
             padScan = FlightDown(pad, Buttons.X);
-            if (navCooldown == 0)
+            // A menu consumes the press that closed it. Accept the next distinct
+            // button edge even while held flight axes are still cooling down.
+            if (FlightPressed(Buttons.A)) ToggleHelmBerth(preselectSale: true);
+            else if (FlightPressed(Buttons.B))
             {
-                if (FlightPressed(Buttons.A)) ToggleHelmBerth(preselectSale: true);
-                else if (FlightPressed(Buttons.B))
-                {
-                    if (radialPinned) radialPinned = false;
-                    else JumpFromHelm();
-                }
-                else if (campaign.Flagship.Docked && FlightPressed(Buttons.RightShoulder)) OpenLocalStation();
-                else if (campaign.Flagship.Docked && CharterLockReason is null && FlightPressed(Buttons.LeftShoulder))
-                    Navigate(Deck.Charter);
-                else if (FlightPressed(Buttons.Y)) OpenMiningOperations();
-                else if (ReadControllerWingOrder(FlightPressed, FlightDown(pad, Buttons.LeftShoulder))) { }
-                else if (FlightPressed(Buttons.DPadUp)) ChooseNearestGate();
-                else if (FlightPressed(Buttons.DPadDown)) ToggleFlightAssist();
-                else if (FlightPressed(Buttons.DPadLeft)) CycleCutMode(-1);
-                else if (FlightPressed(Buttons.DPadRight)) CycleCutMode(1);
+                if (radialPinned) radialPinned = false;
+                else JumpFromHelm();
             }
+            else if (FlightPressed(Buttons.RightShoulder) && (campaign.Flagship.Docked ||
+                campaign.Local.Port == null && campaign.AssessAnchor(campaign.Flagship.Sector) is { Ready: true })) OpenLocalStation();
+            else if (campaign.Flagship.Docked && CharterLockReason is null && FlightPressed(Buttons.LeftShoulder))
+                Navigate(Deck.Charter);
+            else if (FlightPressed(Buttons.Y)) OpenMiningOperations();
+            else if (ReadControllerWingOrder(FlightPressed, FlightDown(pad, Buttons.LeftShoulder))) { }
+            else if (FlightPressed(Buttons.DPadUp)) ChooseNearestGate();
+            else if (FlightPressed(Buttons.DPadDown)) ToggleFlightAssist();
+            else if (FlightPressed(Buttons.DPadLeft)) CycleCutMode(-1);
+            else if (FlightPressed(Buttons.DPadRight)) CycleCutMode(1);
         }
         var turn = (Down(Bind.TurnRight) || Down(Bind.TurnRightAlt) ? 1 : 0) -
             (Down(Bind.TurnLeft) || Down(Bind.TurnLeftAlt) ? 1 : 0);
@@ -696,6 +765,13 @@ internal sealed partial class FarClaimGame : Game
         var stripInput = Down(Bind.Strip) || cutMode == 2 && cutHeld;
         var pulseInput = Down(Bind.Pulse) || cutMode == 3 && cutHeld;
         var skimInput = Down(Bind.Skim) || cutMode == 4 && cutHeld;
+        // Preserve a distinct survey tap between ticks, even while the launch transition
+        // suppresses held controls. Never turn the button that closed a menu into a scan.
+        if (!startedInCockpit || deck != Deck.Cockpit || campaign.Flagship.Docked ||
+            planningPaused || campaign.State.TacticalPaused)
+            pendingSurvey = false;
+        else if (PressBind(Bind.Scan) || padFlight && FlightPressed(Buttons.X))
+            pendingSurvey = true;
         var scanInput = Down(Bind.Scan) || padScan;
         var fire = mouseFire || Down(Bind.Fire) || padFire;
         var boost = padFlight && FlightDown(pad, Buttons.RightShoulder) || Down(Bind.Boost);
@@ -735,16 +811,33 @@ internal sealed partial class FarClaimGame : Game
             ? new FlightInput(Math.Clamp(turn + stickTurn, -1f, 1f), Math.Clamp(thrust, -1f, 1f), brake, scanInput, mineInput,
                 fire, aim, assayInput, pulseInput, stripInput, skimInput, Math.Clamp(strafe, -1f, 1f), flightAssist,
                 boost, travel, retro, drifting, dash, vent)
+            {
+                WeaponBearing = manualGunBearing,
+                ScreenRelative = !settings.ShipRelativeMovement && (padThrust != 0 || padStrafe != 0) &&
+                    thrust == padThrust && strafe == padStrafe
+            }
             : new FlightInput(0, 0, true, false, false, false);
         if (deck == Deck.Cockpit && navCooldown == 0 && !RadialOpen)
         {
             ReadWingOrders(keyboard);
             ReadHelm(keyboard, controls);
         }
-        if (deck != Deck.Help && deck != Deck.Settings && !planningPaused) RunTicks(elapsed, controls);
+        if (deck != Deck.Help && deck != Deck.Settings && !planningPaused)
+        {
+            var waiting = CanWaitAtPort && (pad.IsConnected && pad.Triggers.Right > .8f || keyboard.IsKeyDown(Keys.RightShift));
+            RunTicks(waiting ? elapsed * 4 : elapsed, controls);
+        }
         lastKeyboard = keyboard;
         lastMouse = mouse;
     }
+
+    // Only a deliberate hold in a docked console accelerates the ordinary fixed
+    // steps. The flight trigger keeps its combat binding as soon as we leave.
+    private bool CanWaitAtPort => practice == null && !demoMode && !planningPaused && !campaign.State.TacticalPaused &&
+        deck is Deck.Fleet or Deck.Station or Deck.Charter && campaign.Flagship.Docked && campaign.Local.HostileSeconds <= 0 &&
+        campaign.PendingEnding == null && campaign.State.Progress.LastRecovery is not { Acknowledged: false };
+
+    private string WaitKey => controllerActive ? PadLabel(Buttons.RightTrigger) : "Right Shift";
 
     private void TogglePlanningPause() => SetPlanningPause(!planningPaused);
 
@@ -920,7 +1013,7 @@ internal sealed partial class FarClaimGame : Game
         return AdaptiveConsole && MapConsolePointer(center, toCanvas: false, out var mapped) ? mapped : center;
     }
 
-    private bool HasKeyboardFocus(Rectangle bounds, string label) => deck != Deck.Cockpit && focus >= 0 && focus < hotspots.Count &&
+    private bool HasKeyboardFocus(Rectangle bounds, string label) => menuPointer == null && deck != Deck.Cockpit && focus >= 0 && focus < hotspots.Count &&
         hotspots[focus].Rect == bounds && hotspots[focus].Label == label;
 
     private void RunTicks(double elapsed, FlightInput input, int maxSteps = int.MaxValue)
@@ -930,6 +1023,11 @@ internal sealed partial class FarClaimGame : Game
         cutterHeld = input.Mine || input.Assay || input.Strip || input.Pulse || input.Skim;
         var previousIce = campaign.Flagship.Cargo.Ice;
         var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
+        if (steps > 0 && pendingSurvey)
+        {
+            input = input with { Scan = true };
+            pendingSurvey = false;
+        }
         for (var i = 0; i < steps; i++)
         {
             if (!benchmarkProbe)
@@ -1046,7 +1144,10 @@ internal sealed partial class FarClaimGame : Game
             paletteOrder = null;
         }
         if (deck == Deck.Fleet) showCrewPostings = false;
+        pendingSurvey = false;
+        if (next == Deck.Cockpit) menuPointer = null;
         deck = next;
+        if (next == Deck.Help && controllerActive && handbookPage == HandbookPage.Controls) handbookPage = HandbookPage.Controller;
         if (next == Deck.Atlas) atlasDossier = true;
         consolePane = ConsolePane.Overview;
         FitViewport();
@@ -1548,7 +1649,8 @@ internal sealed partial class FarClaimGame : Game
             focusOrderAfterRecruit = false;
             if (deck == Deck.Fleet)
             {
-                focus = nextHotspots.FindIndex(item => item is { Enabled: true, Label: "TRANSMIT ORDER" });
+                var next = settings.GuidedCampaign && CurrentLesson() == 10 ? GuidedDispatchTarget : "TRANSMIT ORDER";
+                focus = nextHotspots.FindIndex(item => item.Enabled && item.Label == next);
                 if (focus < 0)
                 {
                     var duty = orderDuty.ToString().ToUpperInvariant();
@@ -1576,6 +1678,7 @@ internal sealed partial class FarClaimGame : Game
             DrawPresentationNotice(size.BackBufferWidth, size.BackBufferHeight);
             DrawAudioCaption(size.BackBufferWidth, size.BackBufferHeight);
             PresentDisabledReason(size.BackBufferWidth, size.BackBufferHeight);
+            DrawMenuPointer();
             GraphicsDevice.SetRenderTarget(null);
             scaled.SaveAsPng(output, scaled.Width, scaled.Height);
             if (name is "05-tactical-battle" or "15-faction-hulls" && !compactProbe) SaveGrayDiagnostic(name);
@@ -1590,6 +1693,7 @@ internal sealed partial class FarClaimGame : Game
         DrawPresentationNotice(presentation.BackBufferWidth, presentation.BackBufferHeight);
         DrawAudioCaption(presentation.BackBufferWidth, presentation.BackBufferHeight);
         PresentDisabledReason(presentation.BackBufferWidth, presentation.BackBufferHeight);
+        DrawMenuPointer();
         EndNativePresentation();
         if (nativeReadback is not null) ReadNativeFramebuffer();
         base.Draw(gameTime);

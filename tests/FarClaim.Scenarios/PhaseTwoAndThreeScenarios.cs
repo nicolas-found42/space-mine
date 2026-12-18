@@ -135,6 +135,24 @@ internal static class PhaseTwoAndThreeScenarios
         dest.Controller = Banner.Freehold;
         game.State.Ships.RemoveAll(s => s.Id != game.Flagship.Id);
 
+        // A full history must be saveable immediately after a booking and
+        // again on a scan tick, without evicting its funded obligation.
+        var full = Campaign.Deserialize(game.Serialize());
+        full.State.NextOpportunityId = 64;
+        full.State.Opportunities = Enumerable.Range(1, 64).Select(id => new SupplyOpportunity
+        {
+            Id = id, CauseKey = $"old:{id}", Episode = 1, Sector = Neighbor, Material = Material.Cells,
+            Units = 1, RewardPerUnit = 18, Revision = 1, Status = OpportunityStatus.Expired
+        }).ToList();
+        Check.Give(full, new SignAgreement(Catalog.Home, Neighbor, Material.Cells, 1, 250, 2, 20, 0));
+        full = Campaign.Deserialize(full.Serialize());
+        Check.That(full.State.Opportunities!.Count == 64 && full.FindOpportunity(65)?.HeldCredits == 250,
+            "Booking at capacity lost the funded agreement or exceeded save limits.");
+        Check.Tick(full, 5 * Second);
+        full = Campaign.Deserialize(full.Serialize());
+        Check.That(full.State.NextOpportunityId > 65 && full.State.Opportunities!.Count == 64 &&
+            full.FindOpportunity(65)?.HeldCredits == 250, "Relay scan evicted an active agreement or failed to make room.");
+
         var agreementQuote = game.QuoteSupplyAgreement(Catalog.Home, Neighbor, Material.Cells, 2, 20, 3, 20, 0);
         Check.That(agreementQuote.Blocker is null && agreementQuote.PricePerPeriod == 40 &&
             agreementQuote.FutureExposure == 80, $"Agreement quote incomplete: {agreementQuote}.");

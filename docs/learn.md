@@ -4,7 +4,32 @@ You can fly one ship at a time. A distant relay still needs fuel while you’re 
 
 ## Save slots
 
-A slot holds one campaign and its recent saves. An empty slot opens the chart. A populated slot resumes your expedition. The demo and each [data mod](implementation/data-mods.md) use separate slots. [Keep a second campaign](saves.md) if you want to compare two starts.
+A slot holds one campaign and its recent saves. On first launch choose controls and start the guided campaign or skip to the chart. A populated slot resumes your expedition. The demo and each [data mod](implementation/data-mods.md) use separate slots. [Keep a second campaign](saves.md) if you want to compare two starts.
+
+## Guided campaign
+
+Your first shift begins at Needle’s Wake with the standard ship, cargo space and budget. Your sale pays real credits. Your ship orders, crew, depots and territory stay in this save. You can take a different route and the guide will recognize work already done.
+
+- **Flight school** covers survey, cutting, collecting loose fragments, docking and selling 12 t.
+- **First company** leads from a charter reward to commissioning a hull, hiring, transmitting a mining order, receiving a delivery and processing stock.
+- **Beyond Wake** covers gates, building and powering relays, hauling goods between depots, advanced extraction and vapor collection. A crew selling ore earns credits. A completed haul or freight contract earns the freight check mark.
+- **Final charter** covers defense or diplomacy, fleet growth, deliveries, connected claims and the selected victory path. Read the proof in **Charters → Security**. An owned port can be dark or contested.
+- **Open sector** continues after victory with your company intact. Publish market intelligence, verify a discovery, train a worker, set a spending limit, post an officer and select a long-term ambition. The guide returns to unfinished specialties, then checks for a signed freight policy and a completed freight contract. Open the freight office to review a funded shipment. After signing, reopen the lesson to check the premium, deductible and maximum payout. Bind the policy before the crew delivers. A repeating cells agreement is a separate commitment. Press **Continue Playing** on the victory screen.
+- **Command** follows research through its first prototype, funds repeat deliveries and reconstruction, and checks a completed ambition. Build all three stages of one megastructure and put a crew on patrol or escort duty. You choose which ship to reassign. Check its current job before confirming.
+
+The 36 lessons look at what you actually do. Open the lesson under the command bar to see your next job, even when a radio alert is showing. Choose **Field Notes** for an explanation and a way to check the result. The **Open** button takes you to a relevant screen. Review an order before transmitting it. Open **Settings → Tutorial → Current Lesson** for the full instructions. After the first sale, use **Track Side Goal** to work on an optional skill in your campaign. Choose **Follow Main Goal** to switch back early. Separate practice drills leave the campaign untouched.
+
+**Stop Guidance** keeps the campaign. Choose **Resume Guidance** in the tutorial to pick it up again. Check marks reflect campaign progress. Reading a page never completes a goal.
+
+### When a supply line goes dark
+
+Open **Company Plan** from a lesson after the first sale to compare crew jobs and cell stocks. Keep one miner selling ore for wages. A second miner can send ice to a refinery depot. The refinery makes a cell from two tonnes of ice. A standing haul leaves the last ten cells at the source. When a ship has room and a safe route, select **Draft Cell Haul** beside the receiving port. Check which ship will change jobs before you transmit. Let the crew unload and check the receiving depot again.
+
+A new relay needs 16 seconds of control after it charges. A nearly empty depot can go dark again during the next recharge. Aim for a buffer of 15 cells per relay. When there is plenty of ice but the refinery falls behind, open **Wake Facilities** and review **Expand Port**. The upgrade increases output and consumes credits, alloy and cells. If a stocked port stays offline, check for hostile ships and broken links in **Atlas → Routes**.
+
+At level II and above, leave one alloy and one silica in the depot for each 120-second upkeep cycle. The station also needs credits in its own treasury. Missing a payment cuts affected output to 60% until a successful cycle. **Company Plan → Silica** drafts a mining order. Review what the selected ship was doing before you transmit it.
+
+During a corridor crisis, check the lower left of **Fleet**. Tactical Steel uses local defenses. Industrial Leverage uses the displayed treaty, supplies or credits. During the final stress test, relay charge drains 50% faster while the hold is running. Recheck the pledged ports in Security after an outage.
 
 ## The chart
 

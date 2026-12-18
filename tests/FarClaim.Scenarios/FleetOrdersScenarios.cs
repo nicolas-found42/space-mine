@@ -280,6 +280,12 @@ internal static class FleetOrdersScenarios
     public static void EscortPosting()
     {
         var (game, escort, hauler, depot) = EscortPostingFixture();
+        var reassigned = Campaign.Deserialize(game.Serialize());
+        Check.That(reassigned.State.Progress.WatchPosted, "An accepted patrol left no career record.");
+        reassigned.State.Progress.WatchPosted = false; // Save predating the watch marker.
+        Check.Give(reassigned, new Assign(escort.Id, new(Duty.Standby, Catalog.Home, Catalog.Home)));
+        Check.That(Campaign.Deserialize(reassigned.Serialize()).State.Progress.WatchPosted,
+            "Replacing an existing patrol erased the completed watch lesson.");
         var standing = escort.Order;
         Check.That(game.QuotePosting(hauler.Id, PostingDuty.Escort) is null, "An unarmed hauler was offered an escort posting.");
         var offer = game.QuotePosting(escort.Id, PostingDuty.Escort) ??

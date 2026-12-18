@@ -6,6 +6,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly string[] OperationsTabs = ["FREIGHT", "DISCOVERY", "INDUSTRY", "DIPLOMACY", "PEOPLE", "FRONTIER"];
     private bool operationsOpen;
     private int operationsTab;
     private string operationsNotice = "Select an operation. Every action shows its quote or refusal here.";
@@ -26,7 +27,7 @@ internal sealed partial class FarClaimGame
     private void DrawOperationsDesk()
     {
         Surface(new(38, 218, 1367, 625), Ink.Amber);
-        string[] tabs = ["FREIGHT", "DISCOVERY", "INDUSTRY", "DIPLOMACY", "PEOPLE", "FRONTIER"];
+        var tabs = OperationsTabs;
         for (var i = 0; i < tabs.Length; i++)
         {
             var index = i;
@@ -52,35 +53,63 @@ internal sealed partial class FarClaimGame
 
     private void DrawOperationsFreight()
     {
-        var open = campaign.OpenOpportunities().FirstOrDefault();
-        var accepted = campaign.State.Opportunities?.FirstOrDefault(o => o.Status == OpportunityStatus.Accepted);
-        var quote = open is null ? default : campaign.QuoteOpportunityResponse(open.Id);
-        DrawTrimmed(open is null ? "No open supply opportunity. Run a port until a relay shortage or incident creates one."
-            : $"OPEN · {Catalog.Sector(open.Sector).Name} {open.Material} · {open.Units - open.UnitsFilled} t short · reward {quote.RewardPerUnit} cr/t · rev {quote.Revision}",
-            56, 358, 640, 14, open is null ? Ink.Dim : Ink.Mint);
+        // The simulation reconciles recovered shortages every five seconds. Use the
+        // current quote in between, without closing a job or changing a funding hold.
+        var active = campaign.OpenOpportunities();
+        var accepted = active.Where(o => o.Status == OpportunityStatus.Accepted).ToArray();
+        var cancel = accepted.FirstOrDefault();
+        SupplyOpportunity? open = null;
+        OpportunityQuote quote = default;
+        foreach (var candidate in active)
+        {
+            if (campaign.State.Tick >= candidate.DeadlineTick) continue;
+            var offer = campaign.QuoteOpportunityResponse(candidate.Id, maxUnits: 5);
+            if (offer.RemainingNeed <= 0 || offer.UnitsAvailable <= 0) continue;
+            if (open is not null && offer.Blocker is not null) continue;
+            open = candidate;
+            quote = offer;
+            if (offer.Blocker is null) break;
+        }
+        var lot = quote.UnitsAvailable;
+        var available = open is not null && quote.Blocker is null;
+        if (open is null)
+            DrawTrimmed("No open supply requests. Check back when a relay needs cells.", 56, 358, 640, 13, Ink.Dim);
+        else
+        {
+            DrawTrimmed($"{Catalog.Sector(open.Sector).Name} · {quote.RemainingNeed} t short", 56, 348, 640, 14, Ink.Text);
+            DrawTrimmed($"{lot} t {open.Material} at {quote.RewardPerUnit} cr/t · hold {quote.TotalReward} cr",
+                56, 373, 640, 13, available ? Ink.Mint : Ink.Dim);
+        }
         Control(new(720, 350, 300, 38), "ACCEPT OPEN OBLIGATION",
-            () => { if (open is not null && quote.Blocker is null) RunOperation(() => campaign.Execute(new AcceptOpportunity(open.Id, Math.Min(quote.UnitsAvailable, 5), quote.Revision))); },
-            open is not null && quote.Blocker is null, disabledReason: open is null ? "NO OPEN OBLIGATION" : quote.Blocker, glyph: Mark.Charter);
+            () => { if (open is not null && available) RunOperation(() => campaign.Execute(new AcceptOpportunity(open.Id, lot, quote.Revision))); },
+            available, disabledReason: open is null ? "NO OPEN OBLIGATION" : quote.Blocker, glyph: Mark.Charter);
         Control(new(1034, 350, 300, 38), "CANCEL ACCEPTED OBLIGATION",
-            () => { if (accepted is not null) RunOperation(() => campaign.Execute(new CancelOpportunity(accepted.Id))); },
-            accepted is not null, disabledReason: "NO ACCEPTED OBLIGATION", glyph: Mark.Lock);
-        DrawTrimmed(campaign.State.Opportunities is { Count: > 0 } ops ? $"Active obligations: {ops.Count} · held {ops.Sum(o => o.HeldCredits)} cr" : "No accepted funding holds.",
+            () => { if (cancel is not null) RunOperation(() => campaign.Execute(new CancelOpportunity(cancel.Id))); },
+            cancel is not null, disabledReason: "NO ACCEPTED OBLIGATION", glyph: Mark.Lock);
+        DrawTrimmed(cancel is null ? "No accepted funding holds."
+            : $"Accepted: {accepted.Length} · held {accepted.Sum(o => o.HeldCredits)} cr · Cancel releases #{cancel.Id} at {Catalog.Sector(cancel.Sector).Name}",
             56, 404, 1260, 13, Ink.Dim);
 
-        var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+        var neighbor = campaign.Network.Neighbors(Catalog.Home).ToArray()
+            .FirstOrDefault(id => campaign.At(id).Port is { Owner: Banner.Freehold, Integrity: > 0 },
+                campaign.Network.Neighbors(Catalog.Home)[0]);
         var agreement = campaign.Agreements.FirstOrDefault();
         Control(new(56, 438, 310, 38), "SIGN 2-PERIOD CELLS AGREEMENT",
             () => RunOperation(() => campaign.Execute(new SignAgreement(Catalog.Home, neighbor, Material.Cells, 2, 20, 2, 30, 10))),
             campaign.Credits > 0, glyph: Mark.Exchange);
         Control(new(382, 438, 300, 38), "PUBLISH CELLS REPORT",
             () => RunOperation(() => campaign.Execute(new PublishObservationReport(Catalog.Home, Material.Cells, false))), glyph: Mark.Scanner);
-        Control(new(698, 438, 310, 38), "BIND HAULER POLICY",
-            () => RunOperation(() =>
-            {
-                var ship = campaign.State.Ships.FirstOrDefault(s => s.Freight is not null && s.Banner == Banner.Freehold);
-                return ship is null ? ActionResult.Reject("No loaded Freehold freighter to bind.") :
-                    campaign.Execute(new BindInsurance(ship.Id, 200, InsuranceCause.HullLoss));
-            }), glyph: Mark.Fleet);
+        var carrier = UninsuredCarrier;
+        var contract = carrier?.Freight;
+        var policy = carrier == null ? default : campaign.QuoteInsurance(carrier.Id, 200, InsuranceCause.HullLoss);
+        Control(new(698, 438, 310, 38), "BIND HAULER POLICY", () => RunOperation(() =>
+        {
+            if (carrier == null || contract == null || carrier.Freight?.Id != contract.Id ||
+                campaign.QuoteInsurance(carrier.Id, 200, InsuranceCause.HullLoss) != policy)
+                return ActionResult.Reject("Freight or price changed. Review the policy again.");
+            return campaign.Execute(new BindInsurance(carrier.Id, 200, InsuranceCause.HullLoss));
+        }), carrier != null && policy.Blocker == null, glyph: Mark.Fleet,
+            disabledReason: carrier != null ? policy.Blocker : WorkingCarrier == null ? "SIGN A FREIGHT CONTRACT FIRST" : "ACTIVE SHIPMENT ALREADY INSURED");
         Control(new(1024, 438, 310, 38), "ACT ON LATEST REPORT",
             () => RunOperation(() =>
             {
@@ -91,15 +120,39 @@ internal sealed partial class FarClaimGame
             }), glyph: Mark.Diplomacy);
         DrawTrimmed(agreement is null ? "No repeat agreement." : $"Agreement {agreement.Id}: {agreement.Material} {agreement.Units}t every {agreement.PeriodTicks / Campaign.TicksPerSecond}s · booked {agreement.PeriodsBooked}/{agreement.PeriodsTotal}" +
             $"{(agreement.Breached ? " · BREACHED" : "")}", 56, 492, 1260, 14, agreement?.Breached == true ? Ink.Red : Ink.Dim);
-        DrawTrimmed(campaign.State.TradeReports is { Count: > 0 } reports ? $"Latest report: {reports[^1].Sector} {reports[^1].Material} v{reports[^1].Version} confidence {reports[^1].Confidence}%" : "No observation reports published.",
+        var report = campaign.State.TradeReports?.LastOrDefault();
+        DrawTrimmed(report == null ? "No observation reports published." :
+            $"Latest report · {Catalog.Sector(report.Sector).Name} · {MaterialLabel(report.Material)} · {(campaign.State.Tick - report.Tick) / Campaign.TicksPerSecond}s ago · confidence {report.Confidence}%",
             56, 520, 1260, 13, Ink.Dim);
-        DrawTrimmed(campaign.State.InsurancePolicies is { Count: > 0 } policies ? $"Insurance reserves {campaign.State.InsuranceReserve} cr · policies {policies.Count} · last {policies[^1].Note}" : "No insurance policies bound.",
+        DrawTrimmed(campaign.State.InsurancePolicies is { Count: > 0 } policies ? $"Insurance reserves {campaign.State.InsuranceReserve} cr · policies {policies.Count} · last #{policies[^1].Id} · {(policies[^1].Active ? "active" : policies[^1].Note)}" : "No insurance policies bound.",
             56, 548, 1260, 13, Ink.Dim);
+        Section("ARRANGE DELIVERY", 56, 598, Ink.Amber, Mark.Haul);
+        DrawTrimmed($"A two-period agreement funds 2 t of cells to {Catalog.Sector(neighbor).Name} every 30s · 40 cr per period.",
+            56, 632, 1270, 16, Ink.Text);
+        DrawTrimmed("Signing does not assign a ship. Send a crew with a matching Haul order in Fleet. Check its delivery receipt.",
+            56, 663, 1270, 16, Ink.Text);
+        var cover = carrier != null
+            ? $"{carrier.Name} · Hull loss · {policy.Premium} cr premium · {policy.Deductible} cr deductible · Up to {policy.MaximumCover} cr covered"
+            : WorkingCarrier is { Freight: { } job } insured
+                ? $"{insured.Name} · Insured to {Catalog.Sector(job.Terms.Destination).Name} · Check the deadline in the freight office."
+                : "Insurance needs a signed freight contract. Choose a carrier in the freight office and review the deadline.";
+        DrawTrimmed(cover, 56, 694, 1270, 16, Ink.Text);
+        Control(new(56, 728, 300, 38), "OPEN FREIGHT OFFICE", () =>
+        {
+            operationsOpen = false;
+            OpenFreightOffice(WorkingCarrier);
+        }, glyph: Mark.Exchange);
+        Control(new(380, 728, 300, 38), "REVIEW FLEET", () =>
+        {
+            operationsOpen = false;
+            Navigate(Deck.Fleet);
+            if (CellCarrier(neighbor) is { } hauler) SelectShip(hauler);
+        }, glyph: Mark.Fleet);
     }
 
     private void DrawOperationsDiscovery()
     {
-        var site = campaign.DiscoverySites.FirstOrDefault(s => s.Status is DiscoveryStatus.Reported or DiscoveryStatus.Verified);
+        var site = campaign.DiscoverySites.FirstOrDefault(s => s.Status is DiscoveryStatus.Reported or DiscoveryStatus.Verified or DiscoveryStatus.Reserved);
         var quote = site is null ? default : campaign.QuoteSite(site.Id);
         DrawTrimmed(site is null ? "No open discovery site. Launch a scan probe from the Atlas to create a lead."
             : $"SITE {site.Id} · {site.Kind} at {Catalog.Sector(site.Sector).Name} · {site.Status} · {site.Remaining} units · {quote.Outcomes}",
@@ -134,8 +187,15 @@ internal sealed partial class FarClaimGame
         var relic = Enum.GetValues<RelicKind>().FirstOrDefault(r => campaign.OwnsRelic(r));
         DrawTrimmed(campaign.DiscoverySites.Count > 0 ? $"Sites {campaign.DiscoverySites.Count} · reported {campaign.DiscoverySites.Count(s => s.Status == DiscoveryStatus.Reported)} · reserved {campaign.DiscoverySites.Count(s => s.Status == DiscoveryStatus.Reserved)}" : "No sites discovered.",
             56, 478, 1260, 13, Ink.Dim);
-        DrawTrimmed(campaign.State.UnlockedTechnologies is { Count: > 0 } tech ? $"Unlocked technology: {string.Join(", ", tech)}" : "No technology unlocked yet.",
-            56, 506, 1260, 13, Ink.Dim);
+        var activeResearch = campaign.State.TechnologyProjects?.FirstOrDefault(t => t.Active);
+        var technology = activeResearch != null
+            ? $"{activeResearch.Field} at {Catalog.Sector(activeResearch.Lab).Name} · " +
+                (campaign.Supplied(activeResearch.Lab)
+                    ? $"{Math.Max(0, activeResearch.ReadyTick - campaign.State.Tick + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond}s to prototype"
+                    : "Restore supply to finish research")
+            : campaign.State.UnlockedTechnologies is { Count: > 0 } tech
+                ? $"Unlocked technology · {string.Join(", ", tech)}" : "No technology unlocked yet.";
+        DrawTrimmed(technology, 56, 506, 1260, 13, Ink.Dim);
         DrawTrimmed(campaign.OwnsRelic(relic) ? $"Artifact custody: {relic} · {(campaign.ArtifactHost(relic) is { } host ? host.Host.ToString() : "carried")} · triumph cooldown {Math.Max(0, campaign.Exploration.RelicTriumphCooldownUntil - campaign.State.Tick) / Campaign.TicksPerSecond}s" : "No collectible artifact owned.",
             56, 534, 1260, 13, Ink.Dim);
         var captive = campaign.Governance.Officers.FirstOrDefault(o => o.Captive);
@@ -191,7 +251,7 @@ internal sealed partial class FarClaimGame
         var joint = campaign.State.PhaseFourJointProjects?.LastOrDefault();
         Control(new(56, 652, 340, 38), "CREATE HOME RELAY JOINT PROJECT",
             () => RunOperation(() => campaign.PhaseFourCreateJointProject(Catalog.Home, Facility.Relay, Banner.Freehold)), glyph: Mark.Industry);
-        DrawTrimmed(joint is null ? "No joint infrastructure project." : $"Joint project {joint.Id}: {joint.Facility} at {joint.Sector} · controller {joint.Controller} · contributions {joint.Contributors.Count} · {joint.Status}",
+        DrawTrimmed(joint is null ? "No joint infrastructure project." : $"Joint project {joint.Id}: {joint.Facility} at {Catalog.Sector(joint.Sector).Name} · controller {joint.Controller} · contributions {joint.Contributors.Count} · {joint.Status}",
             410, 662, 950, 13, Ink.Dim);
         DrawTrimmed($"Waste ledger entries {campaign.State.PhaseFourWaste?.Count ?? 0} · quarantined {campaign.PhaseFourIsQuarantined(Catalog.Home)}",
             56, 720, 1000, 13, Ink.Dim);
@@ -233,6 +293,18 @@ internal sealed partial class FarClaimGame
             : "No exclusive political obligations.", 56, 636, 1320, 13, Ink.Dim);
         DrawTrimmed(campaign.State.PhaseFourExceptions is { Count: > 0 } exceptions ? $"Exception queue: {exceptions.Count(e => !e.Resolved)} awaiting decision" : "Exception queue empty.",
             56, 664, 1320, 13, Ink.Dim);
+        var x = 56;
+        foreach (var pair in campaign.State.Diplomacy)
+        {
+            if (pair.A != Banner.Freehold) continue;
+            var partner = pair.B;
+            var termsForTrade = campaign.QuotePosture(partner, Relation.Trade);
+            var label = pair.Status == Relation.Trade ? "TRADING" : $"REVIEW TRADE · {termsForTrade.Fee} CR";
+            Control(new(x, 710, 425, 40), $"{Catalog.Faction(partner).ShortName} · {label}",
+                () => ReviewTrade(partner), pair.Status != Relation.Trade, glyph: Mark.Diplomacy,
+                disabledReason: termsForTrade.Blocker);
+            x += 445;
+        }
     }
 
     private static Color treatiesColor(TreatyRecord? treaty) =>
@@ -258,7 +330,7 @@ internal sealed partial class FarClaimGame
             56, 456, 1320, 13, Ink.Dim);
         var rec = campaign.PhaseFive.Reconstructions?.LastOrDefault();
         DrawTrimmed(rec is null ? "No reconstruction schedule funded." :
-            $"Reconstruction {rec.Id}: {rec.Mode} at {Catalog.Sector(rec.Sector).Name} · contractor {rec.Contractor} · funded {rec.FundedCredits} cr · {(rec.Complete ? "complete" : "active")}",
+            $"Reconstruction {rec.Id}: {rec.Mode} at {Catalog.Sector(rec.Sector).Name} · contractor {rec.Contractor} · work {rec.CompletedWork}/{rec.TotalWork} · funded {rec.FundedCredits} cr · {(rec.Complete ? "complete" : "active")}",
             56, 484, 1320, 13, Ink.Dim);
     }
 
@@ -305,10 +377,12 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(gate is null ? "No completed gate pair. Establish one on Atlas to operate gates."
             : $"Gate pair at {Catalog.Sector(gate.Sector).Name} · firm crossings and access terms are managed by the gate operations commands.",
             56, 664, 1320, 13, Ink.Dim);
+        var project = campaign.State.PhaseFive?.VictoryProjects?.LastOrDefault();
         var ambition = campaign.State.Ambitions?.LastOrDefault();
         Control(new(56, 710, 340, 36), "SELECT OPEN-SECTOR AMBITION",
             () => RunOperation(() => campaign.PhaseFiveSelectVictoryProject(new PhaseFiveSelectVictoryProject(AmbitionKind.RestoredRegion, 100))), glyph: Mark.Charter);
-        DrawTrimmed(ambition is null ? "No post-ratification ambition selected." : $"Ambition {ambition.Kind}: {ambition.Progress}/{ambition.Required} {(ambition.Complete ? "complete" : "active")}",
+        DrawTrimmed(project is not null ? $"{project.Name} · {project.Progress}/{project.Required} · {(project.Complete ? "complete" : project.Blocker ?? "active")}" :
+            ambition is null ? "No post-ratification ambition selected." : $"Ambition {ambition.Kind}: {ambition.Progress}/{ambition.Required} {(ambition.Complete ? "complete" : "active")}",
             414, 720, 900, 13, Ink.Dim);
     }
 }

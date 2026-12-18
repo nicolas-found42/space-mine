@@ -98,12 +98,14 @@
 /learn/#exchange-and-depot
 /learn/#from-a-single-ship-to-seven-claims
 /learn/#fuel-ice
+/learn/#guided-campaign
 /learn/#rendering-and-diagnostics
 /learn/#save-slots
 /learn/#ship-designs
 /learn/#simulation-and-replay
 /learn/#survey-and-recovery
 /learn/#the-chart
+/learn/#when-a-supply-line-goes-dark
 /playtesting/
 /playtesting/#blind-veteran-playtest
 /playtesting/#debrief-in-order
@@ -167,6 +169,7 @@
 /reference/#FAR_CLAIM_STANDARD_DPI
 /reference/#FAR_CLAIM_WIDE_CAPTURE
 /reference/#FarClaimDemo
+/reference/#FarClaimPlaytest
 /reference/#desktop
 /reference/#desktop-diagnostics
 /reference/#environment-variables

@@ -485,15 +485,24 @@ public readonly record struct FlightInput(float Turn, float Thrust, bool Brake, 
     [JsonIgnore]
     public bool ManualOverride => Turn != 0 || Thrust != 0 || Strafe != 0 || Brake || Retro || Boost || Travel || Drift || Dash || Aim != null;
 
+    // When set, Strafe is screen right and Thrust is screen up until the drive resolves the turn.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ScreenRelative { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public float? WeaponBearing { get; init; }
+
     public static FlightInput Neutral => default;
 
     public bool IsFinite() =>
+        (WeaponBearing is not { } angle || float.IsFinite(angle)) &&
         float.IsFinite(Strafe) && float.IsFinite(Turn) && float.IsFinite(Thrust) && (Aim is not { } aim || DomainGuard.IsFinite(aim));
 
     // Input boundary hardening: NaN axes become 0, axes clamp to [-1, 1] (so +/-Infinity is full
     // deflection), and a non-finite aim point is dropped. Idempotent.
     public FlightInput Sanitized() => this with
     {
+        WeaponBearing = WeaponBearing is { } angle && float.IsFinite(angle) ? angle : null,
         Turn = Axis(Turn),
         Strafe = Axis(Strafe),
         Thrust = Axis(Thrust),

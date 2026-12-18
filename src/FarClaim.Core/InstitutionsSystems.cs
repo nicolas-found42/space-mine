@@ -10,6 +10,8 @@ public sealed class SettlementRecord
     public int Jobs { get; set; }
     public int Employed { get; set; }
     public int SkilledLabor { get; set; }
+    // Ordinary employment can also raise SkilledLabor. Preserve evidence of an explicit training contract.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool WorkerTrainingFunded { get; set; }
     public int Prosperity { get; set; }
     public int Security { get; set; }
     public int EssentialCover { get; set; }
@@ -160,6 +162,7 @@ public sealed partial class Campaign
         PayCivic(EconomyEntryKind.Services, sector, Banner.Freehold, EconomyAccount.Faction, 60);
         var record = Settlement(sector);
         record.SkilledLabor = Math.Min(record.Population, record.SkilledLabor + 1);
+        record.WorkerTrainingFunded = true;
         record.RecentCauses.Add("Trained one skilled worker (60 cr)");
         if (record.RecentCauses.Count > 8) record.RecentCauses.RemoveAt(0);
         return ActionResult.Accept($"Trained a skilled worker at {Catalog.Sector(sector).Name}.");

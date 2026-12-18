@@ -36,6 +36,9 @@ internal sealed partial class FarClaimGame
     private void BeginExpedition()
     {
         campaign = Campaign.NewConfigured(PreviewConfig());
+        operationsOpen = charterCouncilOpen = focusWakeChoices = false;
+        charterRewardAward = -1;
+        branch = Branch.Passage;
         toastSeconds = 0;
         camera = X(campaign.Flagship.Position);
         selectedShip = campaign.Flagship.Id;
@@ -50,6 +53,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawSetup()
     {
+        if (trainingOpen) { DrawTraining(); return; }
         if (demoEnded)
         {
             DrawDemoEnd();

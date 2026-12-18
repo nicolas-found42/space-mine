@@ -63,6 +63,25 @@ internal sealed partial class FarClaimGame
     // pip tied back to the locked hull: shots fired now go to the pip, not straight ahead.
     private void DrawGimbalLock(Ship ship)
     {
+        if (manualGunBearing is { } bearing && !ship.Docked)
+        {
+            var gun = ship.Fit.Gun;
+            var cone = Catalog.Gimbal(gun);
+            if (cone <= 0) return;
+            var offset = Campaign.ManualGunOffset(ship, gun, bearing);
+            var p = Project(ship.Position + Campaign.Unit(ship.Heading + offset) * 260);
+            if (!FlightSafe.Contains(p.ToPoint())) return;
+            var tint = MathF.Abs(offset) >= cone ? Ink.Amber : Ink.Mint;
+            draw.Circle(p, 7, Ink.Background, 4, 16);
+            draw.Circle(p, 7, tint, 2, 16);
+            foreach (var side in new[] { -1f, 1f })
+            {
+                var edge = Campaign.Unit(ship.Heading + side * cone);
+                draw.Dash(Project(ship.Position + edge * 80), Project(ship.Position + edge * 230),
+                    Ink.Alpha(tint, 180), 6, 1.4f);
+            }
+            return;
+        }
         if (campaign.AssessGimbal(ship) is not { } held || campaign.Find(held.Target) is not { } target) return;
         var pip = Project(held.Lead);
         var mark = Project(target.Position);

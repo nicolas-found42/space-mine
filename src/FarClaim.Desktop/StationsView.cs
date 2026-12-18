@@ -461,9 +461,10 @@ internal sealed partial class FarClaimGame
             var canBuild = !installed && blocker is null;
             var deployRelay = canBuild && port is null && item == Facility.Relay;
             var status = online ? "ONLINE" : installed ? "OFFLINE" : blocker ?? "BUILD";
-            Control(new(783, y + 3, 183, 39), status, () => Apply(new Construct(sector.Id, item)),
+            var action = canBuild && item == Facility.Refinery ? "BUILD REFINERY" : status;
+            Control(new(783, y + 3, 183, 39), action, () => Apply(new Construct(sector.Id, item)),
                 canBuild, installed, style: deployRelay ? ControlStyle.Primary : ControlStyle.Secondary,
-                glyph: FacilityMarks[(int)item], tint: tint, primaryFocus: deployRelay,
+                glyph: FacilityMarks[(int)item], tint: tint, primaryFocus: deployRelay, visible: status,
                 disabledReason: installed ? "ALREADY INSTALLED" : blocker);
             y += 71;
         }

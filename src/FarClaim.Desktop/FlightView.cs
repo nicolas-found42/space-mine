@@ -46,7 +46,7 @@ internal sealed partial class FarClaimGame
     private bool FirstSaleComplete => campaign.State.Progress.Sold >= Campaign.FirstSaleTons;
     private bool SecondHullReady => campaign.State.Progress.Commissioned > 0 ||
         campaign.State.Ships.Any(ship => ship.Banner == Banner.Freehold && ship.Alive && ship.Id != campaign.Flagship.Id);
-    private bool TutorialLocksActive => settings.OnboardingEnabled && probeDirectory is null;
+    private bool TutorialLocksActive => settings.OnboardingEnabled && (probeDirectory is null || settings.GuidedCampaign);
     private string? CharterLockReason => TutorialLocksActive && !FirstSaleComplete
         ? "Complete the first Exchange sale to unlock Charters."
         : null;
@@ -59,7 +59,10 @@ internal sealed partial class FarClaimGame
     private static Vector2 RadialCenter => new(Width / 2f, 420f);
 
     private string ScanKey => controllerActive ? FlightKey(Buttons.X) : Shortcut(Bind.Scan);
-    private string CutKey => controllerActive ? FlightKey(Buttons.LeftTrigger) : Shortcut(Bind.Cut);
+    private bool MouseFlightHints => !controllerActive && mouseSteering && mouseMovedInCockpit &&
+        bindings.SchemeId == ControlScheme.KeyboardMouse.Id;
+    private string CutKey => controllerActive ? FlightKey(Buttons.LeftTrigger) :
+        MouseFlightHints ? "LMB" : Shortcut(Bind.Cut);
     private string BrakeKey => controllerActive ? FlightKey(Buttons.LeftShoulder) : Shortcut(Bind.Brake);
     private string DockKey => controllerActive ? FlightKey(Buttons.A) : Shortcut(Bind.Dock);
     private string AimStick => bindings.SwapFlightSticks ? "LS" : "RS";
@@ -67,12 +70,15 @@ internal sealed partial class FarClaimGame
     private string CharterKey => controllerActive
         ? campaign.Flagship.Docked ? BrakeKey : ""
         : Shortcut(Bind.Charters);
+    private string MoveStick => bindings.SwapFlightSticks ? "RS" : "LS";
     private string ThrustKey => controllerActive
-        ? (bindings.SwapFlightSticks ? "RS" : "LS") + (settings.InvertThrust ? " down" : " up")
+        ? MoveStick + (!settings.ShipRelativeMovement ? "" : settings.InvertThrust ? " down" : " up")
         : Shortcut(Bind.Thrust);
-    private string TurnHint => controllerActive ? $"{AimStick} aim" :
+    private string TurnHint => controllerActive ? $"{AimStick} aim" : MouseFlightHints ? "Mouse steers" :
         $"{Shortcut(Bind.TurnLeft)}/{Shortcut(Bind.TurnRight)} turn";
-    private string MovementHint => $"{TurnHint} · {ThrustKey} thrust · {BrakeKey} brake";
+    private string MovementHint => controllerActive && !settings.ShipRelativeMovement
+        ? $"{MoveStick} steer · {AimStick} guns · {BrakeKey} brake"
+        : $"{TurnHint} · {ThrustKey} thrust · {BrakeKey} brake";
     private bool GuidingReturn => settings.OnboardingEnabled && !FirstSaleComplete && TonsToLoad == 0;
     private int TonsToLoad => Math.Max(0, Campaign.FirstSaleTons - campaign.State.Progress.Sold - campaign.Flagship.Payload);
 
@@ -114,8 +120,20 @@ internal sealed partial class FarClaimGame
     private void CycleCutMode(int change) =>
         SelectCutMode((cutMode + change + CutModeNames.Length * 4) % CutModeNames.Length);
 
+    private Rock? guidedSeam;
+
+    private Rock? GuidedSeam(Ship ship, Sector sector)
+    {
+        if (!settings.GuidedCampaign || practice != null || FirstSaleComplete || TonsToLoad == 0) return null;
+        if (guidedSeam is not { Scanned: true, Units: > 0 } || !sector.Rocks.Contains(guidedSeam))
+            guidedSeam = sector.Rocks.Where(r => r.Scanned && r.Units > 0)
+                .MinBy(r => Numerics.Distance(ship.Position, r.Position) - r.Bounds);
+        return guidedSeam;
+    }
+
     private void ResetFlightTracking()
     {
+        guidedSeam = null;
         observedCoresSplit = campaign.State.Progress.CoresSplit;
         saleObserved = FirstSaleComplete;
         charterPulseLeft = 0;
@@ -1159,6 +1177,22 @@ internal sealed partial class FarClaimGame
         return nearest is not null && Numerics.DistanceSquared(nearest.Position, ship.Position) < 350 * 350 ? nearest : null;
     }
 
+    private Rock? LessonRock(int lesson)
+    {
+        var ship = campaign.Flagship;
+        if (lesson == 16 && campaign.AimedRock() is { Scanned: true } aimed) return aimed;
+        if (lesson == 17 && campaign.NearbyCloud() is { } inside) return inside;
+        // A fast fragment can outrun a pilot braking to skim. Prefer a steady
+        // target, but keep a moving cloud available if it is the last one.
+        return campaign.Local.Rocks.Where(r => r.Units > 0 && (lesson == 16 || r.Material == Material.Ice))
+            .MinBy(r => (r.Body?.Velocity.LengthSquared() > Campaign.SkimSpeed * Campaign.SkimSpeed,
+                Numerics.Distance(ship.Position, r.Position) - r.Bounds));
+    }
+
+    private Sector? NextBelt(int lesson) => campaign.State.Sectors.FirstOrDefault(s => campaign.Charted(s.Id) &&
+        s.Rocks.Any(r => r.Units > 0 && (lesson == 16 || r.Material == Material.Ice)) &&
+        campaign.FindLane(campaign.Flagship.Sector, s.Id, Banner.Freehold, false, out _, out _));
+
     private void DrawWaypoint(Ship ship, Sector sector, SortieTask sortie)
     {
         if (ClaimCourseInterrupted) return;
@@ -1172,7 +1206,19 @@ internal sealed partial class FarClaimGame
         {
             lockedGateCuePresented = DrawWaypointMarker(ship, gate, Catalog.Sector(selectedJump).Mark, 211, false,
                 Campaign.JumpRadius, showRangeAtTarget: claimCourse is not null);
-            DrawLaneDirector(ship, gate);
+            DrawBearing(ship, gate, Numerics.DistanceSquared(ship.Position, gate) <= Campaign.JumpRadius * Campaign.JumpRadius ? Ink.Mint : Ink.Amber);
+            return;
+        }
+        if (!ship.Docked && settings.GuidedCampaign && practice == null && FirstSaleComplete &&
+            CurrentLesson() is var lesson && lesson is 16 or 17 && LessonRock(lesson) is { } target)
+        {
+            var cloud = lesson == 17 && target.Scanned;
+            var point = cloud ? campaign.VaporCenter(target) : target.Position;
+            if (cloud ? campaign.NearbyCloud() == null : campaign.AimedRock() != target)
+                DrawBearing(ship, point, Ink.Amber, guide: true);
+            var label = cloud ? "ICE VAPOR" : target.Scanned ? "CORE" : $"{ScanKey} SURVEY";
+            DrawWaypointMarker(ship, point, label, cloud ? Campaign.CloudRadius : target.Bounds, true,
+                seam: cloud ? null : target);
             return;
         }
         if (sortie is SortieTask.Cut or SortieTask.Complete && ship.Cargo.Total < ship.Capacity &&
@@ -1194,10 +1240,12 @@ internal sealed partial class FarClaimGame
         if (sortie == SortieTask.Cut)
         {
             var aimed = campaign.AimedRock();
-            var rock = aimed is { Scanned: true } ? aimed : sector.Rocks.Where(rock => rock.Scanned)
+            var rock = aimed is { Scanned: true } ? aimed : GuidedSeam(ship, sector) ?? sector.Rocks.Where(rock => rock.Scanned)
                 .MinBy(rock => Numerics.DistanceSquared(ship.Position, rock.Position));
             if (rock is not null)
             {
+                if (settings.GuidedCampaign && aimed == null)
+                    DrawBearing(ship, rock.Position, Ink.Amber, guide: true);
                 var label = aimed == rock ? "CUTTER ON SEAM" : "SURVEYED SEAM";
                 DrawWaypointMarker(ship, rock.Position, label, rock.Bounds, true, seam: rock);
             }
@@ -1234,24 +1282,38 @@ internal sealed partial class FarClaimGame
             DrawWaypointMarker(ship, Campaign.Gate(sector.Id, selectedJump), Catalog.Sector(selectedJump).Mark, 211, false);
     }
 
-    private void DrawLaneDirector(Ship ship, Numerics gate)
+    private void DrawBearing(Ship ship, Numerics target, Color tint, bool guide = false)
     {
         var origin = Project(ship.Position);
-        var offset = Project(gate) - origin;
+        var offset = Project(target) - origin;
         var distance = offset.Length();
         if (!(distance > 20)) return;
         var direction = offset / distance;
         var point = origin + direction * 101;
-        if (!Reserve(Around(point, 23), 3)) return;
+        if (!Reserve(Around(point, 23), 3))
+        {
+            // The cockpit reserves the area around the pilot for its own instruments.
+            // Keep the seam bearing on that ring even when a station occupies the approach.
+            if (!guide) return;
+            point = origin + direction * 75;
+            if (!FlightSafe.Contains(Around(point, 17))) return;
+        }
         var cross = new Vector2(-direction.Y, direction.X);
         var ahead = point + direction * 9;
         var back = point - direction * 10;
         draw.Line(back - cross * 9, ahead, Ink.Background, 5);
         draw.Line(back + cross * 9, ahead, Ink.Background, 5);
-        var tint = Numerics.DistanceSquared(ship.Position, gate) <= Campaign.JumpRadius * Campaign.JumpRadius ? Ink.Mint : Ink.Amber;
         draw.Line(back - cross * 9, ahead, tint, 2.5f);
         draw.Line(back + cross * 9, ahead, tint, 2.5f);
         draw.Line(back, point, tint, 2);
+        if (guide)
+        {
+            var tail = back - direction * 17;
+            draw.Line(tail, ahead, Ink.Background, 7);
+            draw.Line(tail, ahead, tint, 3.5f);
+            draw.Line(back - cross * 9, ahead, tint, 4);
+            draw.Line(back + cross * 9, ahead, tint, 4);
+        }
     }
 
     private Numerics? LockedGate(Ship ship) => laneLocked && !ship.Docked && campaign.CanPilotJump(ship.Sector, selectedJump)
@@ -1444,9 +1506,25 @@ internal sealed partial class FarClaimGame
                 : instruction.Topic;
             Section(topic, 1015, 750, Ink.Amber, Mark.Charter);
             draw.Head(instruction.Action, 1015, 777, 30, Ink.Text);
-            DrawTrimmed(instruction.Hint, 1015, 819, 369, 16, Ink.Text);
+            DrawFlightHint(instruction.Hint);
         }
         DrawRadioAlert(sector);
+    }
+
+    private void DrawFlightHint(string hint)
+    {
+        const int width = 369;
+        // Keep each key beside its action, including long bindings and enlarged text.
+        var split = hint.LastIndexOf(" · ", StringComparison.Ordinal);
+        if (split > 0 && draw.Mono.Measure(hint, 16) > width)
+        {
+            Line(hint[..split], 815);
+            Line(hint[(split + 3)..], 839);
+        }
+        else Line(hint, 819);
+
+        void Line(string text, int y) =>
+            draw.Text(text, 1015, y, TextSizeInside(draw.Mono, text, 16, width, 21), Ink.Text);
     }
 
     private static int CompassDegrees(int degrees) => (degrees % 360 + 360) % 360;
@@ -1463,7 +1541,7 @@ internal sealed partial class FarClaimGame
             anchor.BelowSpeedLimit ? Ink.Mint : Ink.Amber);
         var label = anchor.Ready ? "OPEN FACILITIES" : !anchor.InRange ? "APPROACH ANCHOR" : "BRAKE AT ANCHOR";
         Control(new(1040, 826, 340, 30), label, OpenLocalStation, anchor.Ready, style: ControlStyle.Primary,
-            glyph: Mark.Found, shortcut: anchor.Ready ? "F4" : null, yHitOffset: FlightHudOffset,
+            glyph: Mark.Found, shortcut: anchor.Ready ? StationKey : null, yHitOffset: FlightHudOffset,
             disabledReason: anchor.Ready ? null : !anchor.InRange
                 ? $"Approach within {Campaign.AnchorRange} u of the anchor."
                 : $"Brake below {Campaign.AnchorSpeed} u/s to open local facilities.");
@@ -1810,8 +1888,11 @@ internal sealed partial class FarClaimGame
         Material.Relics => "RELIC", Material.Silica => "SILICA", _ => "ORE"
     };
 
+    private bool showHelmLessonStrip;
+
     private void DrawCheckoutHud(Ship ship, Sector sector)
     {
+        showHelmLessonStrip = settings.GuidedCampaign && FirstSaleComplete && settings.OnboardingEnabled && practice == null;
         if (promoProbe || showHelm || compressedContacts || deck != Deck.Cockpit) return;
         Reserve(QuickCutStrip, 4);
         CutFill(QuickCutStrip, 6, Instrument);
@@ -1830,7 +1911,7 @@ internal sealed partial class FarClaimGame
             () => radialPinned = !radialPinned, selected: radialPinned, style: ControlStyle.Secondary,
             visible: radialPinned ? "CLOSE" : "RADIAL", tint: Ink.Amber);
         DrawSeismograph();
-        if (!settings.OnboardingEnabled) return;
+        if (!settings.OnboardingEnabled || practice != null) return;
         if (!ship.Docked && ship.Cargo.Ice > 0 && fuelTipShownFor == campaign.State.Progress && fuelTipSeconds > 0 &&
             !ShowDockAction(ship, sector) && LockedGate(ship) == null)
         {
@@ -1852,6 +1933,22 @@ internal sealed partial class FarClaimGame
             SortieTask.Berth or SortieTask.Sell or SortieTask.FindExchange or SortieTask.Depart => 4,
             _ => CheckoutStep
         };
+        if (settings.GuidedCampaign && FirstSaleComplete && practice == null)
+        {
+            var index = CurrentLesson();
+            var card = new Rectangle(420, 152, 616, 91);
+            if (Reserve(card, 6))
+            {
+                showHelmLessonStrip = false;
+                CutFill(card, 8, Instrument);
+                CutOutline(card, 8, Cyan);
+                Section((index == 23 ? CurrentLessonTitle(index) : Lessons[index]).ToUpperInvariant(), 434, 161, Ink.Amber, Mark.Pilot);
+                DrawTrimmed(MissionStep(index), 434, 186, 588, 15, Ink.Text);
+                var hint = controllerActive ? $"{PadLabel(Buttons.Start)} then {PadLabel(Buttons.Y)}" : $"{Shortcut(Bind.Back)} then Tutorial";
+                DrawTrimmed($"{MissionProgress(index)}   ·   {hint} for details", 434, 214, 588, 14, Ink.Dim);
+            }
+            return;
+        }
         if (step > 5) return;
         var box = new Rectangle(420, 152, 616, settings.UiScalePercent == 100 ? 86 : 101);
         if (!Reserve(box, 6)) return;
@@ -1891,6 +1988,8 @@ internal sealed partial class FarClaimGame
                 heading = collecting ? "PICK UP LOOSE CARGO" : step == 2 ? "FIRST CUT" : $"LOAD {TonsToLoad} T MORE";
                 promptKey = collecting ? ThrustKey : CutKey;
                 action = collecting ? "Fly slowly past the loose pieces. Your tractor picks them up." :
+                    settings.GuidedCampaign && cutMode == 0 && campaign.AimedRock() == null ?
+                    $"Follow the gold arrow. Brake with {BrakeKey} near the rock." :
                     cutMode == 0 ? $"Aim at the rock. Hold {CutKey} when the brackets thicken." :
                     controllerActive ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} to select Bulk · Hold {CutKey} to cut." :
                     $"Select Bulk above, then hold {CutKey} to cut.";
