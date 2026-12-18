@@ -443,7 +443,15 @@ internal sealed partial class FarClaimGame : Game
             lastMouse = mouse;
             return;
         }
-        if (trainingOpen && !trainingBeforeLaunch && (PadPressed(Buttons.Y) ||
+        if (trainingOpen && !trainingBeforeLaunch && CanReviewCompany &&
+            (PadPressed(Buttons.X) || companyPlan && (PadPressed(Buttons.B) || PressBind(Bind.Back))))
+        {
+            ToggleCompanyPlan();
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (trainingOpen && !trainingBeforeLaunch && !companyPlan && (PadPressed(Buttons.Y) ||
             fieldNotes && (PadPressed(Buttons.B) || PressBind(Bind.Back))))
         {
             fieldNotes = !fieldNotes;
@@ -457,7 +465,7 @@ internal sealed partial class FarClaimGame : Game
             var direction = pad.IsConnected ? RepeatControllerDirection(pad, elapsed) : Point.Zero;
             if (PressBind(Bind.PrimaryFocus) || PadPressed(Buttons.RightShoulder))
             {
-                if (trainingOpen && !trainingBeforeLaunch) focus = hotspots.FindIndex(h => h.Label == LessonLink);
+                if (trainingOpen && !trainingBeforeLaunch && !companyPlan) focus = hotspots.FindIndex(h => h.Label == LessonLink);
                 else FocusPrimaryAction();
             }
             if (direction.Y != 0 || PressBind(Bind.FocusUp) || PressBind(Bind.FocusDown))

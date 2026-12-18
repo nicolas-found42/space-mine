@@ -99,6 +99,9 @@ internal sealed partial class FarClaimGame
             14 when ship.Sector != Catalog.Home && ship.Cargo.Cells > 0 => ship.Docked
                 ? "Exchange · Flux cells · Store spare cells to power this relay."
                 : $"Dock with {DockKey}. Store your spare cells in the new depot.",
+            14 when ship.Sector != Catalog.Home && port is { Owner: Banner.Freehold, Stock.Cells: > 0 } &&
+                campaign.Local.Controller != Banner.Freehold && ship.Docked =>
+                $"Hold for {Campaign.ClaimThresholdSeconds} s after charging. Check progress in Atlas.",
             14 or 15 when deck == Deck.Fleet && IsSupplyDraft => "Check ship and route. Transmit replaces its current job.",
             14 or 15 when NeedsRelayIce => $"Wake has {campaign.At(Catalog.Home).Port!.Stock.Cells}/{DepotHaulReserve + 1} cells. See Field Notes for an ice order.",
             14 => "Fleet · Haul cells to the new depot. Check Atlas Routes.",
@@ -223,8 +226,9 @@ internal sealed partial class FarClaimGame
             7 => service != ServicePage.Fittings ? "FITTINGS" : slot != Slot.Hold ? "HOLD" : "INSTALL",
             8 when deck != Deck.Station => "STATION F4",
             8 => service == ServicePage.Shipyard ? "ORDER ON SLIPWAY" : "SHIPYARD",
-            9 when deck == Deck.Station && service == ServicePage.Shipyard &&
-                campaign.Local.Port?.LastLaunchedHull is { } id && campaign.Find(id) is { Alive: true } ship => $"MANAGE {ship.Name}",
+            9 or 20 when deck == Deck.Station && service == ServicePage.Shipyard &&
+                campaign.At(selectedSector).Port?.LastLaunchedHull is { } id &&
+                campaign.Find(id) is { Alive: true } ship && ship.Crew < ship.RequiredCrew => $"MANAGE {ship.Name}",
             9 or 20 when deck == Deck.Fleet && UncrewedShip() is { } recruit && selectedShip != recruit.Id =>
                 RegistryLabel(recruit),
             9 => deck == Deck.Fleet ? "RECRUIT CREW" : "FLEET F2",

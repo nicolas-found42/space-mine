@@ -65,13 +65,13 @@ internal sealed partial class FarClaimGame
                 "Check ownership in Atlas. An acquired port may still need a relay. Inspect Facilities."),
             14 when ship.Cargo.Cells > 0 && ship.Sector != Catalog.Home => ("A finished relay still needs power. Ship fuel pays for jumps. Depot cells charge the relay.",
                 "Dock at the new station. Select Flux cells in Exchange, choose Max and Store. Storage still works if trading is offline. Leave the cells there and watch for the link.",
-                $"Stored locally: {campaign.Local.Port?.Stock.Cells ?? 0} cells. Hold the sector while control builds. The link count updates after the relay charges and secures the claim."),
+                $"Stored locally: {campaign.Local.Port?.Stock.Cells ?? 0} cells. Hold the sector for {Campaign.ClaimThresholdSeconds} seconds after charging. Check Atlas for progress."),
             14 => ("Fuel in the ship pays for jumps. Cells in a depot power the relay. A dark relay breaks the route beyond it.",
                 "Dock at the relay. Open Exchange and Store flux cells. Use Atlas Routes to check supply and inbound shipments. Check reserve floors if the depot will not release stock.",
                 $"Connected now: {ribbonClaims} of seven. Keep cells in a second linked depot after its first recharge."),
             14 or 15 or 22 when NeedsRelayIce => ("A hauler leaves ten cells with its donor. Wake needs more ice to make spare cells. Its refinery turns two tonnes of ice into one cell.",
                 "Open the ice draft above. Check which miner would change jobs. Transmit Order sends ice to the depot instead of earning money. Let a load arrive, then check Wake’s stock.",
-                $"Wake has {home?.Stock.Cells ?? 0} cells and {home?.Stock.Ice ?? 0} ice. Above {DepotHaulReserve} cells, try a haul. Keep a miner selling ore for cash when you can."),
+                $"Wake has {home?.Stock.Cells ?? 0} cells and {home?.Stock.Ice ?? 0} ice. Above {DepotHaulReserve} cells, try a haul. Use Company Plan to draft more mining and supply orders."),
             15 => ("Haul carries your stock. A contract carries a customer's goods to a named buyer before a deadline. Collateral holds some of your money.",
                 "Open a cell haul draft and check the receiver. If no draft is ready, wait for an empty crewed ship or set Haul in Fleet. Transmit and wait for unloading. A mining sale does not count.",
                 $"Haul deliveries: {p.HaulDeliveries}. Trade profit: {p.TradeProfit} cr. Check the margin after travel and crew costs."),
@@ -134,19 +134,7 @@ internal sealed partial class FarClaimGame
         if (!NeedsRelayIce && LowRelay() is { } destination && SuggestRelaySupply(destination).Plan is { } haul)
             return (haul.Ship, haul.Order);
         if (!NeedsRelayIce) return null;
-        var miner = campaign.State.Ships.Where(s => s.Id != campaign.Flagship.Id &&
-            s.Alive && s.Banner == Banner.Freehold && s.Crew >= s.RequiredCrew &&
-            s.Hull is Hull.Rig or Hull.Miner && s.Freight == null && s.Shipment == null &&
-            s.Withdrawal == null && s.Posting == null)
-            .MinBy(s => s.Order is { Duty: Duty.Mine, Material: Material.Ice, SettleAtExchange: false } ? 0 :
-                s.Order.Duty == Duty.Standby ? 1 : s.Cargo.Total == 0 ? 2 : 3);
-        if (miner == null) return null;
-        var start = miner.TransitSeconds > 0 ? miner.Next : miner.Sector;
-        var belt = campaign.State.Sectors.FirstOrDefault(s => campaign.Charted(s.Id) &&
-            s.Rocks.Any(r => r.Material == Material.Ice && r.Units > 0) &&
-            campaign.FindLane(start, s.Id, Banner.Freehold, false, out _, out _) &&
-            campaign.FindLane(s.Id, Catalog.Home, Banner.Freehold, false, out _, out _));
-        return belt == null ? null : (miner, new Order(Duty.Mine, belt.Id, Catalog.Home, Material.Ice));
+        return MineDraft(Material.Ice, false);
     }
 
     private Sector? AdjacentSite() => campaign.State.Sectors.FirstOrDefault(s => IsOpenClaimAnchor(s) &&
@@ -206,14 +194,7 @@ internal sealed partial class FarClaimGame
         if (index == 13 && campaign.Local.Port == null) return Station(ServicePage.Facilities, ship.Sector);
         if ((index == 15 || index == 14 && ship.Cargo.Cells == 0 ||
             index == 22 && LowRelay()?.Port?.Stock.Cells <= 2) && FleetLockReason == null && SupplyDraft() is { } draft)
-            return (draft.Order.Duty == Duty.Mine ? "ICE DRAFT" : "CELL HAUL DRAFT", () =>
-            {
-                Navigate(Deck.Fleet);
-                fleetAux = FleetAux.None;
-                fleetFilter = FleetFilter.All;
-                SelectShip(draft.Ship);
-                LoadOrderDraft(draft.Order);
-            });
+            return (draft.Order.Duty == Duty.Mine ? "ICE DRAFT" : "CELL HAUL DRAFT", () => ReviewWork(draft.Ship, draft.Order));
         if (index is 9 or 10 or 15 or 19 or 20 or 21 && FleetLockReason == null) return ("FLEET", () =>
         {
             Navigate(Deck.Fleet);

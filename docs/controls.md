@@ -66,6 +66,10 @@ Tap **Create** (DualSense) or **View** (Xbox) for Atlas. Hold it to point at coc
 
 On DualSense, press **Options** then **Triangle** for the [campaign guide](learn.md#guided-campaign). On Xbox, press **Menu** then **Y**. With a keyboard, open **Settings → Tutorial**.
 
+In Station, Fleet, Atlas or Charters, **Triangle** or **Y** opens your current lesson. Press it again for Field Notes. **R1** or **RB** focuses the suggested destination. Confirm separately with **Cross** or **A**. After the first sale, use **Square** or **X** in the lesson to open Company Plan. **Circle** or **B** backs out one page.
+
+While safely docked in Station, Fleet or Charters, hold **R2**, **RT** or **Right Shift** to run the campaign up to four times faster. Release to return to normal speed. Rivals, payroll and relay consumption speed up too. Watch your supplies and ship orders while waiting.
+
 Choose **Controller** from the key bindings panel, select a flight action and press the new button. Its old action moves to the freed button. **Start** cancels binding. Deck navigation stays fixed.
 
 On macOS, toggle announcements in **Settings → Audio Mixer** or with **Control + Shift + F9**. **Control + Shift + F10** reads the ship’s current status. See [accessibility and input checks](implementation/controls.md) for tested coverage.

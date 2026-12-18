@@ -85,6 +85,7 @@ internal sealed partial class FarClaimGame
         foreach (var i in route)
         {
             if (FirstSaleComplete && i < 6) continue;
+            if (i == 14 && UncrewedShip() != null) return 20;
             // A first miner earns wages while a second crew learns freight.
             if (i == 15 && !LessonMet(15) && campaign.AssessCorridor().Crewed < 3) return 20;
             if (!LessonMet(i)) return i;
@@ -137,6 +138,12 @@ internal sealed partial class FarClaimGame
                 $"Open Atlas with {atlas}. Select a neighbouring sector and plot a course. Return to flight, follow the gate marker and press {jump} in range.", "Visit another sector", 0),
             13 => ("A relay extends your corridor. Its bill includes materials and credits.",
                 "Pick an empty site next to your territory. Plot Claim Course. After jumping, open Station and Locate Anchor. Brake inside the marker and build Claim Relay.", "Establish a second claim", 0),
+            14 when campaign.Flagship.Sector != Catalog.Home && campaign.Local.Port is { Owner: Banner.Freehold, Stock.Cells: > 0 }
+                && campaign.Local.Controller != Banner.Freehold => ("Your cells are stored. A relay needs time to charge and establish control.",
+                $"Let {Campaign.ClaimThresholdSeconds} seconds pass after charging. Watch the claim timer in Atlas. Use Company Plan to review the next delivery.", "Hold the powered relay", 0),
+            14 when campaign.Flagship.Cargo.Cells == 0 && NeedsRelayIce =>
+                ("Your refinery needs ice to power both relays. Two tonnes of ice make one cell. Haulers leave ten cells at the source.",
+                "Check the ice draft and transmit in Fleet. Let the refinery build up more than ten cells. Use Company Plan to send a cell haul to the dark relay.", "Restore the supply line", 0),
             14 => ("A relay with no flux cells goes dark. A disconnected link can cut off every port beyond it.",
                 "Dock at the new port. At Exchange choose Flux cells, then Store. Leave spare cells in its depot for each recharge. Check Atlas → Routes for dark links.", "Stock a second linked relay", 0),
             15 when NeedsRelayIce => ("The depot needs more than ten cells to supply another relay. The refinery turns ice into cells.",
@@ -153,7 +160,7 @@ internal sealed partial class FarClaimGame
             19 => ("An enemy near your relay can interrupt the supply chain even with a full depot.",
                 "Use Atlas to find the contested port. Send an escort or intercept the raiders. Approach a disabled hull with spare crew to board it.", "Post a patrol, escort, repel or capture", 9),
             20 => ("Miners gather stock, haulers distribute it and escorts protect the route.",
-                $"Open the Wake shipyard below. Hire after each launch. Sell ore for cash. While docked in Station, hold {WaitKey} to run the whole campaign at up to 4× speed. Release to stop speeding up.", "Operate five crewed ships", 19),
+                $"Use the Wake yard. Hire after launch. Company Plan lets you draft jobs for cash and supplies. While docked in Station, hold {WaitKey} to run the whole campaign at up to 4× speed. Release to stop speeding up.", "Operate five crewed ships", 19),
             21 => ("Receipts prove your routes work. Unloading by hand does not test the crew order.",
                 "Review Fleet delivery totals. Check stalled orders for missing cargo, blocked access or a full destination. Redirect one and watch the next receipt.", "Deliver 100 t by fleet order", 0),
             22 => ("Seven claims must be linked, supplied and uncontested. Owning every claim in a smaller group is not enough.",
@@ -169,7 +176,7 @@ internal sealed partial class FarClaimGame
         trainingBeforeLaunch = beforeLaunch;
         trainingReturn = beforeLaunch ? Deck.Setup : deck == Deck.Settings ? settingsReturnDeck : deck;
         trainingOpen = true;
-        fieldNotes = false;
+        fieldNotes = companyPlan = false;
         lessonIndex = beforeLaunch ? 0 : CurrentLesson();
         Navigate(Deck.Setup);
         focus = -1;
@@ -194,6 +201,7 @@ internal sealed partial class FarClaimGame
     private void DrawTraining()
     {
         if (trainingBeforeLaunch) { DrawFirstMission(); return; }
+        if (companyPlan) { DrawCompanyPlan(); return; }
         if (fieldNotes) { DrawFieldNotes(); return; }
         var chapter = lessonIndex / LessonsPerChapter;
         var first = chapter * LessonsPerChapter;
@@ -202,6 +210,9 @@ internal sealed partial class FarClaimGame
         Section("FAR CLAIM    /    TRAINING CAMPAIGN", 152, 113, Ink.Amber, Mark.Pilot);
         draw.Head(Chapters[chapter], 149, 152, 46, Ink.Text);
         draw.Right($"{lessonIndex + 1:00}  /  {Lessons.Length}", 1284, 170, 20, Cyan);
+        if (CanReviewCompany)
+            Control(new(570, 145, 254, 54), "COMPANY PLAN", ToggleCompanyPlan, tint: Cyan,
+                shortcut: controllerActive ? PadLabel(Buttons.X) : null);
         Control(new(840, 145, 284, 54), "FIELD NOTES", () => { fieldNotes = true; focus = -1; },
             glyph: Mark.Pilot, shortcut: controllerActive ? PadLabel(Buttons.Y) : null);
         for (var i = 0; i < Chapters.Length; i++)

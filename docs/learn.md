@@ -11,13 +11,20 @@ A slot holds one campaign and its recent saves. On first launch choose controls 
 Your first shift begins at Needle’s Wake with the standard ship, cargo space and budget. Your sale pays real credits. Your ship orders, crew, depots and territory stay in this save. You can take a different route and the guide will recognize work already done.
 
 - **Flight school** covers survey, cutting, collecting loose fragments, docking and selling 12 t.
-- **Your first company** leads from a charter reward to commissioning a hull, hiring, transmitting a mining order, receiving a delivery and processing stock.
-- **Beyond the home belt** covers gates, relays and supply. You can also track fitting, freight, advanced extraction or vapor collection.
-- **The final charter** covers defense or diplomacy, fleet growth, deliveries, connected claims and the selected victory path. Read the proof in **Charters → Security**. An owned port can be dark or contested.
+- **First company** leads from a charter reward to commissioning a hull, hiring, transmitting a mining order, receiving a delivery and processing stock.
+- **Beyond Wake** covers gates, building and powering relays, hauling goods between depots, advanced extraction and vapor collection. A crew selling ore earns credits. A completed haul or freight contract earns the freight check mark.
+- **Final charter** covers defense or diplomacy, fleet growth, deliveries, connected claims and the selected victory path. Read the proof in **Charters → Security**. An owned port can be dark or contested.
+- **Open sector** continues after victory with your company intact. Publish market intelligence, verify a discovery, supply a settlement, set a spending limit, post an officer and select a long-term ambition. The guide also returns to unfinished specialties. Press **Continue Playing** on the victory screen.
 
-Follow the objective under the command bar. An urgent alert can take its place. Open **Settings → Tutorial → Current Lesson** for the full instructions. After the first sale, use **Track Side Goal** to work on an optional skill in your campaign. Choose **Follow Main Goal** to switch back early. Separate practice drills leave the campaign untouched.
+The 30 lessons look at what you actually do. Open the lesson under the command bar to see your next job, even when a radio alert is showing. Choose **Field Notes** for an explanation and a way to check the result. The **Open** button takes you to a relevant screen. Review an order before transmitting it. Open **Settings → Tutorial → Current Lesson** for the full instructions. After the first sale, use **Track Side Goal** to work on an optional skill in your campaign. Choose **Follow Main Goal** to switch back early. Separate practice drills leave the campaign untouched.
 
 **Stop Guidance** keeps the campaign. Choose **Resume Guidance** in the tutorial to pick it up again. Check marks reflect campaign progress. Reading a page never completes a goal.
+
+### When a supply line goes dark
+
+Open **Company Plan** from a lesson after the first sale to compare crew jobs and cell stocks. Keep one miner selling ore for wages. A second miner can send ice to a refinery depot. The refinery makes a cell from two tonnes of ice. A standing haul leaves the last ten cells at the source. When a ship has room and a safe route, select **Draft Cell Haul** beside the receiving port. Check which ship will change jobs before you transmit. Let the crew unload and check the receiving depot again.
+
+A new relay needs 16 seconds of control after it charges. A nearly empty depot can go dark again during the next recharge. Keep delivering while you expand. If a stocked port stays offline, check for hostile ships and broken links in **Atlas → Routes**.
 
 ## The chart
 

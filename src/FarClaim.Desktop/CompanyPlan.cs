@@ -1,0 +1,149 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    private bool companyPlan;
+    private int planOffset;
+    private bool CanReviewCompany => FirstSaleComplete && FleetLockReason == null && CharterLockReason == null;
+
+    private void ToggleCompanyPlan()
+    {
+        companyPlan = !companyPlan;
+        planOffset = 0;
+        focus = -1;
+    }
+
+    private bool CanSuggestWorker(Ship ship) => ship.Alive && ship.Banner == Banner.Freehold &&
+        ship.Id != campaign.Flagship.Id && ship.Crew >= ship.RequiredCrew && ship.Freight == null &&
+        ship.Shipment == null && ship.Withdrawal == null && ship.Posting == null;
+
+    private (Ship Ship, Order Order)? MineDraft(Material material, bool sell)
+    {
+        var miner = campaign.State.Ships.Where(s => CanSuggestWorker(s) && s.Hull is Hull.Rig or Hull.Miner)
+            .MinBy(s => s.Order.Duty == Duty.Mine && s.Order.Material == material && s.Order.SettleAtExchange == sell
+                ? 0 : s.Order.Duty == Duty.Standby ? 1 : s.Order.Duty == Duty.Haul ? 2 : s.Order.SettleAtExchange ? 4 : 3);
+        if (miner == null) return null;
+        var start = miner.TransitSeconds > 0 ? miner.Next : miner.Sector;
+        var belt = campaign.State.Sectors.FirstOrDefault(s => campaign.Charted(s.Id) &&
+            s.Rocks.Any(r => r.Material == material && r.Units > 0) &&
+            campaign.FindLane(start, s.Id, Banner.Freehold, false, out _, out _) &&
+            campaign.FindLane(s.Id, Catalog.Home, Banner.Freehold, false, out _, out _));
+        return belt == null ? null : (miner, new Order(Duty.Mine, belt.Id, Catalog.Home, material, sell));
+    }
+
+    private void ReviewWork(Ship ship, Order draft)
+    {
+        if (trainingOpen) LeaveTraining(false);
+        Navigate(Deck.Fleet);
+        fleetAux = FleetAux.None;
+        fleetFilter = FleetFilter.All;
+        SelectShip(ship);
+        LoadOrderDraft(draft);
+    }
+
+    private void DrawCompanyPlan()
+    {
+        var progress = campaign.State.Progress;
+        var home = campaign.At(Catalog.Home).Port;
+        var ports = campaign.State.Sectors.Where(s => s.Port is { Owner: Banner.Freehold } p && p.Has(Facility.Relay))
+            .OrderBy(s => s.Id.Value).ToArray();
+        var fleet = campaign.State.Ships.Where(s => s.Alive && s.Banner == Banner.Freehold).ToArray();
+        Surface(new(104, 72, 1232, 750), Cyan);
+        Section($"COMPANY PLAN    /    {ribbonClaims} OF 7 LINKED    /    {campaign.AssessCorridor().Crewed} CREWED    /    {campaign.Credits} CR",
+            152, 110, Cyan, Mark.Fleet);
+        DrawTrimmed("Review in Fleet. Transmit Order replaces that job. Keep one crew selling ore for wages.",
+            152, 151, 1134, 16, Ink.Text);
+        var y = 190;
+        foreach (var job in new[] { (Material.Ore, true, "SELL ORE"), (Material.Ice, false, "MINE ICE"), (Material.Ore, false, "MINE ORE") })
+        {
+            var (material, sell, label) = job;
+            var draft = MineDraft(material, sell);
+            var working = fleet.FirstOrDefault(s => s.Order.Duty == Duty.Mine && s.Order.Material == material &&
+                s.Order.SettleAtExchange == sell && s.Id != campaign.Flagship.Id);
+            var purpose = sell ? "Exchange pays credits as buyers make room." : material == Material.Ice
+                ? $"Wake · {home?.Stock.Ice ?? 0} ice → {home?.Stock.Cells ?? 0} cells in stock."
+                : $"Wake · {home?.Stock.Ore ?? 0} ore → {home?.Stock.Alloy ?? 0} alloy for ships.";
+            Control(new(152, y, 215, 39), label, () =>
+            {
+                if (draft is { } offer) ReviewWork(offer.Ship, offer.Order);
+            }, draft != null, tint: Cyan, disabledReason: "NEED AVAILABLE MINER AND BELT");
+            DrawTrimmed(working != null ? $"{working.Name} · {working.Status}" :
+                draft is { } d ? $"{d.Ship.Name} · replaces {d.Ship.Order.Duty}" : "No free miner or route",
+                386, y + 9, 364, 15, working == null ? Ink.Amber : Ink.Mint);
+            DrawTrimmed(purpose, 758, y + 9, 524, 15, Ink.Text);
+            y += 48;
+        }
+        Section($"RELAY DEPOTS    /    HAULS LEAVE {DepotHaulReserve} CELLS AT SOURCE", 152, 354, Ink.Amber, Mark.Relay);
+        const int rows = 5;
+        planOffset = Math.Clamp(planOffset, 0, Math.Max(0, ports.Length - 1));
+        for (var i = planOffset; i < Math.Min(ports.Length, planOffset + rows); i++)
+        {
+            var sector = ports[i];
+            var port = sector.Port!;
+            y = 391 + (i - planOffset) * 48;
+            var on = campaign.HasUncontestedSupply(sector.Id);
+            var supply = SuggestRelaySupply(sector);
+            var hauler = fleet.FirstOrDefault(s => s.Order.Duty == Duty.Haul && s.Order.Material == Material.Cells &&
+                !s.Order.SettleAtExchange && s.Order.Destination == sector.Id);
+            var status = sector.HostileSeconds > 0 ? "Contested" : !on ? "Offline" :
+                sector.Controller != Banner.Freehold ? $"{sector.ControlSeconds:0}/{Campaign.ClaimThresholdSeconds}" : "Online";
+            Control(new(152, y, 232, 39), Catalog.Sector(sector.Id).Name, () =>
+            {
+                LeaveTraining(false);
+                ChooseAtlasLayer(ChartLayer.Routes);
+                Navigate(Deck.Atlas);
+                SelectChartSector(sector.Id);
+            }, tint: on ? Ink.Mint : Ink.Amber);
+            DrawTrimmed($"{status} · {port.Stock.Cells} cells · {port.SupplySeconds:0}s", 400, y + 10, 270, 15, Ink.Text);
+            var reason = hauler != null ? $"{hauler.Name} · {hauler.Status}" : supply.Plan is { } h
+                ? $"{h.Ship.Name} from {Catalog.Sector(h.Order.Source).Name}" : supply.Blocker ?? "No route";
+            DrawTrimmed(reason, 680, y + 10, 365, RibbonTextSize(reason, 365, 14), Ink.Dim);
+            Control(new(1055, y, 225, 39), $"SUPPLY {Catalog.Sector(sector.Id).Mark}", () =>
+            {
+                if (hauler != null) ReviewWork(hauler, hauler.Order);
+                else if (supply.Plan is { } offer) ReviewWork(offer.Ship, offer.Order);
+            }, hauler != null || supply.Plan != null, visible: hauler != null ? "CHECK HAUL" : "DRAFT CELL HAUL",
+                disabledReason: reason, tint: Cyan);
+        }
+        if (ports.Length <= 3)
+        {
+            draw.Rect(152, 543, 1128, 1, Ink.Line);
+            DrawTrimmed($"After a cell recharges the relay, hold it for {Campaign.ClaimThresholdSeconds} seconds. Keep cells there for the next cycle.",
+                152, 563, 1128, 15, Ink.Text);
+            DrawTrimmed("Use the port name to inspect Routes. Draft a haul when a donor can spare cells and a crew is empty.",
+                152, 597, 1128, 15, Ink.Dim);
+        }
+        if (ports.Length > rows)
+        {
+            Control(new(1024, 340, 120, 35), "PREV", () => planOffset -= rows, planOffset > 0);
+            Control(new(1160, 340, 120, 35), "MORE", () => planOffset += rows, planOffset + rows < ports.Length);
+        }
+        var pending = progress.Earned & ~progress.Settled;
+        var next = AcquisitionTarget();
+        DrawTrimmed(next == null ? "Use Atlas to find an empty site. Influence grows beside peaceful neighbours." :
+            $"At 100 influence you can acquire {Catalog.Sector(next.Id).Name}. Supply it after the transfer.", 152, 646, 1120, 16, Ink.Text);
+        DrawTrimmed($"A safe route and an empty hold are needed. Completed hauls · {progress.HaulDeliveries}",
+            152, 679, 1130, 15, Ink.Dim);
+        void Visit(int index)
+        {
+            var link = LessonDestination(index);
+            LeaveTraining(false);
+            link.Visit();
+        }
+        Control(new(152, 737, 260, 48), UncrewedShip() != null ? "HIRE CREW" : "WAKE SHIPYARD", () => Visit(20));
+        Control(new(428, 737, 260, 48), pending != 0 ? "REVIEW REWARDS" : "CHARTERS", () => Visit(6));
+        Control(new(704, 737, 260, 48), next != null ? "OPEN EMBASSY" : "ATLAS", () =>
+        {
+            LeaveTraining(false);
+            Navigate(Deck.Atlas);
+            ChooseAtlasLayer(ChartLayer.Claims);
+            if (next?.Port is { } p) { SelectChartSector(next.Id); OpenEmbassy(next.Id, p.Owner); }
+        });
+        Control(new(980, 737, 300, 48), "BACK TO GUIDE", ToggleCompanyPlan, primaryFocus: true,
+            style: ControlStyle.Primary, shortcut: controllerActive ? PadLabel(Buttons.B) : null);
+    }
+}

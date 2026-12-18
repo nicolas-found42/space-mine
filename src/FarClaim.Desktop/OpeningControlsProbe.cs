@@ -706,6 +706,14 @@ internal sealed partial class FarClaimGame
                 if (campaign.State.Tick - fastEnd != 1) throw new InvalidOperationException("Wait latched on release.");
                 campaign.Flagship.Docked = false;
                 if (CanWaitAtPort) throw new InvalidOperationException("Wait available in flight.");
+                OpenTraining();
+                Pad(Buttons.X);
+                if (!companyPlan) throw new InvalidOperationException("Cannot reach company plan.");
+                captureNext = "53-company-plan";
+                break;
+            case 168:
+                Pad(Buttons.B);
+                if (companyPlan || !trainingOpen) throw new InvalidOperationException("Lost lesson from company plan.");
                 Console.WriteLine("Continuous guide passed: deck recovery, field notes, fitting, supplies, later skills after victory.");
                 Exit();
                 break;
