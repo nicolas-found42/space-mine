@@ -663,8 +663,10 @@ internal sealed partial class FarClaimGame
                 if (CurrentLesson() != 19) throw new InvalidOperationException("Victory dropped defense.");
                 log.RaidsWon = 1;
                 if (CurrentLesson() != 24 || !LessonMet(23)) throw new InvalidOperationException("Lost charter after remaining skills.");
+                menuPointer = new(190, 780);
                 OpenPendingEnding();
-                if (deck != Deck.Ending) throw new InvalidOperationException("Skipped the ending.");
+                if (deck != Deck.Ending || menuPointer != null)
+                    throw new InvalidOperationException("Victory must take focus from the old console.");
                 ContinueAfterEnding();
                 break;
             case >= 148 and < 166:

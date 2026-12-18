@@ -17,6 +17,9 @@ internal sealed partial class FarClaimGame
         effects.Clear();
         flightClock.Reset();
         toastSeconds = 0;
+        // This screen opens on a simulation tick. A cursor left over an old
+        // console must not intercept the first press of Continue Playing.
+        menuPointer = null;
         Navigate(Deck.Ending);
     }
 
@@ -74,7 +77,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed("Ironman: this revocation is final. The save cannot be flown again.", 343, 600, 752, 15, Ink.Amber);
             Control(new(343, 664, 754, 48), "RETURN TO TITLE [ENTER]", ReturnToTitle,
                 style: ControlStyle.Primary, glyph: Mark.Menu, primaryFocus: true,
-            visible: controllerActive ? "RETURN TO TITLE" : null, shortcut: controllerActive ? PadLabel(Buttons.A) : null);
+                visible: controllerActive ? "RETURN TO TITLE" : null, shortcut: controllerActive ? PadLabel(Buttons.A) : null);
             return;
         }
         DrawTrimmed("You may fly on without a charter. Ratification is closed to this campaign.", 343, 600, 752, 15, Ink.Dim);

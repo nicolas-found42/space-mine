@@ -175,6 +175,14 @@ internal sealed partial class FarClaimGame
                 "Review Fleet delivery totals. Check stalled orders for missing cargo, blocked access or a full destination. Redirect one and watch the next receipt.", "Deliver 100 t by fleet order", 0),
             22 => ("Seven claims must be linked, supplied and uncontested. Owning every claim in a smaller group is not enough.",
                 "Open Company Plan. Acquire peaceful ports at 100 influence or build at empty anchors. Draft a haul to each dark relay. Expand Wake for faster refining. Check Routes for contested links.", "Link seven supplied claims", 0),
+            23 when campaign.State.Progress is { RequiresCorridorProof: true, CorridorProof: null } =>
+                ("You can pledge before all seven ports have power. You still need seven linked claims for victory.",
+                "Open Security and pledge Reserve Endurance. Note the two ports. Stock both with cells so each recharges after the pledge. Then connect the remaining relays.",
+                "Pledge proof for the charter", 0),
+            23 when campaign.State.RatificationRecord != null && CurrentLesson() == 23 =>
+                ("Your charter is permanent. You completed the guided campaign with this company.",
+                "Return to keep playing. Open Field Notes to revisit a system or stop guidance to clear the reminders. Your crews and supply lines keep running.",
+                "Campaign complete", 0),
             >= 24 => (FieldNote(index).Concept, FieldNote(index).Try, Lessons[index], 0),
             _ => ($"{terms.Name} · {terms.Requirement}",
                 $"Open Charters and select Security. Pledge and fulfill a delivery or reserve proof. Maintain seven links, five crewed ships, 100 t delivered and path eligibility for {terms.HoldSeconds} seconds.", "Record ratification", 0)
