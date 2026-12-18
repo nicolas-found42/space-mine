@@ -196,7 +196,8 @@ internal sealed partial class FarClaimGame
         if (!CanShowLesson) return null;
         var next = CurrentLesson();
         if (deck == Deck.Charter && !operationsOpen && !campaign.CanFileRatification &&
-            charterRewardAward == Campaign.WakeAward && next is 6 or 7 or 11 or 12 or 20)
+            (charterRewardAward == Campaign.WakeAward || next == 12 && campaign.Credits < Catalog.Station(Facility.Relay).Price) &&
+            charterRewardAward >= 0 && !campaign.CharterRewardSettled(charterRewardAward))
             return FirstRewardChoice(hotspots);
         string? target = next switch
         {

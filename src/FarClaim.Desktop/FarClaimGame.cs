@@ -706,25 +706,24 @@ internal sealed partial class FarClaimGame : Game
             padMine = FlightDown(pad, Buttons.LeftTrigger);
             padFire = FlightDown(pad, Buttons.RightTrigger);
             padScan = FlightDown(pad, Buttons.X);
-            if (navCooldown == 0)
+            // A menu consumes the press that closed it. Accept the next distinct
+            // button edge even while held flight axes are still cooling down.
+            if (FlightPressed(Buttons.A)) ToggleHelmBerth(preselectSale: true);
+            else if (FlightPressed(Buttons.B))
             {
-                if (FlightPressed(Buttons.A)) ToggleHelmBerth(preselectSale: true);
-                else if (FlightPressed(Buttons.B))
-                {
-                    if (radialPinned) radialPinned = false;
-                    else JumpFromHelm();
-                }
-                else if (FlightPressed(Buttons.RightShoulder) && (campaign.Flagship.Docked ||
-                    campaign.Local.Port == null && campaign.AssessAnchor(campaign.Flagship.Sector) is { Ready: true })) OpenLocalStation();
-                else if (campaign.Flagship.Docked && CharterLockReason is null && FlightPressed(Buttons.LeftShoulder))
-                    Navigate(Deck.Charter);
-                else if (FlightPressed(Buttons.Y)) OpenMiningOperations();
-                else if (ReadControllerWingOrder(FlightPressed, FlightDown(pad, Buttons.LeftShoulder))) { }
-                else if (FlightPressed(Buttons.DPadUp)) ChooseNearestGate();
-                else if (FlightPressed(Buttons.DPadDown)) ToggleFlightAssist();
-                else if (FlightPressed(Buttons.DPadLeft)) CycleCutMode(-1);
-                else if (FlightPressed(Buttons.DPadRight)) CycleCutMode(1);
+                if (radialPinned) radialPinned = false;
+                else JumpFromHelm();
             }
+            else if (FlightPressed(Buttons.RightShoulder) && (campaign.Flagship.Docked ||
+                campaign.Local.Port == null && campaign.AssessAnchor(campaign.Flagship.Sector) is { Ready: true })) OpenLocalStation();
+            else if (campaign.Flagship.Docked && CharterLockReason is null && FlightPressed(Buttons.LeftShoulder))
+                Navigate(Deck.Charter);
+            else if (FlightPressed(Buttons.Y)) OpenMiningOperations();
+            else if (ReadControllerWingOrder(FlightPressed, FlightDown(pad, Buttons.LeftShoulder))) { }
+            else if (FlightPressed(Buttons.DPadUp)) ChooseNearestGate();
+            else if (FlightPressed(Buttons.DPadDown)) ToggleFlightAssist();
+            else if (FlightPressed(Buttons.DPadLeft)) CycleCutMode(-1);
+            else if (FlightPressed(Buttons.DPadRight)) CycleCutMode(1);
         }
         var turn = (Down(Bind.TurnRight) || Down(Bind.TurnRightAlt) ? 1 : 0) -
             (Down(Bind.TurnLeft) || Down(Bind.TurnLeftAlt) ? 1 : 0);
