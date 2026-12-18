@@ -2121,8 +2121,6 @@ public sealed partial class Campaign
                 }
                 break;
             case CrisisKind.CommodityShortage:
-                if (tick % (5 * TicksPerSecond) == 0) emergency.Backlog += 1;
-                break;
             case CrisisKind.LaborStrike:
                 if (tick % (5 * TicksPerSecond) == 0) emergency.Backlog += 1;
                 break;
@@ -3475,33 +3473,39 @@ public sealed partial class Campaign
             variantNote += "; emergency mobilization premium";
         }
         var opportunity = PhaseFiveDrydockOpportunityCost(cmd.Yard, cmd.JobType, spec.Credits);
-        string? blocker = null;
+        var blocker = PhaseFiveDrydockBlocker(cmd, inputs);
+        return new(blocker is null, cost, inputs, lead, opportunity, blocker, variantNote);
+    }
+
+    private string? PhaseFiveDrydockBlocker(PhaseFiveQuoteDrydockJob cmd, Load inputs)
+    {
         if (!Valid(cmd.Yard) || !HasGrandDrydock(cmd.Yard))
-            blocker = "Grand Drydock job requires a completed Grand Drydock at a supplied owned shipyard.";
-        else if (!Enum.IsDefined(cmd.JobType) || !Enum.IsDefined(cmd.Hull) || !Enum.IsDefined(cmd.Variant))
-            blocker = "Choose a valid drydock job, hull and variant.";
-        else if (cmd.JobType is PhaseFiveDrydockJobType.CapitalVariant && cmd.Variant != PhaseFiveCapitalVariant.Standard &&
+            return "Grand Drydock job requires a completed Grand Drydock at a supplied owned shipyard.";
+        if (!Enum.IsDefined(cmd.JobType) || !Enum.IsDefined(cmd.Hull) || !Enum.IsDefined(cmd.Variant))
+            return "Choose a valid drydock job, hull and variant.";
+        if (cmd.JobType is PhaseFiveDrydockJobType.CapitalVariant && cmd.Variant != PhaseFiveCapitalVariant.Standard &&
             !PhaseFiveVariantLicensed(cmd.Variant, cmd.Licensed))
-            blocker = $"{cmd.Variant} is an unlicensed design; buy a license or choose the standard fit.";
-        else if (cmd.JobType == PhaseFiveDrydockJobType.RetrofitWave && (cmd.WaveShips is not { Count: > 0 } || cmd.Waves < 1))
-            blocker = "Retrofit wave needs named ships and at least one wave.";
-        else if (cmd.JobType == PhaseFiveDrydockJobType.LargeRefit && cmd.Ship is null)
-            blocker = "Large refit needs a target ship.";
-        else if (cmd.JobType == PhaseFiveDrydockJobType.ForeignBuild)
+            return $"{cmd.Variant} is an unlicensed design; buy a license or choose the standard fit.";
+        if (cmd.JobType == PhaseFiveDrydockJobType.RetrofitWave && (cmd.WaveShips is not { Count: > 0 } || cmd.Waves < 1))
+            return "Retrofit wave needs named ships and at least one wave.";
+        if (cmd.JobType == PhaseFiveDrydockJobType.LargeRefit && cmd.Ship is null)
+            return "Large refit needs a target ship.";
+        if (cmd.JobType == PhaseFiveDrydockJobType.ForeignBuild)
         {
             var buyer = cmd.Buyer ?? Banner.Meridian;
-            if (buyer == Banner.Freehold) blocker = "Foreign build needs a foreign buyer.";
-            else if (Between(Banner.Freehold, buyer) == Relation.War) blocker = "Foreign buyer is at war.";
+            if (buyer == Banner.Freehold) return "Foreign build needs a foreign buyer.";
+            if (Between(Banner.Freehold, buyer) == Relation.War) return "Foreign buyer is at war.";
+            return null;
         }
-        else if (cmd.JobType == PhaseFiveDrydockJobType.AncientRestoration &&
+        if (cmd.JobType == PhaseFiveDrydockJobType.AncientRestoration &&
             !(State.DiscoverySites?.Any(s => s.Kind is DiscoveryKind.DerelictHulk or DiscoveryKind.AbandonedStation) ?? false) &&
             (At(cmd.Yard).Port?.Stock.Relics ?? 0) < inputs.Relics)
-            blocker = "Ancient restoration needs a surveyed derelict or 2 Relics in the yard.";
-        else if (cmd.JobType == PhaseFiveDrydockJobType.PartFabrication && !KeepsSpares(At(cmd.Yard).Port))
-            blocker = "Part fabrication needs a Freehold shipyard with spare-part storage.";
-        else if (PhaseFiveYardSieged(cmd.Yard))
-            blocker = "Yard is under siege; work freezes. Use an alternate ordinary yard for essential repairs.";
-        return new(blocker is null, cost, inputs, lead, opportunity, blocker, variantNote);
+            return "Ancient restoration needs a surveyed derelict or 2 Relics in the yard.";
+        if (cmd.JobType == PhaseFiveDrydockJobType.PartFabrication && !KeepsSpares(At(cmd.Yard).Port))
+            return "Part fabrication needs a Freehold shipyard with spare-part storage.";
+        if (PhaseFiveYardSieged(cmd.Yard))
+            return "Yard is under siege; work freezes. Use an alternate ordinary yard for essential repairs.";
+        return null;
     }
 
     private static (int Credits, Load Inputs, int Lead, int Work) PhaseFiveDrydockSpec(PhaseFiveDrydockJobType type, Hull hull)

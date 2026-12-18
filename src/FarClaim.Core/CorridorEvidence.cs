@@ -8,11 +8,12 @@ public sealed record CorridorProof(CorridorOffer Offer, ShipId? Carrier = null, 
 public sealed partial class Campaign
 {
     private const int ProofLot = 2;
+    private const int ProofRelayMinimum = 6;
 
     public IReadOnlyList<SectorId> CorridorProofRelays()
     {
         var eligible = CorridorWitnessSectors();
-        if (System.Numerics.BitOperations.PopCount(eligible) < 6) return Array.Empty<SectorId>();
+        if (!HasCorridorProofMinimum(eligible)) return Array.Empty<SectorId>();
         return State.Sectors.Where(s => (eligible & (1u << s.Id.Value)) != 0).Select(s => s.Id).ToArray();
     }
 
@@ -41,7 +42,7 @@ public sealed partial class Campaign
     {
         if (!Enum.IsDefined(mode)) return null;
         var eligible = CorridorWitnessSectors();
-        if (System.Numerics.BitOperations.PopCount(eligible) < 6) return null;
+        if (!HasCorridorProofMinimum(eligible)) return null;
         var supplier = (eligible & (1u << Catalog.Home.Value)) != 0 ? Catalog.Home :
             new SectorId(System.Numerics.BitOperations.TrailingZeroCount(eligible));
         Span<int> depth = stackalloc int[Catalog.SectorCount];
@@ -94,6 +95,9 @@ public sealed partial class Campaign
         return best;
     }
 
+    private static bool HasCorridorProofMinimum(uint eligible) =>
+        System.Numerics.BitOperations.PopCount(eligible) >= ProofRelayMinimum;
+
     private ActionResult SelectCorridorProof(PledgeCorridor command)
     {
         var progress = State.Progress;
@@ -101,7 +105,7 @@ public sealed partial class Campaign
             return ActionResult.Reject("The pledge is fixed while the corridor hold continues.");
         var current = new CorridorOffer(command.Mode, command.First, command.Second);
         if (!Enum.IsDefined(command.Mode) || command.First == command.Second ||
-            QuoteCorridorProof(command.Mode) is null || !ProofEndpointsInCorridor(current))
+            !HasCorridorProofMinimum(CorridorWitnessSectors()) || !ProofEndpointsInCorridor(current))
             return ActionResult.Reject("Choose two distinct live Freehold relays in the largest corridor of at least six relay ports.");
         progress.CorridorProof = new(current);
         progress.RequiresCorridorProof = true;

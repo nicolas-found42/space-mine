@@ -11,10 +11,26 @@ public sealed record FreightReceipt(FreightId Id, FreightTerms Terms, FreightOut
 
 public sealed partial class Campaign
 {
+    private static readonly Material[] FreightMaterials = [Material.Cells, Material.Alloy, Material.Ore, Material.Ice];
+
+    private static bool IsFreightMaterial(Material material) =>
+        material is Material.Alloy or Material.Cells or Material.Ore or Material.Ice;
+
+    private static int FreightDesire(Port receiver, Material material)
+    {
+        if (material == Material.Alloy && receiver.Build is { Phase: YardPhase.AwaitingFunding } project)
+            return project.Materials.Alloy - project.StagedInputs.Alloy - receiver.Stock.Alloy;
+        if (material == Material.Cells && receiver.Has(Facility.Relay))
+            return (receiver.SupplySeconds <= 4 ? 17 : 12) - receiver.Stock.Cells;
+        if (material is (Material.Ore or Material.Ice) && receiver.Has(Facility.Refinery) && receiver.Stock[material] < 2)
+            return 8 - receiver.Stock[material];
+        return 0;
+    }
+
     public FreightTerms? QuoteFreight(Banner carrier, SectorId source, SectorId destination, Material material,
         CaptainCertificate? requirement = null)
     {
-        if (!Enum.IsDefined(carrier) || material is not (Material.Alloy or Material.Cells or Material.Ore or Material.Ice) || source == destination ||
+        if (!Enum.IsDefined(carrier) || !IsFreightMaterial(material) || source == destination ||
             requirement is { } required && !Enum.IsDefined(required) ||
             !Valid(source) || !Valid(destination) || At(source).Port is not { } supplier || At(destination).Port is not { } receiver ||
             carrier == Banner.Freehold && IsCommercialRestricted(Banner.Freehold, receiver.Owner, material) ||
@@ -25,18 +41,13 @@ public sealed partial class Campaign
         if (State.Ships.Any(ship => ship.Freight is { } job && (job.Terms.Destination == destination ||
             job.Phase == FreightPhase.AwaitingPickup && job.Terms.Supplier == source))) return null;
 
-        var desire = material == Material.Alloy && receiver.Build is { Phase: YardPhase.AwaitingFunding } project ?
-            project.Materials.Alloy - project.StagedInputs.Alloy - receiver.Stock.Alloy : material == Material.Cells && receiver.Has(Facility.Relay) ?
-            (receiver.SupplySeconds <= 4 ? 17 : 12) - receiver.Stock.Cells :
-            material is (Material.Ore or Material.Ice) && receiver.Has(Facility.Refinery) && receiver.Stock[material] < 2 ?
-            8 - receiver.Stock[material] : 0;
+        var desire = FreightDesire(receiver, material);
         desire -= Inventory(destination, material).PrivateInbound;
         var units = Math.Min(12, Math.Min(desire, Math.Min(supplier.MarketStock[material], AvailableCapacity(destination, false))));
         if (units < 2) return null;
         var relief = carrier == Banner.Freehold && receiver.Owner == Banner.Freehold
             ? BlockedSupplyRoute(source, destination, material) : null;
         if (units < 5 && relief is null && requirement is null) return null;
-        if (requirement is not null && units < 2) return null;
         var standing = carrier == Banner.Freehold
             ? QuoteStanding(receiver.Owner)
             : new StandingTerms(receiver.Owner, 0, "Neutral", false, Between(carrier, receiver.Owner) == Relation.War,
@@ -74,10 +85,9 @@ public sealed partial class Campaign
     {
         foreach (var sector in State.Sectors)
         {
-            if (QuoteFreight(carrier, supplier, sector.Id, Material.Cells) is { } cells) yield return cells;
-            if (QuoteFreight(carrier, supplier, sector.Id, Material.Alloy) is { } alloy) yield return alloy;
-            if (QuoteFreight(carrier, supplier, sector.Id, Material.Ore) is { } ore) yield return ore;
-            if (QuoteFreight(carrier, supplier, sector.Id, Material.Ice) is { } ice) yield return ice;
+            foreach (var material in FreightMaterials)
+                if (QuoteFreight(carrier, supplier, sector.Id, material) is { } offer)
+                    yield return offer;
         }
     }
 
@@ -119,11 +129,27 @@ public sealed partial class Campaign
         return null;
     }
 
+    private static SectorId FreightStart(Ship ship) => ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
+
+    private bool FindFreightRoute(Ship ship, FreightTerms terms, FreightPhase phase, out int pickup, out int delivery)
+    {
+        var from = FreightStart(ship);
+        pickup = 0;
+        if (phase == FreightPhase.AwaitingPickup)
+        {
+            if (!FindLane(from, terms.Supplier, ship.Banner, false, out _, out pickup))
+            {
+                delivery = 0;
+                return false;
+            }
+            from = terms.Supplier;
+        }
+        return FindLane(from, terms.Destination, ship.Banner, false, out _, out delivery);
+    }
+
     public int? FreightDeliveryEstimate(Ship ship, FreightTerms terms)
     {
-        var start = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
-        if (!FindLane(start, terms.Supplier, ship.Banner, false, out _, out var pickup) ||
-            !FindLane(terms.Supplier, terms.Destination, ship.Banner, false, out _, out var delivery)) return null;
+        if (!FindFreightRoute(ship, terms, FreightPhase.AwaitingPickup, out var pickup, out var delivery)) return null;
         if (ship.Id == Flagship.Id) return (pickup + delivery) * 17 + 1;
         return pickup + delivery > ship.Fuel ? null :
             ship.TransitSeconds + (pickup + delivery) * LaneTravelSeconds(ship) + 1;
@@ -136,7 +162,7 @@ public sealed partial class Campaign
         if (QuoteFreight(carrier, terms.Supplier, terms.Destination, terms.Material, terms.RequiredCertificate) is not { } current || current != terms)
             return ActionResult.Reject("The freight offer changed. Review its stock, access and funding.");
         if (FreightCarrierBlocker(ship, terms) is { } blocker) return ActionResult.Reject(blocker);
-        var start = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
+        var start = FreightStart(ship);
         FindLane(start, terms.Supplier, carrier, false, out _, out var pickup);
 
         var supplier = At(terms.Supplier).Port!;
@@ -173,9 +199,7 @@ public sealed partial class Campaign
             return $"Signing needs {deposit:N0} cr including {terms.Collateral:N0} cr refundable collateral.";
         if (State.LatestFreightId == int.MaxValue) return "The freight registry is full.";
 
-        var start = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
-        if (!FindLane(start, terms.Supplier, ship.Banner, false, out _, out var pickup) ||
-            !FindLane(terms.Supplier, terms.Destination, ship.Banner, false, out _, out var delivery))
+        if (!FindFreightRoute(ship, terms, FreightPhase.AwaitingPickup, out var pickup, out var delivery))
             return "The carrier needs an open route through both ports.";
         var hops = pickup + delivery;
         if (ship.Id != State.Flagship && hops > ship.Fuel)
@@ -331,7 +355,7 @@ public sealed partial class Campaign
 
     private static bool ValidFreightTerms(FreightTerms terms) => Valid(terms.Supplier) && Valid(terms.Destination) &&
         terms.Supplier != terms.Destination && Enum.IsDefined(terms.OriginOwner) && Enum.IsDefined(terms.Receiver) &&
-        terms.Material is (Material.Alloy or Material.Cells or Material.Ore or Material.Ice) &&
+        IsFreightMaterial(terms.Material) &&
         terms.Units >= (terms.RelievesShip is null && terms.RequiredCertificate is null ? 5 : 2) && terms.Units <= 12 &&
         (terms.RelievesShip is not { } relieves || relieves.Value > 0) &&
         (terms.RequiredCertificate is not { } certificate || Enum.IsDefined(certificate)) &&
@@ -342,14 +366,7 @@ public sealed partial class Campaign
 
     private int? FreightArrival(Ship ship, FreightContract job)
     {
-        var from = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
-        var hops = 0;
-        if (job.Phase == FreightPhase.AwaitingPickup)
-        {
-            if (!FindLane(from, job.Terms.Supplier, ship.Banner, false, out _, out hops)) return null;
-            from = job.Terms.Supplier;
-        }
-        if (!FindLane(from, job.Terms.Destination, ship.Banner, false, out _, out var remaining) ||
+        if (!FindFreightRoute(ship, job.Terms, job.Phase, out var hops, out var remaining) ||
             hops + remaining > ship.Fuel) return null;
         var seconds = ship.TransitSeconds + (hops + remaining) * LaneTravelSeconds(ship) + 1;
         return State.Tick + (long)seconds * TicksPerSecond < job.Deadline ? seconds : null;

@@ -2,6 +2,10 @@ namespace FarClaim.Core;
 
 public sealed partial class Campaign
 {
+    private static bool AvailableRivalShip(Ship ship, Banner banner) =>
+        ship.Alive && ship.Banner == banner && ship.TransitSeconds == 0 &&
+        ship.Shipment is null && ship.Freight is null && ship.Withdrawal is null;
+
     private void RunRivals(long clock)
     {
         if (State.RivalPlannerTick == State.Tick) return;
@@ -34,9 +38,9 @@ public sealed partial class Campaign
                 QueueFounding(banner, home, port, relay.Cost + new Load(Cells: 3));
             if (clock > 180 && faction.Credits >= 1300)
             {
-                var carrier = State.Ships.Find(ship => ship is { Alive: true, Hull: Hull.Hauler, Voyage: Voyage.Waiting,
-                    TransitSeconds: 0, Freight: null, Shipment: null, Withdrawal: null } &&
-                    ship.Banner == banner && ship.Sector == home && ship.Cargo.Total == 0 && ship.Order.Duty != Duty.Found);
+                var carrier = State.Ships.Find(ship => AvailableRivalShip(ship, banner) &&
+                    ship.Hull == Hull.Hauler && ship.Voyage == Voyage.Waiting && ship.Sector == home &&
+                    ship.Cargo.Total == 0 && ship.Order.Duty != Duty.Found);
                 if (carrier is not null && ListFreight(banner, home).FirstOrDefault(offer => offer.Receiver == banner &&
                     (offer.Material == Material.Alloy || At(offer.Destination).Port?.SupplySeconds <= 2)) is { Units: > 0 } offer)
                     SignFreightContract(banner, carrier.Id, offer);
@@ -60,8 +64,7 @@ public sealed partial class Campaign
 
             foreach (var ship in State.Ships)
             {
-                if (!ship.Alive || ship.Banner != banner || ship.TransitSeconds != 0 || ship.Cargo.Total > 0 ||
-                    ship.Shipment is not null || ship.Freight is not null || ship.Withdrawal is not null || ship.Order.Duty == Duty.Found) continue;
+                if (!AvailableRivalShip(ship, banner) || ship.Cargo.Total > 0 || ship.Order.Duty == Duty.Found) continue;
                 if (ship.Sector == home && ship.Fuel == 0 && port.Stock.Cells > 0)
                 {
                     port.Stock = port.Stock.Add(Material.Cells, -1);
@@ -122,9 +125,8 @@ public sealed partial class Campaign
             DeferFounding(banner, "Yard cannot fund a kit while preserving working reserves");
             return false;
         }
-        var founder = State.Ships.Where(ship => ship.Alive && ship.Banner == banner && ship.Sector == home &&
-            ship.TransitSeconds == 0 && ship.Cargo.Total == 0 && ship.Shipment is null && ship.Freight is null && ship.Fuel > 0 &&
-            ship.Withdrawal is null && ship.Posting is null && ship.Crew >= ship.RequiredCrew &&
+        var founder = State.Ships.Where(ship => AvailableRivalShip(ship, banner) && ship.Sector == home &&
+            ship.Cargo.Total == 0 && ship.Fuel > 0 && ship.Posting is null && ship.Crew >= ship.RequiredCrew &&
             ship.Capacity >= kit.Total && ship.Hull is Hull.Hauler or Hull.Miner)
             .OrderByDescending(ship => ship.Fuel).ThenBy(ship => ship.Id.Value).FirstOrDefault();
         if (founder is null)

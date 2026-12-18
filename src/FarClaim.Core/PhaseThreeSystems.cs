@@ -566,19 +566,13 @@ public sealed partial class Campaign
                     FailRivalClaim(claim, "Committed work or stable claim order awarded the contest to another claimant");
                     continue;
                 }
-                if (claim.Terms == RivalClaimTerms.Exclusive)
+                var transfersOwnership = claim.Terms is RivalClaimTerms.Exclusive or RivalClaimTerms.Contest;
+                if (claim.Terms == RivalClaimTerms.Exclusive && site.RightsOwner is { } owner && owner != claim.Banner)
                 {
-                    if (site.RightsOwner is { } owner && owner != claim.Banner)
-                    {
-                        FailRivalClaim(claim, "Another owner already holds the site");
-                        continue;
-                    }
-                    site.RightsOwner = claim.Banner;
-                    site.Status = DiscoveryStatus.Transferred;
-                    site.Reserved = 0;
-                    site.ReservedAction = claim.Action;
+                    FailRivalClaim(claim, "Another owner already holds the site");
+                    continue;
                 }
-                else if (claim.Terms == RivalClaimTerms.Contest)
+                if (transfersOwnership)
                 {
                     site.RightsOwner = claim.Banner;
                     site.Status = DiscoveryStatus.Transferred;
@@ -608,9 +602,8 @@ public sealed partial class Campaign
                 claim.Status = RivalClaimStatus.Returning;
                 claim.ReturnDoneTick = State.Tick + Math.Max(1, claim.Hops) * RouteHopSeconds * (long)TicksPerSecond;
                 claim.Note = "Work concluded; returning";
-                EmitFact(claim.Terms is RivalClaimTerms.Exclusive or RivalClaimTerms.Contest
-                        ? SettlementFactKind.OwnershipChanged : SettlementFactKind.DiscoveryVerified,
-                    claim.Terms is RivalClaimTerms.Exclusive or RivalClaimTerms.Contest ? $"site:{site.Id}" : $"rival-claim:{claim.Id}",
+                EmitFact(transfersOwnership ? SettlementFactKind.OwnershipChanged : SettlementFactKind.DiscoveryVerified,
+                    transfersOwnership ? $"site:{site.Id}" : $"rival-claim:{claim.Id}",
                     $"rival-claim:{claim.Id}:worked:{State.Tick}",
                     actor: claim.Banner.ToString(), receiver: site.Sector.Value.ToString(), beneficiary: claim.Banner,
                     quantity: 1, cost: claim.Price, detail: $"site={site.Id};terms={claim.Terms};action={claim.Action};owner={site.RightsOwner}");

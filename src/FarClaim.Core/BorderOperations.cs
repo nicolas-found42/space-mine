@@ -48,15 +48,22 @@ public sealed partial class Campaign
     {
         var port = Valid(at) ? At(at).Port : null;
         var ship = Find(id);
-        var blocker = port is null || port.Owner == Banner.Freehold || !Accessible(Banner.Freehold, at) ||
-            Between(Banner.Freehold, port.Owner) != Relation.Neutral
-            ? "Choose a neutral port." :
-            ship is not { Alive: true, Banner: Banner.Freehold, Withdrawal: null } || !EligibleRaiderTarget(ship) ||
-            !BondDestination(ship, at) || ship.Sector == at && ship.TransitSeconds == 0
-            ? "Choose a loaded Freehold freighter already bound for this approach." :
-            GetPassageBond(id) is not null ? "That freighter already has an active passage bond." :
-            Credits < PassageBondCredits ? $"A passage bond requires {PassageBondCredits} cr." : null;
-        return new(PassageBondCredits, PassageServiceFee, blocker);
+        return new(PassageBondCredits, PassageServiceFee, BondedPassageBlocker(id, at, port, ship));
+    }
+
+    private string? BondedPassageBlocker(ShipId id, SectorId at, Port? port, Ship? ship)
+    {
+        if (port is null || port.Owner == Banner.Freehold || !Accessible(Banner.Freehold, at) ||
+            Between(Banner.Freehold, port.Owner) != Relation.Neutral)
+            return "Choose a neutral port.";
+        if (ship is not { Alive: true, Banner: Banner.Freehold, Withdrawal: null } || !EligibleRaiderTarget(ship) ||
+            !BondDestination(ship, at) || ship.Sector == at && ship.TransitSeconds == 0)
+            return "Choose a loaded Freehold freighter already bound for this approach.";
+        if (GetPassageBond(id) is not null)
+            return "That freighter already has an active passage bond.";
+        if (Credits < PassageBondCredits)
+            return $"A passage bond requires {PassageBondCredits} cr.";
+        return null;
     }
 
     private static bool BondDestination(Ship ship, SectorId at) =>
@@ -77,11 +84,14 @@ public sealed partial class Campaign
         return ActionResult.Accept($"{ship.Name} posted a {terms.Bond} cr passage bond; fee on arrival {terms.ServiceFee} cr.");
     }
 
+    private bool PassageHostMatches(PassageBond bond, Port? host) =>
+        host?.Owner == bond.Host && Between(Banner.Freehold, bond.Host) == Relation.Neutral;
+
     private bool HasProtectedPassage(Ship ship, SectorId sector)
     {
         if (GetPassageBond(ship.Id) is not { } bond || bond.Port != sector ||
             bond.Deadline <= State.Tick || !BondDestination(ship, sector) || !ship.Cargo.Covers(bond.Manifest)) return false;
-        return At(sector).Port?.Owner == bond.Host && Between(Banner.Freehold, bond.Host) == Relation.Neutral;
+        return PassageHostMatches(bond, At(sector).Port);
     }
 
     private void SettlePassageBond(PassageBond bond, Port? host, int fee, string outcome)
@@ -107,7 +117,7 @@ public sealed partial class Campaign
             var bond = pair.Value;
             var host = At(bond.Port).Port;
             var ship = Find(bond.Ship);
-            if (host?.Owner != bond.Host || Between(Banner.Freehold, bond.Host) != Relation.Neutral)
+            if (!PassageHostMatches(bond, host))
                 SettlePassageBond(bond, null, 0, "Passage bond refunded after port access changed.");
             else if (ship is not { Alive: true } || !ship.Cargo.Covers(bond.Manifest) || !BondDestination(ship, bond.Port) ||
                 bond.Deadline <= State.Tick)
