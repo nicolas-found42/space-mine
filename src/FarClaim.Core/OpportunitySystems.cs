@@ -83,7 +83,9 @@ public sealed partial class Campaign
         return Math.Max(0, need);
     }
 
-    public OpportunityQuote QuoteOpportunityResponse(int id, int maxUnits = int.MaxValue)
+    public OpportunityQuote QuoteOpportunityResponse(int id) => QuoteOpportunityResponse(id, int.MaxValue);
+
+    public OpportunityQuote QuoteOpportunityResponse(int id, int maxUnits)
     {
         if (FindOpportunity(id) is not { } item)
             return new(id, 0, 0, 0, 0, 0, "Freehold treasury", default, 0, 0, "Select an active supply opportunity.");
