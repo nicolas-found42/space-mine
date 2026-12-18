@@ -1182,8 +1182,11 @@ internal sealed partial class FarClaimGame
         var ship = campaign.Flagship;
         if (lesson == 16 && campaign.AimedRock() is { Scanned: true } aimed) return aimed;
         if (lesson == 17 && campaign.NearbyCloud() is { } inside) return inside;
+        // A fast fragment can outrun a pilot braking to skim. Prefer a steady
+        // target, but keep a moving cloud available if it is the last one.
         return campaign.Local.Rocks.Where(r => r.Units > 0 && (lesson == 16 || r.Material == Material.Ice))
-            .MinBy(r => Numerics.Distance(ship.Position, r.Position) - r.Bounds);
+            .MinBy(r => (r.Body?.Velocity.LengthSquared() > Campaign.SkimSpeed * Campaign.SkimSpeed,
+                Numerics.Distance(ship.Position, r.Position) - r.Bounds));
     }
 
     private Sector? NextBelt(int lesson) => campaign.State.Sectors.FirstOrDefault(s => campaign.Charted(s.Id) &&

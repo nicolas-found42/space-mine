@@ -174,7 +174,7 @@ internal sealed partial class FarClaimGame
             21 => ("Receipts prove your routes work. Unloading by hand does not test the crew order.",
                 "Review Fleet delivery totals. Check stalled orders for missing cargo, blocked access or a full destination. Redirect one and watch the next receipt.", "Deliver 100 t by fleet order", 0),
             22 => ("Seven claims must be linked, supplied and uncontested. Owning every claim in a smaller group is not enough.",
-                "Open Field Notes for a route. At 100 influence, open a neighbouring port’s Embassy and acquire it. Otherwise build at a vacant anchor. Check Routes for low cells.", "Link seven supplied claims", 0),
+                "Open Company Plan. Acquire peaceful ports at 100 influence or build at empty anchors. Draft a haul to each dark relay. Expand Wake for faster refining. Check Routes for contested links.", "Link seven supplied claims", 0),
             >= 24 => (FieldNote(index).Concept, FieldNote(index).Try, Lessons[index], 0),
             _ => ($"{terms.Name} · {terms.Requirement}",
                 $"Open Charters and select Security. Pledge and fulfill a delivery or reserve proof. Maintain seven links, five crewed ships, 100 t delivered and path eligibility for {terms.HoldSeconds} seconds.", "Record ratification", 0)

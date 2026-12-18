@@ -98,7 +98,7 @@ internal sealed partial class FarClaimGame
                 "Inspect a stalled ship. Check stock, reserve, fuel, buyer access and space in that order. Compare recurring orders with Deliver Once. Check the new receipt after a change.",
                 $"{p.Delivered} t delivered by crew. Review company policies and doctrine before committing operational data."),
             22 => ("Victory counts a single connected group. A gap can cut off several sectors. Check supply, enemy presence and adjacency separately.",
-                "Build at empty anchors or acquire peaceful neighbours at 100 influence through their Embassy. Use Routes to spot outages. Send cells from stocked depots. Check crisis alerts for extra drain.",
+                "At 100 influence, acquire peaceful neighbours through their Embassy. Stock dark ports using Company Plan. Expand Wake to process ice faster. Watch crisis alerts for extra drain.",
                 $"Currently linked: {ribbonClaims}/7. Current hold: {p.CampaignHolds}/{terms.HoldSeconds} seconds."),
             24 => ("A report records a price at a point in time. Agreements commit you to repeat deliveries. A missed deadline puts collateral at risk.",
                 "Charters → Company Operations → Freight. Publish a cells report. Compare it with current prices before acting. Check the payment, deadline and route before accepting a job.",
@@ -235,8 +235,10 @@ internal sealed partial class FarClaimGame
 
     private void DrawLessonLink(Rectangle box)
     {
-        var showPlan = lessonIndex is 14 or 15 && campaign.Flagship.Cargo.Cells == 0 && CanReviewCompany &&
-            (NeedsRelayIce && IceWorker() != null || !NeedsRelayIce && SupplyDraft() == null);
+        var showPlan = CanReviewCompany && (lessonIndex is 14 or 15 && campaign.Flagship.Cargo.Cells == 0 &&
+            (NeedsRelayIce && IceWorker() != null || !NeedsRelayIce && SupplyDraft() == null) ||
+            lessonIndex == 22 && LowRelay() is { Port.Stock.Cells: <= 2 } low &&
+            (CellCarrier(low.Id) != null || SupplyDraft() == null));
         var destination = LessonDestination(lessonIndex);
         Control(box, LessonLink, () =>
         {

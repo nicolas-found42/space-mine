@@ -14,7 +14,7 @@ Your first shift begins at Needle’s Wake with the standard ship, cargo space a
 - **First company** leads from a charter reward to commissioning a hull, hiring, transmitting a mining order, receiving a delivery and processing stock.
 - **Beyond Wake** covers gates, building and powering relays, hauling goods between depots, advanced extraction and vapor collection. A crew selling ore earns credits. A completed haul or freight contract earns the freight check mark.
 - **Final charter** covers defense or diplomacy, fleet growth, deliveries, connected claims and the selected victory path. Read the proof in **Charters → Security**. An owned port can be dark or contested.
-- **Open sector** continues after victory with your company intact. Publish market intelligence, verify a discovery, supply a settlement, set a spending limit, post an officer and select a long-term ambition. The guide also returns to unfinished specialties. Press **Continue Playing** on the victory screen.
+- **Open sector** continues after victory with your company intact. Publish market intelligence, verify a discovery, train a worker, set a spending limit, post an officer and select a long-term ambition. The guide also returns to unfinished specialties. Press **Continue Playing** on the victory screen.
 
 The 30 lessons look at what you actually do. Open the lesson under the command bar to see your next job, even when a radio alert is showing. Choose **Field Notes** for an explanation and a way to check the result. The **Open** button takes you to a relevant screen. Review an order before transmitting it. Open **Settings → Tutorial → Current Lesson** for the full instructions. After the first sale, use **Track Side Goal** to work on an optional skill in your campaign. Choose **Follow Main Goal** to switch back early. Separate practice drills leave the campaign untouched.
 
@@ -24,7 +24,7 @@ The 30 lessons look at what you actually do. Open the lesson under the command b
 
 Open **Company Plan** from a lesson after the first sale to compare crew jobs and cell stocks. Keep one miner selling ore for wages. A second miner can send ice to a refinery depot. The refinery makes a cell from two tonnes of ice. A standing haul leaves the last ten cells at the source. When a ship has room and a safe route, select **Draft Cell Haul** beside the receiving port. Check which ship will change jobs before you transmit. Let the crew unload and check the receiving depot again.
 
-A new relay needs 16 seconds of control after it charges. A nearly empty depot can go dark again during the next recharge. Keep delivering while you expand. If a stocked port stays offline, check for hostile ships and broken links in **Atlas → Routes**.
+A new relay needs 16 seconds of control after it charges. A nearly empty depot can go dark again during the next recharge. Aim for a buffer of 15 cells per relay. When there is plenty of ice but the refinery falls behind, open **Wake Facilities** and review **Expand Port**. The upgrade increases output and consumes credits, alloy and cells. If a stocked port stays offline, check for hostile ships and broken links in **Atlas → Routes**.
 
 ## The chart
 

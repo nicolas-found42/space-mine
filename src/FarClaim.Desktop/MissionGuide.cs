@@ -125,6 +125,10 @@ internal sealed partial class FarClaimGame
                 "Field Notes · Open Wake Shipyard to order a ship remotely.",
             20 => $"Wake Shipyard · Order another Wren ({campaign.AssessCorridor().Crewed}/5 crewed).",
             21 => "Check idle orders and routes in Fleet. Keep delivering.",
+            22 when deck == Deck.Fleet && IsSupplyDraft && campaign.Find(selectedShip)?.Order != FleetOrderDraft() =>
+                "Check destination and previous job. Transmit starts the new order.",
+            22 when LowRelay() is { Port.Stock.Cells: <= 2 } relay && CellCarrier(relay.Id) is { } carrier =>
+                $"{carrier.Name} → {Catalog.Sector(relay.Id).Name} · {carrier.Status}",
             22 when LowRelay() is { Port.Stock.Cells: <= 2 } low =>
                 $"{Catalog.Sector(low.Id).Name} has {low.Port.Stock.Cells} cells. See Field Notes for supply.",
             22 when campaign.AssessCorridor().Claims > ribbonClaims => "Atlas · Routes · Check hostiles, fuel and missing links.",
@@ -281,6 +285,8 @@ internal sealed partial class FarClaimGame
             20 when deck != Deck.Station => "STATION F4",
             20 => service == ServicePage.Shipyard ? "ORDER ON SLIPWAY" : "SHIPYARD",
             21 when deck != Deck.Fleet => "FLEET F2",
+            22 when deck == Deck.Fleet && IsSupplyDraft && campaign.Find(selectedShip)?.Order != FleetOrderDraft() =>
+                "TRANSMIT ORDER",
             12 or 14 or 22 when deck != Deck.Atlas => "ATLAS TAB",
             22 when LowRelay()?.Port?.Stock.Cells <= 2 => GuideButton,
             22 when postureDraft is { Embassy: true } => "ACQUIRE PORT · INFLUENCE 100/100",

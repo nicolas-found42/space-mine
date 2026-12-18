@@ -55,7 +55,14 @@ internal sealed partial class FarClaimGame
         Surface(new(104, 72, 1232, 750), Cyan);
         Section($"COMPANY PLAN    /    {ribbonClaims} OF 7 LINKED    /    {campaign.AssessCorridor().Crewed}/5 CREWED    /    {progress.Delivered} T    /    {campaign.Credits} CR",
             152, 110, Cyan, Mark.Fleet);
-        DrawTrimmed("Review in Fleet. Transmit Order replaces that job. Keep one crew selling ore for wages.",
+        if (home is { Owner: Banner.Freehold, Level: < 3 } && home.Has(Facility.Refinery))
+        {
+            var cost = Campaign.UpgradeCost(home.Level);
+            DrawTrimmed($"Expand Wake for faster refining · {cost.Alloy} alloy + {cost.Cells} cells + {Campaign.UpgradePrice(home.Level)} cr",
+                152, 151, 867, 16, Ink.Text);
+            Control(new(1055, 136, 225, 39), "WAKE FACILITIES", () => Visit(11), tint: Cyan);
+        }
+        else DrawTrimmed("Keep one miner selling ore to cover wages. Check your refinery supplies before building.",
             152, 151, 1134, 16, Ink.Text);
         var y = 190;
         foreach (var job in new[] { (Material.Ore, true, "SELL ORE"), (Material.Ice, false, "MINE ICE"), (Material.Ore, false, "MINE ORE") })
@@ -129,7 +136,7 @@ internal sealed partial class FarClaimGame
         var next = AcquisitionTarget();
         DrawTrimmed(next == null ? "Use Atlas to find an empty site. Influence grows beside peaceful neighbours." :
             $"At 100 influence you can acquire {Catalog.Sector(next.Id).Name}. Supply it after the transfer.", 152, 646, 1120, 16, Ink.Text);
-        DrawTrimmed($"Use an empty hold. Aim for 15 cells per relay. Hire another crew to keep existing jobs. Hauls · {progress.HaulDeliveries}",
+        DrawTrimmed($"Transmit replaces the job in amber. Use an empty hold. Aim for 15 cells per relay. Hauls · {progress.HaulDeliveries}",
             152, 679, 1130, 15, Ink.Dim);
         void Visit(int index)
         {
