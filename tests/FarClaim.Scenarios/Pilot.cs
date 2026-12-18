@@ -121,7 +121,10 @@ internal sealed partial class Pilot(int seed, bool recordProof = false, Campaign
     }
 
     private readonly BrakeModel brakeModel = new();
-    private readonly List<ulong>? proof = recordProof ? [] : null;
+    // Keep a witness from the original flight at the end of each complete proof block.
+    private const int ProofBlock = 128;
+    private readonly List<ulong>? witnesses = recordProof ? [] : null;
+    private int proofTicks;
 
     public bool PlayerCommands { get; set; }
 
@@ -166,12 +169,12 @@ internal sealed partial class Pilot(int seed, bool recordProof = false, Campaign
             }
             count = total;
         }
-        else if (proof is null) Check.Tick(Game, count, input, observe);
+        else if (witnesses is null) Check.Tick(Game, count, input, observe);
         else
             for (var tick = 0; tick < count; tick++)
             {
                 Check.Tick(Game, 1, input, observe);
-                proof.Add(Game.ReplayHash());
+                if (++proofTicks % ProofBlock == 0) witnesses.Add(Game.ReplayHash());
             }
         ObserveRoute();
         if (Segments.Count > 0 && Segments[^1] is { Commands.Length: 0, Capture: null } previous && previous.Input == input &&
@@ -378,16 +381,39 @@ internal sealed partial class Pilot(int seed, bool recordProof = false, Campaign
         }
     }
 
+    private byte[] BuildTickProof(List<ulong> expected)
+    {
+        // Replaying inputs is cheap compared with serializing the world. Each worker owns
+        // its campaign and claims consecutive blocks in increasing order, so it never
+        // rewinds or needs a save per block. Only the owner writes a block's output.
+        var bytes = new byte[checked(proofTicks * ReplayRecording.ProofSize)];
+        var blocks = (proofTicks + ProofBlock - 1) / ProofBlock;
+        var workers = Math.Min(blocks, Math.Min(Environment.ProcessorCount, 16));
+        var next = -1;
+        Parallel.For(0, workers, _ =>
+        {
+            var block = Interlocked.Increment(ref next);
+            var index = 0;
+            VerifyRouteReplay(replay =>
+            {
+                var tick = index++;
+                if (tick / ProofBlock != block) return;
+                var hash = replay.ReplayHash();
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(
+                    bytes.AsSpan(tick * ReplayRecording.ProofSize), hash);
+                if (index % ProofBlock != 0) return;
+                Check.That(hash == expected[block], $"Proof diverged from the pilot at tick {index}.");
+                block = Interlocked.Increment(ref next);
+            });
+            Check.That(index == proofTicks, $"Expected {proofTicks} proof ticks, replayed {index}.");
+        });
+        return bytes;
+    }
+
     public void Write(string output)
     {
         Directory.CreateDirectory(output);
-        byte[]? ticks = null;
-        if (proof is not null)
-        {
-            ticks = new byte[proof.Count * ReplayRecording.ProofSize];
-            for (var i = 0; i < proof.Count; i++)
-                System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(ticks.AsSpan(i * ReplayRecording.ProofSize), proof[i]);
-        }
+        var ticks = witnesses is null ? null : BuildTickProof(witnesses);
         new ReplayRecording(Game.State.Seed, Segments.ToArray(), Game.Digest(), ReplayRecording.CurrentVersion, ticks)
             .Write(Path.Combine(output, "campaign.replay.json"));
     }
