@@ -10,6 +10,13 @@ internal sealed partial class FarClaimGame
     private bool incomingRelief;
     private ShipId? freightCarrier;
 
+    private bool HasMarketReport => campaign.State.TradeReports is { Count: > 0 };
+    private bool HasFreightPolicy => campaign.State.InsurancePolicies?.Any(p => p.Beneficiary == Banner.Freehold) == true;
+    private Ship? UninsuredCarrier => campaign.State.Ships.FirstOrDefault(s => s.Alive && s.Banner == Banner.Freehold &&
+        s.Freight is { } manifest && campaign.State.InsurancePolicies?.Any(p => p.Active && p.Freight == manifest.Id) != true);
+    private Ship? WorkingCarrier => UninsuredCarrier ?? campaign.State.Ships.FirstOrDefault(s =>
+        s.Alive && s.Banner == Banner.Freehold && s.Freight != null);
+
     private void OpenFreightOffice(Ship? carrier)
     {
         // A home exchange can have no offers even when another port has a
@@ -18,7 +25,7 @@ internal sealed partial class FarClaimGame
         var index = 0;
         if (carrier == null)
         {
-            var ships = OwnedFleet().OrderBy(s => s.Order.Duty != Duty.Standby).ToArray();
+            var ships = OwnedFleet().OrderBy(s => s.Id == campaign.Flagship.Id).ThenBy(s => s.Order.Duty != Duty.Standby).ToArray();
             foreach (var sector in campaign.State.Sectors.Where(s => campaign.Charted(s.Id)))
             {
                 index = 0;

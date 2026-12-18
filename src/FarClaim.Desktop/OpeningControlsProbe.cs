@@ -663,6 +663,13 @@ internal sealed partial class FarClaimGame
                 if (CurrentLesson() != 19) throw new InvalidOperationException("Victory dropped defense.");
                 log.RaidsWon = 1;
                 if (CurrentLesson() != 24 || !LessonMet(23)) throw new InvalidOperationException("Lost charter after remaining skills.");
+                campaign.State.TradeReports = [new TradeReport()];
+                if (LessonMet(24) || CurrentLesson() != 25)
+                    throw new InvalidOperationException("Publishing skipped freight or blocked discovery.");
+                campaign.State.InsurancePolicies = [new InsurancePolicy { Beneficiary = Banner.Freehold }];
+                if (LessonMet(24)) throw new InvalidOperationException("A policy is not a delivery receipt.");
+                campaign.State.InsurancePolicies = null;
+                campaign.State.TradeReports = null;
                 menuPointer = new(190, 780);
                 OpenPendingEnding();
                 if (deck != Deck.Ending || menuPointer != null)

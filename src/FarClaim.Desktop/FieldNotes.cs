@@ -106,6 +106,16 @@ internal sealed partial class FarClaimGame
             22 => ("Victory counts a single connected group. A gap can cut off several sectors. Check supply, enemy presence and adjacency separately.",
                 "At 100 influence, acquire peaceful neighbours through their Embassy. Stock dark ports using Company Plan. Expand Wake to process ice faster. Watch crisis alerts for extra drain.",
                 $"Currently linked: {ribbonClaims}/7. Current hold: {p.CampaignHolds}/{terms.HoldSeconds} seconds."),
+            24 when HasMarketReport && !LessonMet(24) && WorkingCarrier is { } carrier =>
+                ($"{carrier.Name} has a timed freight contract. Hull cover pays only for a lost ship. The premium is spent now. The deductible and reserve limit the payout.",
+                UninsuredCarrier != null ? "Review the premium and maximum payout under Freight. Choose Bind Hauler Policy before delivery. Check the policy and watch the ship in the freight office."
+                    : carrier.Id == campaign.Flagship.Id ? "Use the freight office to load at the supplier. Fly to the buyer, dock and deliver the reserved lot before the deadline."
+                    : $"The crew handles pickup and delivery. Let time run. Hold {WaitKey} in Station while docked to speed up. Check the deadline in the freight office.",
+                "A successful delivery pays the contract and returns the bond. A late delivery can cost the bond. Hull insurance will not reimburse it."),
+            24 when HasMarketReport && !LessonMet(24) =>
+                ("Your report records a price. A contract reserves one shipment. A repeating agreement or a depot haul cannot be insured here.",
+                "Open the freight office. Check carrier, cost and deadline. Sign a contract, then reopen this lesson immediately to insure it. A crew handles the trip. Your own ship needs manual pickup and delivery.",
+                "No offer? Visit more buyers, keep a crewed ship fueled with free space and check again as depots run low. A funded request needs an accessible supplier with stock."),
             24 => ("A report records a price at a point in time. Agreements commit you to repeat deliveries. A missed deadline puts collateral at risk.",
                 "Charters → Company Operations → Freight. Publish a cells report. Compare it with current prices before acting. Check the payment, deadline and route before accepting a job.",
                 "Look for the report and its age. Insurance covers a named risk on a signed freight contract. Check the premium and what counts as a claim before binding a policy."),
@@ -192,6 +202,8 @@ internal sealed partial class FarClaimGame
             Navigate(Deck.Fleet);
             fleetAux = FleetAux.Officers;
         });
+        if (index == 24 && HasMarketReport && !LessonMet(24) && UninsuredCarrier == null)
+            return ("FREIGHT OFFICE", () => OpenFreightOffice(WorkingCarrier));
         if (index >= 24 && CharterLockReason == null) return (OperationsTabs[index - 24], () =>
         {
             Navigate(Deck.Charter);

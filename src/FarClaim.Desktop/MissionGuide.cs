@@ -142,6 +142,12 @@ internal sealed partial class FarClaimGame
             23 when campaign.State.RatificationRecord != null => "Guided campaign complete. Keep playing with this company.",
             23 when p.RequiresCorridorProof && p.CorridorProof == null => "Charters · Security · Pledge Reserve Endurance.",
             23 when p.CorridorProof is { } proof && !campaign.CorridorCertified() => DescribeCorridorProof(proof),
+            24 when HasMarketReport && UninsuredCarrier is { } carrier =>
+                $"{carrier.Name} · Open lesson now · Freight · Review and bind hull cover.",
+            24 when HasMarketReport && WorkingCarrier is { } working =>
+                working.Id == ship.Id ? "Freight office · Load at origin and deliver at destination."
+                    : $"{working.Name} · Insured · Let crew deliver before the deadline.",
+            24 when HasMarketReport => "Open lesson · Freight office · Sign a funded job, then insure it.",
             24 => "Charters · Company Operations · Freight · Publish a cells report.",
             25 => "Discovery · Verify a site or start extraction research.",
             26 => "Industry · Train one skilled worker at Wake for 60 cr.",
@@ -252,10 +258,12 @@ internal sealed partial class FarClaimGame
             28 when reviewingCaptain != null => "CONFIRM CAPTAIN TRANSFER",
             28 when campaign.State.Governance?.Officers.Any(o => o.Role == OfficerRole.Captain) == true => "REVIEW CAPTAIN TRANSFER",
             28 => $"CAPTAIN · {Campaign.OfficerRecruitCost} CR",
+            24 when HasMarketReport && UninsuredCarrier == null => deck == Deck.Station && freightBoard &&
+                WorkingCarrier == null ? "SIGN FREIGHT CONTRACT" : GuideButton,
             >= 24 when deck != Deck.Charter => "CHARTERS F3",
             >= 24 when !operationsOpen => "COMPANY OPERATIONS",
             >= 24 when operationsTab != next - 24 => OperationsTabs[next - 24],
-            24 => "PUBLISH CELLS REPORT",
+            24 => HasMarketReport ? "BIND HAULER POLICY" : "PUBLISH CELLS REPORT",
             25 => campaign.DiscoverySites.Any(s => s.Status == DiscoveryStatus.Reported) ? "VERIFY SITE" : "LAUNCH PROBE",
             26 => "TRAIN SKILLED WORKER",
             27 => "CONFIGURE PURCHASES DELEGATION",

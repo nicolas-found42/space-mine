@@ -52,7 +52,7 @@ internal sealed partial class FarClaimGame
             21 => p.Delivered >= 100,
             22 => ribbonClaims >= 7,
             23 => campaign.State.RatificationRecord != null,
-            24 => campaign.State.TradeReports is { Count: > 0 } || campaign.State.Agreements is { Count: > 0 },
+            24 => HasMarketReport && HasFreightPolicy && campaign.CompletedCareerFreight > 0,
             25 => campaign.DiscoverySites.Any(s => s.Status is DiscoveryStatus.Verified or DiscoveryStatus.Reserved
                 or DiscoveryStatus.Transferred or DiscoveryStatus.Exhausted) || campaign.State.TechnologyProjects is { Count: > 0 },
             26 => campaign.State.Settlements?.Any(s => s.Sector == Catalog.Home && s.WorkerTrainingFunded) == true,
@@ -70,11 +70,14 @@ internal sealed partial class FarClaimGame
         if (campaign.State.RatificationRecord != null)
         {
             if (IsSpecialization(settings.TrackedLesson) && !LessonMet(settings.TrackedLesson)) return settings.TrackedLesson;
-            for (var skill = 24; skill < Lessons.Length; skill++)
+            // Learn prices first. Come back for a funded contract after the
+            // company work so a quiet market cannot block the other lessons.
+            if (!HasMarketReport) return 24;
+            for (var skill = 25; skill < Lessons.Length; skill++)
                 if (!LessonMet(skill)) return skill;
             for (var skill = 0; skill < 23; skill++)
                 if (IsSpecialization(skill) && !LessonMet(skill)) return skill;
-            return 23;
+            return LessonMet(24) ? 23 : 24;
         }
         if (!FirstSaleComplete && TonsToLoad == 0) return campaign.Flagship.Docked ? 5 : 4;
         var pinned = settings.TrackedLesson;
@@ -192,6 +195,8 @@ internal sealed partial class FarClaimGame
                 ("Your charter is permanent. You completed the guided campaign with this company.",
                 "Return to keep playing. Open Field Notes to revisit a system or stop guidance to clear the reminders. Your crews and supply lines keep running.",
                 "Campaign complete", 0),
+            24 when HasMarketReport && !LessonMet(24) => (FieldNote(index).Concept, FieldNote(index).Try,
+                HasFreightPolicy ? "Deliver a freight contract" : "Insure a signed freight contract", 0),
             >= 24 => (FieldNote(index).Concept, FieldNote(index).Try, Lessons[index], 0),
             _ => ($"{terms.Name} · {terms.Requirement}",
                 $"Open Charters and select Security. Pledge and fulfill a delivery or reserve proof. Maintain seven links, five crewed ships, 100 t delivered and path eligibility for {terms.HoldSeconds} seconds.", "Record ratification", 0)

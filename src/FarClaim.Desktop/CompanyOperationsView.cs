@@ -97,8 +97,7 @@ internal sealed partial class FarClaimGame
             campaign.Credits > 0, glyph: Mark.Exchange);
         Control(new(382, 438, 300, 38), "PUBLISH CELLS REPORT",
             () => RunOperation(() => campaign.Execute(new PublishObservationReport(Catalog.Home, Material.Cells, false))), glyph: Mark.Scanner);
-        var carrier = campaign.State.Ships.FirstOrDefault(s => s.Alive && s.Banner == Banner.Freehold &&
-            s.Freight is { } manifest && campaign.State.InsurancePolicies?.Any(p => p.Active && p.Freight == manifest.Id) != true);
+        var carrier = UninsuredCarrier;
         var contract = carrier?.Freight;
         var policy = carrier == null ? default : campaign.QuoteInsurance(carrier.Id, 200, InsuranceCause.HullLoss);
         Control(new(698, 438, 310, 38), "BIND HAULER POLICY", () => RunOperation(() =>
@@ -135,7 +134,7 @@ internal sealed partial class FarClaimGame
         Control(new(56, 728, 300, 38), "OPEN FREIGHT OFFICE", () =>
         {
             operationsOpen = false;
-            OpenFreightOffice(carrier);
+            OpenFreightOffice(WorkingCarrier);
         }, glyph: Mark.Exchange);
         Control(new(380, 728, 300, 38), "REVIEW FLEET", () =>
         {
