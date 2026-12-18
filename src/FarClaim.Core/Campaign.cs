@@ -56,7 +56,7 @@ public sealed partial class Campaign
 
     private readonly List<Signal> signals = new(96);
     private readonly List<Ship> active = new(96);
-    private readonly ShipGrid grid = new();
+    private readonly SensorGrid grid = new();
     private readonly ShipGrid boltGrid = new();
 
     // O(1) self-healing ship index kept coherent with sibling partial mutations.
