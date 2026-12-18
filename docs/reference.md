@@ -46,7 +46,55 @@ Exercise [audio cues](learn.md#rendering-and-diagnostics) through OpenAL. Takes 
 
 ### --only
 
-Supply a case-insensitive substring of a [scenario](learn.md#simulation-and-replay) name. Check the count in the result. A filter can match zero scenarios.
+Supply a case-insensitive substring of a [scenario](learn.md#simulation-and-replay) name. Combine with other filters; a filter that matches nothing or leaves an empty selection exits 1.
+
+### --include
+
+Select [scenario](learn.md#simulation-and-replay) cases whose stable ID or name contains `TEXT`. Positive filters (`--only`, `--include`, `--id`, `--tag`) combine with OR, then exclusions are applied.
+
+### --exclude
+
+Remove [scenario](learn.md#simulation-and-replay) cases whose stable ID or name contains `TEXT`. Exclusions also apply after `--rerun-failed`; an unknown filter or an empty result exits 1.
+
+### --id
+
+Supply one or more exact stable [scenario](learn.md#simulation-and-replay) IDs separated by commas. IDs are shown by [`--list`](#--list) and recorded in every timing report, so a case can be rerun without relying on its position or description.
+
+### --tag
+
+Select [scenario](learn.md#simulation-and-replay) cases carrying group tag `TAG`, for example `program`, `fracture`, `data-mod`, `exclusive`, `timing-sensitive` or `save-generation`. List available tags with [`--list`](#--list). Scenarios do not have separate test-file paths because they are actions registered in `tests/FarClaim.Scenarios/Program.cs`.
+
+### --exclude-tag
+
+Remove [scenario](learn.md#simulation-and-replay) cases carrying group tag `TAG`. Exclusions apply after positive filters and after `--rerun-failed`.
+
+### --list
+
+Print the selected [scenario](learn.md#simulation-and-replay) cases as ID, name, tags, required fixtures and execution mode, without running them. Fixtures are either self-created `in-memory` data, isolated `temp-dir` state, or `child-process` helpers; the built .NET 10 Release runner is the only external prerequisite.
+
+### --dry-run
+
+Print the selected count, worker count, execution segments, fixture summary and one `PLAN` line per selected [scenario](learn.md#simulation-and-replay) without running anything. Parallel-safe scenarios share the bounded worker pool (ordered by coarse cost hints from baseline profiling, then catalog order); exclusive scenarios run alone afterwards. `--workers 1` keeps catalog order and runs every selected scenario serially.
+
+### --workers
+
+Choose `auto` (default: minimum of the selected count, `16` and the logical processor count) or an explicit bounded count from `1` to `256` for independent [scenario](learn.md#simulation-and-replay) work. Worker threads are fixed per segment. Two scenarios are marked exclusive because they cannot safely overlap other work: the data-mod scenario mutates the process-wide catalog, and the 250-ship stress scenario asserts a per-tick latency threshold. On cancellation with Ctrl+C, pending scenarios are marked `not-run`, active scenarios finish, the report is marked incomplete, the isolated temporary root is removed, and the process exits 130. A scenario already executing cannot be forcibly aborted mid-case; pending work stops instead.
+
+### --timing-report
+
+Write a versioned JSON report (schema version 1) for the [scenario](learn.md#simulation-and-replay) run to the given file. It records catalog fingerprint, requested and effective workers, argument list, completion status, phase timings (`selectionMs`, `executionMs`, `finalizeMs`, scenario sum and maximum), total wall time, process uptime, per-scenario IDs, outcomes, durations, start/end offsets, worker assignment, failure text, and the slowest scenarios. Failed runs and cancelled runs still write the report and use distinct exit codes (1 for failures, 130 for cancellation). Scenario output remains on stdout/stderr; the default suite still prints `PASS`/`FAIL` lines, the slowest five scenarios and the final `passed/total scenarios passed.` line.
+
+### --rerun-failed
+
+Read failed IDs from a timing report and run only those [scenario](learn.md#simulation-and-replay) cases, applying any `--exclude` or `--exclude-tag` filters. The report catalog fingerprint is compared with the current catalog: a changed catalog is reported as `STALE selection` on stderr and flagged in the new report, while a missing failed ID is rejected with exit 1. When the selection is unchanged, the rerun report records `selection.rerunOf`.
+
+### --slow
+
+Print the given number of slowest [scenario](learn.md#simulation-and-replay) cases after a run (default 5).
+
+### --help
+
+Print the scenario runner options for the [scenario](learn.md#simulation-and-replay) suite and exit 0.
 
 ### --record
 
@@ -91,6 +139,14 @@ Supply a copy of a [save](learn.md#save-slots) to read its digest, progress and 
 ### --interrupt-save
 
 Internal fault test. **Use only a disposable copy** of a [slot](learn.md#save-slots). Takes a filename and a save boundary (`PendingPrimaryFlushed`, `PendingBackupFlushed`, `BackupPublished` or `PrimaryPublished`). Advances the campaign and pauses during a write so the test can interrupt the process.
+
+## Runner regression checks
+
+Run the black-box runner workflow checks (filters, dry runs, exclusive scheduling, reports, known failure detection, rerun by ID, stale-report flagging and cancellation cleanup) with:
+
+```sh
+python3 scripts/test_runner.py
+```
 
 ## Environment variables
 

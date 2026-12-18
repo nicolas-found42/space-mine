@@ -25,7 +25,8 @@ def on_pre_build(config):
     addresses.clear()
     options.clear()
     options["Desktop"] = switches(DESKTOP / "Program.cs")
-    options["Scenario runner"] = switches(SCENARIOS / "Program.cs") | switches(SCENARIOS / "SeedSoak.cs")
+    options["Scenario runner"] = (switches(SCENARIOS / "Program.cs") | switches(SCENARIOS / "SeedSoak.cs") |
+                                  switches(SCENARIOS / "ScenarioRunner.cs"))
     options["Environment variables"] = {
         name for path in DESKTOP.rglob("*.cs")
         for name in re.findall(r'GetEnvironmentVariable\("(FAR_CLAIM_\w+)"\)', path.read_text())
