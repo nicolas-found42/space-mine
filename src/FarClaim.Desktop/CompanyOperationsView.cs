@@ -47,7 +47,7 @@ internal sealed partial class FarClaimGame
             default: DrawOperationsFrontier(); break;
         }
         Control(new(56, 782, 240, 42), "BACK TO CHARTERS", () => operationsOpen = false, glyph: Mark.None);
-        Label("Open this desk from the Charter Office header. Direct actions execute against the live campaign and report refusal or settlement.", 310, 795, Ink.Dim);
+        DrawTrimmed("Actions apply immediately. Check the result below COMPANY OPERATIONS.", 310, 795, 1078, 15, Ink.Dim);
     }
 
     private void DrawOperationsFreight()
