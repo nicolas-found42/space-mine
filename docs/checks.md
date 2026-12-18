@@ -28,6 +28,14 @@ dotnet run --project src/FarClaim.Desktop -c Release -- --opening-ui "$run"
 
 Compare **First sortie replay** with **Opening UI matched**. The final digests should agree. Inspect the cockpit, Exchange, refit and fleet images in the scratch directory if a step fails.
 
+## Compare simulation performance
+
+Run `scripts/compare_simulation.sh origin/main` from the repository root to compare a local Git revision with your working tree. Replace `origin/main` with a commit to repeat a comparison later. The script builds the same headless benchmark against both versions of the core and exits with an error if their final save digests differ.
+
+Each workload runs for 1,320 ticks with the brake held. The combined load starts with 250 local and 70 remote ships. A new campaign starts with just the flagship nearby. The benchmark discards ten warm-ups and reports the median of nine runs, plus tick timings for ordinary ticks and those that run the economy. Repeat small comparisons on an idle machine. These numbers measure simulation work and exclude rendering.
+
+For timings and repeatability within one checkout, run `dotnet run --project tests/FarClaim.Performance -c Release`.
+
 ## Check a longer route
 
 For a production-led campaign, omit the opening modifier and replay with [`--playtest`](reference.md#--playtest). To compare a trade-led start, add [`--trade-led`](reference.md#--trade-led) to the recording command and use a fresh directory.

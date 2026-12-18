@@ -22,10 +22,10 @@ namespace FarClaim.Core;
 internal sealed class ShipGrid
 {
     private const int Cell = 280;
-    private const int Side = 17;
+    internal const int Side = 17;
     private readonly List<Ship>[] cells = Enumerable.Range(0, Side * Side).Select(_ => new List<Ship>(4)).ToArray();
     private readonly List<int> populated = new(Side * Side);
-    private static int CellAt(float coordinate) => Math.Clamp((int)((coordinate + Campaign.Radius) / Cell), 0, Side - 1);
+    internal static int CellAt(float coordinate) => Math.Clamp((int)((coordinate + Campaign.Radius) / Cell), 0, Side - 1);
 
     public void Clear()
     {
@@ -79,31 +79,6 @@ internal sealed class ShipGrid
             if (Vector2.DistanceSquared(candidate.Position, center) <= rangeSq)
                 results.Add(candidate);
         }
-    }
-
-    internal bool HasFriendlyInLineOfFire(Banner banner, long shooterId, Vector2 origin, Vector2 direction, float maxRange)
-    {
-        if (maxRange <= 1f) return false;
-        var end = origin + direction * maxRange;
-        const float maxRadius = 43f;
-        var minX = CellAt(MathF.Min(origin.X, end.X) - maxRadius);
-        var maxX = CellAt(MathF.Max(origin.X, end.X) + maxRadius);
-        var minY = CellAt(MathF.Min(origin.Y, end.Y) - maxRadius);
-        var maxY = CellAt(MathF.Max(origin.Y, end.Y) + maxRadius);
-
-        for (var y = minY; y <= maxY; y++)
-        for (var x = minX; x <= maxX; x++)
-        foreach (var candidate in cells[y * Side + x])
-        {
-            if (!candidate.Alive || candidate.Docked || candidate.Banner != banner || candidate.Id.Value == shooterId) continue;
-            var toCandidate = candidate.Position - origin;
-            var along = Vector2.Dot(toCandidate, direction);
-            if (along <= 0f || along >= maxRange) continue;
-            var perpSq = toCandidate.LengthSquared() - along * along;
-            var clearance = Campaign.ShipRadius(candidate) * 0.92f;
-            if (perpSq < clearance * clearance) return true;
-        }
-        return false;
     }
 
     internal bool TrySweepHit(
@@ -169,6 +144,89 @@ internal sealed class ShipGrid
 
 public sealed partial class Campaign
 {
+    // Preserve the grid's row, column and insertion order for tie-breaking and separation.
+    // Cell membership stays fixed for one pass, but later pilots see earlier pilots' moves.
+    private sealed class SensorGrid
+    {
+        private const int Side = ShipGrid.Side;
+        private static int CellAt(float value) => ShipGrid.CellAt(value);
+        private readonly int[] offsets = new int[Side * Side + 1];
+        private int[] slots = new int[MaximumShips];
+        private Contact[] contacts = new Contact[MaximumShips];
+        private int count;
+
+        public readonly record struct Contact(Ship Ship, Vector2 Position, float Radius, float Vulnerability, bool Protector)
+        {
+            public static Contact Read(Campaign game, Ship ship, SectorId sector) =>
+                new(ship, ship.Position, ShipRadius(ship),
+                    (ship.Shield == 0 ? 1.28f : 1f) + (1f - TacticalRuntime.HullRatio(ship)) * 0.25f,
+                    ship.Order.Ward is null && game.Protects(ship, sector));
+        }
+
+        public void Clear()
+        {
+            Array.Clear(contacts, 0, count);
+            count = 0;
+        }
+
+        public void Build(Campaign game, List<Ship> active, SectorId sector)
+        {
+            if (active.Count > slots.Length)
+            {
+                Array.Resize(ref slots, active.Count);
+                Array.Resize(ref contacts, active.Count);
+            }
+            if (count > active.Count) Array.Clear(contacts, active.Count, count - active.Count);
+            count = active.Count;
+            Array.Clear(offsets);
+            for (var i = 0; i < count; i++)
+            {
+                var pos = active[i].Position;
+                var cell = CellAt(pos.Y) * Side + CellAt(pos.X);
+                slots[i] = cell;
+                offsets[cell]++;
+            }
+            for (var i = 1; i < offsets.Length; i++) offsets[i] += offsets[i - 1];
+            // Walk backwards so each end offset becomes the start of its cell.
+            for (var i = count - 1; i >= 0; i--)
+            {
+                slots[i] = --offsets[slots[i]];
+                Refresh(game, i, active[i], sector);
+            }
+        }
+
+        public void Refresh(Campaign game, int index, Ship ship, SectorId sector) =>
+            contacts[slots[index]] = Contact.Read(game, ship, sector);
+
+        public ReadOnlySpan<Contact> Row(int y, int minX, int maxX) =>
+            contacts.AsSpan(offsets[y * Side + minX]..offsets[y * Side + maxX + 1]);
+
+        internal bool HasFriendlyInLineOfFire(Banner banner, long shooterId, Vector2 origin, Vector2 direction, float maxRange)
+        {
+            if (maxRange <= 1f) return false;
+            var end = origin + direction * maxRange;
+            const float maxRadius = 43f;
+            var minX = CellAt(MathF.Min(origin.X, end.X) - maxRadius);
+            var maxX = CellAt(MathF.Max(origin.X, end.X) + maxRadius);
+            var minY = CellAt(MathF.Min(origin.Y, end.Y) - maxRadius);
+            var maxY = CellAt(MathF.Max(origin.Y, end.Y) + maxRadius);
+
+            for (var y = minY; y <= maxY; y++)
+            foreach (ref readonly var contact in Row(y, minX, maxX))
+            {
+                var candidate = contact.Ship;
+                if (!candidate.Alive || candidate.Docked || candidate.Banner != banner || candidate.Id.Value == shooterId) continue;
+                var toCandidate = candidate.Position - origin;
+                var along = Vector2.Dot(toCandidate, direction);
+                if (along <= 0f || along >= maxRange) continue;
+                var perpSq = toCandidate.LengthSquared() - along * along;
+                var clearance = Campaign.ShipRadius(candidate) * 0.92f;
+                if (perpSq < clearance * clearance) return true;
+            }
+            return false;
+        }
+    }
+
     private readonly TacticalRuntime tacticalRuntime = new();
 
     private bool Protects(Ship ship, SectorId sector) => ship.Withdrawal is null && ship.Order.IsCombat() &&
@@ -196,18 +254,21 @@ public sealed partial class Campaign
     {
         var dt = MathF.Max(0.001f, StepTime);
         active.Clear();
-        grid.Clear();
+        var needsSensors = false;
         foreach (var ship in State.Ships)
         {
             if (ship.Fault != Subsystem.None) TickFault(ship);
             if (!ship.Alive || ship.Sector != sector.Id || ship.TransitSeconds != 0) continue;
             active.Add(ship);
-            grid.Add(ship);
+            if (!needsSensors && ship.Id != flagship.Id && !ship.Docked) needsSensors = true;
         }
 
-        var nearby = tacticalRuntime.Nearby;
-        foreach (var ship in active)
+        // Docked crews still cool down and shots still advance when nobody is scanning.
+        if (needsSensors) grid.Build(this, active, sector.Id);
+        else grid.Clear();
+        for (var index = 0; index < active.Count; index++)
         {
+            var ship = active[index];
             if (ship.Id == flagship.Id) continue;
             if (ship.FireCooldown > 0) ship.FireCooldown--;
             if (ship.AuxiliaryCooldown > 0) ship.AuxiliaryCooldown--;
@@ -226,7 +287,15 @@ public sealed partial class Campaign
             var sensorRange = TacticalRuntime.SensorRange(ship) * MathF.Max(.5f, SubsystemOutput(ship, Subsystem.Sensors));
             var weapon = TacticalRuntime.GetWeaponEnvelope(ship.Fit.Gun, dt, ShipRadius(ship));
 
-            grid.GatherInRange(ship.Position, sensorRange, nearby);
+            var center = ship.Position;
+            var rangeSq = sensorRange * sensorRange;
+            var minX = ShipGrid.CellAt(center.X - sensorRange);
+            var maxX = ShipGrid.CellAt(center.X + sensorRange);
+            var minY = ShipGrid.CellAt(center.Y - sensorRange);
+            var maxY = ShipGrid.CellAt(center.Y + sensorRange);
+            var enemies = 0;
+            foreach (var banner in Catalog.Banners)
+                if (Between(ship.Banner, banner) == Relation.War) enemies |= 1 << (int)banner;
 
             Ship? enemy = null;
             var bestEnemyScore = float.NegativeInfinity;
@@ -242,13 +311,15 @@ public sealed partial class Campaign
             var nose = Unit(ship.Heading);
 
             var focus = ship.Banner == Banner.Freehold ? GetFocusTarget(sector.Id) : null;
-            for (var i = 0; i < nearby.Count; i++)
+            for (var y = minY; y <= maxY; y++)
+            foreach (ref readonly var contact in grid.Row(y, minX, maxX))
             {
-                var other = nearby[i];
-                if (other.Id == ship.Id) continue;
-                var delta = other.Position - ship.Position;
+                var delta = contact.Position - center;
                 var distSq = delta.LengthSquared();
-                var combinedRadius = myRadius + ShipRadius(other);
+                if (!(distSq <= rangeSq)) continue;
+                var other = contact.Ship;
+                if (other.Id == ship.Id || !other.Alive || other.Docked) continue;
+                var combinedRadius = myRadius + contact.Radius;
                 var avoidDist = combinedRadius * TacticalRuntime.SeparationFactor;
                 if (distSq < avoidDist * avoidDist)
                 {
@@ -263,7 +334,7 @@ public sealed partial class Campaign
 
                 if (other.Banner == ship.Banner)
                 {
-                    if (Protects(other, sector.Id))
+                    if (contact.Protector || other.Order.Ward is not null && Protects(other, sector.Id))
                     {
                         friendlyCombatNearby++;
                         if (distSq < nearestProtectorSq)
@@ -292,10 +363,10 @@ public sealed partial class Campaign
                     continue;
                 }
 
-                if (Between(ship.Banner, other.Banner) != Relation.War) continue;
-                if (Protects(other, sector.Id)) hostileCombatNearby++;
+                if ((enemies & (1 << (int)other.Banner)) == 0) continue;
+                if (contact.Protector || other.Order.Ward is not null && Protects(other, sector.Id)) hostileCombatNearby++;
 
-                var score = TacticalRuntime.ScoreTarget(ship, other, delta, distSq, nose, weapon, sector, ship.Order.Ward is null ? flagship : escortWard) *
+                var score = TacticalRuntime.ScoreTarget(ship, other, contact.Vulnerability, delta, distSq, nose, weapon, sector, ship.Order.Ward is null ? flagship : escortWard) *
                     DoctrineTargetPriority(ship, other) * (other.Id == focus ? 8f : 1f);
                 if (score > bestEnemyScore)
                 {
@@ -473,6 +544,7 @@ public sealed partial class Campaign
             ship.ActiveTicks++;
             Constrain(ship);
             CollideRock(ship, sector);
+            grid.Refresh(this, index, ship, sector.Id);
         }
 
         boltGrid.Clear();
@@ -1220,6 +1292,7 @@ public sealed partial class Campaign
         public static float ScoreTarget(
             Ship ship,
             Ship candidate,
+            float vulnerability,
             Vector2 delta,
             float distSq,
             Vector2 nose,
@@ -1231,7 +1304,6 @@ public sealed partial class Campaign
             var dir = delta / dist;
             var distanceScore = 1f / (1f + dist / MathF.Max(120f, weapon.PreferredRange));
             var boreAlignment = 0.78f + 0.34f * MathF.Max(0f, Vector2.Dot(nose, dir));
-            var vulnerability = (candidate.Shield == 0 ? 1.28f : 1f) + (1f - HullRatio(candidate)) * 0.25f;
             var matchup = WeaponHullMatchup(ship.Fit.Gun, candidate.Hull);
 
             var roleBonus = 1f;
