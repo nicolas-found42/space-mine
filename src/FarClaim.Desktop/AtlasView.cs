@@ -558,7 +558,8 @@ internal sealed partial class FarClaimGame
 
     private void DrawSectorInspector(Sector sector)
     {
-        if (postureDraft is { } posture && posture.Market == sector.Id && sector.Port?.Owner == posture.Banner)
+        if (postureDraft is { } posture && posture.Market == sector.Id &&
+            (sector.Port?.Owner == posture.Banner || posture.ViaEnvoy && posture.Target == Relation.Trade))
         {
             DrawPostureReview(posture);
             return;

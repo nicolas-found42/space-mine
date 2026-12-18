@@ -7,7 +7,7 @@ internal sealed partial class FarClaimGame
 {
     private const int RoutesPerReviewPage = 4;
     private sealed record PostureDraft(SectorId Market, Banner Banner, Relation Target, Material Commodity,
-        PostureReview Review, long RefreshedAt, int Page = 0, bool Embassy = false, bool Operations = false, bool Warrant = false);
+        PostureReview Review, long RefreshedAt, int Page = 0, bool Embassy = false, bool Operations = false, bool Warrant = false, bool ViaEnvoy = false);
     private readonly record struct BeltClosure(string CrewAndBelt, string Warning);
     private PostureDraft? postureDraft;
 
@@ -27,13 +27,13 @@ internal sealed partial class FarClaimGame
         Navigate(Deck.Atlas);
         ChooseAtlasLayer(ChartLayer.Claims);
         SelectChartSector(market?.Id ?? campaign.Flagship.Sector);
-        OpenPostureReview(selectedSector, partner, Relation.Trade);
+        OpenPostureReview(selectedSector, partner, Relation.Trade, viaEnvoy: market == null);
     }
 
-    private void OpenPostureReview(SectorId market, Banner banner, Relation target)
+    private void OpenPostureReview(SectorId market, Banner banner, Relation target, bool viaEnvoy = false)
     {
         var review = campaign.ReviewPosture(banner, target, market, commodity);
-        postureDraft = new(market, banner, target, commodity, review, campaign.State.Tick);
+        postureDraft = new(market, banner, target, commodity, review, campaign.State.Tick, ViaEnvoy: viaEnvoy);
         if (stackedAtlas && !atlasDossier) SetAtlasDossier(true);
     }
 
@@ -168,7 +168,7 @@ internal sealed partial class FarClaimGame
                 postureDraft = null;
                 if (releaseOnConfirm && !campaign.Flagship.Docked) Toast("War confirmed · berth released.", true);
             }
-            else OpenPostureReview(draft.Market, draft.Banner, draft.Target);
+            else OpenPostureReview(draft.Market, draft.Banner, draft.Target, draft.ViaEnvoy);
         }, terms.Blocker is null, style: closing ? ControlStyle.Hazard : ControlStyle.Primary,
             glyph: closing ? Mark.Warning : Mark.Diplomacy, primaryFocus: true, disabledReason: terms.Blocker);
     }
