@@ -99,8 +99,12 @@ internal sealed partial class FarClaimGame
             }, tint: on ? Ink.Mint : Ink.Amber);
             DrawTrimmed($"{status} · {port.Stock.Cells} cells · {port.SupplySeconds:0}s", 400, y + 10, 270, 15, Ink.Text);
             var reason = hauler != null ? $"{hauler.Name} · {hauler.Status}" : supply.Plan is { } h
-                ? $"{h.Ship.Name} from {Catalog.Sector(h.Order.Source).Name}" : supply.Blocker ?? "No route";
-            DrawTrimmed(reason, 680, y + 10, 365, RibbonTextSize(reason, 365, 14), Ink.Dim);
+                ? $"{h.Ship.Name} from {Catalog.Sector(h.Order.Source).Mark} · " +
+                  (h.Ship.Order.Duty == Duty.Standby ? "idle" : h.Ship.Order.Duty == Duty.Haul
+                      ? $"stops haul to {Catalog.Sector(h.Ship.Order.Destination).Mark}" : $"stops {h.Ship.Order.Duty}")
+                : supply.Blocker ?? "No route";
+            DrawTrimmed(reason, 680, y + 10, 365, RibbonTextSize(reason, 365, 14),
+                hauler == null && supply.Plan is { Ship.Order.Duty: not Duty.Standby } ? Ink.Amber : Ink.Dim);
             Control(new(1055, y, 225, 39), $"SUPPLY {Catalog.Sector(sector.Id).Mark}", () =>
             {
                 if (hauler != null) ReviewWork(hauler, hauler.Order);
@@ -125,7 +129,7 @@ internal sealed partial class FarClaimGame
         var next = AcquisitionTarget();
         DrawTrimmed(next == null ? "Use Atlas to find an empty site. Influence grows beside peaceful neighbours." :
             $"At 100 influence you can acquire {Catalog.Sector(next.Id).Name}. Supply it after the transfer.", 152, 646, 1120, 16, Ink.Text);
-        DrawTrimmed($"A safe route and an empty hold are needed. Completed hauls · {progress.HaulDeliveries}",
+        DrawTrimmed($"Use an empty hold. Aim for 15 cells per relay. Hire another crew to keep existing jobs. Hauls · {progress.HaulDeliveries}",
             152, 679, 1130, 15, Ink.Dim);
         void Visit(int index)
         {

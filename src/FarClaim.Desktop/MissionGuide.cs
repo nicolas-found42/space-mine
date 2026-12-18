@@ -111,13 +111,12 @@ internal sealed partial class FarClaimGame
             14 or 15 when NeedsRelayIce => $"Wake has {campaign.At(Catalog.Home).Port!.Stock.Cells}/{DepotHaulReserve + 1} cells. See Field Notes for an ice order.",
             14 => "Company Plan · Draft a cell haul. Hire a Wren if all are busy.",
             15 => "Fleet · Haul cells or complete a freight contract.",
-            16 => $"Select Trace. Aim at a rich seam and hold {CutKey}.",
-            17 => $"Brake in a vapor ring. Hold {CutKey} clear of rock.",
+            16 or 17 => MiningLessonStep(index),
             18 when campaign.State.RatificationPath != RatificationPath.SevenClaim => terms.Requirement,
             18 when TradePartner() is { } partner =>
                 $"Open lesson · Review {Catalog.Faction(partner).ShortName} trade ({p.Treaties}/2) or defeat a hostile.",
             18 => $"Atlas · Foreign port · Review Trade ({p.Treaties}/2) or defeat a hostile.",
-            19 => "Protect a relay or board a disabled hostile hull.",
+            19 => "Fleet · Choose a crew, set Patrol and transmit the order.",
             20 when UncrewedShip() is { } hull => $"Fleet · Hire crew for {hull.Name}. Assign a job.",
             20 when campaign.At(Catalog.Home).Port?.Build != null => "Watch the Wake slipway. Wait for launch, then hire in Fleet.",
             20 when campaign.Credits < Catalog.Ship(Hull.Rig).Price =>
@@ -142,6 +141,24 @@ internal sealed partial class FarClaimGame
             29 => "Frontier · Select an open-sector ambition for 100 cr.",
             _ => "Defend the links and keep all seven relays supplied."
         };
+    }
+
+    private string MiningLessonStep(int index)
+    {
+        var rock = LessonRock(index);
+        if (rock == null) return NextBelt(index) is { } belt
+            ? $"Atlas · Fly to {Catalog.Sector(belt.Id).Name} for a fresh belt." : "Explore another belt in Atlas.";
+        if (!rock.Scanned) return $"Approach the gold marker and press {ScanKey} to survey.";
+        var cycle = controllerActive ? FlightKey(Buttons.DPadRight) : "Tool strip";
+        if (index == 16)
+        {
+            if (cutMode != 3) return $"{cycle} · Cycle to Pulse for a two-stage core split.";
+            if (campaign.AimedRock() == null) return "Point the nose at the core. Move closer until brackets turn green.";
+            return $"Hold {BrakeKey} + {CutKey} through both stages · {rock.NotchTicks}/{Campaign.SplitTicks}";
+        }
+        if (cutMode != 4) return $"{cycle} · Cycle to Skim. Follow the moving ice cloud.";
+        if (campaign.NearbyCloud() == null) return $"Fly inside the vapor ring. Brake with {BrakeKey}.";
+        return Campaign.ScoopBlocker(campaign.Flagship) ?? $"Hold {BrakeKey} + {CutKey} in the ring for one second.";
     }
 
     private bool NeedsRefineryCash => campaign.At(Catalog.Home).Port is { Owner: Banner.Freehold } home &&
@@ -277,6 +294,7 @@ internal sealed partial class FarClaimGame
             23 when branch != Branch.Security => "SECURITY",
             23 when charterRewardAward >= 0 && !campaign.CharterRewardSettled(charterRewardAward) => null,
             23 when campaign.State.Progress.CorridorProof == null => "PLEDGE RESERVE ENDURANCE",
+            23 => GuideButton,
             _ => null
         };
         // A missing or blocked recommendation must never focus a different purchase.

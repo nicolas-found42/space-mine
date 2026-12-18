@@ -1177,6 +1177,19 @@ internal sealed partial class FarClaimGame
         return nearest is not null && Numerics.DistanceSquared(nearest.Position, ship.Position) < 350 * 350 ? nearest : null;
     }
 
+    private Rock? LessonRock(int lesson)
+    {
+        var ship = campaign.Flagship;
+        if (lesson == 16 && campaign.AimedRock() is { Scanned: true } aimed) return aimed;
+        if (lesson == 17 && campaign.NearbyCloud() is { } inside) return inside;
+        return campaign.Local.Rocks.Where(r => r.Units > 0 && (lesson == 16 || r.Material == Material.Ice))
+            .MinBy(r => Numerics.Distance(ship.Position, r.Position) - r.Bounds);
+    }
+
+    private Sector? NextBelt(int lesson) => campaign.State.Sectors.FirstOrDefault(s => campaign.Charted(s.Id) &&
+        s.Rocks.Any(r => r.Units > 0 && (lesson == 16 || r.Material == Material.Ice)) &&
+        campaign.FindLane(campaign.Flagship.Sector, s.Id, Banner.Freehold, false, out _, out _));
+
     private void DrawWaypoint(Ship ship, Sector sector, SortieTask sortie)
     {
         if (ClaimCourseInterrupted) return;
@@ -1191,6 +1204,18 @@ internal sealed partial class FarClaimGame
             lockedGateCuePresented = DrawWaypointMarker(ship, gate, Catalog.Sector(selectedJump).Mark, 211, false,
                 Campaign.JumpRadius, showRangeAtTarget: claimCourse is not null);
             DrawBearing(ship, gate, Numerics.DistanceSquared(ship.Position, gate) <= Campaign.JumpRadius * Campaign.JumpRadius ? Ink.Mint : Ink.Amber);
+            return;
+        }
+        if (!ship.Docked && settings.GuidedCampaign && practice == null && FirstSaleComplete &&
+            CurrentLesson() is var lesson && lesson is 16 or 17 && LessonRock(lesson) is { } target)
+        {
+            var cloud = lesson == 17 && target.Scanned;
+            var point = cloud ? campaign.VaporCenter(target) : target.Position;
+            if (cloud ? campaign.NearbyCloud() == null : campaign.AimedRock() != target)
+                DrawBearing(ship, point, Ink.Amber, guide: true);
+            var label = cloud ? "ICE VAPOR" : target.Scanned ? "CORE" : $"{ScanKey} SURVEY";
+            DrawWaypointMarker(ship, point, label, cloud ? Campaign.CloudRadius : target.Bounds, true,
+                seam: cloud ? null : target);
             return;
         }
         if (sortie is SortieTask.Cut or SortieTask.Complete && ship.Cargo.Total < ship.Capacity &&

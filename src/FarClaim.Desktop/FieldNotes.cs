@@ -83,7 +83,7 @@ internal sealed partial class FarClaimGame
                 "Scan a fresh rock. Switch to Trace and follow a rich vein. Try Pulse on a core. In Mining, inspect deep deposits and mark a seam before placing a bore at a relay.",
                 $"Assay count: {p.Assayed}. Cores split: {p.CoresSplit}. Check what entered the hold."),
             17 => ("A scanned ice rock has a moving vapor cloud. The cutter can collect ice there without shattering the rock.",
-                $"Enter the cloud slowly with space in the hold. Brake below {Campaign.SkimSpeed} u/s. Aim away from solids and hold Bulk for a second. Mining lets you choose fuel or cargo.",
+                $"Enter the cloud slowly with space in the hold. Brake below {Campaign.SkimSpeed} u/s. Hold the cutter in Skim for a second. Mining lets you choose fuel or cargo.",
                 $"Condensed {p.Condensed} t. Ice converted aboard cannot also be delivered to the refinery."),
             18 => ("The Charter Office lists victory paths. A trade treaty opens access. It does not give you the other port. War risks your ships and closes trade.",
                 "Open a trade review here or under Company Operations → Diplomacy. Check costs and routes before authorizing. In a battle, face the target and fire in bursts. Use the gun reticle to check aim.",
@@ -199,6 +199,8 @@ internal sealed partial class FarClaimGame
             charterRewardAward = -1;
             Navigate(Deck.Charter);
         });
+        if (index is 16 or 17 && LessonRock(index) == null && NextBelt(index) is { } belt)
+            return Chart(belt.Id, ChartLayer.Claims);
         if (index == 7) return Station(ServicePage.Fittings, ship.Sector);
         if (index == 8 || index == 20 && UncrewedShip() == null) return Station(ServicePage.Shipyard, Catalog.Home);
         if (index == 14 && ship.Docked && ship.Sector != Catalog.Home && ship.Cargo.Cells > 0)
