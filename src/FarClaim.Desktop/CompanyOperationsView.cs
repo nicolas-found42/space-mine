@@ -62,21 +62,21 @@ internal sealed partial class FarClaimGame
         foreach (var candidate in active)
         {
             if (campaign.State.Tick >= candidate.DeadlineTick) continue;
-            var offer = campaign.QuoteOpportunityResponse(candidate.Id);
+            var offer = campaign.QuoteOpportunityResponse(candidate.Id, maxUnits: 5);
             if (offer.RemainingNeed <= 0 || offer.UnitsAvailable <= 0) continue;
             if (open is not null && offer.Blocker is not null) continue;
             open = candidate;
             quote = offer;
             if (offer.Blocker is null) break;
         }
-        var lot = Math.Min(5, Math.Min(quote.UnitsAvailable, quote.RemainingNeed));
+        var lot = quote.UnitsAvailable;
         var available = open is not null && quote.Blocker is null;
         if (open is null)
             DrawTrimmed("No open supply requests. Check back when a relay needs cells.", 56, 358, 640, 13, Ink.Dim);
         else
         {
             DrawTrimmed($"{Catalog.Sector(open.Sector).Name} · {quote.RemainingNeed} t short", 56, 348, 640, 14, Ink.Text);
-            DrawTrimmed($"{lot} t {open.Material} at {quote.RewardPerUnit} cr/t · hold {lot * quote.RewardPerUnit} cr",
+            DrawTrimmed($"{lot} t {open.Material} at {quote.RewardPerUnit} cr/t · hold {quote.TotalReward} cr",
                 56, 373, 640, 13, available ? Ink.Mint : Ink.Dim);
         }
         Control(new(720, 350, 300, 38), "ACCEPT OPEN OBLIGATION",

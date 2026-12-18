@@ -83,26 +83,29 @@ public sealed partial class Campaign
         return Math.Max(0, need);
     }
 
-    public OpportunityQuote QuoteOpportunityResponse(int id)
+    public OpportunityQuote QuoteOpportunityResponse(int id, int maxUnits = int.MaxValue)
     {
         if (FindOpportunity(id) is not { } item)
             return new(id, 0, 0, 0, 0, 0, "Freehold treasury", default, 0, 0, "Select an active supply opportunity.");
-        var available = Math.Max(0, item.Units - item.UnitsReserved - item.UnitsFilled);
+        var need = CurrentRelayCellNeed(item.Sector);
+        var unreserved = Math.Max(0, item.Units - item.UnitsReserved - item.UnitsFilled);
+        var available = Math.Min(unreserved, Math.Clamp(maxUnits, 0, need));
         var blocker = item.Status switch
         {
             OpportunityStatus.Open or OpportunityStatus.Accepted => null,
             _ => $"This opportunity is {item.Status.ToString().ToLowerInvariant()}."
         };
         if (blocker is null && State.Tick >= item.DeadlineTick) blocker = "The opportunity deadline has passed.";
-        if (blocker is null && available == 0) blocker = "The shortfall is already fully reserved.";
-        if (blocker is null && CurrentRelayCellNeed(item.Sector) <= 0 && item.UnitsFilled < item.Units)
+        if (blocker is null && unreserved == 0) blocker = "The shortfall is already fully reserved.";
+        if (blocker is null && need == 0)
             blocker = "The shortfall was already resolved.";
+        if (blocker is null && maxUnits <= 0) blocker = "Choose at least one tonne.";
         if (blocker is null && AvailableCapacity(item.Sector, false) < Math.Min(available, 6))
             blocker = "Receiving depot capacity is full.";
         var total = available * item.RewardPerUnit;
-        if (blocker is null && Credits < total && item.HeldCredits == 0) blocker = $"Sponsor needs {total:N0} cr for this lot.";
+        if (blocker is null && Credits < total) blocker = $"Sponsor needs {total:N0} cr for this lot.";
         return new(item.Id, item.Revision, available, item.RewardPerUnit, total, item.HeldCredits,
-            "Freehold treasury", item.Sector, item.DeadlineTick, CurrentRelayCellNeed(item.Sector), blocker);
+            "Freehold treasury", item.Sector, item.DeadlineTick, need, blocker);
     }
 
     private ActionResult AcceptOpportunityResponse(AcceptOpportunity cmd)
@@ -110,14 +113,11 @@ public sealed partial class Campaign
         if (FindOpportunity(cmd.Id) is not { } item) return ActionResult.Reject("Select an active supply opportunity.");
         if (cmd.Revision != item.Revision)
             return ActionResult.Reject("The opportunity terms changed. Review the revised quote.");
-        var quote = QuoteOpportunityResponse(cmd.Id);
+        var quote = QuoteOpportunityResponse(cmd.Id, cmd.Units);
         if (quote.Blocker is { } blocker) return ActionResult.Reject(blocker);
         if (cmd.Units <= 0 || cmd.Units > quote.UnitsAvailable)
             return ActionResult.Reject($"Choose 1 to {quote.UnitsAvailable} unreserved tonnes.");
-        if (State.Tick >= item.DeadlineTick) return ActionResult.Reject("The opportunity deadline has passed.");
-        if (Credits < cmd.Units * item.RewardPerUnit)
-            return ActionResult.Reject($"Sponsor needs {cmd.Units * item.RewardPerUnit:N0} cr.");
-        var hold = cmd.Units * item.RewardPerUnit;
+        var hold = quote.TotalReward;
         Of(Banner.Freehold).Credits -= hold;
         item.HeldCredits = checked(item.HeldCredits + hold);
         item.UnitsReserved = checked(item.UnitsReserved + cmd.Units);

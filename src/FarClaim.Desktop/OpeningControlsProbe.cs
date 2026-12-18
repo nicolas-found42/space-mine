@@ -331,8 +331,16 @@ internal sealed partial class FarClaimGame
                 };
                 campaign.State.Opportunities!.Add(new() { Id = 3, Sector = neighbor, Material = Material.Cells,
                     Units = 7, RewardPerUnit = 20, DeadlineTick = 10800, Revision = 1 });
+                campaign.Of(Banner.Freehold).Credits = 99;
+                captureNext = "34-lot-short";
                 break;
             case 61:
+                var blocked = hotspots.Single(h => h.Label == "ACCEPT OPEN OBLIGATION");
+                if (blocked.Enabled || blocked.DisabledReason != "Sponsor needs 100 cr for this lot.")
+                    throw new InvalidOperationException($"Expected a 100 cr lot refusal, got {blocked.DisabledReason}");
+                campaign.Of(Banner.Freehold).Credits = 100;
+                break;
+            case 62:
                 Expect("5 t", "The actionable job lost its lot size.");
                 Expect("100 cr", "The actual funding hold was not shown.");
                 var accept = hotspots.Single(h => h.Label == "ACCEPT OPEN OBLIGATION" && h.Enabled);
@@ -340,13 +348,15 @@ internal sealed partial class FarClaimGame
                 if (campaign.FindOpportunity(3) is not { UnitsReserved: 5, HeldCredits: 100 })
                     throw new InvalidOperationException("Accepted the wrong obligation or amount.");
                 break;
-            case 62:
+            case 63:
+                if (hotspots.Single(h => h.Label == "ACCEPT OPEN OBLIGATION").Enabled || campaign.Credits != 0)
+                    throw new InvalidOperationException("A previous hold funded a second lot.");
                 Expect("Accepted: 1", "Closed jobs counted as active.");
                 var cancel = hotspots.Single(h => h.Label == "CANCEL ACCEPTED OBLIGATION" && h.Enabled);
                 ProbeClick(cancel.Rect.Center.X, cancel.Rect.Center.Y);
-                if (campaign.FindOpportunity(3) is not { Status: OpportunityStatus.Cancelled, HeldCredits: 0 })
+                if (campaign.FindOpportunity(3) is not { Status: OpportunityStatus.Cancelled, HeldCredits: 0 } || campaign.Credits != 100)
                     throw new InvalidOperationException("Could not release the accepted obligation.");
-                Console.WriteLine("Recovered relay skipped, live lot held 100 cr for 5 t, cancellation released it.");
+                Console.WriteLine("Recovered relay skipped, 99 cr rejected, exact balance held 100 cr for 5 t, cancellation released it.");
                 Exit();
                 break;
         }
