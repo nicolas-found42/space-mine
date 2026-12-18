@@ -86,7 +86,7 @@ internal sealed partial class FarClaimGame
                 $"Enter the cloud slowly with space in the hold. Brake below {Campaign.SkimSpeed} u/s. Aim away from solids and hold Bulk for a second. Mining lets you choose fuel or cargo.",
                 $"Condensed {p.Condensed} t. Ice converted aboard cannot also be delivered to the refinery."),
             18 => ("The Charter Office lists victory paths. A trade treaty opens access. It does not give you the other port. War risks your ships and closes trade.",
-                "In Atlas select a foreign port. Review Trade, fees and affected routes before authorizing. In a battle, face the target and fire in bursts. Use the gun reticle to check aim.",
+                "Open a trade review here or under Company Operations → Diplomacy. Check costs and routes before authorizing. In a battle, face the target and fire in bursts. Use the gun reticle to check aim.",
                 $"{terms.Name} · {terms.Requirement} Treaties signed: {p.Treaties}. Hostiles defeated: {p.Defeated}."),
             19 => ("A contested relay has enemies nearby. Adding cells alone cannot clear it. A battery protects a station. A patrol protects the sector.",
                 "Select a crewed ship in Fleet. Choose Patrol at your relay or Escort for a hauler. Check its weapons and transmit. Review drone and wing orders. Board a disabled hostile with spare crew.",
@@ -214,12 +214,8 @@ internal sealed partial class FarClaimGame
             Navigate(Deck.Fleet);
             if (index is 9 or 20 && UncrewedShip() is { } hull) SelectShip(hull);
         });
-        if (index == 18)
-        {
-            var foreign = campaign.State.Sectors.FirstOrDefault(s => s.Port is { Owner: not Banner.Freehold } port &&
-                campaign.Charted(s.Id) && campaign.Between(Banner.Freehold, port.Owner) == Relation.Neutral);
-            if (foreign != null) return Chart(foreign.Id, ChartLayer.Claims);
-        }
+        if (index == 18 && TradePartner() is { } partner)
+            return ($"{Catalog.Faction(partner).ShortName} TRADE", () => ReviewTrade(partner));
         if (index is 13 or 22 && AcquisitionTarget() is { } market) return Chart(market.Id, ChartLayer.Claims, true);
         if (index is 14 or 22 && campaign.State.Sectors.FirstOrDefault(s =>
             s.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay) && !campaign.Supplied(s.Id)) is { } dark)

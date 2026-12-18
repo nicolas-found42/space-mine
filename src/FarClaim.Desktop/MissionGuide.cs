@@ -114,6 +114,8 @@ internal sealed partial class FarClaimGame
             16 => $"Select Trace. Aim at a rich seam and hold {CutKey}.",
             17 => $"Brake in a vapor ring. Hold {CutKey} clear of rock.",
             18 when campaign.State.RatificationPath != RatificationPath.SevenClaim => terms.Requirement,
+            18 when TradePartner() is { } partner =>
+                $"Open lesson · Review {Catalog.Faction(partner).ShortName} trade ({p.Treaties}/2) or defeat a hostile.",
             18 => $"Atlas · Foreign port · Review Trade ({p.Treaties}/2) or defeat a hostile.",
             19 => "Protect a relay or board a disabled hostile hull.",
             20 when UncrewedShip() is { } hull => $"Fleet · Hire crew for {hull.Name}. Assign a job.",
@@ -252,8 +254,9 @@ internal sealed partial class FarClaimGame
             14 or 15 when NeedsRelayIce => GuideButton,
             14 when campaign.Flagship.Cargo.Cells == 0 => GuideButton,
             15 => deck == Deck.Fleet ? "AUTO-SUPPLY LOCAL RELAY" : "FLEET F2",
+            18 when deck == Deck.Atlas && postureDraft is { Target: Relation.Trade, Embassy: false } => "AUTHORIZE",
+            18 when TradePartner() != null => GuideButton,
             18 when deck != Deck.Atlas => "ATLAS TAB",
-            18 when postureDraft?.Target == Relation.Trade => "AUTHORIZE",
             18 when campaign.At(selectedSector).Port is { Owner: not Banner.Freehold } other &&
                 campaign.Between(Banner.Freehold, other.Owner) == Relation.Neutral => "REVIEW TRADE",
             20 when UncrewedShip() != null => deck == Deck.Fleet ? "RECRUIT CREW" : "FLEET F2",

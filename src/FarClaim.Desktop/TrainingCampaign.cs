@@ -163,6 +163,8 @@ internal sealed partial class FarClaimGame
             17 => ("Fuel ice can save a return trip. Keep the beam clear of solid rock.",
                 $"Survey ice. Enter its ring below {Campaign.SkimSpeed} u/s and {Campaign.SkimHeat}% heat. Point away from rock and hold {CutKey} in Bulk. Open Mining with {OperationsKey} to convert ice.", "Condense vapor", 0),
             18 when campaign.State.RatificationPath != RatificationPath.SevenClaim => (terms.Name, terms.Requirement, "Qualify for your selected path", 0),
+            18 when TradePartner() is { } partner => ("Sign two new trade agreements or defeat a hostile. Starting treaties do not count. A faction can negotiate without owning a port.",
+                $"Open the {Catalog.Faction(partner).ShortName} trade review below. Check the {campaign.QuotePosture(partner, Relation.Trade).Fee} cr fee and route changes. Authorize to sign or cancel to keep your credits.", "One defeat, one capture or two treaties", 0),
             18 => ("A gun can track only inside its arc. Releasing manual aim restores automatic lead.",
                 $"{(controllerActive && !settings.ShipRelativeMovement ? $"Steer with {MoveStick}. Fine-tune guns with {AimStick}. " : "Turn the nose toward the target. ")}Fire with {fire} in bursts. For a peaceful route, sign two trade treaties.", "One defeat, one capture or two treaties", 9),
             19 => ("An enemy near your relay can interrupt the supply chain even with a full depot.",

@@ -11,6 +11,25 @@ internal sealed partial class FarClaimGame
     private readonly record struct BeltClosure(string CrewAndBelt, string Warning);
     private PostureDraft? postureDraft;
 
+    private Banner? TradePartner()
+    {
+        if (campaign.State.RatificationPath != RatificationPath.SevenClaim) return null;
+        foreach (var pair in campaign.State.Diplomacy)
+            if (pair.A == Banner.Freehold && pair.Status == Relation.Neutral)
+                return pair.B;
+        return null;
+    }
+
+    // A fleet may still negotiate even when its last exchange has fallen.
+    private void ReviewTrade(Banner partner)
+    {
+        var market = campaign.State.Sectors.FirstOrDefault(s => s.Port?.Owner == partner && campaign.Charted(s.Id));
+        Navigate(Deck.Atlas);
+        ChooseAtlasLayer(ChartLayer.Claims);
+        SelectChartSector(market?.Id ?? campaign.Flagship.Sector);
+        OpenPostureReview(selectedSector, partner, Relation.Trade);
+    }
+
     private void OpenPostureReview(SectorId market, Banner banner, Relation target)
     {
         var review = campaign.ReviewPosture(banner, target, market, commodity);

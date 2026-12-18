@@ -256,6 +256,18 @@ internal sealed partial class FarClaimGame
             : "No exclusive political obligations.", 56, 636, 1320, 13, Ink.Dim);
         DrawTrimmed(campaign.State.PhaseFourExceptions is { Count: > 0 } exceptions ? $"Exception queue: {exceptions.Count(e => !e.Resolved)} awaiting decision" : "Exception queue empty.",
             56, 664, 1320, 13, Ink.Dim);
+        var x = 56;
+        foreach (var pair in campaign.State.Diplomacy)
+        {
+            if (pair.A != Banner.Freehold) continue;
+            var partner = pair.B;
+            var termsForTrade = campaign.QuotePosture(partner, Relation.Trade);
+            var label = pair.Status == Relation.Trade ? "TRADING" : $"REVIEW TRADE · {termsForTrade.Fee} CR";
+            Control(new(x, 710, 425, 40), $"{Catalog.Faction(partner).ShortName} · {label}",
+                () => ReviewTrade(partner), pair.Status != Relation.Trade, glyph: Mark.Diplomacy,
+                disabledReason: termsForTrade.Blocker);
+            x += 445;
+        }
     }
 
     private static Color treatiesColor(TreatyRecord? treaty) =>
