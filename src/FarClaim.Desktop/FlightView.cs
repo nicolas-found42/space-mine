@@ -1444,9 +1444,25 @@ internal sealed partial class FarClaimGame
                 : instruction.Topic;
             Section(topic, 1015, 750, Ink.Amber, Mark.Charter);
             draw.Head(instruction.Action, 1015, 777, 30, Ink.Text);
-            DrawTrimmed(instruction.Hint, 1015, 819, 369, 16, Ink.Text);
+            DrawFlightHint(instruction.Hint);
         }
         DrawRadioAlert(sector);
+    }
+
+    private void DrawFlightHint(string hint)
+    {
+        const int width = 369;
+        // Keep each key beside its action, including long bindings and enlarged text.
+        var split = hint.LastIndexOf(" · ", StringComparison.Ordinal);
+        if (split > 0 && draw.Mono.Measure(hint, 16) > width)
+        {
+            Line(hint[..split], 815);
+            Line(hint[(split + 3)..], 839);
+        }
+        else Line(hint, 819);
+
+        void Line(string text, int y) =>
+            draw.Text(text, 1015, y, TextSizeInside(draw.Mono, text, 16, width, 21), Ink.Text);
     }
 
     private static int CompassDegrees(int degrees) => (degrees % 360 + 360) % 360;

@@ -217,6 +217,67 @@ internal sealed partial class FarClaimGame
                 if (campaign.Flagship.Cargo.Ice != 0 || campaign.Flagship.Fuel != 18)
                     throw new InvalidOperationException("Keyboard conversion failed.");
                 Console.WriteLine("R skimmed another 2 t. V and Enter made 2 fuel without repeating the pickup lesson.");
+                campaign = Campaign.New();
+                campaign.State.Progress.Sold = Campaign.FirstSaleTons;
+                campaign.Flagship.Docked = true;
+                campaign.Of(Banner.Freehold).Credits = 1200;
+                campaign.Local.Port!.Stock = new(Alloy: 12, Cells: 8);
+                Navigate(Deck.Help);
+                handbookPage = HandbookPage.FirstOrder;
+                break;
+            case 48:
+                Expect("OPEN SHIPYARD", "First order guide requires an optional refit.");
+                Expect("OPEN FITTINGS", "Lost the optional fitting comparison.");
+                if (!ProbeCommission(Hull.Rig, Catalog.Home).Ok)
+                    throw new InvalidOperationException("Could not commission the first order fixture.");
+                break;
+            case 50:
+                Expect("REVIEW SHIP IN FLEET", "First order guide ignored an uncrewed ship.");
+                captureNext = "30-first-hire";
+                break;
+            case 51:
+                var guide = hotspots.Single(h => h.Label == "FOLLOW FIRST ORDER STEP" && h.Enabled);
+                ProbeClick(guide.Rect.Center.X, guide.Rect.Center.Y);
+                break;
+            case 53:
+                if (deck != Deck.Fleet || selectedShip != campaign.State.Ships[^1].Id ||
+                    !hotspots.Any(h => h.Label == "RECRUIT CREW" && h.Enabled))
+                    throw new InvalidOperationException("First order did not open the uncrewed hull.");
+                Console.WriteLine("Zero refits: Shipyard and optional Fittings available. New hull opened in Fleet with hiring enabled.");
+                captureNext = "31-first-hire-fleet";
+                break;
+            case 54:
+                ApplyKeyboardScheme(ControlScheme.KeyboardMouse);
+                BeginExpedition();
+                ReadInput(Campaign.StepTime * .25, new KeyboardState(Keys.Q), default, true);
+                ReadInput(Campaign.StepTime, default, default, true);
+                if (campaign.State.Progress.Surveyed == 0)
+                    throw new InvalidOperationException("A brief survey press just after launch was lost.");
+                toastSeconds = 0;
+                settings.UiScalePercent = 130;
+                ApplyRuntimeSettings();
+                break;
+            case 56:
+                if (draw.DrawnStrings?.Contains("SPACE brake") != true ||
+                    !draw.DrawnStrings.Contains("LEFT/RIGHT turn · W thrust"))
+                    throw new InvalidOperationException("Approach clipped the brake hint.");
+                captureNext = "32-approach-large";
+                break;
+            case 57:
+                BeginExpedition();
+                navCooldown = 0;
+                ReadInput(0, new KeyboardState(Keys.Q), default, true);
+                Navigate(Deck.Help);
+                Navigate(Deck.Cockpit);
+                ReadInput(Campaign.StepTime, default, default, true);
+                if (campaign.State.Progress.Surveyed != 0)
+                    throw new InvalidOperationException("A stale survey escaped the cockpit.");
+                navCooldown = 0;
+                ReadInput(0, default, default, true, new GamePadState(default, default, 0, 0, Buttons.X));
+                ReadInput(Campaign.StepTime, default, default, true);
+                if (campaign.State.Progress.Surveyed == 0)
+                    throw new InvalidOperationException("A controller survey between simulation steps was lost.");
+                Console.WriteLine("Quick survey after launch and between ticks passed, including cancellation across decks.");
                 Exit();
                 break;
         }

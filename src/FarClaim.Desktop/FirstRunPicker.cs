@@ -22,7 +22,7 @@ internal sealed partial class FarClaimGame
         {
             ("CLASSIC KEYBOARD", "A/D turn · W thrust · Space brake. Q survey · R cut · E dock.",
                 SkipFirstRun),
-            ("KEYBOARD + MOUSE", "W/S thrust and reverse · A/D strafe · arrows turn. Mouse aims · LMB cut · RMB fire.",
+            ("KEYBOARD + MOUSE", "Move mouse to steer. W/S thrust or reverse · A/D strafe · LMB cut · RMB fire.",
                 () => ChooseFirstRun(ControlScheme.KeyboardMouse)),
             ("CONTROLLER", padConnected ? $"RS aim · LS up thrusts forward. {padHint}. D-pad to choose."
                 : "Connect a pad, then pick this card. Glyph family chosen below.",

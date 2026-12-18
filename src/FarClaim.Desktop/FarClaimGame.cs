@@ -98,6 +98,7 @@ internal sealed partial class FarClaimGame : Game
     private int ribbonClaims;
     private float ribbonClaimLossSeconds;
     private float navCooldown;
+    private bool pendingSurvey;
     private float autosave;
     private float hudBump;
     private bool reducedMotion;
@@ -369,6 +370,7 @@ internal sealed partial class FarClaimGame : Game
 
     private void ReadInput(double elapsed, KeyboardState keyboard, MouseState mouse, bool active, GamePadState? gamepad = null)
     {
+        var startedInCockpit = deck == Deck.Cockpit;
         var pad = gamepad ?? (probeDirectory is null ? GamePad.GetState(PlayerIndex.One) : default);
         var previousPad = lastGamepad;
         lastGamepad = pad;
@@ -384,6 +386,7 @@ internal sealed partial class FarClaimGame : Game
         bool PressBind(string action) => Press(bindings.Get(action));
         if (!active)
         {
+            pendingSurvey = false;
             lastKeyboard = keyboard;
             lastMouse = mouse;
             return;
@@ -696,6 +699,13 @@ internal sealed partial class FarClaimGame : Game
         var stripInput = Down(Bind.Strip) || cutMode == 2 && cutHeld;
         var pulseInput = Down(Bind.Pulse) || cutMode == 3 && cutHeld;
         var skimInput = Down(Bind.Skim) || cutMode == 4 && cutHeld;
+        // Preserve a distinct survey tap between ticks, even while the launch transition
+        // suppresses held controls. Never turn the button that closed a menu into a scan.
+        if (!startedInCockpit || deck != Deck.Cockpit || campaign.Flagship.Docked ||
+            planningPaused || campaign.State.TacticalPaused)
+            pendingSurvey = false;
+        else if (PressBind(Bind.Scan) || padFlight && FlightPressed(Buttons.X))
+            pendingSurvey = true;
         var scanInput = Down(Bind.Scan) || padScan;
         var fire = mouseFire || Down(Bind.Fire) || padFire;
         var boost = padFlight && FlightDown(pad, Buttons.RightShoulder) || Down(Bind.Boost);
@@ -930,6 +940,11 @@ internal sealed partial class FarClaimGame : Game
         cutterHeld = input.Mine || input.Assay || input.Strip || input.Pulse || input.Skim;
         var previousIce = campaign.Flagship.Cargo.Ice;
         var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
+        if (steps > 0 && pendingSurvey)
+        {
+            input = input with { Scan = true };
+            pendingSurvey = false;
+        }
         for (var i = 0; i < steps; i++)
         {
             if (!benchmarkProbe)
@@ -1046,6 +1061,7 @@ internal sealed partial class FarClaimGame : Game
             paletteOrder = null;
         }
         if (deck == Deck.Fleet) showCrewPostings = false;
+        pendingSurvey = false;
         deck = next;
         if (next == Deck.Atlas) atlasDossier = true;
         consolePane = ConsolePane.Overview;
