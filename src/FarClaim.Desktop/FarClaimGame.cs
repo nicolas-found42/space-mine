@@ -455,7 +455,11 @@ internal sealed partial class FarClaimGame : Game
         if (deck is Deck.FirstRun or Deck.Setup)
         {
             var direction = pad.IsConnected ? RepeatControllerDirection(pad, elapsed) : Point.Zero;
-            if (PressBind(Bind.PrimaryFocus) || PadPressed(Buttons.RightShoulder)) FocusPrimaryAction();
+            if (PressBind(Bind.PrimaryFocus) || PadPressed(Buttons.RightShoulder))
+            {
+                if (trainingOpen && !trainingBeforeLaunch) focus = hotspots.FindIndex(h => h.Label == LessonLink);
+                else FocusPrimaryAction();
+            }
             if (direction.Y != 0 || PressBind(Bind.FocusUp) || PressBind(Bind.FocusDown))
                 MoveFocusVertically(direction.Y != 0 ? direction.Y : PressBind(Bind.FocusDown) ? 1 : -1);
             if (direction.X != 0 || PressBind(Bind.FocusLeft) || PressBind(Bind.FocusRight))
@@ -810,10 +814,22 @@ internal sealed partial class FarClaimGame : Game
             ReadWingOrders(keyboard);
             ReadHelm(keyboard, controls);
         }
-        if (deck != Deck.Help && deck != Deck.Settings && !planningPaused) RunTicks(elapsed, controls);
+        if (deck != Deck.Help && deck != Deck.Settings && !planningPaused)
+        {
+            var waiting = CanWaitAtPort && (pad.IsConnected && pad.Triggers.Right > .8f || keyboard.IsKeyDown(Keys.RightShift));
+            RunTicks(waiting ? elapsed * 4 : elapsed, controls);
+        }
         lastKeyboard = keyboard;
         lastMouse = mouse;
     }
+
+    // Only a deliberate hold in a docked console accelerates the ordinary fixed
+    // steps. The flight trigger keeps its combat binding as soon as we leave.
+    private bool CanWaitAtPort => practice == null && !demoMode && !planningPaused && !campaign.State.TacticalPaused &&
+        deck is Deck.Fleet or Deck.Station or Deck.Charter && campaign.Flagship.Docked && campaign.Local.HostileSeconds <= 0 &&
+        campaign.PendingEnding == null && campaign.State.Progress.LastRecovery is not { Acknowledged: false };
+
+    private string WaitKey => controllerActive ? PadLabel(Buttons.RightTrigger) : "Right Shift";
 
     private void TogglePlanningPause() => SetPlanningPause(!planningPaused);
 

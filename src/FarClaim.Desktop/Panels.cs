@@ -96,7 +96,16 @@ internal sealed partial class FarClaimGame
             Control(new(1100, 34, 123, 31), "RESUME CAMPAIGN", TogglePlanningPause, selected: true,
                 style: ControlStyle.Tab, shortcut: controllerActive ? null : Shortcut(Bind.Pause), visible: "RESUME");
         }
-        else draw.Text(cycle, cycleLeft, 38, RibbonTextSize(cycle, creditLeft - cycleLeft - 7, 14), Ink.Dim);
+        else
+        {
+            if (CanWaitAtPort)
+            {
+                var fast = controllerActive ? lastGamepad.Triggers.Right > .8f : lastKeyboard.IsKeyDown(Keys.RightShift);
+                var wait = fast ? "TIME ×4" : $"HOLD {WaitKey} ×4";
+                draw.Text(wait, cycleLeft, 17, RibbonTextSize(wait, creditLeft - cycleLeft - 7, 12), fast ? Ink.Amber : Cyan);
+            }
+            draw.Text(cycle, cycleLeft, 38, RibbonTextSize(cycle, creditLeft - cycleLeft - 7, 14), Ink.Dim);
+        }
         DrawMark(Mark.Credits, new(1322, 29), 8, Ink.Amber);
         DrawRibbonCredits(campaign.Credits, creditLeft, 1308, 17, 22, Ink.Amber);
         if (creditDeltaSeconds > 0)
@@ -143,10 +152,10 @@ internal sealed partial class FarClaimGame
         DrawMark(Mark.Warning, new(43, CommandAlertRow.Center.Y), 7, Ink.Red);
         var messageStart = 61;
         var alertRight = Width - 36;
-        if (CanShowLesson && controllerActive)
+        if (CanShowLesson)
         {
-            alertRight -= 325;
-            DrawTrimmed($"{PadLabel(Buttons.Y)} lesson · {PadLabel(Buttons.RightShoulder)} focus next", alertRight + 12, 88, 315, 14, Cyan);
+            alertRight -= 328;
+            DrawGuideButton(alertRight + 12, 315, CurrentLesson());
         }
         var textSize = portraitConsole ? 19 : 15;
         var textY = portraitConsole ? 87 : 89;

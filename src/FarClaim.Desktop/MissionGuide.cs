@@ -102,13 +102,16 @@ internal sealed partial class FarClaimGame
             14 or 15 when deck == Deck.Fleet && IsSupplyDraft => "Check ship and route. Transmit replaces its current job.",
             14 or 15 when NeedsRelayIce => $"Wake has {campaign.At(Catalog.Home).Port!.Stock.Cells}/{DepotHaulReserve + 1} cells. See Field Notes for an ice order.",
             14 => "Fleet · Haul cells to the new depot. Check Atlas Routes.",
-            15 => "Fleet · Try Auto-supply local relay or trade for a profit.",
+            15 => "Fleet · Haul cells or complete a freight contract.",
             16 => $"Select Trace. Aim at a rich seam and hold {CutKey}.",
             17 => $"Brake in a vapor ring. Hold {CutKey} clear of rock.",
             18 when campaign.State.RatificationPath != RatificationPath.SevenClaim => terms.Requirement,
             18 => $"Atlas · Foreign port · Review Trade ({p.Treaties}/2) or defeat a hostile.",
             19 => "Protect a relay or board a disabled hostile hull.",
             20 when UncrewedShip() is { } hull => $"Fleet · Hire crew for {hull.Name}. Assign a job.",
+            20 when campaign.At(Catalog.Home).Port?.Build != null => "Watch the Wake slipway. Wait for launch, then hire in Fleet.",
+            20 when campaign.Credits < Catalog.Ship(Hull.Rig).Price =>
+                $"Wren costs {Catalog.Ship(Hull.Rig).Price} cr. Sell ore, wait for buyers or redeem awards.",
             20 when ship.Sector != Catalog.Home && (deck != Deck.Station || selectedSector != Catalog.Home) =>
                 "Field Notes · Open Wake Shipyard to order a ship remotely.",
             20 => $"Wake Shipyard · Order another Wren ({campaign.AssessCorridor().Crewed}/5 crewed).",
@@ -118,7 +121,7 @@ internal sealed partial class FarClaimGame
             22 when campaign.AssessCorridor().Claims > ribbonClaims => "Atlas · Routes · Check hostiles, fuel and missing links.",
             22 when AcquisitionTarget() is { } market => $"Atlas · {Catalog.Sector(market.Id).Name} · Embassy · Acquire Port.",
             22 => "Extend a connected lane. Build and supply a relay.",
-            23 when p.Won => "Charter ratified. Review your campaign in Charters.",
+            23 when campaign.State.RatificationRecord != null => "Guided campaign complete. Keep playing with this company.",
             23 when p.RequiresCorridorProof && p.CorridorProof == null => "Charters · Security · Pledge Reserve Endurance.",
             23 when p.CorridorProof is { } proof && !campaign.CorridorCertified() => DescribeCorridorProof(proof),
             24 => "Charters · Company Operations · Freight · Publish a cells report.",
@@ -236,18 +239,19 @@ internal sealed partial class FarClaimGame
                 deck != Deck.Station ? "STATION F4" : service != ServicePage.Exchange ? "EXCHANGE" :
                 commodity != Material.Cells ? $"SELECT {MaterialLabel(Material.Cells)}" : !maxMarketLot ? "MAX" : "STORE",
             14 or 15 or 22 when deck == Deck.Fleet && IsSupplyDraft => "TRANSMIT ORDER",
-            14 or 15 when NeedsRelayIce => null,
+            14 or 15 when NeedsRelayIce => GuideButton,
             15 => deck == Deck.Fleet ? "AUTO-SUPPLY LOCAL RELAY" : "FLEET F2",
             18 when deck != Deck.Atlas => "ATLAS TAB",
             18 when postureDraft?.Target == Relation.Trade => "AUTHORIZE",
             18 when campaign.At(selectedSector).Port is { Owner: not Banner.Freehold } other &&
                 campaign.Between(Banner.Freehold, other.Owner) == Relation.Neutral => "REVIEW TRADE",
             20 when UncrewedShip() != null => deck == Deck.Fleet ? "RECRUIT CREW" : "FLEET F2",
-            20 when selectedSector != Catalog.Home && campaign.Flagship.Sector != Catalog.Home => null,
+            20 when campaign.Flagship.Sector != Catalog.Home && (deck != Deck.Station || selectedSector != Catalog.Home) => GuideButton,
             20 when deck != Deck.Station => "STATION F4",
             20 => service == ServicePage.Shipyard ? "ORDER ON SLIPWAY" : "SHIPYARD",
             21 when deck != Deck.Fleet => "FLEET F2",
             12 or 14 or 22 when deck != Deck.Atlas => "ATLAS TAB",
+            22 when LowRelay()?.Port?.Stock.Cells <= 2 => GuideButton,
             22 when postureDraft is { Embassy: true } => "ACQUIRE PORT · INFLUENCE 100/100",
             22 when AcquisitionTarget() is { } port => port.Id == selectedSector ? "OPEN EMBASSY" : Catalog.Sector(port.Id).Name,
             12 or 22 when layer != ChartLayer.Claims => "CLAIMS",
@@ -260,7 +264,18 @@ internal sealed partial class FarClaimGame
             _ => null
         };
         // A missing or blocked recommendation must never focus a different purchase.
-        return target == null ? null : hotspots.FindIndex(h => h.Enabled && h.Label == target);
+        if (target == null) return null;
+        var found = hotspots.FindIndex(h => h.Enabled && h.Label == target);
+        return found >= 0 ? found : hotspots.FindIndex(h => h.Label == GuideButton);
+    }
+
+    private const string GuideButton = "OPEN CURRENT LESSON";
+
+    private void DrawGuideButton(int x, int width, int index)
+    {
+        var name = $"{index + 1:00}  {Lessons[index]}";
+        Control(new(x, 85, width, 23), GuideButton, () => OpenTraining(), style: ControlStyle.Tab,
+            tint: Ink.Amber, visible: name, shortcut: controllerActive ? PadLabel(Buttons.Y) : null);
     }
 
     private void DrawMissionStrip()
@@ -269,9 +284,10 @@ internal sealed partial class FarClaimGame
         if (!CanShowLesson && !helm) return;
         var index = CurrentLesson();
         draw.Rect(0, 84, Width, 25, Instrument);
-        DrawMark(Mark.Pilot, new(43, CommandAlertRow.Center.Y), 7, Ink.Amber);
-        DrawTrimmed($"{index + 1:00}  {Lessons[index]}", 62, 88, 284, 15, Ink.Amber);
-        DrawTrimmed(MissionStep(index), 350, 88, 700, 15, Ink.Text);
+        if (helm) DrawTrimmed($"{index + 1:00}  {Lessons[index]}", 40, 88, 300, 15, Ink.Amber);
+        else DrawGuideButton(36, 306, index);
+        var step = MissionStep(index);
+        DrawTrimmed(step, 350, 88, 700, RibbonTextSize(step, 700, 15), Ink.Text);
         if (helm)
         {
             var keys = controllerActive ? $"{PadLabel(Buttons.Start)} then {PadLabel(Buttons.Y)}" : $"{Shortcut(Bind.Back)} then Tutorial";

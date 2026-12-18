@@ -63,14 +63,17 @@ internal sealed partial class FarClaimGame
             13 => ("The Freehold is your company. A relay claims its sector and links it to neighbouring relays. Empty sites and occupied ports work differently.",
                 $"At a vacant site build with {relay.Cost.Alloy} alloy, {relay.Cost.Cells} cells and {relay.Price} cr. At an occupied site review the Embassy. Peaceful neighbours build influence. At 100, try Acquire Port.",
                 "Check ownership in Atlas. An acquired port may still need a relay. Inspect Facilities."),
+            14 when ship.Cargo.Cells > 0 && ship.Sector != Catalog.Home => ("A finished relay still needs power. Ship fuel pays for jumps. Depot cells charge the relay.",
+                "Dock at the new station. Select Flux cells in Exchange, choose Max and Store. Storage still works if trading is offline. Leave the cells there and watch for the link.",
+                $"Stored locally: {campaign.Local.Port?.Stock.Cells ?? 0} cells. Hold the sector while control builds. The link count updates after the relay charges and secures the claim."),
             14 => ("Fuel in the ship pays for jumps. Cells in a depot power the relay. A dark relay breaks the route beyond it.",
                 "Dock at the relay. Open Exchange and Store flux cells. Use Atlas Routes to check supply and inbound shipments. Check reserve floors if the depot will not release stock.",
                 $"Connected now: {ribbonClaims} of seven. Keep cells in a second linked depot after its first recharge."),
-            14 or 15 when NeedsRelayIce => ("A hauler leaves ten cells with its donor. Wake needs more ice to make spare cells. Its refinery turns two tonnes of ice into one cell.",
+            14 or 15 or 22 when NeedsRelayIce => ("A hauler leaves ten cells with its donor. Wake needs more ice to make spare cells. Its refinery turns two tonnes of ice into one cell.",
                 "Open the ice draft above. Check which miner would change jobs. Transmit Order sends ice to the depot instead of earning money. Let a load arrive, then check Wake’s stock.",
                 $"Wake has {home?.Stock.Cells ?? 0} cells and {home?.Stock.Ice ?? 0} ice. Above {DepotHaulReserve} cells, try a haul. Keep a miner selling ore for cash when you can."),
             15 => ("Haul carries your stock. A contract carries a customer's goods to a named buyer before a deadline. Collateral holds some of your money.",
-                "Check the draft above. Choose a crewed ship and Transmit Order to haul cells to a short depot. A tender can serve several routes. A limit order waits for your price.",
+                "Open a cell haul draft and check the receiver. If no draft is ready, wait for an empty crewed ship or set Haul in Fleet. Transmit and wait for unloading. A mining sale does not count.",
                 $"Haul deliveries: {p.HaulDeliveries}. Trade profit: {p.TradeProfit} cr. Check the margin after travel and crew costs."),
             16 => ("Bulk breaks rock. Trace follows valuable seams. Pulse splits a core. Different tools can recover different resources from the same rock.",
                 "Scan a fresh rock. Switch to Trace and follow a rich vein. Try Pulse on a core. In Mining, inspect deep deposits and mark a seam before placing a bore at a relay.",
@@ -82,7 +85,7 @@ internal sealed partial class FarClaimGame
                 "In Atlas select a foreign port. Review Trade, fees and affected routes before authorizing. In a battle, face the target and fire in bursts. Use the gun reticle to check aim.",
                 $"{terms.Name} · {terms.Requirement} Treaties signed: {p.Treaties}. Hostiles defeated: {p.Defeated}."),
             19 => ("A contested relay has enemies nearby. Adding cells alone cannot clear it. A battery protects a station. A patrol protects the sector.",
-                "Use Fleet to send an armed patrol or escort a hauler. Review targeting, drone and wing orders. A disabled hostile can be boarded at close range with spare crew.",
+                "Select a crewed ship in Fleet. Choose Patrol at your relay or Escort for a hauler. Check its weapons and transmit. Review drone and wing orders. Board a disabled hostile with spare crew.",
                 $"Raids won: {p.RaidsWon}. Captures: {p.Captures}. Check shields, hull, repair costs and retreat routes."),
             20 => ("A fleet needs a mix of jobs. More ships increase payroll. Idle crews cost money. Damaged ships need a path to repairs.",
                 "Use the yard and Fleet again. Keep one miner earning cash, one feeding fuel ice to the refinery and a hauler delivering cells. Check fuel and assign protection.",
@@ -91,7 +94,7 @@ internal sealed partial class FarClaimGame
                 "Inspect a stalled ship. Check stock, reserve, fuel, buyer access and space in that order. Compare recurring orders with Deliver Once. Check the new receipt after a change.",
                 $"{p.Delivered} t delivered by crew. Review company policies and doctrine before committing operational data."),
             22 => ("Victory counts a single connected group. A gap can cut off several sectors. Check supply, enemy presence and adjacency separately.",
-                "Inspect the Routes layer. Secure the shortest missing link first. Monitor crisis alerts for extra drain and signal jamming. A second path can keep isolated stations connected.",
+                "Build at empty anchors or acquire peaceful neighbours at 100 influence through their Embassy. Use Routes to spot outages. Send cells from stocked depots. Check crisis alerts for extra drain.",
                 $"Currently linked: {ribbonClaims}/7. Current hold: {p.CampaignHolds}/{terms.HoldSeconds} seconds."),
             24 => ("A report records a price at a point in time. Agreements commit you to repeat deliveries. A missed deadline puts collateral at risk.",
                 "Charters → Company Operations → Freight. Publish a cells report. Compare it with current prices before acting. Check the payment, deadline and route before accepting a job.",
@@ -196,6 +199,8 @@ internal sealed partial class FarClaimGame
         });
         if (index == 7) return Station(ServicePage.Fittings, ship.Sector);
         if (index == 8 || index == 20 && UncrewedShip() == null) return Station(ServicePage.Shipyard, Catalog.Home);
+        if (index == 14 && ship.Docked && ship.Sector != Catalog.Home && ship.Cargo.Cells > 0)
+            return Station(ServicePage.Exchange, ship.Sector);
         if (index == 11) return Station(ServicePage.Facilities, Catalog.Home);
         if (index is 5 or 12 && ship.Docked) return Station(ServicePage.Exchange, ship.Sector);
         if (index == 13 && campaign.Local.Port == null) return Station(ServicePage.Facilities, ship.Sector);
@@ -233,18 +238,26 @@ internal sealed partial class FarClaimGame
         return ("PILOT", () => Navigate(Deck.Cockpit));
     }
 
+    private const string LessonLink = "OPEN LESSON DESTINATION";
+
+    private void DrawLessonLink(Rectangle box)
+    {
+        var destination = LessonDestination(lessonIndex);
+        Control(box, LessonLink, () =>
+        {
+            LeaveTraining(false);
+            destination.Visit();
+        }, glyph: Mark.Pilot, tint: Cyan, visible: $"OPEN {destination.Label}",
+            shortcut: controllerActive ? PadLabel(Buttons.RightShoulder) : null);
+    }
+
     private void DrawFieldNotes()
     {
         var page = FieldNote(lessonIndex);
         Surface(new(104, 72, 1232, 750), Cyan);
         Section($"FIELD NOTES    /    {lessonIndex + 1:00} OF {Lessons.Length}", 152, 116, Cyan, Mark.Pilot);
         draw.Head(Lessons[lessonIndex], 150, 154, 42, Ink.Text);
-        var destination = LessonDestination(lessonIndex);
-        Control(new(823, 137, 453, 56), $"OPEN {destination.Label}", () =>
-        {
-            LeaveTraining(false);
-            destination.Visit();
-        }, glyph: Mark.Pilot, tint: Cyan);
+        DrawLessonLink(new(823, 137, 453, 56));
         Section("WHAT IT MEANS", 152, 238, Ink.Amber, Mark.Pilot);
         DrawGuideParagraph(page.Concept, 154, 275, 1115, 18, Ink.Text);
         Section("TRY IT IN YOUR CAMPAIGN", 152, 389, Cyan, Mark.Pilot);

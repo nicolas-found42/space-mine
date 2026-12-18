@@ -42,11 +42,12 @@ internal sealed partial class FarClaimGame
             13 => p.FieldPorts > 0 || ribbonClaims >= 2,
             14 => ribbonClaims >= 2 && campaign.State.Sectors.Any(s => s.Id != Catalog.Home &&
                 s.Port is { Owner: Banner.Freehold, Stock.Cells: > 0 } port && port.Has(Facility.Relay) && campaign.Supplied(s.Id)),
-            15 => p.TradeProfit > 0 || p.HaulDeliveries > 0,
+            15 => p.HaulDeliveries > 0,
             16 => p.Assayed > 0 || p.CoresSplit > 0,
             17 => p.Condensed > 0,
             18 => campaign.QuoteRatification(campaign.State.RatificationPath).Qualified,
-            19 => p.RaidsWon > 0 || p.Captures > 0,
+            19 => p.RaidsWon > 0 || p.Captures > 0 || campaign.State.Ships.Any(s => s.Alive &&
+                s.Banner == Banner.Freehold && s.Crew >= s.RequiredCrew && s.Order.Duty is Duty.Patrol or Duty.Escort),
             20 => campaign.State.Ships.Count(s => s.Alive && s.Banner == Banner.Freehold && s.Crew >= s.RequiredCrew) >= 5,
             21 => p.Delivered >= 100,
             22 => ribbonClaims >= 7,
@@ -84,6 +85,8 @@ internal sealed partial class FarClaimGame
         foreach (var i in route)
         {
             if (FirstSaleComplete && i < 6) continue;
+            // A first miner earns wages while a second crew learns freight.
+            if (i == 15 && !LessonMet(15) && campaign.AssessCorridor().Crewed < 3) return 20;
             if (!LessonMet(i)) return i;
         }
         return 23;
@@ -137,9 +140,9 @@ internal sealed partial class FarClaimGame
             14 => ("A relay with no flux cells goes dark. A disconnected link can cut off every port beyond it.",
                 "Dock at the new port. At Exchange choose Flux cells, then Store. Leave spare cells in its depot for each recharge. Check Atlas → Routes for dark links.", "Stock a second linked relay", 0),
             15 when NeedsRelayIce => ("The depot needs more than ten cells to supply another relay. The refinery turns ice into cells.",
-                "Open Field Notes. Use the ice draft, check the miner and transmit. After delivery, return to Field Notes for a haul. Keep selling some ore to cover wages.", "Earn a trading profit or finish a haul", 0),
+                "Open Field Notes. Use the ice draft, check the miner and transmit. After delivery, return to Field Notes for a haul. Keep selling some ore to cover wages.", "Complete a haul or freight contract", 0),
             15 => ("Freight contracts and depot transfers settle differently. A funding hold ties up credits.",
-                "Open Field Notes for a haul draft, or use Fleet to move cells from Wake to the new depot. Transmit and check its receipt. Or buy low and sell at a higher price.", "Earn a trading profit or finish a haul", 0),
+                "Open Field Notes for a haul draft, or use Fleet to move cells from Wake to the new depot. Transmit and check its receipt. A mining sale does not count.", "Complete a haul or freight contract", 0),
             16 => ("Precision tools recover valuable seams. Excess heat cuts output.",
                 $"Use {nextMode} to select Trace. Aim at a high-grade vein and hold {CutKey}. For a core, select Pulse and steady the ship with {BrakeKey}.", "Assay a vein or split a core", 7),
             17 => ("Fuel ice can save a return trip. Keep the beam clear of solid rock.",
@@ -148,9 +151,9 @@ internal sealed partial class FarClaimGame
             18 => ("A gun can track only inside its arc. Releasing manual aim restores automatic lead.",
                 $"{(controllerActive && !settings.ShipRelativeMovement ? $"Steer with {MoveStick}. Fine-tune guns with {AimStick}. " : "Turn the nose toward the target. ")}Fire with {fire} in bursts. For a peaceful route, sign two trade treaties.", "One defeat, one capture or two treaties", 9),
             19 => ("An enemy near your relay can interrupt the supply chain even with a full depot.",
-                "Use Atlas to find the contested port. Send an escort or intercept the raiders. Approach a disabled hull with spare crew to board it.", "Repel a raid or capture a ship", 9),
+                "Use Atlas to find the contested port. Send an escort or intercept the raiders. Approach a disabled hull with spare crew to board it.", "Post a patrol, escort, repel or capture", 9),
             20 => ("Miners gather stock, haulers distribute it and escorts protect the route.",
-                "Open Field Notes to reach the Wake shipyard remotely. Order and hire one at a time. Sell ore for cash. Deliver ore and ice to the depot to make parts for more ships.", "Operate five crewed ships", 19),
+                $"Open the Wake shipyard below. Hire after each launch. Sell ore for cash. While docked in Station, hold {WaitKey} to run the whole campaign at up to 4× speed. Release to stop speeding up.", "Operate five crewed ships", 19),
             21 => ("Receipts prove your routes work. Unloading by hand does not test the crew order.",
                 "Review Fleet delivery totals. Check stalled orders for missing cargo, blocked access or a full destination. Redirect one and watch the next receipt.", "Deliver 100 t by fleet order", 0),
             22 => ("Seven claims must be linked, supplied and uncontested. Owning every claim in a smaller group is not enough.",
@@ -242,13 +245,14 @@ internal sealed partial class FarClaimGame
         }
         var tip = IsSpecialization(lessonIndex) ? "Continue Playing after victory to finish remaining skills."
             : "Field notes explain each move. Practice is separate.";
-        DrawTrimmed(controllerActive ? $"Left stick points · {PadLabel(Buttons.A)} selects · {PadLabel(Buttons.Y)} field notes · {PadLabel(Buttons.B)} back" : tip,
+        DrawTrimmed(controllerActive ? $"Left stick points · {PadLabel(Buttons.A)} selects · {PadLabel(Buttons.Y)} notes · {PadLabel(Buttons.RightShoulder)} focus destination · {PadLabel(Buttons.B)} back" : tip,
             153, 671, 1120, 15, Ink.Dim);
-        Control(new(151, 730, 322, 53), "SKIP TUTORIAL", () => LeaveTraining(true), visible: "STOP GUIDANCE");
-        Control(new(493, 730, 290, 53), "CURRENT LESSON", () => lessonIndex = CurrentLesson(),
+        Control(new(151, 730, 224, 53), "SKIP TUTORIAL", () => LeaveTraining(true), visible: "STOP GUIDANCE");
+        Control(new(390, 730, 216, 53), "CURRENT LESSON", () => lessonIndex = CurrentLesson(),
             visible: "CURRENT LESSON");
-        Control(new(805, 730, 476, 53), "START TRAINING", () => LeaveTraining(false),
+        DrawLessonLink(new(621, 730, 354, 53));
+        Control(new(990, 730, 291, 53), "START TRAINING", () => LeaveTraining(false),
             primaryFocus: true, glyph: Mark.Pilot, style: ControlStyle.Primary,
-            visible: settings.GuidedCampaign ? "RETURN TO CAMPAIGN" : "RESUME GUIDANCE");
+            visible: settings.GuidedCampaign ? "RETURN" : "RESUME GUIDE");
     }
 }

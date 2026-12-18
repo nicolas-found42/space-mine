@@ -650,6 +650,8 @@ internal sealed partial class FarClaimGame
                 if (CurrentLesson() != 24) throw new InvalidOperationException("Victory dropped company operations.");
                 settings.TrackedLesson = 15;
                 if (CurrentLesson() != 15) throw new InvalidOperationException("Victory dropped outstanding freight.");
+                log.TradeProfit = 900;
+                if (LessonMet(15)) throw new InvalidOperationException("Mining sales are not freight receipts.");
                 log.HaulDeliveries = 1;
                 settings.TrackedLesson = 16;
                 if (CurrentLesson() != 16) throw new InvalidOperationException("Victory dropped extraction.");
@@ -679,7 +681,8 @@ internal sealed partial class FarClaimGame
                         captureNext = $"49-field-{lessonIndex:00}";
                         break;
                     case 2:
-                        MovePointer(982, 165);
+                        Pad(Buttons.RightShoulder);
+                        RequireFocus(LessonLink);
                         Pad(Buttons.A);
                         if (trainingOpen || (lessonIndex == 28 ? deck != Deck.Fleet || fleetAux != FleetAux.Officers
                             : deck != Deck.Charter || !operationsOpen || operationsTab != lessonIndex - 24))
@@ -689,6 +692,20 @@ internal sealed partial class FarClaimGame
                 }
                 break;
             case 166:
+                campaign.Flagship.Docked = true;
+                Navigate(Deck.Station);
+                var clockStart = campaign.State.Tick;
+                var waitAtPort = new GamePadState(default, default, 0, 1, (Buttons)0);
+                ReadInput(Campaign.StepTime, default, default, true, waitAtPort);
+                if (campaign.State.Tick - clockStart != 4) throw new InvalidOperationException("Docked wait skipped the clock.");
+                captureNext = "52-wait";
+                break;
+            case 167:
+                var fastEnd = campaign.State.Tick;
+                ReadInput(Campaign.StepTime, default, default, true, new GamePadState(default, default, 0, 0, (Buttons)0));
+                if (campaign.State.Tick - fastEnd != 1) throw new InvalidOperationException("Wait latched on release.");
+                campaign.Flagship.Docked = false;
+                if (CanWaitAtPort) throw new InvalidOperationException("Wait available in flight.");
                 Console.WriteLine("Continuous guide passed: deck recovery, field notes, fitting, supplies, later skills after victory.");
                 Exit();
                 break;
