@@ -108,12 +108,12 @@ internal sealed partial class FarClaimGame
         if (record.Grade is { } grade)
         {
             var tint = grade is "S" or "A" ? Ink.Mint : grade == "B" ? Cyan : Ink.Amber;
-            CutOutline(new(974, 214, 114, 124), 6, Ink.Alpha(tint, 170));
-            Label("GRADE", 993, 226, tint);
-            draw.Center(grade, new(1031, 246), 64, tint);
-            draw.Center($"{record.Score:N0} / 1,000", new(1031, 314), 13, Ink.Text);
+            CutOutline(new(906, 207, 190, 144), 6, Ink.Alpha(tint, 170));
+            draw.Center("GRADE", new(1001, 217), 17, tint);
+            draw.Center(grade, new(1001, 239), 64, tint);
+            draw.Center($"{record.Score:N0} / 1,000", new(1001, 309), 23, Ink.Text);
         }
-        DrawTrimmed($"Ratified under the {terms.Name}.", 343, 322, 610, 17, Ink.Dim);
+        DrawTrimmed($"Ratified under the {terms.Name}.", 343, 322, 548, 17, Ink.Dim);
         Metric(new(343, 398, 238, 60), "DELIVERED", $"{record.Delivered:N0} T", Ink.Text);
         Metric(new(601, 398, 238, 60), "FREIGHT CONTRACTS", $"{record.FreightContracts:N0}", Ink.Text);
         Metric(new(859, 398, 238, 60), "HULL LOSSES", $"{record.HullLosses:N0}", record.HullLosses == 0 ? Ink.Mint : Ink.Amber);
