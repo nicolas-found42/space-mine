@@ -1,0 +1,247 @@
+PASS seeded charts, deadspace, route connectivity and Ironman [1198 ms]
+PASS navigation fixes, drift intercepts, tactical pause, relic passives and save rejection [77 ms]
+PASS fleet governance, roles, tactical pause and reinforcement [221 ms]
+PASS foundation: observation is side-effect free, settled facts persist once and save v12 migrates [53 ms]
+PASS charter rewards: compatible roles, actual refinery output, hub choice and legacy reassignment [64 ms]
+PASS officer careers: real work, recovery, mentoring, loss and conflicting posts [27 ms]
+PASS qualifications: premium freight, credentials and specialized postings [11 ms]
+PASS charter evidence: verified outcomes and persistent company record [47 ms]
+PASS sensor hubs: coverage, focus, scouts and kit sources [12 ms]
+PASS paired gates: automated traffic, preview and interrupted crossing [6 ms]
+PASS standing: shared quotes, bonds, embargo recovery and transit terms [5 ms]
+PASS relics: experimental blueprint runs, sale fork and yard consumption [97 ms]
+PASS phase 2: supply opportunities, branch privileges, agreements, reports, insurance [264 ms]
+PASS phase 2: single funded obligation and branch privileges [13 ms]
+PASS phase 3: discovery sites, technology, artifacts and officer rescue [40 ms]
+PASS phase 4-5: settlements, dependence, treaties, commissions, delegation and ambitions [47 ms]
+PASS flight outcome signals [3 ms]
+  competing hauls: FC-14 reserved 5 of 7 usable t in either registry order, 2 usable t remain.
+  strategic tick 60: refinery commits, freight delivers 5 t / 20 cr, relay burns 1 t.
+  strategic tick 120: Cinder captures the port, retaining 4 t and clearing charge.
+  expiry tie at tick 60: releases 20 cr before arrival, 5 t remains aboard.
+  strategic cadence: 30/60/120 Hz and one 400 ms stall match through tick 130; 0.266667s discarded by the cap.
+PASS economy ledger, upkeep and bonded freight [780 ms]
+PASS alternate ratification, corridor pressure and frontier crisis [192 ms]
+PASS industrial flight and physical drill collection [26 ms]
+PASS frontier projects, escalation and piracy [164 ms]
+PASS data mods validate modules, hulls, prices and protect incompatible saves [55 ms]
+PASS workshop layout, doctrine and blueprint construction [38 ms]
+PASS specialist equipment, yard pricing, trials, saves and refunds [26 ms]
+PASS independent fork contacts and centered precision [3 ms]
+PASS trace recovery, cargo retrieval, cover and conservation [19 ms]
+PASS prism separation, interception and mid-flight replay [6 ms]
+PASS stasis on spinning rock, loose cargo and traffic [8 ms]
+PASS shield recovery depends on actual loss and available capacity [1 ms]
+PASS irregular outlines and continuous ice plumes across reloads [60 ms]
+  69 t outcrop, 3 independent cuts, minimum hull clearance 34.0 u.
+PASS resonant split, hull clearance and an independent cut on every remnant [138 ms]
+PASS local stress, physical chips and persistent cut surfaces [21 ms]
+PASS opposite strikes change the crater and reverse the spin [6 ms]
+PASS bore channel, connected islands and conserved material [6 ms]
+PASS rock impacts with ships and neighbouring bodies [3 ms]
+PASS swept impacts, moving cargo and equipment profiles [20 ms]
+PASS cutter footprints and tractor clearance through mined channels [3 ms]
+PASS persistent core anchor and second-face shear [7 ms]
+PASS mining pressure, cargo and traffic occlusion [3 ms]
+PASS full belt impact conservation across repeated reloads [81 ms]
+      0.0s  01-cockpit                      265c  fleet=1
+      1.5s  01a-survey-return               265c  fleet=1
+     11.2s  02-first-cargo                  265c  fleet=1
+     15.4s  03-exchange                     834c  fleet=1
+     15.4s  04-refit                        733c  fleet=1
+     47.4s  05-first-fleet                  482c  fleet=2
+  first crew waits at Ferric ore depot limit · add a depot or reroute
+  unfunded exchange preserved cargo and resumed after treasury funding.
+PASS first ore through automated delivery [56 ms]
+      0.0s  01-cockpit                      265c  fleet=1
+      1.5s  01a-survey-return               265c  fleet=1
+     11.0s  02-first-cargo                  265c  fleet=1
+     15.1s  03-exchange                     834c  fleet=1
+     15.1s  04-refit                        733c  fleet=1
+     47.1s  05-first-fleet                  482c  fleet=2
+      0.0s  01-cockpit                      265c  fleet=1
+      1.5s  01a-survey-return               265c  fleet=1
+      8.4s  02-first-cargo                  265c  fleet=1
+     12.7s  03-exchange                     834c  fleet=1
+     12.7s  04-refit                        733c  fleet=1
+     45.7s  05-first-fleet                  482c  fleet=2
+      0.0s  01-cockpit                      265c  fleet=1
+      1.5s  01a-survey-return               265c  fleet=1
+      8.4s  02-first-cargo                  265c  fleet=1
+     12.3s  03-exchange                     834c  fleet=1
+     12.3s  04-refit                        733c  fleet=1
+     45.3s  05-first-fleet                  482c  fleet=2
+PASS seeded lanes through first automated delivery [200 ms]
+      0.0s  01-cockpit                      265c  fleet=1
+      1.5s  01a-survey-return               265c  fleet=1
+     11.2s  02-first-cargo                  265c  fleet=1
+      0.0s  01-cockpit                      265c  fleet=1
+      1.5s  01a-survey-return               265c  fleet=1
+     11.2s  02-first-cargo                  265c  fleet=1
+      0.0s  01-cockpit                      265c  fleet=1
+      1.5s  01a-survey-return               265c  fleet=1
+     11.2s  02-first-cargo                  265c  fleet=1
+      0.0s  01-cockpit                      265c  fleet=1
+      1.5s  01a-survey-return               265c  fleet=1
+     11.2s  02-first-cargo                  265c  fleet=1
+PASS opening award funds distinct legal sorties and settles once [148 ms]
+PASS earned charters use uncommitted Home funds after civilian exhaustion [1 ms]
+PASS mining facilities respect depot reservations [1 ms]
+PASS pulse anchors, thermal loss, strip residue and conserved trace [61 ms]
+PASS lunar deadlines, fallback recovery, physical clusters and crew targeting [87 ms]
+PASS finite deep deposits, refuge, energy, bin pressure and loss of control [88 ms]
+PASS sealed pallet custody, full hold, crew assistance and fuel reclaim [9 ms]
+PASS moving vapor scoop shares ice with the surface and respects intake [7 ms]
+PASS remote cutters recheck the marked rock before taking cargo [19 ms]
+PASS draft trials expose cutting losses without spending campaign reserves [68 ms]
+    resumed identical first core split state across 170 ticks
+    resumed identical lunar lift with live tap state across 1440 ticks
+    2737 ticks · sold 19 t · 319 cr · 2 lunar seams
+PASS new campaign from surveyed face to financed lunar cluster through serialized inputs [607 ms]
+PASS precision assay and mass balance [3 ms]
+PASS shield burst, travel spool, thermal locks and retro burn [14 ms]
+PASS drift, dash and heat vent [10 ms]
+PASS relative guidance, orbit reversal, skimming and manual takeover [54 ms]
+PASS closing paths, braking markers and clear passes [3 ms]
+PASS curved slipstreams, quiet edges and recurring thermal fronts [10 ms]
+PASS wing formations, fuel refusal and reserved convoy arrivals [37 ms]
+PASS berth approach around an intervening asteroid [38 ms]
+PASS optional waypoints and dynamic lane closures [4 ms]
+PASS body jets, shared thrust and selectable drift [4 ms]
+  identical throttle/brake input produced a 65.8 u travel difference
+PASS handling trade-offs and denial preserve state [6 ms]
+  half-second brake 34.25 u empty / 34.25 u loaded; old cutoff now 130.70 / 130.61 u/s².
+PASS braking and thermal thrust match the helm profile [21 ms]
+PASS market spread and warehouse separation [8 ms]
+PASS depot forecasts and buyer capacity follow physical bookings [10 ms]
+PASS reservation cancellation and deterministic recovery [33 ms]
+PASS freight contracts settle physical cargo and both escrows once [19 ms]
+PASS patrol endpoints and manual fuel rescue [27 ms]
+PASS named wards share a bounded hit with exactly one ready escort [12 ms]
+PASS plotted standing orders share lane rules and preserve committed transit [7 ms]
+PASS diplomatic reviews price the envoy fee and show real lane and freight effects [13 ms]
+PASS prospecting from a depleted belt [35 ms]
+      0.0s  01-cockpit                      265c  fleet=1
+      1.5s  01a-survey-return               265c  fleet=1
+     11.2s  02-first-cargo                  265c  fleet=1
+     15.4s  03-exchange                     834c  fleet=1
+     15.4s  04-refit                        733c  fleet=1
+     47.4s  05-first-fleet                  482c  fleet=2
+PASS regional postings sample surveyed ore and prioritize a real packet load [193 ms]
+PASS stock target shares a depot with other routes [17 ms]
+PASS shipyard work funds once and launches after supply and siege recover [40 ms]
+PASS a hosted yard can rebuild a fleet after the last owned yard falls [66 ms]
+PASS displaced rival founder delivers its construction kit back home [15 ms]
+  seed=41702 ports=9/5 shipped=5588 losses=4 credits=446465
+  seed=17731 ports=9/5 shipped=5022 losses=4 credits=446465
+  seed=50693 ports=8/5 shipped=4319 losses=4 credits=446465
+PASS rival expansion, industry, trade, and combat [2046 ms]
+  stocked relay cycles stayed quiet; the exhausted Wake depot warned again only after resupply.
+PASS relay warnings follow actual depot fuel [56 ms]
+PASS supported claims, combat capture, and victory [350 ms]
+PASS physical corridor proofs reject diverted cargo and witness actual recharge [20 ms]
+PASS committed assaults and battery cells resolve in the same strategic tick [21 ms]
+PASS damaged crew withdrawal spends fuel once and resumes after physical repair [25 ms]
+PASS tactical bolts resolve the first hull intersection [7 ms]
+PASS malformed and interrupted save recovery [93 ms]
+  killed a separate writer at four publication boundaries and reopened the exact primary and backup generations.
+PASS process interruption preserves complete save generations at publication boundaries [3668 ms]
+PASS legacy save migration and active feedback histories [14 ms]
+PASS replay proof identifies a divergent tick across frame cadences [205 ms]
+  headless 250 initial active ships, emitted=1605, hits=1118, max live bolts=79, p95=1.366 ms p99=1.907 ms
+PASS 250-ship tactical workload [381 ms]
+PASS shared native load moves freight while tactical and remote combat run [699 ms]
+PASS squadron templates reinforce from nearest yard and player withdrawals auto-resume [4 ms]
+PASS mining trials compare graded feed, tender fuel and loose returns [20 ms]
+PASS feed baffles, protected intake and experienced prospecting [2 ms]
+PASS depot pods and remote collectors conserve cargo in transit [6 ms]
+PASS portable blueprints, saved part sets and tag persistence [26 ms]
+PASS yard supply quotes match two tickets and reject stale orders [3 ms]
+PASS frame tradeoffs, exchange credits and targeted service [8 ms]
+PASS loaded undo and invalid ship designs [2 ms]
+PASS repeat design orders and atomic group refits [8 ms]
+PASS drive, power routing, mining optics, survey and tractor behavior [5 ms]
+PASS salvaged ship parts, finishes and registry persistence [2 ms]
+PASS isolated ship trials for all hulls and every module [140 ms]
+PASS squadron design snapshots, supply rules and yard palettes [11 ms]
+PASS two-sided component exchange preserves gear, money, wear and loaded holds [1 ms]
+PASS replay design commands and reopen older save data [166 ms]
+PASS calibrated utility rails have physical costs and distinct outcomes [7 ms]
+PASS ghost fitting simulator, saved doctrines, 100% swap refund, and refit undo [1 ms]
+PASS per-module overheating, burnout, repair paste, and damage-type counters [1 ms]
+PASS combined-arms EWAR, repair tenders, utility drones, focus-fire, and tactical pause [1 ms]
+PASS specialized sector hubs, supply-line bonuses, auto-feeders, and siege reinforcement timers [1 ms]
+PASS named officers, loyalty, doctrine tree with XP-debt respec, policies, and directives [3 ms]
+PASS probe scanning, multi-stage excavations, blueprint ME/TE research, relics, and graded intel [1 ms]
+PASS war exhaustion truces, border ceasefire, vassals, commercial flipping, raider heat, and limit orders [5 ms]
+PASS corridor crises, situations, and post-Charter megastructures [2 ms]
+PASS campaign setup sliders, security tiers, deadspace, side objectives, bookmarks, overview, and atlas lenses [4 ms]
+PASS research briefs: ledger conservation, overlays, freight flow, plans, temporary orders, lane slots, claim grace, raiders and chart matrix [83 ms]
+  pursuit boost: 42 ticks, closed 123 u vs 76 u unboosted, shield 30->17, heat 21 vs 0
+  escape boost: 53 ticks, shield 30->14
+PASS AI hulls boost to pursue and flee at the player's shield and heat price [3 ms]
+  gimbal: target 3.0 deg off the bow, bolt left at 3.0 deg
+  gimbal lead: bearing -5.3 deg, bolt -0.4 deg, target 448->432
+  AI gimbal: fired on tick 0 with nose 3.5 deg off, bolt 0.2 deg off the bearing
+PASS Gimballed guns lay bolts on the lead point of a locked target inside the cone [2 ms]
+  point defence: 10/24 bolts downed, 14 struck vs 24 bare, peak heat 23 vs 2
+PASS A point-defence rig downs some hostile bolts for heat and never friendly ones [14 ms]
+  subsystem: heavy hit #1 took the Drive offline; critical hit #1 left the Drive degraded; notice 'Drive knocked offline for 7 s.'
+PASS Heavy hull hits knock a subsystem offline, and critical ones leave it degraded until a port [5 ms]
+  hull contact: rammer 6 u/s after, frigate 60 u/s, health 135->127 and 448->445
+PASS Hulls of different banners part softly, bounce and scrape on a fast ram [3 ms]
+  battery: bolt launched at 437 u, raider 141 u/s; held course struck after 18 ticks, jinked missed after 90 ticks
+PASS A local port battery fires bolts that strike a raider holding course and miss one that jinks [6 ms]
+PASS freight outlook reports deadline, arrival and the first delivery blocker without changing state [4 ms]
+PASS ratification opens an ending that can be closed once and survives a save [5 ms]
+PASS ratification records score, grade and elapsed time from civic standing, pace and losses [5 ms]
+PASS sustained insolvency without claims warns, then revokes the charter; Ironman revocation is final [264 ms]
+PASS a ruined Freehold gets one sealed registry relief haul from its refuge berth [9 ms]
+PASS relaxed deadlines give freight contracts half again as long, set at launch [2 ms]
+PASS faction standing rises with deliveries and treaties, falls with war, and moves freight pay and access [4 ms]
+PASS quick charter filing settles through the cash-or-grant reward office [2 ms]
+PASS Freehold refineries turn Silica and Cells into sensor kits that pay for scan probes [29 ms]
+PASS an Industrial hub with relay supply cuts refinery batch time by a quarter [10 ms]
+PASS a foreign refinery smelts the flagship's ore for a toll and holds the alloy until it docks [8 ms]
+PASS the yard quotes crew cost and rested hands, matching what recruiting charges [53 ms]
+PASS Freehold yards store removed upgrade parts and fit them again before buying new [4 ms]
+PASS a long-stripped belt renews one seam with a Scan notice and a natural ledger source [81 ms]
+PASS ship breakup cue names the lost hull [2 ms]
+PASS wing quick orders: attack, cover, regroup and hold from the cockpit [17 ms]
+PASS hunt a named raider flotilla with a ship or a squadron [22 ms]
+PASS escort posting: shield an unescorted hauler for a depot fee [35 ms]
+PASS postings offer a choice of the two best open postings [6 ms]
+PASS clone a squadron and queue its reinforcements [7 ms]
+PASS opt-in flagship tow keeps fit and cargo, loaner as fallback [5 ms]
+PASS miner bulk pick leaves high-grade rock intact [5 ms]
+PASS refine and return haul brings back only its own product [28 ms]
+PASS weighted routes avoid queues, tolls and threat [1 ms]
+PASS route records track deliveries, losses and margin [14 ms]
+    passage, tight, recess and pocket judged at 12 u clearance; flagship crossed the passage; 400 natural outlines: 153 tight, 54 recess.
+PASS rock openings: passage, recess, tight tunnel and sealed pocket by ship clearance [270 ms]
+    cut cells average cohesion 0.993 against 1.003 for the geometric front over 300 parents (-19.2 standard errors).
+PASS rock cohesion field: separate from outline, shared by remnants, weak material cut first [20 ms]
+  Unlock graph: 16 edges, acyclic; opening reaches 21 capabilities from 4 mined materials and 3 starter facilities; stripped start reports Refinery blocked by Alloy, Cells.
+PASS unlock graph: valid catalog, acyclic prerequisites, opening reaches every hull and facility, bootstrap deadlock reported [16 ms]
+  Founding edges: short by one credit refused, missing unit reserved at 52 s, reversed candidates matched, saves before decision and before spend paid 570 cr once with replay parity.
+PASS founding edges: exact affordability, reversed candidate order and saves before the decision and the spend [8 ms]
+  Convoy truth: one booking for 7 t of headroom, saved mid-transit, baseline delivered once with parity; full destination held the lot ('Depot has no free space · add a depot or reroute'), war on the primary lane detoured, no lane held the lot ('No safe lane · escort or reroute'), a destroyed carrier left 7 t of salvage and loss and the waiting hauler reused the released capacity.
+PASS convoy truth: shared headroom, save mid-transit, then fill, cut the lane or lose the carrier and resume [33 ms]
+  five saves kept generations 5, 4, 3 at ticks 615/410/246; restoring 3 and saving published 6 without touching 5 or 4.
+PASS save generations: five saves keep the newest three stamped generations, each round-trips, and restoring an older one saves as a new number [130 ms]
+  a tampered generation 3 fell back to 2, a truncated 2 to its backup copy, then to 1; the next save took number 4.
+PASS save generations: a tampered or truncated newest generation falls back to the next readable one [93 ms]
+PASS civic accounts: upkeep, fees and wages fund named sector accounts that pay civilians, conserved across reload [18 ms]
+PASS field stores: ships away from Freehold ports draw stores, run short softly, restock from depot Cells and survive reload [97 ms]
+  Hull footprint: old circle 12 u; keel-only clearance 4 u, reach 12 u; corner panels reach 15.3 u; broadside push circle 3.3 u, keel 0.0 u, keel end-on 3.3 u.
+PASS hull footprint: occupied cells set rock contact and cut clearance, old hulls keep the circle [6 ms]
+  brownout: capacitor bridged 308 ticks before the beam shut down; re-ranked to the scanner; 20% hull core gave 59/82 and shut down gun, scanner; rival 94/49 shut down shield, gun, scanner, beam
+PASS capacitor brownouts: capacitor bridges a spike, lowest power priority shuts down first, re-rank, sag, save and berth [11 ms]
+PASS boarding: disabled target, broken contact and a saved boarding party [7 ms]
+PASS phase 2 completion: obligations, templates, directives, repeat agreements, reports and risk [109 ms]
+PASS phase 3 completion: rival expeditions, licenses, hull recovery, site work, evidence and artifacts [57 ms]
+PASS phase 4 completion: labor, dependence, treaties, joint projects, industrial risk and company identity [106 ms]
+PASS phase 5 completion: incidents, emergencies, evacuation, gates, strippers, drydock and open-sector politics [104 ms]
+  seed=1047140326 ports=12/5 shipped=5650 losses=4; the forked save matched every later phase.
+PASS seed soak sample: one generated seed keeps world, money and save invariants and a resumed save tracks the uninterrupted run [197 ms]
+166/166 scenarios passed.

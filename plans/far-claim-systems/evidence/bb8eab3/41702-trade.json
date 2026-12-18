@@ -1,0 +1,1033 @@
+{
+  "Seed": 41702,
+  "Route": "trade",
+  "Tick": 87201,
+  "WallSeconds": 1.9112855,
+  "Error": null,
+  "StateSha256": "626D4F486CF46FE9741A21E15312BC4369465DF67F85A7C6B3D45608C05AFC00",
+  "Markers": [
+    {
+      "Name": "01-cockpit",
+      "Tick": 0,
+      "Credits": 265,
+      "HomeDepot": {
+        "Ore": 20,
+        "Silica": 24,
+        "Ice": 16,
+        "Alloy": 26,
+        "Cells": 29,
+        "Relics": 0,
+        "Total": 115
+      },
+      "CrewedShips": 1,
+      "DeliveredTonnes": 0,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "01a-survey-return",
+      "Tick": 90,
+      "Credits": 265,
+      "HomeDepot": {
+        "Ore": 20,
+        "Silica": 24,
+        "Ice": 16,
+        "Alloy": 26,
+        "Cells": 29,
+        "Relics": 0,
+        "Total": 115
+      },
+      "CrewedShips": 1,
+      "DeliveredTonnes": 0,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "02-first-cargo",
+      "Tick": 670,
+      "Credits": 265,
+      "HomeDepot": {
+        "Ore": 20,
+        "Silica": 24,
+        "Ice": 16,
+        "Alloy": 26,
+        "Cells": 29,
+        "Relics": 0,
+        "Total": 115
+      },
+      "CrewedShips": 1,
+      "DeliveredTonnes": 0,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "03a-first-sale",
+      "Tick": 922,
+      "Credits": 597,
+      "HomeDepot": {
+        "Ore": 20,
+        "Silica": 24,
+        "Ice": 16,
+        "Alloy": 26,
+        "Cells": 29,
+        "Relics": 0,
+        "Total": 115
+      },
+      "CrewedShips": 1,
+      "DeliveredTonnes": 0,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "03-exchange",
+      "Tick": 922,
+      "Credits": 834,
+      "HomeDepot": {
+        "Ore": 20,
+        "Silica": 24,
+        "Ice": 16,
+        "Alloy": 26,
+        "Cells": 29,
+        "Relics": 0,
+        "Total": 115
+      },
+      "CrewedShips": 1,
+      "DeliveredTonnes": 0,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "04-refit",
+      "Tick": 922,
+      "Credits": 733,
+      "HomeDepot": {
+        "Ore": 20,
+        "Silica": 24,
+        "Ice": 16,
+        "Alloy": 26,
+        "Cells": 29,
+        "Relics": 0,
+        "Total": 115
+      },
+      "CrewedShips": 1,
+      "DeliveredTonnes": 0,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "05-first-fleet",
+      "Tick": 2842,
+      "Credits": 482,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 22,
+        "Ice": 16,
+        "Alloy": 22,
+        "Cells": 25,
+        "Relics": 0,
+        "Total": 179
+      },
+      "CrewedShips": 2,
+      "DeliveredTonnes": 90,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "07-relic-belt",
+      "Tick": 4234,
+      "Credits": 482,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 21,
+        "Ice": 16,
+        "Alloy": 22,
+        "Cells": 22,
+        "Relics": 0,
+        "Total": 175
+      },
+      "CrewedShips": 2,
+      "DeliveredTonnes": 100,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "08-relic-market",
+      "Tick": 5587,
+      "Credits": 1862,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 20,
+        "Ice": 16,
+        "Alloy": 22,
+        "Cells": 20,
+        "Relics": 0,
+        "Total": 172
+      },
+      "CrewedShips": 2,
+      "DeliveredTonnes": 112,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "06-import-fleet",
+      "Tick": 11866,
+      "Credits": 1303,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 3,
+        "Ice": 16,
+        "Alloy": 16,
+        "Cells": 15,
+        "Relics": 0,
+        "Total": 144
+      },
+      "CrewedShips": 3,
+      "DeliveredTonnes": 173,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "09-production-chain",
+      "Tick": 16705,
+      "Credits": 888,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 20,
+        "Alloy": 25,
+        "Cells": 15,
+        "Relics": 0,
+        "Total": 155
+      },
+      "CrewedShips": 4,
+      "DeliveredTonnes": 295,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "10-frontier-claim",
+      "Tick": 18576,
+      "Credits": 300,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 35,
+        "Alloy": 23,
+        "Cells": 9,
+        "Relics": 0,
+        "Total": 162
+      },
+      "CrewedShips": 4,
+      "DeliveredTonnes": 354,
+      "ConnectedClaims": 2
+    },
+    {
+      "Name": "14-commercial-flip-2",
+      "Tick": 23987,
+      "Credits": 270,
+      "HomeDepot": {
+        "Ore": 95,
+        "Silica": 1,
+        "Ice": 91,
+        "Alloy": 35,
+        "Cells": 30,
+        "Relics": 0,
+        "Total": 252
+      },
+      "CrewedShips": 4,
+      "DeliveredTonnes": 575,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "14-commercial-flip-3",
+      "Tick": 23987,
+      "Credits": 270,
+      "HomeDepot": {
+        "Ore": 95,
+        "Silica": 1,
+        "Ice": 91,
+        "Alloy": 35,
+        "Cells": 30,
+        "Relics": 0,
+        "Total": 252
+      },
+      "CrewedShips": 4,
+      "DeliveredTonnes": 575,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "14-commercial-flip-4",
+      "Tick": 23987,
+      "Credits": 270,
+      "HomeDepot": {
+        "Ore": 95,
+        "Silica": 1,
+        "Ice": 91,
+        "Alloy": 35,
+        "Cells": 30,
+        "Relics": 0,
+        "Total": 252
+      },
+      "CrewedShips": 4,
+      "DeliveredTonnes": 575,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "14-commercial-flip-5",
+      "Tick": 26747,
+      "Credits": 520,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 76,
+        "Alloy": 45,
+        "Cells": 37,
+        "Relics": 0,
+        "Total": 253
+      },
+      "CrewedShips": 4,
+      "DeliveredTonnes": 655,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "14-commercial-flip-8",
+      "Tick": 29747,
+      "Credits": 864,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 89,
+        "Alloy": 53,
+        "Cells": 48,
+        "Relics": 0,
+        "Total": 285
+      },
+      "CrewedShips": 4,
+      "DeliveredTonnes": 764,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "15-relief-fleet",
+      "Tick": 29747,
+      "Credits": 589,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 89,
+        "Alloy": 53,
+        "Cells": 48,
+        "Relics": 0,
+        "Total": 285
+      },
+      "CrewedShips": 4,
+      "DeliveredTonnes": 764,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "16-relay-supply-fleet",
+      "Tick": 35430,
+      "Credits": 1724,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 80,
+        "Alloy": 40,
+        "Cells": 64,
+        "Relics": 1,
+        "Total": 280
+      },
+      "CrewedShips": 5,
+      "DeliveredTonnes": 927,
+      "ConnectedClaims": 1
+    },
+    {
+      "Name": "17-seven-supplied",
+      "Tick": 53624,
+      "Credits": 2784,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 56,
+        "Alloy": 82,
+        "Cells": 32,
+        "Relics": 1,
+        "Total": 266
+      },
+      "CrewedShips": 5,
+      "DeliveredTonnes": 1565,
+      "ConnectedClaims": 7
+    },
+    {
+      "Name": "18-campaign-victory",
+      "Tick": 62231,
+      "Credits": 2694,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 85,
+        "Alloy": 99,
+        "Cells": 10,
+        "Relics": 1,
+        "Total": 290
+      },
+      "CrewedShips": 5,
+      "DeliveredTonnes": 1866,
+      "ConnectedClaims": 7
+    },
+    {
+      "Name": "20-claim-unpowered-1",
+      "Tick": 66941,
+      "Credits": 2649,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 78,
+        "Alloy": 102,
+        "Cells": 11,
+        "Relics": 1,
+        "Total": 287
+      },
+      "CrewedShips": 5,
+      "DeliveredTonnes": 1973,
+      "ConnectedClaims": 4
+    },
+    {
+      "Name": "20-claim-lost-1",
+      "Tick": 72632,
+      "Credits": 2730,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 76,
+        "Alloy": 108,
+        "Cells": 15,
+        "Relics": 1,
+        "Total": 295
+      },
+      "CrewedShips": 5,
+      "DeliveredTonnes": 2097,
+      "ConnectedClaims": 4
+    },
+    {
+      "Name": "20-claim-routes-1",
+      "Tick": 72632,
+      "Credits": 2730,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 76,
+        "Alloy": 108,
+        "Cells": 9,
+        "Relics": 1,
+        "Total": 289
+      },
+      "CrewedShips": 5,
+      "DeliveredTonnes": 2097,
+      "ConnectedClaims": 4
+    },
+    {
+      "Name": "20-claim-restored-1",
+      "Tick": 74404,
+      "Credits": 2721,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 71,
+        "Alloy": 110,
+        "Cells": 12,
+        "Relics": 1,
+        "Total": 289
+      },
+      "CrewedShips": 5,
+      "DeliveredTonnes": 2141,
+      "ConnectedClaims": 7
+    },
+    {
+      "Name": "20-claim-stable-1",
+      "Tick": 75604,
+      "Credits": 2712,
+      "HomeDepot": {
+        "Ore": 94,
+        "Silica": 1,
+        "Ice": 72,
+        "Alloy": 110,
+        "Cells": 14,
+        "Relics": 1,
+        "Total": 292
+      },
+      "CrewedShips": 5,
+      "DeliveredTonnes": 2170,
+      "ConnectedClaims": 7
+    },
+    {
+      "Name": "18a-capital-commission",
+      "Tick": 84787,
+      "Credits": 759,
+      "HomeDepot": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 36,
+        "Cells": 3,
+        "Relics": 1,
+        "Total": 40
+      },
+      "CrewedShips": 6,
+      "DeliveredTonnes": 2253,
+      "ConnectedClaims": 2
+    },
+    {
+      "Name": "19-helm-hit-8",
+      "Tick": 87201,
+      "Credits": 759,
+      "HomeDepot": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 36,
+        "Cells": 1,
+        "Relics": 1,
+        "Total": 38
+      },
+      "CrewedShips": 6,
+      "DeliveredTonnes": 2253,
+      "ConnectedClaims": 1
+    }
+  ],
+  "MinimumCredits": 81,
+  "MinimumHomeAlloy": 10,
+  "MinimumHomeCells": 0,
+  "MinimumCrewMargin": -6,
+  "MinimumRatificationCrew": {
+    "SevenClaim": 5
+  },
+  "MinimumHomeTreasury": 10000,
+  "RatificationRecord": {
+    "Tick": 57000,
+    "Path": 0,
+    "Delivered": 1671,
+    "FreightContracts": 0,
+    "HullLosses": 0,
+    "Captures": 0,
+    "Proof": {
+      "Mode": 1,
+      "First": {
+        "Value": 5
+      },
+      "Second": {
+        "Value": 8
+      }
+    },
+    "Milestones": {
+      "FirstSalvage": null,
+      "FirstAutonomousDelivery": {
+        "Tick": 1620,
+        "Sector": {
+          "Value": 0
+        },
+        "Carrier": {
+          "Value": 15
+        }
+      },
+      "LastBottleneckResolved": {
+        "Tick": 46675,
+        "Sector": {
+          "Value": 8
+        },
+        "Crisis": 2
+      },
+      "LargestHullLost": null
+    },
+    "Score": 770,
+    "Grade": "A"
+  },
+  "Proof": {
+    "Offer": {
+      "Mode": 1,
+      "First": {
+        "Value": 5
+      },
+      "Second": {
+        "Value": 8
+      }
+    },
+    "Carrier": null,
+    "InHold": 0,
+    "InDepot": 0,
+    "FirstRecharged": true,
+    "SecondRecharged": true
+  },
+  "Ports": [
+    {
+      "Sector": 0,
+      "Owner": 0,
+      "Funds": 32145,
+      "Stock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 36,
+        "Cells": 1,
+        "Relics": 1,
+        "Total": 38
+      },
+      "MarketStock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 32,
+        "Cells": 52,
+        "Relics": 0,
+        "Total": 84
+      },
+      "SupplySeconds": 7
+    },
+    {
+      "Sector": 1,
+      "Owner": 0,
+      "Funds": 570,
+      "Stock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "MarketStock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "SupplySeconds": 0
+    },
+    {
+      "Sector": 2,
+      "Owner": 0,
+      "Funds": 570,
+      "Stock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "MarketStock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "SupplySeconds": 0
+    },
+    {
+      "Sector": 3,
+      "Owner": 0,
+      "Funds": 570,
+      "Stock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "MarketStock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "SupplySeconds": 0
+    },
+    {
+      "Sector": 4,
+      "Owner": 0,
+      "Funds": 6677,
+      "Stock": {
+        "Ore": 18,
+        "Silica": 33,
+        "Ice": 20,
+        "Alloy": 15,
+        "Cells": 0,
+        "Relics": 11,
+        "Total": 97
+      },
+      "MarketStock": {
+        "Ore": 8,
+        "Silica": 0,
+        "Ice": 5,
+        "Alloy": 26,
+        "Cells": 38,
+        "Relics": 0,
+        "Total": 77
+      },
+      "SupplySeconds": 0
+    },
+    {
+      "Sector": 5,
+      "Owner": 0,
+      "Funds": 15170,
+      "Stock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 1,
+        "Alloy": 30,
+        "Cells": 0,
+        "Relics": 3,
+        "Total": 34
+      },
+      "MarketStock": {
+        "Ore": 32,
+        "Silica": 0,
+        "Ice": 32,
+        "Alloy": 32,
+        "Cells": 32,
+        "Relics": 15,
+        "Total": 143
+      },
+      "SupplySeconds": 0
+    },
+    {
+      "Sector": 6,
+      "Owner": 3,
+      "Funds": 570,
+      "Stock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "MarketStock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "SupplySeconds": 0
+    },
+    {
+      "Sector": 7,
+      "Owner": 3,
+      "Funds": 2,
+      "Stock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "MarketStock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "SupplySeconds": 0
+    },
+    {
+      "Sector": 8,
+      "Owner": 0,
+      "Funds": 23195,
+      "Stock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 1,
+        "Alloy": 29,
+        "Cells": 0,
+        "Relics": 6,
+        "Total": 36
+      },
+      "MarketStock": {
+        "Ore": 32,
+        "Silica": 0,
+        "Ice": 32,
+        "Alloy": 32,
+        "Cells": 32,
+        "Relics": 18,
+        "Total": 146
+      },
+      "SupplySeconds": 0
+    },
+    {
+      "Sector": 9,
+      "Owner": 3,
+      "Funds": 39653,
+      "Stock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 44,
+        "Alloy": 18,
+        "Cells": 104,
+        "Relics": 4,
+        "Total": 170
+      },
+      "MarketStock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 26,
+        "Relics": 0,
+        "Total": 26
+      },
+      "SupplySeconds": 15
+    },
+    {
+      "Sector": 10,
+      "Owner": 3,
+      "Funds": 570,
+      "Stock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "MarketStock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "SupplySeconds": 0
+    },
+    {
+      "Sector": 11,
+      "Owner": 3,
+      "Funds": 7,
+      "Stock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "MarketStock": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "SupplySeconds": 0
+    }
+  ],
+  "Fleet": [
+    {
+      "Name": "Tin Finch",
+      "Sector": {
+        "Value": 4
+      },
+      "Crew": 1,
+      "Fuel": 19,
+      "CrewUnpaid": false,
+      "Order": {
+        "Duty": 0,
+        "Source": {
+          "Value": 8
+        },
+        "Destination": {
+          "Value": 8
+        },
+        "Material": 0,
+        "SettleAtExchange": false,
+        "ProspectNearby": false,
+        "StockTarget": 0
+      },
+      "Cargo": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "Status": "Standing by"
+    },
+    {
+      "Name": "Kestrel 15",
+      "Sector": {
+        "Value": 1
+      },
+      "Crew": 2,
+      "Fuel": 22,
+      "CrewUnpaid": false,
+      "Order": {
+        "Duty": 0,
+        "Source": {
+          "Value": 0
+        },
+        "Destination": {
+          "Value": 0
+        },
+        "Material": 0,
+        "SettleAtExchange": false,
+        "ProspectNearby": false,
+        "StockTarget": 0
+      },
+      "Cargo": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "Status": "Standing by"
+    },
+    {
+      "Name": "Tern 24",
+      "Sector": {
+        "Value": 0
+      },
+      "Crew": 2,
+      "Fuel": 17,
+      "CrewUnpaid": false,
+      "Order": {
+        "Duty": 0,
+        "Source": {
+          "Value": 0
+        },
+        "Destination": {
+          "Value": 0
+        },
+        "Material": 0,
+        "SettleAtExchange": false,
+        "ProspectNearby": false,
+        "StockTarget": 0
+      },
+      "Cargo": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "Status": "Standing by"
+    },
+    {
+      "Name": "Kestrel 29",
+      "Sector": {
+        "Value": 0
+      },
+      "Crew": 2,
+      "Fuel": 15,
+      "CrewUnpaid": false,
+      "Order": {
+        "Duty": 0,
+        "Source": {
+          "Value": 2
+        },
+        "Destination": {
+          "Value": 2
+        },
+        "Material": 0,
+        "SettleAtExchange": false,
+        "ProspectNearby": false,
+        "StockTarget": 0
+      },
+      "Cargo": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 28,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 28
+      },
+      "Status": "Standing by with 28 t"
+    },
+    {
+      "Name": "Wren 36",
+      "Sector": {
+        "Value": 5
+      },
+      "Crew": 1,
+      "Fuel": 21,
+      "CrewUnpaid": false,
+      "Order": {
+        "Duty": 0,
+        "Source": {
+          "Value": 2
+        },
+        "Destination": {
+          "Value": 2
+        },
+        "Material": 0,
+        "SettleAtExchange": false,
+        "ProspectNearby": false,
+        "StockTarget": 0
+      },
+      "Cargo": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 4,
+        "Relics": 0,
+        "Total": 4
+      },
+      "Status": "Standing by with 4 t"
+    },
+    {
+      "Name": "Keel 37",
+      "Sector": {
+        "Value": 8
+      },
+      "Crew": 6,
+      "Fuel": 23,
+      "CrewUnpaid": false,
+      "Order": {
+        "Duty": 0,
+        "Source": {
+          "Value": 0
+        },
+        "Destination": {
+          "Value": 0
+        },
+        "Material": 0,
+        "SettleAtExchange": false,
+        "ProspectNearby": false,
+        "StockTarget": 0
+      },
+      "Cargo": {
+        "Ore": 0,
+        "Silica": 0,
+        "Ice": 0,
+        "Alloy": 0,
+        "Cells": 0,
+        "Relics": 0,
+        "Total": 0
+      },
+      "Status": "Flagship"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+Evidence directory: <scratch>
+
+Time Elapsed 00:00:01.15
+PASS seed soak sample: one generated seed keeps world, money and save invariants and a resumed save tracks the uninterrupted run [407 ms]
+166/166 scenarios passed.
+   1429.0s  19-helm-hit-11                 1009c  fleet=5
+PASS matrix 41704 trade tick=85738 [1.73s]
+     47.4s  05-first-fleet                  482c  fleet=2
+First sortie replay: seed 41702, 122 segments, 2,842 ticks, BB484928CD544D706F8316615BD8237831E37E7324BAC3A0494308C45E7ED9C5
+Flight layout verified at 1440×900 across 350 frames. Peak active non-player contacts 10. Dense mode rendered up to 0 full hulls and 0 groups, with zero layout-bound or contact-overlap violations.
+Text contrast: 2419 labels across the captures met 4.5:1 body / 3:1 large; lowest 4.53:1 ("H" in 10-frontier-claim).
+Flight layout verified at 1440×900 across 467 frames. Peak active non-player contacts 11. Dense mode rendered up to 0 full hulls and 0 groups, with zero layout-bound or contact-overlap violations.
+Text contrast: 2555 labels across the captures met 4.5:1 body / 3:1 large; lowest 4.53:1 ("H" in 10-frontier-claim).
+Flight layout verified at 1440×900 across 51 frames. Peak active non-player contacts 0. Dense mode rendered up to 0 full hulls and 0 groups, with zero layout-bound or contact-overlap violations.
+Text contrast: 499 labels across the captures met 4.5:1 body / 3:1 large; lowest 5.14:1 ("-72" in 05-first-fleet).
+     47.4s  05-first-fleet                  488c  fleet=2
+First sortie replay: seed 41702, 122 segments, 2,842 ticks, 8745507D6C2F9707B082D02E52B0CB368915E45CF5A1CB7DB03A3C61C87BF610
+Flight layout verified at 1440×900 across 349 frames. Peak active non-player contacts 5. Dense mode rendered up to 0 full hulls and 0 groups, with zero layout-bound or contact-overlap violations.
+Text contrast: 2426 labels across the captures met 4.5:1 body / 3:1 large; lowest 4.53:1 ("H" in 10-frontier-claim).
+Flight layout verified at 1440×900 across 516 frames. Peak active non-player contacts 5. Dense mode rendered up to 0 full hulls and 0 groups, with zero layout-bound or contact-overlap violations.
+Text contrast: 2559 labels across the captures met 4.5:1 body / 3:1 large; lowest 4.53:1 ("H" in 10-frontier-claim).
+Flight layout verified at 1440×900 across 51 frames. Peak active non-player contacts 0. Dense mode rendered up to 0 full hulls and 0 groups, with zero layout-bound or contact-overlap violations.
+Text contrast: 567 labels across the captures met 4.5:1 body / 3:1 large; lowest 4.84:1 ("CREDITS TO FREEHOLD TREASURY" in 02a-wake-award).
+Data mods selected and disabled in the isolated slot.
+Text contrast: 1371 labels across the captures met 4.5:1 body / 3:1 large; lowest 4.53:1 ("H" in 04-ore-lens).
+Started all 13 base cues and 13 hull-occluded variants, four distinct impact cues and the hold-full cue at 48 kHz stereo; four generative ambient stems crossfade across moods; listener-relative panning, occlusion loop swaps, five regular foreground slots plus one critical slot, two persistent loops, granular mix controls, and immediate mute/resume verified. Conservative peak budget -2.3 dBFS before device output (0.770 linear).
+Flight layout verified at 1440×900 across 421 frames. Peak active non-player contacts 8. Dense mode rendered up to 0 full hulls and 0 groups, with zero layout-bound or contact-overlap violations.
+Text contrast: 2416 labels across the captures met 4.5:1 body / 3:1 large; lowest 4.53:1 ("H" in 10-frontier-claim).
+Bloom diagnostic 101×53: center 36, immediate 24, edge 6; symmetric True, bounded kernel True, opaque HUD unchanged True.
+Directional rim diagnostic: opposite light directions selected opposite in-mask edges.
+Bloom diagnostic 101×53: center 35, immediate 23, edge 6; symmetric True, bounded kernel True, opaque HUD unchanged True.
+Directional rim diagnostic: opposite light directions selected opposite in-mask edges.
+Flight layout verified at 1440×900 across 1265 frames. Peak active non-player contacts 5. Dense mode rendered up to 0 full hulls and 0 groups, with zero layout-bound or contact-overlap violations.
+Text contrast: 2554 labels across the captures met 4.5:1 body / 3:1 large; lowest 4.53:1 ("H" in 10-frontier-claim).
+Ultrawide console controls and accessibility frames agree.
+Text contrast: 24118 labels across the captures met 4.5:1 body / 3:1 large; lowest 4.53:1 ("H" in 02-atlas).
+Ultrawide console controls and accessibility frames agree.
+Text contrast: 24160 labels across the captures met 4.5:1 body / 3:1 large; lowest 4.53:1 ("H" in 02-atlas).
+Passed. Logs, replays, route measurements and captures are in <scratch>
