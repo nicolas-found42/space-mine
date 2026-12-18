@@ -5,18 +5,28 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private sealed record PracticeSession(Campaign Campaign, int Drill, Numerics Start, Ship? Target, bool Dirty, long Revision);
+    private sealed record PracticeSession(
+        Campaign Campaign,
+        DrillDefinition Drill,
+        Numerics Start,
+        SectorId StartSector,
+        long StartTick,
+        Ship? Target,
+        bool Dirty,
+        long Revision);
+
     private PracticeSession? practice;
     private bool drillMenu;
     private Deck drillReturn;
-    private readonly int[] drillScores = new int[3];
-    private int drillScore;
+    private DrillCategory drillCategory;
+    private DrillProgressFile drillProgress = new();
 
     private void OpenDrills()
     {
         DrainSavePublisher();
         drillReturn = deck;
         drillMenu = true;
+        drillProgress = probeDirectory is null ? DrillProgressFile.Load() : new DrillProgressFile();
         Navigate(Deck.Setup);
     }
 
@@ -24,17 +34,34 @@ internal sealed partial class FarClaimGame
     {
         Surface(new(216, 123, 1008, 655), Cyan);
         draw.Head("Practice range", 273, 168, 52, Ink.Text);
-        Label("ONE MINUTE PER DRILL    /    CAMPAIGN PROGRESS IS UNCHANGED", 275, 251, Cyan);
-        void Row(int index, string name, string hint)
+        Label("TIME-MEDALED DRILLS    /    CAMPAIGN PROGRESS IS UNCHANGED", 275, 251, Cyan);
+
+        foreach (var category in DrillCategories)
         {
-            var y = 310 + index * 112;
-            Control(new(274, y, 288, 57), name, () => BeginDrill(index), glyph: Mark.Pilot, primaryFocus: index == 0);
-            Label(hint, 592, y + 2, Ink.Text);
-            Label($"BEST THIS SESSION    {drillScores[index]}", 592, y + 34, Ink.Amber);
+            var index = (int)category;
+            Control(new(274 + index * 190, 280, 182, 32), $"DRILL CATEGORY {index}",
+                () => drillCategory = category, selected: category == drillCategory,
+                visible: DrillCategoryNames[index]);
         }
-        Row(0, "FLIGHT DRILL", "Fly out, then brake. Score by distance at rest.");
-        Row(1, "MINING DRILL", "Cut the marked seam. Score one point per ton.");
-        Row(2, "COMBAT DRILL", "Fire on the hostile rig. Score by damage dealt.");
+
+        const int firstRow = 330;
+        var y = firstRow;
+        foreach (var drill in DrillCatalog)
+        {
+            if (drill.Category != drillCategory) continue;
+            var progress = drillProgress.Get(drill.Id);
+            var medal = progress?.Medal ?? MedalTier.None;
+            var best = progress is null ? "—" : $"{progress.BestTime:0.0}s";
+            Control(new(274, y, 420, 50), $"DRILL {drill.Id} {drill.Name}", () => BeginDrill(drill),
+                glyph: Mark.Pilot, primaryFocus: y == firstRow,
+                visible: $"{drill.Id}. {drill.Name.ToUpperInvariant()}",
+                accessibleText: $"{drill.Name}. {drill.Objective}. Best {best}, medal {MedalLabel(medal)}.");
+            Label(drill.Objective, 710, y + 4, Ink.Text);
+            Label($"BEST {best}   {MedalLabel(medal)}   GOLD {drill.GoldTime:0}s  SILVER {drill.SilverTime:0}s  BRONZE {drill.BronzeTime:0}s",
+                710, y + 26, Ink.Amber);
+            y += 62;
+        }
+
         Control(new(274, 673, 288, 49), "LEAVE RANGE", () =>
         {
             drillMenu = false;
@@ -42,32 +69,13 @@ internal sealed partial class FarClaimGame
         }, glyph: Mark.Menu);
     }
 
-    private void BeginDrill(int index)
+    private void BeginDrill(DrillDefinition drill)
     {
         var saved = campaign;
         campaign = Campaign.New();
+        var target = SetupDrill(drill, campaign);
         var ship = campaign.Flagship;
-        ship.Position = new(0, 460);
-        ship.Velocity = default;
-        ship.Heading = 0;
-        ship.Docked = false;
-        campaign.Local.Rocks.Clear();
-        if (index == 1)
-            campaign.Local.Rocks.Add(new Rock { Id = new(1), Position = ship.Position + new Numerics(115, 0),
-                Radius = 24, Units = 80, Grade = 2, Material = Material.Ore, Scanned = true });
-        Ship? target = null;
-        if (index == 2)
-        {
-            campaign.Execute(new SetRelation(Banner.Cinder, Relation.War));
-            target = campaign.State.Ships.First(s => s.Banner == Banner.Cinder && s.Hull == Hull.Rig);
-            target.Sector = ship.Sector;
-            target.Position = ship.Position + new Numerics(190, 0);
-            target.Order = Order.StandbyAt(ship.Sector);
-            target.Shield = 0;
-            target.ShieldDelay = 3600;
-        }
-        practice = new(saved, index, ship.Position, target, campaignDirty, saveRevision);
-        drillScore = 0;
+        practice = new(saved, drill, ship.Position, ship.Sector, campaign.State.Tick, target, campaignDirty, saveRevision);
         drillMenu = false;
         flightClock.Reset();
         camera = X(ship.Position);
@@ -78,31 +86,51 @@ internal sealed partial class FarClaimGame
         Navigate(Deck.Cockpit);
     }
 
-    private void UpdateDrill()
+    private float ElapsedSeconds(PracticeSession run) =>
+        (campaign.State.Tick - run.StartTick) / (float)Campaign.TicksPerSecond;
+
+    private void UpdateDrill(PracticeSession run)
     {
-        var run = practice!;
-        var ship = campaign.Flagship;
-        var points = run.Drill switch
+        var drill = run.Drill;
+        var elapsed = ElapsedSeconds(run);
+        if (campaign.State.Progress.LastRecovery != null)
         {
-            0 => ship.Velocity.Length() < 30 && ship.Sector == Catalog.Home && !ship.Docked
-                ? (int)Numerics.Distance(run.Start, ship.Position) : 0,
-            1 => campaign.State.Progress.HandMined,
-            _ => (int)(run.Target!.MaximumHull - run.Target.HitPoints)
-        };
-        drillScore = Math.Max(drillScore, points);
+            EndDrill();
+            Toast("DNF · SHIP LOST", false, 6f);
+        }
+        else if (DrillObjectiveMet(run))
+        {
+            var medal = MedalForTime(drill, elapsed);
+            drillProgress.Record(drill.Id, elapsed, medal);
+            if (probeDirectory is null) drillProgress.Save();
+            EndDrill();
+            Toast(medal == MedalTier.None
+                ? $"COMPLETED · NO MEDAL · {elapsed:0.0}s (bronze at {drill.BronzeTime:0}s)"
+                : $"{MedalLabel(medal)} MEDAL · {elapsed:0.0}s", medal != MedalTier.None, 6f);
+        }
+        else if (elapsed >= drill.TimeLimit)
+        {
+            EndDrill();
+            Toast($"DNF · TIME LIMIT {drill.TimeLimit:0}s", false, 6f);
+        }
     }
 
-    private void DrawDrillScore()
+    private void DrawDrillScore(PracticeSession run)
     {
-        var remaining = 60 - campaign.State.Tick / Campaign.TicksPerSecond;
-        Control(new(420, 16, 600, 50), $"PRACTICE    /    {remaining}s    /    SCORE {drillScore}    /    END DRILL",
+        var drill = run.Drill;
+        var elapsed = ElapsedSeconds(run);
+        var remaining = Math.Max(0, drill.TimeLimit - elapsed);
+        var medal = MedalForTime(drill, elapsed);
+        var pace = medal == MedalTier.None ? "NO MEDAL" : MedalLabel(medal);
+        Control(new(420, 16, 600, 50),
+            $"PRACTICE · {drill.Name.ToUpperInvariant()}   /   {remaining:0}s LEFT   /   {pace} PACE   /   END DRILL",
             EndDrill, glyph: Mark.Pilot, shortcut: Shortcut(Bind.Back));
+        Label(drill.Objective.ToUpperInvariant(), 420, 72, Ink.Text);
     }
 
     private void EndDrill()
     {
         if (practice is not { } run) return;
-        drillScores[run.Drill] = Math.Max(drillScore, drillScores[run.Drill]);
         practice = null;
         campaign = run.Campaign;
         campaignDirty = run.Dirty;

@@ -431,7 +431,7 @@ internal sealed partial class FarClaimGame
                 Click("SWITCH BINDING DEVICE");
                 break;
             case 50:
-                Click("SWAP FLIGHT STICKS");
+                Click("PAD PRESET");
                 Click("FLIGHT BUTTON Survey");
                 Click("FLIGHT BUTTON Cut");
                 if (FlightKey(Buttons.X) != "LT" || FlightKey(Buttons.LeftTrigger) != "X" ||
@@ -466,7 +466,7 @@ internal sealed partial class FarClaimGame
                 Pad(Buttons.X);
                 Pad(Buttons.B);
                 if (naming is not null || search != "B") throw new InvalidOperationException("Controller cancel committed text.");
-                Console.WriteLine("Controller swap, save, invalid profile reset, text entry, erase, commit and cancel passed.");
+                Console.WriteLine("Controller preset, save, invalid profile reset, text entry, erase, commit and cancel passed.");
                 break;
             case 52 or 53: CombatProbe(frame); break;
             // The readout probe runs frames 73-323, the campaign ending 324-325 and the campaign arc
@@ -477,6 +477,13 @@ internal sealed partial class FarClaimGame
                 (showControllerBindings, showInputOptions) = (false, true);
                 break;
             case 350:
+                Click("KEYBOARD SCHEME");
+                if (bindings.Get(Bind.TurnLeft) != Keys.A || bindings.SchemeId != ControlScheme.ClassicId)
+                    throw new InvalidOperationException("Custom bindings did not cycle back to Classic.");
+                Click("GLYPH FAMILY");
+                if (PadLabel(Buttons.A) != "CROSS" || FlightKey(Buttons.LeftTrigger) != "L2")
+                    throw new InvalidOperationException("PlayStation labels did not follow the glyph setting.");
+                Click("GLYPH FAMILY");
                 ProbeMouseSteeringControls(Click);
                 captureNext = "154-input-options-mouse";
                 break;

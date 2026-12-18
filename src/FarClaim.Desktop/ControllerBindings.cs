@@ -16,15 +16,21 @@ internal sealed partial class FarClaimGame
 
     private string FlightKey(Buttons action) => PadLabel(bindings.FlightButtons[action]);
 
-    private static string PadLabel(Buttons button) => button switch
+    private string PadLabel(Buttons button)
     {
-        Buttons.LeftTrigger => "LT", Buttons.RightTrigger => "RT",
-        Buttons.LeftStick => "L3", Buttons.RightStick => "R3",
-        Buttons.LeftShoulder => "LB", Buttons.RightShoulder => "RB",
-        Buttons.DPadUp => "UP", Buttons.DPadDown => "DOWN",
-        Buttons.DPadLeft => "LEFT", Buttons.DPadRight => "RIGHT",
-        _ => button.ToString()
-    };
+        var playStation = settings.GlyphFamily == "playstation";
+        return button switch
+        {
+            Buttons.A when playStation => "CROSS", Buttons.B when playStation => "CIRCLE",
+            Buttons.X when playStation => "SQUARE", Buttons.Y when playStation => "TRIANGLE",
+            Buttons.LeftTrigger => playStation ? "L2" : "LT", Buttons.RightTrigger => playStation ? "R2" : "RT",
+            Buttons.LeftShoulder => playStation ? "L1" : "LB", Buttons.RightShoulder => playStation ? "R1" : "RB",
+            Buttons.LeftStick => "L3", Buttons.RightStick => "R3",
+            Buttons.DPadUp => "UP", Buttons.DPadDown => "DOWN",
+            Buttons.DPadLeft => "LEFT", Buttons.DPadRight => "RIGHT",
+            _ => button.ToString()
+        };
+    }
 
     private bool FlightDown(GamePadState pad, Buttons action) => PadDown(pad, bindings.FlightButtons[action]);
 
@@ -63,10 +69,11 @@ internal sealed partial class FarClaimGame
         var holder = map.First(pair => pair.Value == button).Key;
         map[holder] = previous;
         map[action] = button;
+        ForkSchemeToCustom();
         padBindingNotice = holder == action
             ? $"{FlightLabel(action).ToUpperInvariant()} STAYS ON {PadLabel(button)}"
             : $"{FlightLabel(action).ToUpperInvariant()} → {PadLabel(button)} · {FlightLabel(holder).ToUpperInvariant()} MOVED TO {PadLabel(previous)}";
-        SaveBindingsQuietly();
+        SaveGameSettings();
     }
 
     // Runs before deck navigation while a row is armed, so A, B and the D-pad bind instead of navigating.
@@ -96,18 +103,17 @@ internal sealed partial class FarClaimGame
     {
         var left = box.X + 18;
         Section("FLIGHT BUTTONS", left, box.Y + 16, Ink.Amber, Mark.Drive);
-        Control(new(box.Right - 668, box.Y + 7, 235, 32), "SWAP FLIGHT STICKS", () =>
-        {
-            bindings.SwapFlightSticks = !bindings.SwapFlightSticks;
-            SaveBindingsQuietly();
-        }, selected: bindings.SwapFlightSticks, visible: bindings.SwapFlightSticks ? "STEER WITH LEFT STICK" : "STEER WITH RIGHT STICK");
+        var preset = PadPresetInfo.FromId(settings.PadPreset);
+        Control(new(box.Right - 668, box.Y + 7, 235, 32), "PAD PRESET", CyclePadPreset,
+            style: ControlStyle.Secondary,
+            visible: $"PRESET · {preset.Name.ToUpperInvariant()}");
         Control(new(box.Right - 211, box.Y + 7, 189, 32), "RESET FLIGHT BUTTONS", () =>
         {
             bindings.ResetFlightButtons();
-            bindings.SwapFlightSticks = false;
+            ApplyPadPreset(PadPresetInfo.Standard);
             pendingPadSwap = null;
             padBindingNotice = "FLIGHT BUTTONS RESET";
-            SaveBindingsQuietly();
+            SaveGameSettings();
         }, visible: "RESET BUTTONS");
         var instruction = pendingPadSwap is { } action
             ? $"Press a controller button for {FlightLabel(action)} (Start cancels), or select another row to swap with {FlightKey(action)}."

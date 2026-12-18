@@ -237,33 +237,45 @@ internal sealed partial class FarClaimGame
                 Select("PRACTICE");
                 break;
             case 117:
-                Select("MINING DRILL");
+                Select("DRILL CATEGORY 1");
+                break;
+            case 118:
+                Select("DRILL 5 Bulk cut");
+                if (practice is null) throw new InvalidDataException("Mining drill did not start.");
                 captureNext = "18-mining-drill";
                 break;
             case 119:
                 var real = practice!.Campaign;
                 var digest = real.Digest();
                 var history = Campaign.ListSaveGenerations(saveFile).Count;
-                for (var stepIndex = 0; stepIndex < 180; stepIndex++) RunTicks(Campaign.StepTime, new FlightInput { Mine = true, Brake = true });
                 Save(true);
                 DrainSavePublisher();
-                EndDrill();
-                if (campaign != real || campaign.Digest() != digest || Campaign.ListSaveGenerations(saveFile).Count != history ||
-                    drillScores[1] <= 0) throw new InvalidDataException("Practice did not score independently of the campaign.");
+                for (var stepIndex = 0; stepIndex < 180 && practice != null; stepIndex++)
+                    RunTicks(Campaign.StepTime, new FlightInput { Mine = true, Brake = true });
+                if (practice != null || drillProgress.Get(5)?.Medal != MedalTier.Gold)
+                    throw new InvalidDataException("Bulk cut did not finish with a gold medal.");
+                if (campaign != real || campaign.Digest() != digest || Campaign.ListSaveGenerations(saveFile).Count != history)
+                    throw new InvalidDataException("Practice changed the campaign or its save history.");
                 captureNext = "19-drill-scores";
                 break;
+            case 120:
+                Select("DRILL CATEGORY 2");
+                break;
             case 121:
-                Select("COMBAT DRILL");
-                for (var stepIndex = 0; stepIndex < 90; stepIndex++) RunTicks(Campaign.StepTime, new FlightInput { Fire = true });
+                Select("DRILL 9 Destroy the rig");
+                if (practice is null) throw new InvalidDataException("Combat drill did not start.");
+                for (var stepIndex = 0; stepIndex < 30; stepIndex++) RunTicks(Campaign.StepTime, new FlightInput { Fire = true });
                 EndDrill();
-                if (drillScores[2] <= 0) throw new InvalidDataException("Combat drill did not score a hit.");
+                break;
+            case 122:
+                Select("DRILL CATEGORY 0");
                 break;
             case 123:
-                Select("FLIGHT DRILL");
-                for (var stepIndex = 0; stepIndex < 120; stepIndex++) RunTicks(Campaign.StepTime, new FlightInput { Thrust = 1 });
+                Select("DRILL 1 Brake zone");
+                if (practice is null) throw new InvalidDataException("Flight drill did not start.");
+                for (var stepIndex = 0; stepIndex < 30; stepIndex++) RunTicks(Campaign.StepTime, new FlightInput { Thrust = 1 });
                 EndDrill();
-                if (drillScores[0] <= 0) throw new InvalidDataException("Flight drill did not score movement.");
-                Console.WriteLine("All three drills scored and left the original campaign and its save history alone.");
+                Console.WriteLine("Bulk cut earned gold without changing the campaign or save history. Combat and flight drills started and exited.");
                 break;
             case 125:
                 Select("LEAVE RANGE");
@@ -285,6 +297,34 @@ internal sealed partial class FarClaimGame
                 if (ReadMods() != null) throw new InvalidDataException("Could not disable the selected mod.");
                 Directory.Delete(probeModRoot!, recursive: true);
                 Console.WriteLine("Data mods selected and disabled in the isolated slot.");
+                Navigate(Deck.FirstRun);
+                captureNext = "21-control-picker";
+                break;
+            case 133:
+                Select("FIRST RUN KEYBOARD + MOUSE");
+                if (deck != Deck.Setup || !settings.FirstRunCompleted || bindings.FirstConflict() != null ||
+                    bindings.Get(Bind.Reverse) != Keys.S || bindings.Get(Bind.TurnLeft) != Keys.Left ||
+                    bindings.Get(Bind.StrafeLeft) != Keys.A || bindings.Get(Bind.BrakeAlt) != Keys.None)
+                    throw new InvalidDataException("The picker did not apply the keyboard and mouse scheme.");
+                Navigate(Deck.Help);
+                break;
+            case 135:
+                Select("PHYSICS GUIDE");
+                captureNext = "22-ship-physics";
+                break;
+            case 137:
+                var resting = ProbePointer(300, 420, 0);
+                ReadInput(0, default, resting, true);
+                Navigate(Deck.Cockpit);
+                navCooldown = 0;
+                var pilot = campaign.Flagship;
+                pilot.Heading = pilot.TurnSpeed = 0;
+                ReadInput(Campaign.StepTime, new KeyboardState(Keys.A), resting, true);
+                if (pilot.DriveOutput.Strafe >= 0 || pilot.TurnSpeed != 0)
+                    throw new InvalidDataException("A should strafe without turning toward a resting cursor.");
+                ReadInput(Campaign.StepTime, default, ProbePointer(310, 420, 0), true);
+                if (pilot.TurnSpeed == 0) throw new InvalidDataException("Moving the cursor did not engage aim.");
+                Console.WriteLine("Keyboard and mouse picker, strafe and cursor aim passed.");
                 Exit();
                 break;
         }
