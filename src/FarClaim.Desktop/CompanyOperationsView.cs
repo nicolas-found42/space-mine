@@ -135,13 +135,7 @@ internal sealed partial class FarClaimGame
         Control(new(56, 728, 300, 38), "OPEN FREIGHT OFFICE", () =>
         {
             operationsOpen = false;
-            selectedSector = Catalog.Home;
-            service = ServicePage.Exchange;
-            Navigate(Deck.Station);
-            freightBoard = true;
-            incomingRelief = false;
-            freightOfferIndex = 0;
-            freightCarrier = carrier?.Id;
+            OpenFreightOffice(carrier);
         }, glyph: Mark.Exchange);
         Control(new(380, 728, 300, 38), "REVIEW FLEET", () =>
         {

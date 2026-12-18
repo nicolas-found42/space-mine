@@ -233,7 +233,7 @@ internal sealed partial class FarClaimGame
                 DrawTrimmed($"{mode} · {Catalog.Sector(completed.First).Name} / {Catalog.Sector(completed.Second).Name}",
                     398, 770, 974, 15, Ink.Mint);
             }
-            if (canFile) Label("PHYSICAL PROOF COMPLETE · FILE THE CHARTER", 398, 797, Ink.Amber);
+            if (canFile) Label("VICTORY RECORDED · CHOOSE YOUR REWARD IN SECURITY", 398, 797, Ink.Amber);
             else if (campaign.State.RatificationRecord is { } record)
                 DrawCareerPostcard(record, ratification);
             else Label("RATIFICATION FILED · FLIGHT OPERATIONS REMAIN OPEN", 398, 797, Ink.Mint);

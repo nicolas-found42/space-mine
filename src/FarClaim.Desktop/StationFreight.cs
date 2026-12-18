@@ -10,6 +10,38 @@ internal sealed partial class FarClaimGame
     private bool incomingRelief;
     private ShipId? freightCarrier;
 
+    private void OpenFreightOffice(Ship? carrier)
+    {
+        // A home exchange can have no offers even when another port has a
+        // funded job. Only select a candidate. Signing stays in the office.
+        var at = carrier?.Freight?.Terms.Supplier ?? Catalog.Home;
+        var index = 0;
+        if (carrier == null)
+        {
+            var ships = OwnedFleet().OrderBy(s => s.Order.Duty != Duty.Standby).ToArray();
+            foreach (var sector in campaign.State.Sectors.Where(s => campaign.Charted(s.Id)))
+            {
+                index = 0;
+                foreach (var offer in campaign.ListFreight(Banner.Freehold, sector.Id))
+                {
+                    carrier = ships.FirstOrDefault(s => campaign.FreightCarrierBlocker(s, offer) == null);
+                    if (carrier != null) break;
+                    index++;
+                }
+                if (carrier == null) continue;
+                at = sector.Id;
+                break;
+            }
+        }
+        selectedSector = at;
+        service = ServicePage.Exchange;
+        Navigate(Deck.Station);
+        freightBoard = true;
+        incomingRelief = false;
+        freightOfferIndex = carrier == null ? 0 : index;
+        freightCarrier = carrier?.Id;
+    }
+
     private void DrawFreightBoard(SectorId supplier, bool docked)
     {
         draw.Head(incomingRelief ? "Breach runs" : "Freight office", 59, 245, 35, Ink.Text);
