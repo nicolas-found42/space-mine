@@ -556,6 +556,8 @@ internal sealed partial class FarClaimGame
                 Pad(Buttons.A);
                 if (beforeHire - campaign.Credits != hireCost) throw new InvalidOperationException("Hire price changed.");
                 if (CurrentLesson() != 10) throw new InvalidOperationException("Hiring did not advance to dispatch.");
+                break;
+            case 117:
                 captureNext = "48-exchange-focus";
                 break;
             case 118:

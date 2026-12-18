@@ -182,12 +182,14 @@ internal sealed partial class FarClaimGame
             CutFill(dossier, 6, Ink.Mix(Instrument, tint, selectedReward ? .24f : opened && !claimed ? .19f : .035f));
             CutOutline(dossier, 6, Ink.Alpha(tint, selectedReward ? 235 : opened && !claimed ? 194 : 55), selectedReward ? 2 : 1);
             DrawMark(claimed ? Mark.Check : opened ? BranchMarks[(int)branch] : Mark.Lock, new(421, y + 23), 12, tint);
-            draw.Head(charter.Name, 450, y - 1, 27, opened ? Ink.Text : Ink.Dim);
+            // Leave two readable lines for the requirement inside each 71 px row.
+            var titleSize = TextSizeInside(draw.Display, charter.Name, 27, 350, 27);
+            draw.Head(charter.Name, 450, y - 5, titleSize, opened ? Ink.Text : Ink.Dim);
             if (i == Campaign.RatificationAward)
             {
                 DrawTrimmed("7 connected relays · 5 crewed hulls · 100 t delivered · physical proof",
-                    450, y + 24, 715, 16, Ink.Text);
-                DrawTrimmed(ratification.Requirement, 450, y + 43, 715, 16, Ink.Dim);
+                    450, y + 24, 715, Math.Min(16, 17 / draw.UiScale), Ink.Text);
+                DrawTrimmed(ratification.Requirement, 450, y + 43, 715, Math.Min(16, 17 / draw.UiScale), Ink.Dim);
             }
             else DrawCharterRequirement(charter.Requirement, y + 25);
             StatusTag(claimed ? "FILED" : earned ? "CHOOSE REWARD" : opened ? "OPEN" : "LOCKED",
@@ -279,7 +281,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawCharterRequirement(string requirement, int y)
     {
-        const float size = 19;
+        var size = Math.Min(19, 18 / draw.UiScale);
         const int width = 715;
         var fit = draw.Mono.Fit(requirement, size, width);
         if (fit >= requirement.Length)
@@ -292,7 +294,7 @@ internal sealed partial class FarClaimGame
             end = requirement.AsSpan(0, draw.Mono.Fit(requirement, size, width * .78f)).LastIndexOf(' ');
         if (end > 0) fit = end;
         draw.Text(requirement.AsSpan(0, fit), 450, y, size, Ink.Text);
-        DrawTrimmed(requirement.AsSpan(fit).TrimStart(), 450, y + 17, width, size, Ink.Text);
+        DrawTrimmed(requirement.AsSpan(fit).TrimStart(), 450, y + 19, width, size, Ink.Text);
     }
 
     private (int Value, int Target)? CharterReadout(int charter, Ledger log, int holdSeconds) => charter switch
