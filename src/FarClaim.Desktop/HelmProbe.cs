@@ -262,6 +262,9 @@ internal sealed partial class FarClaimGame
                 Pad(Buttons.A);
                 if (settings.UiScalePercent != 130)
                     throw new InvalidOperationException("Controller could not activate the enlarged UI setting.");
+                if (!showControllerBindings) throw new InvalidOperationException("Controller bindings should open first.");
+                Click("SWITCH BINDING DEVICE");
+                Click("SWITCH BINDING DEVICE");
                 captureNext = "140-settings-scale-130";
                 break;
             case 33:
@@ -294,7 +297,8 @@ internal sealed partial class FarClaimGame
                 if (!laneLocked) throw new InvalidOperationException("Controller did not lock the local gate.");
                 Pad(0);
                 Pad(0, new Vector2(0, 1), new Vector2(1, 0));
-                if (campaign.Flagship.DriveOutput.Thrust <= 0)
+                var drive = campaign.Flagship.DriveOutput;
+                if (drive.Thrust + drive.Reverse + Math.Abs(drive.Strafe) <= 0)
                     throw new InvalidOperationException("Controller aim and thrust did not reach the helm.");
                 ProbeHeldMouseFire();
                 ProbeFlightVerbsAndInputOptions();
@@ -314,6 +318,7 @@ internal sealed partial class FarClaimGame
             case 35:
                 settings.DisplayFilter = 0;
                 ResizeProbeWindow(1024, 640);
+                ReadInput(0, default, ProbePointer(320, 510, 0), true);
                 OpenSettings();
                 break;
             case 36:

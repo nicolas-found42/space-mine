@@ -31,8 +31,8 @@ internal sealed partial class FarClaimGame
         Glyph(Banner.Freehold, seal, 12, Ink.Amber);
         draw.Head("FAR CLAIM", 87, 14, TextSizeInside(draw.Display, "FAR CLAIM", 28, 117, 38), Ink.Text);
         Control(new(210, 12, 112, 37), "SETTINGS ESC", OpenSettings, selected: deck == Deck.Settings,
-            style: ControlStyle.Tab, glyph: controllerActive ? Mark.Menu : Mark.None,
-            shortcut: controllerActive ? null : Shortcut(Bind.Back), visible: controllerActive ? "MENU" : "SETTINGS");
+            style: ControlStyle.Tab, glyph: Mark.None,
+            shortcut: controllerActive ? PadLabel(Buttons.Start) : Shortcut(Bind.Back), visible: controllerActive ? "MENU" : "SETTINGS");
         draw.Rect(89, 60, 5, 5, Ink.Mint);
         draw.Text(Trim($"{sector.Mark} · {sector.Name.ToUpperInvariant()}", 214, 13), 101, 55, 13, Ink.Dim);
         var log = campaign.State.Progress;
@@ -50,7 +50,7 @@ internal sealed partial class FarClaimGame
             var tab = new Rectangle(x, 22, item.Width, 39);
             var label = $"{item.Label} {item.Key}";
             var shortcut = controllerActive
-                ? HasKeyboardFocus(tab, label) && !locked ? PadLabel(Buttons.A) : null
+                ? current == Deck.Atlas ? PadLabel(Buttons.Back) : HasKeyboardFocus(tab, label) && !locked ? PadLabel(Buttons.A) : null
                 : Shortcut(item.Binding);
             Control(tab, label, () =>
             {
@@ -131,7 +131,11 @@ internal sealed partial class FarClaimGame
         var radio = campaign.State.Log.FirstOrDefault(message => message.IsUrgent() &&
             !(toastSeconds > 0 && message.Text == toast) &&
             !message.IsStale(campaign.State.Tick, 30 * Campaign.TicksPerSecond));
-        if (homeAlert is null && radio.IsBlank()) return;
+        if (homeAlert is null && radio.IsBlank())
+        {
+            DrawMissionStrip();
+            return;
+        }
 
         draw.Rect(CommandAlertRow.X, CommandAlertRow.Y, CommandAlertRow.Width, CommandAlertRow.Height,
             Ink.Mix(Instrument, Ink.Red, .11f));

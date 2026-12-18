@@ -375,7 +375,7 @@ internal sealed partial class FarClaimGame
         }
         else
         {
-            Keycap("PGUP", 674, 486, Cyan);
+            Keycap(controllerActive ? PadLabel(Microsoft.Xna.Framework.Input.Buttons.LeftShoulder) : "PGUP", 674, 486, Cyan);
             draw.Text("FOCUS DUTY", 736, 491, 13, Ink.Dim);
             if (orderDuty is Duty.Haul or Duty.Mine)
             {

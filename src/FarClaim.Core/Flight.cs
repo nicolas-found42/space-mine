@@ -100,7 +100,7 @@ public sealed partial class Campaign
                 Dash = false, Assist = FlightAssist.Free };
         if (ship.ToolsStowed) input = input with { Mine = false, Assay = false, Pulse = false, Strip = false, Skim = false };
         var tow = TowedCargo;
-        var highPower = tow == null && !input.Brake && !input.Retro && input.Thrust >= 0 && !input.Mine && !input.Assay &&
+        var highPower = tow == null && !input.Brake && !input.Retro && (input.ScreenRelative || input.Thrust >= 0) && !input.Mine && !input.Assay &&
             !input.Pulse && !input.Strip && !input.Skim && !input.Fire && ship.Heat < 92 && DriveModuleOperational(ship);
         ship.TravelTicks = input.Travel && highPower ? Math.Min(TravelSpool, ship.TravelTicks + 1) : 0;
         var cruising = ship.TravelTicks == TravelSpool;
@@ -144,6 +144,19 @@ public sealed partial class Campaign
         var maximumSpeed = FlightDynamics.TopSpeed(rating, mass);
         var forward = Unit(ship.Heading);
         var right = new Vector2(-forward.Y, forward.X);
+        if (input.ScreenRelative && !boost && !cruising && !input.Retro)
+        {
+            // Resolve after turning on every tick. Compensate for weaker side and reverse
+            // jets so they limit acceleration without rotating the requested direction.
+            var move = new Vector2(input.Strafe, -input.Thrust);
+            var along = Vector2.Dot(move, forward);
+            var jets = new Vector2(along < 0 ? along / ReverseJet : along, Vector2.Dot(move, right) / SideJet);
+            if (jets.LengthSquared() > 0)
+            {
+                jets = Vector2.Normalize(jets) * Math.Min(1, move.Length());
+                input = input with { Thrust = jets.X, Strafe = jets.Y, Assist = input.Assist == FlightAssist.Course ? FlightAssist.Coast : input.Assist };
+            }
+        }
         var authority = rating * 128 / mass;
         if (boost || cruising)
         {
@@ -207,7 +220,7 @@ public sealed partial class Campaign
             ClearPulse();
             if (available) Mine(ship, sector, input.Assay, input.Strip);
         }
-        if (input.Fire && MountReady(ship) && ship.Heat < 92) Fire(ship);
+        if (input.Fire && MountReady(ship) && ship.Heat < 92) Fire(ship, bearing: input.WeaponBearing);
     }
 
     private static float Approach(float from, float to, float rate) => from + Math.Clamp(to - from, -rate, rate);

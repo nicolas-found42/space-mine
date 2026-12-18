@@ -39,6 +39,12 @@ internal sealed partial class FarClaimGame
                 RequireFocus("FIRST RUN CONTROLLER");
                 Pad(Buttons.A);
                 break;
+            case 3:
+                RequireFocus("START TRAINING");
+                Pad(Buttons.B);
+                if (trainingOpen || settings.GuidedCampaign) throw new InvalidOperationException("Could not skip training.");
+                settings.OnboardingEnabled = true;
+                break;
             case 4:
                 RequireFocus("LAUNCH EXPEDITION");
                 Pad(Buttons.DPadUp);
@@ -49,7 +55,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 6:
                 Expect("Press X", "The opening lost the controller survey.");
-                Expect("LS up thrust", "The opening lost forward thrust.");
+                Expect("LS steer · RS guns", "The opening lost independent movement and aim.");
                 Expect("LB brake", "The opening lost braking.");
                 if (Shown("Q SCAN") || Shown("Q ·")) throw new InvalidOperationException("Keyboard hint leaked onto pad.");
                 captureNext = "23-pad-survey";
@@ -74,8 +80,8 @@ internal sealed partial class FarClaimGame
                 break;
             case 11:
                 Expect("Hold SQUARE", "Rebound cutter lost the PlayStation glyph.");
-                Expect("LS aim", "Swapped aiming stick was mislabeled.");
-                Expect("RS up thrust", "Swapped movement stick was mislabeled.");
+                Expect("LS guns", "Swapped aiming stick was mislabeled.");
+                Expect("RS steer", "Swapped movement stick was mislabeled.");
                 Expect("LOAD 4 T MORE", "Partial cargo was diverted into an optional split lesson.");
                 captureNext = "25-rebound-pad";
                 break;
@@ -137,6 +143,7 @@ internal sealed partial class FarClaimGame
                 Pad(Buttons.A);
                 break;
             case 29:
+                Expect("CONNECTED FOR VICTORY", "Victory count must be distinct from owned claims.");
                 RequireFocus("TAKE CASH");
                 if (campaign.State.Progress.Settled != 1) throw new InvalidOperationException("Review spent the award.");
                 Pad(Buttons.DPadRight);
@@ -288,20 +295,20 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Quick survey after launch and between ticks passed, including cancellation across decks.");
                 BeginExpedition();
                 navCooldown = 0;
-                var fineAim = new GamePadState(default, new(.9f, .1f), 0, 0, (Buttons)0);
+                var fineAim = new GamePadState(new(.27f, .03f), default, 0, 0, (Buttons)0);
                 for (var i = 0; i < 90; i++) ReadInput(Campaign.StepTime, default, default, true, fineAim);
-                if (Math.Abs(campaign.Flagship.Heading + MathF.Atan2(.1f, .9f)) > .01f)
+                if (Math.Abs(campaign.Flagship.Heading + MathF.Atan2(.1f, .9f)) > .01f || campaign.Flagship.Velocity.Length() > .01f)
                     throw new InvalidOperationException($"Shallow aim snapped to {campaign.Flagship.Heading} rad.");
                 Console.WriteLine($"Shallow stick aim tracked {campaign.Flagship.Heading:F3} rad.");
                 BeginExpedition();
                 navCooldown = 0;
                 bindings.SwapFlightSticks = true;
-                settings.InvertAim = true;
+                settings.InvertThrust = true;
                 ReadInput(Campaign.StepTime, default, default, true,
-                    new GamePadState(new(.04f, .04f), default, 0, 0, (Buttons)0));
+                    new GamePadState(default, new(.04f, .04f), 0, 0, (Buttons)0));
                 if (campaign.Flagship.TurnSpeed != 0)
                     throw new InvalidOperationException("Idle aim stick drifted.");
-                var inverted = new GamePadState(new(.9f, .1f), default, 0, 0, (Buttons)0);
+                var inverted = new GamePadState(default, new(.27f, .03f), 0, 0, (Buttons)0);
                 for (var i = 0; i < 90; i++) ReadInput(Campaign.StepTime, default, default, true, inverted);
                 if (Math.Abs(campaign.Flagship.Heading - MathF.Atan2(.1f, .9f)) > .01f)
                     throw new InvalidOperationException("Swapped inverted aim lost its bearing.");
@@ -323,6 +330,11 @@ internal sealed partial class FarClaimGame
                 Expect("No open supply", "A resolved shortage was still advertised.");
                 if (hotspots.Single(h => h.Label == "ACCEPT OPEN OBLIGATION").Enabled)
                     throw new InvalidOperationException("A resolved shortage was actionable.");
+                MovePointer(870, 370);
+                Pad(Buttons.A);
+                if (campaign.FindOpportunity(1) is not { Status: OpportunityStatus.Open, HeldCredits: 0 })
+                    throw new InvalidOperationException("Pointer accepted a disabled supply request.");
+                Pad(Buttons.DPadDown);
                 var neighbor = Catalog.Neighbors(Catalog.Home)[0];
                 campaign.At(neighbor).Port = new Port
                 {
@@ -357,9 +369,225 @@ internal sealed partial class FarClaimGame
                 if (campaign.FindOpportunity(3) is not { Status: OpportunityStatus.Cancelled, HeldCredits: 0 } || campaign.Credits != 100)
                     throw new InvalidOperationException("Could not release the accepted obligation.");
                 Console.WriteLine("Recovered relay skipped, 99 cr rejected, exact balance held 100 cr for 5 t, cancellation released it.");
+                CheckScreenMovement();
+                break;
+            case 64:
+                settings.GlyphFamily = "auto";
+                controllerName = "DualSense Wireless Controller";
+                detectedFamily = DetectFamily(controllerName, "");
+                if (PadLabel(Buttons.A) != "CROSS" || PadLabel(Buttons.X) != "SQUARE" ||
+                    DetectFamily("Xbox Wireless Controller", "") != "xbox" ||
+                    DetectFamily("Nintendo Switch Pro Controller", "") != "nintendo")
+                    throw new InvalidOperationException("Controller family detection failed.");
+                Navigate(Deck.FirstRun);
+                break;
+            case 65:
+                Pad(Buttons.RightShoulder);
+                RequireFocus("FIRST RUN CONTROLLER");
+                // Move left of centre into the gap. A must not select the focused card.
+                MovePointer(575, 566);
+                Pad(Buttons.A);
+                if (deck != Deck.FirstRun) throw new InvalidOperationException("Empty cursor click activated focus.");
+                MovePointer(1050, 240);
+                captureNext = "35-controller-pointer";
+                break;
+            case 66:
+                var beforeGlyph = settings.GlyphFamily;
+                var select = new GamePadState(default, default, 0, 0, Buttons.A);
+                ReadInput(0, default, default, true, select);
+                ReadInput(0, default, default, true, select);
+                if (beforeGlyph == settings.GlyphFamily || settings.GlyphFamily != "playstation" || deck != Deck.FirstRun)
+                    throw new InvalidOperationException("Held pointer click did not toggle exactly once.");
+                Pad(Buttons.DPadLeft);
+                if (menuPointer != null) throw new InvalidOperationException("D-pad failed to restore focus navigation.");
+                MovePointer(1020, 420);
+                Pad(Buttons.A);
+                if (deck != Deck.Setup) throw new InvalidOperationException("Pointer did not select the controller card.");
+                ReadInput(0, default, ProbePointer(350, 430, 0), true);
+                if (menuPointer != null) throw new InvalidOperationException("Mouse did not reclaim pointer.");
+                Console.WriteLine("Left-stick cursor passed empty space, held A, D-pad handoff, card selection and mouse handoff.");
+                Pad(Buttons.RightShoulder);
+                captureNext = "36-training";
+                break;
+            case 67:
+                if (!trainingOpen || !trainingBeforeLaunch) throw new InvalidOperationException("Training did not open.");
+                Pad(Buttons.RightShoulder);
+                RequireFocus("START TRAINING");
+                Pad(Buttons.A);
+                if (deck != Deck.Cockpit || !settings.GuidedCampaign || CurrentLesson() != 0)
+                    throw new InvalidOperationException("Guided campaign did not launch.");
+                break;
+            case 69:
+                Pad(Buttons.X);
+                if (CurrentLesson() != 1) throw new InvalidOperationException("Survey did not advance the guided campaign.");
+                Pad(Buttons.Start);
+                break;
+            case 70:
+                Pad(Buttons.Y);
+                captureNext = "37-mining-lesson";
+                break;
+            case 71:
+                if (!trainingOpen || lessonIndex != 1) throw new InvalidOperationException("Resume lost current lesson.");
+                var savedCampaign = campaign;
+                var savedTick = campaign.State.Tick;
+                MovePointer(760, 625);
+                Pad(Buttons.A);
+                if (practice?.Drill.Id != 5) throw new InvalidOperationException("Cannot launch mining practice.");
+                Pad(Buttons.B);
+                if (!trainingOpen || campaign != savedCampaign || campaign.State.Tick != savedTick || CurrentLesson() != 1)
+                    throw new InvalidOperationException("Practice altered live progress.");
+                for (var k = 0; k < Lessons.Length; k++)
+                {
+                    var page = Briefing(k);
+                    if (string.IsNullOrEmpty(page.How) || page.Goal.Length == 0 || page.Drill > 0 && !DrillCatalog.Any(d => d.Id == page.Drill))
+                        throw new InvalidOperationException($"Incomplete training page {k}.");
+                }
+                if (LessonMet(23)) throw new InvalidOperationException("Browsing awarded ratification.");
+                lessonIndex = 23;
+                captureNext = "38-ratification-lesson";
+                break;
+            case 72:
+                Pad(Buttons.B);
+                if (deck != Deck.Cockpit || !settings.GuidedCampaign) throw new InvalidOperationException("Cannot resume after practice.");
+                var heldView = new GamePadState(default, default, 0, 0, Buttons.Back);
+                for (var i = 0; i < 18; i++) ReadInput(Campaign.StepTime, default, default, true, heldView);
+                if (menuPointer == null || deck != Deck.Cockpit) throw new InvalidOperationException("Hold did not expose the cockpit cursor.");
+                ReadInput(0, default, default, true, new GamePadState(default, default, 0, 0, (Buttons)0));
+                if (menuPointer != null || deck != Deck.Cockpit) throw new InvalidOperationException("Hold opened the Atlas.");
+                Pad(Buttons.Back);
+                if (deck != Deck.Atlas) throw new InvalidOperationException("Tap did not open the Atlas.");
+                captureNext = "39-pad-atlas";
+                Console.WriteLine("Training passed: controller launch and skip, live survey, Settings resume, drill return, 24 lessons, ratification not awarded for browsing.");
+                break;
+            case 74:
+                Pad(Buttons.Start);
+                if (!showControllerBindings) throw new InvalidOperationException("Settings presented keyboard controls first.");
+                captureNext = "40-pad-settings";
+                break;
+            case 76:
+                Navigate(Deck.Help);
+                handbookPage = HandbookPage.Controller;
+                captureNext = "41-pad-guide";
+                break;
+            case 78:
+                settings.GlyphFamily = "nintendo";
+                captureNext = "42-switch-guide";
+                break;
+            case 80:
+                settings.GlyphFamily = "xbox";
+                captureNext = "43-xbox-guide";
+                break;
+            case 81:
+                settings.GlyphFamily = "playstation";
+                OpenTraining();
+                break;
+            case >= 82 and < 106:
+                lessonIndex = frame - 82;
+                captureNext = $"44-guide-{lessonIndex:00}";
+                break;
+            case 106:
+                trainingReturn = Deck.Cockpit;
+                LeaveTraining(false);
+                campaign.Save(Path.Combine(probeDirectory!, "tutorial.save.json"));
+                campaign = Campaign.Open(Path.Combine(probeDirectory!, "tutorial.save.json")).Campaign;
+                if (CurrentLesson() != 1 || FirstSaleComplete || SecondHullReady || campaign.State.Progress.Delivered != 0)
+                    throw new InvalidOperationException("The fresh campaign did not preserve just the survey after reopening.");
+                // Continue with the normal dock and trade commands from a controlled berth approach.
+                campaign.Flagship.Cargo = new(Ore: Campaign.FirstSaleTons);
+                campaign.Flagship.Position = new(100, 0);
+                campaign.Flagship.Velocity = default;
+                Pad(Buttons.A);
+                captureNext = "45-coached-station";
+                break;
+            case 108:
+                Expect("Sell Hold", "No sale instruction at the actual Exchange.");
+                RequireFocus("SELL HOLD");
+                Pad(Buttons.A);
+                if (CurrentLesson() != 6) throw new InvalidOperationException("Confirmed sale did not advance to rewards.");
+                break;
+            case 110:
+                Pad(Buttons.A);
+                captureNext = "46-coached-charter";
+                break;
+            case 112:
+                Expect("Claim a reward", "No award objective in Charters.");
+                campaign.State.Progress.Settled = 1;
+                campaign.State.Progress.Earned |= 1;
+                if (CurrentLesson() != 8) throw new InvalidOperationException("Fitting should be optional.");
+                campaign.Of(Banner.Freehold).Credits = 1200;
+                campaign.Local.Port!.Stock = new(Alloy: 12, Cells: 8);
+                if (!ProbeCommission(Hull.Rig, Catalog.Home).Ok) throw new InvalidOperationException("No hull.");
+                Navigate(Deck.Fleet);
+                SelectShip(campaign.State.Ships[^1]);
+                captureNext = "47-coached-fleet";
+                break;
+            case 114:
+                Expect("Hire crew", "No crew objective on the hiring screen.");
+                var hire = hotspots.Single(h => h.Label == "RECRUIT CREW" && h.Enabled);
+                ProbeClick(hire.Rect.Center.X, hire.Rect.Center.Y);
+                if (CurrentLesson() != 10) throw new InvalidOperationException("Hiring did not advance to dispatch.");
+                settings.TrackedLesson = 17;
+                if (CurrentLesson() != 17) throw new InvalidOperationException("Side goal did not track.");
+                campaign.State.Progress.Condensed = 1;
+                if (CurrentLesson() != 10) throw new InvalidOperationException("Side goal did not return to dispatch.");
+                campaign.State.Progress.Treaties = 1;
+                if (LessonMet(18)) throw new InvalidOperationException("One treaty met a two-treaty path.");
+                campaign.State.Progress.Treaties = 2;
+                if (!LessonMet(18)) throw new InvalidOperationException("Two treaties failed to qualify.");
+                campaign.State.RatificationPath = RatificationPath.Logistics;
+                if (LessonMet(18)) throw new InvalidOperationException("Treaties met a logistics path.");
+                Console.WriteLine("Guided save passed: survey restored, berth fixture sold, charter prompt, commissioned fixture hired, dispatch prompt, optional goal return and path-specific qualification.");
                 Exit();
                 break;
         }
+
+        void MovePointer(float x, float y)
+        {
+            if (!MapPointBetween(new(x, y), new(0, 0, Width, canvasHeight), viewport, out var target))
+                throw new InvalidOperationException("Pointer target outside the canvas.");
+            for (var i = 0; i < 150; i++)
+            {
+                var delta = target - (menuPointer ?? viewport.Center.ToVector2());
+                if (delta.Length() < 4) return;
+                var stick = Microsoft.Xna.Framework.Vector2.Normalize(new(delta.X, -delta.Y));
+                if (delta.Length() < 30) stick *= .45f;
+                ReadInput(Campaign.StepTime, default, default, true, new GamePadState(stick, default, 0, 0, (Buttons)0));
+            }
+            throw new InvalidOperationException($"Left stick did not reach {target} from {menuPointer}.");
+        }
         draw.DrawnStrings?.Clear();
+    }
+
+    private void CheckScreenMovement()
+    {
+        bindings.SwapFlightSticks = settings.InvertThrust = false;
+        foreach (var heading in new[] { 0f, MathF.PI, .7f, -1.2f })
+        {
+            BeginExpedition();
+            navCooldown = 0;
+            campaign.Flagship.Heading = heading;
+            var up = new GamePadState(new(0, 1), new(-1, 0), 0, 0, (Buttons)0);
+            for (var i = 0; i < 12; i++) ReadInput(Campaign.StepTime, default, default, true, up);
+            var velocity = campaign.Flagship.Velocity;
+            if (velocity.Y >= -1 || Math.Abs(velocity.X) > .01f)
+                throw new InvalidOperationException($"Screen up followed heading {heading}: {velocity}.");
+        }
+        BeginExpedition();
+        navCooldown = 0;
+        campaign.Flagship.Heading = 0;
+        settings.ShipRelativeMovement = true;
+        ReadInput(Campaign.StepTime, default, default, true, new GamePadState(new(0, 1), default, 0, 0, (Buttons)0));
+        if (campaign.Flagship.Velocity.X <= 0 || Math.Abs(campaign.Flagship.Velocity.Y) > .01f)
+            throw new InvalidOperationException("Nose-relative mode lost forward thrust.");
+        settings.ShipRelativeMovement = false;
+        BeginExpedition();
+        navCooldown = 0;
+        var original = campaign.Flagship.Heading;
+        var gunOnly = new GamePadState(default, new(0, 1), 0, 0, (Buttons)0);
+        for (var i = 0; i < 12; i++) ReadInput(Campaign.StepTime, default, default, true, gunOnly);
+        if (manualGunBearing is null || campaign.Flagship.Heading != original)
+            throw new InvalidOperationException("Aiming the gun turned the hull.");
+        captureNext = "34a-gun-arc";
+        Console.WriteLine("Screen up held while aiming guns left from four headings. Ship-relative mode thrust along the nose.");
     }
 }

@@ -18,9 +18,16 @@ internal sealed partial class FarClaimGame
 
     private string PadLabel(Buttons button)
     {
-        var playStation = deck == Deck.FirstRun ? firstRunGlyphPlayStation : settings.GlyphFamily == "playstation";
+        var playStation = PadFamily == "playstation";
+        var nintendo = PadFamily == "nintendo";
         return button switch
         {
+            Buttons.Start => playStation ? "OPTIONS" : nintendo ? "+" : "MENU",
+            Buttons.Back => playStation ? "CREATE" : nintendo ? "-" : "VIEW",
+            Buttons.A when nintendo => "B", Buttons.B when nintendo => "A",
+            Buttons.X when nintendo => "Y", Buttons.Y when nintendo => "X",
+            Buttons.LeftShoulder when nintendo => "L", Buttons.RightShoulder when nintendo => "R",
+            Buttons.LeftTrigger when nintendo => "ZL", Buttons.RightTrigger when nintendo => "ZR",
             Buttons.A when playStation => "CROSS", Buttons.B when playStation => "CIRCLE",
             Buttons.X when playStation => "SQUARE", Buttons.Y when playStation => "TRIANGLE",
             Buttons.LeftTrigger => playStation ? "L2" : "LT", Buttons.RightTrigger => playStation ? "R2" : "RT",

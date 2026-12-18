@@ -75,11 +75,11 @@ internal sealed partial class FarClaimGame
         draw.Rect(60, 607, 266, 1, Ink.Line);
         var corridor = campaign.AssessCorridor();
         var ratification = campaign.QuoteRatification(campaign.State.RatificationPath);
-        Label("LARGEST SUPPLIED GROUP", 61, 630, Ink.Amber);
+        Label("CONNECTED FOR VICTORY", 61, 630, Ink.Amber);
         draw.Head($"{corridor.Connected} / {CorridorClaimGoal} sectors", 61, 654, 32, Ink.Text);
         Segments(61, 694, 265, 7, corridor.Connected / (float)CorridorClaimGoal, Ink.Amber, CorridorClaimGoal);
         DrawTrimmed(log.Won ? $"RECORDED HOLD {corridor.Hold}/{ratification.HoldSeconds} S"
-            : $"{corridor.Supplied}/{corridor.Claims} SUPPLIED · HOLD {corridor.Hold}/{ratification.HoldSeconds} S", 61, 713, 265, 13, Ink.Dim);
+            : $"{corridor.Claims - corridor.Supplied} DARK · HOLD {corridor.Hold}/{ratification.HoldSeconds} S", 61, 713, 265, 13, Ink.Dim);
         Segments(61, 736, 265, 6, corridor.Hold / (float)ratification.HoldSeconds, Ink.Mint, 18);
         if (campaign.RevocationSecondsLeft is { } review)
         {

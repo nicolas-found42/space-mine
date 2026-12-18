@@ -86,7 +86,7 @@ internal sealed partial class FarClaimGame
     private (string Heading, (string[] Keys, string Text)[] Rows)[] ControllerHandbook =>
     [
         ("FLY THE SHIP", [
-            ([bindings.SwapFlightSticks ? "RS" : "LS", bindings.SwapFlightSticks ? "LS" : "RS"], "Thrust and strafe / aim and turn"),
+            ([bindings.SwapFlightSticks ? "RS" : "LS", bindings.SwapFlightSticks ? "LS" : "RS"], settings.ShipRelativeMovement ? "Thrust and strafe / aim and turn" : "Steer and move / aim guns within their arc"),
             ([FlightKey(Buttons.LeftShoulder), FlightKey(Buttons.RightShoulder)], "Brake / shield boost"),
             ([FlightKey(Buttons.LeftStick), FlightKey(Buttons.RightStick)], "Spool travel / turn and stop"),
             ([FlightKey(Buttons.A), FlightKey(Buttons.B)], "Berth / jump through the locked gate"),
@@ -99,10 +99,11 @@ internal sealed partial class FarClaimGame
             ([FlightKey(Buttons.Y), PadLabel(Buttons.Back)], "Mining operations / Atlas"),
             ([PadLabel(Buttons.Start)], "Open or close Settings")]),
         ("OPERATE A DECK", [
-            (["DPAD", "LS"], "Move focus; hold to repeat"),
+            (["DPAD", "LS"], "Step through controls / point the cursor"),
+            ([PadLabel(Buttons.Back)], "Hold for the cockpit cursor. Tap for Atlas."),
             ([PadLabel(Buttons.A), PadLabel(Buttons.B)], "Activate / go back"),
             ([PadLabel(Buttons.LeftShoulder), PadLabel(Buttons.RightShoulder)], "Workspace / focus primary action"),
-            (["DPAD LEFT", "DPAD RIGHT"], "Adjust a focused mixer slider"),
+            (["LEFT", "RIGHT"], "Adjust a focused mixer slider"),
             ([PadLabel(Buttons.X), PadLabel(Buttons.Y)], "Naming · add chosen letter / erase")])
     ];
 
@@ -196,7 +197,16 @@ internal sealed partial class FarClaimGame
             var tags = keys.Where(key => !bindings.Map.TryGetValue(key, out var value) || value != Keys.None)
                 .Select(key => bindings.Map.ContainsKey(key) ? Shortcut(key) : key);
             var caption = string.Join(" / ", tags);
-            DrawTrimmed(caption, left, row, keyColumn - 12, keySize, Ink.Amber);
+            if (handbookPage == HandbookPage.Controller)
+            {
+                var at = left;
+                foreach (var key in keys)
+                {
+                    Keycap(key, at, row, Ink.Text);
+                    at += KeyWidth(key) + 12;
+                }
+            }
+            else DrawTrimmed(caption, left, row, keyColumn - 12, keySize, Ink.Amber);
             row += Math.Max(spacious ? WideHandbook ? 32 : 47 : 33,
                 DrawGuideParagraph(description, left + keyColumn, row, width - keyColumn, bodySize, Ink.Text) + 5);
         }

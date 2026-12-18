@@ -394,7 +394,7 @@ internal sealed partial class FarClaimGame
             (int)MathF.Ceiling(width), (int)MathF.Ceiling(draw.Mono.LineHeight(size))));
         if (size == 15 && tint == Ink.Amber)
         {
-            CutFill(new((int)left - 6, (int)position.Y - 1, (int)width + 12, 17), 4, Ink.Amber);
+            CutFill(new((int)left - 6, (int)position.Y - 1, (int)width + 12, (int)MathF.Ceiling(size * draw.UiScale) + 2), 4, Ink.Amber);
             tint = Ink.Background;
         }
         else draw.Rect(left - 2, position.Y, width + 4, size + 1, Ink.Alpha(Ink.Background, 208));
@@ -952,7 +952,7 @@ internal sealed partial class FarClaimGame
     {
         Span<char> buf = stackalloc char[32];
         var w = new AtlasBoard.SpanWriter(buf);
-        var labelPos = position + new Vector2(0, 44f);
+        var labelPos = position + new Vector2(0, 25 + MathF.Ceiling(draw.Mono.LineHeight(15)));
         if (atlasLens != AtlasLens.Standard)
         {
             var reading = campaign.GetAtlasLensReading(sector.Id, atlasLens);
@@ -1220,6 +1220,13 @@ internal sealed partial class FarClaimGame
 
     private void DrawMapFocusHint(int right, int y)
     {
+        if (controllerActive)
+        {
+            var padKey = MapMarkerHasFocus ? PadLabel(Microsoft.Xna.Framework.Input.Buttons.A) : PadLabel(Microsoft.Xna.Framework.Input.Buttons.LeftShoulder);
+            Keycap(padKey, right - KeyWidth(padKey), y, Cyan);
+            draw.Right(MapMarkerHasFocus ? "SELECT" : "FOCUS MAP", right - KeyWidth(padKey) - 7, y + 4, 13, Ink.Dim);
+            return;
+        }
         if (MapMarkerHasFocus)
         {
             var enter = right - (int)MathF.Ceiling(draw.Mono.Measure("SELECT", 13)) - 6 - KeyWidth("ENTER");

@@ -1,64 +1,66 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 
 namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private bool firstRunGlyphPlayStation;
-
     private void DrawFirstRunPicker()
     {
-        Surface(new(216, 123, 1008, 655), Cyan);
-        draw.Head("How do you want to fly?", 273, 168, 52, Ink.Text);
-        Label("PICK A CONTROL SCHEME    /    CHANGE ANY TIME IN SETTINGS → INPUT OPTIONS", 275, 251, Cyan);
-
-        var padConnected = lastGamepad.IsConnected;
-        var padHint = firstRunGlyphPlayStation ? "L1 brake · L2 cut" : "LB brake · LT cut";
-        const int cardY = 310;
-        const int cardW = 288;
-        const int cardH = 200;
-        const int gap = 24;
-        var cards = new (string Label, string Description, Action Choose)[]
+        Surface(new(190, 78, 1060, 744), Cyan);
+        Section("FAR CLAIM   /   PILOT INDUCTION", 250, 117, Cyan, Mark.Pilot);
+        draw.Head("How do you want to fly?", 248, 149, 48, Ink.Text);
+        var connected = lastGamepad.IsConnected;
+        var device = !connected ? "Connect a controller to begin" :
+            controllerName.Length > 0 ? controllerName : $"{PadFamily.ToUpperInvariant()} controller";
+        DrawTrimmed(device, 250, 227, 545, 16, connected ? Ink.Mint : Ink.Dim);
+        Control(new(826, 215, 364, 40), "FIRST RUN GLYPH FAMILY", CycleGlyphFamily,
+            visible: GlyphCaption, accessibleText: $"Button icons, {GlyphCaption}. Change family.");
+        var panel = new Rectangle(250, 274, 940, 250);
+        Control(panel, "FIRST RUN CONTROLLER", () => ChooseFirstRun(null), primaryFocus: connected,
+            visible: "", accessibleText: "Controller recommended. Left stick steers and moves. Right stick aims guns.");
+        draw.Head("Controller", 282, 295, 34, Ink.Text);
+        Label("RECOMMENDED", 550, 310, Ink.Amber);
+        if (connected)
         {
-            ("CLASSIC KEYBOARD", "A/D turn · W thrust · Space brake. Q survey · R cut · E dock.",
-                SkipFirstRun),
-            ("KEYBOARD + MOUSE", "Move mouse to steer. W/S thrust or reverse · A/D strafe · LMB cut · RMB fire.",
-                () => ChooseFirstRun(ControlScheme.KeyboardMouse)),
-            ("CONTROLLER", padConnected ? $"RS aim · LS up thrusts forward. {padHint}. D-pad to choose."
-                : "Connect a pad, then pick this card. Glyph family chosen below.",
-                () => ChooseFirstRun(null, firstRunGlyphPlayStation ? "playstation" : "xbox"))
-        };
-
-        for (var i = 0; i < cards.Length; i++)
-        {
-            var (label, description, choose) = cards[i];
-            var x = 274 + i * (cardW + gap);
-            var rect = new Rectangle(x, cardY, cardW, cardH);
-            Control(rect, $"FIRST RUN {label}", choose,
-                glyph: Mark.Pilot, primaryFocus: i == (controllerActive ? 2 : 0),
-                visible: label, accessibleText: $"{label}. {description}");
-            DrawGuideParagraph(description, x + 12, cardY + 130, cardW - 24, 13, Ink.Text);
+            PadIcon(PadLabel(Buttons.A), 1005, 306);
+            Label("SELECT", 1044, 308, Ink.Text);
         }
-
-        var glyphY = cardY + cardH + 20;
-        Control(new(274 + 2 * (cardW + gap), glyphY, cardW, 36), "FIRST RUN GLYPH FAMILY", () =>
+        void Guide(int x, int y, string key, string action)
         {
-            firstRunGlyphPlayStation = !firstRunGlyphPlayStation;
-        }, selected: firstRunGlyphPlayStation, style: ControlStyle.Toggle,
-            visible: firstRunGlyphPlayStation ? "GLYPHS · PLAYSTATION" : "GLYPHS · XBOX");
-
-        Control(new(274, 673, 288, 49), "SKIP · USE CLASSIC", SkipFirstRun, glyph: Mark.Menu);
+            PadIcon(key, x, y);
+            DrawTrimmed(action, x + 46, y + 2, 342, 15, Ink.Text);
+        }
+        Guide(284, 369, "LS", "Tilt to turn. Push to fly.");
+        Guide(284, 414, "RS", "Aim guns within their arc");
+        Guide(284, 459, PadLabel(Buttons.LeftShoulder), "Brake before contact");
+        Guide(730, 369, PadLabel(Buttons.X), "Survey a rock");
+        Guide(730, 414, PadLabel(Buttons.LeftTrigger), "Cut straight ahead");
+        Guide(730, 459, PadLabel(Buttons.A), "Dock or select");
+        DrawTrimmed(connected ? $"LS cursor  ·  D-pad focus  ·  Hold {PadLabel(Buttons.Back)} in flight for cursor"
+            : "Use a keyboard now or connect a controller. You can switch during play.", 252, 543, 940, 16, Ink.Text);
+        Section("KEYBOARD OPTIONS", 250, 592, Cyan, Mark.Menu);
+        Control(new(250, 626, 455, 55), "FIRST RUN CLASSIC KEYBOARD", () => ChooseFirstRun(ControlScheme.Classic),
+            primaryFocus: !connected, visible: "CLASSIC KEYBOARD");
+        Control(new(735, 626, 455, 55), "FIRST RUN KEYBOARD + MOUSE", () => ChooseFirstRun(ControlScheme.KeyboardMouse),
+            visible: "KEYBOARD + MOUSE");
+        DrawGuideParagraph("A/D turn · W thrust · Space brake · Q survey · R cut · E dock.", 255, 695, 445, 14, Ink.Dim);
+        DrawGuideParagraph("Move mouse to steer. W/S thrust or reverse · A/D strafe · LMB cut · RMB fire.", 741, 695, 442, 14, Ink.Dim);
+        Control(new(250, 757, 410, 42), "SKIP TUTORIAL", SkipFirstRun, shortcut: connected ? PadLabel(Buttons.B) : null, visible: "SKIP TUTORIAL");
+        DrawTrimmed("You can return from Settings.", 741, 766, 446, 14, Ink.Dim);
     }
 
-    private void SkipFirstRun() => ChooseFirstRun(ControlScheme.Classic);
+    private void SkipFirstRun() => ChooseFirstRun(controllerActive ? null : ControlScheme.Classic, skip: true);
 
-    private void ChooseFirstRun(ControlScheme? scheme, string glyphFamily = "xbox")
+    private void ChooseFirstRun(ControlScheme? scheme, bool skip = false)
     {
         settings.FirstRunCompleted = true;
-        settings.GlyphFamily = glyphFamily;
         if (scheme is not null) ApplyKeyboardScheme(scheme);
         ApplyPadPreset(PadPresetInfo.Standard);
+        settings.OfferTraining = !skip;
+        settings.OnboardingEnabled = !skip;
         SaveGameSettings();
         Navigate(Deck.Setup);
+        if (!skip) OpenTraining(beforeLaunch: true);
     }
 }

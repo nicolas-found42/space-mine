@@ -50,6 +50,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawSetup()
     {
+        if (trainingOpen) { DrawTraining(); return; }
         if (demoEnded)
         {
             DrawDemoEnd();

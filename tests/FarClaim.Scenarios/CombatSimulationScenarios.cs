@@ -128,6 +128,18 @@ internal static class CombatSimulationScenarios
         Console.WriteLine($"  gimbal: target {Degrees(bearing):0.0} deg off the bow, bolt left at {Degrees(launched):0.0} deg");
         Check.That(MathF.Abs(launched - bearing) < .6f * MathF.PI / 180f, "The gimbal did not swing the bolt onto the target.");
 
+        // A manual bearing overrides automatic lead but cannot exceed the installed mount.
+        var (manual, pilot) = Range();
+        Spawn(manual, Banner.Cinder, Hull.Frigate, new(400, 621), Duty.Standby, MathF.PI);
+        manual.Step(fire with { WeaponBearing = -MathF.PI / 2 });
+        var limit = Catalog.Gimbal(Module.Coilgun);
+        Check.That(MathF.Abs(FirstShot(manual, pilot) + limit) < .001f && pilot.Heading == 0,
+            "Manual gun control turned the ship, followed the auto lock or exceeded the gun arc.");
+        Check.That(Campaign.ManualGunOffset(pilot, Module.ArcLance, 1) == Catalog.Gimbal(Module.ArcLance) &&
+            Campaign.ManualGunOffset(pilot, Module.Coilgun, .01f) == .01f,
+            "Independent mount limits or fine gun input changed.");
+        Console.WriteLine("  manual gimbal: clipped to the coilgun arc without turning the hull.");
+
         // Outside the cone the gun stays bow-fixed.
         var (outside, wide) = Range();
         Spawn(outside, Banner.Cinder, Hull.Frigate, new(400, 600 + 400 * MathF.Tan(10f * MathF.PI / 180f)), Duty.Standby, MathF.PI);

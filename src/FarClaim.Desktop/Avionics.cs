@@ -90,10 +90,20 @@ internal sealed partial class FarClaimGame
 
     private const int KeyTextSize = 14;
 
-    private int KeyWidth(string key) => Math.Max(24, (int)MathF.Ceiling(draw.Mono.Measure(key, KeyTextSize)) + 12);
+    private bool UsingPadIcons => controllerActive || deck == Deck.FirstRun ||
+        deck == Deck.Help && handbookPage == HandbookPage.Controller ||
+        deck == Deck.Settings && showControllerBindings;
+
+    private int KeyWidth(string key) => UsingPadIcons && IsPadKey(key) ? PadKeyWidth(key) : Math.Max(24, (int)MathF.Ceiling(draw.Mono.Measure(key, KeyTextSize)) + 12);
 
     private void Keycap(string key, int x, int y, Color tint)
     {
+        if (UsingPadIcons && IsPadKey(key))
+        {
+            PadIcon(key, x, y);
+            draw.DrawnStrings?.Add(key);
+            return;
+        }
         var width = KeyWidth(key);
         CutFill(new(x, y, width, 22), 3, Ink.Background);
         CutOutline(new(x, y, width, 22), 3, Ink.Alpha(tint, 160));
@@ -127,7 +137,7 @@ internal sealed partial class FarClaimGame
     {
         var hit = box;
         hit.Offset(0, yHitOffset);
-        var hovered = !controllerActive && hit.Contains(cursor.ToPoint());
+        var hovered = (!controllerActive || menuPointer != null) && hit.Contains(cursor.ToPoint());
         var keyedHit = HasKeyboardFocus(hit, label);
         var hover = enabled && hovered;
         var keyed = enabled && keyedHit;
@@ -164,12 +174,19 @@ internal sealed partial class FarClaimGame
 
         var text = visible ?? label;
         var drawn = text;
-        if (enabled && primaryFocus) shortcut = controllerActive ? PadLabel(keyed ? Buttons.A : Buttons.RightShoulder) :
+        if (enabled && primaryFocus && label != "FIRST RUN CONTROLLER") shortcut = controllerActive ? PadLabel(keyed ? Buttons.A : Buttons.RightShoulder) :
             InputBindings.KeyLabel(bindings.Get(keyed ? Bind.Activate : Bind.PrimaryFocus));
         if (shortcut is null && text.EndsWith(']') && text.LastIndexOf(" [", StringComparison.Ordinal) is var start && start >= 0)
         {
             shortcut = text[(start + 2)..^1];
             text = text[..start];
+        }
+        if (controllerActive && !(deck == Deck.Settings && !showControllerBindings && settingsPage == SettingsPage.Keyboard))
+        {
+            if (shortcut == "ESC") shortcut = PadLabel(Buttons.B);
+            else if (shortcut is not null && !IsPadKey(shortcut) && shortcut != "?") shortcut = null;
+            if (enabled && deck != Deck.Cockpit && (keyed || hover) && shortcut is null && text.Length > 0)
+                shortcut = PadLabel(Buttons.A);
         }
         var left = box.X + 6;
         var right = box.Right - 6;

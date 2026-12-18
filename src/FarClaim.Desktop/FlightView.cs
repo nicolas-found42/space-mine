@@ -46,7 +46,7 @@ internal sealed partial class FarClaimGame
     private bool FirstSaleComplete => campaign.State.Progress.Sold >= Campaign.FirstSaleTons;
     private bool SecondHullReady => campaign.State.Progress.Commissioned > 0 ||
         campaign.State.Ships.Any(ship => ship.Banner == Banner.Freehold && ship.Alive && ship.Id != campaign.Flagship.Id);
-    private bool TutorialLocksActive => settings.OnboardingEnabled && probeDirectory is null;
+    private bool TutorialLocksActive => settings.OnboardingEnabled && (probeDirectory is null || settings.GuidedCampaign);
     private string? CharterLockReason => TutorialLocksActive && !FirstSaleComplete
         ? "Complete the first Exchange sale to unlock Charters."
         : null;
@@ -70,12 +70,15 @@ internal sealed partial class FarClaimGame
     private string CharterKey => controllerActive
         ? campaign.Flagship.Docked ? BrakeKey : ""
         : Shortcut(Bind.Charters);
+    private string MoveStick => bindings.SwapFlightSticks ? "RS" : "LS";
     private string ThrustKey => controllerActive
-        ? (bindings.SwapFlightSticks ? "RS" : "LS") + (settings.InvertThrust ? " down" : " up")
+        ? MoveStick + (!settings.ShipRelativeMovement ? "" : settings.InvertThrust ? " down" : " up")
         : Shortcut(Bind.Thrust);
     private string TurnHint => controllerActive ? $"{AimStick} aim" : MouseFlightHints ? "Mouse steers" :
         $"{Shortcut(Bind.TurnLeft)}/{Shortcut(Bind.TurnRight)} turn";
-    private string MovementHint => $"{TurnHint} · {ThrustKey} thrust · {BrakeKey} brake";
+    private string MovementHint => controllerActive && !settings.ShipRelativeMovement
+        ? $"{MoveStick} steer · {AimStick} guns · {BrakeKey} brake"
+        : $"{TurnHint} · {ThrustKey} thrust · {BrakeKey} brake";
     private bool GuidingReturn => settings.OnboardingEnabled && !FirstSaleComplete && TonsToLoad == 0;
     private int TonsToLoad => Math.Max(0, Campaign.FirstSaleTons - campaign.State.Progress.Sold - campaign.Flagship.Payload);
 
@@ -1849,7 +1852,7 @@ internal sealed partial class FarClaimGame
             () => radialPinned = !radialPinned, selected: radialPinned, style: ControlStyle.Secondary,
             visible: radialPinned ? "CLOSE" : "RADIAL", tint: Ink.Amber);
         DrawSeismograph();
-        if (!settings.OnboardingEnabled) return;
+        if (!settings.OnboardingEnabled || practice != null) return;
         if (!ship.Docked && ship.Cargo.Ice > 0 && fuelTipShownFor == campaign.State.Progress && fuelTipSeconds > 0 &&
             !ShowDockAction(ship, sector) && LockedGate(ship) == null)
         {
@@ -1871,6 +1874,21 @@ internal sealed partial class FarClaimGame
             SortieTask.Berth or SortieTask.Sell or SortieTask.FindExchange or SortieTask.Depart => 4,
             _ => CheckoutStep
         };
+        if (settings.GuidedCampaign && FirstSaleComplete && practice == null)
+        {
+            var index = CurrentLesson();
+            var card = new Rectangle(420, 152, 616, 91);
+            if (Reserve(card, 6))
+            {
+                CutFill(card, 8, Instrument);
+                CutOutline(card, 8, Cyan);
+                Section(Lessons[index].ToUpperInvariant(), 434, 161, Ink.Amber, Mark.Pilot);
+                DrawTrimmed(MissionStep(index), 434, 186, 588, 15, Ink.Text);
+                var hint = controllerActive ? $"{PadLabel(Buttons.Start)} then {PadLabel(Buttons.Y)}" : $"{Shortcut(Bind.Back)} then Tutorial";
+                DrawTrimmed($"{MissionProgress(index)}   ·   {hint} for details", 434, 214, 588, 14, Ink.Dim);
+            }
+            return;
+        }
         if (step > 5) return;
         var box = new Rectangle(420, 152, 616, settings.UiScalePercent == 100 ? 86 : 101);
         if (!Reserve(box, 6)) return;
