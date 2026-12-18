@@ -78,7 +78,11 @@ internal sealed partial class FarClaimGame
                 => "Miner dispatched. Check its status and wait for cargo.",
             10 => "Fleet · Mine ore at Wake. Set Exchange. Transmit Order.",
             11 when port?.Has(Facility.Refinery) != true => "Station · Facilities · Build a refinery at home.",
-            11 => "Send raw ore to the refinery depot. Let it process.",
+            11 when port.Integrity <= 0 => "Repair the station to restart its refinery.",
+            11 when Campaign.DepotSpendable(port, Material.Ore, PortSupplyPriority.Industry) >= 2 ||
+                Campaign.DepotSpendable(port, Material.Ice, PortSupplyPriority.Industry) >= 2 =>
+                "Inputs stocked. Watch refinery output and storage.",
+            11 => "Deliver 2 t of ore or ice to the refinery depot.",
             12 => $"Plot a nearby lane in Atlas. Fly to the gate. Jump with {(controllerActive ? FlightKey(Buttons.B) : Shortcut(Bind.Jump))}.",
             13 => "Station · Facilities · Check relay costs at a new site.",
             14 => "Atlas · Routes · Supply the dark relay with cells.",
@@ -100,6 +104,10 @@ internal sealed partial class FarClaimGame
     }
 
     // Focus never executes an order. Confirmation is always a separate press.
+    private string GuidedDispatchTarget => orderDuty != Duty.Mine ? "MINE"
+        : !sellFleetCargo && DraftModeForDuty == OrderMode.Recurring ? "EXCHANGE SETTLEMENT"
+        : "TRANSMIT ORDER";
+
     private int GuidedFocus()
     {
         if (!settings.GuidedCampaign || practice != null || deck is not (Deck.Station or Deck.Fleet or Deck.Charter or Deck.Atlas))
@@ -114,7 +122,7 @@ internal sealed partial class FarClaimGame
             9 when deck == Deck.Station && service == ServicePage.Shipyard &&
                 campaign.Local.Port?.LastLaunchedHull is { } id && campaign.Find(id) is { Alive: true } ship => $"MANAGE {ship.Name}",
             9 => deck == Deck.Fleet ? "RECRUIT CREW" : "FLEET F2",
-            10 => deck == Deck.Fleet ? orderDuty == Duty.Mine ? "TRANSMIT ORDER" : "MINE" : "FLEET F2",
+            10 => deck == Deck.Fleet ? GuidedDispatchTarget : "FLEET F2",
             11 or 13 when deck != Deck.Station => "STATION F4",
             11 or 13 when service != ServicePage.Facilities => "FACILITIES",
             12 or 14 or 22 when deck != Deck.Atlas => "ATLAS TAB",
@@ -135,8 +143,8 @@ internal sealed partial class FarClaimGame
         var primary = GuidedFocus();
         var canFocus = primary >= 0 || hotspots.Exists(h => h.Enabled && h.PrimaryFocus);
         var hint = controllerActive && canFocus
-            ? $"{PadLabel(Buttons.RightShoulder)} focus   {PadLabel(Buttons.A)} confirm"
+            ? $"{PadLabel(Buttons.RightShoulder)} focus next · {PadLabel(Buttons.A)} confirm"
             : MissionProgress(index);
-        DrawTrimmed(hint, 1060, 88, 334, 15, Cyan);
+        DrawTrimmed(hint, 1054, 88, 355, 14, Cyan);
     }
 }

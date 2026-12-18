@@ -1616,7 +1616,8 @@ internal sealed partial class FarClaimGame : Game
             focusOrderAfterRecruit = false;
             if (deck == Deck.Fleet)
             {
-                focus = nextHotspots.FindIndex(item => item is { Enabled: true, Label: "TRANSMIT ORDER" });
+                var next = settings.GuidedCampaign && CurrentLesson() == 10 ? GuidedDispatchTarget : "TRANSMIT ORDER";
+                focus = nextHotspots.FindIndex(item => item.Enabled && item.Label == next);
                 if (focus < 0)
                 {
                     var duty = orderDuty.ToString().ToUpperInvariant();

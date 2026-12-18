@@ -263,7 +263,8 @@ internal sealed partial class FarClaimGame
         }
         if (Press(Buttons.A))
         {
-            ActivateFocused();
+            if (focus < 0 && settings.GuidedCampaign && deck == Deck.Charter) FocusPrimaryAction();
+            else ActivateFocused();
             return true;
         }
         return false;

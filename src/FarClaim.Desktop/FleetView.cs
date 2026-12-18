@@ -316,7 +316,12 @@ internal sealed partial class FarClaimGame
         else if (!owner && orderDuty != Duty.Standby)
         {
             var missing = ship.RequiredCrew - ship.Crew;
-            if (missing > 0) Label($"Hire {missing} at the current yard wage to activate this order.", 489, 436, Ink.Amber);
+            if (missing > 0)
+            {
+                var quote = campaign.QuoteCrewHire(ship.Sector, missing);
+                DrawTrimmed(quote.Count == 0 ? "Bring the ship to a yard to hire crew."
+                    : $"Hire {missing} for {quote.Cost:N0} cr to activate this order.", 489, 436, 850, 15, Ink.Amber);
+            }
             else if (orderDuty == Duty.Haul && orderStart == orderEnd)
                 Label("Select two different ports for this haul.", 489, 436, Ink.Amber);
             else if (ship.Order.Duty == Duty.Standby)
@@ -471,12 +476,13 @@ internal sealed partial class FarClaimGame
                 canTransmit, style: unchangedBlockedDraft ? ControlStyle.Secondary : ControlStyle.Primary,
                 glyph: Mark.Radio, primaryFocus: !unchangedBlockedDraft && !needsCrew && canTransmit,
                 disabledReason: canTransmit ? null : transmitBlocker, pending: pending);
+            var hire = campaign.QuoteCrewHire(ship.Sector, ship.RequiredCrew - ship.Crew);
             Control(new(775, 677, 271, 44), "RECRUIT CREW", () =>
             {
                 if (Apply(new Recruit(captured, ship.RequiredCrew)).Ok && !pointerActivation && ship.Crew >= ship.RequiredCrew)
                     focusOrderAfterRecruit = true;
             },
-                needsCrew, glyph: Mark.Fleet, visible: needsCrew ? $"HIRE {ship.RequiredCrew - ship.Crew} CREW" : null,
+                needsCrew, glyph: Mark.Fleet, visible: hire.Count > 0 ? $"HIRE {hire.Count} CREW · {hire.Cost:N0} CR" : null,
                 primaryFocus: needsCrew, disabledReason: needsCrew ? null : "CREW COMPLEMENT FULL");
             var helmBlocker = HelmBlocker(ship);
             Control(new(1062, 677, 271, 44), "TAKE HELM", () => Apply(new SwitchFlagship(captured)),

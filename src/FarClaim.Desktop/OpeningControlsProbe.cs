@@ -519,6 +519,11 @@ internal sealed partial class FarClaimGame
                 break;
             case 112:
                 Expect("Claim a reward", "No award objective in Charters.");
+                focus = -1;
+                var previousBalance = campaign.Credits;
+                Pad(Buttons.A);
+                if (focus < 0 || !hotspots[focus].PrimaryFocus || campaign.Credits != previousBalance)
+                    throw new InvalidOperationException("An unfocused charter confirm must select without spending.");
                 campaign.State.Progress.Settled = 1;
                 campaign.State.Progress.Earned |= 1;
                 Pad(Buttons.RightShoulder);
@@ -545,8 +550,33 @@ internal sealed partial class FarClaimGame
                 Expect("Hire crew", "No crew objective on the hiring screen.");
                 Pad(Buttons.RightShoulder);
                 RequireFocus("RECRUIT CREW");
+                var hireCost = campaign.QuoteCrewHire(Catalog.Home, 1).Cost;
+                Expect($"HIRE 1 CREW · {hireCost} CR", "Hire price not shown.");
+                var beforeHire = campaign.Credits;
                 Pad(Buttons.A);
+                if (beforeHire - campaign.Credits != hireCost) throw new InvalidOperationException("Hire price changed.");
                 if (CurrentLesson() != 10) throw new InvalidOperationException("Hiring did not advance to dispatch.");
+                captureNext = "48-exchange-focus";
+                break;
+            case 118:
+                RequireFocus("EXCHANGE SETTLEMENT");
+                Pad(Buttons.RightShoulder);
+                RequireFocus("EXCHANGE SETTLEMENT");
+                Pad(Buttons.A);
+                break;
+            case 120:
+                Pad(Buttons.RightShoulder);
+                RequireFocus("TRANSMIT ORDER");
+                Pad(Buttons.A);
+                if (campaign.Find(selectedShip)?.Order is not { Duty: Duty.Mine, SettleAtExchange: true })
+                    throw new InvalidOperationException("First assignment missed the selected buyer.");
+                var home = campaign.Local.Port!;
+                home.Facilities |= Facilities.Refinery;
+                home.Stock = new(Ore: 1);
+                if (!MissionStep(11).Contains("Deliver 2 t")) throw new InvalidOperationException("Missing input advice.");
+                home.Stock = new(Ore: 2);
+                if (!MissionStep(11).Contains("Inputs stocked")) throw new InvalidOperationException("Overstock advice.");
+                Console.WriteLine("Guided dispatch passed: charter focus only, price matches hire debit, Exchange before transmit, active sale order, 1 t versus 2 t refinery stock.");
                 settings.TrackedLesson = 17;
                 if (CurrentLesson() != 17) throw new InvalidOperationException("Side goal did not track.");
                 campaign.State.Progress.Condensed = 1;
