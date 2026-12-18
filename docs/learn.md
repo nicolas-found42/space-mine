@@ -26,6 +26,10 @@ Open **Company Plan** from a lesson after the first sale to compare crew jobs an
 
 A new relay needs 16 seconds of control after it charges. A nearly empty depot can go dark again during the next recharge. Aim for a buffer of 15 cells per relay. When there is plenty of ice but the refinery falls behind, open **Wake Facilities** and review **Expand Port**. The upgrade increases output and consumes credits, alloy and cells. If a stocked port stays offline, check for hostile ships and broken links in **Atlas → Routes**.
 
+At level II and above, leave one alloy and one silica in the depot for each 120-second upkeep cycle. The station also needs credits in its own treasury. Missing a payment cuts affected output to 60% until a successful cycle. **Company Plan → Silica** drafts a mining order. Review what the selected ship was doing before you transmit it.
+
+During a corridor crisis, check the lower left of **Fleet**. Tactical Steel uses local defenses. Industrial Leverage uses the displayed treaty, supplies or credits. During the final stress test, relay charge drains 50% faster while the hold is running. Recheck the pledged ports in Security after an outage.
+
 ## The chart
 
 A seed determines the layout you preview. Classic lanes use the original network. Seeded lanes vary with the seed. A slash through a system means deadspace. Ships can pass through, but you can’t place a relay there. Count the usable stops when you plan a route.

@@ -23,9 +23,16 @@ internal sealed partial class FarClaimGame
 
     private (Ship Ship, Order Order)? MineDraft(Material material, bool sell)
     {
-        var miner = campaign.State.Ships.Where(s => CanSuggestWorker(s) && s.Hull is Hull.Rig or Hull.Miner)
-            .MinBy(s => s.Order.Duty == Duty.Mine && s.Order.Material == material && s.Order.SettleAtExchange == sell
-                ? 0 : s.Order.Duty == Duty.Standby ? 1 : s.Order.Duty == Duty.Haul ? 2 : s.Order.SettleAtExchange ? 4 : 3);
+        var miners = campaign.State.Ships.Where(s => CanSuggestWorker(s) && s.Hull is Hull.Rig or Hull.Miner).ToArray();
+        var miner = miners.MinBy(s =>
+        {
+            if (s.Order.Duty == Duty.Mine && s.Order.Material == material && s.Order.SettleAtExchange == sell &&
+                s.Order.Destination == Catalog.Home) return 0;
+            if (s.Order.Duty == Duty.Standby) return 1;
+            if (miners.Any(other => other != s && other.Order == s.Order)) return 2;
+            if (s.Order.Duty == Duty.Haul) return 3;
+            return s.Order.SettleAtExchange ? 5 : 4;
+        });
         if (miner == null) return null;
         var start = miner.TransitSeconds > 0 ? miner.Next : miner.Sector;
         var belt = campaign.State.Sectors.FirstOrDefault(s => campaign.Charted(s.Id) &&
@@ -134,10 +141,25 @@ internal sealed partial class FarClaimGame
         }
         var pending = progress.Earned & ~progress.Settled;
         var next = AcquisitionTarget();
-        DrawTrimmed(next == null ? "Use Atlas to find an empty site. Influence grows beside peaceful neighbours." :
+        if (ports.Length >= 7)
+            DrawTrimmed("Keep 15 cells per relay. Review the ship in Fleet. Transmitting replaces its current order.", 152, 646, 1120, 16, Ink.Text);
+        else DrawTrimmed(next == null ? "Use Atlas to find an empty site. Influence grows beside peaceful neighbours." :
             $"At 100 influence you can acquire {Catalog.Sector(next.Id).Name}. Supply it after the transfer.", 152, 646, 1120, 16, Ink.Text);
-        DrawTrimmed($"Transmit replaces the job in amber. Use an empty hold. Aim for 15 cells per relay. Hauls · {progress.HaulDeliveries}",
-            152, 679, 1130, 15, Ink.Dim);
+        if (home is { Owner: Banner.Freehold, Level: >= 2 } && campaign.StationUpkeepCost(home) > 0)
+        {
+            var draft = MineDraft(Material.Silica, false);
+            var upkeep = home.Processing.UpkeepUnfunded ? "Treasury short" :
+                home.Processing.UpkeepThrottled ? "60% output" : "Wake upkeep";
+            DrawTrimmed($"{upkeep} · {home.Stock.Silica} silica, {home.Stock.Alloy} alloy · Uses 1 each in {Math.Max(1, 120 - home.Processing.UpkeepSeconds)}s",
+                152, 689, 818, 16, home.Processing.UpkeepThrottled ? Ink.Amber : Ink.Text);
+            Control(new(980, 678, 300, 39), "SILICA DRAFT", () =>
+            {
+                if (draft is { } offer) ReviewWork(offer.Ship, offer.Order);
+            }, draft != null, visible: draft is { } silica ? $"SILICA · {silica.Ship.Name}" : "MINE SILICA",
+                disabledReason: "NEED A MINER AND SILICA BELT", tint: Cyan);
+        }
+        else DrawTrimmed($"Transmit replaces the job in amber. Use an empty hold. Aim for 15 cells per relay. Hauls · {progress.HaulDeliveries}",
+            152, 686, 1130, 15, Ink.Dim);
         void Visit(int index)
         {
             var link = LessonDestination(index);

@@ -1081,22 +1081,43 @@ internal sealed partial class FarClaimGame
 
     private void DrawCorridorCrisisPanel(CorridorCrisisSummary crisis)
     {
-        var cost = campaign.QuoteCorridorCrisisCost(CorridorCrisisResponse.IndustrialLeverage);
+        var terms = campaign.CrisisTerms(selectedSector);
+        var cost = terms?.Cost ?? 0;
         var leverageBlocker = cost > campaign.Credits ? $"NEED {cost - campaign.Credits:N0} CR" : null;
         var tacticalSector = campaign.QuoteTacticalCrisisSector();
         var tacticalBlocker = tacticalSector is not null ? null : "NEED ESCORT, BATTERY, OR PRISM/STASIS HULL";
         Section("CORRIDOR CRISIS", 60, 602, Ink.Red, Mark.Warning);
         draw.Card(new(60, 628, 360, 68), Ink.CardTop, Ink.Inset, Ink.Border, Ink.Red, 3);
-        DrawTrimmed($"{crisis.Kind} · {crisis.SecondsLeft}s · {crisis.RequiredClaims} CLAIMS",
-            72, 636, 336, 12, Ink.Red);
-        DrawTrimmed(crisis.Status, 72, 658, 336, 11, Ink.Text);
+        var warning = crisis.Kind switch
+        {
+            CorridorCrisisKind.RatificationStressTest => "Hold drains relays 50% faster",
+            CorridorCrisisKind.CinderRaiderSurge => "Raiding wings jam a supply lane",
+            _ => "Meridian transit tariff"
+        };
+        DrawTrimmed($"{warning} · {crisis.SecondsLeft}s", 72, 636, 336, 13, Ink.Red);
+        var state = campaign.State.CorridorCrises!;
+        string MarkOf(int id) => id >= 0 && id < Catalog.SectorCount ? Catalog.Sector(new(id)).Mark : "—";
+        var area = state.JammedSector >= 0 ? $"Jamming · {MarkOf(state.JammedSector)}" :
+            $"Lane · {MarkOf(state.TargetSectorA)} to {MarkOf(state.TargetSectorB)}";
+        DrawTrimmed(area, 259, 603, 159, 13, Ink.Text);
+        var payment = terms is { Cells: > 0 } quota
+            ? $"{Catalog.Sector(new(quota.Sector)).Name} · {quota.Cells} cells + {quota.Alloy} alloy"
+            : cost > 0 ? $"Concession · {cost} cr" : "Treaty covers the concession";
+        DrawTrimmed(payment, 72, 661, 336, 14, Ink.Text);
         Control(new(60, 702, 360, 32), "TACTICAL STEEL", () =>
             Apply(new RespondToCrisis(CorridorCrisisResponse.TacticalSteel, tacticalSector, 0)),
             tacticalBlocker is null, glyph: Mark.Battery, disabledReason: tacticalBlocker);
-        var leverageLabel = cost > 0 ? $"INDUSTRIAL LEVERAGE · {cost:N0} CR" : "INDUSTRIAL LEVERAGE · QUOTA";
-        Control(new(60, 740, 360, 32), leverageLabel, () =>
-            Apply(new RespondToCrisis(CorridorCrisisResponse.IndustrialLeverage, selectedSector, cost)),
-            leverageBlocker is null, glyph: Mark.Exchange, disabledReason: leverageBlocker);
+        var price = cost > 0 ? $"{cost:N0} CR" : terms is { Cells: > 0 } ? "QUOTA" : "TREATY";
+        Control(new(60, 740, 360, 32), "INDUSTRIAL LEVERAGE", () =>
+        {
+            if (terms == null || terms != campaign.CrisisTerms(selectedSector))
+            {
+                Toast("Crisis terms changed. Review the cost again.", false);
+                return;
+            }
+            Apply(new RespondToCrisis(CorridorCrisisResponse.IndustrialLeverage, selectedSector, cost));
+        }, leverageBlocker is null && terms != null, visible: $"INDUSTRIAL LEVERAGE · {price}",
+            glyph: Mark.Exchange, disabledReason: leverageBlocker);
     }
 
 }

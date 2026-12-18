@@ -66,6 +66,12 @@ internal sealed partial class FarClaimGame
             14 when ship.Cargo.Cells > 0 && ship.Sector != Catalog.Home => ("A finished relay still needs power. Ship fuel pays for jumps. Depot cells charge the relay.",
                 "Dock at the new station. Select Flux cells in Exchange, choose Max and Store. Storage still works if trading is offline. Leave the cells there and watch for the link.",
                 $"Stored locally: {campaign.Local.Port?.Stock.Cells ?? 0} cells. Hold the sector for {Campaign.ClaimThresholdSeconds} seconds after charging. Check Atlas for progress."),
+            22 or 23 when RelayCrisis => ("During the hold, relays drain 50% faster. A rival also jams one relay for three seconds each minute. If links fail the hold can fall back to zero.",
+                "In Fleet, check Corridor Crisis. Tactical Steel uses defenses already in place. Industrial Leverage settles with a treaty, stock or credits. Check the price before committing.",
+                "The crisis panel closes on resolution. Refill low depots in Company Plan. Recheck the two pledged recharges in Security."),
+            22 when WakeNeedsMaintenance => ("A level II or III refinery can slow to 60% output even with plenty of ice. The port needs money, one alloy and one silica every 120 seconds.",
+                "Open Company Plan. Send a miner for the missing material. Store it at Wake instead of selling it. Check the previous order first. Wake Shipyard shows the upkeep bill.",
+                $"Wake depot · {home!.Stock.Silica} silica, {home.Stock.Alloy} alloy. Next upkeep in {Math.Max(1, 120 - home.Processing.UpkeepSeconds)} s. Keep a miner on ice."),
             14 or 15 or 22 when NeedsRelayIce && IceWorker() is { } worker =>
                 ($"{worker.Name} is already assigned to bring ice to Wake. Check its status before replacing the order. A refinery needs two tonnes of ice per cell.",
                 $"Open Company Plan. Keep one crew selling ore. Hire a spare Wren to haul cells. Wait in a docked console with {WaitKey}. Expand Wake under Facilities if demand outpaces its refinery.",
@@ -192,6 +198,8 @@ internal sealed partial class FarClaimGame
             operationsOpen = true;
             operationsTab = index - 24;
         });
+        if (index is 22 or 23 && RelayCrisis && FleetLockReason == null)
+            return ("FLEET · CRISIS", () => Navigate(Deck.Fleet));
         if (index is 6 or 23 && CharterLockReason == null) return (index == 6 ? "PASSAGE" : "SECURITY", () =>
         {
             branch = index == 6 ? Branch.Passage : Branch.Security;
@@ -237,8 +245,8 @@ internal sealed partial class FarClaimGame
     {
         var showPlan = CanReviewCompany && (lessonIndex is 14 or 15 && campaign.Flagship.Cargo.Cells == 0 &&
             (NeedsRelayIce && IceWorker() != null || !NeedsRelayIce && SupplyDraft() == null) ||
-            lessonIndex == 22 && LowRelay() is { Port.Stock.Cells: <= 2 } low &&
-            (CellCarrier(low.Id) != null || SupplyDraft() == null));
+            lessonIndex == 22 && !RelayCrisis && (WakeNeedsMaintenance ||
+                LowRelay() is { Port.Stock.Cells: <= 2 } low && (CellCarrier(low.Id) != null || SupplyDraft() == null)));
         var destination = LessonDestination(lessonIndex);
         Control(box, LessonLink, () =>
         {

@@ -173,6 +173,11 @@ internal sealed partial class FarClaimGame
                 $"Use the Wake yard. Hire after launch. Company Plan lets you draft jobs for cash and supplies. While docked in Station, hold {WaitKey} to run the whole campaign at up to 4× speed. Release to stop speeding up.", "Operate five crewed ships", 19),
             21 => ("Receipts prove your routes work. Unloading by hand does not test the crew order.",
                 "Review Fleet delivery totals. Check stalled orders for missing cargo, blocked access or a full destination. Redirect one and watch the next receipt.", "Deliver 100 t by fleet order", 0),
+            22 or 23 when RelayCrisis =>
+                ("A rival is jamming a relay. The hold consumes cells 50% faster during this crisis.",
+                "Open Fleet. Tactical Steel uses local defenses. Industrial Leverage uses the treaty, goods or credits shown. Or weather the crisis. Refill depots and check Security afterward.",
+                "Protect the seven links", 0),
+            22 when WakeNeedsMaintenance => (FieldNote(index).Concept, FieldNote(index).Try, "Restore refinery output", 0),
             22 => ("Seven claims must be linked, supplied and uncontested. Owning every claim in a smaller group is not enough.",
                 "Open Company Plan. Acquire peaceful ports at 100 influence or build at empty anchors. Draft a haul to each dark relay. Expand Wake for faster refining. Check Routes for contested links.", "Link seven supplied claims", 0),
             23 when campaign.State.Progress is { RequiresCorridorProof: true, CorridorProof: null } =>

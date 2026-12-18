@@ -127,6 +127,10 @@ internal sealed partial class FarClaimGame
             21 => "Check idle orders and routes in Fleet. Keep delivering.",
             22 when deck == Deck.Fleet && IsSupplyDraft && campaign.Find(selectedShip)?.Order != FleetOrderDraft() =>
                 "Check destination and previous job. Transmit starts the new order.",
+            22 or 23 when RelayCrisis => deck == Deck.Fleet
+                ? "Crisis · Check the price or defend with Tactical Steel."
+                : "Hold drains cells 50% faster. Fleet · Corridor Crisis.",
+            22 when WakeNeedsMaintenance => "Wake at 60% output. Company Plan · Supply upkeep.",
             22 when LowRelay() is { Port.Stock.Cells: <= 2 } relay && CellCarrier(relay.Id) is { } carrier =>
                 $"{carrier.Name} → {Catalog.Sector(relay.Id).Name} · {carrier.Status}",
             22 when LowRelay() is { Port.Stock.Cells: <= 2 } low =>
@@ -146,6 +150,13 @@ internal sealed partial class FarClaimGame
             _ => "Defend the links and keep all seven relays supplied."
         };
     }
+
+    private bool WakeNeedsMaintenance => campaign.At(Catalog.Home).Port is
+        { Owner: Banner.Freehold, Processing.UpkeepThrottled: true } home &&
+        (home.Stock.Silica == 0 || home.Stock.Alloy == 0 || home.Processing.UpkeepUnfunded);
+
+    private bool RelayCrisis => campaign.ActiveCorridorCrisis is
+        { Kind: CorridorCrisisKind.RatificationStressTest, Resolved: false, SecondsLeft: > 0 };
 
     private string MiningLessonStep(int index)
     {
@@ -220,7 +231,7 @@ internal sealed partial class FarClaimGame
         : !sellFleetCargo && DraftModeForDuty == OrderMode.Recurring ? "EXCHANGE SETTLEMENT"
         : "TRANSMIT ORDER";
 
-    private bool IsSupplyDraft => !sellFleetCargo && (orderDuty == Duty.Mine && orderMaterial == Material.Ice ||
+    private bool IsSupplyDraft => !sellFleetCargo && (orderDuty == Duty.Mine && orderMaterial is Material.Ice or Material.Silica or Material.Ore ||
         orderDuty == Duty.Haul && orderMaterial == Material.Cells);
 
     private static string RegistryLabel(Ship ship) => $"{ship.Name.ToUpperInvariant()} / {ship.Crew}/{ship.RequiredCrew}";
@@ -270,7 +281,7 @@ internal sealed partial class FarClaimGame
             14 when campaign.Flagship.Docked && campaign.Flagship.Sector != Catalog.Home && campaign.Flagship.Cargo.Cells > 0 =>
                 deck != Deck.Station ? "STATION F4" : service != ServicePage.Exchange ? "EXCHANGE" :
                 commodity != Material.Cells ? $"SELECT {MaterialLabel(Material.Cells)}" : !maxMarketLot ? "MAX" : "STORE",
-            14 or 15 or 22 when deck == Deck.Fleet && IsSupplyDraft =>
+            14 or 15 when deck == Deck.Fleet && IsSupplyDraft =>
                 campaign.Find(selectedShip)?.Order == FleetOrderDraft() ? GuideButton : "TRANSMIT ORDER",
             14 or 15 when NeedsRelayIce => GuideButton,
             14 when campaign.Flagship.Cargo.Cells == 0 => GuideButton,
@@ -287,6 +298,8 @@ internal sealed partial class FarClaimGame
             21 when deck != Deck.Fleet => "FLEET F2",
             22 when deck == Deck.Fleet && IsSupplyDraft && campaign.Find(selectedShip)?.Order != FleetOrderDraft() =>
                 "TRANSMIT ORDER",
+            22 or 23 when RelayCrisis => deck == Deck.Fleet ? "INDUSTRIAL LEVERAGE" : "FLEET F2",
+            22 when WakeNeedsMaintenance => GuideButton,
             12 or 14 or 22 when deck != Deck.Atlas => "ATLAS TAB",
             22 when LowRelay()?.Port?.Stock.Cells <= 2 => GuideButton,
             22 when postureDraft is { Embassy: true } => "ACQUIRE PORT · INFLUENCE 100/100",
