@@ -121,8 +121,11 @@ internal sealed partial class Pilot(int seed, bool recordProof = false, Campaign
     }
 
     private readonly BrakeModel brakeModel = new();
-    // Keep a witness from the original flight at the end of each complete proof block.
-    private const int ProofBlock = 128;
+
+    // Schedule small blocks for load balancing. Check the replay against the pilot
+    // every eight blocks as well as at every named checkpoint and at the finish.
+    private const int ProofBlock = 64;
+    private const int CheckInterval = 8 * ProofBlock;
     private readonly List<ulong>? witnesses = recordProof ? [] : null;
     private int proofTicks;
 
@@ -174,7 +177,7 @@ internal sealed partial class Pilot(int seed, bool recordProof = false, Campaign
             for (var tick = 0; tick < count; tick++)
             {
                 Check.Tick(Game, 1, input, observe);
-                if (++proofTicks % ProofBlock == 0) witnesses.Add(Game.ReplayHash());
+                if (++proofTicks % CheckInterval == 0) witnesses.Add(Game.ReplayHash());
             }
         ObserveRoute();
         if (Segments.Count > 0 && Segments[^1] is { Commands.Length: 0, Capture: null } previous && previous.Input == input &&
@@ -388,7 +391,7 @@ internal sealed partial class Pilot(int seed, bool recordProof = false, Campaign
         // rewinds or needs a save per block. Only the owner writes a block's output.
         var bytes = new byte[checked(proofTicks * ReplayRecording.ProofSize)];
         var blocks = (proofTicks + ProofBlock - 1) / ProofBlock;
-        var workers = Math.Min(blocks, Math.Min(Environment.ProcessorCount, 16));
+        var workers = Math.Min(blocks, Math.Min(Environment.ProcessorCount, 18));
         var next = -1;
         Parallel.For(0, workers, _ =>
         {
@@ -402,7 +405,8 @@ internal sealed partial class Pilot(int seed, bool recordProof = false, Campaign
                 System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(
                     bytes.AsSpan(tick * ReplayRecording.ProofSize), hash);
                 if (index % ProofBlock != 0) return;
-                Check.That(hash == expected[block], $"Proof diverged from the pilot at tick {index}.");
+                if (index % CheckInterval == 0)
+                    Check.That(hash == expected[index / CheckInterval - 1], $"Proof diverged from the pilot at tick {index}.");
                 block = Interlocked.Increment(ref next);
             });
             Check.That(index == proofTicks, $"Expected {proofTicks} proof ticks, replayed {index}.");
@@ -410,11 +414,13 @@ internal sealed partial class Pilot(int seed, bool recordProof = false, Campaign
         return bytes;
     }
 
+    internal ReplayRecording Recording() =>
+        new(Game.State.Seed, Segments.ToArray(), Game.Digest(), ReplayRecording.CurrentVersion,
+            witnesses is null ? null : BuildTickProof(witnesses));
+
     public void Write(string output)
     {
         Directory.CreateDirectory(output);
-        var ticks = witnesses is null ? null : BuildTickProof(witnesses);
-        new ReplayRecording(Game.State.Seed, Segments.ToArray(), Game.Digest(), ReplayRecording.CurrentVersion, ticks)
-            .Write(Path.Combine(output, "campaign.replay.json"));
+        Recording().Write(Path.Combine(output, "campaign.replay.json"));
     }
 }

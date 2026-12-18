@@ -2962,8 +2962,14 @@ static void ReplayCadence()
         baseline.Step(forward);
         System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(values.AsSpan(i * ReplayRecording.ProofSize), baseline.ReplayHash());
     }
-    var recording = new ReplayRecording(initialSeed, [new(60, forward, []), new(60, forward, [trade])], baseline.Digest(),
-        ReplayRecording.CurrentVersion, values);
+    // Cross a proof block boundary with a command and leave a short final block.
+    var pilot = new Pilot(initialSeed, recordProof: true);
+    pilot.Tick(60, forward);
+    pilot.Command(trade);
+    pilot.Tick(60, forward);
+    var recording = pilot.Recording();
+    Check.That(recording.FinalDigest == baseline.Digest() && recording.TickProof is { } proof && proof.SequenceEqual(values),
+        "The recorder changed the serial per-tick proof or final digest.");
     foreach (var hertz in new[] { 30, 60, 120 })
     {
         var observed = Campaign.New(initialSeed);
