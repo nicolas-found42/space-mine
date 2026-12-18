@@ -120,8 +120,20 @@ internal sealed partial class FarClaimGame
     private void CycleCutMode(int change) =>
         SelectCutMode((cutMode + change + CutModeNames.Length * 4) % CutModeNames.Length);
 
+    private Rock? guidedSeam;
+
+    private Rock? GuidedSeam(Ship ship, Sector sector)
+    {
+        if (!settings.GuidedCampaign || practice != null || FirstSaleComplete || TonsToLoad == 0) return null;
+        if (guidedSeam is not { Scanned: true, Units: > 0 } || !sector.Rocks.Contains(guidedSeam))
+            guidedSeam = sector.Rocks.Where(r => r.Scanned && r.Units > 0)
+                .MinBy(r => Numerics.Distance(ship.Position, r.Position) - r.Bounds);
+        return guidedSeam;
+    }
+
     private void ResetFlightTracking()
     {
+        guidedSeam = null;
         observedCoresSplit = campaign.State.Progress.CoresSplit;
         saleObserved = FirstSaleComplete;
         charterPulseLeft = 0;
@@ -1178,7 +1190,7 @@ internal sealed partial class FarClaimGame
         {
             lockedGateCuePresented = DrawWaypointMarker(ship, gate, Catalog.Sector(selectedJump).Mark, 211, false,
                 Campaign.JumpRadius, showRangeAtTarget: claimCourse is not null);
-            DrawLaneDirector(ship, gate);
+            DrawBearing(ship, gate, Numerics.DistanceSquared(ship.Position, gate) <= Campaign.JumpRadius * Campaign.JumpRadius ? Ink.Mint : Ink.Amber);
             return;
         }
         if (sortie is SortieTask.Cut or SortieTask.Complete && ship.Cargo.Total < ship.Capacity &&
@@ -1200,10 +1212,12 @@ internal sealed partial class FarClaimGame
         if (sortie == SortieTask.Cut)
         {
             var aimed = campaign.AimedRock();
-            var rock = aimed is { Scanned: true } ? aimed : sector.Rocks.Where(rock => rock.Scanned)
+            var rock = aimed is { Scanned: true } ? aimed : GuidedSeam(ship, sector) ?? sector.Rocks.Where(rock => rock.Scanned)
                 .MinBy(rock => Numerics.DistanceSquared(ship.Position, rock.Position));
             if (rock is not null)
             {
+                if (settings.GuidedCampaign && aimed == null)
+                    DrawBearing(ship, rock.Position, Ink.Amber, guide: true);
                 var label = aimed == rock ? "CUTTER ON SEAM" : "SURVEYED SEAM";
                 DrawWaypointMarker(ship, rock.Position, label, rock.Bounds, true, seam: rock);
             }
@@ -1240,24 +1254,38 @@ internal sealed partial class FarClaimGame
             DrawWaypointMarker(ship, Campaign.Gate(sector.Id, selectedJump), Catalog.Sector(selectedJump).Mark, 211, false);
     }
 
-    private void DrawLaneDirector(Ship ship, Numerics gate)
+    private void DrawBearing(Ship ship, Numerics target, Color tint, bool guide = false)
     {
         var origin = Project(ship.Position);
-        var offset = Project(gate) - origin;
+        var offset = Project(target) - origin;
         var distance = offset.Length();
         if (!(distance > 20)) return;
         var direction = offset / distance;
         var point = origin + direction * 101;
-        if (!Reserve(Around(point, 23), 3)) return;
+        if (!Reserve(Around(point, 23), 3))
+        {
+            // The cockpit reserves the area around the pilot for its own instruments.
+            // Keep the seam bearing on that ring even when a station occupies the approach.
+            if (!guide) return;
+            point = origin + direction * 75;
+            if (!FlightSafe.Contains(Around(point, 17))) return;
+        }
         var cross = new Vector2(-direction.Y, direction.X);
         var ahead = point + direction * 9;
         var back = point - direction * 10;
         draw.Line(back - cross * 9, ahead, Ink.Background, 5);
         draw.Line(back + cross * 9, ahead, Ink.Background, 5);
-        var tint = Numerics.DistanceSquared(ship.Position, gate) <= Campaign.JumpRadius * Campaign.JumpRadius ? Ink.Mint : Ink.Amber;
         draw.Line(back - cross * 9, ahead, tint, 2.5f);
         draw.Line(back + cross * 9, ahead, tint, 2.5f);
         draw.Line(back, point, tint, 2);
+        if (guide)
+        {
+            var tail = back - direction * 17;
+            draw.Line(tail, ahead, Ink.Background, 7);
+            draw.Line(tail, ahead, tint, 3.5f);
+            draw.Line(back - cross * 9, ahead, tint, 4);
+            draw.Line(back + cross * 9, ahead, tint, 4);
+        }
     }
 
     private Numerics? LockedGate(Ship ship) => laneLocked && !ship.Docked && campaign.CanPilotJump(ship.Sector, selectedJump)
@@ -1928,6 +1956,8 @@ internal sealed partial class FarClaimGame
                 heading = collecting ? "PICK UP LOOSE CARGO" : step == 2 ? "FIRST CUT" : $"LOAD {TonsToLoad} T MORE";
                 promptKey = collecting ? ThrustKey : CutKey;
                 action = collecting ? "Fly slowly past the loose pieces. Your tractor picks them up." :
+                    settings.GuidedCampaign && cutMode == 0 && campaign.AimedRock() == null ?
+                    $"Follow the gold arrow. Brake with {BrakeKey} near the rock." :
                     cutMode == 0 ? $"Aim at the rock. Hold {CutKey} when the brackets thicken." :
                     controllerActive ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} to select Bulk · Hold {CutKey} to cut." :
                     $"Select Bulk above, then hold {CutKey} to cut.";

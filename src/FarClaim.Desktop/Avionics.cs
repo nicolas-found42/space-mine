@@ -174,8 +174,12 @@ internal sealed partial class FarClaimGame
 
         var text = visible ?? label;
         var drawn = text;
-        if (enabled && primaryFocus && label != "FIRST RUN CONTROLLER") shortcut = controllerActive ? PadLabel(keyed ? Buttons.A : Buttons.RightShoulder) :
-            InputBindings.KeyLabel(bindings.Get(keyed ? Bind.Activate : Bind.PrimaryFocus));
+        if (enabled && primaryFocus && label != "FIRST RUN CONTROLLER")
+        {
+            // The shoulder selects a control. Only show a confirm glyph on the focused button.
+            shortcut = controllerActive ? (keyed ? PadLabel(Buttons.A) : null)
+                : InputBindings.KeyLabel(bindings.Get(keyed ? Bind.Activate : Bind.PrimaryFocus));
+        }
         if (shortcut is null && text.EndsWith(']') && text.LastIndexOf(" [", StringComparison.Ordinal) is var start && start >= 0)
         {
             shortcut = text[(start + 2)..^1];

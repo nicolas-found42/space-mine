@@ -306,17 +306,6 @@ internal sealed partial class FarClaimGame : Game
             ReadInput(elapsed);
         }
         UpdateRibbon(dt);
-        if (settings.GuidedCampaign && !trainingOpen && practice is null && deck is Deck.Station or Deck.Fleet or Deck.Charter or Deck.Cockpit)
-        {
-            var nextLesson = CurrentLesson();
-            if (nextLesson != announcedLesson && toastSeconds <= 0)
-            {
-                announcedLesson = nextLesson;
-                var guide = MissionProgress(nextLesson);
-                Toast(LessonMet(nextLesson) ? "Charter ratified · Campaign complete"
-                    : $"{Lessons[nextLesson]} · {guide}", true, 3);
-            }
-        }
         UpdateFlightJuice(dt);
         effects.Update(visualDt);
         UpdateIncomingHits(dt);

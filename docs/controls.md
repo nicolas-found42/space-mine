@@ -20,7 +20,7 @@ Choose a layout under **Input Options**. On a fresh install, you can also choose
 
 ## Flight and mining
 
-### Classic keyboard
+### Classic keyboard {#classic-keyboard-default}
 
 | Input | Action |
 | --- | --- |

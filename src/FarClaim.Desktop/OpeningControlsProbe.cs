@@ -420,13 +420,21 @@ internal sealed partial class FarClaimGame
             case 69:
                 Pad(Buttons.X);
                 if (CurrentLesson() != 1) throw new InvalidOperationException("Survey did not advance the guided campaign.");
-                Pad(Buttons.Start);
+                captureNext = "36a-seam-bearing";
                 break;
             case 70:
+                Expect("gold arrow", "Missing bearing guidance.");
+                var seam = GuidedSeam(campaign.Flagship, campaign.Local);
+                campaign.Flagship.Position += new System.Numerics.Vector2(120, -130);
+                if (seam == null || GuidedSeam(campaign.Flagship, campaign.Local) != seam)
+                    throw new InvalidOperationException("A steering correction changed the first seam.");
+                Pad(Buttons.Start);
+                break;
+            case 71:
                 Pad(Buttons.Y);
                 captureNext = "37-mining-lesson";
                 break;
-            case 71:
+            case 72:
                 if (!trainingOpen || lessonIndex != 1) throw new InvalidOperationException("Resume lost current lesson.");
                 var savedCampaign = campaign;
                 var savedTick = campaign.State.Tick;
@@ -446,7 +454,7 @@ internal sealed partial class FarClaimGame
                 lessonIndex = 23;
                 captureNext = "38-ratification-lesson";
                 break;
-            case 72:
+            case 73:
                 Pad(Buttons.B);
                 if (deck != Deck.Cockpit || !settings.GuidedCampaign) throw new InvalidOperationException("Cannot resume after practice.");
                 var heldView = new GamePadState(default, default, 0, 0, Buttons.Back);
@@ -513,6 +521,18 @@ internal sealed partial class FarClaimGame
                 Expect("Claim a reward", "No award objective in Charters.");
                 campaign.State.Progress.Settled = 1;
                 campaign.State.Progress.Earned |= 1;
+                Pad(Buttons.RightShoulder);
+                RequireFocus("STATION F4");
+                Pad(Buttons.A);
+                break;
+            case 113:
+                Pad(Buttons.RightShoulder);
+                RequireFocus("SHIPYARD");
+                Pad(Buttons.A);
+                break;
+            case 114:
+                Pad(Buttons.RightShoulder);
+                RequireFocus("ORDER ON SLIPWAY");
                 if (CurrentLesson() != 8) throw new InvalidOperationException("Fitting should be optional.");
                 campaign.Of(Banner.Freehold).Credits = 1200;
                 campaign.Local.Port!.Stock = new(Alloy: 12, Cells: 8);
@@ -521,10 +541,11 @@ internal sealed partial class FarClaimGame
                 SelectShip(campaign.State.Ships[^1]);
                 captureNext = "47-coached-fleet";
                 break;
-            case 114:
+            case 116:
                 Expect("Hire crew", "No crew objective on the hiring screen.");
-                var hire = hotspots.Single(h => h.Label == "RECRUIT CREW" && h.Enabled);
-                ProbeClick(hire.Rect.Center.X, hire.Rect.Center.Y);
+                Pad(Buttons.RightShoulder);
+                RequireFocus("RECRUIT CREW");
+                Pad(Buttons.A);
                 if (CurrentLesson() != 10) throw new InvalidOperationException("Hiring did not advance to dispatch.");
                 settings.TrackedLesson = 17;
                 if (CurrentLesson() != 17) throw new InvalidOperationException("Side goal did not track.");
@@ -536,7 +557,7 @@ internal sealed partial class FarClaimGame
                 if (!LessonMet(18)) throw new InvalidOperationException("Two treaties failed to qualify.");
                 campaign.State.RatificationPath = RatificationPath.Logistics;
                 if (LessonMet(18)) throw new InvalidOperationException("Treaties met a logistics path.");
-                Console.WriteLine("Guided save passed: survey restored, berth fixture sold, charter prompt, commissioned fixture hired, dispatch prompt, optional goal return and path-specific qualification.");
+                Console.WriteLine("Guided save passed: stable seam, station and yard focus, survey restored, berth fixture sold, charter prompt, commissioned fixture hired, dispatch prompt, optional goal return and path-specific qualification.");
                 Exit();
                 break;
         }

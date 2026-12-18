@@ -10,7 +10,6 @@ internal sealed partial class FarClaimGame
     private bool trainingOpen, trainingBeforeLaunch, trainingDrill;
     private Deck trainingReturn;
     private int lessonIndex, previousCutMode;
-    private int announcedLesson = -1;
     private const int LessonsPerChapter = 6;
     private static readonly string[] Chapters = ["Flight school", "Your first company", "Beyond the home belt", "The final charter"];
     private static readonly string[] Lessons =
@@ -161,7 +160,6 @@ internal sealed partial class FarClaimGame
             if (!skip) BeginExpedition();
         }
         else Navigate(trainingReturn);
-        announcedLesson = -1;
     }
 
     private void DrawTraining()

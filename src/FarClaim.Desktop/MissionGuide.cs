@@ -71,6 +71,7 @@ internal sealed partial class FarClaimGame
             8 when !ship.Docked => $"Dock with {DockKey} at a friendly shipyard.",
             8 when deck == Deck.Station && service == ServicePage.Shipyard => "Queue a Wren rig. Keep credits for hiring.",
             8 => "Open Station and select Shipyard to build a miner.",
+            9 when deck == Deck.Station && service == ServicePage.Shipyard => "Choose Manage on the completed hull to hire crew.",
             9 when selectedShip == ship.Id => "Fleet · Select the new hull in the registry.",
             9 => "Fleet · Hire crew for the new ship. Check wages.",
             10 when campaign.State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold && s.Order.Duty == Duty.Mine)
@@ -98,6 +99,31 @@ internal sealed partial class FarClaimGame
         };
     }
 
+    // Focus never executes an order. Confirmation is always a separate press.
+    private int GuidedFocus()
+    {
+        if (!settings.GuidedCampaign || practice != null || deck is not (Deck.Station or Deck.Fleet or Deck.Charter or Deck.Atlas))
+            return -1;
+        var next = CurrentLesson();
+        string? target = next switch
+        {
+            5 => deck != Deck.Station ? "STATION F4" : service == ServicePage.Exchange ? "SELL HOLD" : "EXCHANGE",
+            6 when deck != Deck.Charter => "CHARTERS F3",
+            8 when deck != Deck.Station => "STATION F4",
+            8 => service == ServicePage.Shipyard ? "ORDER ON SLIPWAY" : "SHIPYARD",
+            9 when deck == Deck.Station && service == ServicePage.Shipyard &&
+                campaign.Local.Port?.LastLaunchedHull is { } id && campaign.Find(id) is { Alive: true } ship => $"MANAGE {ship.Name}",
+            9 => deck == Deck.Fleet ? "RECRUIT CREW" : "FLEET F2",
+            10 => deck == Deck.Fleet ? orderDuty == Duty.Mine ? "TRANSMIT ORDER" : "MINE" : "FLEET F2",
+            11 or 13 when deck != Deck.Station => "STATION F4",
+            11 or 13 when service != ServicePage.Facilities => "FACILITIES",
+            12 or 14 or 22 when deck != Deck.Atlas => "ATLAS TAB",
+            23 => deck == Deck.Charter ? "SECURITY" : "CHARTERS F3",
+            _ => null
+        };
+        return target == null ? -1 : hotspots.FindIndex(h => h.Enabled && h.Label == target);
+    }
+
     private void DrawMissionStrip()
     {
         if (!settings.GuidedCampaign || practice != null || deck is not (Deck.Station or Deck.Fleet or Deck.Charter or Deck.Atlas)) return;
@@ -106,6 +132,11 @@ internal sealed partial class FarClaimGame
         DrawMark(Mark.Pilot, new(43, CommandAlertRow.Center.Y), 7, Ink.Amber);
         DrawTrimmed($"{index + 1:00}  {Lessons[index]}", 62, 88, 284, 15, Ink.Amber);
         DrawTrimmed(MissionStep(index), 350, 88, 700, 15, Ink.Text);
-        DrawTrimmed(MissionProgress(index), 1060, 88, 334, 15, Cyan);
+        var primary = GuidedFocus();
+        var canFocus = primary >= 0 || hotspots.Exists(h => h.Enabled && h.PrimaryFocus);
+        var hint = controllerActive && canFocus
+            ? $"{PadLabel(Buttons.RightShoulder)} focus   {PadLabel(Buttons.A)} confirm"
+            : MissionProgress(index);
+        DrawTrimmed(hint, 1060, 88, 334, 15, Cyan);
     }
 }

@@ -280,7 +280,8 @@ internal sealed partial class FarClaimGame
 
     private void FocusPrimaryAction()
     {
-        var primary = hotspots.FindIndex(item => item is { Enabled: true, PrimaryFocus: true });
+        var primary = GuidedFocus();
+        if (primary < 0) primary = hotspots.FindIndex(item => item is { Enabled: true, PrimaryFocus: true });
         if (primary >= 0) focus = primary;
     }
 

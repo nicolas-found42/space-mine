@@ -20,9 +20,12 @@ internal sealed partial class FarClaimGame
         var aimed = campaign.AimedRock();
         var full = ship.Cargo.Total >= ship.Capacity;
         var nearest = float.PositiveInfinity;
-        foreach (var rock in sector.Rocks)
-            if (rock.Scanned && rock.Units > 0)
-                nearest = Math.Min(nearest, System.Numerics.Vector2.Distance(ship.Position, rock.Position) - rock.Bounds);
+        if (GuidedSeam(ship, sector) is { } target)
+            nearest = System.Numerics.Vector2.Distance(ship.Position, target.Position) - target.Bounds;
+        else
+            foreach (var rock in sector.Rocks)
+                if (rock.Scanned && rock.Units > 0)
+                    nearest = Math.Min(nearest, System.Numerics.Vector2.Distance(ship.Position, rock.Position) - rock.Bounds);
         if (aimed is null && float.IsPositiveInfinity(nearest)) return null;
         if (full) return (MiningJob.HoldFull, 0);
         if (aimed is null)

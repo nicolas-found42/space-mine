@@ -98,6 +98,7 @@
 /learn/#exchange-and-depot
 /learn/#from-a-single-ship-to-seven-claims
 /learn/#fuel-ice
+/learn/#guided-campaign
 /learn/#rendering-and-diagnostics
 /learn/#save-slots
 /learn/#ship-designs
