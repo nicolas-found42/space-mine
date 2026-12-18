@@ -227,7 +227,8 @@ internal sealed partial class FarClaimGame
         Surface(new(104, 72, 1232, 750), Cyan);
         Section("FAR CLAIM    /    TRAINING CAMPAIGN", 152, 113, Ink.Amber, Mark.Pilot);
         draw.Head(Chapters[chapter], 149, 152, 46, Ink.Text);
-        draw.Right($"{lessonIndex + 1:00}  /  {Lessons.Length}", 1284, 170, 20, Cyan);
+        var finished = lessonIndex == 23 && campaign.State.RatificationRecord != null && CurrentLesson() == 23;
+        draw.Right(finished ? "COMPLETE" : $"{lessonIndex + 1:00}  /  {Lessons.Length}", 1284, 170, 20, finished ? Ink.Mint : Cyan);
         if (CanReviewCompany)
             Control(new(570, 145, 254, 54), "COMPANY PLAN", ToggleCompanyPlan, tint: Cyan,
                 shortcut: controllerActive ? PadLabel(Buttons.X) : null);
