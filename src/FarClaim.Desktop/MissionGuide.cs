@@ -309,7 +309,7 @@ internal sealed partial class FarClaimGame
             12 or 22 when IsOpenClaimAnchor(campaign.At(selectedSector)) && selectedSector != campaign.Flagship.Sector => "PLOT CLAIM COURSE",
             12 or 22 when AdjacentSite() is { } site => Catalog.Sector(site.Id).Name,
             23 when deck != Deck.Charter => "CHARTERS F3",
-            23 when campaign.CanFileRatification => "FILE RATIFICATION",
+            23 when campaign.CanFileRatification => "CLAIM BLUEPRINT",
             23 when operationsOpen => "BACK TO CHARTERS",
             23 when branch != Branch.Security => "SECURITY",
             23 when charterRewardAward >= 0 && !campaign.CharterRewardSettled(charterRewardAward) => null,

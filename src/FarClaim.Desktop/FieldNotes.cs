@@ -108,7 +108,7 @@ internal sealed partial class FarClaimGame
                 $"Currently linked: {ribbonClaims}/7. Current hold: {p.CampaignHolds}/{terms.HoldSeconds} seconds."),
             24 => ("A report records a price at a point in time. Agreements commit you to repeat deliveries. A missed deadline puts collateral at risk.",
                 "Charters → Company Operations → Freight. Publish a cells report. Compare it with current prices before acting. Check the payment, deadline and route before accepting a job.",
-                "Look for the report and its age. Insurance covers named losses on a loaded hauler. Check the premium and what counts as a claim before binding a policy."),
+                "Look for the report and its age. Insurance covers a named risk on a signed freight contract. Check the premium and what counts as a claim before binding a policy."),
             25 => ("A probe creates a lead. Verification reveals choices. Claiming a site can reserve it for work or transfer the find.",
                 "Open Discovery in Company Operations. Launch a probe if there is no lead. Verify the site. Read the outcome before claiming it. If it says Reserved, choose Work Site.",
                 "Check remaining units and artifact custody before relocating a find. Starting extraction research also counts. Inspect the lab, resources and project before committing."),

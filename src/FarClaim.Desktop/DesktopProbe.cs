@@ -889,11 +889,11 @@ internal sealed partial class FarClaimGame
                 break;
             case 1342: captureNext = "67-file-ratification-and-proof"; break;
             case 1344:
-                if (hotspots.All(item => item.Label != "FILE RATIFICATION"))
+                if (hotspots.All(item => item.Label != "CLAIM BLUEPRINT"))
                     throw new InvalidOperationException("The completed proof did not offer a direct ratification action.");
                 ReadInput(0, default, default, true);
                 ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
-                if (focus < 0 || hotspots[focus].Label != "FILE RATIFICATION" || !campaign.CanFileRatification)
+                if (focus < 0 || hotspots[focus].Label != "CLAIM BLUEPRINT" || !campaign.CanFileRatification)
                     throw new InvalidOperationException("Page Down did not focus the unfiled charter action.");
                 ReadInput(0, new KeyboardState(Keys.Enter), default, true);
                 if (!toastGood || campaign.CanFileRatification || campaign.Credits != probeEnvoyBalance ||

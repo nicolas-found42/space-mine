@@ -94,7 +94,7 @@ internal sealed partial class FarClaimGame
         var funding = canRedeem && !canFile ? campaign.QuoteCharterFunding() : default;
         var next = canRedeem && !canFile ? PendingCommission(pending, funding.Reserve, funding.HomeTreasury) : null;
         var wakeAward = next == Campaign.Charters[Campaign.WakeAward];
-        var action = canFile ? "FILE RATIFICATION" : wakeAward ? "REVIEW WAKE AWARD" : "REDEEM NEXT AWARD";
+        var action = canFile ? "CLAIM BLUEPRINT" : wakeAward ? "REVIEW WAKE AWARD" : "REDEEM NEXT AWARD";
         var actionIdentity = next is null ? action : $"{action} · {next.Name}";
         Control(new(61, 760, 265, 48), actionIdentity,
             () =>
@@ -114,7 +114,7 @@ internal sealed partial class FarClaimGame
             disabledReason: campaign.State.Revocation is not null ? "CHARTER REVOKED"
                 : !canRedeem ? "NO AWARD EARNED YET · DELIVER A CHARTER GOAL"
                 : "CHARTER FUNDS EXHAUSTED");
-        if (canFile) Label("FILE WITH FRIGATE BLUEPRINT", 61, 813, Ink.Amber);
+        if (canFile) DrawTrimmed("FRIGATE · OR CHOOSE HUB IN SECURITY", 61, 813, 265, 12, Ink.Amber);
         else if (canRedeem)
         {
             DrawTrimmed(next is { } item ? $"{item.Name} · {item.Reward:N0} CR BASE" : "CHARTER FUNDS EXHAUSTED",
@@ -275,8 +275,8 @@ internal sealed partial class FarClaimGame
         draw.Circle(seal, 21, Ink.Alpha(tint, 160), 1.3f);
         draw.Circle(seal, 16, Ink.Alpha(tint, 104), 1.2f);
         DrawMark(canFile ? Mark.Charter : Mark.Check, seal, 10, tint);
-        draw.Head(canFile ? "Ratification ready" : "The Far Claim ratified", box.Left + 63, box.Top + 8, 29, Ink.Text);
-        draw.Text(canFile ? "PROOF QUALIFIED" : "CORRIDOR CHARTER SEALED", box.Left + 65, box.Top + 44, 13, tint);
+        draw.Head("The Far Claim ratified", box.Left + 63, box.Top + 8, 29, Ink.Text);
+        draw.Text(canFile ? "VICTORY RECORDED · REWARD READY" : "REWARD CLAIMED", box.Left + 65, box.Top + 44, 13, tint);
     }
 
     private void DrawCharterRequirement(string requirement, int y)

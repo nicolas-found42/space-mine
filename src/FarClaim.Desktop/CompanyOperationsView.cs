@@ -97,13 +97,18 @@ internal sealed partial class FarClaimGame
             campaign.Credits > 0, glyph: Mark.Exchange);
         Control(new(382, 438, 300, 38), "PUBLISH CELLS REPORT",
             () => RunOperation(() => campaign.Execute(new PublishObservationReport(Catalog.Home, Material.Cells, false))), glyph: Mark.Scanner);
-        Control(new(698, 438, 310, 38), "BIND HAULER POLICY",
-            () => RunOperation(() =>
-            {
-                var ship = campaign.State.Ships.FirstOrDefault(s => s.Freight is not null && s.Banner == Banner.Freehold);
-                return ship is null ? ActionResult.Reject("No loaded Freehold freighter to bind.") :
-                    campaign.Execute(new BindInsurance(ship.Id, 200, InsuranceCause.HullLoss));
-            }), glyph: Mark.Fleet);
+        var carrier = campaign.State.Ships.FirstOrDefault(s => s.Alive && s.Banner == Banner.Freehold &&
+            s.Freight is { } manifest && campaign.State.InsurancePolicies?.Any(p => p.Active && p.Freight == manifest.Id) != true);
+        var contract = carrier?.Freight;
+        var policy = carrier == null ? default : campaign.QuoteInsurance(carrier.Id, 200, InsuranceCause.HullLoss);
+        Control(new(698, 438, 310, 38), "BIND HAULER POLICY", () => RunOperation(() =>
+        {
+            if (carrier == null || contract == null || carrier.Freight?.Id != contract.Id ||
+                campaign.QuoteInsurance(carrier.Id, 200, InsuranceCause.HullLoss) != policy)
+                return ActionResult.Reject("Freight or price changed. Review the policy again.");
+            return campaign.Execute(new BindInsurance(carrier.Id, 200, InsuranceCause.HullLoss));
+        }), carrier != null && policy.Blocker == null, glyph: Mark.Fleet,
+            disabledReason: carrier == null ? "SIGN AN UNINSURED FREIGHT CONTRACT FIRST" : policy.Blocker);
         Control(new(1024, 438, 310, 38), "ACT ON LATEST REPORT",
             () => RunOperation(() =>
             {
@@ -118,6 +123,32 @@ internal sealed partial class FarClaimGame
             56, 520, 1260, 13, Ink.Dim);
         DrawTrimmed(campaign.State.InsurancePolicies is { Count: > 0 } policies ? $"Insurance reserves {campaign.State.InsuranceReserve} cr · policies {policies.Count} · last {policies[^1].Note}" : "No insurance policies bound.",
             56, 548, 1260, 13, Ink.Dim);
+        Section("ARRANGE DELIVERY", 56, 598, Ink.Amber, Mark.Haul);
+        DrawTrimmed($"A two-period agreement funds 2 t of cells to {Catalog.Sector(neighbor).Name} every 30s · 40 cr per period.",
+            56, 632, 1270, 16, Ink.Text);
+        DrawTrimmed("Signing does not assign a ship. Send a crew with a matching Haul order in Fleet. Check its delivery receipt.",
+            56, 663, 1270, 16, Ink.Text);
+        var cover = carrier == null
+            ? "Insurance needs a signed freight contract. Choose a carrier in the freight office and review the deadline."
+            : $"{carrier.Name} · Hull loss · {policy.Premium} cr premium · {policy.Deductible} cr deductible · Up to {policy.MaximumCover} cr covered";
+        DrawTrimmed(cover, 56, 694, 1270, 16, Ink.Text);
+        Control(new(56, 728, 300, 38), "OPEN FREIGHT OFFICE", () =>
+        {
+            operationsOpen = false;
+            selectedSector = Catalog.Home;
+            service = ServicePage.Exchange;
+            Navigate(Deck.Station);
+            freightBoard = true;
+            incomingRelief = false;
+            freightOfferIndex = 0;
+            freightCarrier = carrier?.Id;
+        }, glyph: Mark.Exchange);
+        Control(new(380, 728, 300, 38), "REVIEW FLEET", () =>
+        {
+            operationsOpen = false;
+            Navigate(Deck.Fleet);
+            if (CellCarrier(neighbor) is { } hauler) SelectShip(hauler);
+        }, glyph: Mark.Fleet);
     }
 
     private void DrawOperationsDiscovery()
