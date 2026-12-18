@@ -309,15 +309,16 @@ public sealed partial class RockBody
     internal IEnumerable<int> CutOrder(int start, Vector2 axis, float width, int cells, bool resonate)
     {
         var queue = new PriorityQueue<int, (float, int)>();
-        var visited = new bool[Size * Size];
+        var visited = new uint[Size];
         var along = Rotate(axis, -Angle);
         var fault = resonate ? WeakSection(Cell(start), along) : default;
         void Visit(int x, int y)
         {
             if (!Solid(x, y)) return;
+            var bit = 1u << x;
+            if ((visited[y] & bit) != 0) return;
+            visited[y] |= bit;
             int id = y * Size + x;
-            if (visited[id]) return;
-            visited[id] = true;
             var offset = Cell(id) - Cell(start);
             var depth = Vector2.Dot(along, offset);
             var cross = Vector2.Dot(Perp(along), offset) / width;
@@ -337,6 +338,7 @@ public sealed partial class RockBody
         {
             int x = id % Size, y = id / Size;
             yield return id;
+            if (cells == 0) yield break;
             Visit(x - 1, y); Visit(x + 1, y); Visit(x, y - 1); Visit(x, y + 1);
         }
     }

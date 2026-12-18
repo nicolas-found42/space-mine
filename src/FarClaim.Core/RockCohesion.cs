@@ -5,21 +5,15 @@ public sealed partial class RockBody
     public const float MinimumCohesion = .7f;
     public const float MaximumCohesion = 1.3f;
     private const int CohesionLattice = 5;
-    private float[]? cohesion;
 
     // Research note 28: porosity and cohesion vary through the material independently
     // of the outline. A smooth seeded field keyed by the parent rock gives weak, porous
     // patches and dense knots. Remnants keep parent coordinates, so they share the field.
-    public float Cohesion(int cell)
-    {
-        if (cohesion == null)
-        {
-            var field = new float[Size * Size];
-            for (var i = 0; i < field.Length; i++) field[i] = SampleCohesion(Source, i % Size + .5f, i / Size + .5f);
-            cohesion = field;
-        }
-        return (uint)cell < Size * Size ? cohesion[cell] : 1;
-    }
+    // A cut visits each queued cell once and creates new bodies. Sample just those
+    // cells instead of building a full field for every short-lived fragment.
+    public float Cohesion(int cell) => (uint)cell < Size * Size
+        ? SampleCohesion(Source, cell % Size + .5f, cell / Size + .5f)
+        : 1;
 
     private static float SampleCohesion(int source, float x, float y)
     {

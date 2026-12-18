@@ -50,16 +50,21 @@ public sealed partial class Campaign
         var reach = a.Extent + b.Bounds;
         if (Vector2.DistanceSquared(position, b.Position) >= reach * reach) return false;
         var other = b.Shape;
-        foreach (var cell in RockBody.Cells(a.Rows))
+        for (var y = 0; y < RockBody.Size; y++)
         {
-            var x = cell % RockBody.Size;
-            var y = cell / RockBody.Size;
-            if (a.Solid(x + 1, y) && a.Solid(x - 1, y) && a.Solid(x, y + 1) && a.Solid(x, y - 1)) continue;
-            var p = position + a.Offset(RockBody.Cell(cell));
-            if (!other.Contact(p - b.Position, a.Pitch * .5f, out var n, out var d, out _) || d <= depth) continue;
-            point = p - n * a.Pitch * .5f;
-            normal = n;
-            depth = d;
+            // Exclude cells with all four neighbours. Keep row-major order for equal depths.
+            var row = a.Rows[y];
+            var interior = y == 0 || y == RockBody.Size - 1 ? 0u :
+                (row << 1) & (row >> 1) & a.Rows[y - 1] & a.Rows[y + 1];
+            for (var bits = row & ~interior; bits != 0; bits &= bits - 1)
+            {
+                var cell = y * RockBody.Size + BitOperations.TrailingZeroCount(bits);
+                var p = position + a.Offset(RockBody.Cell(cell));
+                if (!other.Contact(p - b.Position, a.Pitch * .5f, out var n, out var d, out _) || d <= depth) continue;
+                point = p - n * a.Pitch * .5f;
+                normal = n;
+                depth = d;
+            }
         }
         if (depth <= 0) return false;
         b.Body = other;
