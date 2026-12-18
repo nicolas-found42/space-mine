@@ -190,6 +190,11 @@ public sealed partial class Campaign
         }
         // Each keel has its own funding cycle. Unstarted copies can still be cancelled.
         port.Build = project.ExtraCopies > 0 ? AdvanceYardBatch(project) : null;
+        EmitFact(SettlementFactKind.YardCompleted, $"yard:{sector.Id.Value}:{project.Id.Value}",
+            $"yard:{project.Id.Value}:launched", actor: project.Buyer.ToString(),
+            receiver: sector.Id.Value.ToString(), beneficiary: project.Buyer,
+            quantity: 1, cost: project.Price, ship: ship.Id, origin: sector.Id, destination: sector.Id,
+            detail: $"hull={project.Hull};keel={project.ExtraCopies + 1};design={(project.Design is null ? 0 : 1)}");
         if (project.Buyer == Banner.Freehold)
         {
             if (project.Squadron is { } squadId)

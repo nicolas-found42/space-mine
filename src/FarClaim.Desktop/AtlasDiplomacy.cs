@@ -190,11 +190,16 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(Catalog.Faction(draft.Banner).Name.ToUpperInvariant(), 1036, 290, 210, 15, color);
         draw.Right(standing <= Campaign.StandingEmbargo ? $"STANDING {standing} · EMBARGO" : $"STANDING {standing:+0;-0;0}",
             1382, 291, 13, standing <= Campaign.StandingEmbargo ? Ink.Red : standing > 0 ? Ink.Mint : standing < 0 ? Ink.Amber : Ink.Dim);
-        DrawTrimmed($"{relation.ToString().ToUpperInvariant()} · WAR EXHAUSTION {dossier.Exhaustion}%", 1036, 322, 346, 13, Ink.Text);
+        DrawTrimmed($"{relation.ToString().ToUpperInvariant()} · WAR EXHAUSTION {dossier.Exhaustion}%", 1036, 312, 346, 13, Ink.Text);
+        var terms = campaign.QuoteStanding(draft.Banner);
+        DrawTrimmed($"PREF {terms.SupplierPreferencePercent:+0;-0;0}% · BOND {terms.CollateralPerUnit}/T · " +
+            $"TRANSIT {terms.TransitDiscountPercent:+0;-0;0}% · {(terms.TenderEligible ? "TENDERS OPEN" : "TENDERS CLOSED")}",
+            1036, 329, 346, 11, Ink.Dim);
+        DrawTrimmed($"LAST · {terms.PreviousIncident}", 1036, 344, 346, 11, Ink.Amber);
         var pressure = dossier.WarWarningSeconds is { } warning
             ? $"BORDER ULTIMATUM · REVIEW IN {warning}S"
             : risk.WarningSeconds is { } attack ? $"RAIDER STRIKE IN {attack}S" : $"LOCAL RAIDER HEAT {risk.Heat:0}/100";
-        DrawTrimmed(pressure, 1036, 348, 346, 13, dossier.WarWarningSeconds is not null || risk.WarningSeconds is not null ? Ink.Red : Ink.Dim);
+        DrawTrimmed(pressure, 1036, 359, 346, 12, dossier.WarWarningSeconds is not null || risk.WarningSeconds is not null ? Ink.Red : Ink.Dim);
         draw.Rect(1035, 377, 349, 1, Ink.Line);
         Section($"RIVAL INTEL {dossier.Intel}/100 · {dossier.Tier}", 1036, 394, Cyan, Mark.Diplomacy);
 
@@ -238,6 +243,8 @@ internal sealed partial class FarClaimGame
             glyph: Mark.Passage, visible: "BORDER OPS");
         Control(new(1267, 709, 117, 42), "REVIEW WARRANT", () => postureDraft = draft with { Warrant = true },
             glyph: Mark.Found, visible: "WARRANT");
+        DrawWrapped($"OUTLOOK · {terms.NextOpportunity}", 1036, 763, 346, 12, Ink.Dim);
+        DrawWrapped($"RECOVERY · {campaign.StandingRecoveryAction(draft.Banner)}", 1036, 800, 346, 12, Ink.Dim);
     }
 
     private void DrawBorderOperations(PostureDraft draft)

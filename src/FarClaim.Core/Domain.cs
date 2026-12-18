@@ -638,6 +638,7 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(AcceptRelief), "AcceptRelief")]
 [JsonDerivedType(typeof(TollRefine), "TollRefine")]
 [JsonDerivedType(typeof(CreateSquadron), "CreateSquadron")]
+[JsonDerivedType(typeof(AssignSquadronLead), "AssignSquadronLead")]
 [JsonDerivedType(typeof(AssignToSquadron), "AssignToSquadron")]
 [JsonDerivedType(typeof(ReinforceSquadron), "ReinforceSquadron")]
 [JsonDerivedType(typeof(SetAutoResumeWithdrawals), "SetAutoResumeWithdrawals")]
@@ -668,12 +669,161 @@ public readonly record struct ActionResult(bool Ok, string Message)
 [JsonDerivedType(typeof(ArmReinforcement), "ArmReinforcement")]
 [JsonDerivedType(typeof(RecruitOfficer), "RecruitOfficer")]
 [JsonDerivedType(typeof(AssignOfficer), "AssignOfficer")]
+[JsonDerivedType(typeof(ReassignLegacyOfficer), "ReassignLegacyOfficer")]
 [JsonDerivedType(typeof(RewardOfficer), "RewardOfficer")]
 [JsonDerivedType(typeof(UnlockDoctrineRank), "UnlockDoctrineRank")]
 [JsonDerivedType(typeof(RespecDoctrines), "RespecDoctrines")]
 [JsonDerivedType(typeof(SetOperatingPolicy), "SetOperatingPolicy")]
 [JsonDerivedType(typeof(IssueDirective), "IssueDirective")]
 [JsonDerivedType(typeof(LaunchScanProbe), "LaunchScanProbe")]
+[JsonDerivedType(typeof(DispatchScout), "DispatchScout")]
+[JsonDerivedType(typeof(SetSensorFocus), "SetSensorFocus")]
+[JsonDerivedType(typeof(SendGoodwillMission), "SendGoodwillMission")]
+[JsonDerivedType(typeof(StartRelicLab), "StartRelicLab")]
+[JsonDerivedType(typeof(CancelRelicLab), "CancelRelicLab")]
+[JsonDerivedType(typeof(AcceptOpportunity), "AcceptOpportunity")]
+[JsonDerivedType(typeof(CancelOpportunity), "CancelOpportunity")]
+[JsonDerivedType(typeof(ClaimBranchPrivilege), "ClaimBranchPrivilege")]
+[JsonDerivedType(typeof(DeclineBranchPrivilege), "DeclineBranchPrivilege")]
+[JsonDerivedType(typeof(SignAgreement), "SignAgreement")]
+[JsonDerivedType(typeof(CancelAgreement), "CancelAgreement")]
+[JsonDerivedType(typeof(PublishObservationReport), "PublishObservationReport")]
+[JsonDerivedType(typeof(SellReport), "SellReport")]
+[JsonDerivedType(typeof(ActOnReport), "ActOnReport")]
+[JsonDerivedType(typeof(BindInsurance), "BindInsurance")]
+[JsonDerivedType(typeof(RecoverInsuredProperty), "RecoverInsuredProperty")]
+[JsonDerivedType(typeof(VerifySite), "VerifySite")]
+[JsonDerivedType(typeof(ChooseSite), "ChooseSite")]
+[JsonDerivedType(typeof(WorkSite), "WorkSite")]
+[JsonDerivedType(typeof(AbandonSite), "AbandonSite")]
+[JsonDerivedType(typeof(RelocateArtifact), "RelocateArtifact")]
+[JsonDerivedType(typeof(StartTechnology), "StartTechnology")]
+[JsonDerivedType(typeof(CancelTechnology), "CancelTechnology")]
+[JsonDerivedType(typeof(RecoverLostOfficer), "RecoverLostOfficer")]
+[JsonDerivedType(typeof(RecruitSettlementWorkers), "RecruitSettlementWorkers")]
+[JsonDerivedType(typeof(TrainSettlementWorker), "TrainSettlementWorker")]
+[JsonDerivedType(typeof(SignTreaty), "SignTreaty")]
+[JsonDerivedType(typeof(PayRestitution), "PayRestitution")]
+[JsonDerivedType(typeof(OrderCommission), "OrderCommission")]
+[JsonDerivedType(typeof(CancelCommission), "CancelCommission")]
+[JsonDerivedType(typeof(ConfigureDelegation), "ConfigureDelegation")]
+[JsonDerivedType(typeof(SelectAmbition), "SelectAmbition")]
+[JsonDerivedType(typeof(DeployRivalExpedition), "DeployRivalExpedition")]
+[JsonDerivedType(typeof(RespondRivalSiteClaim), "RespondRivalSiteClaim")]
+[JsonDerivedType(typeof(WithdrawRivalSiteClaim), "WithdrawRivalSiteClaim")]
+[JsonDerivedType(typeof(PurchaseTechnologyLicense), "PurchaseTechnologyLicense")]
+[JsonDerivedType(typeof(RevokeTechnologyLicense), "RevokeTechnologyLicense")]
+[JsonDerivedType(typeof(OrderLicensedProduction), "OrderLicensedProduction")]
+[JsonDerivedType(typeof(ReserveHullRecovery), "ReserveHullRecovery")]
+[JsonDerivedType(typeof(CancelHullRecovery), "CancelHullRecovery")]
+[JsonDerivedType(typeof(RegisterRecoveredSample), "RegisterRecoveredSample")]
+[JsonDerivedType(typeof(ReverseEngineerSample), "ReverseEngineerSample")]
+[JsonDerivedType(typeof(SellRecoveredSample), "SellRecoveredSample")]
+[JsonDerivedType(typeof(InstallRecoveredSample), "InstallRecoveredSample")]
+[JsonDerivedType(typeof(RecordTechnologyEvidence), "RecordTechnologyEvidence")]
+[JsonDerivedType(typeof(StartTechnologyWithEvidence), "StartTechnologyWithEvidence")]
+[JsonDerivedType(typeof(RelocateLabWork), "RelocateLabWork")]
+[JsonDerivedType(typeof(RestoreStationSite), "RestoreStationSite")]
+[JsonDerivedType(typeof(DismantleStationSite), "DismantleStationSite")]
+[JsonDerivedType(typeof(RefitSiteLab), "RefitSiteLab")]
+[JsonDerivedType(typeof(SurveyBeaconSite), "SurveyBeaconSite")]
+[JsonDerivedType(typeof(LicenseBeaconSite), "LicenseBeaconSite")]
+[JsonDerivedType(typeof(EstablishIceOutpost), "EstablishIceOutpost")]
+[JsonDerivedType(typeof(DeliverIceOutpost), "DeliverIceOutpost")]
+[JsonDerivedType(typeof(TriggerVolatileSiteSurge), "TriggerVolatileSiteSurge")]
+[JsonDerivedType(typeof(RecoverVolatileSite), "RecoverVolatileSite")]
+[JsonDerivedType(typeof(ResolveDistressSite), "ResolveDistressSite")]
+[JsonDerivedType(typeof(PhaseFiveStartIncident), "PhaseFiveStartIncident")]
+[JsonDerivedType(typeof(PhaseFiveSetIncidentApproach), "PhaseFiveSetIncidentApproach")]
+[JsonDerivedType(typeof(PhaseFiveCommitIncidentBudget), "PhaseFiveCommitIncidentBudget")]
+[JsonDerivedType(typeof(PhaseFivePurgeIncidentSector), "PhaseFivePurgeIncidentSector")]
+[JsonDerivedType(typeof(PhaseFiveRecoverIncidentLosses), "PhaseFiveRecoverIncidentLosses")]
+[JsonDerivedType(typeof(PhaseFiveWarnFluxFront), "PhaseFiveWarnFluxFront")]
+[JsonDerivedType(typeof(PhaseFiveReportShortage), "PhaseFiveReportShortage")]
+[JsonDerivedType(typeof(PhaseFiveReportLaborGrievance), "PhaseFiveReportLaborGrievance")]
+[JsonDerivedType(typeof(PhaseFiveReportDisplacement), "PhaseFiveReportDisplacement")]
+[JsonDerivedType(typeof(PhaseFiveEmergencyAction), "PhaseFiveEmergencyAction")]
+[JsonDerivedType(typeof(PhaseFiveRegisterFuelLot), "PhaseFiveRegisterFuelLot")]
+[JsonDerivedType(typeof(PhaseFiveContaminateFuelLot), "PhaseFiveContaminateFuelLot")]
+[JsonDerivedType(typeof(PhaseFiveTraceFuelLot), "PhaseFiveTraceFuelLot")]
+[JsonDerivedType(typeof(PhaseFiveAddReserve), "PhaseFiveAddReserve")]
+[JsonDerivedType(typeof(PhaseFiveRecordIndustrialRisk), "PhaseFiveRecordIndustrialRisk")]
+[JsonDerivedType(typeof(PhaseFiveReserveEvacuation), "PhaseFiveReserveEvacuation")]
+[JsonDerivedType(typeof(PhaseFiveDepartEvacuation), "PhaseFiveDepartEvacuation")]
+[JsonDerivedType(typeof(PhaseFiveInterruptEvacuation), "PhaseFiveInterruptEvacuation")]
+[JsonDerivedType(typeof(PhaseFiveRescueEvacuee), "PhaseFiveRescueEvacuee")]
+[JsonDerivedType(typeof(PhaseFiveAssignEvacuees), "PhaseFiveAssignEvacuees")]
+[JsonDerivedType(typeof(PhaseFiveRequestReturn), "PhaseFiveRequestReturn")]
+[JsonDerivedType(typeof(PhaseFiveCompleteResettlement), "PhaseFiveCompleteResettlement")]
+[JsonDerivedType(typeof(PhaseFivePlanReconstruction), "PhaseFivePlanReconstruction")]
+[JsonDerivedType(typeof(PhaseFiveBookGateCrossing), "PhaseFiveBookGateCrossing")]
+[JsonDerivedType(typeof(PhaseFiveCommitGateCrossing), "PhaseFiveCommitGateCrossing")]
+[JsonDerivedType(typeof(PhaseFiveCancelGateBooking), "PhaseFiveCancelGateBooking")]
+[JsonDerivedType(typeof(PhaseFiveGateDamage), "PhaseFiveGateDamage")]
+[JsonDerivedType(typeof(PhaseFiveGateDrain), "PhaseFiveGateDrain")]
+[JsonDerivedType(typeof(PhaseFiveGateBlockade), "PhaseFiveGateBlockade")]
+[JsonDerivedType(typeof(PhaseFiveGateRepair), "PhaseFiveGateRepair")]
+[JsonDerivedType(typeof(PhaseFiveSetGateAccess), "PhaseFiveSetGateAccess")]
+[JsonDerivedType(typeof(PhaseFiveSurveyStripper), "PhaseFiveSurveyStripper")]
+[JsonDerivedType(typeof(PhaseFiveSetStripperMode), "PhaseFiveSetStripperMode")]
+[JsonDerivedType(typeof(PhaseFiveSetStripperCrew), "PhaseFiveSetStripperCrew")]
+[JsonDerivedType(typeof(PhaseFiveServiceStripper), "PhaseFiveServiceStripper")]
+[JsonDerivedType(typeof(PhaseFiveUnloadStripper), "PhaseFiveUnloadStripper")]
+[JsonDerivedType(typeof(PhaseFiveStripperRivalMove), "PhaseFiveStripperRivalMove")]
+[JsonDerivedType(typeof(PhaseFiveReserveDrydockJob), "PhaseFiveReserveDrydockJob")]
+[JsonDerivedType(typeof(PhaseFiveLicenseDesign), "PhaseFiveLicenseDesign")]
+[JsonDerivedType(typeof(PhaseFiveCancelDrydockJob), "PhaseFiveCancelDrydockJob")]
+[JsonDerivedType(typeof(PhaseFiveSelectVictoryProject), "PhaseFiveSelectVictoryProject")]
+[JsonDerivedType(typeof(PhaseFiveRivalMove), "PhaseFiveRivalMove")]
+[JsonDerivedType(typeof(PhaseFiveRespondRivalOffer), "PhaseFiveRespondRivalOffer")]
+[JsonDerivedType(typeof(PhaseFiveArbitrateDispute), "PhaseFiveArbitrateDispute")]
+[JsonDerivedType(typeof(P2AcceptObligationCommand), "P2AcceptObligationCommand")]
+[JsonDerivedType(typeof(P2CancelObligationCommand), "P2CancelObligationCommand")]
+[JsonDerivedType(typeof(P2MarkGuaranteedLoadedCommand), "P2MarkGuaranteedLoadedCommand")]
+[JsonDerivedType(typeof(P2SponsorChangeCourseCommand), "P2SponsorChangeCourseCommand")]
+[JsonDerivedType(typeof(P2DispatchRivalReliefCommand), "P2DispatchRivalReliefCommand")]
+[JsonDerivedType(typeof(P2ReportDamagedStockCommand), "P2ReportDamagedStockCommand")]
+[JsonDerivedType(typeof(P2AcceptTemplateCommand), "P2AcceptTemplateCommand")]
+[JsonDerivedType(typeof(P2DeclineTemplateCommand), "P2DeclineTemplateCommand")]
+[JsonDerivedType(typeof(P2SettleTemplateCommand), "P2SettleTemplateCommand")]
+[JsonDerivedType(typeof(P2RivalResolveTemplateCommand), "P2RivalResolveTemplateCommand")]
+[JsonDerivedType(typeof(P2ClaimBranchQualificationCommand), "P2ClaimBranchQualificationCommand")]
+[JsonDerivedType(typeof(P2DeclineBranchQualificationCommand), "P2DeclineBranchQualificationCommand")]
+[JsonDerivedType(typeof(P2ExitBranchQualificationCommand), "P2ExitBranchQualificationCommand")]
+[JsonDerivedType(typeof(P2CureBranchQualificationCommand), "P2CureBranchQualificationCommand")]
+[JsonDerivedType(typeof(P2OfferPremiumTemplateCommand), "P2OfferPremiumTemplateCommand")]
+[JsonDerivedType(typeof(P2DeclinePremiumOfferCommand), "P2DeclinePremiumOfferCommand")]
+[JsonDerivedType(typeof(P2IssueOverclockCommand), "P2IssueOverclockCommand")]
+[JsonDerivedType(typeof(P2IssueDeepScanCommand), "P2IssueDeepScanCommand")]
+[JsonDerivedType(typeof(P2IssueMobilizationCommand), "P2IssueMobilizationCommand")]
+[JsonDerivedType(typeof(P2ReleaseStrategicReserveCommand), "P2ReleaseStrategicReserveCommand")]
+[JsonDerivedType(typeof(P2DrawReserveCommand), "P2DrawReserveCommand")]
+[JsonDerivedType(typeof(P2PlaceProcurementCommand), "P2PlaceProcurementCommand")]
+[JsonDerivedType(typeof(P2RegisterEvacueesCommand), "P2RegisterEvacueesCommand")]
+[JsonDerivedType(typeof(P2IssueEvacuationCommand), "P2IssueEvacuationCommand")]
+[JsonDerivedType(typeof(P2ClaimRefugeReliefCommand), "P2ClaimRefugeReliefCommand")]
+[JsonDerivedType(typeof(P2SignRepeatAgreementCommand), "P2SignRepeatAgreementCommand")]
+[JsonDerivedType(typeof(P2QueueRepeatTrancheCommand), "P2QueueRepeatTrancheCommand")]
+[JsonDerivedType(typeof(P2SetRepeatBudgetCommand), "P2SetRepeatBudgetCommand")]
+[JsonDerivedType(typeof(P2DeclineRepeatAgreementCommand), "P2DeclineRepeatAgreementCommand")]
+[JsonDerivedType(typeof(P2DispatchRepeatTrancheCommand), "P2DispatchRepeatTrancheCommand")]
+[JsonDerivedType(typeof(P2InterruptLaneCommand), "P2InterruptLaneCommand")]
+[JsonDerivedType(typeof(P2AssignReplacementCarrierCommand), "P2AssignReplacementCarrierCommand")]
+[JsonDerivedType(typeof(P2AssignSubstituteSourceCommand), "P2AssignSubstituteSourceCommand")]
+[JsonDerivedType(typeof(P2DeliverTrancheByShipmentCommand), "P2DeliverTrancheByShipmentCommand")]
+[JsonDerivedType(typeof(P2TerminateRepeatAgreementCommand), "P2TerminateRepeatAgreementCommand")]
+[JsonDerivedType(typeof(P2PublishReportCommand), "P2PublishReportCommand")]
+[JsonDerivedType(typeof(P2SellReportCommand), "P2SellReportCommand")]
+[JsonDerivedType(typeof(P2ActOnReportCommand), "P2ActOnReportCommand")]
+[JsonDerivedType(typeof(P2RecordLaneEventCommand), "P2RecordLaneEventCommand")]
+[JsonDerivedType(typeof(P2FundProtectionCommand), "P2FundProtectionCommand")]
+[JsonDerivedType(typeof(P2FulfillProtectionCommand), "P2FulfillProtectionCommand")]
+[JsonDerivedType(typeof(P2BindPolicyCommand), "P2BindPolicyCommand")]
+[JsonDerivedType(typeof(P2ReportLossCommand), "P2ReportLossCommand")]
+[JsonDerivedType(typeof(P2RecoverPropertyCommand), "P2RecoverPropertyCommand")]
+[JsonDerivedType(typeof(P2VoluntaryDisposalCommand), "P2VoluntaryDisposalCommand")]
+[JsonDerivedType(typeof(P2CompleteSafeManifestArrivalCommand), "P2CompleteSafeManifestArrivalCommand")]
+[JsonDerivedType(typeof(P2RecordSafeArrivalCommand), "P2RecordSafeArrivalCommand")]
 [JsonDerivedType(typeof(ResolveAnomaly), "ResolveAnomaly")]
 [JsonDerivedType(typeof(ResearchBlueprint), "ResearchBlueprint")]
 [JsonDerivedType(typeof(DevelopBlueprint), "DevelopBlueprint")]
@@ -757,7 +907,7 @@ public sealed record ClaimContract(CharterRewardKind Choice = CharterRewardKind.
 public sealed record FileRatification : Command;
 public enum AwardUse { Cash, SurveyArray, SpotFreight }
 public sealed record FileCharter(int Award, AwardUse Use, WakeAwardTerms Terms) : Command;
-public sealed record ChooseCharterReward(int Award, CharterRewardKind Choice, int ExpectedCash = -1) : Command
+public sealed record ChooseCharterReward(int Award, CharterRewardKind Choice, int ExpectedCash = -1, SectorId? HubSector = null) : Command
 {
     public override ActionResult ValidateShape() =>
         Award < 0 ? ActionResult.Reject("Charter reward award index is out of range.")
@@ -799,6 +949,7 @@ public sealed record CreateSquadron(string Name, SectorId HomeYard, Order Standi
         !DomainGuard.IsDefined(TargetHull) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(Hull), (int)TargetHull))
         : StandingOrder.ValidateShape();
 }
+public sealed record AssignSquadronLead(SquadronId Squadron, OfficerId Officer, bool TrainReserve = false) : Command;
 public sealed record AssignToSquadron(SquadronId Squadron, ShipId Ship) : Command;
 public sealed record ReinforceSquadron(SquadronId Squadron) : Command;
 public sealed record SetAutoResumeWithdrawals(bool Enabled) : Command;
@@ -841,6 +992,7 @@ public sealed record RecruitOfficer(string Name, OfficerRole Role, OfficerTrait 
         : WellFormed;
 }
 public sealed record AssignOfficer(OfficerId Officer, ShipId? Ship = null, SectorId? Sector = null) : Command;
+public sealed record ReassignLegacyOfficer(OfficerId Officer) : Command;
 public sealed record RewardOfficer(OfficerId Officer, int BonusCredits) : Command;
 public sealed record UnlockDoctrineRank(DoctrineBranch Branch) : Command
 {
@@ -858,7 +1010,40 @@ public sealed record IssueDirective(ExecutiveDirective Directive, SectorId Targe
     public override ActionResult ValidateShape() =>
         !Enum.IsDefined(Directive) ? ActionResult.Reject(DomainGuard.UnknownMember(nameof(ExecutiveDirective), (int)Directive)) : WellFormed;
 }
-public sealed record LaunchScanProbe(SectorId Sector) : Command;
+public sealed record LaunchScanProbe(SectorId Sector, SectorId? KitSource = null) : Command;
+public sealed record DispatchScout(SectorId Sector) : Command;
+public sealed record SetSensorFocus(SectorId? Sector = null) : Command;
+public sealed record SendGoodwillMission(Banner Target) : Command;
+public sealed record StartRelicLab(SectorId Port, Hull Hull) : Command;
+public sealed record CancelRelicLab(SectorId? Port = null) : Command;
+public sealed record AcceptOpportunity(int Id, int Units, int Revision) : Command;
+public sealed record CancelOpportunity(int Id) : Command;
+public sealed record ClaimBranchPrivilege(Branch Branch) : Command;
+public sealed record DeclineBranchPrivilege(Branch Branch) : Command;
+public sealed record SignAgreement(SectorId Supplier, SectorId Destination, Material Material, int Units,
+    int PricePerUnit, int Periods, int PeriodSeconds, int GraceSeconds) : Command;
+public sealed record CancelAgreement(int Id) : Command;
+public sealed record PublishObservationReport(SectorId Sector, Material Material, bool Exclusive, Banner? Buyer = null) : Command;
+public sealed record SellReport(int Id, Banner Buyer) : Command;
+public sealed record ActOnReport(int Id, Banner Buyer) : Command;
+public sealed record BindInsurance(ShipId Ship, int DeclaredValue, InsuranceCause Cause) : Command;
+public sealed record RecoverInsuredProperty(ShipId Ship, int Value) : Command;
+public sealed record VerifySite(int Id) : Command;
+public sealed record ChooseSite(int Id, SiteAction Action, Banner? Buyer = null) : Command;
+public sealed record WorkSite(int Id) : Command;
+public sealed record AbandonSite(int Id) : Command;
+public sealed record RelocateArtifact(RelicKind Relic, ArtifactHostKind Host, SectorId? Sector = null) : Command;
+public sealed record StartTechnology(TechnologyField Field, Hull Hull, SectorId Lab) : Command;
+public sealed record CancelTechnology(int Id) : Command;
+public sealed record RecoverLostOfficer(OfficerId Officer, OfficerRecovery Method) : Command;
+public sealed record RecruitSettlementWorkers(SectorId Sector, int Workers) : Command;
+public sealed record TrainSettlementWorker(SectorId Sector) : Command;
+public sealed record SignTreaty(Banner Counterparty, TreatyKind Kind, Material? Material, int Quota, int Fee, Banner? Witness = null) : Command;
+public sealed record PayRestitution(Banner Counterparty, int Amount) : Command;
+public sealed record OrderCommission(SectorId Yard, Hull Hull, Banner Buyer) : Command;
+public sealed record CancelCommission(int Id) : Command;
+public sealed record ConfigureDelegation(DelegationScope Scope, int SpendingCap, int ProtectedReserve, bool AllowDanger, bool RequireExclusiveApproval) : Command;
+public sealed record SelectAmbition(AmbitionKind Kind) : Command;
 public sealed record ResolveAnomaly(int AnomalyId, AnomalyChoice Choice) : Command
 {
     public override ActionResult ValidateShape() =>

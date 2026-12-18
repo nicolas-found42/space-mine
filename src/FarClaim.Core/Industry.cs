@@ -620,7 +620,23 @@ public sealed partial class Campaign
             material: product, units: 1);
         port.IndustrialCycles++;
         port.Processing.LastRefinedAt = State.Tick;
-        if (port.Owner == Banner.Freehold) State.Progress.Smelted++;
+        if (port.Owner == Banner.Freehold)
+        {
+            State.Progress.Smelted++;
+            CreditStationChiefTask(at, OfficerTask.Refinery, $"refinery:{at.Value}:{port.IndustrialCycles}",
+                1, $"Refined {MaterialName(raw)} into {MaterialName(product)}");
+            if (port.Specialization == HubSpecialization.Industrial && port.Has(Facility.Relay) &&
+                port.SupplySeconds > 0 && port.Integrity > 0 && !IsCorridorContested(at))
+            {
+                port.HubEvidence = Math.Min(100000, port.HubEvidence + 1);
+                ConsumeSettlementFactForBranch(Branch.Industry, 1, $"Hub batch {Catalog.Sector(at).Name}");
+            }
+        }
+        EmitFact(SettlementFactKind.RefineryBatch, $"refinery:{at.Value}",
+            $"refinery:{at.Value}:{port.IndustrialCycles}:{product}",
+            actor: port.Owner.ToString(), receiver: at.Value.ToString(), beneficiary: port.Owner,
+            quantity: 1, cost: quantity, origin: at, destination: at, material: product,
+            detail: $"feedstock={raw}:{quantity}");
     }
 
     private void ConsumeCivilian(Sector sector, Port port, Material material, int rate)

@@ -160,7 +160,7 @@ public sealed partial class Campaign
             pair.Key >= Catalog.SectorCount * Catalog.SectorCount || pair.Value.Interval < 0 ||
             pair.Value.Used is < 0 or > Campaign.NarrowLaneSlots)) return false;
         if (state.LaneFreightHistory is { } laneFreight && laneFreight.Any(pair => pair.Value is null ||
-            pair.Key < 0 || pair.Key >= Catalog.SectorCount * Catalog.SectorCount ||
+            pair.Key < -(Catalog.SectorCount * Catalog.SectorCount) || pair.Key >= Catalog.SectorCount * Catalog.SectorCount ||
             pair.Value.Count > Campaign.LaneFlowBucketCount ||
             pair.Value.Any(sample => sample is null || sample.Bucket < 0 || sample.Tons < 0))) return false;
         if (state.EconomyOriginCredits is <= 0) return false;

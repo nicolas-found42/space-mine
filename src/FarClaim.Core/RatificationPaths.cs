@@ -83,7 +83,15 @@ public sealed partial class Campaign
                  (count < 0 || count > state.LatestFreightId || rewards.DeliveredFreightIds.Count != 0) ||
              rewards.Claims.Any(c => c is null || c.Award < 0 || c.Award >= Charters.Count || !Enum.IsDefined(c.Kind) ||
                  c.Tick < 0 || c.Tick > state.Tick || c.Cash < 0 || c.Kind != CharterRewardKind.Cash && c.Cash != 0 ||
-                 c.Label is null || c.Label.Length > 192 || (state.Progress.Settled & (1UL << c.Award)) == 0) ||
+                 c.Label is null || c.Label.Length > 192 || (state.Progress.Settled & (1UL << c.Award)) == 0 ||
+                 c.OfficerId is { Value: <= 0 } ||
+                 c.OfficerId is { } officer && state.Governance is not null &&
+                     (officer.Value > state.Governance.NextOfficerId ||
+                      !state.Governance.Officers.Any(o => o is not null && o.Id == officer)) ||
+                 c.GrantedRole is { } grantedRole && !Enum.IsDefined(grantedRole) ||
+                 c.GrantedTrait is { } grantedTrait && !Enum.IsDefined(grantedTrait) ||
+                 c.HubSector is { Value: < 0 } ||
+                 c.HubSector is { } hub && hub.Value >= state.Sectors.Count) ||
              rewards.Claims.Select(c => c.Award).Distinct().Count() != rewards.Claims.Count ||
              rewards.DeliveredFreightIds.Any(id => id <= 0 || id > state.LatestFreightId) ||
              rewards.DeliveredFreightIds.Distinct().Count() != rewards.DeliveredFreightIds.Count)) return false;

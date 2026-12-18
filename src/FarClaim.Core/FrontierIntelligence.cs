@@ -103,7 +103,7 @@ public sealed partial class Campaign
         pair.Status = Relation.War;
         pair.ChangedAt = State.Tick;
         pair.TradeVolume = 0;
-        AdjustStanding(banner, StandingPerWar);
+        AdjustStanding(banner, StandingPerWar, "War declared");
         foreach (var ship in State.Ships) ExpireFreight(ship);
         if (Flagship.Docked && !Accessible(Banner.Freehold, Flagship.Sector))
         {

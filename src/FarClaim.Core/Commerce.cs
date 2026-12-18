@@ -59,14 +59,14 @@ public sealed partial class Campaign
         return new(port.MarketStock[material], port.Stock[material], publicInbound, privateInbound, port.Capacity, funds, escrow);
     }
 
-    public Quote Market(SectorId sector, Material material) => Market(sector, material, null);
+    public Quote Market(SectorId sector, Material material) => Market(sector, material, null, 0);
 
-    private Quote Market(SectorId sector, Material material, Relation? proposed)
+    private Quote Market(SectorId sector, Material material, Relation? proposed, int standingBonus = 0)
     {
         if (!Valid(sector) || !Enum.IsDefined(material) || At(sector).Port is not { } port)
             return default;
 
-        var ctx = BuildContext(sector, port, material, Banner.Freehold, proposed);
+        var ctx = BuildContext(sector, port, material, Banner.Freehold, proposed, standingBonus);
         var bid = MarginalPrice(ctx, ctx.Stock, ctx.Occupied, ctx.FreeFunds, ctx.Flow, buy: false);
         var ask = MarginalPrice(ctx, ctx.Stock, ctx.Occupied, ctx.FreeFunds, ctx.Flow, buy: true);
         return new(bid, ask);
@@ -191,13 +191,19 @@ public sealed partial class Campaign
         return eval.TotalValue > int.MaxValue ? int.MaxValue : (int)eval.TotalValue;
     }
 
-    private PricingContext BuildContext(SectorId sector, Port port, Material material, Banner trader, Relation? proposed = null)
+    private PricingContext BuildContext(SectorId sector, Port port, Material material, Banner trader, Relation? proposed = null, int standingBonus = 0)
     {
         var inboundMaterial = Inventory(sector, material).PublicInbound;
         var totalInbound = ReservedCapacity(sector, market: true);
         var freeFunds = FreeFunds(sector);
         var relation = proposed ?? Between(trader, port.Owner);
         var isDomestic = trader == port.Owner;
+        var standingPercent = 0;
+        if (trader == Banner.Freehold && !isDomestic && relation != Relation.War)
+        {
+            var standing = QuoteStanding(port.Owner).Standing + (proposed is null ? 0 : standingBonus);
+            standingPercent = Math.Clamp(standing / 10, -10, 10);
+        }
         var flow = PeekDecayedFlow(sector, material);
         var chainMultiplier = ValueChainMultiplier(port, material);
         var target = TargetStock(port, material);
@@ -218,7 +224,8 @@ public sealed partial class Campaign
             ChainMultiplier: chainMultiplier,
             Relation: relation,
             IsDomestic: isDomestic,
-            AssayOffice: material == Material.Relics && HasAssayOffice(sector, port));
+            AssayOffice: material == Material.Relics && HasAssayOffice(sector, port),
+            StandingPreferencePercent: standingPercent);
     }
 
     private static PricingContext BuildStaticContext(Port port, Material material, int stock)
@@ -321,6 +328,8 @@ public sealed partial class Campaign
 
         double rawBid = mid * (1.0 - congestionFactor * 0.15 - cashCrunch * 0.14 + cashFlush * 0.02) - halfSpread;
         double rawAsk = mid * (1.0 - congestionFactor * 0.02 - cashCrunch * 0.02 + cashFlush * 0.02) + halfSpread;
+        if (buy && ctx.StandingPreferencePercent != 0)
+            rawAsk *= 1.0 - ctx.StandingPreferencePercent / 100.0;
 
         var bid = Math.Max(1, (int)Math.Floor(rawBid + 0.5));
         var ask = Math.Max(bid + 2, (int)Math.Ceiling(rawAsk));
@@ -1010,7 +1019,17 @@ public sealed partial class Campaign
         ship.HitPoints = ship.MaximumHull;
         if (ship.ModuleWear is { } wear) Array.Clear(wear);
         ClearFault(ship);
-        if (ship.Banner == Banner.Freehold) State.Progress.Repairs++;
+        if (ship.Banner == Banner.Freehold)
+        {
+            State.Progress.Repairs++;
+            CreditOfficerTask(ship, OfficerTask.Repair, $"repair:{ship.Id.Value}:{State.Tick}",
+                1, $"Repaired {ship.Name} at {Catalog.Sector(ship.Sector).Name}");
+            CreditStationChiefTask(ship.Sector, OfficerTask.Repair, $"yard-repair:{ship.Id.Value}:{State.Tick}",
+                1, $"Repaired {ship.Name}");
+            if (CaptainOf(ship) is { } repairCaptain)
+                RecordCaptainQualification(repairCaptain, CaptainCertificate.Engineering, ship.Id, ship.Sector, 1,
+                    $"repair:{ship.Id.Value}:{State.Tick}");
+        }
 
         // Major hull repairs pull modestly on local Alloy demand.
         PulseFlow(ship.Sector, Material.Alloy, Math.Min(0.20, damage / 400.0));
@@ -1063,11 +1082,11 @@ public sealed partial class Campaign
         if (status == Relation.Trade)
         {
             State.Progress.Treaties++;
-            AdjustStanding(banner, StandingPerTreaty);
+            AdjustStanding(banner, StandingPerTreaty, "Trade treaty");
         }
         else if (status == Relation.War)
         {
-            AdjustStanding(banner, StandingPerWar);
+            AdjustStanding(banner, StandingPerWar, "Declaration of war");
             pair.TradeVolume = 0;
             if (State.LatestFreightId != 0)
                 foreach (var ship in State.Ships) ExpireFreight(ship);
@@ -1097,7 +1116,8 @@ public sealed partial class Campaign
         double ChainMultiplier,
         Relation Relation,
         bool IsDomestic,
-        bool AssayOffice);
+        bool AssayOffice,
+        int StandingPreferencePercent = 0);
 
     private readonly record struct TradeEvaluation(long TotalValue, double FinalFlow, int FilledUnits);
 

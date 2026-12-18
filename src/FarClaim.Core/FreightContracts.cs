@@ -4,18 +4,23 @@ public readonly record struct FreightId(int Value);
 public enum FreightPhase { AwaitingPickup, Loaded }
 public enum FreightOutcome { Delivered, Cancelled, Expired, AccessLost, VesselLost }
 public readonly record struct FreightTerms(SectorId Supplier, SectorId Destination, Banner OriginOwner, Banner Receiver,
-    Material Material, int Units, int Purchase, int Payout, int Seconds, int Collateral = 0, ShipId? RelievesShip = null);
+    Material Material, int Units, int Purchase, int Payout, int Seconds, int Collateral = 0, ShipId? RelievesShip = null,
+    CaptainCertificate? RequiredCertificate = null, int StandingBasis = 0, int PreferenceBasis = 0, int BondBasis = 0);
 public sealed record FreightContract(FreightId Id, FreightTerms Terms, long Deadline, FreightPhase Phase = FreightPhase.AwaitingPickup);
 public sealed record FreightReceipt(FreightId Id, FreightTerms Terms, FreightOutcome Outcome, long At);
 
 public sealed partial class Campaign
 {
-    public FreightTerms? QuoteFreight(Banner carrier, SectorId source, SectorId destination, Material material)
+    public FreightTerms? QuoteFreight(Banner carrier, SectorId source, SectorId destination, Material material,
+        CaptainCertificate? requirement = null)
     {
         if (!Enum.IsDefined(carrier) || material is not (Material.Alloy or Material.Cells or Material.Ore or Material.Ice) || source == destination ||
+            requirement is { } required && !Enum.IsDefined(required) ||
             !Valid(source) || !Valid(destination) || At(source).Port is not { } supplier || At(destination).Port is not { } receiver ||
+            carrier == Banner.Freehold && IsCommercialRestricted(Banner.Freehold, receiver.Owner, material) ||
             !supplier.Has(Facility.Exchange) || !Accessible(carrier, source) || !Accessible(carrier, destination) ||
             !FindLane(source, destination, carrier, false, out _, out var hops) || hops > 4) return null;
+        if (requirement is not null && carrier != Banner.Freehold) return null;
         if (carrier == Banner.Freehold && (State.Progress.VisitedMask & (1 << destination.Value)) == 0) return null;
         if (State.Ships.Any(ship => ship.Freight is { } job && (job.Terms.Destination == destination ||
             job.Phase == FreightPhase.AwaitingPickup && job.Terms.Supplier == source))) return null;
@@ -30,17 +35,39 @@ public sealed partial class Campaign
         if (units < 2) return null;
         var relief = carrier == Banner.Freehold && receiver.Owner == Banner.Freehold
             ? BlockedSupplyRoute(source, destination, material) : null;
-        if (units < 5 && relief is null) return null;
-        var standing = carrier == Banner.Freehold ? StandingWith(receiver.Owner) : 0;
-        if (standing <= StandingEmbargo) return null;
+        if (units < 5 && relief is null && requirement is null) return null;
+        if (requirement is not null && units < 2) return null;
+        var standing = carrier == Banner.Freehold
+            ? QuoteStanding(receiver.Owner)
+            : new StandingTerms(receiver.Owner, 0, "Neutral", false, Between(carrier, receiver.Owner) == Relation.War,
+                true, 0, 4, MinimumBondPerUnit, 0, "None", "");
+        if (carrier == Banner.Freehold && (standing.Embargoed || !standing.TenderEligible)) return null;
         var purchase = MarketCost(source, supplier, material, units, true, carrier);
-        var payout = purchase + units * (7 + hops * 3) + StandingFreightPremium(units, standing);
+        var premium = requirement is null ? 0 : Math.Max(30, units * 6);
+        var payout = purchase + units * (7 + hops * 3) +
+            (carrier == Banner.Freehold ? standing.FreightPremium(units) : 0) + premium;
         if (payout > FreeFunds(destination) || (long)supplier.Funds + purchase > int.MaxValue) return null;
         var collateral = carrier != receiver.Owner && Between(carrier, receiver.Owner) == Relation.Neutral
-            ? units * (carrier == Banner.Freehold && State.Council?.BondedFreight == true ? 2 : 4)
+            ? standing.FreightBond(units)
             : 0;
+        if (requirement is not null && collateral > 0) collateral = Math.Max(1, collateral / 2);
+        var privilegeBonus = carrier == Banner.Freehold && HasActivePrivilege(Branch.Transit) ? units * 2 : 0;
+        var supplierBasis = carrier == Banner.Freehold && supplier.Owner != carrier
+            ? QuoteStanding(supplier.Owner).SupplierPreferencePercent : 0;
+        payout += privilegeBonus;
         return new(source, destination, supplier.Owner, receiver.Owner, material, units, purchase, payout,
-            FreightDeliverySeconds(hops), collateral, relief?.Id);
+            FreightDeliverySeconds(hops), collateral, relief?.Id, requirement,
+            standing.Standing, supplierBasis, standing.StandingBondPerUnit);
+    }
+
+    public IEnumerable<FreightTerms> ListSpecializedFreight(Banner carrier, SectorId supplier, CaptainCertificate requirement)
+    {
+        foreach (var sector in State.Sectors)
+        {
+            foreach (var material in Catalog.Materials)
+                if (QuoteFreight(carrier, supplier, sector.Id, material, requirement) is { } offer)
+                    yield return offer;
+        }
     }
 
     public IEnumerable<FreightTerms> ListFreight(Banner carrier, SectorId supplier)
@@ -106,7 +133,7 @@ public sealed partial class Campaign
     {
         var ship = Find(shipId);
         if (ship is not { Alive: true } || ship.Banner != carrier) return ActionResult.Reject("Select a living faction carrier.");
-        if (QuoteFreight(carrier, terms.Supplier, terms.Destination, terms.Material) is not { } current || current != terms)
+        if (QuoteFreight(carrier, terms.Supplier, terms.Destination, terms.Material, terms.RequiredCertificate) is not { } current || current != terms)
             return ActionResult.Reject("The freight offer changed. Review its stock, access and funding.");
         if (FreightCarrierBlocker(ship, terms) is { } blocker) return ActionResult.Reject(blocker);
         var start = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
@@ -131,6 +158,8 @@ public sealed partial class Campaign
 
     public string? FreightCarrierBlocker(Ship ship, FreightTerms terms)
     {
+        if (terms.RequiredCertificate is { } required && !CertifiedFor(CaptainOf(ship), required))
+            return $"{ship.Name} needs a {CertificateLabel(required)}-certified captain for this load.";
         if (ship.Freight is not null || ship.Shipment is not null || ship.Posting is not null || ship.Withdrawal is not null)
             return "This ship already has a freight, service or withdrawal commitment.";
         if (ship.Id == State.Flagship)
@@ -216,14 +245,21 @@ public sealed partial class Campaign
         Of(ship.Banner).Shipped += terms.Units;
         ship.Deliveries++;
         CreditCaptainDelivery(ship, Duty.Haul, terms.Destination, terms.Units);
+        CreditOfficerTask(ship, OfficerTask.Freight, $"freight:{id.Value}",
+            terms.Units, $"Completed funded freight to {Catalog.Sector(terms.Destination).Name}");
         ship.TonsDelivered += terms.Units;
         ship.LifetimeMargin += terms.Payout - terms.Purchase;
         if (ship.Banner == Banner.Freehold) { State.Progress.Delivered += terms.Units; State.Progress.HaulDeliveries++; }
-        if (ship.Banner == Banner.Freehold) AdjustStanding(terms.Receiver, StandingPerDelivery);
+        if (ship.Banner == Banner.Freehold) AdjustStanding(terms.Receiver, StandingPerDelivery, "Freight delivery");
         ship.Freight = null;
         RecordCareerFreightDelivery(ship);
         RecordFirstAutonomousDelivery(ship, at);
         ship.LastFreight = new(id, terms, FreightOutcome.Delivered, State.Tick);
+        EmitFact(SettlementFactKind.FreightDelivered, $"freight:{id.Value}", $"freight:{id.Value}:delivered",
+            actor: ship.Id.Value.ToString(), receiver: at.Value.ToString(), beneficiary: ship.Banner,
+            quantity: terms.Units, cost: terms.Payout, ship: ship.Id, origin: terms.Supplier,
+            destination: terms.Destination, material: terms.Material,
+            detail: $"purchase={terms.Purchase};collateral={terms.Collateral};outcome=Delivered");
         return ActionResult.Accept($"Delivered {terms.Units} t. Payment {terms.Payout:N0} cr received.");
     }
 
@@ -254,7 +290,16 @@ public sealed partial class Campaign
         RecordEconomy(EconomyEntryKind.FreightRelease, terms.Destination, ship.Banner, EconomyAccount.Escrow,
             receiver is null ? EconomyAccount.Faction : EconomyAccount.Exchange, receiverRefund, ship: ship.Id, freight: job.Id);
         ship.Freight = null;
+        if (reason is FreightOutcome.Expired or FreightOutcome.AccessLost or FreightOutcome.Cancelled &&
+            job.Phase == FreightPhase.Loaded)
+            RecordRouteObservation(terms.Supplier, terms.Destination,
+                reason == FreightOutcome.Expired ? "late" : "blocked", terms.Units * 20);
         ship.LastFreight = new(job.Id, terms, reason, State.Tick);
+        EmitFact(SettlementFactKind.FreightClosed, $"freight:{job.Id.Value}", $"freight:{job.Id.Value}:{reason}",
+            actor: ship.Id.Value.ToString(), receiver: terms.Destination.Value.ToString(), beneficiary: ship.Banner,
+            quantity: reason == FreightOutcome.Delivered ? 0 : terms.Units, cost: forfeited, ship: ship.Id,
+            origin: terms.Supplier, destination: terms.Destination, material: terms.Material,
+            detail: $"outcome={reason};phase={(job.Phase == FreightPhase.Loaded ? "Loaded" : "AwaitingPickup")}");
         if (ship.Banner == Banner.Freehold) Report($"{ship.Name} freight {reason.ToString().ToLowerInvariant()}.", NoticeKind.Info);
     }
 
@@ -287,10 +332,13 @@ public sealed partial class Campaign
     private static bool ValidFreightTerms(FreightTerms terms) => Valid(terms.Supplier) && Valid(terms.Destination) &&
         terms.Supplier != terms.Destination && Enum.IsDefined(terms.OriginOwner) && Enum.IsDefined(terms.Receiver) &&
         terms.Material is (Material.Alloy or Material.Cells or Material.Ore or Material.Ice) &&
-        terms.Units >= (terms.RelievesShip is null ? 5 : 2) && terms.Units <= 12 &&
+        terms.Units >= (terms.RelievesShip is null && terms.RequiredCertificate is null ? 5 : 2) && terms.Units <= 12 &&
         (terms.RelievesShip is not { } relieves || relieves.Value > 0) &&
+        (terms.RequiredCertificate is not { } certificate || Enum.IsDefined(certificate)) &&
         terms.Purchase > 0 && terms.Payout > terms.Purchase && terms.Seconds is >= 26 and <= 94 &&
-        terms.Collateral >= 0 && terms.Collateral <= terms.Units * 4 && (long)terms.Payout + terms.Collateral <= int.MaxValue;
+        terms.Collateral >= 0 && terms.Collateral <= terms.Units * 6 && (long)terms.Payout + terms.Collateral <= int.MaxValue &&
+        terms.StandingBasis is >= -MaximumStanding and <= MaximumStanding &&
+        terms.PreferenceBasis is >= -20 and <= 20 && terms.BondBasis is >= 0 and <= MaximumBondPerUnit;
 
     private int? FreightArrival(Ship ship, FreightContract job)
     {

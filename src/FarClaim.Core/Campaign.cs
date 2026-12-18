@@ -734,6 +734,7 @@ public sealed partial class Campaign
     public void Step(FlightInput input = default)
     {
         EnsureTelemetryInitialized();
+        ObserveStepStart();
         if (State.TacticalPaused) return;
         State.Tick++;
         var ship = Flagship;
@@ -779,6 +780,7 @@ public sealed partial class Campaign
 
         var prevFlagship = State.Flagship;
         var prevRelation = command is SetRelation policyCheck ? Between(Banner.Freehold, policyCheck.Banner) : Relation.Neutral;
+        var beforeCredits = Credits;
 
         var result = command switch
         {
@@ -819,6 +821,8 @@ public sealed partial class Campaign
         };
 
         Report(result.Message, result.Ok || command is Dock or Jump ? NoticeKind.Info : NoticeKind.Alert);
+        ObserveCommand(command.GetType().Name, result.Message, $"credits={beforeCredits}",
+            $"credits={Credits};ok={result.Ok};tick={State.Tick}");
         if (result.Ok)
         {
             HandleCommandSideEffects(command, prevFlagship, prevRelation);

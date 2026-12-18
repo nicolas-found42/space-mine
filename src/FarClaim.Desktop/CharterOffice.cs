@@ -13,6 +13,9 @@ internal sealed partial class FarClaimGame
     {
         DrawCharterBackdrop();
         Heading("Charter office", "Earned commissions fund the next sortie, ship, or station.");
+        Control(new(1118, 108, 272, 40), operationsOpen ? "BACK TO CHARTERS" : "COMPANY OPERATIONS",
+            () => operationsOpen = !operationsOpen, true, operationsOpen, glyph: Mark.Charter);
+        if (operationsOpen) { DrawOperationsDesk(); return; }
         Surface(new(38, 218, 311, 625), Ink.Amber);
         Surface(new(366, 218, 1039, 625), Ink.Amber);
         DrawCharterBlueprintGeometry(new Rectangle(52, 228, 285, 603), 12, 0.05f, false);

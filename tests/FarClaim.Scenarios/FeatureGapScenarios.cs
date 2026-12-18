@@ -240,13 +240,39 @@ internal static class FeatureGapScenarios
         // Operating policy + Charter Authority directive.
         Check.That(game.Execute(new SetOperatingPolicy(OperatingPolicy.HazardPay)).Ok, "Failed to set operating policy.");
         game.Governance.CharterAuthority = 40;
-        var alloyBefore = game.At(Catalog.Home).Port!.Stock.Alloy;
-        Check.That(game.Execute(new IssueDirective(ExecutiveDirective.RequisitionConvoy, Catalog.Home)).Ok &&
-                   game.At(Catalog.Home).Port!.Stock.Alloy == alloyBefore + 12 && game.Governance.CharterAuthority == 20,
-            "RequisitionConvoy directive did not deliver alloy or deduct Charter Authority.");
         var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+        var supplySector = game.At(neighbor);
+        supplySector.Port = new Port
+        {
+            Owner = Banner.Freehold, Facilities = Facilities.Depot | Facilities.Relay,
+            Integrity = 170, Level = 1, SupplySeconds = 18, Stock = new(Alloy: 20, Cells: 10)
+        };
+        supplySector.Controller = Banner.Freehold;
+        game.Local.Port!.Facilities |= Facilities.Shipyard;
+        if (game.Local.Port.Stock.Alloy < 20 || game.Local.Port.Stock.Cells < 12) game.Local.Port.Stock = new(Alloy: 40, Cells: 30);
+        Check.Give(game, new Commission(Hull.Hauler, Catalog.Home));
+        var hauler = game.State.Ships[^1];
+        Check.Give(game, new Recruit(hauler.Id, hauler.RequiredCrew));
+        hauler.Fuel = 20;
+        hauler.Sector = neighbor;
+        hauler.Next = neighbor;
+        hauler.TransitSeconds = 0;
+        var alloyBefore = game.At(Catalog.Home).Port!.Stock.Alloy;
+        var cellsBefore = game.At(Catalog.Home).Port!.Stock.Cells;
+        var quote = game.QuoteRequisitionConvoy(Catalog.Home);
+        Check.That(quote.Blocker is null && quote.Supplier == neighbor && quote.Carrier == hauler.Id,
+            $"Requisition preflight failed to find supplier/carrier: {quote.Blocker}");
+        Check.That(game.Execute(new IssueDirective(ExecutiveDirective.RequisitionConvoy, Catalog.Home)).Ok &&
+            game.At(Catalog.Home).Port!.Stock.Alloy == alloyBefore && game.Governance.CharterAuthority == 20,
+            "RequisitionConvoy did not reserve physical travel or deduct Charter Authority once.");
+        var guard = 0;
+        while (game.At(Catalog.Home).Port!.Stock.Cells < cellsBefore + 6 && guard++ < 20 * Campaign.TicksPerSecond)
+            game.Step();
+        Check.That(game.At(Catalog.Home).Port!.Stock.Alloy == alloyBefore + 12 &&
+            game.At(Catalog.Home).Port!.Stock.Cells == cellsBefore + 6 && game.State.Requisitions![^1].Phase == RequisitionPhase.Done,
+            "RequisitionConvoy did not arrive physically with 12 Alloy and 6 Cells.");
         Check.That(game.Execute(new IssueDirective(ExecutiveDirective.DeepScanSweep, neighbor)).Ok &&
-                   game.At(neighbor).Rocks.All(r => r.Scanned),
+            game.At(neighbor).Rocks.All(r => r.Scanned),
             "DeepScanSweep directive did not scan all rocks in target sector.");
     }
 

@@ -191,6 +191,8 @@ public sealed partial class Port
     public int MaintenancePaid { get; set; }
     public int MarketVolume { get; set; }
     public int Hired { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int HubEvidence { get; set; }
     public PortProcessing Processing { get; set; } = new();
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public HubSpecialization Specialization { get; set; }

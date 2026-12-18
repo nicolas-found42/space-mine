@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace FarClaim.Core;
 
-public enum CrisisKind { None, RogueSwarm, FluxStorm }
+public enum CrisisKind { None, RogueSwarm, FluxStorm, RefugeeEmergency, CommodityShortage, LaborStrike, FuelContamination, PoliticalEmbargo, IndustrialAccident }
 public enum SituationApproach { Contain, Overcharge, Evacuate }
 public enum MegastructureKind { JumpGatePair, DeepCoreStripper, GrandDrydock }
 
@@ -210,11 +210,15 @@ public sealed partial class Campaign
         var eg = State.Endgame;
         var secTick = State.Tick / TicksPerSecond;
 
+        // Migrated Deep Core Strippers produce only through the finite Phase 5 reserve layer.
+        // The fallback path keeps direct legacy-only callers (outside the normal step pipeline)
+        // working until the first Phase 5 sync assigns their deterministic starter reserve.
         if (State.Progress.Won && secTick % 5 == 0)
         {
             foreach (var m in eg.Megastructures)
             {
                 if (!m.Complete || m.Kind != MegastructureKind.DeepCoreStripper) continue;
+                if (State.PhaseFive?.Strippers?.Any(s => s.Sector == m.Sector) == true) continue;
                 if (At(m.Sector).Port is { Owner: Banner.Freehold } p && AvailableCapacity(m.Sector, false) >= 12)
                 {
                     p.Stock += new Load(Ore: 8, Ice: 4);

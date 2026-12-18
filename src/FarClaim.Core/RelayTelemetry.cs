@@ -1,9 +1,11 @@
 namespace FarClaim.Core;
 
-public enum RelayObservation { None, LastKnown, Local, Relay }
-public readonly record struct RelayReading(RelayObservation Source, long? ObservedAt, bool Contested)
+public enum RelayObservation { None, LastKnown, Local, Relay, Scout }
+public readonly record struct RelayReading(RelayObservation Source, long? ObservedAt, bool Contested,
+    int Confidence = 100, int RangeHops = 0, SectorId? Origin = null)
 {
     public bool Live => Source is RelayObservation.Local or RelayObservation.Relay;
+    public bool Observed => Source != RelayObservation.None;
 }
 
 public readonly record struct RelayMarketBulletin(RelayReading Reading, Quote Quote, int Stock, int Inbound, bool Exchange, bool Open);
@@ -27,10 +29,16 @@ public sealed class RelayTelemetry
         }
 
         Span<RelayObservation> coverage = stackalloc RelayObservation[Catalog.SectorCount];
+        Span<int> confidence = stackalloc int[Catalog.SectorCount];
+        Span<int> rangeHops = stackalloc int[Catalog.SectorCount];
+        Span<int> origin = stackalloc int[Catalog.SectorCount];
         Span<bool> reached = stackalloc bool[Catalog.SectorCount];
         Span<SectorId> queue = stackalloc SectorId[Catalog.SectorCount];
         coverage.Clear();
+        confidence.Clear();
+        rangeHops.Clear();
         reached.Clear();
+        origin.Fill(-1);
         var head = 0;
         var tail = 0;
         var home = Catalog.Home;
@@ -42,19 +50,62 @@ public sealed class RelayTelemetry
         while (head < tail)
         {
             var relay = queue[head++];
-            coverage[relay.Value] = RelayObservation.Relay;
+            if (coverage[relay.Value] == RelayObservation.None)
+            {
+                coverage[relay.Value] = RelayObservation.Relay;
+                confidence[relay.Value] = 100;
+                rangeHops[relay.Value] = relay == home ? 0 : 1;
+                origin[relay.Value] = relay.Value;
+            }
+            var sensorHub = current.IsActiveSensorHub(relay);
+            var focused = sensorHub && current.State.SensorFocusSector == relay;
             foreach (var neighbor in current.Network.Neighbors(relay))
             {
                 if (!current.Charted(neighbor)) continue;
-                coverage[neighbor.Value] = RelayObservation.Relay;
+                if (coverage[neighbor.Value] == RelayObservation.None)
+                {
+                    coverage[neighbor.Value] = RelayObservation.Relay;
+                    confidence[neighbor.Value] = 100;
+                    rangeHops[neighbor.Value] = 1;
+                    origin[neighbor.Value] = relay.Value;
+                }
+                if (sensorHub)
+                {
+                    // A connected uncontested Sensor hub observes one further charted hop. The extra
+                    // hop is an observation only: it never makes two relays contiguous for a claim.
+                    foreach (var far in current.Network.Neighbors(neighbor))
+                    {
+                        if (!current.Charted(far) || far == relay) continue;
+                        if (coverage[far.Value] != RelayObservation.None) continue;
+                        coverage[far.Value] = RelayObservation.Relay;
+                        confidence[far.Value] = focused ? 100 : 70;
+                        rangeHops[far.Value] = 2;
+                        origin[far.Value] = relay.Value;
+                    }
+                }
                 if (reached[neighbor.Value] || !CanRepeat(current, neighbor)) continue;
                 reached[neighbor.Value] = true;
                 queue[tail++] = neighbor;
             }
         }
 
-        coverage[current.Flagship.Sector.Value] = RelayObservation.Local;
         var tick = current.State.Tick;
+        foreach (var report in current.State.ScoutReports ?? [])
+        {
+            if (report is null || tick - report.Tick > Campaign.ScoutLifetimeTicks) continue;
+            if (coverage[report.Sector.Value] == RelayObservation.None)
+            {
+                coverage[report.Sector.Value] = RelayObservation.Scout;
+                confidence[report.Sector.Value] = report.Confidence;
+                rangeHops[report.Sector.Value] = 1;
+                origin[report.Sector.Value] = report.Sector.Value;
+            }
+        }
+
+        coverage[current.Flagship.Sector.Value] = RelayObservation.Local;
+        confidence[current.Flagship.Sector.Value] = 100;
+        rangeHops[current.Flagship.Sector.Value] = 0;
+        origin[current.Flagship.Sector.Value] = current.Flagship.Sector.Value;
         foreach (var sector in current.State.Sectors)
         {
             var index = sector.Id.Value;
@@ -65,7 +116,8 @@ public sealed class RelayTelemetry
                 continue;
             }
 
-            var reading = new RelayReading(coverage[index], tick, sector.HostileSeconds > 0);
+            var reading = new RelayReading(coverage[index], tick, sector.HostileSeconds > 0 && coverage[index] != RelayObservation.Scout,
+                confidence[index], rangeHops[index], origin[index] >= 0 ? new SectorId(origin[index]) : null);
             sectors[index] = reading;
             if (seenTick == tick && old == reading) continue;
             foreach (var material in Catalog.Materials)

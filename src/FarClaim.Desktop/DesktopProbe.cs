@@ -74,7 +74,14 @@ internal sealed partial class FarClaimGame
             case 36: captureNext = "03-markets"; break;
             case 40: ProbeClick(869, 42); break;
             case 61: captureNext = "04-charters"; break;
+            case 62:
+                ProbeClick(1254, 128);
+                if (!operationsOpen) throw new InvalidOperationException("Company Operations did not open from Charters.");
+                captureNext = "04a-company-operations";
+                break;
             case 63:
+                ProbeClick(176, 803);
+                if (operationsOpen) throw new InvalidOperationException("Back to Charters did not close Company Operations.");
                 PrintRenderSamples();
                 renderSamples.Clear();
                 PrepareStressView();

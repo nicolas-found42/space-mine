@@ -21,7 +21,7 @@ public sealed record ProductionOverlay(Material Commodity, int WindowSeconds, IR
         Material.Silica => ["Refinery maintainers", "Yard overhaul upkeep", "Civilian demand"],
         Material.Alloy => ["Hull construction and refit", "Facility builds and hub licences", "Repair and yard upkeep"],
         Material.Cells => ["Relay charge and batteries", "Hull construction and fuel reserve", "Civilian demand"],
-        Material.Relics => ["Exchange assay premium", "Relic triumphs and civilian demand"],
+        Material.Relics => ["Exchange assay premium", "Experimental blueprint lab → one blueprint run (actual consumer)", "Civilian demand · RelicKind powers are collectibles, not production consumers"],
         _ => []
     };
 

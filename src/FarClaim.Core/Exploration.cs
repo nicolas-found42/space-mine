@@ -49,7 +49,7 @@ public sealed partial class Campaign
 
     public ExplorationState Exploration => State.Exploration ??= new();
 
-    public bool HasRelic(RelicKind kind) => State.Exploration?.Relics.Contains(kind) == true;
+    public bool HasRelic(RelicKind kind) => OwnsRelic(kind);
 
     public int GetBannerIntel(Banner banner) =>
         State.Exploration is { BannerIntel: { Length: >= 4 } arr } && (uint)banner < 4u ? arr[(int)banner] : 0;
@@ -76,13 +76,13 @@ public sealed partial class Campaign
         return (1f, 1f);
     }
 
-    public int ScanProbePrice => HasRelic(RelicKind.DeepCoreLens) ? 30 : ProbeCostCredits;
+    public int ScanProbePrice => ActiveCarriedRelic(RelicKind.DeepCoreLens) ? 30 : ProbeCostCredits;
 
     private void MaintainRelics()
     {
-        if (State.Exploration is not { Relics.Count: > 0 }) return;
-        if (HasRelic(RelicKind.FluxCondenser)) Flagship.Heat = Math.Max(0, Flagship.Heat - 1);
-        if (HasRelic(RelicKind.AegisMatrix))
+        if (State.Exploration is null && State.ArtifactPlacements is null) return;
+        if (ActiveCarriedRelic(RelicKind.FluxCondenser)) Flagship.Heat = Math.Max(0, Flagship.Heat - 1);
+        if (ActiveCarriedRelic(RelicKind.AegisMatrix))
             foreach (var ship in State.Ships)
                 if (ship.Banner == Banner.Freehold && ship.Alive && ship.Shield > 0 && ship.Shield < ship.MaximumShield)
                     ship.Shield = Math.Min(ship.MaximumShield, ship.Shield + .5f);
@@ -90,21 +90,25 @@ public sealed partial class Campaign
 
     private ActionResult LaunchProbeSweep(LaunchScanProbe cmd)
     {
-        if (!Charted(cmd.Sector))
-            return ActionResult.Reject("Select a valid sector to probe.");
-        var package = SensorKitSource();
-        if (package is null && Credits < ScanProbePrice)
-            return ActionResult.Reject($"Probe launch requires {ScanProbePrice} cr or a refined sensor kit.");
+        var quote = QuoteProbeSweep(cmd.Sector, cmd.KitSource);
+        if (quote.Blocker is { } blocker)
+            return ActionResult.Reject(blocker);
 
-        if (package?.Port is { } source)
-            source.Processing.SensorKits--;
+        if (quote.KitSource is { } kitSector && quote.Kits > 0)
+        {
+            var kitPort = At(kitSector).Port!;
+            kitPort.Processing.SensorKits -= quote.Kits;
+        }
         else
         {
-            Of(Banner.Freehold).Credits -= ScanProbePrice;
-            PayCivic(EconomyEntryKind.Services, cmd.Sector, Banner.Freehold, EconomyAccount.Faction, ScanProbePrice);
+            Of(Banner.Freehold).Credits -= quote.Price;
+            PayCivic(EconomyEntryKind.Services, cmd.Sector, Banner.Freehold, EconomyAccount.Faction, quote.Price);
         }
         var exp = Exploration;
-        var supplied = package is null ? "" : $" Sensor kit from {Catalog.Sector(package.Id).Name}.";
+        EnsureDiscoverySite(cmd.Sector);
+        var supplied = quote.KitSource is { } source
+            ? $" Sensor kit from {Catalog.Sector(source).Name} ({quote.ManufacturingCost}, {quote.DeliverySeconds}s route)."
+            : "";
 
         // Boost intel on whichever foreign banner controls or holds a port in this sector.
         var sec = At(cmd.Sector);
@@ -127,6 +131,9 @@ public sealed partial class Campaign
             StagesTotal = stages
         };
         exp.Anomalies.Add(anomaly);
+        EmitFact(SettlementFactKind.SurveyObserved, $"anomaly:{anomaly.Id}", $"anomaly:{anomaly.Id}:lead",
+            actor: "probe", receiver: cmd.Sector.Value.ToString(), quantity: 1, origin: cmd.Sector,
+            destination: cmd.Sector, detail: $"kind={kind};stages={stages}");
         return ActionResult.Accept($"Scan probe triangulated {kind} ({stages}-stage site) in {Catalog.Sector(cmd.Sector).Name}.{supplied}");
     }
 
@@ -146,6 +153,17 @@ public sealed partial class Campaign
             return ActionResult.Accept($"Excavation stage {anomaly.StagesDone}/{anomaly.StagesTotal} complete at {Catalog.Sector(anomaly.Sector).Name}.");
 
         anomaly.Resolved = true;
+        EmitFact(SettlementFactKind.DiscoveryVerified, $"anomaly:{anomaly.Id}", $"anomaly:{anomaly.Id}:resolved",
+            actor: "Freehold", receiver: anomaly.Sector.Value.ToString(), quantity: 1,
+            origin: anomaly.Sector, destination: anomaly.Sector,
+            detail: $"choice={cmd.Choice};kind={anomaly.Kind}");
+        var observer = State.Ships
+            .Where(ship => ship.Alive && ship.Banner == Banner.Freehold && ship.Sector == anomaly.Sector && CaptainOf(ship) is not null)
+            .OrderBy(ship => ship.Id.Value)
+            .FirstOrDefault();
+        if (observer is not null && CaptainOf(observer) is { } surveyCaptain)
+            RecordCaptainQualification(surveyCaptain, CaptainCertificate.Survey, observer.Id, anomaly.Sector, 1,
+                $"anomaly:{anomaly.Id}:resolved");
         switch (cmd.Choice)
         {
             case AnomalyChoice.SalvageMaterials:
@@ -270,7 +288,7 @@ public sealed partial class Campaign
     private ActionResult TriggerRelicTriumph(ActivateRelicTriumph cmd)
     {
         var exp = Exploration;
-        if (!exp.Relics.Contains(cmd.Relic))
+        if (!OwnsRelic(cmd.Relic))
             return ActionResult.Reject($"Relic {cmd.Relic} has not been recovered yet.");
         if (State.Tick < exp.RelicTriumphCooldownUntil)
             return ActionResult.Reject("Relic Triumph is on shared cooldown.");

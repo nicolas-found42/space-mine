@@ -13,6 +13,14 @@ public sealed class CharterRewardRecord
     public int Cash { get; set; }
     public long Tick { get; set; }
     public string Label { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OfficerId? OfficerId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OfficerRole? GrantedRole { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OfficerTrait? GrantedTrait { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SectorId? HubSector { get; set; }
 }
 
 public sealed class CharterRewardState
@@ -72,7 +80,18 @@ public sealed partial class Campaign
     public bool CharterRewardSettled(int award) =>
         award >= 0 && award < Charters.Count && (State.Progress.Settled & (1UL << award)) != 0;
 
-    public IReadOnlyList<CharterRewardOffer> QuoteCharterRewards(int award)
+    public IReadOnlyList<CharterRewardOffer> QuoteCharterRewards(int award) => QuoteCharterRewards(award, null);
+
+    public IReadOnlyList<SectorId> EligibleHubSectors()
+    {
+        var list = new List<SectorId>();
+        foreach (var item in State.Sectors)
+            if (item.Port is { Owner: Banner.Freehold, Specialization: HubSpecialization.None } port && port.Has(Facility.Relay))
+                list.Add(item.Id);
+        return list;
+    }
+
+    public IReadOnlyList<CharterRewardOffer> QuoteCharterRewards(int award, SectorId? hubSector)
     {
         if (award < 0 || award >= Charters.Count) return Array.Empty<CharterRewardOffer>();
 
@@ -85,21 +104,21 @@ public sealed partial class Campaign
         if (award == Charter_RatificationIndex)
         {
             var hull = Charter_BlueprintHullFor(award);
-            var hubBlocker = blocker ?? Charter_HubLicenseBlocker();
+            var hubBlocker = blocker ?? Charter_HubLicenseBlocker(hubSector);
             return
             [
                 new(CharterRewardKind.Blueprint, $"Hull blueprint: {Catalog.Ship(hull).Name} BPO", 0, blocker),
-                new(CharterRewardKind.HubLicense, Charter_HubLicenseLabel(), 0, hubBlocker)
+                new(CharterRewardKind.HubLicense, Charter_HubLicenseLabel(hubSector), 0, hubBlocker)
             ];
         }
 
         var cash = Charter_QuoteCashReward(award, earned, settled, out var cashBlocker);
         var tangible = s_charterTangibleRewards[Math.Min(award, s_charterTangibleRewards.Length - 1)];
-        var tangibleBlocker = blocker ?? Charter_TangibleBlocker(tangible);
+        var tangibleBlocker = blocker ?? Charter_TangibleBlocker(award, tangible, hubSector);
         return
         [
             new(CharterRewardKind.Cash, $"Cash grant ({cash:N0} cr)", cash, blocker ?? cashBlocker),
-            new(tangible, Charter_TangibleLabel(award, tangible), 0, tangibleBlocker)
+            new(tangible, Charter_TangibleLabel(award, tangible, hubSector), 0, tangibleBlocker)
         ];
     }
 
@@ -132,7 +151,7 @@ public sealed partial class Campaign
         if ((log.Settled & bit) != 0)
             return ActionResult.Reject("This charter award has already been settled.");
 
-        var offers = QuoteCharterRewards(cmd.Award);
+        var offers = QuoteCharterRewards(cmd.Award, cmd.HubSector);
         CharterRewardOffer? selected = null;
         for (var i = 0; i < offers.Count; i++)
             if (offers[i].Kind == cmd.Choice) { selected = offers[i]; break; }
@@ -145,6 +164,10 @@ public sealed partial class Campaign
 
         var charter = Charters[cmd.Award];
         var paid = 0;
+        OfficerId? grantedOfficer = null;
+        OfficerRole? grantedRole = null;
+        OfficerTrait? grantedTrait = null;
+        SectorId? grantedHub = null;
         string effect;
         if (cmd.Choice == CharterRewardKind.Cash)
         {
@@ -177,9 +200,9 @@ public sealed partial class Campaign
             effect = cmd.Choice switch
             {
                 CharterRewardKind.Blueprint => ApplyCharterBlueprint(cmd.Award),
-                CharterRewardKind.Officer => ApplyCharterOfficer(cmd.Award),
+                CharterRewardKind.Officer => ApplyCharterOfficer(cmd.Award, out grantedOfficer, out grantedRole, out grantedTrait),
                 CharterRewardKind.Probes => ApplyCharterProbePack(),
-                CharterRewardKind.HubLicense => ApplyCharterHubLicense(cmd.Award),
+                CharterRewardKind.HubLicense => ApplyCharterHubLicense(cmd.Award, cmd.HubSector, out grantedHub),
                 _ => "No effect."
             };
         }
@@ -194,7 +217,11 @@ public sealed partial class Campaign
             Kind = cmd.Choice,
             Cash = paid,
             Tick = State.Tick,
-            Label = offer.Label
+            Label = offer.Label,
+            OfficerId = grantedOfficer,
+            GrantedRole = grantedRole,
+            GrantedTrait = grantedTrait,
+            HubSector = grantedHub
         });
         return ActionResult.Accept($"{charter.Name} filed / {effect}");
     }
@@ -230,19 +257,29 @@ public sealed partial class Campaign
         return rewards?.DeliveredFreightIds.Count ?? 0;
     }
 
-    private string? Charter_TangibleBlocker(CharterRewardKind kind) => kind switch
+    private string? Charter_TangibleBlocker(int award, CharterRewardKind kind, SectorId? hubSector) => kind switch
     {
-        CharterRewardKind.HubLicense => Charter_HubLicenseBlocker(),
+        CharterRewardKind.HubLicense => Charter_HubLicenseBlocker(hubSector),
+        CharterRewardKind.Blueprint => Charter_BlueprintBlocker(award),
         _ => null
     };
 
-    private string Charter_TangibleLabel(int award, CharterRewardKind kind) => kind switch
+    private string? Charter_BlueprintBlocker(int award)
+    {
+        var hull = Charter_BlueprintHullFor(award);
+        var existing = State.Exploration?.Blueprints.Find(bp => bp.Hull == hull);
+        return existing is { IsOriginal: true, MaterialEfficiency: >= 10, TimeEfficiency: >= 20 }
+            ? $"{Catalog.Ship(hull).Name} blueprint is already at maximum efficiency; choose the cash grant instead."
+            : null;
+    }
+
+    private string Charter_TangibleLabel(int award, CharterRewardKind kind, SectorId? hubSector) => kind switch
     {
         CharterRewardKind.Cash => "Cash grant",
         CharterRewardKind.Blueprint => $"Hull blueprint: {Catalog.Ship(Charter_BlueprintHullFor(award)).Name} BPO",
-        CharterRewardKind.Officer => $"Named officer: {Charter_OfficerName(Charter_ProspectiveOfficerId())} ({Charter_OfficerTraitFor(award)})",
+        CharterRewardKind.Officer => Charter_OfficerAwardLabel(award),
         CharterRewardKind.Probes => "Scan probe pack (3 deep-belt sweeps)",
-        CharterRewardKind.HubLicense => Charter_HubLicenseLabel(),
+        CharterRewardKind.HubLicense => Charter_HubLicenseLabel(hubSector),
         _ => "Charter reward"
     };
 
@@ -262,9 +299,7 @@ public sealed partial class Campaign
     }
 
     private static OfficerRole Charter_OfficerRoleFor(int award) =>
-        Charters[award].Branch is Branch.Industry or Branch.Security or Branch.Transit
-            ? OfficerRole.Captain
-            : OfficerRole.StationChief;
+        OfficerAssignmentRules.PreferredRole(Charter_OfficerTraitFor(award));
 
     private static OfficerTrait Charter_OfficerTraitFor(int award) => Charters[award].Branch switch
     {
@@ -276,6 +311,16 @@ public sealed partial class Campaign
         Branch.Diplomacy => OfficerTrait.SiegeBreaker,
         _ => OfficerTrait.Quartermaster
     };
+
+    private string Charter_OfficerAwardLabel(int award)
+    {
+        var role = Charter_OfficerRoleFor(award);
+        var trait = Charter_OfficerTraitFor(award);
+        var name = Charter_OfficerName(Charter_ProspectiveOfficerId());
+        var assignment = OfficerAssignmentRules.Assignment(trait, role);
+        var benefit = OfficerAssignmentRules.Benefit(trait, role);
+        return $"Named officer: {name} — {role} {trait}; assign to {assignment} ({benefit}).";
+    }
 
     private int Charter_ProspectiveOfficerId() => (State.Governance?.NextOfficerId ?? 0) + 1;
 
@@ -297,11 +342,27 @@ public sealed partial class Campaign
         return false;
     }
 
-    private string? Charter_HubLicenseBlocker() =>
-        Charter_TryFindHubLicenseSector(out _) ? null : "Requires an unspecialized Freehold Relay hub.";
+    private bool Charter_IsEligibleHub(SectorId sector) =>
+        Valid(sector) && At(sector).Port is { Owner: Banner.Freehold, Specialization: HubSpecialization.None } port &&
+        port.Has(Facility.Relay);
 
-    private string Charter_HubLicenseLabel()
+    private string? Charter_HubLicenseBlocker(SectorId? requested)
     {
+        if (requested is { } sector)
+            return Charter_IsEligibleHub(sector)
+                ? null
+                : $"{Catalog.Sector(sector).Name} is not an unspecialized Freehold Relay hub.";
+        return Charter_TryFindHubLicenseSector(out _)
+            ? null
+            : "Requires an unspecialized Freehold Relay hub at an owned port.";
+    }
+
+    private string Charter_HubLicenseLabel(SectorId? requested)
+    {
+        if (requested is { } explicitSector)
+            return Charter_IsEligibleHub(explicitSector)
+                ? $"Hub license: {Catalog.Sector(explicitSector).Name} specialization"
+                : $"Hub license unavailable at {Catalog.Sector(explicitSector).Name}";
         if (!Charter_TryFindHubLicenseSector(out var sector)) return "Hub specialization license";
         return $"Hub license: {Catalog.Sector(sector).Name} specialization";
     }
@@ -327,6 +388,8 @@ public sealed partial class Campaign
             GrantBlueprint(hull, isOriginal: true, runs: -1);
             return $"Hull blueprint unlocked: {Catalog.Ship(hull).Name} BPO.";
         }
+        if (existing is { IsOriginal: true, MaterialEfficiency: >= 10, TimeEfficiency: >= 20 })
+            return $"{Catalog.Ship(hull).Name} blueprint is already at maximum efficiency.";
         if (!existing.IsOriginal)
         {
             existing.IsOriginal = true;
@@ -338,7 +401,7 @@ public sealed partial class Campaign
         return $"{Catalog.Ship(hull).Name} BPO refined to ME {existing.MaterialEfficiency} / TE {existing.TimeEfficiency}.";
     }
 
-    private string ApplyCharterOfficer(int award)
+    private string ApplyCharterOfficer(int award, out OfficerId? officerId, out OfficerRole? roleOut, out OfficerTrait? traitOut)
     {
         var gov = Governance;
         var serial = ++gov.NextOfficerId;
@@ -349,7 +412,7 @@ public sealed partial class Campaign
         if (name.Length > 32) name = name[..32];
         var role = Charter_OfficerRoleFor(award);
         var trait = Charter_OfficerTraitFor(award);
-        gov.Officers.Add(new Officer
+        var officer = new Officer
         {
             Id = new(serial),
             Name = name,
@@ -357,8 +420,14 @@ public sealed partial class Campaign
             Trait = trait,
             Level = 1,
             Loyalty = 80
-        });
-        return $"Named officer recruited: {role} {name} ({trait}).";
+        };
+        InitializeOfficerProfile(officer, Banner.Freehold, Catalog.Home);
+        gov.Officers.Add(officer);
+        officerId = officer.Id;
+        roleOut = role;
+        traitOut = trait;
+        return $"Named officer recruited: {role} {name} ({trait}); {OfficerAssignmentRules.Assignment(trait, role)} — " +
+            $"{OfficerAssignmentRules.Benefit(trait, role)}.";
     }
 
     private string ApplyCharterProbePack()
@@ -391,15 +460,26 @@ public sealed partial class Campaign
         return $"Scan probe pack deployed: {added} deep-belt anomaly sweep{(added == 1 ? "" : "s")}.";
     }
 
-    private string ApplyCharterHubLicense(int award)
+    private string ApplyCharterHubLicense(int award, SectorId? requested, out SectorId? applied)
     {
-        if (!Charter_TryFindHubLicenseSector(out var sector))
+        applied = null;
+        SectorId sector;
+        if (requested is { } explicitSector)
+        {
+            if (!Charter_IsEligibleHub(explicitSector))
+                return $"{Catalog.Sector(explicitSector).Name} is not an eligible Relay hub; license not applied.";
+            sector = explicitSector;
+        }
+        else if (!Charter_TryFindHubLicenseSector(out sector))
+        {
             return "Hub license banked (no unspecialized Relay hub available).";
+        }
         var port = At(sector).Port!;
         var spec = Charter_HubSpecFor(Charters[award].Branch);
         if (spec == HubSpecialization.None) spec = HubSpecialization.Industrial;
         port.Specialization = spec;
         if (spec == HubSpecialization.Bastion) port.ReinforcementArmed = true;
+        applied = sector;
         return $"Hub license applied: {Catalog.Sector(sector).Name} specialized as {spec} Hub.";
     }
 }
