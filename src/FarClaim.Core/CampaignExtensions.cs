@@ -4,49 +4,49 @@ public sealed partial class Campaign
 {
     private void StepExtensions()
     {
-        void Stage(string name, Action action)
+        void Stage(string name, Action<Campaign> action)
         {
-            if (observer is null) { action(); return; }
+            if (observer is null) { action(this); return; }
             var before = $"credits={Credits};ships={State.Ships.Count}";
-            action();
+            action(this);
             Observe("extension-stage", name, "", "Freehold", "", "", before,
                 $"credits={Credits};ships={State.Ships.Count}");
         }
-        Observe("extensions", "start", "", "strategic", "", "", $"tick={State.Tick}", "");
-        Stage("overheat", () =>
+        if (observer is not null) Observe("extensions", "start", "", "strategic", "", "", $"tick={State.Tick}", "");
+        Stage("overheat", static game =>
         {
-            foreach (var ship in State.Ships)
-                if (ship.Id != State.Flagship && ship.OverheatMask != 0)
-                    StepShipOverheat(ship, 1f);
+            foreach (var ship in game.State.Ships)
+                if (ship.Id != game.State.Flagship && ship.OverheatMask != 0)
+                    game.StepShipOverheat(ship, 1f);
         });
-        Stage("combined-arms", StepCombinedArms);
-        Stage("hubs-feeders", StepHubsAndFeeders);
-        Stage("governance", StepGovernance);
-        Stage("depot-tenders", StepDepotTenders);
-        Stage("relics", MaintainRelics);
-        Stage("relic-lab", StepRelicLab);
-        Stage("sensor-hubs", StepSensorHubEvidence);
-        Stage("opportunities", StepOpportunities);
-        Stage("branch-privileges", StepBranchPrivileges);
-        Stage("requisitions", StepRequisitions);
-        Stage("commercial-depth", StepCommercialSystems);
-        Stage("discovery-systems", StepDiscoverySystems);
-        Stage("institutions", StepInstitutions);
-        Stage("phase2-completion", StepPhaseTwoSystems);
-        Stage("phase3-completion", StepPhaseThreeSystems);
-        Stage("phase4-completion", () => { if (HasPhaseFourState) StepPhaseFourSystems(); });
-        Stage("phase5-completion", StepPhaseFiveSystems);
-        Stage("strategic", StepStrategicDiplomacyAndMarkets);
-        Stage("lifts", StepLifts);
-        Stage("endgame", StepEndgameCrisisAndMegastructures);
-        Stage("corridor-crises", StepCorridorCrises);
-        Stage("solvency", StepCharterSolvency);
-        Stage("relief", StepReliefHaul);
-        Stage("toll-refining", StepTollRefining);
-        Stage("renewing-deposits", StepRenewingDeposits);
-        Stage("fleet-orders", StepFleetOrders);
-        Stage("ship-systems", StepShipSystems);
-        Observe("extensions", "end", "", "strategic", "", "", $"tick={State.Tick}", $"credits={Credits}");
+        Stage("combined-arms", static game => game.StepCombinedArms());
+        Stage("hubs-feeders", static game => game.StepHubsAndFeeders());
+        Stage("governance", static game => game.StepGovernance());
+        Stage("depot-tenders", static game => game.StepDepotTenders());
+        Stage("relics", static game => game.MaintainRelics());
+        Stage("relic-lab", static game => game.StepRelicLab());
+        Stage("sensor-hubs", static game => game.StepSensorHubEvidence());
+        Stage("opportunities", static game => game.StepOpportunities());
+        Stage("branch-privileges", static game => game.StepBranchPrivileges());
+        Stage("requisitions", static game => game.StepRequisitions());
+        Stage("commercial-depth", static game => game.StepCommercialSystems());
+        Stage("discovery-systems", static game => game.StepDiscoverySystems());
+        Stage("institutions", static game => game.StepInstitutions());
+        Stage("phase2-completion", static game => game.StepPhaseTwoSystems());
+        Stage("phase3-completion", static game => game.StepPhaseThreeSystems());
+        Stage("phase4-completion", static game => { if (game.HasPhaseFourState) game.StepPhaseFourSystems(); });
+        Stage("phase5-completion", static game => game.StepPhaseFiveSystems());
+        Stage("strategic", static game => game.StepStrategicDiplomacyAndMarkets());
+        Stage("lifts", static game => game.StepLifts());
+        Stage("endgame", static game => game.StepEndgameCrisisAndMegastructures());
+        Stage("corridor-crises", static game => game.StepCorridorCrises());
+        Stage("solvency", static game => game.StepCharterSolvency());
+        Stage("relief", static game => game.StepReliefHaul());
+        Stage("toll-refining", static game => game.StepTollRefining());
+        Stage("renewing-deposits", static game => game.StepRenewingDeposits());
+        Stage("fleet-orders", static game => game.StepFleetOrders());
+        Stage("ship-systems", static game => game.StepShipSystems());
+        if (observer is not null) Observe("extensions", "end", "", "strategic", "", "", $"tick={State.Tick}", $"credits={Credits}");
     }
 
     private ActionResult ExecuteExtension(Command command) => command switch

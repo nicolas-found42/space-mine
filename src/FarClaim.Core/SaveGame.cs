@@ -113,10 +113,52 @@ public sealed partial class Campaign
     };
 
     private sealed record Envelope(int Version, CampaignState State);
-    private ArrayBufferWriter<byte>? replayBytes;
 
     public byte[] Serialize() => JsonSerializer.SerializeToUtf8Bytes(new Envelope(SaveVersion, State), SaveOptions);
-    public string Digest() => Convert.ToHexString(SHA256.HashData(Serialize()));
+
+    public string Digest()
+    {
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        HashEnvelope(hash);
+        return Convert.ToHexString(hash);
+    }
+
+    private void HashEnvelope(Span<byte> hash)
+    {
+        using var buffer = new HashBuffer();
+        using (var writer = new Utf8JsonWriter(buffer))
+            JsonSerializer.Serialize(writer, new Envelope(SaveVersion, State), SaveOptions);
+        buffer.Finish(hash);
+    }
+
+    // Feed completed UTF-8 chunks directly to SHA-256. A campaign never has to
+    // retain a save-sized buffer between replay ticks or digest checks.
+    private sealed class HashBuffer : IBufferWriter<byte>, IDisposable
+    {
+        private readonly IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        private byte[] bytes = ArrayPool<byte>.Shared.Rent(16 * 1024);
+
+        public void Advance(int count) => hash.AppendData(bytes.AsSpan(0, count));
+        public void Finish(Span<byte> destination) => hash.GetHashAndReset(destination);
+        public Span<byte> GetSpan(int sizeHint = 0) => GetMemory(sizeHint).Span;
+
+        public Memory<byte> GetMemory(int sizeHint = 0)
+        {
+            if (sizeHint > bytes.Length)
+            {
+                var larger = ArrayPool<byte>.Shared.Rent(sizeHint);
+                ArrayPool<byte>.Shared.Return(bytes, clearArray: true);
+                bytes = larger;
+            }
+            return bytes;
+        }
+
+        public void Dispose()
+        {
+            hash.Dispose();
+            ArrayPool<byte>.Shared.Return(bytes, clearArray: true);
+        }
+    }
 
     // Names the first differing field by entity for fixtures and replay diagnosis. Both
     // campaigns are read without side effects; identical state returns "identical".
@@ -162,12 +204,8 @@ public sealed partial class Campaign
 
     public ulong ReplayHash()
     {
-        var buffer = replayBytes ??= new ArrayBufferWriter<byte>();
-        buffer.ResetWrittenCount();
-        using (var writer = new Utf8JsonWriter(buffer))
-            JsonSerializer.Serialize(writer, new Envelope(SaveVersion, State), SaveOptions);
         Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
-        SHA256.HashData(buffer.WrittenSpan, hash);
+        HashEnvelope(hash);
         return BinaryPrimitives.ReadUInt64LittleEndian(hash);
     }
 
@@ -221,13 +259,15 @@ public sealed partial class Campaign
         var directory = Path.GetDirectoryName(file)!;
         Directory.CreateDirectory(directory);
         var backup = file + ".bak";
+        SaveStamp? backupStamp = null;
         if (File.Exists(backup))
         {
             using var priorBackup = File.OpenRead(backup);
-            CheckVersionHeader(priorBackup);
+            backupStamp = CheckVersionHeader(priorBackup);
         }
         var hasPrevious = TryRead(file, out _, out var previous);
-        var generation = NextSaveGeneration(file, previous);
+        var header = hasPrevious ? ReadHeaderStamp(previous!) : ReadStampFromFile(file);
+        var generation = NextSaveGeneration(file, previous, header, backupStamp);
         var stamped = StampSave(snapshot, generation);
 
         var pending = Path.Combine(directory, $".farclaim-{Guid.NewGuid():N}.pending");
@@ -296,7 +336,7 @@ public sealed partial class Campaign
         catch (UnauthorizedAccessException error) { problem = error.Message; return false; }
     }
 
-    private static void CheckVersionHeader(Stream file)
+    private static SaveStamp? CheckVersionHeader(Stream file)
     {
         // Far Claim writes the version before its state. Inspect the header even when the payload is oversized.
         Span<byte> header = stackalloc byte[4096];
@@ -314,6 +354,7 @@ public sealed partial class Campaign
             RejectNewerVersion(version);
         }
         catch (JsonException) { } // A malformed header is treated as corruption by the ordinary reader.
+        return ReadStamp(header[..Math.Min(count, SaveStampBytes)]);
     }
 
     private static int? ReadSaveVersion(ReadOnlySpan<byte> bytes, bool complete)

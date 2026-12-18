@@ -476,6 +476,8 @@ public sealed partial class Campaign
 
     private void UpdateDebris(Sector sector, Ship ship)
     {
+        if (sector.Flotsam.Count == 0) return;
+        var radius = ship.Fit.TractorRadius();
         for (var i = sector.Flotsam.Count - 1; i >= 0; i--)
         {
             var item = sector.Flotsam[i];
@@ -493,9 +495,9 @@ public sealed partial class Campaign
             }
             var offset = ship.Position - item.Position;
             var range = offset.LengthSquared();
-            var intake = ship.Fit.CargoGear.Intake(ship, item.Material);
-            var blocked = range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && CargoLineBlocked(ship, item, range);
-            if (!ship.Docked && !ship.ToolsStowed && !blocked && intake > 0 && range < ship.Fit.TractorRadius() * ship.Fit.TractorRadius() && ship.Cargo.Total < ship.Capacity)
+            var inRange = range < radius * radius;
+            var blocked = inRange && CargoLineBlocked(ship, item, range);
+            if (inRange && !ship.Docked && !ship.ToolsStowed && !blocked && ship.Fit.CargoGear.Intake(ship, item.Material) > 0)
             {
                 var pull = offset * (FlightDynamics.TractorRate * FlightDynamics.TractorRate) +
                     (ship.Velocity - item.Velocity) * (2 * FlightDynamics.TractorRate);
@@ -518,7 +520,7 @@ public sealed partial class Campaign
             // Require a clear line at the fragment's final capture position as well.
             var gapAfterContact = Vector2.DistanceSquared(ship.Position, item.Position);
             if (gapAfterContact >= mouth * mouth || CargoLineBlocked(ship, item, gapAfterContact)) continue;
-            var quantity = Math.Min(item.Units, intake);
+            var quantity = Math.Min(item.Units, ship.Fit.CargoGear.Intake(ship, item.Material));
             if (quantity <= 0) continue;
             ship.Cargo = ship.Cargo.Add(item.Material, quantity);
             State.Progress.Collected += quantity;
