@@ -12,6 +12,8 @@ Choose a layout under **Input Options**. On a fresh install, you can also choose
 | Pad preset | Standard, Swapped sticks | Standard uses the left stick to move and the right to aim. Swapped sticks reverses them. |
 | Glyph family | Xbox, PlayStation | Changes button names in hints without moving any actions. |
 
+## Flight and mining
+
 ### Classic keyboard (default)
 
 | Input | Action |
@@ -50,7 +52,7 @@ To board a disabled hostile ship, bring at least two crew within 240 units. Sele
 | F11, Esc | Toggle display mode, open Settings or go back. |
 | Arrows, Enter | Move focus and activate the selected control. |
 
-## Controller
+## Controller and accessibility
 
 With Standard, the left stick controls thrust and strafe. The right stick aims. Use **X** (Xbox) or **Square** (PlayStation) to survey, the left shoulder to brake and the bottom face button to berth. On a deck, use the D-pad to move, the bottom face button to select and the right face button to go back. Labels follow the selected glyph family.
 

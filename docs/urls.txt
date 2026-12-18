@@ -9,10 +9,14 @@
 /checks/#record-and-replay-a-sortie
 /controls/
 /controls/#campaign-settings
+/controls/#classic-keyboard-default
+/controls/#control-schemes
 /controls/#controller-and-accessibility
 /controls/#controls-and-campaign-settings
 /controls/#decks-and-navigation
 /controls/#flight-and-mining
+/controls/#keyboard-mouse
+/controls/#practice-drills
 /crew/
 /crew/#give-a-crew-its-first-mining-order
 /crew/#if-the-ship-stops
