@@ -482,7 +482,7 @@ internal sealed partial class FarClaimGame
                 Pad(Buttons.Back);
                 if (deck != Deck.Atlas) throw new InvalidOperationException("Tap did not open the Atlas.");
                 captureNext = "39-pad-atlas";
-                Console.WriteLine("Training passed: controller launch and skip, live survey, Settings resume, drill return, 30 lessons, ratification not awarded for browsing.");
+                Console.WriteLine("Training passed: controller launch and skip, live survey, Settings resume, drill return, 36 lessons, ratification not awarded for browsing.");
                 break;
             case 74:
                 Pad(Buttons.Start);
@@ -723,6 +723,35 @@ internal sealed partial class FarClaimGame
             case 168:
                 Pad(Buttons.B);
                 if (companyPlan || !trainingOpen) throw new InvalidOperationException("Lost lesson from company plan.");
+                break;
+            case >= 169 and < 187:
+                lessonIndex = 30 + (frame - 169) / 3;
+                if ((frame - 169) % 3 == 0)
+                {
+                    OpenTraining();
+                    lessonIndex = 30 + (frame - 169) / 3;
+                    captureNext = $"54-command-{lessonIndex}";
+                }
+                else if ((frame - 169) % 3 == 1)
+                {
+                    Pad(Buttons.Y);
+                    captureNext = $"55-notes-{lessonIndex}";
+                }
+                else
+                {
+                    Pad(Buttons.RightShoulder);
+                    RequireFocus(LessonLink);
+                    Pad(Buttons.A);
+                    if (trainingOpen || (lessonIndex switch
+                    {
+                        35 => deck != Deck.Fleet,
+                        34 => deck != Deck.Station || service != ServicePage.Facilities || !stationOpenSector,
+                        _ => deck != Deck.Charter || !operationsOpen || operationsTab != LessonOperationsTab(lessonIndex)
+                    })) throw new InvalidOperationException($"Wrong command destination for {lessonIndex}.");
+                    captureNext = $"56-command-destination-{lessonIndex}";
+                }
+                break;
+            case 187:
                 Console.WriteLine("Continuous guide passed: deck recovery, field notes, fitting, supplies, later skills after victory.");
                 Exit();
                 break;

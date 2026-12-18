@@ -107,7 +107,7 @@ internal sealed partial class FarClaimGame
                 "At 100 influence, acquire peaceful neighbours through their Embassy. Stock dark ports using Company Plan. Expand Wake to process ice faster. Watch crisis alerts for extra drain.",
                 $"Currently linked: {ribbonClaims}/7. Current hold: {p.CampaignHolds}/{terms.HoldSeconds} seconds."),
             24 when HasMarketReport && !LessonMet(24) && WorkingCarrier is { } carrier =>
-                ($"{carrier.Name} has a timed freight contract. Hull cover pays only for a lost ship. The premium is spent now. The deductible and reserve limit the payout.",
+                ($"{carrier.Name} has a timed freight contract. Hull loss only. From 200 cr declared value, subtract 20 cr deductible. The payout cannot exceed the insurance reserve, including your premium.",
                 UninsuredCarrier != null ? "Review the premium and maximum payout under Freight. Choose Bind Hauler Policy before delivery. Check the policy and watch the ship in the freight office."
                     : carrier.Id == campaign.Flagship.Id ? "Use the freight office to load at the supplier. Fly to the buyer, dock and deliver the reserved lot before the deadline."
                     : $"The crew handles pickup and delivery. Let time run. Hold {WaitKey} in Station while docked to speed up. Check the deadline in the freight office.",
@@ -134,6 +134,24 @@ internal sealed partial class FarClaimGame
             29 => ("Ratification keeps your company in open play. A new ambition commits resources to a longer project. Resolve emergencies before expanding.",
                 "Company Operations → Frontier. Check settlements and keep 100 credits spare. Select an open-sector ambition. Review the progress counter for your new project.",
                 "Contain incidents before they spread. A stripper needs service and unloading. A drydock reserves inputs. A paired gate needs both ends and access rights for crossings."),
+            30 => ResearchNote(),
+            31 => ("A repeating agreement funds demand. Each period reserves payment. A carrier must still deliver the material.",
+                "Open Freight. Review the two-period cells agreement. It needs two owned ports and 40 credits for each period. Sign once. Check Fleet for a matching haul from Wake.",
+                "Check the booked count and the actual receipts separately. A blocked lane can leave a funded delivery outstanding."),
+            32 when campaign.State.PhaseFive?.Reconstructions?.LastOrDefault() is { } works =>
+                ($"Rebuilding {Catalog.Sector(works.Sector).Name} · {works.CompletedWork}/{works.TotalWork} work done. Housing comes before power, repairs, returning workers and production.",
+                "Let time pass. Keep an eye on your routes and wait for the completion notice. The work is funded. You do not need another schedule.",
+                "Check the completed schedule in People, then inspect prosperity and essential cover in Industry."),
+            32 => ("Rebuilding in place restores services and housing. Evacuation instead needs transport and reserved housing at another port.",
+                "Under People, choose Plan Reconstruction in Place. This funds 150 credits at Wake. Wait for the crew to finish. There is no need to report displacement.",
+                "If people must leave, check housing and transport before reserving seats. After departure, compare arrivals with assignments."),
+            33 => ("Sponsoring a project commits cash. Work takes time. The charter stays ratified while your region changes.",
+                "Open Frontier and let time run until the progress counter fills. If a project stalls, check its funding and the reason shown. Check incidents before expanding.",
+                "A completed project names winners and losers. Contain a shortage or storm before it spreads. Purging affects the selected sector."),
+            34 => ConstructionNote(),
+            35 => ("Repelling a raid is different from ordering protection. A patrol watches sectors. An escort follows another ship.",
+                "Review the Fleet draft. Pick a crewed ship you can spare. Patrol the same sector twice to hold it, or set two ends to alternate. Transmit replaces the old job. An escort also counts.",
+                "Confirm the live order. Check shields, weapons and fuel. In battle turn the nose for fixed guns and aim rotating weapons inside their arc. Fire in bursts. Board disabled ships with spare crew."),
             _ => ("The hold and the proof are separate. Reserve Endurance witnesses two actual relay recharges. Frontier Delivery tracks two cells from a specific depot.",
                 "In Charters choose Security. Pledge once. For reserves, stock both ports and wait. For delivery, withdraw the pledged cells at the source, store them at the destination and wait for a recharge.",
                 campaign.State.RatificationRecord != null ? "Continue Playing keeps the same company. File the reward and explore Open Sector projects, crises and paired gates." : MissionStep(23))
@@ -197,6 +215,20 @@ internal sealed partial class FarClaimGame
                     OpenEmbassy(sector, port.Owner);
             });
 
+        if (index == 34)
+        {
+            var build = Station(ServicePage.Facilities, ConstructionPort().Id);
+            return (build.Item1, () => { build.Item2(); stationOpenSector = true; });
+        }
+        if (index == 35 && FleetLockReason == null)
+        {
+            var guard = campaign.State.Ships.Where(CanSuggestWorker)
+                .OrderBy(s => s.Order.Duty != Duty.Standby)
+                .ThenBy(s => s.Hull is not (Hull.Escort or Hull.Frigate or Hull.Capital))
+                .ThenByDescending(s => s.Id.Value).FirstOrDefault();
+            if (guard == null || LessonMet(35)) return ("FLEET", () => Navigate(Deck.Fleet));
+            return ("PATROL DRAFT", () => ReviewWork(guard, new Order(Duty.Patrol, Catalog.Home, Catalog.Home)));
+        }
         if (index == 28 && FleetLockReason == null) return ("OFFICERS", () =>
         {
             Navigate(Deck.Fleet);
@@ -204,12 +236,16 @@ internal sealed partial class FarClaimGame
         });
         if (index == 24 && HasMarketReport && !LessonMet(24) && UninsuredCarrier == null)
             return ("FREIGHT OFFICE", () => OpenFreightOffice(WorkingCarrier));
-        if (index >= 24 && CharterLockReason == null) return (OperationsTabs[index - 24], () =>
+        if (index >= 24 && CharterLockReason == null)
         {
-            Navigate(Deck.Charter);
-            operationsOpen = true;
-            operationsTab = index - 24;
-        });
+            var tab = LessonOperationsTab(index);
+            return (OperationsTabs[tab], () =>
+            {
+                Navigate(Deck.Charter);
+                operationsOpen = true;
+                operationsTab = tab;
+            });
+        }
         if (index is 22 or 23 && RelayCrisis && FleetLockReason == null)
             return ("FLEET · CRISIS", () => Navigate(Deck.Fleet));
         if (index is 6 or 23 && CharterLockReason == null) return (index == 6 ? "PASSAGE" : "SECURITY", () =>

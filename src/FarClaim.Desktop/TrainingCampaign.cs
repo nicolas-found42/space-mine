@@ -11,14 +11,15 @@ internal sealed partial class FarClaimGame
     private Deck trainingReturn;
     private int lessonIndex, previousCutMode;
     private const int LessonsPerChapter = 6;
-    private static readonly string[] Chapters = ["Flight school", "First company", "Beyond Wake", "Final charter", "Open sector"];
+    private static readonly string[] Chapters = ["Flight school", "First company", "Beyond Wake", "Final charter", "Open sector", "Command"];
     private static readonly string[] Lessons =
     [
         "Steer and survey", "Cut a seam", "Collect the fragments", "Fill a sale lot", "Return and dock", "Sell your hold",
         "Claim a reward", "Choose a fitting", "Order a second ship", "Hire its crew", "Dispatch a miner", "Refine the cargo",
         "Read the Atlas", "Build a relay", "Keep a supply line", "Trade and freight", "Advanced extraction", "Fuel and field work",
         "Fight or negotiate", "Protect a claim", "Grow the fleet", "Prove the route", "Hold the corridor", "Ratify the charter",
-        "Freight and insurance", "Discover a site", "Train a worker", "Delegate purchases", "Post an officer", "Choose an ambition"
+        "Freight and insurance", "Discover a site", "Train a worker", "Delegate purchases", "Post an officer", "Choose an ambition",
+        "Research a prototype", "Fund repeat supply", "Rebuild a settlement", "Finish an ambition", "Build a megastructure", "Post a watch"
     ];
 
     private bool LessonMet(int index)
@@ -59,6 +60,13 @@ internal sealed partial class FarClaimGame
             27 => campaign.State.Delegations?.Any(d => d.Scope == DelegationScope.Purchases) == true,
             28 => campaign.State.Governance?.Officers.Any(o => o.AssignedShip != null || o.AssignedSector != null) == true,
             29 => campaign.State.PhaseFive?.VictoryProjects is { Count: > 0 } || campaign.State.Ambitions is { Count: > 0 },
+            30 => campaign.State.TechnologyProjects?.Any(t => t.Complete) == true,
+            31 => campaign.State.Agreements?.Any(a => a.PeriodsBooked > 0) == true,
+            32 => campaign.State.PhaseFive?.Reconstructions?.Any(r => r.Complete) == true,
+            33 => campaign.State.PhaseFive?.VictoryProjects?.Any(v => v.Complete) == true ||
+                campaign.State.Ambitions?.Any(a => a.Complete) == true,
+            34 => campaign.State.Endgame?.Megastructures.Any(m => m.Complete) == true,
+            35 => campaign.State.Ships.Any(s => CanSuggestWorker(s) && s.Order.Duty is Duty.Patrol or Duty.Escort),
             _ => false
         };
     }
@@ -73,11 +81,14 @@ internal sealed partial class FarClaimGame
             // Learn prices first. Come back for a funded contract after the
             // company work so a quiet market cannot block the other lessons.
             if (!HasMarketReport) return 24;
-            for (var skill = 25; skill < Lessons.Length; skill++)
+            for (var skill = 25; skill < 30; skill++)
                 if (!LessonMet(skill)) return skill;
             for (var skill = 0; skill < 23; skill++)
                 if (IsSpecialization(skill) && !LessonMet(skill)) return skill;
-            return LessonMet(24) ? 23 : 24;
+            if (!LessonMet(24)) return 24;
+            for (var skill = 30; skill < Lessons.Length; skill++)
+                if (!LessonMet(skill)) return skill;
+            return 23;
         }
         if (!FirstSaleComplete && TonsToLoad == 0) return campaign.Flagship.Docked ? 5 : 4;
         var pinned = settings.TrackedLesson;
@@ -251,7 +262,7 @@ internal sealed partial class FarClaimGame
         for (var i = 0; i < Chapters.Length; i++)
         {
             var tab = i;
-            Control(new(151 + 228 * i, 246, 218, 44), $"CHAPTER {i + 1}", () => lessonIndex = tab * LessonsPerChapter,
+            Control(new(151 + 190 * i, 246, 180, 44), $"CHAPTER {i + 1}", () => lessonIndex = tab * LessonsPerChapter,
                 selected: i == chapter, style: ControlStyle.Tab, visible: Chapters[i]);
         }
         for (var i = first; i < first + LessonsPerChapter; i++)

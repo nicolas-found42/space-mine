@@ -154,6 +154,15 @@ internal sealed partial class FarClaimGame
             27 => "Diplomacy · Configure a limit for purchases.",
             28 => "Fleet · Command · Officers · Review and confirm a posting.",
             29 => "Frontier · Select an open-sector ambition for 100 cr.",
+            30 when campaign.State.TechnologyProjects?.Any(t => t.Active) == true => "Research running. Keep the lab supplied and let time pass.",
+            30 => "Discovery · Review research cost, then start extraction research.",
+            31 => "Freight · Review and sign the two-period cells agreement.",
+            32 when campaign.State.PhaseFive?.Reconstructions?.LastOrDefault() is { } work =>
+                $"Reconstruction funded · {work.CompletedWork}/{work.TotalWork} · Let time pass.",
+            32 => "People · Plan Reconstruction in Place at Wake for 150 cr.",
+            33 => "Frontier · Wait for your sponsored project to finish.",
+            34 => "Facilities · Open Sector · Finish three stages at one port.",
+            35 => "Fleet · Check the previous job. Transmit a patrol or escort.",
             _ => "Defend the links and keep all seven relays supplied."
         };
     }
@@ -260,9 +269,15 @@ internal sealed partial class FarClaimGame
             28 => $"CAPTAIN · {Campaign.OfficerRecruitCost} CR",
             24 when HasMarketReport && UninsuredCarrier == null => deck == Deck.Station && freightBoard &&
                 WorkingCarrier == null ? "SIGN FREIGHT CONTRACT" : GuideButton,
+            35 when deck == Deck.Fleet && orderDuty is Duty.Patrol or Duty.Escort => "TRANSMIT ORDER",
+            34 or 35 => GuideButton,
             >= 24 when deck != Deck.Charter => "CHARTERS F3",
             >= 24 when !operationsOpen => "COMPANY OPERATIONS",
-            >= 24 when operationsTab != next - 24 => OperationsTabs[next - 24],
+            >= 24 when operationsTab != LessonOperationsTab(next) => OperationsTabs[LessonOperationsTab(next)],
+            30 => campaign.State.TechnologyProjects?.Any(t => t.Active) == true ? GuideButton : "START EXTRACTION RESEARCH",
+            31 => "SIGN 2-PERIOD CELLS AGREEMENT",
+            32 => campaign.State.PhaseFive?.Reconstructions is { Count: > 0 } ? GuideButton : "PLAN RECONSTRUCTION IN PLACE",
+            33 => GuideButton,
             24 => HasMarketReport ? "BIND HAULER POLICY" : "PUBLISH CELLS REPORT",
             25 => campaign.DiscoverySites.Any(s => s.Status == DiscoveryStatus.Reported) ? "VERIFY SITE" : "LAUNCH PROBE",
             26 => "TRAIN SKILLED WORKER",

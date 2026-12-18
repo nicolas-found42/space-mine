@@ -90,7 +90,9 @@ internal sealed partial class FarClaimGame
             : $"Accepted: {accepted.Length} · held {accepted.Sum(o => o.HeldCredits)} cr · Cancel releases #{cancel.Id} at {Catalog.Sector(cancel.Sector).Name}",
             56, 404, 1260, 13, Ink.Dim);
 
-        var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+        var neighbor = campaign.Network.Neighbors(Catalog.Home).ToArray()
+            .FirstOrDefault(id => campaign.At(id).Port is { Owner: Banner.Freehold, Integrity: > 0 },
+                campaign.Network.Neighbors(Catalog.Home)[0]);
         var agreement = campaign.Agreements.FirstOrDefault();
         Control(new(56, 438, 310, 38), "SIGN 2-PERIOD CELLS AGREEMENT",
             () => RunOperation(() => campaign.Execute(new SignAgreement(Catalog.Home, neighbor, Material.Cells, 2, 20, 2, 30, 10))),
@@ -107,7 +109,7 @@ internal sealed partial class FarClaimGame
                 return ActionResult.Reject("Freight or price changed. Review the policy again.");
             return campaign.Execute(new BindInsurance(carrier.Id, 200, InsuranceCause.HullLoss));
         }), carrier != null && policy.Blocker == null, glyph: Mark.Fleet,
-            disabledReason: carrier == null ? "SIGN AN UNINSURED FREIGHT CONTRACT FIRST" : policy.Blocker);
+            disabledReason: carrier != null ? policy.Blocker : WorkingCarrier == null ? "SIGN A FREIGHT CONTRACT FIRST" : "ACTIVE SHIPMENT ALREADY INSURED");
         Control(new(1024, 438, 310, 38), "ACT ON LATEST REPORT",
             () => RunOperation(() =>
             {
@@ -321,7 +323,7 @@ internal sealed partial class FarClaimGame
             56, 456, 1320, 13, Ink.Dim);
         var rec = campaign.PhaseFive.Reconstructions?.LastOrDefault();
         DrawTrimmed(rec is null ? "No reconstruction schedule funded." :
-            $"Reconstruction {rec.Id}: {rec.Mode} at {Catalog.Sector(rec.Sector).Name} · contractor {rec.Contractor} · funded {rec.FundedCredits} cr · {(rec.Complete ? "complete" : "active")}",
+            $"Reconstruction {rec.Id}: {rec.Mode} at {Catalog.Sector(rec.Sector).Name} · contractor {rec.Contractor} · work {rec.CompletedWork}/{rec.TotalWork} · funded {rec.FundedCredits} cr · {(rec.Complete ? "complete" : "active")}",
             56, 484, 1320, 13, Ink.Dim);
     }
 

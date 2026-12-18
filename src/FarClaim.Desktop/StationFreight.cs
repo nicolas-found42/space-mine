@@ -113,7 +113,7 @@ internal sealed partial class FarClaimGame
         DrawFreightTerms(first, 526);
         var spot = campaign.Market(first.Supplier, first.Material);
         var bond = first.Collateral > 0 ? $" · {first.Collateral:N0} CR REFUNDABLE BOND" : "";
-        DrawTrimmed($"{origin.Name.ToUpperInvariant()} SPOT ASK {spot.Ask} CR/T · {first.Seconds}s DELIVERY WINDOW{bond}",
+        DrawTrimmed($"{origin.Name.ToUpperInvariant()} SPOT ASK {spot.Ask} CR/T · {first.Seconds}s DELIVERY + PICKUP TIME{bond}",
             64, 594, 891, 13, Ink.Dim);
         if (offers.Length > 1)
             Button(new(754, 382, 202, 38), $"NEXT OFFER {index + 1}/{offers.Length}", () => freightOfferIndex = (index + 1) % offers.Length);
