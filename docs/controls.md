@@ -1,13 +1,25 @@
 # Controls and campaign settings
 
-These are the default bindings. **F10** opens the Pilot Handbook with your current keys and controller map. Change bindings under **Esc → Settings → Keyboard**.
+**F10** opens the Pilot Handbook with your current keys and controller map. Press **Esc** to open Settings. On smaller screens, select **Input Bindings** first. Use the device button to move from **Keyboard** to **Controller**, then **Input Options**.
+
+## Control schemes
+
+Choose a layout under **Input Options**. On a fresh install, you can also choose before the chart opens. **Skip** uses Classic.
+
+| Setting | Options | Effect |
+| --- | --- | --- |
+| Keyboard scheme | Classic, Keyboard + mouse | Classic uses A/D to turn. Keyboard + mouse uses A/D to strafe. Rebinding a key or flight button marks the scheme as Custom. Choosing a built-in scheme replaces your custom keys. |
+| Pad preset | Standard, Swapped sticks | Standard uses the left stick to move and the right to aim. Swapped sticks reverses them. |
+| Glyph family | Xbox, PlayStation | Changes button names in hints without moving any actions. |
 
 ## Flight and mining
 
+### Classic keyboard (default)
+
 | Input | Action |
 | --- | --- |
-| W, A / D, Space | Thrust, turn left or right, brake. Release thrust to coast. |
-| Mouse, Shift, L | Aim with the pointer, hold cursor aim, cycle flight assist. |
+| W, A / D, Space or S | Thrust, turn left or right, brake. Release thrust to coast. |
+| Mouse, Shift, L | Aim with the pointer (after you move it), hold cursor aim, cycle flight assist. |
 | U, comma / period, Backspace | Reverse, slide left or right, turn and stop. |
 | N, I, B | Shield burst, travel spool, tune power. |
 | Backtick, left Alt, slash | Drift, dash, vent heat. |
@@ -18,6 +30,12 @@ These are the default bindings. **F10** opens the Pilot Handbook with your curre
 | F or right mouse | Fire. Loose cargo and rocks can intercept shots. |
 | E | Dock or release. Follow the [berth approach](index.md#make-your-first-sale). |
 | O, C, J | Flight guide, lock a gate, jump in range. |
+
+### Keyboard + mouse
+
+**W/S** thrusts or reverses. **A/D** strafes left or right. Use the **left and right arrows** to turn and **Space** to brake. Other controls match Classic.
+
+With either layout, **Cursor Steering** starts aiming after you move the pointer in the cockpit. Turn it off to steer with the keyboard. Holding **Shift**, cutting with the left mouse button or firing with the right still aims at the pointer.
 
 To board a disabled hostile ship, bring at least two crew within 240 units. Select **Board** with at least two seconds of subsystem failure left. Stay in range for two seconds. One crew member transfers to the captured hull.
 
@@ -36,11 +54,15 @@ To board a disabled hostile ship, bring at least two crew within 240 units. Sele
 
 ## Controller and accessibility
 
-The left stick controls thrust and strafe. The right stick aims. Use **X** to survey, the left shoulder to brake and **A** to berth. On a deck, use the D-pad to move, **A** to select and **B** to go back.
+With Standard, the left stick controls thrust and strafe. The right stick aims. Use **X** (Xbox) or **Square** (PlayStation) to survey, the left shoulder to brake and the bottom face button to berth. On a deck, use the D-pad to move, the bottom face button to select and the right face button to go back. Labels follow the selected glyph family.
 
-Choose **Controller** under Keyboard, select a flight action and press the new button. Its old action moves to the freed button. **Start** cancels binding. Deck navigation stays fixed.
+Choose **Controller** from the key bindings panel, select a flight action and press the new button. Its old action moves to the freed button. **Start** cancels binding. Deck navigation stays fixed.
 
 On macOS, toggle announcements in **Settings → Audio Mixer** or with **Control + Shift + F9**. **Control + Shift + F10** reads the ship’s current status. See [accessibility and input checks](implementation/controls.md) for tested coverage.
+
+## Practice drills
+
+Open **Practice** from the chart or Settings. Choose a category to see each drill’s objective and target times. The range keeps your best time and medal for each completed drill separately from the campaign. Press **Esc** to leave a drill early.
 
 ## Campaign settings
 
@@ -58,4 +80,4 @@ Choose these on [the chart](learn.md#the-chart) before launch.
 | Ironman | Autosave with in-flight restore disabled. |
 | Relaxed deadlines | Give freight contracts 50% longer delivery windows. |
 
-**Practice** opens short drills. **Data Mods** selects a [local pack](implementation/data-mods.md) for the next launch.
+**Data Mods** selects a [local pack](implementation/data-mods.md) for the next launch.

@@ -68,12 +68,6 @@ internal sealed partial class FarClaimGame
         settings.Save(GameSettings.SettingsPath);
     }
 
-    private void SaveBindingsQuietly()
-    {
-        if (probeDirectory is not null) return;
-        bindings.Save(GameSettings.BindingsPath);
-    }
-
     private void SaveGameSettings()
     {
         if (probeDirectory is not null) return;
@@ -163,6 +157,45 @@ internal sealed partial class FarClaimGame
         settings.MouseSteering = mouseSteering;
         SaveSettingsQuietly();
     }
+
+    private void CycleKeyboardScheme()
+    {
+        var scheme = settings.KeyboardScheme == ControlScheme.ClassicId ? ControlScheme.KeyboardMouse : ControlScheme.Classic;
+        ApplyKeyboardScheme(scheme);
+        bindingNotice = $"SCHEME · {scheme.Name.ToUpperInvariant()}";
+        SaveGameSettings();
+    }
+
+    private void ApplyKeyboardScheme(ControlScheme scheme)
+    {
+        settings.KeyboardScheme = bindings.SchemeId = scheme.Id;
+        bindings.Map = new(scheme.KeyMap);
+        bindings.Normalize();
+    }
+
+    private void CyclePadPreset()
+    {
+        var preset = bindings.SwapFlightSticks ? PadPresetInfo.Standard : PadPresetInfo.Swapped;
+        ApplyPadPreset(preset);
+        bindingNotice = $"PAD PRESET · {preset.Name.ToUpperInvariant()}";
+        SaveGameSettings();
+    }
+
+    private void ApplyPadPreset(PadPresetInfo preset)
+    {
+        settings.PadPreset = bindings.PadPresetId = preset.Id;
+        bindings.SwapFlightSticks = preset.SwapSticks;
+    }
+
+    private void CycleGlyphFamily()
+    {
+        settings.GlyphFamily = settings.GlyphFamily == "xbox" ? "playstation" : "xbox";
+        bindingNotice = $"GLYPHS · {settings.GlyphFamily.ToUpperInvariant()}";
+        SaveSettingsQuietly();
+    }
+
+    private void ForkSchemeToCustom() =>
+        settings.KeyboardScheme = bindings.SchemeId = ControlScheme.CustomId;
 
     private void ToggleReducedMotion()
     {
@@ -265,8 +298,9 @@ internal sealed partial class FarClaimGame
         {
             bindings.Set(action.Id, Keys.None);
             rebindingAction = null;
+            ForkSchemeToCustom();
             bindingNotice = $"CLEARED {action.Label.ToUpperInvariant()}";
-            SaveBindingsQuietly();
+            SaveGameSettings();
             return;
         }
         if (!InputBindings.IsAssignable(action.Id, key))
@@ -282,8 +316,9 @@ internal sealed partial class FarClaimGame
         }
         bindings.Set(action.Id, key);
         rebindingAction = null;
+        ForkSchemeToCustom();
         bindingNotice = $"BOUND {action.Label.ToUpperInvariant()} TO {InputBindings.KeyLabel(key)}";
-        SaveBindingsQuietly();
+        SaveGameSettings();
     }
 
     private void DrawSettings()
@@ -493,9 +528,9 @@ internal sealed partial class FarClaimGame
         {
             if (!confirmResetKeys) { confirmResetKeys = true; return; }
             confirmResetKeys = false;
-            bindings.Map = InputBindings.CreateDefault().Map;
+            ApplyKeyboardScheme(ControlScheme.Classic);
             bindingNotice = "KEYBOARD DEFAULTS RESTORED";
-            SaveBindingsQuietly();
+            SaveGameSettings();
         }, visible: confirmResetKeys ? "CONFIRM RESET" : "RESET KEYS", selected: confirmResetKeys);
         Section("KEY BINDINGS", left, box.Y + 16, Ink.Amber, Mark.Drive);
         var columns = settings.UiScalePercent == 100 ? 5 : 3;
@@ -539,12 +574,24 @@ internal sealed partial class FarClaimGame
     {
         var left = box.X + 18;
         Section("INPUT OPTIONS", left, box.Y + 16, Ink.Amber, Mark.Drive);
+        var schemeName = ControlScheme.FromId(settings.KeyboardScheme)?.Name ?? "Custom";
+        var schemeRow = box.Y + 44;
+        var schemeWidth = (box.Width - 48) / 3;
+        Control(new(left, schemeRow, schemeWidth, 32), "KEYBOARD SCHEME", CycleKeyboardScheme,
+            style: ControlStyle.Secondary,
+            visible: $"KEYS · {schemeName.ToUpperInvariant()}");
+        Control(new(left + schemeWidth + 12, schemeRow, schemeWidth, 32), "PAD PRESET", CyclePadPreset,
+            style: ControlStyle.Secondary,
+            visible: $"PAD · {PadPresetInfo.FromId(settings.PadPreset).Name.ToUpperInvariant()}");
+        Control(new(left + 2 * (schemeWidth + 12), schemeRow, schemeWidth, 32), "GLYPH FAMILY", CycleGlyphFamily,
+            style: ControlStyle.Secondary,
+            visible: $"GLYPHS · {settings.GlyphFamily.ToUpperInvariant()}");
         DrawTrimmed("Toggle latches a control on a press; brake or berthing releases it. Stick changes apply at once.",
-            left, box.Y + 44, box.Width - 36, 13, Ink.Amber);
+            left, box.Y + 84, box.Width - 36, 13, Ink.Amber);
         var height = spacious ? 63 : 34;
         var width = (box.Width - 46) / 2;
         Rectangle Cell(int index) =>
-            new(left + index / 5 * (width + 10), box.Y + 68 + index % 5 * height, width, height - 4);
+            new(left + index / 5 * (width + 10), box.Y + 108 + index % 5 * height, width, height - 4);
         void Toggle(int index, string label, bool value, Action flip, string on, string off) =>
             Control(Cell(index), label, () => { flip(); SaveSettingsQuietly(); }, selected: value,
                 style: ControlStyle.Toggle, visible: value ? on : off);

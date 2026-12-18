@@ -9,9 +9,9 @@ internal sealed partial class FarClaimGame
     private static readonly (string Heading, (string[] Keys, string Text)[] Rows)[] Handbook =
     [
         ("FLIGHT", [
-            ([Bind.Thrust, "UP"], "Thrust · release to coast"), ([Bind.TurnLeft, Bind.TurnRight, "LEFT", "RIGHT"], "Rotate the hull"),
-            ([Bind.Brake, "S", "DOWN"], "Brake and settle for docking"),
-            (["MOUSE"], "Cursor aim is active over flight by default"),
+            ([Bind.Thrust, Bind.ThrustAlt], "Thrust · release to coast"), ([Bind.TurnLeft, Bind.TurnRight, Bind.TurnLeftAlt, Bind.TurnRightAlt], "Rotate the hull"),
+            ([Bind.Brake, Bind.BrakeAlt, Bind.BrakeArrow], "Brake and settle for docking"),
+            (["MOUSE"], "Move the pointer over flight to aim"),
             ([Bind.CursorAim], "Hold to aim with cursor when steering is off"),
             ([Bind.FlightAssist], "Cycle flight assist (coast / free / course)"),
             ([Bind.Dock, Bind.Power], "Dock or release / cycle power")]),
@@ -54,12 +54,32 @@ internal sealed partial class FarClaimGame
             ([Bind.TrackBerth, Bind.Approach, Bind.Dock], "Approach and dock"),
             ([Bind.TrackIce, Bind.Approach, Bind.Skim], "Track ice and skim"),
             ([Bind.Formation, Bind.Spacing], "Formation / spacing"),
-            (["SHIFT", "J"], "Jump all escorts"),
+            (["SHIFT", Bind.Jump], "Jump all escorts"),
             (["CTRL", Bind.Jump], "Jump ready escorts")])
     ];
 
+    private static readonly (string Heading, (string[] Keys, string Text)[] Rows)[] PhysicsHandbook =
+    [
+        ("MOMENTUM & ASSIST", [
+            ([Bind.Brake], "Heavier ships take longer to stop. Check the brake distance before docking."),
+            ([Bind.Reverse, Bind.Retro], "Reverse thrust / turn and brake"),
+            ([Bind.Drift], "Cut the drive and turn while drifting."),
+            ([Bind.FlightAssist], "Coast slows you gradually. Free preserves drift. Course trims sideways slip.")]),
+        ("HEAT & PREDICTION", [
+            ([Bind.Fire], "Sustained fire builds heat. Output falls above 80% heat."),
+            ([Bind.Boost], "Boost spends shield charge for extra thrust and builds heat."),
+            ([Bind.Vent], "Venting drops shields and disables guns for 1.5 seconds."),
+            ([Bind.Brake], "Compare stopping distance with the drift warning before an impact.")]),
+        ("HELM COMPUTER", [
+            ([Bind.HelpGuide], "Open the flight computer."),
+            ([Bind.TrackBerth, Bind.TrackGate, Bind.TrackSeam], "Track a berth, gate or seam."),
+            ([Bind.TrackIce, Bind.TrackWing, Bind.TrackCargo], "Track ice, a wing ally or cargo."),
+            ([Bind.MatchVelocity, Bind.Approach, Bind.HoldStation], "Match velocity, approach or hold."),
+            ([Bind.Orbit, Bind.RangeIn, Bind.RangeOut], "Orbit, tighten or widen the radius."),
+            ([Bind.Thrust, Bind.TurnLeft, Bind.TurnRight], "Steer manually to take over.")])
+    ];
 
-    private enum HandbookPage { Controls, Checkout, Controller, FirstOrder, WhatsNew }
+    private enum HandbookPage { Controls, Checkout, Controller, Physics, FirstOrder, WhatsNew }
     private HandbookPage handbookPage;
     private int handbookGroup;
 
@@ -76,14 +96,14 @@ internal sealed partial class FarClaimGame
             ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.RightTrigger)], "Use the selected tool / fire gun"),
             ([FlightKey(Buttons.DPadLeft), FlightKey(Buttons.DPadRight)], "Cycle mining mode"),
             ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.LeftShoulder)], "Core mode · hold both to steady"),
-            ([FlightKey(Buttons.Y), "VIEW"], "Mining operations / Atlas"),
-            (["MENU"], "Open or close Settings")]),
+            ([FlightKey(Buttons.Y), PadLabel(Buttons.Back)], "Mining operations / Atlas"),
+            ([PadLabel(Buttons.Start)], "Open or close Settings")]),
         ("OPERATE A DECK", [
             (["DPAD", "LS"], "Move focus; hold to repeat"),
-            (["A", "B"], "Activate / go back"),
-            (["LB", "RB"], "Workspace / focus primary action"),
+            ([PadLabel(Buttons.A), PadLabel(Buttons.B)], "Activate / go back"),
+            ([PadLabel(Buttons.LeftShoulder), PadLabel(Buttons.RightShoulder)], "Workspace / focus primary action"),
             (["DPAD LEFT", "DPAD RIGHT"], "Adjust a focused mixer slider"),
-            (["X", "Y"], "Naming · add chosen letter / erase")])
+            ([PadLabel(Buttons.X), PadLabel(Buttons.Y)], "Naming · add chosen letter / erase")])
     ];
 
     private string Shortcut(string action) => InputBindings.KeyLabel(bindings.Get(action));
@@ -93,20 +113,22 @@ internal sealed partial class FarClaimGame
         var hint = controllerActive ? ControllerDeckHint :
             $"Campaign paused. {Shortcut(Bind.Back)} returns to flight · {Shortcut(Bind.HelpGuide)} switches flight guides.";
         Heading("Pilot handbook", hint);
-        Control(new(38, 210, 292, 37), "CONTROL GUIDE", () => handbookPage = HandbookPage.Controls,
+        Control(new(38, 210, 260, 37), "CONTROL GUIDE", () => handbookPage = HandbookPage.Controls,
             selected: handbookPage == HandbookPage.Controls, glyph: Mark.Pilot, visible: "FLIGHT CONTROLS");
-        Control(new(344, 210, 292, 37), "CHECKOUT GUIDE", () => handbookPage = HandbookPage.Checkout,
+        Control(new(314, 210, 260, 37), "CHECKOUT GUIDE", () => handbookPage = HandbookPage.Checkout,
             selected: handbookPage == HandbookPage.Checkout, glyph: Mark.Check, visible: "WAKE CHECK-OUT");
-        Control(new(650, 210, 292, 37), "CONTROLLER GUIDE", () => handbookPage = HandbookPage.Controller,
+        Control(new(590, 210, 260, 37), "CONTROLLER GUIDE", () => handbookPage = HandbookPage.Controller,
             selected: handbookPage == HandbookPage.Controller, glyph: Mark.Menu, visible: "CONTROLLER");
+        Control(new(866, 210, 260, 37), "PHYSICS GUIDE", () => handbookPage = HandbookPage.Physics,
+            selected: handbookPage == HandbookPage.Physics, glyph: Mark.Drive, visible: "SHIP PHYSICS");
         if (handbookPage == HandbookPage.Controls)
-            Control(new(956, 210, 446, 37), "TOGGLE FLIGHT GUIDE", ToggleFlightGuide,
+            Control(new(1142, 210, 260, 37), "TOGGLE FLIGHT GUIDE", ToggleFlightGuide,
                 style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: controllerActive ? null : Shortcut(Bind.HelpGuide),
                 visible: advancedHelm ? "BASIC FLIGHT" : "ADVANCED FLIGHT");
 
         if (handbookPage is HandbookPage.Checkout or HandbookPage.FirstOrder)
-            Control(new(956, 210, 446, 37), "FIRST ORDER GUIDE", () => handbookPage = HandbookPage.FirstOrder,
-                selected: handbookPage == HandbookPage.FirstOrder, glyph: Mark.Fleet, visible: "OUTFIT & FIRST CREW ORDER");
+            Control(new(1142, 210, 260, 37), "FIRST ORDER GUIDE", () => handbookPage = HandbookPage.FirstOrder,
+                selected: handbookPage == HandbookPage.FirstOrder, glyph: Mark.Fleet, visible: "OUTFIT & FIRST ORDER");
         Control(new(1180, 118, 222, 40), "WHAT'S NEW GUIDE", () => handbookPage = HandbookPage.WhatsNew,
             selected: handbookPage == HandbookPage.WhatsNew, glyph: Mark.Charter, visible: "WHAT'S NEW");
         if (handbookPage == HandbookPage.WhatsNew)
@@ -124,7 +146,12 @@ internal sealed partial class FarClaimGame
             DrawCheckoutGuide();
             return;
         }
-        var sections = handbookPage == HandbookPage.Controller ? ControllerHandbook : advancedHelm ? HelmHandbook : Handbook;
+        var sections = handbookPage switch
+        {
+            HandbookPage.Controller => ControllerHandbook,
+            HandbookPage.Physics => PhysicsHandbook,
+            _ => advancedHelm ? HelmHandbook : Handbook
+        };
         if (CompactWorkspace)
         {
             for (var index = 0; index < sections.Length; index++)
@@ -166,7 +193,8 @@ internal sealed partial class FarClaimGame
         var bodySize = spacious ? 19 : 14;
         foreach (var (keys, description) in section.Rows)
         {
-            var tags = keys.Select(key => bindings.Map.ContainsKey(key) ? Shortcut(key) : key);
+            var tags = keys.Where(key => !bindings.Map.TryGetValue(key, out var value) || value != Keys.None)
+                .Select(key => bindings.Map.ContainsKey(key) ? Shortcut(key) : key);
             var caption = string.Join(" / ", tags);
             DrawTrimmed(caption, left, row, keyColumn - 12, keySize, Ink.Amber);
             row += Math.Max(spacious ? WideHandbook ? 32 : 47 : 33,

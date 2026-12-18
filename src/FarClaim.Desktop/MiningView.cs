@@ -17,22 +17,28 @@ internal sealed partial class FarClaimGame
         draw.Right($"CORE {Campaign.CoreYield(rock)} T · {Math.Min(rock.Units, rock.TraceRemaining)} TRACE", 1382, 749, 14, Ink.Text);
         var anchored = rock.AnchorCell != null && rock.NotchTicks >= Campaign.SplitTicks / 2;
         var resonator = Campaign.CanResonate(campaign.Flagship, rock);
-        var action = energy > high ? "Release X to cool" : anchored ? "Anchor set" :
-            inBand ? "Steady cut" : resonator ? "X + SPACE   Resonate" : "X + SPACE   Steady pulse";
+        var pulseKey = Shortcut(Bind.Pulse);
+        var brakeKey = Shortcut(Bind.Brake);
+        var action = energy > high ? $"Release {pulseKey} to cool" : anchored ? "Anchor set" :
+            inBand ? "Steady cut" : resonator ? $"{pulseKey} + {brakeKey}   Resonate" : $"{pulseKey} + {brakeKey}   Steady pulse";
         draw.Head(action, 1015, 770, 25, tint);
         draw.Right($"{rock.NotchTicks * 100 / Campaign.SplitTicks}% SPLIT", 1382, 776, 14, Ink.Text);
         draw.Rect(1015, 802, 366, 10, Ink.Line);
         draw.Rect(1015 + low * 3.66f, 802, (high - low) * 3.66f, 10, Ink.Mint);
         draw.Rect(1015 + high * 3.66f, 802, (100 - high) * 3.66f, 10, Ink.Alpha(Ink.Red, 125));
         draw.Rect(1015 + energy * 3.66f, 799, 3, 16, Ink.Text);
+        var cutKey = Shortcut(Bind.Cut);
+        var precisionKey = Shortcut(Bind.Precision);
+        var stripKey = Shortcut(Bind.Strip);
         var hint = campaign.Flagship.Fit.Beam switch
         {
-            Module.ForkCutter => "R TWIN CUT   Z/T CENTER CUT",
-            Module.VeinSieve => "R/Z TRACE UP TO 2 T   T STRIP",
-            Module.HaulBeam => "R REEL IN CARGO OR CUT",
-            _ => "R CUT   Z TRACE   T STRIP / LOSS"
+            Module.ForkCutter => $"{cutKey} TWIN CUT   {precisionKey}/{stripKey} CENTER CUT",
+            Module.VeinSieve => $"{cutKey}/{precisionKey} TRACE UP TO 2 T   {stripKey} STRIP",
+            Module.HaulBeam => $"{cutKey} REEL IN CARGO OR CUT",
+            _ => $"{cutKey} CUT   {precisionKey} TRACE   {stripKey} STRIP / LOSS"
         };
-        draw.Text(anchored && resonator ? "HOLD TO SPLIT THE WEAK SECTION" : anchored ? "SHIFT AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : hint, 1015, 823, 15, Ink.Text);
+        var aimKey = Shortcut(Bind.CursorAim);
+        draw.Text(anchored && resonator ? "HOLD TO SPLIT THE WEAK SECTION" : anchored ? $"{aimKey} AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : hint, 1015, 823, 15, Ink.Text);
     }
 
     private int seamPage;

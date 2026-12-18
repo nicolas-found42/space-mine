@@ -246,7 +246,8 @@ internal sealed partial class FarClaimGame
             var wing = campaign.State.Wing;
             var strip = WingStrip;
             CutFill(strip, 6, Instrument);
-            var detail = $"[ {wing.Shape}   ] {wing.Spacing} u   {status.Ready}/{status.Total} ready   {WingOrderLabel()} {WingOrderHint}   SHIFT J all   CTRL J ready";
+            var jumpKey = Shortcut(Bind.Jump);
+            var detail = $"[ {wing.Shape}   ] {wing.Spacing} u   {status.Ready}/{status.Total} ready   {WingOrderLabel()} {WingOrderHint}   SHIFT {jumpKey} all   CTRL {jumpKey} ready";
             DrawTrimmed(detail.ToUpperInvariant(), strip.Left + 12, strip.Top + 7, strip.Width - 24, 13, Ink.Amber);
         }
         if (recoverTicks > 0)
@@ -258,7 +259,8 @@ internal sealed partial class FarClaimGame
         }
         if (ResolveFix() is not { } fix)
         {
-            draw.Text("FLIGHT COMPUTER     1 BERTH   2 GATE   3 SEAM   4 ICE   5 SHIP   6 CARGO", left, y, 14, Cyan);
+            draw.Text($"FLIGHT COMPUTER     {Shortcut(Bind.TrackBerth)} BERTH   {Shortcut(Bind.TrackGate)} GATE   " +
+                $"{Shortcut(Bind.TrackSeam)} SEAM   {Shortcut(Bind.TrackIce)} ICE   {Shortcut(Bind.TrackWing)} SHIP   {Shortcut(Bind.TrackCargo)} CARGO", left, y, 14, Cyan);
             DrawTrimmed($"{Shortcut(Bind.Reverse)} reverse · {Shortcut(Bind.StrafeLeft)} / {Shortcut(Bind.StrafeRight)} slide · {Shortcut(Bind.FlightAssist)} assist · {Shortcut(Bind.Retro)} stop",
                 left, y + 23, box.Width - 32, 14, Ink.Text);
             DrawTrimmed($"{Shortcut(Bind.Boost)} shield boost · {Shortcut(Bind.Travel)} travel · {Shortcut(Bind.Brake)} brake · {Shortcut(Bind.Drift)} drift · {Shortcut(Bind.Dash)} dash · {Shortcut(Bind.Vent)} vent",
@@ -284,7 +286,8 @@ internal sealed partial class FarClaimGame
         };
         draw.Text(Trim(name.ToUpperInvariant(), 178, 15), left, y, 15, Cyan);
         draw.Text($"{mode.ToUpperInvariant()}    {motion.Distance:0} U    CLOSE {motion.Closing:+0;-0;0}    SLIP {motion.Slip:+0;-0;0}", left + 190, y, 15, Ink.Text);
-        draw.Text($"7 Match   8 Approach   9 Hold   0 Orbit / reverse   +/- {HoldRange} u", left, y + 24, 14, Ink.Text);
+        draw.Text($"{Shortcut(Bind.MatchVelocity)} Match   {Shortcut(Bind.Approach)} Approach   {Shortcut(Bind.HoldStation)} Hold   " +
+            $"{Shortcut(Bind.Orbit)} Orbit / reverse   {Shortcut(Bind.RangeIn)}{Shortcut(Bind.RangeOut)} {HoldRange} u", left, y + 24, 14, Ink.Text);
         var range = Math.Max(HoldRange, fix.Clearance);
         var hint = reference == Reference.Cargo && maneuver == Maneuver.Approach
             ? "Recover drift after pickup" : $"Turn limit {motion.TurnSpeed:0} u/s at {range:0} u";

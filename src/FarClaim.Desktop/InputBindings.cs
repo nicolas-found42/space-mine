@@ -222,6 +222,10 @@ internal sealed class InputBindings
         (Buttons.DPadLeft, "Previous cutter mode"), (Buttons.DPadRight, "Next cutter mode")
     ];
 
+    public int Version { get; set; } = 2;
+    public string SchemeId { get; set; } = ControlScheme.ClassicId;
+    public string PadPresetId { get; set; } = PadPresetInfo.Standard.Id;
+
     public bool SwapFlightSticks { get; set; }
     public Dictionary<Buttons, Buttons> FlightButtons { get; set; } = DefaultFlightButtons();
 
@@ -246,6 +250,7 @@ internal sealed class InputBindings
         {
             if (File.Exists(path) && JsonSerializer.Deserialize<InputBindings>(File.ReadAllText(path), JsonOptions) is { } loaded)
             {
+                if (loaded.Version < 2) loaded.Version = 2;
                 loaded.Normalize();
                 return loaded;
             }
@@ -422,6 +427,10 @@ internal sealed class GameSettings
     public int DisplayFilter { get; set; }
     public bool MouseVelocitySteering { get; set; }
     public int MouseSensitivityPercent { get; set; } = 100;
+    public string KeyboardScheme { get; set; } = ControlScheme.ClassicId;
+    public string PadPreset { get; set; } = PadPresetInfo.Standard.Id;
+    public string GlyphFamily { get; set; } = "xbox";
+    public bool FirstRunCompleted { get; set; }
 
     public static GameSettings Load(string path)
     {
@@ -469,5 +478,9 @@ internal sealed class GameSettings
         BloomMode = Math.Clamp(BloomMode, 0, 2);
         DisplayFilter = Math.Clamp(DisplayFilter, 0, 3);
         MouseSensitivityPercent = Math.Clamp(MouseSensitivityPercent, 50, 200);
+        if (ControlScheme.FromId(KeyboardScheme) is null && KeyboardScheme != ControlScheme.CustomId)
+            KeyboardScheme = ControlScheme.ClassicId;
+        PadPreset = PadPresetInfo.FromId(PadPreset).Id;
+        if (GlyphFamily is not ("xbox" or "playstation")) GlyphFamily = "xbox";
     }
 }
