@@ -1,5 +1,6 @@
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 
 namespace FarClaim.Desktop;
 
@@ -17,8 +18,19 @@ internal sealed partial class FarClaimGame
         draw.Right($"CORE {Campaign.CoreYield(rock)} T · {Math.Min(rock.Units, rock.TraceRemaining)} TRACE", 1382, 749, 14, Ink.Text);
         var anchored = rock.AnchorCell != null && rock.NotchTicks >= Campaign.SplitTicks / 2;
         var resonator = Campaign.CanResonate(campaign.Flagship, rock);
-        var pulseKey = Shortcut(Bind.Pulse);
-        var brakeKey = Shortcut(Bind.Brake);
+        if (!active && !anchored && cutMode != 3 && (controllerActive || settings.OnboardingEnabled && !FirstSaleComplete))
+        {
+            var tool = CutModeNames[cutMode].Name;
+            var label = cutMode == 4 ? "Skim needs an ice cloud" : $"Hold {CutKey} · {tool}";
+            DrawTrimmed(label, 1015, 779, 365, 21, Ink.Text);
+            var toolHint = controllerActive
+                ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} tool · {BrakeKey} brake"
+                : $"{BrakeKey} brake · Fly close to collect cargo";
+            DrawTrimmed(toolHint, 1015, 820, 365, 15, Cyan);
+            return;
+        }
+        var pulseKey = controllerActive || cutMode == 3 ? CutKey : Shortcut(Bind.Pulse);
+        var brakeKey = BrakeKey;
         var action = energy > high ? $"Release {pulseKey} to cool" : anchored ? "Anchor set" :
             inBand ? "Steady cut" : resonator ? $"{pulseKey} + {brakeKey}   Resonate" : $"{pulseKey} + {brakeKey}   Steady pulse";
         draw.Head(action, 1015, 770, 25, tint);
@@ -37,8 +49,9 @@ internal sealed partial class FarClaimGame
             Module.HaulBeam => $"{cutKey} REEL IN CARGO OR CUT",
             _ => $"{cutKey} CUT   {precisionKey} TRACE   {stripKey} STRIP / LOSS"
         };
-        var aimKey = Shortcut(Bind.CursorAim);
-        draw.Text(anchored && resonator ? "HOLD TO SPLIT THE WEAK SECTION" : anchored ? $"{aimKey} AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : hint, 1015, 823, 15, Ink.Text);
+        if (controllerActive) hint = $"Hold {CutKey} and {BrakeKey} · Release {CutKey} to cool";
+        var aimKey = controllerActive ? AimStick : Shortcut(Bind.CursorAim);
+        DrawTrimmed(anchored && resonator ? "HOLD TO SPLIT THE WEAK SECTION" : anchored ? $"{aimKey} AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : hint, 1015, 823, 365, 15, Ink.Text);
     }
 
     private int seamPage;
@@ -85,7 +98,7 @@ internal sealed partial class FarClaimGame
         Section($"SURVEY   {seams.Length}/{sector.Rocks.Count}", 62, 334, Cyan, Mark.Prospect);
         draw.Right($"{seams.Sum(r => r.Units)} T KNOWN", 454, 334, 15, Ink.Text);
         DrawBeltPlot(sector, marked);
-        if (seams.Length == 0) Label(sector.Id == campaign.Flagship.Sector ? "Press Q in flight to survey." : "Fly here and press Q to survey.", 76, 606);
+        if (seams.Length == 0) Label(sector.Id == campaign.Flagship.Sector ? $"Press {ScanKey} in flight to survey." : $"Fly here and press {ScanKey} to survey.", 76, 606);
         for (var i = 0; i < 5 && seamPage * 5 + i < seams.Length; i++)
         {
             var rock = seams[seamPage * 5 + i];
@@ -352,9 +365,15 @@ internal sealed partial class FarClaimGame
     {
         var issue = Campaign.ScoopBlocker(ship);
         Section($"ICE VAPOR · {cloud.Units} T SHARED", 1015, 749, Cyan, Mark.Ice);
-        draw.Head(issue ?? "Hold H to condense", 1015, 773, 28, issue == null ? Ink.Mint : Ink.Amber);
+        var skim = controllerActive ? cutMode == 4 ? $"Hold {CutKey} to condense" : "Select Skim" :
+            $"Hold {Shortcut(Bind.Skim)} to condense";
+        draw.Head(issue ?? skim, 1015, 773, 28, issue == null ? Ink.Mint : Ink.Amber);
         draw.Rect(1015, 810, 366, 9, Ink.Line);
         draw.Rect(1015, 810, 366f * cloud.CondenseTicks / Campaign.TicksPerSecond, 9, Cyan);
-        draw.Text("1 T/S   ·   V / PRESS FOR FUEL", 1015, 832, 15, Ink.Text);
+        var operations = controllerActive ? FlightKey(Buttons.Y) : Shortcut(Bind.Operations);
+        var fuel = controllerActive && cutMode != 4
+            ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} tool · {operations} fuel press"
+            : $"1 T/S · {operations} / PRESS FOR FUEL";
+        DrawTrimmed(fuel, 1015, 832, 365, 15, Ink.Text);
     }
 }

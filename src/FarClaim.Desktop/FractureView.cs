@@ -227,7 +227,7 @@ internal sealed partial class FarClaimGame
         {
             OpeningKind.Passage => (Ink.Mint, "FLY-THROUGH"),
             OpeningKind.Recess => (Ink.Amber, "RECESS · HULL FITS"),
-            OpeningKind.Tight => (Ink.Red, "TOO TIGHT"),
+            OpeningKind.Tight => (Ink.Red, "HULL WON'T FIT"),
             _ => (Ink.Faint, "SEALED"),
         };
         if (opening.Kind == OpeningKind.Passage && opening.Mouths.Length >= 2)
@@ -263,6 +263,9 @@ internal sealed partial class FarClaimGame
             draw.Line(center + new Vector2(-6, 6) * px, center + new Vector2(6, -6) * px, color, 2.2f * px);
         }
         else draw.Circle(center, 8 * px, color, 1.4f * px, 10);
+        // Keep the clearance cross, but leave small starter cuts visible for the next shot.
+        if (opening.Kind == OpeningKind.Tight && settings.OnboardingEnabled && !FirstSaleComplete &&
+            rock.Bounds * FlightZoom < 64) return;
         // A plate, not a drop shadow: the label lands on bright rock as often as on dark space.
         var labelAt = center + new Vector2(0, 13) * px;
         var labelWidth = draw.Mono.Measure(label, 13 * px);

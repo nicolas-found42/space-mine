@@ -95,7 +95,7 @@ internal sealed partial class FarClaimGame
             ([FlightKey(Buttons.X)], "Survey an aimed rock"),
             ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.RightTrigger)], "Use the selected tool / fire gun"),
             ([FlightKey(Buttons.DPadLeft), FlightKey(Buttons.DPadRight)], "Cycle mining mode"),
-            ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.LeftShoulder)], "Core mode · hold both to steady"),
+            ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.LeftShoulder)], "Pulse mode · hold both to steady"),
             ([FlightKey(Buttons.Y), PadLabel(Buttons.Back)], "Mining operations / Atlas"),
             ([PadLabel(Buttons.Start)], "Open or close Settings")]),
         ("OPERATE A DECK", [
@@ -228,9 +228,9 @@ internal sealed partial class FarClaimGame
         Section("NEXT INVESTMENT", 828, 278, Ink.Amber, Mark.Station);
         var rows = new (string Title, string Detail)[]
         {
-            ("Survey the starter belt", "Aim at each of the three nearby boulders and use Survey."),
+            ("Survey the starter belt", "Use Survey to reveal nearby seams. One pulse can scan several rocks."),
             ("Cut and recover cargo", "Cut a surveyed seam. Fly slowly near the freed cargo to collect it."),
-            ("Expose a trace or split a core", "Use Precision on a surveyed seam or steady a Core pulse with Brake."),
+            ($"Load {Campaign.FirstSaleTons} t for the Exchange", "Bulk cuts are enough. Trace and Pulse are optional mining techniques."),
             ("Sell at an open Exchange", $"Brake before docking. Open Station → Exchange → Sell Hold and sell {Campaign.FirstSaleTons} t."),
             ("Commission or crew a second ship", "Use the Shipyard and Crew services to unlock the Fleet deck.")
         };

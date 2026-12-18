@@ -52,7 +52,9 @@ internal sealed partial class FarClaimGame
             };
             if (current) CutFill(box, 3, tint);
             else CutOutline(box, 3, Ink.Alpha(Ink.Line, 160), 1);
-            var label = current && job == MiningJob.WaitingForRange && gap > 0 ? $"RANGE {gap} U" : MiningJobLabels[i];
+            var label = current && job == MiningJob.WaitingForRange
+                ? gap > 0 ? $"RANGE {gap} U" : "AIM AT ROCK"
+                : MiningJobLabels[i];
             draw.Center(label, new(box.Center.X, box.Y + 4), 10, current ? Ink.Background : Ink.Dim);
         }
     }

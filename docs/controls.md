@@ -2,6 +2,12 @@
 
 **F10** opens the Pilot Handbook with your current keys and controller map. Press **Esc** to open Settings. On smaller screens, select **Input Bindings** first. Use the device button to move from **Keyboard** to **Controller**, then **Input Options**.
 
+## First flight
+
+[Fly to your first sale](index.md#make-your-first-sale) using the starting Bulk cutter. The ship turns toward the right stick. Push the left stick up to thrust along its nose, or sideways to strafe. Brake with **LB**, survey with **X** and cut with **LT**. On a PlayStation layout those buttons read **L1**, **Square** and **L2**.
+
+In the ring, **A** docks and opens Station. When **Sell Hold** has focus, press **A** again to confirm the sale. **B** returns to the cockpit with the ship still docked. In the docked cockpit, **A** departs, **RB** reopens Station and **LB** opens unlocked Charters. These three shortcuts follow the Berth, Boost and Brake bindings if you swap them. In flight the shoulders return to boost and brake.
+
 ## Control schemes
 
 Choose a layout under **Input Options**. On a fresh install, you can also choose before the chart opens. **Skip** uses Classic.

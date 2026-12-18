@@ -1,6 +1,7 @@
 // Left out: reasons on disabled buttons (Button's signature has no slot for them).
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 
 namespace FarClaim.Desktop;
 
@@ -46,11 +47,16 @@ internal sealed partial class FarClaimGame
                 _ => null
             };
             var locked = lockedReason is not null;
-            Control(new(x, 22, item.Width, 39), $"{item.Label} {item.Key}", () =>
+            var tab = new Rectangle(x, 22, item.Width, 39);
+            var label = $"{item.Label} {item.Key}";
+            var shortcut = controllerActive
+                ? HasKeyboardFocus(tab, label) && !locked ? PadLabel(Buttons.A) : null
+                : Shortcut(item.Binding);
+            Control(tab, label, () =>
             {
                 if (current == Deck.Station) OpenLocalStation();
                 else Navigate(current);
-            }, !locked, deck == current, ControlStyle.Tab, item.Icon, shortcut: controllerActive ? null : Shortcut(item.Binding), visible: item.Label,
+            }, !locked, deck == current, ControlStyle.Tab, controllerActive && shortcut != null ? Mark.None : item.Icon, shortcut: shortcut, visible: item.Label,
                 disabledReason: lockedReason);
             if (!locked && current == Deck.Charter && charterPulseLeft > 0 && settings.OnboardingEnabled)
             {

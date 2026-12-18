@@ -116,8 +116,9 @@ internal sealed partial class FarClaimGame
     {
         var action = ExpandedFittingView ? new Rectangle(1112, 768, 270, 43) : new Rectangle(1035, 768, 346, 43);
         if (docked)
-            Control(action, "DEPART BERTH [E]", () => { if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit); },
-                style: ControlStyle.Secondary, glyph: Mark.Transit, tint: accent);
+            Control(action, "DEPART BERTH", () => { if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit); },
+                style: ControlStyle.Secondary, glyph: Mark.Transit, tint: accent,
+                shortcut: controllerActive ? null : Shortcut(Bind.Dock));
         else
             Control(action, "RETURN TO FLIGHT", () => Navigate(Deck.Cockpit), glyph: Mark.Pilot);
     }

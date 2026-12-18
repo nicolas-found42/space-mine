@@ -1005,7 +1005,7 @@ internal sealed partial class FarClaimGame
                 if (consolePane != ConsolePane.Main) throw new InvalidOperationException("Tall workspace toggle did not activate.");
                 break;
             case 1443:
-                if (!hotspots.Any(item => item.Label == "INSTALL") || hotspots.Any(item => item.Label == "DEPART BERTH [E]"))
+                if (!hotspots.Any(item => item.Label == "INSTALL") || hotspots.Any(item => item.Label == "DEPART BERTH"))
                     throw new InvalidOperationException("Workspace exposed a hidden berth action or lost the fitting option.");
                 captureNext = "75-tall-fitting-workspace";
                 break;
@@ -1019,7 +1019,7 @@ internal sealed partial class FarClaimGame
                 if (consolePane != ConsolePane.Sidebar) throw new InvalidOperationException("Tall preview toggle did not activate by keyboard.");
                 break;
             case 1449:
-                if (!hotspots.Any(item => item.Label == "DEPART BERTH [E]") || hotspots.Any(item => item.Label == "INSTALL"))
+                if (!hotspots.Any(item => item.Label == "DEPART BERTH") || hotspots.Any(item => item.Label == "INSTALL"))
                     throw new InvalidOperationException("Tall preview exposed a hidden fitting action or lost the berth command.");
                 captureNext = "76-tall-hull-preview";
                 break;

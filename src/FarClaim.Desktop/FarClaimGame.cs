@@ -21,7 +21,7 @@ internal enum Deck { Cockpit, Atlas, Fleet, Station, Charter, Command, Help, Set
 internal enum ChartLayer { Claims, Routes, Markets, Production }
 internal enum ServicePage { Exchange, Facilities, Shipyard, Fittings }
 internal sealed record Hotspot(Rectangle Rect, string Label, Action Activate, bool Enabled, bool PrimaryFocus = false,
-    SectorId? ChartSector = null, string? DisabledReason = null, string? AccessibleText = null, bool Pending = false)
+    SectorId? ChartSector = null, string? DisabledReason = null, string? AccessibleText = null, bool Pending = false, bool RewardChoice = false)
 {
     public bool Focusable => Enabled || !string.IsNullOrWhiteSpace(DisabledReason);
 }
@@ -416,7 +416,7 @@ internal sealed partial class FarClaimGame : Game
         if (deck is Deck.FirstRun or Deck.Setup)
         {
             var direction = pad.IsConnected ? RepeatControllerDirection(pad, elapsed) : Point.Zero;
-            if (PressBind(Bind.PrimaryFocus)) FocusPrimaryAction();
+            if (PressBind(Bind.PrimaryFocus) || PadPressed(Buttons.RightShoulder)) FocusPrimaryAction();
             if (direction.Y != 0 || PressBind(Bind.FocusUp) || PressBind(Bind.FocusDown))
                 MoveFocusVertically(direction.Y != 0 ? direction.Y : PressBind(Bind.FocusDown) ? 1 : -1);
             if (direction.X != 0 || PressBind(Bind.FocusLeft) || PressBind(Bind.FocusRight))
@@ -528,7 +528,7 @@ internal sealed partial class FarClaimGame : Game
             else if (deck == Deck.Help) Navigate(Deck.Cockpit);
             else OpenSettings();
         }
-        if (deck == Deck.Cockpit && PressBind(Bind.Dock)) ToggleHelmBerth();
+        if (deck == Deck.Cockpit && PressBind(Bind.Dock)) ToggleHelmBerth(preselectSale: true);
         else if (deck == Deck.Station && PressBind(Bind.Dock) && campaign.Flagship.Docked)
         {
             if (Apply(new Dock()).Ok) Navigate(Deck.Cockpit);
@@ -651,12 +651,15 @@ internal sealed partial class FarClaimGame : Game
             padScan = FlightDown(pad, Buttons.X);
             if (navCooldown == 0)
             {
-                if (FlightPressed(Buttons.A)) ToggleHelmBerth();
+                if (FlightPressed(Buttons.A)) ToggleHelmBerth(preselectSale: true);
                 else if (FlightPressed(Buttons.B))
                 {
                     if (radialPinned) radialPinned = false;
                     else JumpFromHelm();
                 }
+                else if (campaign.Flagship.Docked && FlightPressed(Buttons.RightShoulder)) OpenLocalStation();
+                else if (campaign.Flagship.Docked && CharterLockReason is null && FlightPressed(Buttons.LeftShoulder))
+                    Navigate(Deck.Charter);
                 else if (FlightPressed(Buttons.Y)) OpenMiningOperations();
                 else if (ReadControllerWingOrder(FlightPressed, FlightDown(pad, Buttons.LeftShoulder))) { }
                 else if (FlightPressed(Buttons.DPadUp)) ChooseNearestGate();
@@ -752,13 +755,17 @@ internal sealed partial class FarClaimGame : Game
         flightClock.Reset();
     }
 
-    private void ToggleHelmBerth()
+    private bool focusFirstSale;
+
+    private void ToggleHelmBerth() => ToggleHelmBerth(preselectSale: false);
+
+    private void ToggleHelmBerth(bool preselectSale)
     {
         if (!Apply(new Dock()).Ok || !campaign.Flagship.Docked) return;
         laneLocked = claimCourse is not null;
         selectedSector = campaign.Flagship.Sector;
-        if (campaign.Flagship.Payload > 0 && campaign.State.Progress.Sold < Campaign.FirstSaleTons)
-            service = ServicePage.Exchange;
+        focusFirstSale = preselectSale && campaign.Flagship.Payload > 0 && !FirstSaleComplete;
+        if (focusFirstSale) service = ServicePage.Exchange;
         Navigate(Deck.Station);
     }
 
@@ -786,7 +793,9 @@ internal sealed partial class FarClaimGame : Game
                 return;
             }
         }
-        laneLocked = campaign.CanPilotJump(origin, selectedJump);
+        // A rejected jump should not replace the opening mining marker with an unsolicited gate.
+        if (laneLocked || claimCourse is not null || FirstSaleComplete || !settings.OnboardingEnabled)
+            laneLocked = campaign.CanPilotJump(origin, selectedJump);
         if (!Apply(new Jump(selectedJump, departure)).Ok) return;
         ReleaseHelm();
         laneLocked = false;
@@ -838,6 +847,8 @@ internal sealed partial class FarClaimGame : Game
     {
         if (focus < 0 || focus >= hotspots.Count)
         {
+            // An award changing identity clears focus. Right enters the new tray without claiming it.
+            if (deck == Deck.Charter && direction > 0 && (focus = FirstRewardChoice(hotspots)) >= 0) return;
             MoveFocus(direction);
             return;
         }
@@ -1471,7 +1482,8 @@ internal sealed partial class FarClaimGame : Game
                 Control(CharterAction, $"CHARTER REVIEW {review / 60}:{review % 60:00} [F3]", () => Navigate(Deck.Charter),
                     style: ControlStyle.Hazard, glyph: Mark.Warning);
             else if (practice == null && ShowCharterAward)
-                Control(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), style: ControlStyle.Primary, glyph: Mark.Charter);
+                Control(CharterAction, "CHARTER AWARD", () => Navigate(Deck.Charter), style: ControlStyle.Primary,
+                    glyph: Mark.Charter, shortcut: CharterKey.Length == 0 ? null : CharterKey);
             if (!promoProbe && deck is not (Deck.Recovery or Deck.Setup or Deck.Ending or Deck.FirstRun))
             {
                 if (practice is { } run) DrawDrillScore(run);
@@ -1497,6 +1509,24 @@ internal sealed partial class FarClaimGame : Game
         if (focus < 0 && previous != null && deck == Deck.Station && service == ServicePage.Fittings &&
             workshopShip != null && previous.Rect.Y >= 359)
             focus = nextHotspots.FindIndex(item => item.Enabled && item.Rect == previous.Rect);
+        if (focus < 0 && deck is Deck.FirstRun or Deck.Setup && !drillMenu && !modMenu)
+            focus = nextHotspots.FindIndex(item => item.Enabled && item.PrimaryFocus);
+        if (focusFirstSale)
+        {
+            focusFirstSale = false;
+            if (deck == Deck.Station && service == ServicePage.Exchange)
+                focus = nextHotspots.FindIndex(item => item is { Enabled: true, PrimaryFocus: true, Label: "SELL HOLD" });
+        }
+        // A completed sale disables Sell Hold. Point the next confirm at the reward, never Buy.
+        if (deck == Deck.Station && previous is { Enabled: true, Label: "SELL HOLD" } &&
+            focus >= 0 && !nextHotspots[focus].Enabled && charterPulseLeft > 0)
+            focus = nextHotspots.FindIndex(item => item.Enabled && item.Label == "CHARTERS F3");
+        if (focusWakeChoices)
+        {
+            focusWakeChoices = false;
+            if (deck == Deck.Charter && !operationsOpen && charterRewardAward == Campaign.WakeAward)
+                focus = FirstRewardChoice(nextHotspots);
+        }
         if (focusOrderAfterRecruit)
         {
             focusOrderAfterRecruit = false;

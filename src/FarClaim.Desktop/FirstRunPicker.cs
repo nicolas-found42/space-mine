@@ -13,17 +13,18 @@ internal sealed partial class FarClaimGame
         Label("PICK A CONTROL SCHEME    /    CHANGE ANY TIME IN SETTINGS → INPUT OPTIONS", 275, 251, Cyan);
 
         var padConnected = lastGamepad.IsConnected;
+        var padHint = firstRunGlyphPlayStation ? "L1 brake · L2 cut" : "LB brake · LT cut";
         const int cardY = 310;
         const int cardW = 288;
         const int cardH = 200;
         const int gap = 24;
         var cards = new (string Label, string Description, Action Choose)[]
         {
-            ("CLASSIC KEYBOARD", "W thrust · S brake · A/D turn · arrows also turn. Mouse aims after you move it.",
+            ("CLASSIC KEYBOARD", "A/D turn · W thrust · Space brake. Q survey · R cut · E dock.",
                 SkipFirstRun),
             ("KEYBOARD + MOUSE", "W/S thrust and reverse · A/D strafe · arrows turn. Mouse aims · LMB cut · RMB fire.",
                 () => ChooseFirstRun(ControlScheme.KeyboardMouse)),
-            ("CONTROLLER", padConnected ? "Pad detected. D-pad navigates this picker."
+            ("CONTROLLER", padConnected ? $"RS aim · LS up thrusts forward. {padHint}. D-pad to choose."
                 : "Connect a pad, then pick this card. Glyph family chosen below.",
                 () => ChooseFirstRun(null, firstRunGlyphPlayStation ? "playstation" : "xbox"))
         };
@@ -34,7 +35,7 @@ internal sealed partial class FarClaimGame
             var x = 274 + i * (cardW + gap);
             var rect = new Rectangle(x, cardY, cardW, cardH);
             Control(rect, $"FIRST RUN {label}", choose,
-                glyph: Mark.Pilot, primaryFocus: i == 0,
+                glyph: Mark.Pilot, primaryFocus: i == (controllerActive ? 2 : 0),
                 visible: label, accessibleText: $"{label}. {description}");
             DrawGuideParagraph(description, x + 12, cardY + 130, cardW - 24, 13, Ink.Text);
         }
