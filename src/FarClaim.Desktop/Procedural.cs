@@ -210,8 +210,8 @@ internal sealed partial class Procedural : IDisposable
             {
                 var mipWidth = Math.Max(1, width / 2);
                 var mipHeight = Math.Max(1, height / 2);
-                pixels = BuildMip(pixels, width, height, mipWidth, mipHeight);
-                texture.SetData(level, null, pixels, 0, pixels.Length);
+                BuildMip(pixels, width, height, mipWidth, mipHeight);
+                texture.SetData(level, null, pixels, 0, mipWidth * mipHeight);
                 width = mipWidth;
                 height = mipHeight;
             }
@@ -224,9 +224,10 @@ internal sealed partial class Procedural : IDisposable
         return texture;
     }
 
-    private static Color[] BuildMip(Color[] source, int width, int height, int mipWidth, int mipHeight)
+    // Commit owns the uploaded level. In row order each output index is at or before
+    // the first source pixel of its block, so no later block needs the overwritten pixel.
+    private static void BuildMip(Color[] pixels, int width, int height, int mipWidth, int mipHeight)
     {
-        var pixels = new Color[mipWidth * mipHeight];
         for (var y = 0; y < mipHeight; y++)
         {
             var top = y * height / mipHeight;
@@ -240,17 +241,20 @@ internal sealed partial class Procedural : IDisposable
                 for (var sy = top; sy < bottom; sy++)
                 for (var sx = left; sx < right; sx++)
                 {
-                    var pixel = source[sy * width + sx];
+                    var pixel = pixels[sy * width + sx];
                     covered += pixel.A;
                     color += Lin.From(pixel) * pixel.A;
                 }
-                if (covered == 0) continue;
+                if (covered == 0)
+                {
+                    pixels[y * mipWidth + x] = default;
+                    continue;
+                }
                 // Weight the linear colour by coverage so transparent texels do not darken the plate edge.
                 var averageCoverage = covered / (255f * (right - left) * (bottom - top));
                 pixels[y * mipWidth + x] = Encode(color * (1f / covered), averageCoverage, x, y);
             }
         }
-        return pixels;
     }
 
     // Linear-light RGB. Palette ramps stay in authored sRGB; lighting, coverage and glow are composited here.
