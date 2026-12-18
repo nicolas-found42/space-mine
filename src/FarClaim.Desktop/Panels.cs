@@ -337,11 +337,12 @@ internal sealed partial class FarClaimGame
         var box = ToastBounds();
         var tint = ToastTint;
         var opacity = reducedMotion ? 1 : Math.Clamp(toastSeconds / .24f, 0, 1);
-        CutFill(box, 8, Ink.Fade(Instrument, opacity));
+        // Keep the text and backing readable through the last frame of the notification.
+        CutFill(box, 8, Instrument);
         CutOutline(box, 8, Ink.Fade(tint, opacity));
         DrawMark(toastGood ? Mark.Radio : Mark.Warning, new(box.X + 15, box.Center.Y), 7, Ink.Fade(tint, opacity));
         var line = Trim(toast, box.Width - 48, 17);
-        draw.Center(line, new(box.Center.X + 10, box.Center.Y - 8), 17, Ink.Fade(Ink.Text, opacity));
+        draw.Center(line, new(box.Center.X + 10, box.Center.Y - 8), 17, Ink.Text);
     }
 
     private Rectangle ToastBounds()

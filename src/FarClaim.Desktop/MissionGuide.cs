@@ -153,7 +153,7 @@ internal sealed partial class FarClaimGame
         if (index == 16)
         {
             if (cutMode != 3) return $"{cycle} · Cycle to Pulse for a two-stage core split.";
-            if (campaign.AimedRock() == null) return "Point the nose at the core. Move closer until brackets turn green.";
+            if (campaign.AimedRock() == null) return "Aim the nose at the core. Approach until brackets turn green.";
             return $"Hold {BrakeKey} + {CutKey} through both stages · {rock.NotchTicks}/{Campaign.SplitTicks}";
         }
         if (cutMode != 4) return $"{cycle} · Cycle to Skim. Follow the moving ice cloud.";
