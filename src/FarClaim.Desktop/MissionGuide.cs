@@ -128,6 +128,7 @@ internal sealed partial class FarClaimGame
             21 => "Check idle orders and routes in Fleet. Keep delivering.",
             22 when deck == Deck.Fleet && IsSupplyDraft && campaign.Find(selectedShip)?.Order != FleetOrderDraft() =>
                 "Check destination and previous job. Transmit starts the new order.",
+            23 when campaign.State.RatificationRecord != null => "Keep flying. Review lessons or stop guidance at any time.",
             22 or 23 when RelayCrisis => deck == Deck.Fleet
                 ? "Crisis · Check the price or defend with Tactical Steel."
                 : "Hold drains cells 50% faster. Fleet · Corridor Crisis.",
@@ -139,7 +140,6 @@ internal sealed partial class FarClaimGame
             22 when campaign.AssessCorridor().Claims > ribbonClaims => "Atlas · Routes · Check hostiles, fuel and missing links.",
             22 when AcquisitionTarget() is { } market => $"Atlas · {Catalog.Sector(market.Id).Name} · Embassy · Acquire Port.",
             22 => "Extend a connected lane. Build and supply a relay.",
-            23 when campaign.State.RatificationRecord != null => "Guided campaign complete. Keep playing with this company.",
             23 when p.RequiresCorridorProof && p.CorridorProof == null => "Charters · Security · Pledge Reserve Endurance.",
             23 when p.CorridorProof is { } proof && !campaign.CorridorCertified() => DescribeCorridorProof(proof),
             24 when HasMarketReport && UninsuredCarrier is { } carrier =>
@@ -326,7 +326,7 @@ internal sealed partial class FarClaimGame
             21 when deck != Deck.Fleet => "FLEET F2",
             22 when deck == Deck.Fleet && IsSupplyDraft && campaign.Find(selectedShip)?.Order != FleetOrderDraft() =>
                 "TRANSMIT ORDER",
-            22 or 23 when RelayCrisis => deck == Deck.Fleet ? "INDUSTRIAL LEVERAGE" : "FLEET F2",
+            22 or 23 when campaign.State.RatificationRecord == null && RelayCrisis => deck == Deck.Fleet ? "INDUSTRIAL LEVERAGE" : "FLEET F2",
             22 when WakeNeedsMaintenance => GuideButton,
             12 or 14 or 22 when deck != Deck.Atlas => "ATLAS TAB",
             22 when LowRelay()?.Port?.Stock.Cells <= 2 => GuideButton,
@@ -335,6 +335,7 @@ internal sealed partial class FarClaimGame
             12 or 22 when layer != ChartLayer.Claims => "CLAIMS",
             12 or 22 when IsOpenClaimAnchor(campaign.At(selectedSector)) && selectedSector != campaign.Flagship.Sector => "PLOT CLAIM COURSE",
             12 or 22 when AdjacentSite() is { } site => Catalog.Sector(site.Id).Name,
+            23 when campaign.State.RatificationRecord != null => GuideButton,
             23 when deck != Deck.Charter => "CHARTERS F3",
             23 when campaign.CanFileRatification => "CLAIM BLUEPRINT",
             23 when operationsOpen => "BACK TO CHARTERS",
@@ -352,9 +353,12 @@ internal sealed partial class FarClaimGame
 
     private const string GuideButton = "OPEN CURRENT LESSON";
 
+    private string CurrentLessonTitle(int index) =>
+        index == 23 && campaign.State.RatificationRecord != null ? "Training complete" : $"{index + 1:00}  {Lessons[index]}";
+
     private void DrawGuideButton(int x, int width, int index)
     {
-        var name = $"{index + 1:00}  {Lessons[index]}";
+        var name = CurrentLessonTitle(index);
         Control(new(x, 85, width, 23), GuideButton, () => OpenTraining(), style: ControlStyle.Tab,
             tint: Ink.Amber, visible: name, shortcut: controllerActive ? PadLabel(Buttons.Y) : null);
     }
@@ -365,7 +369,7 @@ internal sealed partial class FarClaimGame
         if (!CanShowLesson && !helm) return;
         var index = CurrentLesson();
         draw.Rect(0, 84, Width, 25, Instrument);
-        if (helm) DrawTrimmed($"{index + 1:00}  {Lessons[index]}", 40, 88, 300, 15, Ink.Amber);
+        if (helm) DrawTrimmed(CurrentLessonTitle(index), 40, 88, 300, 15, Ink.Amber);
         else DrawGuideButton(36, 306, index);
         var step = MissionStep(index);
         DrawTrimmed(step, 350, 88, 700, RibbonTextSize(step, 700, 15), Ink.Text);

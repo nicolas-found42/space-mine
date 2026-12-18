@@ -1942,7 +1942,7 @@ internal sealed partial class FarClaimGame
                 showHelmLessonStrip = false;
                 CutFill(card, 8, Instrument);
                 CutOutline(card, 8, Cyan);
-                Section(Lessons[index].ToUpperInvariant(), 434, 161, Ink.Amber, Mark.Pilot);
+                Section((index == 23 ? CurrentLessonTitle(index) : Lessons[index]).ToUpperInvariant(), 434, 161, Ink.Amber, Mark.Pilot);
                 DrawTrimmed(MissionStep(index), 434, 186, 588, 15, Ink.Text);
                 var hint = controllerActive ? $"{PadLabel(Buttons.Start)} then {PadLabel(Buttons.Y)}" : $"{Shortcut(Bind.Back)} then Tutorial";
                 DrawTrimmed($"{MissionProgress(index)}   ·   {hint} for details", 434, 214, 588, 14, Ink.Dim);

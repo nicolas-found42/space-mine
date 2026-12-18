@@ -95,6 +95,8 @@ public sealed class Ledger
     public int Repairs { get; set; }
     public int Treaties { get; set; }
     public int RaidsWon { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WatchPosted { get; set; }
     public int Captures { get; set; }
     public int FacilityMask { get; set; }
     public int FieldPorts { get; set; }
