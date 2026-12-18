@@ -20,6 +20,13 @@ internal sealed partial class FarClaimGame
             "Look for the unlock. Extraction improves yield. A prototype run lets a yard build one hull. Check licenses and materials before committing to production.");
     }
 
+    // The sponsored work often finishes while the pilot is on another lesson.
+    private PhaseFiveVictoryProject? FinishedAmbition =>
+        campaign.State.PhaseFive?.VictoryProjects?.Where(p => p.Complete).MaxBy(p => p.CompletedTick);
+
+    private static string AmbitionReceipt(PhaseFiveVictoryProject project) =>
+        $"{project.Name} finished in the background. Your sponsorship paid {project.SpentCredits} cr for {project.Progress}/{project.Required} work.";
+
     private Sector ConstructionPort()
     {
         var project = campaign.State.Endgame?.Megastructures.OrderByDescending(m => m.Stage)
@@ -47,7 +54,8 @@ internal sealed partial class FarClaimGame
         var sector = ConstructionPort();
         var stock = sector.Port?.Stock ?? default;
         var stage = campaign.State.Endgame?.Megastructures.Where(m => m.Sector == sector.Id).Max(m => (int?)m.Stage) ?? 0;
-        return ($"{Catalog.Sector(sector.Id).Name} · Stage {stage}/3 · {stock.Alloy} alloy · {stock.Cells} cells. Each stage costs {Campaign.MegastructureStageCredits} credits, 25 alloy and 15 cells from this depot.",
+        var receipt = stage == 0 && FinishedAmbition is { } project ? AmbitionReceipt(project) + " " : "";
+        return ($"{receipt}{Catalog.Sector(sector.Id).Name} · Stage {stage}/3 · {stock.Alloy} alloy · {stock.Cells} cells. Each stage costs {Campaign.MegastructureStageCredits} credits, 25 alloy and 15 cells from this depot.",
             "Facilities → Open Sector. Pick one project three times. A drydock speeds up a yard. Short at Wake? In Company Plan use Mine Ore for alloy or Mine Ice for cells. Haulers leave only ten cells.",
             "A gate links two owned ports. The first stage fixes the other end. A deep-core stripper mines a finite deposit. In Frontier, survey it, unload the buffer and service the machine.");
     }
