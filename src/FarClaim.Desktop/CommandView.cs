@@ -23,8 +23,8 @@ internal sealed partial class FarClaimGame
     {
         var telemetry = commandTab == CommandTab.Telemetry;
         if (telemetry) Heading("Field instruments", "Track local contacts, set a navigation fix or activate a recovered relic.");
-        else Heading("Mining operations", $"{bindings.Get(Bind.Scan)} surveys nearby seams. Mark a face to guide matching crews.");
-        TabButton(MiningActions[0], $"MINING   {Shortcut(Bind.Operations)}", () => commandTab = CommandTab.Mining, true, !telemetry);
+        else Heading("Mining operations", $"{ScanKey} surveys nearby seams. Mark a face to guide matching crews.");
+        TabButton(MiningActions[0], $"MINING   {OperationsKey}", () => commandTab = CommandTab.Mining, true, !telemetry);
         TabButton(MiningActions[1], "FIELD INSTRUMENTS", () =>
         {
             overviewOrdering.Clear();

@@ -223,6 +223,15 @@ internal static class MiningScenarios
         ship.Fuel = 22;
         Check.Give(game, new ReclaimIce());
         Check.That(ship.Fuel == 24 && ship.Cargo.Ice == 0 && ship.Packed.Ice == 8, "Fuel draw ignored seal.");
+        ship.Fit = ship.Fit with { Plant = Module.Fractionator };
+        ship.Cargo = new(Ice: 2);
+        ship.Fuel = 20;
+        ship.Heat = 83;
+        Check.That(game.IceFuelBlocker() != null && !game.Execute(new ReclaimIce()).Ok && ship.Cargo.Ice == 2,
+            "The fractionator bypassed its heat guard.");
+        ship.Heat = 82;
+        Check.Give(game, new ReclaimIce());
+        Check.That(ship.Fuel == 24 && ship.Cargo.Ice == 0 && ship.Heat == 100, "Wrong fractionator fuel yield or heat.");
         ship.Packed = new(Ore: 9, Ice: 1);
         try { Campaign.Deserialize(game.Serialize()); }
         catch (InvalidDataException) { return; }
@@ -234,6 +243,37 @@ internal static class MiningScenarios
         var game = Face();
         var rock = game.Local.Rocks.Single();
         var ship = game.Flagship;
+        rock.Material = Material.Ice;
+        var bulk = new FlightInput { Mine = true };
+        ship.Position = game.VaporCenter(rock);
+        ship.Heading = MathF.Atan2(ship.Position.Y - rock.Position.Y, ship.Position.X - rock.Position.X);
+        rock.Scanned = false;
+        game.Step(bulk);
+        Check.That(rock.CondenseTicks == 0, "Bulk skimmed an unsurveyed cloud.");
+        rock.Scanned = true;
+        ship.Cargo = new(Ore: ship.Capacity);
+        game.Step(bulk);
+        ship.Cargo = default;
+        ship.Heat = 80;
+        game.Step(bulk);
+        ship.Heat = 0;
+        ship.Velocity = new(100, 0);
+        game.Step(bulk);
+        ship.Velocity = default;
+        Check.That(rock.CondenseTicks == 0, "Bulk bypassed the hold, heat or speed limits.");
+        Check.Tick(game, 60, bulk);
+        Check.That(ship.Cargo.Ice == 1 && rock.Units == 19 && game.State.Progress.Condensed == 1,
+            "Normal mining should collect vapor when aimed away from solid material.");
+        ship.Heading = MathF.Atan2(rock.Position.Y - ship.Position.Y, rock.Position.X - ship.Position.X);
+        Check.That(game.AimedRock() == rock, "Cloud fixture lost the solid target.");
+        game.Step(bulk);
+        Check.That(rock.CondenseTicks == 0, "Vapor stole a solid cutter hit.");
+        game.Step(new FlightInput { Skim = true });
+        Check.That(rock.CondenseTicks == 1, "Explicit skim must override solid aim.");
+
+        game = Face();
+        ship = game.Flagship;
+        rock = game.Local.Rocks.Single();
         rock.Material = Material.Ice;
         var scoop = new FlightInput { Skim = true };
         Check.That(!scoop.IsIdle(), "Scoop key ignored.");

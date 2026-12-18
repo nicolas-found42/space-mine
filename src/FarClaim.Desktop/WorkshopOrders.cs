@@ -42,7 +42,7 @@ internal sealed partial class FarClaimGame
         Label("EXCHANGE", 760, 419, Ink.Amber);
         void Row(Material material, int y)
         {
-            Label(Campaign.MaterialName(material), 62, y, Ink.Text);
+            Label(MaterialLabel(material), 62, y, Ink.Text);
             Label($"{plan.Required[material]} t", 314, y);
             Label($"{port.Stock[material]} t", 454, y);
             Label($"{plan.Missing[material]} t", 594, y, plan.Missing[material] > 0 ? Ink.Amber : Ink.Mint);

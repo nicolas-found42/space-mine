@@ -218,7 +218,9 @@ internal sealed partial class FarClaimGame
     private void OpenMiningOperations()
     {
         selectedSector = campaign.Flagship.Sector;
-        if (campaign.Flagship.Packed.Total > 0) millPage = MillPage.Press;
+        focusFuelChoice = deck == Deck.Cockpit && campaign.Flagship.Cargo.Ice > 0;
+        if (focusFuelChoice || campaign.Flagship.Packed.Total > 0) millPage = MillPage.Press;
+        if (focusFuelChoice) fuelTipSeconds = 0;
         commandTab = CommandTab.Mining;
         Navigate(Deck.Command);
     }

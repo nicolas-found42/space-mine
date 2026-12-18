@@ -246,6 +246,7 @@ internal sealed partial class FarClaimGame
         CutFill(new(489, 333, 716, 32), 5, Ink.Mix(Instrument, statusTone, .13f));
         DrawMark(warning ? Mark.Warning : orderPending ? Mark.Radio : Mark.Check, new(505, 349), 7, statusTone);
         // Long waiting reasons (origin, reserve and inbound) step down a size before trimming.
+        status = DisplayStatus(status);
         var statusSize = draw.Mono.Measure(status, 15) <= 668 ? 15 : 13;
         DrawTrimmed(status, 522, statusSize == 15 ? 340 : 341, 668, statusSize, statusTone);
         Metric(new(489, 377, 149, 49), "CREW", $"{ship.Crew}/{ship.RequiredCrew}", Ink.Mint,
@@ -292,7 +293,7 @@ internal sealed partial class FarClaimGame
         }
         else if (stockBlocked)
         {
-            var material = Campaign.MaterialName(ship.Order.Material);
+            var material = MaterialLabel(ship.Order.Material);
             DrawTrimmed(depotOrigin ? $"Add {material} above the depot reserve, or choose another origin." :
                 $"Choose an Exchange with {material} in stock.", 489, 436, 608, 15, Ink.Amber);
         }
@@ -644,7 +645,7 @@ internal sealed partial class FarClaimGame
     private void CycleMaterial(int x, int y, Material current, Action<Material> set)
     {
         Button(new(x, y, 34, 39), "<", () => set((Material)(((int)current + Catalog.Materials.Length - 1) % Catalog.Materials.Length)));
-        draw.Center(Campaign.MaterialName(current), new(x + 128, y + 10), 15, Ink.Text);
+        draw.Center(MaterialLabel(current), new(x + 128, y + 10), 15, Ink.Text);
         Button(new(x + 230, y, 34, 39), ">", () => set((Material)(((int)current + 1) % Catalog.Materials.Length)));
     }
 

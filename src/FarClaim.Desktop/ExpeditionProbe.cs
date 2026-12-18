@@ -325,7 +325,9 @@ internal sealed partial class FarClaimGame
                 ReadInput(Campaign.StepTime, default, ProbePointer(310, 420, 0), true);
                 if (pilot.TurnSpeed == 0) throw new InvalidDataException("Moving the cursor did not engage aim.");
                 Console.WriteLine("Keyboard and mouse picker, strafe and cursor aim passed.");
-                Exit();
+                break;
+            case >= 138:
+                OpeningControlsProbe(frameIndex - 138);
                 break;
         }
     }

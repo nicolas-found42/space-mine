@@ -58,16 +58,33 @@ internal sealed partial class FarClaimGame
     private bool RadialOpen => radialPinned || radialHeld;
     private static Vector2 RadialCenter => new(Width / 2f, 420f);
 
+    private string ScanKey => controllerActive ? FlightKey(Buttons.X) : Shortcut(Bind.Scan);
+    private string CutKey => controllerActive ? FlightKey(Buttons.LeftTrigger) : Shortcut(Bind.Cut);
+    private string BrakeKey => controllerActive ? FlightKey(Buttons.LeftShoulder) : Shortcut(Bind.Brake);
+    private string DockKey => controllerActive ? FlightKey(Buttons.A) : Shortcut(Bind.Dock);
+    private string AimStick => bindings.SwapFlightSticks ? "LS" : "RS";
+    private string StationKey => controllerActive ? FlightKey(Buttons.RightShoulder) : Shortcut(Bind.Station);
+    private string CharterKey => controllerActive
+        ? campaign.Flagship.Docked ? BrakeKey : ""
+        : Shortcut(Bind.Charters);
+    private string ThrustKey => controllerActive
+        ? (bindings.SwapFlightSticks ? "RS" : "LS") + (settings.InvertThrust ? " down" : " up")
+        : Shortcut(Bind.Thrust);
+    private string TurnHint => controllerActive ? $"{AimStick} aim" :
+        $"{Shortcut(Bind.TurnLeft)}/{Shortcut(Bind.TurnRight)} turn";
+    private string MovementHint => $"{TurnHint} · {ThrustKey} thrust · {BrakeKey} brake";
+    private bool GuidingReturn => settings.OnboardingEnabled && !FirstSaleComplete && TonsToLoad == 0;
+    private int TonsToLoad => Math.Max(0, Campaign.FirstSaleTons - campaign.State.Progress.Sold - campaign.Flagship.Payload);
+
     private bool CheckoutDone(int step)
     {
         var progress = campaign.State.Progress;
         return step switch
         {
-            1 => progress.Sold >= Campaign.FirstSaleTons || progress.Surveyed >= 3 ||
-                campaign.At(Catalog.Home).Rocks.Count(rock => rock.Scanned) >= 3,
-            2 => progress.Sold >= Campaign.FirstSaleTons || progress.Collected > 0,
-            3 => progress.Sold >= Campaign.FirstSaleTons || progress.CoresSplit > 0 || progress.Assayed > 0,
-            4 => progress.Sold >= Campaign.FirstSaleTons,
+            1 => progress.Surveyed > 0 || progress.Sold > 0 || campaign.Flagship.Payload > 0 || campaign.Local.Rocks.Any(rock => rock.Scanned),
+            2 => progress.Collected > 0 || campaign.Flagship.Payload > 0 || progress.Sold > 0,
+            3 => TonsToLoad == 0,
+            4 => FirstSaleComplete,
             5 => SecondHullReady,
             _ => true
         };
@@ -1169,9 +1186,7 @@ internal sealed partial class FarClaimGame
             var candidate = sector.Rocks.MinBy(rock => Numerics.DistanceSquared(ship.Position, rock.Position));
             if (candidate is not null)
             {
-                var label = "SURVEY TARGET [Q]";
-                if (settings.OnboardingEnabled && CheckoutStep == 1)
-                    label = $"G{candidate.Grade} {ShortMaterial(candidate.Material)} · 4 T VS 2 T · Q SCAN";
+                var label = $"{ScanKey} SURVEY";
                 DrawWaypointMarker(ship, candidate.Position, label, candidate.Radius, true);
             }
             return;
@@ -1184,8 +1199,6 @@ internal sealed partial class FarClaimGame
             if (rock is not null)
             {
                 var label = aimed == rock ? "CUTTER ON SEAM" : "SURVEYED SEAM";
-                if (settings.OnboardingEnabled && CheckoutStep == 3)
-                    label += $" · {InputBindings.KeyLabel(bindings.Get(Bind.Precision))} TRACE / X+SPACE SPLIT";
                 DrawWaypointMarker(ship, rock.Position, label, rock.Bounds, true, seam: rock);
             }
             return;
@@ -1259,13 +1272,15 @@ internal sealed partial class FarClaimGame
         var radius = (targetRadius * 1.24f + 6) * FlightZoom;
         if (visible && markVisible)
         {
+            var aligned = seam is not null && campaign.AimedRock() == seam;
+            var bracket = aligned ? Ink.Mint : Ink.Amber;
             ReadOnlySpan<Vector2> corners = [new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)];
             foreach (var corner in corners)
             {
                 var edge = pt + corner * radius;
                 var arm = MathF.Min(11, radius / 2);
-                draw.Line(edge, edge - new Vector2(corner.X * arm, 0), Ink.Amber, 1.6f);
-                draw.Line(edge, edge - new Vector2(0, corner.Y * arm), Ink.Amber, 1.6f);
+                draw.Line(edge, edge - new Vector2(corner.X * arm, 0), bracket, aligned ? 3 : 1.6f);
+                draw.Line(edge, edge - new Vector2(0, corner.Y * arm), bracket, aligned ? 3 : 1.6f);
             }
             if (seam is { Scanned: true })
             {
@@ -1345,14 +1360,16 @@ internal sealed partial class FarClaimGame
         Surface(new(236, 733, 749, 138), tint);
         Surface(new(997, 733, 411, 138), sector.Port is { } port ? Procedural.Banners[(int)port.Owner] : tint);
         DrawRadar(new(102, 802), sector, ship);
-        DrawMiningJobStrip(ship, sector);
+        var scoop = !GuidingReturn && campaign.State.PulseTarget == null ? SkimTarget() : null;
+        if (scoop == null && (!GuidingReturn || ship.Cargo.Total >= ship.Capacity)) DrawMiningJobStrip(ship, sector);
         draw.Text("SCOPE", 162, 760, 13, Cyan);
         draw.Head("2.6K", 162, 780, 23, Ink.Text);
         draw.Text("U RANGE", 162, 805, 10, Ink.Dim);
-        if (!ship.Docked)
+        if (!ship.Docked && !controllerActive)
         {
-            Keycap("O", 160, 827, Cyan);
-            draw.Text("NAV", 190, 832, 13, Cyan);
+            var guide = Shortcut(Bind.HelpGuide);
+            Keycap(guide, 160, 827, Cyan);
+            if (KeyWidth(guide) <= 28) draw.Text("NAV", 190, 832, 13, Cyan);
         }
 
         var nameSize = Math.Clamp(31 * 126 / Math.Max(1, draw.Display.Measure(ship.Name, 31)), 19, 31);
@@ -1365,7 +1382,11 @@ internal sealed partial class FarClaimGame
             ship.TravelTicks > 0 ? $"I {ship.TravelTicks * 100 / Campaign.TravelSpool}%" :
             ship.DriveOutput.Reverse > 0 ? "REVERSE" : ship.DriveOutput.Thrust > 0 ? "THRUST" :
             Math.Abs(ship.DriveOutput.Strafe) > .025f ? "STRAFE" : "COAST";
-        if (!ship.Docked) draw.Text($"L {flightAssist.ToString().ToUpperInvariant()}", 321, 800, 11, Cyan);
+        if (!ship.Docked)
+        {
+            var assistKey = controllerActive ? "" : Shortcut(Bind.FlightAssist) + " ";
+            DrawTrimmed($"{assistKey}{flightAssist.ToString().ToUpperInvariant()}", 321, 800, 63, 11, Cyan);
+        }
         var modeTint = mode == "BRAKE" ? Ink.Amber : mode == "COAST" ? Ink.Dim : Ink.Mint;
         draw.Rect(254, 804, 6, 6, modeTint);
         draw.Text(mode, 267, 800, 12, modeTint);
@@ -1373,7 +1394,8 @@ internal sealed partial class FarClaimGame
         draw.Text("U/S", 328, 829, 12, Ink.Dim);
         DrawCompass(ship);
         var shed = Campaign.Suspended(ship);
-        draw.Text($"[B] {ship.Fit.Tune.Power.ToString().ToUpperInvariant()}" +
+        var powerKey = controllerActive ? "" : $"[{Shortcut(Bind.Power)}] ";
+        draw.Text($"{powerKey}{ship.Fit.Tune.Power.ToString().ToUpperInvariant()}" +
             (shed == HeatGuard.Manual ? "" : $" · LIMIT {shed.ToString().ToUpperInvariant()}"), 253, 851, 11,
             shed == HeatGuard.Manual ? Ink.Mint : Ink.Red);
         draw.Rect(482, 754, 1, 94, Ink.Line);
@@ -1403,7 +1425,7 @@ internal sealed partial class FarClaimGame
         else if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
             draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
 
-        if (campaign.State.PulseTarget == null && campaign.NearbyCloud() is { } cloud &&
+        if (scoop is { } cloud &&
             !ShowDockAction(ship, sector) && LockedGate(ship) == null && constructionAnchor != sector.Id)
             DrawScoop(ship, cloud);
         else if (campaign.AimedRock() is { Scanned: true } target &&
@@ -1418,25 +1440,11 @@ internal sealed partial class FarClaimGame
             var instruction = FlightInstruction(ship, sector);
             var task = SortieTaskFor(ship, sector);
             var topic = task is SortieTask.Survey or SortieTask.Cut or SortieTask.Collect
-                ? $"FIRST SORTIE · {Math.Max(0, Campaign.FirstSaleTons - campaign.State.Progress.Sold - ship.Payload)} T TO LOAD"
+                ? $"FIRST SORTIE · {TonsToLoad} T TO LOAD"
                 : instruction.Topic;
             Section(topic, 1015, 750, Ink.Amber, Mark.Charter);
             draw.Head(instruction.Action, 1015, 777, 30, Ink.Text);
-            var binding = task switch
-            {
-                SortieTask.Survey => "Q", SortieTask.Cut => "R", SortieTask.Collect => "W",
-                SortieTask.Berth => "E", SortieTask.Depart => "E", SortieTask.FindExchange => "TAB",
-                _ => null
-            };
-            var detail = task == SortieTask.Survey ? "Pulse survey scanner" :
-                task == SortieTask.Cut ? (mouseSteering ? "Hold or aim with left mouse" : "Aim the bow and hold") : instruction.Hint;
-            var textX = 1015;
-            if (binding is not null)
-            {
-                Keycap(binding, textX, 818, Ink.Amber);
-                textX += KeyWidth(binding) + 9;
-            }
-            DrawTrimmed(detail, textX, 819, 1384 - textX, 16, Ink.Text);
+            DrawTrimmed(instruction.Hint, 1015, 819, 369, 16, Ink.Text);
         }
         DrawRadioAlert(sector);
     }
@@ -1560,8 +1568,12 @@ internal sealed partial class FarClaimGame
                 speed > Campaign.MaximumDockSpeed ? Ink.Amber : Ink.Mint);
         }
         if (ship.Docked)
-            Control(DockControl, "OPEN STATION SERVICES [F4]", () => Navigate(Deck.Station),
-                style: ControlStyle.Primary, glyph: Mark.Station, tint: tint, yHitOffset: FlightHudOffset);
+        {
+            draw.Right($"{DockKey} · DEPART", 1380, 795, 13, Ink.Text);
+            Control(DockControl, "OPEN STATION SERVICES", OpenLocalStation,
+                style: ControlStyle.Primary, glyph: Mark.Station, tint: tint, yHitOffset: FlightHudOffset,
+                shortcut: StationKey);
+        }
         else
         {
             var inRing = ship.Position.LengthSquared() <= Campaign.BerthRadius * Campaign.BerthRadius;
@@ -1575,13 +1587,8 @@ internal sealed partial class FarClaimGame
                 !inRing ? $"Close within {Campaign.BerthRadius} u of the berth ring." :
                 !slowEnough ? $"Brake below {Campaign.MaximumDockSpeed:0} u/s to dock." : null;
             Control(box, label, ToggleHelmBerth, canDock, style: ControlStyle.Primary, glyph: Mark.Station,
-                tint: tint, shortcut: canDock ? "E" : null, yHitOffset: FlightHudOffset, disabledReason: dockReason);
-            if (accessible && !canDock)
-            {
-                draw.Text("A / D  TURN", 1015, 847, 13, Ink.Text);
-                draw.Text("W  THRUST", 1127, 847, 13, Ink.Text);
-                draw.Right("SPACE  BRAKE", 1380, 847, 13, Ink.Text);
-            }
+                tint: tint, shortcut: canDock ? DockKey : null, yHitOffset: FlightHudOffset, disabledReason: dockReason);
+            if (accessible && !canDock) DrawTrimmed(MovementHint, 1015, 847, 365, 13, Ink.Text);
         }
     }
 
@@ -1675,26 +1682,30 @@ internal sealed partial class FarClaimGame
             return ("LOCKED GATE", Catalog.Sector(selectedJump).Name, hint);
         }
         if (compressedContacts) return ("TACTICAL VIEW", "Fleet contacts", "Wheel up for local detail · TAB atlas");
+        var atlas = controllerActive ? PadLabel(Buttons.Back) : Shortcut(Bind.Atlas);
         return SortieTaskFor(ship, sector) switch
         {
-            SortieTask.Survey => ("FIRST SORTIE", "Scan nearby rocks", "Q · survey pulse"),
-            SortieTask.Cut => ("FIRST SORTIE", "Cut a surveyed seam",
-                mouseSteering ? "Hold R or click and hold on the seam" : "Aim the bow, then hold R"),
-            SortieTask.Collect => ("FIRST SORTIE", "Collect loose ore", "Thrust toward the sample · W"),
-            SortieTask.Berth => ("FIRST SALE", "Return to the exchange", "SPACE brakes · E requests dock"),
-            SortieTask.Sell when ship.Packed.Total > 0 => ("FIRST SALE", "Unpack and sell", "F4 · Exchange · Unpack"),
+            SortieTask.Survey => ("FIRST SORTIE", "Scan nearby rocks", $"{ScanKey} · Survey nearby rocks"),
+            SortieTask.Cut when AssessMiningJob(ship, sector) is (MiningJob.WaitingForRange, var gap) =>
+                ("FIRST SORTIE", gap > 0 ? $"Move {gap} u closer" : "Aim at solid rock", MovementHint),
+            SortieTask.Cut => ("FIRST SORTIE", "Cut a surveyed seam", $"Hold {CutKey} to cut · {BrakeKey} to brake"),
+            SortieTask.Collect => ("FIRST SORTIE", "Collect loose ore", MovementHint),
+            SortieTask.Berth => ("FIRST SALE", "Return to the exchange", $"{BrakeKey} brake · {DockKey} dock"),
+            SortieTask.Sell when ship.Packed.Total > 0 => ("FIRST SALE", "Unpack and sell", "Exchange · Unpack"),
             SortieTask.Sell => ("FIRST SALE", "Sell your cargo", "Open Exchange · Sell Hold"),
-            SortieTask.Depart => ("FIRST SORTIE", "Leave the berth", "E · release clamps"),
+            SortieTask.Depart => ("FIRST SORTIE", "Leave the berth", $"{DockKey} · release clamps"),
             SortieTask.FindExchange when settings.OnboardingEnabled &&
                 campaign.FindOpeningSaleLead() is { Hops: > 0 } lead =>
                 ("FIRST SALE", Catalog.Sector(lead.Buyer).Name,
                     $"{lead.Units} T {ShortMaterial(lead.Material)} BID · VIA {Catalog.Sector(lead.NextHop).Mark}"),
             SortieTask.FindExchange => ("FIRST SALE", "Find an open exchange",
-                ship.Docked ? "E to depart · TAB to check markets" : "TAB · check markets"),
+                ship.Docked ? $"{DockKey} depart · {atlas} markets" : $"{atlas} · check markets"),
             SortieTask.Complete when sector.Port is null => ("UNCHARTED SECTOR", "Plan an orbital", "F4 · construction requirements"),
             _ => ship.Docked
                 ? ("BERTH SECURE", "Station services", "F4 for market, fitting, and yard")
-                : ("FLIGHT CONTROLS", Catalog.Sector(ship.Sector).Name, "TAB atlas  ·  C lock gate  ·  J jump")
+                : ("FLIGHT CONTROLS", Catalog.Sector(ship.Sector).Name, controllerActive
+                    ? $"{atlas} atlas · {FlightKey(Buttons.DPadUp)} gate · {FlightKey(Buttons.B)} jump"
+                    : $"{atlas} atlas · {Shortcut(Bind.Gate)} gate · {Shortcut(Bind.Jump)} jump")
         };
     }
 
@@ -1785,9 +1796,17 @@ internal sealed partial class FarClaimGame
     }
 
     private static string PortName(SectorId id) => id == Catalog.Home ? "Wake Exchange" : Catalog.Sector(id).Name + " Orbital";
+    // Replays compare saved crew status and command results byte for byte.
+    // Translate the historical name only at the display boundary.
+    private const string FuelIce = "Fuel ice";
+    private static string MaterialLabel(Material material) =>
+        material == Material.Ice ? FuelIce : Campaign.MaterialName(material);
+    private static string DisplayStatus(string text) =>
+        text.Replace(Campaign.MaterialName(Material.Ice), FuelIce, StringComparison.Ordinal);
+
     private static string ShortMaterial(Material material) => material switch
     {
-        Material.Ice => "ICE", Material.Alloy => "ALLOY", Material.Cells => "CELLS",
+        Material.Ice => "FUEL ICE", Material.Alloy => "ALLOY", Material.Cells => "CELLS",
         Material.Relics => "RELIC", Material.Silica => "SILICA", _ => "ORE"
     };
 
@@ -1812,10 +1831,27 @@ internal sealed partial class FarClaimGame
             visible: radialPinned ? "CLOSE" : "RADIAL", tint: Ink.Amber);
         DrawSeismograph();
         if (!settings.OnboardingEnabled) return;
+        if (!ship.Docked && ship.Cargo.Ice > 0 && fuelTipShownFor == campaign.State.Progress && fuelTipSeconds > 0 &&
+            !ShowDockAction(ship, sector) && LockedGate(ship) == null)
+        {
+            var tip = new Rectangle(420, 152, 616, settings.UiScalePercent == 100 ? 86 : 101);
+            if (Reserve(tip, 6))
+            {
+                CutFill(tip, 8, Instrument);
+                CutOutline(tip, 8, Cyan);
+                Section("FUEL ICE COLLECTED", 434, 162, Cyan, Mark.Ice);
+                DrawTrimmed($"Keep it to sell, or convert 2 t into {campaign.IceFuelYield} fuel.", 434, 188, 588, 16, Ink.Text);
+                DrawTrimmed($"{OperationsKey} · Fuel options    Keep flying to keep your cargo", 434, 211, 588, 14, Ink.Dim);
+                return;
+            }
+        }
         var sortie = SortieTaskFor(ship, sector);
-        var hasSaleToMake = !FirstSaleComplete && ship.Payload > 0 &&
-            sortie is SortieTask.Berth or SortieTask.Sell or SortieTask.FindExchange;
-        var step = hasSaleToMake ? 4 : CheckoutStep;
+        var step = sortie switch
+        {
+            SortieTask.Survey => 1,
+            SortieTask.Berth or SortieTask.Sell or SortieTask.FindExchange or SortieTask.Depart => 4,
+            _ => CheckoutStep
+        };
         if (step > 5) return;
         var box = new Rectangle(420, 152, 616, settings.UiScalePercent == 100 ? 86 : 101);
         if (!Reserve(box, 6)) return;
@@ -1828,12 +1864,6 @@ internal sealed partial class FarClaimGame
             draw.Rect(pipX + (i - 1) * 20, box.Y + 15, 16, 4,
                 i == step ? Ink.Amber : CheckoutDone(i) ? Ink.Mint : Ink.Line);
         var progress = campaign.State.Progress;
-        var scanKey = controllerActive ? FlightKey(Buttons.X) : Shortcut(Bind.Scan);
-        var cutKey = controllerActive ? FlightKey(Buttons.LeftTrigger) : Shortcut(Bind.Cut);
-        var traceKey = controllerActive ? FlightKey(Buttons.DPadRight) : Shortcut(Bind.Precision);
-        var dockKey = controllerActive ? FlightKey(Buttons.A) : Shortcut(Bind.Dock);
-        var coreKeys = controllerActive ? $"{cutKey}+{FlightKey(Buttons.LeftShoulder)}" : $"{Shortcut(Bind.Pulse)}+{Shortcut(Bind.Brake)}";
-        var stationHint = controllerActive ? "Station in the deck menu" : $"Station [{Shortcut(Bind.Station)}]";
         string heading;
         string action;
         string detail;
@@ -1842,64 +1872,66 @@ internal sealed partial class FarClaimGame
         switch (step)
         {
             case 1:
-            {
-                var scanned = sector.Id == Catalog.Home ? sector.Rocks.Count(rock => rock.Scanned) : progress.Surveyed;
-                heading = "ACOUSTIC SURVEY";
-                action = $"Pulse {scanKey} on the three starter boulders ({Math.Min(scanned, 3)}/3).";
-                detail = "Scanned seams cut 1.22x faster (4 t vs 2 t); Grade 3 trace pays a bonus.";
-                promptKey = scanKey;
+                heading = "SURVEY THE BELT";
+                action = $"Press {ScanKey} to reveal seams. Bring {Campaign.FirstSaleTons} t back to the Exchange.";
+                detail = MovementHint;
+                promptKey = ScanKey;
                 break;
-            }
             case 2:
-                heading = "FIRST CUT & TRACTOR CATCH";
-                action = $"Hold {cutKey}{(controllerActive ? "" : " or LMB")} on a surveyed seam, then drift close to recover cargo.";
-                detail = ship.Heat >= 80
-                    ? $"HEAT {ship.Heat:0}% · output {FlightPerformance.ThrustOutput(ship.Heat):0%}; coast or brake to cool."
-                    : "Heat stays efficient below 80%; above 80% thrust and cutter output taper.";
-                promptKey = cutKey;
-                break;
             case 3:
-            {
-                var demo = sector.Id == Catalog.Home && sector.Rocks.Count > 2 ? sector.Rocks[2] : null;
-                heading = "PRECISION / CORE SPLIT DEMO";
-                action = controllerActive
-                    ? $"{FlightKey(Buttons.DPadLeft)}/{traceKey} selects Precision or Core. Use {cutKey} to assay or {coreKeys} to split."
-                    : $"Hold {traceKey} to assay, or {coreKeys} to split the third Ice boulder.";
-                detail = demo is null
-                    ? $"Aim at a scanned boulder at close range; {coreKeys} steadies a core pulse."
-                    : $"Demo seam G{demo.Grade} {ShortMaterial(demo.Material)} · {Math.Min(demo.Units, demo.TraceRemaining)} t trace · DeepBeam previews the 25x25 fault.";
-                promptKey = traceKey;
+                if (SkimTarget() != null)
+                {
+                    heading = $"FUEL ICE · LOAD {TonsToLoad} T MORE";
+                    promptKey = SkimKey;
+                    action = $"Hold {SkimKey} in the cloud to skim fuel ice.";
+                    detail = $"Brake with {BrakeKey} · Stay at {Campaign.SkimSpeed} u/s or less and below {Campaign.SkimHeat}% heat.";
+                    break;
+                }
+                var collecting = sortie == SortieTask.Collect;
+                heading = collecting ? "PICK UP LOOSE CARGO" : step == 2 ? "FIRST CUT" : $"LOAD {TonsToLoad} T MORE";
+                promptKey = collecting ? ThrustKey : CutKey;
+                action = collecting ? "Fly slowly past the loose pieces. Your tractor picks them up." :
+                    cutMode == 0 ? $"Aim at the rock. Hold {CutKey} when the brackets thicken." :
+                    controllerActive ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} to select Bulk · Hold {CutKey} to cut." :
+                    $"Select Bulk above, then hold {CutKey} to cut.";
+                detail = ship.Heat >= 80 ? $"HEAT {ship.Heat:0}% · Release the cutter and brake with {BrakeKey} to cool." :
+                    MovementHint;
                 break;
-            }
             case 4:
                 heading = "BERTH & EXCHANGE SALE";
                 var needed = Campaign.FirstSaleTons - progress.Sold;
-                var sale = SortieTaskFor(ship, sector);
-                saleLead = sale is SortieTask.FindExchange or SortieTask.Sell
+                saleLead = sortie is SortieTask.FindExchange or SortieTask.Sell
                     ? campaign.FindOpeningSaleLead() : null;
-                action = sale switch
+                var stationHint = $"Station [{StationKey}]";
+                action = sortie switch
                 {
                     SortieTask.Sell when ship.Packed.Total > 0 => $"Open {stationHint}. Unpack cargo before choosing Sell Hold.",
                     SortieTask.Sell => $"Open {stationHint}. Choose Exchange, then Sell Hold.",
                     SortieTask.FindExchange when saleLead is { Hops: > 0 } lead =>
                         $"Track {Catalog.Sector(lead.Buyer).Name}, then take the {Catalog.Sector(lead.NextHop).Mark} gate.",
                     SortieTask.FindExchange => "Check Atlas for an open exchange that bids on your cargo.",
-                    SortieTask.Depart => $"Release clamps with {dockKey} and collect {needed} t of saleable material.",
-                    SortieTask.Berth => $"Reach the berth ring and slow below {Campaign.MaximumDockSpeed:0} u/s, then press {dockKey}.",
+                    SortieTask.Depart => $"Release clamps with {DockKey} and collect {needed} t of saleable material.",
+                    SortieTask.Berth => $"Inside the ring, brake with {BrakeKey} to {Campaign.MaximumDockSpeed} u/s or less. Press {DockKey} to dock.",
                     _ => $"Collect {Math.Max(0, needed - ship.Payload)} t more, then return to an exchange."
                 };
                 detail = saleLead is { } buyer
                     ? $"{buyer.Units} t {ShortMaterial(buyer.Material)} at current bid · {buyer.Value} cr · {needed} t left to sell."
                     : $"Sell {needed} t more to earn Cash at the Wake · {Campaign.Charters[Campaign.WakeAward].Reward} cr base.";
-                promptKey = sale == SortieTask.Sell
-                    ? controllerActive ? "A" : Shortcut(Bind.Station)
-                    : dockKey;
+                promptKey = sortie switch
+                {
+                    SortieTask.Sell => StationKey,
+                    SortieTask.FindExchange => controllerActive ? PadLabel(Buttons.Back) : Shortcut(Bind.Atlas),
+                    _ => DockKey
+                };
                 break;
             default:
-                heading = "PROGRESSIVE DECK UNLOCK";
-                action = "CHARTERS unlocked · FLEET unlocks with a 2nd commissioned/crewed hull.";
-                detail = "CHARTERS opens the Seven-Claim Corridor map · FLEET manages extra hulls.";
-                promptKey = controllerActive ? "A" : Shortcut(Bind.Charters);
+                heading = "FIRST SALE COMPLETE";
+                var claimed = campaign.CharterRewardSettled(Campaign.WakeAward);
+                action = claimed ? "Visit the Shipyard to commission a second ship." : "Open Charters to review Cash at the Wake.";
+                detail = "Commission or crew a second ship to unlock Fleet.";
+                promptKey = claimed
+                    ? ship.Docked ? StationKey : DockKey
+                    : CharterKey;
                 break;
         }
         var keyWidth = KeyWidth(promptKey);
@@ -1908,7 +1940,7 @@ internal sealed partial class FarClaimGame
         if (sortie == SortieTask.FindExchange && saleLead is { Hops: > 0 } track)
             Control(new(box.Right - 166, box.Y + 26, 152, 23), "TRACK FIRST BUYER",
                 () => RefreshCourse(new(track.Buyer, 0, false)), true, glyph: Mark.Atlas);
-        else
+        else if (promptKey.Length > 0)
             Keycap(promptKey, box.Right - keyWidth - 14, box.Y + 30, Ink.Amber);
         var line = 13 * draw.UiScale;
         var actionSize = TextSizeInside(draw.Mono, action, 13, box.Width - 32, line);
@@ -1969,23 +2001,7 @@ internal sealed partial class FarClaimGame
                 shown++;
             }
         }
-        else if (step == 3 && sector.Id == Catalog.Home && sector.Rocks.Count > 2)
-        {
-            var demo = sector.Rocks[2];
-            var point = Project(demo.Position);
-            var trace = Math.Min(demo.Units, demo.TraceRemaining);
-            var label = $"{InputBindings.KeyLabel(bindings.Get(Bind.Precision))} TRACE / X+SPACE core split · G{demo.Grade} {ShortMaterial(demo.Material)} · {trace} t trace";
-            var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 12)) + 20;
-            var box = new Rectangle((int)MathF.Round(point.X - width / 2f),
-                (int)MathF.Round(point.Y - demo.Bounds * FlightZoom - 28), width, 22);
-            if (Reserve(box, 4))
-            {
-                CutFill(box, 4, Instrument);
-                CutOutline(box, 4, Ink.Alpha(Ink.Cyan, 165));
-                draw.Center(label, new Vector2(box.Center.X, box.Y + 4), 12, Cyan);
-            }
-        }
-        if (step == 2 && ship.Heat >= 80)
+        if (step is 2 or 3 && ship.Heat >= 80)
         {
             var box = new Rectangle(748, 666, 258, 25);
             if (Reserve(box, 4))
@@ -1993,7 +2009,8 @@ internal sealed partial class FarClaimGame
                 CutFill(box, 5, Instrument);
                 CutOutline(box, 5, Ink.Alpha(Ink.Amber, 190));
                 var output = FlightPerformance.ThrustOutput(ship.Heat);
-                draw.Center($"HEAT 80%+ · OUTPUT {output:0%} · {Shortcut(Bind.Vent)} VENTS", new Vector2(box.Center.X, box.Y + 5), 13, Ink.Amber);
+                var cooling = controllerActive ? "COAST" : $"{Shortcut(Bind.Vent)} VENTS";
+                draw.Center($"HEAT 80%+ · OUTPUT {output:0%} · {cooling}", new Vector2(box.Center.X, box.Y + 5), 13, Ink.Amber);
             }
         }
     }

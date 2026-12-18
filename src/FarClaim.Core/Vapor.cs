@@ -32,14 +32,35 @@ public sealed partial class Campaign
         return closest;
     }
 
+    // The HUD and the pilot use the same target decision. A blocked scoop must
+    // still cool or brake instead of firing an empty beam and adding heat.
+    public Rock? BulkCloud()
+    {
+        var cloud = NearbyCloud();
+        if (cloud == null) return null;
+        var ship = Flagship;
+        var forward = Unit(ship.Heading);
+        bool HasTarget(float across)
+        {
+            var origin = ship.Position + forward * 13 + RockBody.Perp(forward) * across;
+            var reach = (float)ship.Fit.Tune.Reach(ship.Fit.Beam);
+            return CastRocks(Local, origin, forward, reach) != null ||
+                CutterBlocker(ship, origin, forward, ref reach) != null ||
+                CastCargo(Local, origin, forward, ref reach) != null;
+        }
+        var aimed = ship.Fit.Beam == Module.ForkCutter
+            ? HasTarget(-ForkOffset) || HasTarget(ForkOffset) : HasTarget(0);
+        return aimed ? null : cloud;
+    }
+
     public static string? ScoopBlocker(Ship ship) =>
         ship.Velocity.LengthSquared() > SkimSpeed * SkimSpeed ? $"Brake below {SkimSpeed} u/s" :
         ship.Heat >= SkimHeat ? $"Cool below {SkimHeat}%" :
-        ship.Fit.CargoGear.Intake(ship, Material.Ice) == 0 ? "Free intake for ice" : null;
+        ship.Fit.CargoGear.Intake(ship, Material.Ice) == 0 ? "Free space for fuel ice" : null;
 
-    private void SkimVapor(Ship ship)
+    private void SkimVapor(Ship ship, Rock rock)
     {
-        if (NearbyCloud() is not { } rock || ScoopBlocker(ship) != null) return;
+        if (ScoopBlocker(ship) != null) return;
         FlightDynamics.AddHeat(ship, StepTime * 14);
         if (++rock.CondenseTicks < TicksPerSecond) return;
         rock.CondenseTicks = 0;

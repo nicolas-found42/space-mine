@@ -17,7 +17,7 @@ internal sealed partial class FarClaimGame
             var remaining = Math.Max(0, (posting.Until - campaign.State.Tick + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond);
             Label($"{PostingName(offer.Duty).ToUpperInvariant()} · {remaining}s LEFT IN TERM", 490, 329, Ink.Amber);
             Label($"{Catalog.Sector(offer.Source).Name} → {Catalog.Sector(offer.Depot).Name}", 490, 365, Ink.Text);
-            DrawTrimmed(ship.Status, 490, 421, 820, 15, ship.Voyage == Voyage.Waiting ? Ink.Amber : Ink.Dim);
+            DrawTrimmed(DisplayStatus(ship.Status), 490, 421, 820, 15, ship.Voyage == Voyage.Waiting ? Ink.Amber : Ink.Dim);
             Segments(490, 398, 852, 7, remaining / (float)Math.Max(1, offer.Seconds), Ink.Amber, 24);
             var retained = posting.Retained ?? ship.Order;
             Section($"RETAINED ORDER / {retained.Duty.ToString().ToUpperInvariant()}", 490, 464, Cyan, DutyMarks[(int)retained.Duty]);

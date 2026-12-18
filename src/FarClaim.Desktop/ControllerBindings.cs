@@ -18,7 +18,7 @@ internal sealed partial class FarClaimGame
 
     private string PadLabel(Buttons button)
     {
-        var playStation = settings.GlyphFamily == "playstation";
+        var playStation = deck == Deck.FirstRun ? firstRunGlyphPlayStation : settings.GlyphFamily == "playstation";
         return button switch
         {
             Buttons.A when playStation => "CROSS", Buttons.B when playStation => "CIRCLE",

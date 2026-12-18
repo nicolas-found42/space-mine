@@ -68,7 +68,7 @@ internal sealed partial class FarClaimGame
         {
             var materials = Catalog.Materials
                 .Where(material => inputs[material] > 0)
-                .Select(material => $"{inputs[material]} T {Campaign.MaterialName(material).ToUpperInvariant()}" +
+                .Select(material => $"{inputs[material]} T {MaterialLabel(material).ToUpperInvariant()}" +
                     InboundSuffix(at, material, StockPool.Depot));
             var department = funding.Total > 0 ? "DEPOT NEEDS" : "UPKEEP NEEDS";
             return $"{department} {string.Join(" / ", materials)}";

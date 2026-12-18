@@ -5,6 +5,10 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private bool focusWakeChoices;
+    private static int FirstRewardChoice(List<Hotspot> controls) =>
+        controls.FindIndex(item => item.Enabled && item.RewardChoice);
+
     private int charterRewardAward = -1;
     private CorridorOffer? charterProofDraft;
     private bool charterCouncilOpen;
@@ -100,6 +104,7 @@ internal sealed partial class FarClaimGame
                 {
                     branch = Branch.Passage;
                     charterRewardAward = Campaign.WakeAward;
+                    focusWakeChoices = true;
                     charterCouncilOpen = false;
                 }
                 else RedeemDisplayedCommission(next);
@@ -543,7 +548,7 @@ internal sealed partial class FarClaimGame
             Control(new(x, 747, width - 12, 34), offer.Label, () =>
                     Apply(new ChooseCharterReward(award, selected.Kind, selected.Cash)),
                 offer.Blocker is null, style: i == 0 ? ControlStyle.Primary : ControlStyle.Secondary,
-                glyph: CharterRewardMark(offer.Kind));
+                glyph: CharterRewardMark(offer.Kind), rewardChoice: true);
             var detail = offer.Blocker ?? (offer.Cash > 0
                 ? $"{offer.Cash:N0} CR · PAID ON FILING"
                 : $"{offer.Kind.ToString().ToUpperInvariant()} · GRANTED ON FILING");
@@ -564,7 +569,7 @@ internal sealed partial class FarClaimGame
             var x = 398 + 247 * index;
             Control(new(x, 746, 238, 34), index == 0 ? "TAKE CASH" : "TAKE HUB LICENSE",
                 () => Apply(new ChooseCharterReward(Campaign.WakeAward, grant.Kind, grant.Cash)),
-                grant.Blocker is null, glyph: CharterRewardMark(grant.Kind));
+                grant.Blocker is null, glyph: CharterRewardMark(grant.Kind), rewardChoice: true);
             DrawTrimmed(grant.Blocker ?? grant.Label, x, 790, 237, 13, Ink.Dim);
         }
 
@@ -575,14 +580,14 @@ internal sealed partial class FarClaimGame
             var x = 892 + 247 * index;
             Control(new(x, 746, 238, 34), index == 0 ? "FIT FAR-FIELD ARRAY" : "TAKE SPOT FREIGHT",
                 () => Apply(new FileCharter(Campaign.WakeAward, use, offer.Terms)),
-                offer.Blocker is null, glyph: index == 0 ? Mark.Scanner : Mark.Haul);
+                offer.Blocker is null, glyph: index == 0 ? Mark.Scanner : Mark.Haul, rewardChoice: true);
             var balance = offer.Payout - offer.Cost;
             var detail = offer.Blocker ?? (offer.Buyer is { } buyer
                 ? $"{offer.Quantity}T {offer.Material} → {Catalog.Sector(buyer).Name}"
-                : $"{offer.Cost} CR FITTING · {offer.Discount} CR DISCOUNT");
+                : Catalog.Part(Module.SurveyArray).Effect.ToUpperInvariant());
             DrawTrimmed(detail, x, 790, 237, 13, offer.Blocker is null ? Ink.Dim : Ink.Amber);
             if (offer.Blocker is null)
-                DrawTrimmed(offer.Buyer is null ? $"TREASURY +{balance} CR"
+                DrawTrimmed(offer.Buyer is null ? $"NET {balance:+0;-0;0} CR AFTER GRANT"
                     : $"NET {balance:+0;-0;0} CR · BID {offer.BuyerValue} CR", x, 810, 237, 12, Ink.Dim);
         }
     }

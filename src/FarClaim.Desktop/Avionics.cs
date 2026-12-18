@@ -123,7 +123,7 @@ internal sealed partial class FarClaimGame
     private void Control(Rectangle box, string label, Action action, bool enabled = true, bool selected = false,
         ControlStyle style = ControlStyle.Secondary, Mark glyph = Mark.None, string? shortcut = null, Color? tint = null,
         string? visible = null, int yHitOffset = 0, bool primaryFocus = false, string? disabledReason = null, string? accessibleText = null,
-        bool pending = false)
+        bool pending = false, bool rewardChoice = false)
     {
         var hit = box;
         hit.Offset(0, yHitOffset);
@@ -164,7 +164,7 @@ internal sealed partial class FarClaimGame
 
         var text = visible ?? label;
         var drawn = text;
-        if (enabled && primaryFocus) shortcut = controllerActive ? keyed ? "A" : "RB" :
+        if (enabled && primaryFocus) shortcut = controllerActive ? PadLabel(keyed ? Buttons.A : Buttons.RightShoulder) :
             InputBindings.KeyLabel(bindings.Get(keyed ? Bind.Activate : Bind.PrimaryFocus));
         if (shortcut is null && text.EndsWith(']') && text.LastIndexOf(" [", StringComparison.Ordinal) is var start && start >= 0)
         {
@@ -222,7 +222,7 @@ internal sealed partial class FarClaimGame
             reasonlessDisabled.Add($"{deck} · {label}");
         var spoken = accessibleText ?? (string.IsNullOrWhiteSpace(visible) ? label : visible);
         nextHotspots.Add(new(hit, label, action, enabled, primaryFocus, DisabledReason: disabledReason,
-            AccessibleText: pending ? spoken + " · PENDING, NOT TRANSMITTED" : spoken, Pending: pending));
+            AccessibleText: pending ? spoken + " · PENDING, NOT TRANSMITTED" : spoken, Pending: pending, RewardChoice: rewardChoice));
         if (!enabled && (hovered || keyedHit) && !string.IsNullOrWhiteSpace(disabledReason))
             disabledHint = (hit, disabledReason);
         else if (hover && HoverDescription(accessibleText ?? label, drawn) is { } description)
@@ -344,7 +344,10 @@ internal sealed partial class FarClaimGame
             case Mark.Credits: Ring(.95f); Stroke([(2, -2), (-2, -2), (-2, 2), (2, 2)]); break;
             case Mark.Ore: Stroke([(-4, 1), (-2, -2), (1, -4), (4, -1), (3, 3), (-1, 4)], true); Stroke([(-2, -2), (0, 0), (4, -1)]); break;
             case Mark.Silica: Stroke([(-4, 3), (1, -4), (4, 1), (2, 4)], true); Stroke([(1, -4), (2, 4)]); break;
-            case Mark.Ice: Stroke([(-4, 0), (4, 0)]); Stroke([(-2, -4), (2, 4)]); Stroke([(2, -4), (-2, 4)]); break;
+            case Mark.Ice:
+                Stroke([(0, -4), (3, -1), (3, 2), (0, 4), (-3, 2), (-3, -1)], true);
+                Stroke([(1, -2), (-1, 0), (1, 0), (-1, 2)]);
+                break;
             case Mark.Alloy: Stroke([(-4, 1), (-1, -2), (4, -2), (4, 2), (1, 3), (-4, 3)], true); Stroke([(-4, 1), (1, 1), (4, -2)]); break;
             case Mark.Cells: Stroke([(-3, -2), (3, -2), (3, 4), (-3, 4)], true); Stroke([(-1, -4), (1, -4)]); Stroke([(1, -1), (-1, 1), (1, 1), (-1, 3)]); break;
             case Mark.Relics: Ring(1); Stroke([(0, -2), (2, 0), (0, 2), (-2, 0)], true); break;

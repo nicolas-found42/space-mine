@@ -221,6 +221,10 @@ internal sealed partial class FarClaimGame
                 Hold(1, Keys.V);
                 break;
             case 80:
+                if (millPage != MillPage.Press) throw new InvalidOperationException("Loose fuel ice did not open the press.");
+                ProbeClick(1160, 449);
+                break;
+            case 81:
                 var log = campaign.State.Progress;
                 if (millPage != MillPage.Log || log.HandMined != 19 || log.Condensed != 1 || log.DroneMined != 4)
                     throw new InvalidOperationException("Pilot log mixed extraction methods.");

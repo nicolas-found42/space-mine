@@ -1,10 +1,20 @@
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 
 namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private double fuelTipSeconds;
+    private Ledger? fuelTipShownFor;
+    private bool focusFuelChoice;
+    private string OperationsKey => controllerActive ? FlightKey(Buttons.Y) : Shortcut(Bind.Operations);
+    private bool skimHeld;
+    private Rock? SkimTarget() => skimHeld || cutMode == 4 ? campaign.NearbyCloud() :
+        cutMode == 0 ? campaign.BulkCloud() : null;
+    private string SkimKey => skimHeld && cutMode != 4 ? Shortcut(Bind.Skim) : CutKey;
+
     private void DrawCoreReadout(Rock rock)
     {
         var energy = campaign.State.PulseTarget == rock.Id ? campaign.State.PulseEnergy : 0;
@@ -17,8 +27,19 @@ internal sealed partial class FarClaimGame
         draw.Right($"CORE {Campaign.CoreYield(rock)} T · {Math.Min(rock.Units, rock.TraceRemaining)} TRACE", 1382, 749, 14, Ink.Text);
         var anchored = rock.AnchorCell != null && rock.NotchTicks >= Campaign.SplitTicks / 2;
         var resonator = Campaign.CanResonate(campaign.Flagship, rock);
-        var pulseKey = Shortcut(Bind.Pulse);
-        var brakeKey = Shortcut(Bind.Brake);
+        if (!active && !anchored && cutMode != 3 && (controllerActive || settings.OnboardingEnabled && !FirstSaleComplete))
+        {
+            var tool = CutModeNames[cutMode].Name;
+            var label = cutMode == 4 ? "Find a fuel ice cloud" : $"Hold {CutKey} · {tool}";
+            DrawTrimmed(label, 1015, 779, 365, 21, Ink.Text);
+            var toolHint = controllerActive
+                ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} tool · {BrakeKey} brake"
+                : $"{BrakeKey} brake · Fly close to collect cargo";
+            DrawTrimmed(toolHint, 1015, 820, 365, 15, Cyan);
+            return;
+        }
+        var pulseKey = controllerActive || cutMode == 3 ? CutKey : Shortcut(Bind.Pulse);
+        var brakeKey = BrakeKey;
         var action = energy > high ? $"Release {pulseKey} to cool" : anchored ? "Anchor set" :
             inBand ? "Steady cut" : resonator ? $"{pulseKey} + {brakeKey}   Resonate" : $"{pulseKey} + {brakeKey}   Steady pulse";
         draw.Head(action, 1015, 770, 25, tint);
@@ -37,8 +58,9 @@ internal sealed partial class FarClaimGame
             Module.HaulBeam => $"{cutKey} REEL IN CARGO OR CUT",
             _ => $"{cutKey} CUT   {precisionKey} TRACE   {stripKey} STRIP / LOSS"
         };
-        var aimKey = Shortcut(Bind.CursorAim);
-        draw.Text(anchored && resonator ? "HOLD TO SPLIT THE WEAK SECTION" : anchored ? $"{aimKey} AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : hint, 1015, 823, 15, Ink.Text);
+        if (controllerActive) hint = $"Hold {CutKey} and {BrakeKey} · Release {CutKey} to cool";
+        var aimKey = controllerActive ? AimStick : Shortcut(Bind.CursorAim);
+        DrawTrimmed(anchored && resonator ? "HOLD TO SPLIT THE WEAK SECTION" : anchored ? $"{aimKey} AIM TO SPLIT · STAY TO PEEL" : active ? $"POWER {energy:0}% · KEEP {low}-{high}% · 100% VENTS" : hint, 1015, 823, 365, 15, Ink.Text);
     }
 
     private int seamPage;
@@ -85,7 +107,7 @@ internal sealed partial class FarClaimGame
         Section($"SURVEY   {seams.Length}/{sector.Rocks.Count}", 62, 334, Cyan, Mark.Prospect);
         draw.Right($"{seams.Sum(r => r.Units)} T KNOWN", 454, 334, 15, Ink.Text);
         DrawBeltPlot(sector, marked);
-        if (seams.Length == 0) Label(sector.Id == campaign.Flagship.Sector ? "Press Q in flight to survey." : "Fly here and press Q to survey.", 76, 606);
+        if (seams.Length == 0) Label(sector.Id == campaign.Flagship.Sector ? $"Press {ScanKey} in flight to survey." : $"Fly here and press {ScanKey} to survey.", 76, 606);
         for (var i = 0; i < 5 && seamPage * 5 + i < seams.Length; i++)
         {
             var rock = seams[seamPage * 5 + i];
@@ -104,8 +126,8 @@ internal sealed partial class FarClaimGame
         var installed = campaign.HasDrill(sector.Id);
         StatusTag(!home ? "NO RELAY" : !installed ? "OFFLINE" : sector.Lift == null ? "PASSIVE" : "LIFT",
             new(790, 274, 131, 27), installed && home ? Ink.Mint : Ink.Dim);
-        draw.Head(Campaign.MaterialName(spec.Ore), 516, 320, 36, Ink.Text);
-        Label($"Trace · {Campaign.MaterialName(spec.Trace)}", 516, 364, Cyan);
+        draw.Head(MaterialLabel(spec.Ore), 516, 320, 36, Ink.Text);
+        Label($"Trace · {MaterialLabel(spec.Trace)}", 516, 364, Cyan);
         if (home)
         {
             Section("DEPOT", 516, 396, Ink.Text, Mark.Depot);
@@ -200,12 +222,13 @@ internal sealed partial class FarClaimGame
         Label($"Cores split {ledger.CoresSplit}", 984, 532);
         Label($"Residue     {ledger.Residue} t", 984, 558, Ink.Amber);
         draw.SectionRule(984, 598, 392, "CUTTING GUIDE", Cyan);
-        Label("R    Cut a surveyed face for bulk", 984, 632);
-        Label("Z    Sample a trace vein", 984, 662);
-        Label("T    Strip 7 t · lose up to 3 t", 984, 692);
-        Label("X    Pulse twice in the marked band", 984, 722);
-        Label("     Hold SPACE to steady the cut", 984, 752, Cyan);
-        Label("H    Skim vapor   Y   Drone cut", 984, 782);
+        Label($"{CutKey} · Bulk cuts rock or skims vapor", 984, 632);
+        Label("Aim away from rock to skim fuel ice.", 984, 662);
+        Label(controllerActive ? $"{FlightKey(Buttons.DPadLeft)} / {FlightKey(Buttons.DPadRight)} · Change tool" :
+            $"{Shortcut(Bind.Skim)} · Force skim    {Shortcut(Bind.Cutter)} · Drone cut", 984, 692);
+        Label("Trace samples veins · Strip loses ore", 984, 722);
+        Label($"Pulse twice · Hold {BrakeKey} to steady", 984, 752, Cyan);
+        Label("Press for fuel · Refine ice for cells", 984, 782);
     }
 
     private void DrawBeltPlot(Sector sector, Rock? marked)
@@ -244,7 +267,7 @@ internal sealed partial class FarClaimGame
         if (sector.Id == campaign.Flagship.Sector)
             DrawMark(Mark.Pilot, center + X(campaign.Flagship.Position) * (76f / Campaign.Radius), 6, Ink.Text);
         Label("BELT", 76, 379, Ink.Dim);
-        draw.Text("SQ · ICE?", 76, 498, 13, Ink.Dim);
+        draw.Text("SQ · FUEL ICE?", 76, 498, 13, Ink.Dim);
         if (marked is null) return;
         draw.Right($"#{marked.Id.Value}", 440, 379, 15, Ink.Amber);
         var target = center + X(marked.Position) * (76f / Campaign.Radius);
@@ -310,13 +333,13 @@ internal sealed partial class FarClaimGame
         var limit = campaign.PressLimit();
         var room = ship.Capacity - ship.Cargo.Total;
         Section($"HOLD {ship.Cargo.Total}/{ship.Capacity} T · SEALED {ship.Packed.Total} T · {ship.Heat:0}% HEAT", 984, 497, Cyan, Mark.Pilot);
-        Label($"Up to {limit} t per material · +12 heat per press", 984, 531);
+        Label($"Sealed cargo · {limit} t limit each · +12 heat", 984, 531);
         var row = 561;
         foreach (var material in new[] { Material.Ore, Material.Ice, Material.Silica })
         {
             var sealedTons = ship.Packed[material];
             var available = campaign.PressableTons(material);
-            Label($"{ShortMaterial(material)}  {sealedTons} T", 984, row + 7);
+            DrawTrimmed($"{ShortMaterial(material)} {sealedTons} T", 984, row + 7, 114, 13, Ink.Text);
             Button(new(1101, row, 130, 35), $"PRESS {available} T",
                 () => Apply(new PressOre(material)), available > 0 && ship.Heat <= 88 && ship.Shipment == null,
                 disabledReason: ship.Shipment != null ? "HOLD IS COMMITTED TO A SHIPMENT" : ship.Heat > 88 ? "TOO HOT · COOL BELOW 88%" :
@@ -326,35 +349,52 @@ internal sealed partial class FarClaimGame
                 disabledReason: sealedTons == 0 ? "NOTHING SEALED TO UNPACK" : $"FREE {sealedTons - room} T OF HOLD FIRST");
             row += 39;
         }
-        draw.SectionRule(984, 687, 392, "ICE RECOVERY", Cyan);
-        Label($"Tank {ship.Fuel}/24 · +18 heat", 984, 718);
-        var fuel = ship.Fit.Plant == Module.Fractionator ? 4 : 2;
-        Button(new(984, 752, 392, 40), $"2 ICE TO {fuel} FUEL", () => Apply(new ReclaimIce()),
-            ship.Cargo.Ice >= 2 && ship.Fuel <= 24 - fuel && ship.Heat <= 82,
-            disabledReason: ship.Cargo.Ice < 2 ? "NEEDS 2 T OF ICE IN THE HOLD" : ship.Fuel > 24 - fuel ? "FUEL TANK TOO FULL" : "TOO HOT · COOL BELOW 82%");
+        draw.SectionRule(984, 687, 392, $"FUEL ICE · {ship.Cargo.Ice} T LOOSE · TANK {ship.Fuel}/24", Cyan);
+        var blocker = campaign.IceFuelBlocker();
+        if (ship.Shipment != null) blocker = "Finish your shipment before converting.";
+        else if (blocker != null && ship.Cargo.Ice < 2) blocker = "Collect or unpack 2 t of fuel ice.";
+        DrawTrimmed(blocker ?? $"Convert 2 t to {campaign.IceFuelYield} fuel · +18 heat", 984, 716, 392, 15, blocker == null ? Ink.Text : Ink.Amber);
+        Control(new(984, 747, 212, 40), "CONVERT FUEL ICE", () => Apply(new ReclaimIce()),
+            blocker == null, primaryFocus: blocker == null, visible: $"2 T → {campaign.IceFuelYield} FUEL", disabledReason: blocker);
+        Control(new(1204, 747, 172, 40), "KEEP IN HOLD", () => Navigate(Deck.Cockpit));
+        DrawTrimmed(ship.Fit.Plant == Module.Fractionator ? "Fractionator · double fuel or 1 cell per 2 t" :
+            "Fit a fractionator for double fuel or cells.", 984, 797, 392, 13, Ink.Dim);
     }
 
     private void DrawVapor(Rock rock)
     {
         var center = X(campaign.VaporCenter(rock));
         var tint = Procedural.Materials[(int)Material.Ice];
-        draw.Glow(center, Campaign.CloudRadius * 2, Ink.Alpha(tint, 80));
-        for (var i = 0; i < 14; i++)
+        var radius = Campaign.CloudRadius;
+        var phase = reducedMotion ? 0 : worldTime * .22f;
+        draw.Glow(center, radius * 2, Ink.Alpha(tint, 80));
+        for (var i = 0; i < 16; i++)
         {
-            var angle = i * 2.4f + rock.Id.Value;
-            var point = center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (12 + i * 5);
-            draw.Glow(point, 58, Ink.Alpha(Cyan, 65));
-            draw.Arc(center, Campaign.CloudRadius, angle, .15f, Ink.Alpha(Cyan, 148), 1.5f, 6);
+            var angle = i * MathHelper.TwoPi / 16;
+            var drift = angle + phase + rock.Id.Value;
+            var axis = new Vector2(MathF.Cos(drift), MathF.Sin(drift));
+            var point = center + axis * (24 + i * 19 % 60);
+            draw.Glow(point, 48, Ink.Alpha(tint, 62));
+            draw.Line(point - axis * 4, point + axis * 2, Ink.Alpha(tint, 170), 1.5f);
+            draw.Arc(center, radius, angle, .24f, Ink.Alpha(tint, 162), 1.6f, 6);
         }
+        // Keep the fuel symbol on the far lip, clear of the ship and the source rock.
+        var offset = center - X(rock.Position);
+        if (offset.LengthSquared() < 1) return;
+        var lip = center + Vector2.Normalize(offset) * radius;
+        var badge = new Rectangle((int)lip.X - 13, (int)lip.Y - 13, 26, 26);
+        CutFill(badge, 7, Instrument);
+        CutOutline(badge, 7, tint);
+        DrawMark(Mark.Ice, lip, 9, tint);
     }
 
     private void DrawScoop(Ship ship, Rock cloud)
     {
         var issue = Campaign.ScoopBlocker(ship);
-        Section($"ICE VAPOR · {cloud.Units} T SHARED", 1015, 749, Cyan, Mark.Ice);
-        draw.Head(issue ?? "Hold H to condense", 1015, 773, 28, issue == null ? Ink.Mint : Ink.Amber);
+        Section($"FUEL ICE · {cloud.Units} T LEFT", 1015, 749, Cyan, Mark.Ice);
+        DrawTrimmed(issue ?? $"Hold {SkimKey} to skim", 1015, 773, 365, 24, issue == null ? Ink.Mint : Ink.Amber);
         draw.Rect(1015, 810, 366, 9, Ink.Line);
         draw.Rect(1015, 810, 366f * cloud.CondenseTicks / Campaign.TicksPerSecond, 9, Cyan);
-        draw.Text("1 T/S   ·   V / PRESS FOR FUEL", 1015, 832, 15, Ink.Text);
+        DrawTrimmed($"1 T/S · {ship.Cargo.Ice} T ABOARD · {OperationsKey} FUEL OPTIONS", 1015, 832, 365, 15, Ink.Text);
     }
 }

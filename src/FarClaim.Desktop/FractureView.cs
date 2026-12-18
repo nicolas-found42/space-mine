@@ -104,6 +104,18 @@ internal sealed partial class FarClaimGame
             var ty = (int)((.5f + .68f * uv.Y) * texture.Height);
             var shade = pixels[ty * texture.Width + tx];
             if (shade.A < 245) shade = Color.Lerp(new Color(47, 40, 43), tint, .15f);
+            if (material == Material.Ice)
+            {
+                // Cut glass planes stay in the parent texture frame as shards separate.
+                var along = uv.X * 8 + uv.Y * 3;
+                var across = uv.Y * 6 - uv.X * 2;
+                var facet = MathF.Floor(along) * 31 + MathF.Floor(across) * 7 + body.Source;
+                var split = (along - MathF.Floor(along)) + (across - MathF.Floor(across)) - 1;
+                var light = .31f + .28f * MathF.Sin(facet + (split < 0 ? 0 : 2)) + .46f * (shade.G / 255f);
+                if (MathF.Abs(split) < .045f && light > .48f) light = 1;
+                var glass = Color.Lerp(new Color(12, 43, 90), new Color(176, 251, 255), light);
+                shade = Color.Lerp(shade, glass, .81f);
+            }
             if (coverage < 1)
             {
                 var bevel = Math.Clamp(.35f + .45f * (b - a) + .1f * MathF.Sin(x * 3 + y * 7), 0, 1);
@@ -227,7 +239,7 @@ internal sealed partial class FarClaimGame
         {
             OpeningKind.Passage => (Ink.Mint, "FLY-THROUGH"),
             OpeningKind.Recess => (Ink.Amber, "RECESS · HULL FITS"),
-            OpeningKind.Tight => (Ink.Red, "TOO TIGHT"),
+            OpeningKind.Tight => (Ink.Red, "HULL WON'T FIT"),
             _ => (Ink.Faint, "SEALED"),
         };
         if (opening.Kind == OpeningKind.Passage && opening.Mouths.Length >= 2)
@@ -263,6 +275,9 @@ internal sealed partial class FarClaimGame
             draw.Line(center + new Vector2(-6, 6) * px, center + new Vector2(6, -6) * px, color, 2.2f * px);
         }
         else draw.Circle(center, 8 * px, color, 1.4f * px, 10);
+        // Keep the clearance cross, but leave small starter cuts visible for the next shot.
+        if (opening.Kind == OpeningKind.Tight && settings.OnboardingEnabled && !FirstSaleComplete &&
+            rock.Bounds * FlightZoom < 64) return;
         // A plate, not a drop shadow: the label lands on bright rock as often as on dark space.
         var labelAt = center + new Vector2(0, 13) * px;
         var labelWidth = draw.Mono.Measure(label, 13 * px);

@@ -1449,7 +1449,7 @@ internal sealed partial class FarClaimGame
         Toast($"{ship.Name} · {StandingOrderStatus(ship)}", !IsStalled(ship), trade: false);
     }
 
-    private static string AtlasPlayerStatus(Ship ship) => ship.Status;
+    private static string AtlasPlayerStatus(Ship ship) => DisplayStatus(ship.Status);
 
     private void DrawInspectorRoutes(Sector sector, int idx, bool validIdx)
     {
@@ -1577,9 +1577,9 @@ internal sealed partial class FarClaimGame
         }
 
         var beltWriter = new AtlasBoard.SpanWriter(buf);
-        beltWriter.Append(Campaign.MaterialName(spec.Ore));
+        beltWriter.Append(MaterialLabel(spec.Ore));
         beltWriter.Append(" / ");
-        beltWriter.Append(Campaign.MaterialName(spec.Trace));
+        beltWriter.Append(MaterialLabel(spec.Trace));
         draw.Text(beltWriter.Span, 1036, y + 22, 15, Ink.Text);
 
         if (validIdx)

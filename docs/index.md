@@ -16,11 +16,15 @@ Choose **Launch Expedition** on the new campaign chart. Keep the default setting
 
 ## Make your first sale
 
-1. Press **F10 → Wake Check-Out** to see your progress. Return to the cockpit with **Esc**.
-2. Aim at the three nearby boulders and press **Q** to [survey](learn.md#survey-and-recovery). Use **W** to close the distance and **Space** to slow down.
-3. Hold **R** on a surveyed face. Drift close to the loose pieces until the hold meter rises. If the cutter stops, aim at solid rock again. Try **Z** on a surveyed high-grade vein for the trace step.
-4. Bring at least **12 t** back to Wake Exchange. Brake to **105 u/s or slower** inside the berth ring and press **E**.
-5. Choose **Station → Exchange → Sell Hold**. Once you’ve sold 12 t in total, look for **Cash at the Wake** in **Charters**.
+Classic keyboard and standard Xbox controls both work for this flight. Keep **Bulk** selected. Trace and Pulse are optional.
+
+1. Press **Q** or **X** on the controller to [survey](learn.md#survey-and-recovery). Follow the marked seam.
+2. Turn first with **A/D** or the **right stick**. Tap **W** or push the **left stick up** to thrust along the nose. Brake with **Space** or **LB** before you hit the rock.
+3. When the brackets thicken, hold **R** or **LT**. Aim at solid rock again if the beam passes through a gap. Fly slowly past the pieces to collect them.
+4. Bring **12 t** back to Wake Exchange. Brake to **105 u/s or slower** inside the ring and press **E** or the controller’s **A** to dock.
+5. Check that **Sell Hold** is selected in the Exchange, then press **Enter** or **A**. After the first 12 t sale, select **Charters** to review **Cash at the Wake**.
+
+The blue rock holds [fuel ice](learn.md#fuel-ice). Hold the same cutter inside its vapor ring and aim clear of solid targets to skim. Keep the ice for sale or open Mining to review fuel options.
 
 Next, [commission a miner and collect its first receipt](crew.md). For different bindings or a gamepad, see [Controls](controls.md).
 

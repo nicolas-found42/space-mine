@@ -328,7 +328,7 @@ internal sealed partial class FarClaimGame
         Control(SettingsActions[0], "DATA MODS", () => modMenu = true, glyph: Mark.Menu);
         Control(SettingsActions[1], "PRACTICE", OpenDrills, glyph: Mark.Pilot);
         Control(SettingsActions[2], "BACK TO DECK [ESC]", CloseSettings,
-            style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: controllerActive ? "B" : Shortcut(Bind.Back), visible: "BACK TO DECK");
+            style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: controllerActive ? PadLabel(Buttons.B) : Shortcut(Bind.Back), visible: "BACK TO DECK");
 
         if (CompactWorkspace)
         {

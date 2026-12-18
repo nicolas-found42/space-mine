@@ -2,6 +2,12 @@
 
 **F10** opens the Pilot Handbook with your current keys and controller map. Press **Esc** to open Settings. On smaller screens, select **Input Bindings** first. Use the device button to move from **Keyboard** to **Controller**, then **Input Options**.
 
+## First flight
+
+[Fly to your first sale](index.md#make-your-first-sale) using the starting Bulk cutter. The ship turns toward the right stick. Push the left stick up to thrust along its nose, or sideways to strafe. Brake with **LB**, survey with **X** and cut with **LT**. On a PlayStation layout those buttons read **L1**, **Square** and **L2**.
+
+In the ring, **A** docks and opens Station. When **Sell Hold** has focus, press **A** again to confirm the sale. **B** returns to the cockpit with the ship still docked. In the docked cockpit, **A** departs, **RB** reopens Station and **LB** opens unlocked Charters. These three shortcuts follow the Berth, Boost and Brake bindings if you swap them. In flight the shoulders return to boost and brake.
+
 ## Control schemes
 
 Choose a layout under **Input Options**. On a fresh install, you can also choose before the chart opens. **Skip** uses Classic.
@@ -24,9 +30,9 @@ Choose a layout under **Input Options**. On a fresh install, you can also choose
 | N, I, B | Shield burst, travel spool, tune power. |
 | Backtick, left Alt, slash | Drift, dash, vent heat. |
 | Q, V | [Survey](learn.md#survey-and-recovery), open Mining. Choose full circle or a forward cone in Mining. |
-| R or left mouse | Cut with the selected mode. Hold the middle button and use 1–5 or the wheel to switch modes. |
+| R or left mouse | Bulk cuts rock or [skims fuel ice](learn.md#fuel-ice) when aimed clear inside a surveyed cloud. Hold the middle button and use 1–5 or the wheel to switch modes. |
 | Z, T, X + Space | Precision cut, strip with material loss, steady a core pulse. |
-| H, Y, G, K | Skim a cloud, launch a cutter, launch a tender, operate a fitted plant. |
+| H, Y, G, K | Force a vapor skim, launch a cutter, launch a tender, operate a fitted plant. |
 | F or right mouse | Fire. Loose cargo and rocks can intercept shots. |
 | E | Dock or release. Follow the [berth approach](index.md#make-your-first-sale). |
 | O, C, J | Flight guide, lock a gate, jump in range. |

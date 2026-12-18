@@ -16,7 +16,7 @@ internal sealed partial class FarClaimGame
             ([Bind.FlightAssist], "Cycle flight assist (coast / free / course)"),
             ([Bind.Dock, Bind.Power], "Dock or release / cycle power")]),
         ("MINING & COMBAT", [
-            ([Bind.Scan, Bind.Skim], "Survey / skim an ice cloud"), ([Bind.Cut, "LMB"], "Quick-cut with the selected mode"),
+            ([Bind.Scan, Bind.Skim], "Survey / force skim fuel ice"), ([Bind.Cut, "LMB"], "Bulk cuts rock or skims vapor"),
             ([Bind.Fire, "RMB"], "Fire on hostile craft"),
             ([Bind.Precision, Bind.Strip], "Precision trace / strip cut with loss"),
             ([Bind.Pulse, Bind.Brake], "Core pulse · hold both to steady"), (["MMB HOLD"], "Open quick-cut radial mode wheel"),
@@ -24,7 +24,7 @@ internal sealed partial class FarClaimGame
         ("NAVIGATION & COMMAND", [
             ([Bind.Gate, Bind.Jump], "Lock gate / jump in range"), (["WHEEL", Bind.Atlas], "Zoom / open sector atlas"),
             ([Bind.Pause], "Pause in Atlas / resume"),
-            ([Bind.Operations], "Mining operations"),
+            ([Bind.Operations], "Mining / fuel ice conversion"),
             ([Bind.Pilot, Bind.Fleet, Bind.Charters, Bind.Station], "Pilot / fleet / charters / station"),
             ([Bind.Save, Bind.Restore, Bind.Handbook], "Save / restore / handbook"),
             ([Bind.Back], "Settings · back to previous deck"), ([Bind.Activate], "Activate focused control")])
@@ -95,7 +95,7 @@ internal sealed partial class FarClaimGame
             ([FlightKey(Buttons.X)], "Survey an aimed rock"),
             ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.RightTrigger)], "Use the selected tool / fire gun"),
             ([FlightKey(Buttons.DPadLeft), FlightKey(Buttons.DPadRight)], "Cycle mining mode"),
-            ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.LeftShoulder)], "Core mode · hold both to steady"),
+            ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.LeftShoulder)], "Pulse mode · hold both to steady"),
             ([FlightKey(Buttons.Y), PadLabel(Buttons.Back)], "Mining operations / Atlas"),
             ([PadLabel(Buttons.Start)], "Open or close Settings")]),
         ("OPERATE A DECK", [
@@ -228,9 +228,9 @@ internal sealed partial class FarClaimGame
         Section("NEXT INVESTMENT", 828, 278, Ink.Amber, Mark.Station);
         var rows = new (string Title, string Detail)[]
         {
-            ("Survey the starter belt", "Aim at each of the three nearby boulders and use Survey."),
+            ("Survey the starter belt", "Use Survey to reveal nearby seams. One pulse can scan several rocks."),
             ("Cut and recover cargo", "Cut a surveyed seam. Fly slowly near the freed cargo to collect it."),
-            ("Expose a trace or split a core", "Use Precision on a surveyed seam or steady a Core pulse with Brake."),
+            ($"Load {Campaign.FirstSaleTons} t for the Exchange", "Bulk cuts are enough. Trace and Pulse are optional mining techniques."),
             ("Sell at an open Exchange", $"Brake before docking. Open Station → Exchange → Sell Hold and sell {Campaign.FirstSaleTons} t."),
             ("Commission or crew a second ship", "Use the Shipyard and Crew services to unlock the Fleet deck.")
         };
@@ -243,7 +243,7 @@ internal sealed partial class FarClaimGame
             draw.Text(rows[i].Title, left + 88, y, 16, Ink.Text);
             DrawTrimmed(rows[i].Detail, left + 88, y + 23, 621, 13, Ink.Dim);
         }
-        DrawGuideParagraph("Refining · Bring raw ore to a refinery to build your own alloy supply.", 828, 311, 549, 15, Ink.Text);
+        DrawGuideParagraph("Refining · Ore makes alloy. Two tonnes of fuel ice make one cell for relays and ships.", 828, 311, 549, 15, Ink.Text);
         DrawGuideParagraph("Hauling · After the first sale, review Cash at the Wake for a funded spot lot or array fitting.", 828, 380, 549, 15, Ink.Text);
         DrawGuideParagraph("Security · Add an escort or patrol before sending crews into contested lanes.", 828, 449, 549, 15, Ink.Text);
         var currentNeeds = campaign.EvaluateSideObjectives();
@@ -316,7 +316,7 @@ internal sealed partial class FarClaimGame
                 ? "Use Recruit Crew to fill the vessel's required complement. Bring enough credits for the hire and subsequent crew pay."
                 : running
                     ? $"{ship.Order.Duty} from {Catalog.Sector(ship.Order.Source).Name} to {Catalog.Sector(ship.Order.Destination).Name}. " +
-                      $"{ship.Status}. A delivery counts when the receiver unloads the physical cargo."
+                      $"{DisplayStatus(ship.Status)}. A delivery counts when the receiver unloads the physical cargo."
                     : "The Fleet draft suggests an ore-mining run to Wake Exchange. Review the work sector and receiving port, " +
                       "then transmit the order. Cargo unloading pays the crew and updates delivered tonnage.";
             next = () => OpenFirstWorkOrder(ship);

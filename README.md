@@ -18,7 +18,12 @@ Choose **Launch Expedition** on an empty slot. If the game resumes an existing c
 
 ## First sortie
 
-Press **F10 → Wake Check-Out** for the in-game guide. Survey with **Q**, cut with **R**, then drift close to collect the pieces. Use **Space** to brake inside the ring at Wake Exchange and **E** to dock. Choose **Exchange → Sell Hold**.
+Start with **Bulk**. Survey, aim at a rock and move closer until its brackets thicken. Hold the cutter, then fly slowly through the loose pieces. Bring **12 t** to Wake Exchange, brake inside the ring and dock. Confirm **Sell Hold** to get paid.
+
+| Default | Survey | Aim | Forward | Brake | Cut | Dock | Confirm |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Classic keyboard | Q | A / D | W | Space | R | E | Enter |
+| Standard controller | X | Right stick | Left stick up | LB | LT | A | A |
 
 - [Learn how cargo, credit and claims fit together](docs/learn.md).
 - [Give a crew its first mining order](docs/crew.md).

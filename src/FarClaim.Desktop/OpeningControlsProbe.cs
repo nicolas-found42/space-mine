@@ -1,0 +1,225 @@
+using FarClaim.Core;
+using Microsoft.Xna.Framework.Input;
+
+namespace FarClaim.Desktop;
+
+internal sealed partial class FarClaimGame
+{
+    // Exercise actual deck changes and inspect what was drawn on the preceding frame.
+    private void OpeningControlsProbe(int frame)
+    {
+        void Pad(Buttons button)
+        {
+            navCooldown = 0;
+            ReadInput(Campaign.StepTime, default, default, true, new GamePadState(default, default, 0, 0, button));
+            ReadInput(0, default, default, true, new GamePadState(default, default, 0, 0, (Buttons)0));
+        }
+
+        void RequireFocus(string label)
+        {
+            if (focus < 0 || hotspots[focus].Label != label)
+                throw new InvalidOperationException($"Expected focus on {label} in {deck}, got {focus} ({(focus >= 0 ? hotspots[focus].Label : "none")}), controller={controllerActive}.");
+        }
+
+        switch (frame)
+        {
+            case 0:
+                modMenu = drillMenu = demoEnded = false;
+                setup.Seed = 41702;
+                generatedLanes = false;
+                systemCount = Catalog.SectorCount;
+                driftCount = 0;
+                bindings = InputBindings.CreateDefault();
+                settings = new GameSettings();
+                draw.DrawnStrings = [];
+                Navigate(Deck.FirstRun);
+                Pad(Buttons.RightShoulder);
+                break;
+            case 2:
+                RequireFocus("FIRST RUN CONTROLLER");
+                Pad(Buttons.A);
+                break;
+            case 4:
+                RequireFocus("LAUNCH EXPEDITION");
+                Pad(Buttons.DPadUp);
+                if (hotspots[focus].Label == "LAUNCH EXPEDITION") throw new InvalidOperationException("Cannot edit chart.");
+                Pad(Buttons.RightShoulder);
+                RequireFocus("LAUNCH EXPEDITION");
+                Pad(Buttons.A);
+                break;
+            case 6:
+                Expect("Press X", "The opening lost the controller survey.");
+                Expect("LS up thrust", "The opening lost forward thrust.");
+                Expect("LB brake", "The opening lost braking.");
+                if (Shown("Q SCAN") || Shown("Q ·")) throw new InvalidOperationException("Keyboard hint leaked onto pad.");
+                captureNext = "23-pad-survey";
+                break;
+            case 7:
+                Pad(Buttons.B);
+                if (laneLocked) throw new InvalidOperationException("Unrequested gate replaced the opening seam.");
+                toastSeconds = 0;
+                Pad(Buttons.X);
+                break;
+            case 8:
+                Expect("Hold LT", "The cutter hint did not follow the pad.");
+                Expect("closer", "Out-of-range cut gave no approach instruction.");
+                if (campaign.State.Progress.Surveyed == 0) throw new InvalidOperationException("Survey did not reach the belt.");
+                captureNext = "24-pad-approach";
+                break;
+            case 9:
+                settings.GlyphFamily = "playstation";
+                bindings.SwapFlightSticks = true;
+                AssignFlightButton(Buttons.LeftTrigger, Buttons.X);
+                campaign.Flagship.Cargo = new(Ore: 8);
+                break;
+            case 11:
+                Expect("Hold SQUARE", "Rebound cutter lost the PlayStation glyph.");
+                Expect("LS aim", "Swapped aiming stick was mislabeled.");
+                Expect("RS up thrust", "Swapped movement stick was mislabeled.");
+                Expect("LOAD 4 T MORE", "Partial cargo was diverted into an optional split lesson.");
+                captureNext = "25-rebound-pad";
+                break;
+            case 12:
+                ApplyKeyboardScheme(ControlScheme.KeyboardMouse);
+                bindings.Set(Bind.Cut, Keys.F);
+                bindings.Set(Bind.Fire, Keys.R);
+                ReadInput(0, new KeyboardState(Keys.Space), default, true);
+                break;
+            case 14:
+                Expect("Hold F", "The active cut binding was ignored.");
+                Expect("LEFT/RIGHT turn", "Strafe keys were advertised as turn.");
+                campaign.Flagship.Cargo = new(Ore: Campaign.FirstSaleTons);
+                campaign.Flagship.Position = new(100, 0);
+                campaign.Flagship.Velocity = default;
+                Pad(Buttons.RightShoulder);
+                break;
+            case 16:
+                Expect("CROSS", "Berth should show the flight binding.");
+                if (Shown("AIM AT ROCK")) throw new InvalidOperationException("Cutter still requesting aim at berth.");
+                Pad(Buttons.A);
+                break;
+            case 18:
+                RequireFocus("SELL HOLD");
+                if (campaign.State.Progress.Sold != 0) throw new InvalidOperationException("Docking sold cargo.");
+                Pad(Buttons.A);
+                break;
+            case 20:
+                if (!FirstSaleComplete) throw new InvalidOperationException("The confirmed sale was not made.");
+                RequireFocus("CHARTERS F3");
+                captureNext = "26-sale-next-action";
+                break;
+            case 21:
+                Pad(Buttons.A);
+                if (deck != Deck.Charter) throw new InvalidOperationException("Confirm did not open Charters.");
+                Pad(Buttons.B);
+                break;
+            case 23:
+                Expect("R1", "Docked station shortcut missing.");
+                Expect("L1", "Award shortcut missing.");
+                Pad(Buttons.RightShoulder);
+                if (deck != Deck.Station) throw new InvalidOperationException("Cannot re-open Station while docked.");
+                Pad(Buttons.B);
+                Pad(Buttons.LeftShoulder);
+                if (deck != Deck.Charter) throw new InvalidOperationException("Cannot reopen reward while docked.");
+                campaign.State.Progress.Earned = (1UL << Campaign.WakeAward) | 1;
+                campaign.State.Progress.Settled = 0;
+                break;
+            case 25:
+                Pad(Buttons.RightShoulder);
+                Pad(Buttons.A);
+                break;
+            case 27:
+                if (focus >= 0 || campaign.State.Progress.Settled != 1)
+                    throw new InvalidOperationException("New award inherited the previous grant focus.");
+                Pad(Buttons.DPadRight);
+                RequireFocus("TAKE CASH");
+                Pad(Buttons.RightShoulder);
+                Pad(Buttons.A);
+                break;
+            case 29:
+                RequireFocus("TAKE CASH");
+                if (campaign.State.Progress.Settled != 1) throw new InvalidOperationException("Review spent the award.");
+                Pad(Buttons.DPadRight);
+                RequireFocus("TAKE HUB LICENSE");
+                captureNext = "27-wake-review";
+                Console.WriteLine("First award passed: right enters choices, review focuses cash without spending, right selects license.");
+                Console.WriteLine("Opening controls passed: RB launch focus, X survey, LT approach, failed jump, remapped SQUARE, swapped sticks, F cut hint, CROSS dock and sell, Charters focus, R1 station and L1 reward.");
+                break;
+            case 30:
+                campaign = Campaign.New();
+                SelectShip(campaign.Flagship);
+                Navigate(Deck.Cockpit);
+                laneLocked = false;
+                flightClock.Reset();
+                bindings = InputBindings.CreateDefault();
+                settings = new GameSettings();
+                cutMode = 0;
+                toastSeconds = 0;
+                navCooldown = 0;
+                var ice = campaign.Local.Rocks[2];
+                campaign.Local.Rocks.RemoveAll(rock => rock != ice);
+                ice.Scanned = true;
+                ice.Position = new(600, 200);
+                var ship = campaign.Flagship;
+                ship.Fuel = 14;
+                ship.Position = campaign.VaporCenter(ice);
+                ship.Heading = MathF.Atan2(ship.Position.Y - ice.Position.Y, ship.Position.X - ice.Position.X);
+                camera = X(ship.Position);
+                for (var tick = 0; tick < 125; tick++)
+                    ReadInput(1d / Campaign.TicksPerSecond, default, default, true, new GamePadState(default, default, 1, 0, (Buttons)0));
+                break;
+            case 32:
+                if (campaign.Flagship.Cargo.Ice != 2 || campaign.State.Progress.Condensed != 2)
+                    throw new InvalidOperationException($"Bulk trigger skimmed {campaign.Flagship.Cargo.Ice} at tick {campaign.State.Tick}, {deck}, cloud={campaign.BulkCloud()?.Units}, heat={campaign.Flagship.Heat}, cut={cutterHeld}.");
+                Expect("Hold LT to skim", "Controller did not show the normal trigger in vapor.");
+                Expect("FUEL ICE COLLECTED", "First collection did not explain fuel ice.");
+                captureNext = "28-fuel-ice";
+                break;
+            case 33:
+                Pad(Buttons.Y);
+                break;
+            case 35:
+                RequireFocus("CONVERT FUEL ICE");
+                captureNext = "29-fuel-options";
+                break;
+            case 36:
+                Pad(Buttons.DPadRight);
+                RequireFocus("KEEP IN HOLD");
+                Pad(Buttons.A);
+                if (deck != Deck.Cockpit || campaign.Flagship.Cargo.Ice != 2 || campaign.Flagship.Fuel != 14)
+                    throw new InvalidOperationException("Keeping fuel ice spent cargo or stranded the player.");
+                break;
+            case 38:
+                Pad(Buttons.Y);
+                break;
+            case 40:
+                RequireFocus("CONVERT FUEL ICE");
+                Pad(Buttons.A);
+                if (campaign.Flagship.Cargo.Ice != 0 || campaign.Flagship.Fuel != 16)
+                    throw new InvalidOperationException("Pad fuel conversion did not settle exactly once.");
+                Console.WriteLine("Fuel ice passed: LT skimmed 2 t, Y reviewed fuel, Keep preserved cargo, A converted it to 2 fuel.");
+                Pad(Buttons.B);
+                break;
+            case 42:
+                navCooldown = 0;
+                for (var tick = 0; tick < 123; tick++)
+                    ReadInput(1d / Campaign.TicksPerSecond, new KeyboardState(Keys.R), default, true);
+                if (campaign.Flagship.Cargo.Ice != 2) throw new InvalidOperationException("R failed to skim in Bulk.");
+                break;
+            case 44:
+                Expect("Hold R to skim", "Keyboard vapor hint ignored Bulk.");
+                if (Shown("FUEL ICE COLLECTED")) throw new InvalidOperationException("Repeated first collection tip.");
+                ReadInput(0, new KeyboardState(Keys.V), default, true);
+                break;
+            case 46:
+                RequireFocus("CONVERT FUEL ICE");
+                ReadInput(0, new KeyboardState(Keys.Enter), default, true);
+                if (campaign.Flagship.Cargo.Ice != 0 || campaign.Flagship.Fuel != 18)
+                    throw new InvalidOperationException("Keyboard conversion failed.");
+                Console.WriteLine("R skimmed another 2 t. V and Enter made 2 fuel without repeating the pickup lesson.");
+                Exit();
+                break;
+        }
+        draw.DrawnStrings?.Clear();
+    }
+}
