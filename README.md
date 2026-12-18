@@ -2,7 +2,7 @@
 
 Start with one mining ship at Needle’s Wake. Cut ore out of a moving asteroid, bring the loose cargo back to port and use the proceeds to put a second ship to work. As your fleet grows, the challenge shifts from flying a profitable sortie to keeping seven connected claims supplied and defended.
 
-**[Flight manual](https://nicolas-found42.github.io/space-mine/)** · [First sale](docs/index.md#make-your-first-sale) · [Controls](docs/controls.md) · [Gameplay video](docs/media/far-claim-promo.mp4)
+**[Flight manual](https://nicolas-found42.github.io/space-mine/)** · [First sale](docs/index.md#make-your-first-sale) · [Controls](docs/controls.md)
 
 ![The Wren rig beside Wake Exchange after a survey, with the next cut marked in the cockpit](docs/media/wake.png)
 
