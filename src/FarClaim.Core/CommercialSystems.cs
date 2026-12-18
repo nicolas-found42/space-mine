@@ -143,6 +143,7 @@ public sealed partial class Campaign
         if (Credits < quote.PricePerPeriod)
             return ActionResult.Reject($"First agreement tranche needs {quote.PricePerPeriod:N0} cr.");
         if (State.Agreements is { Count: >= 16 }) return ActionResult.Reject("The agreement register is full.");
+        if (!ReserveOpportunitySlot()) return ActionResult.Reject("No space for a new supply obligation.");
         var agreement = new SupplyAgreement
         {
             Id = ++State.NextAgreementId, Supplier = cmd.Supplier, Destination = cmd.Destination,
@@ -223,6 +224,7 @@ public sealed partial class Campaign
             var due = agreement.Units * agreement.PricePerUnit;
             if (Credits >= due)
             {
+                if (!ReserveOpportunitySlot()) continue;
                 BookAgreementTranche(agreement, 30);
                 continue;
             }
