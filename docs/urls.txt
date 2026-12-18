@@ -16,6 +16,10 @@
 /crew/
 /crew/#give-a-crew-its-first-mining-order
 /crew/#if-the-ship-stops
+/far-claim-systems/
+/far-claim-systems/#player-facing-surfaces
+/far-claim-systems/#safety-of-existing-saves
+/far-claim-systems/#systems-added-in-the-far-claim-branch
 /fittings/
 /fittings/#beam-choices
 /fittings/#choose-a-beam-and-a-gun

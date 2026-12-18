@@ -59,6 +59,7 @@ nav:
       - Launch options: reference.md
   - Implementation notes:
       - Research index: implementation/README.md
+      - Campaign systems: far-claim-systems.md
       - Career: implementation/career.md
       - Controls: implementation/controls.md
       - Diplomacy: implementation/diplomacy.md
