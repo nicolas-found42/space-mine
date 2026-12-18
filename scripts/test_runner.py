@@ -164,6 +164,16 @@ def main() -> int:
         check(rerun["selection"]["stale"] is False, "unchanged catalog was flagged stale")
         checks += 1
 
+        for exclude_args in (["--exclude", "flight outcome signals"], ["--exclude-tag", "presentation"]):
+            rc, out, err, _ = run(copy_dll, ["--rerun-failed", str(fail_report), *exclude_args], cwd=copy, extra_env=fail_env)
+            check(rc == 1 and "Selection matched no scenarios" in err, f"rerun exclusion {exclude_args} was not applied")
+        rc, out, err, _ = run(copy_dll, ["--rerun-failed", str(fail_report), "--exclude-tag", "program",
+                                          "--timing-report", str(temp / "rerun-filtered.json")], cwd=copy, extra_env=fail_env)
+        filtered = json.loads((temp / "rerun-filtered.json").read_text())
+        check(rc == 1 and filtered["selection"]["count"] == 1 and filtered["scenarios"][0]["id"] == "flight-outcome-signals",
+              "rerun exclusion removed an unrelated scenario")
+        checks += 1
+
         stale_data = json.loads(fail_report.read_text())
         stale_data["catalogFingerprint"] = "0" * 64
         stale_path = temp / "stale.json"
@@ -222,6 +232,38 @@ def main() -> int:
         check(cancelled["complete"] is False and "cancelled" in (cancelled["incompleteReason"] or ""), "cancelled report was not marked incomplete")
         check(any(item["outcome"] == "not-run" for item in cancelled["scenarios"]), "cancelled report has no not-run scenarios")
         check(not (after_runs - before_runs), f"cancelled run left temp state: {after_runs - before_runs}")
+        checks += 1
+
+        # Cancellation while the only selected long scenario is active must stay incomplete with exit 130.
+        active_report = temp / "cancel-active.json"
+        before_runs = set(temp_base.glob("farclaim-run-*"))
+        process = subprocess.Popen(
+            ["dotnet", str(dll), "--id", "shared-native-load-moves-freight-while-tactical-and-remote-combat-run",
+             "--timing-report", str(active_report)],
+            cwd=ROOT, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        try:
+            deadline = time.monotonic() + 10
+            root_seen = False
+            while time.monotonic() < deadline and process.poll() is None:
+                if set(temp_base.glob("farclaim-run-*")) - before_runs:
+                    root_seen = True
+                    break
+                time.sleep(0.01)
+            check(root_seen and process.poll() is None, "long scenario did not enter execution before cancellation probe")
+            time.sleep(0.15)
+            process.send_signal(signal.SIGINT)
+            out, err = process.communicate(timeout=30)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+        check(process.returncode == 130, f"active-scenario cancellation exit code was {process.returncode}")
+        active = json.loads(active_report.read_text())
+        check(active["complete"] is False and "cancelled" in (active["incompleteReason"] or ""),
+              "cancellation during the final active scenario was reported as complete")
+        check(all(item["outcome"] == "passed" for item in active["scenarios"]),
+              "active scenario did not finish cleanly after cancellation")
         checks += 1
 
     print(f"{checks} runner regression checks passed.")

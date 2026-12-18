@@ -13,7 +13,7 @@ dotnet run --project tests/FarClaim.Scenarios -c Release -- --timing-report .far
 dotnet run --project tests/FarClaim.Scenarios -c Release -- --rerun-failed .farclaim-timing.json --timing-report .farclaim-rerun.json
 ```
 
-Use `--list`, `--dry-run`, `--only`, `--include`, `--exclude`, `--id`, `--tag`, `--workers` and `--timing-report` to inspect or narrow the suite; see the [runner options](reference.md#scenario-runner). `python3 scripts/test_runner.py` checks the runner workflow itself.
+Use [--list](reference.md#--list), [--dry-run](reference.md#--dry-run), [--only](reference.md#--only), [--include](reference.md#--include), [--exclude](reference.md#--exclude), [--id](reference.md#--id), [--tag](reference.md#--tag), [--workers](reference.md#--workers) and [--timing-report](reference.md#--timing-report) to inspect or narrow the suite; see the [runner options](reference.md#scenario-runner). `python3 scripts/test_runner.py` checks the runner workflow itself.
 
 Reproduce the [first crew order](crew.md) and compare the [simulation digest](learn.md#simulation-and-replay) with the desktop result. Use the same checkout for both commands. The second needs OpenGL.
 

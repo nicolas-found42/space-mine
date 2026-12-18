@@ -219,6 +219,13 @@ internal static class ScenarioRunner
     {
         var fingerprint = CatalogFingerprint(catalog);
         var stale = new List<string>();
+        var allTags = catalog.SelectMany(scenario => scenario.Tags).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var tag in options.ExcludeTags)
+            if (!allTags.Contains(tag))
+                throw new ArgumentException($"Unknown tag '{tag}'. Available tags: {string.Join(", ", allTags.OrderBy(value => value, StringComparer.Ordinal))}.");
+        foreach (var text in options.Exclude)
+            if (!catalog.Any(scenario => MatchesText(scenario, text)))
+                throw new ArgumentException($"--exclude filter '{text}' matched no scenarios.");
         List<Scenario> selected;
         if (options.RerunFailed is not null)
         {
@@ -287,8 +294,7 @@ internal static class ScenarioRunner
             foreach (var id in options.Ids)
                 if (!catalogIds.Contains(id))
                     throw new ArgumentException($"Unknown scenario ID '{id}'. Use --list to see stable IDs.");
-            var allTags = catalog.SelectMany(scenario => scenario.Tags).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var tag in options.Tags.Concat(options.ExcludeTags))
+            foreach (var tag in options.Tags)
                 if (!allTags.Contains(tag))
                     throw new ArgumentException($"Unknown tag '{tag}'. Available tags: {string.Join(", ", allTags.OrderBy(value => value, StringComparer.Ordinal))}.");
             foreach (var text in options.Only)
@@ -297,9 +303,6 @@ internal static class ScenarioRunner
             foreach (var text in options.Include)
                 if (!catalog.Any(scenario => MatchesText(scenario, text)))
                     throw new ArgumentException($"--include filter '{text}' matched no scenarios.");
-            foreach (var text in options.Exclude)
-                if (!catalog.Any(scenario => MatchesText(scenario, text)))
-                    throw new ArgumentException($"--exclude filter '{text}' matched no scenarios.");
 
             var hasPositive = options.Only.Count + options.Include.Count + options.Ids.Count + options.Tags.Count > 0;
             IEnumerable<Scenario> query = catalog;
@@ -309,13 +312,13 @@ internal static class ScenarioRunner
                     options.Include.Any(text => MatchesText(scenario, text)) ||
                     options.Ids.Contains(scenario.Id, StringComparer.Ordinal) ||
                     options.Tags.Any(tag => scenario.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase)));
-            query = query.Where(scenario =>
-                !options.Exclude.Any(text => MatchesText(scenario, text)) &&
-                !options.ExcludeTags.Any(tag => scenario.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase)));
             selected = query.ToList();
-            if (selected.Count == 0)
-                throw new ArgumentException("Selection matched no scenarios. Use --list or --dry-run to inspect IDs, tags and filters.");
         }
+        selected = selected.Where(scenario =>
+            !options.Exclude.Any(text => MatchesText(scenario, text)) &&
+            !options.ExcludeTags.Any(tag => scenario.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase))).ToList();
+        if (selected.Count == 0)
+            throw new ArgumentException("Selection matched no scenarios. Use --list or --dry-run to inspect IDs, tags and filters.");
         return new ScenarioSelection(selected, options.RerunFailed, stale.Count > 0, stale.ToArray(), fingerprint);
     }
 
@@ -457,9 +460,9 @@ internal static class ScenarioRunner
                 stderr.WriteLine($"Warning: could not remove isolated temp root {tempScope.Root}: {error.Message}");
             }
         }
-        var complete = results.All(result => result.Outcome is "passed" or "failed");
+        var complete = !cancelled && results.All(result => result.Outcome is "passed" or "failed");
         var incompleteReason = complete ? null : cancelled
-            ? "cancelled before all selected scenarios completed"
+            ? "cancelled before the run completed"
             : "runner stopped before all selected scenarios ran";
         var passed = results.Count(result => result.Outcome == "passed");
         var failed = results.Count(result => result.Outcome == "failed");
@@ -694,7 +697,7 @@ internal static class ScenarioRunner
             var output = process.StandardOutput.ReadToEnd().Trim();
             process.WaitForExit(1000);
             if (process.ExitCode != 0 || output.Length == 0) return null;
-            using var status = Process.Start(new ProcessStartInfo("git", ["status", "--porcelain", "--untracked-files=no"])
+            using var status = Process.Start(new ProcessStartInfo("git", ["status", "--porcelain=v1", "--untracked-files=no"])
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
