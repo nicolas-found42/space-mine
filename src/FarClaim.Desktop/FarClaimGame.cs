@@ -154,7 +154,7 @@ internal sealed partial class FarClaimGame : Game
     {
         demoMode = demo;
         saveFile = directory is not null ? Path.Combine(directory, mode == ProbeMode.Benchmark ? "benchmark.save.json" : "probe.save.json") :
-            campaignSave ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FarClaim", demo ? "demo.save.json" : "campaign.save.json");
+            campaignSave ?? Path.Combine(GameSettings.Folder, demo ? "demo.save.json" : "campaign.save.json");
         if (directory is null && ReadMods() is { } pack)
         {
             Catalog.SetDataPack(pack);

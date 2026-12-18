@@ -16,6 +16,10 @@ Supply a filename, including its directory, for a different [slot](learn.md#save
 
 Set `-p:FarClaimDemo=true` when building the desktop project to enforce the demo [slot](learn.md#save-slots). Off by default. A demo build rejects custom save filenames.
 
+### FarClaimPlaytest
+
+Build with `-p:FarClaimPlaytest=true` for an isolated participant. The default [save slot](learn.md#save-slots), settings, control bindings and drills stay in **Playtest Progress** beside the executable. Extract each copy to a writable folder. Reopen that same copy to resume. Ordinary builds still use the system profile.
+
 ## Desktop diagnostics
 
 ### --opening-ui

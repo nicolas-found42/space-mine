@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <DefineConstants Condition="'$(FarClaimDemo)' == 'true'">$(DefineConstants);FAR_CLAIM_DEMO</DefineConstants>
+    <DefineConstants Condition="'$(FarClaimPlaytest)' == 'true'">$(DefineConstants);FAR_CLAIM_PLAYTEST</DefineConstants>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>

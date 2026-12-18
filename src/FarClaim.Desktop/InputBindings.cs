@@ -391,8 +391,12 @@ internal sealed class GameSettings
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
+#if FAR_CLAIM_PLAYTEST
+    public static string Folder => Path.Combine(AppContext.BaseDirectory, "Playtest Progress");
+#else
     public static string Folder => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FarClaim");
+#endif
 
     public static string SettingsPath => Path.Combine(Folder, "settings.json");
     public static string BindingsPath => Path.Combine(Folder, "bindings.json");
