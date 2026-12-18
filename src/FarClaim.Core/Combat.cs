@@ -16,6 +16,7 @@
 // Subsystem hits live in Subsystems.cs and local port-battery bolts in BatteryBolts.cs. Left out: persistent
 // per-ship morale/target locks on Ship and ammo pools.
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace FarClaim.Core;
 
@@ -23,21 +24,22 @@ internal sealed class ShipGrid
 {
     private const int Cell = 280;
     internal const int Side = 17;
-    private readonly List<Ship>[] cells = Enumerable.Range(0, Side * Side).Select(_ => new List<Ship>(4)).ToArray();
+    private readonly List<Ship>?[] cells = new List<Ship>?[Side * Side];
     private readonly List<int> populated = new(Side * Side);
     internal static int CellAt(float coordinate) => Math.Clamp((int)((coordinate + Campaign.Radius) / Cell), 0, Side - 1);
 
     public void Clear()
     {
-        foreach (var index in populated) cells[index].Clear();
+        foreach (var index in populated) cells[index]!.Clear();
         populated.Clear();
     }
 
     public void Add(Ship ship)
     {
         var index = CellAt(ship.Position.Y) * Side + CellAt(ship.Position.X);
-        if (cells[index].Count == 0) populated.Add(index);
-        cells[index].Add(ship);
+        var cell = cells[index] ??= new(4);
+        if (cell.Count == 0) populated.Add(index);
+        cell.Add(ship);
     }
 
     public Ship? Nearest(Campaign campaign, Banner banner, Vector2 center, float range)
@@ -51,7 +53,7 @@ internal sealed class ShipGrid
         var maxY = CellAt(center.Y + range);
         for (var y = minY; y <= maxY; y++)
         for (var x = minX; x <= maxX; x++)
-        foreach (var candidate in cells[y * Side + x])
+        foreach (var candidate in CollectionsMarshal.AsSpan(cells[y * Side + x]))
         {
             if (!candidate.Alive || candidate.Docked || campaign.Between(banner, candidate.Banner) != Relation.War) continue;
             var distance = Vector2.DistanceSquared(candidate.Position, center);
@@ -73,7 +75,7 @@ internal sealed class ShipGrid
         var maxY = CellAt(center.Y + range);
         for (var y = minY; y <= maxY; y++)
         for (var x = minX; x <= maxX; x++)
-        foreach (var candidate in cells[y * Side + x])
+        foreach (var candidate in CollectionsMarshal.AsSpan(cells[y * Side + x]))
         {
             if (!candidate.Alive || candidate.Docked) continue;
             if (Vector2.DistanceSquared(candidate.Position, center) <= rangeSq)
@@ -105,10 +107,10 @@ internal sealed class ShipGrid
 
         for (var y = minY; y <= maxY; y++)
         for (var x = minX; x <= maxX; x++)
-        foreach (var candidate in cells[y * Side + x])
+        foreach (var candidate in CollectionsMarshal.AsSpan(cells[y * Side + x]))
         {
             if (!candidate.Alive || candidate.Docked || candidate.Id.Value == ownerId) continue;
-            if (campaign.Between(shotBanner, candidate.Banner) != Relation.War) continue;
+            if (shotBanner == candidate.Banner) continue;
             var radius = Campaign.ShipRadius(candidate);
             var rSq = radius * radius;
             var f = from - candidate.Position;
@@ -129,7 +131,7 @@ internal sealed class ShipGrid
                 if (t < 0f || t > 1f) continue;
             }
 
-            if (t >= bestT) continue;
+            if (t >= bestT || campaign.Between(shotBanner, candidate.Banner) != Relation.War) continue;
             bestT = t;
             hit = candidate;
             impactPoint = from + delta * t;
@@ -298,7 +300,8 @@ public sealed partial class Campaign
                 SubsystemOutput(ship, Subsystem.Drive);
             // Blind sensors still see half as far: the hull keeps its own eyes and the sector's comms chatter.
             var sensorRange = TacticalRuntime.SensorRange(ship) * MathF.Max(.5f, SubsystemOutput(ship, Subsystem.Sensors));
-            var weapon = TacticalRuntime.GetWeaponEnvelope(ship.Fit.Gun, dt, ShipRadius(ship));
+            var gun = ship.Fit.Gun;
+            var weapon = TacticalRuntime.GetWeaponEnvelope(gun, dt, ShipRadius(ship));
 
             var center = ship.Position;
             var rangeSq = sensorRange * sensorRange;
@@ -379,7 +382,7 @@ public sealed partial class Campaign
                 if ((enemies & (1 << (int)other.Banner)) == 0) continue;
                 if (IsProtector(other, contact.Protector, sector.Id)) hostileCombatNearby++;
 
-                var score = TacticalRuntime.ScoreTarget(ship, other, contact.Vulnerability, delta, distSq, nose, weapon, sector, ship.Order.Ward is null ? flagship : escortWard) *
+                var score = TacticalRuntime.ScoreTarget(ship, gun, other, contact.Vulnerability, delta, distSq, nose, weapon, sector, ship.Order.Ward is null ? flagship : escortWard) *
                     DoctrineTargetPriority(ship, other) * (other.Id == focus ? 8f : 1f);
                 if (score > bestEnemyScore)
                 {
@@ -1300,6 +1303,7 @@ public sealed partial class Campaign
 
         public static float ScoreTarget(
             Ship ship,
+            Module gun,
             Ship candidate,
             float vulnerability,
             Vector2 delta,
@@ -1313,7 +1317,7 @@ public sealed partial class Campaign
             var dir = delta / dist;
             var distanceScore = 1f / (1f + dist / MathF.Max(120f, weapon.PreferredRange));
             var boreAlignment = 0.78f + 0.34f * MathF.Max(0f, Vector2.Dot(nose, dir));
-            var matchup = WeaponHullMatchup(ship.Fit.Gun, candidate.Hull);
+            var matchup = WeaponHullMatchup(gun, candidate.Hull);
 
             var roleBonus = 1f;
             if (ship.Order.Duty == Duty.Escort)

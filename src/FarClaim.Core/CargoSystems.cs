@@ -118,7 +118,13 @@ public sealed partial class Campaign
         var ship = Find(trip.Carrier);
         if (trip.Target is { } target)
         {
-            var rock = sector.Rocks.Find(r => r.Id == target && r.Material == trip.Material && r.Scanned);
+            Rock? rock = null;
+            foreach (var candidate in sector.Rocks)
+            {
+                if (candidate.Id != target || candidate.Material != trip.Material || !candidate.Scanned) continue;
+                rock = candidate;
+                break;
+            }
             if (rock == null || ship is not { Alive: true } || ship.Sector != trip.Sector || ship.Fit.CargoGear.Bay != LaunchBay.Collector)
             {
                 Report("Collector lost contact before cutting. No ore lifted.", NoticeKind.Alert);
