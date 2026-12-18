@@ -15,6 +15,7 @@
 /controls/#controller-and-accessibility
 /controls/#controls-and-campaign-settings
 /controls/#decks-and-navigation
+/controls/#first-flight
 /controls/#flight-and-mining
 /controls/#keyboard-mouse
 /controls/#practice-drills
