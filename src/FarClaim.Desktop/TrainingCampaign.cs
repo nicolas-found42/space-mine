@@ -178,6 +178,10 @@ internal sealed partial class FarClaimGame
                 "Open Fleet. Tactical Steel uses local defenses. Industrial Leverage uses the treaty, goods or credits shown. Or weather the crisis. Refill depots and check Security afterward.",
                 "Protect the seven links", 0),
             22 when WakeNeedsMaintenance => (FieldNote(index).Concept, FieldNote(index).Try, "Restore refinery output", 0),
+            22 when campaign.State.Progress.CorridorProof is { Offer.Mode: CorridorEvidence.ReserveEndurance } reserve =>
+                ("Losing links can reset the hold and pledged recharges. Company Plan shows the live counts.",
+                $"Keep {Catalog.Sector(reserve.Offer.First).Name} and {Catalog.Sector(reserve.Offer.Second).Name} connected. Open Company Plan. Haul cells from depots with more than ten. Aim for 15 at each port.",
+                $"Link seven claims · Hold {campaign.State.Progress.CampaignHolds}/{terms.HoldSeconds}s", 0),
             22 => ("Seven claims must be linked, supplied and uncontested. Owning every claim in a smaller group is not enough.",
                 "Open Company Plan. Acquire peaceful ports at 100 influence or build at empty anchors. Draft a haul to each dark relay. Expand Wake for faster refining. Check Routes for contested links.", "Link seven supplied claims", 0),
             23 when campaign.State.Progress is { RequiresCorridorProof: true, CorridorProof: null } =>

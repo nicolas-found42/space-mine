@@ -29,6 +29,8 @@ internal sealed partial class FarClaimGame
             if (s.Order.Duty == Duty.Mine && s.Order.Material == material && s.Order.SettleAtExchange == sell &&
                 s.Order.Destination == Catalog.Home) return 0;
             if (s.Order.Duty == Duty.Standby) return 1;
+            if (material == Material.Silica && s.Order is { Duty: Duty.Mine, Material: Material.Ore, SettleAtExchange: false } &&
+                campaign.At(Catalog.Home).Port?.Stock.Alloy > 1) return 2;
             if (miners.Any(other => other != s && other.Order == s.Order)) return 2;
             if (s.Order.Duty == Duty.Haul) return 3;
             return s.Order.SettleAtExchange ? 5 : 4;
@@ -141,8 +143,14 @@ internal sealed partial class FarClaimGame
         }
         var pending = progress.Earned & ~progress.Settled;
         var next = AcquisitionTarget();
-        if (ports.Length >= 7)
-            DrawTrimmed("Keep 15 cells per relay. Review the ship in Fleet. Transmitting replaces its current order.", 152, 646, 1120, 16, Ink.Text);
+        if (progress.CorridorProof is { } proof)
+        {
+            var targets = $"{Catalog.Sector(proof.Offer.First).Name} + {Catalog.Sector(proof.Offer.Second).Name}";
+            var check = proof.Offer.Mode == CorridorEvidence.ReserveEndurance
+                ? $"Recharges {(proof.FirstRecharged ? 1 : 0) + (proof.SecondRecharged ? 1 : 0)}/2" : "Frontier delivery";
+            DrawTrimmed($"Hold {progress.CampaignHolds}/{campaign.QuoteRatification(campaign.State.RatificationPath).HoldSeconds}s · {check} · Keep {targets} linked",
+                152, 646, 1120, 16, Ink.Text);
+        }
         else DrawTrimmed(next == null ? "Use Atlas to find an empty site. Influence grows beside peaceful neighbours." :
             $"At 100 influence you can acquire {Catalog.Sector(next.Id).Name}. Supply it after the transfer.", 152, 646, 1120, 16, Ink.Text);
         if (home is { Owner: Banner.Freehold, Level: >= 2 } && campaign.StationUpkeepCost(home) > 0)
