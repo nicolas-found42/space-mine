@@ -359,6 +359,8 @@ internal sealed partial class FarClaimGame
         }
         Section(owner ? "FLAGSHIP  /  SHIPYARD" : "STANDING ORDERS", 489, 491, Ink.Amber, Mark.Charter);
         var orderDraft = FleetOrderDraft();
+        var pending = orderDraft != ship.Order;
+        var orderLabel = pending ? "DRAFT" : "LIVE";
         var mode = orderDraft.Autonomy.Mode;
         var draftDestination = campaign.At(orderDraft.Destination).Port;
         var exchangeRequired = draftDestination is not null && draftDestination.Owner != ship.Banner;
@@ -397,7 +399,7 @@ internal sealed partial class FarClaimGame
                 else
                 {
                     var route = campaign.PreviewOrder(ship.Id, orderDraft);
-                    var detail = draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE" : "DRAFT · STORE IN DEPOT");
+                    var detail = draftBlocker ?? (willSell ? $"{orderLabel} · SELL AT EXCHANGE" : $"{orderLabel} · STORE IN DEPOT");
                     if (draftBlocker is null && route.Condition == RouteCondition.Ready)
                         detail += $" · {route.CompetingCommitments} COMMITTED" +
                             (route.FuelShortfall > 0 ? $" · NEED {route.ReplacementCells} CELL" : "");
@@ -405,7 +407,7 @@ internal sealed partial class FarClaimGame
                 }
             }
             else if (IsCargoDuty(orderDuty))
-                draw.Right(draftBlocker ?? (willSell ? "DRAFT · SELL AT EXCHANGE FOR CREDITS" : "DRAFT · STORE IN DEPOT WITHOUT PAYOUT"),
+                draw.Right(draftBlocker ?? (willSell ? $"{orderLabel} · SELL AT EXCHANGE FOR CREDITS" : $"{orderLabel} · STORE IN DEPOT WITHOUT PAYOUT"),
                     1354, 492, 14, draftBlocker is not null ? Ink.Amber : Cyan);
             else if (orderDuty == Duty.Patrol && orderStart == Catalog.Home && orderEnd == Catalog.Home &&
                 !(ship.Order.Duty == Duty.Patrol && ship.Order.Source == Catalog.Home && ship.Order.Destination == Catalog.Home) &&
@@ -468,7 +470,7 @@ internal sealed partial class FarClaimGame
             Control(new(489, 677, 271, 44), "TRANSMIT ORDER", () => Apply(new Assign(captured, FleetOrderDraft())),
                 canTransmit, style: unchangedBlockedDraft ? ControlStyle.Secondary : ControlStyle.Primary,
                 glyph: Mark.Radio, primaryFocus: !unchangedBlockedDraft && !needsCrew && canTransmit,
-                disabledReason: canTransmit ? null : transmitBlocker, pending: FleetOrderDraft() != ship.Order);
+                disabledReason: canTransmit ? null : transmitBlocker, pending: pending);
             Control(new(775, 677, 271, 44), "RECRUIT CREW", () =>
             {
                 if (Apply(new Recruit(captured, ship.RequiredCrew)).Ok && !pointerActivation && ship.Crew >= ship.RequiredCrew)
@@ -771,7 +773,7 @@ internal sealed partial class FarClaimGame
         }
         if (bestBelt is { } source)
             return (new Order(Duty.Mine, source, destination, bestMaterial), null);
-        return (null, "NO REACHABLE BELT");
+        return (null, "NO REACHABLE BELT OUTSIDE REFINERY SECTOR");
     }
 
     private (Order? Order, string? Blocker) BuildEscortHaulerTemplate(Ship ship)

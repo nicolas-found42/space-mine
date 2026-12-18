@@ -52,19 +52,41 @@ internal sealed partial class FarClaimGame
 
     private void DrawOperationsFreight()
     {
-        var open = campaign.OpenOpportunities().FirstOrDefault();
-        var accepted = campaign.State.Opportunities?.FirstOrDefault(o => o.Status == OpportunityStatus.Accepted);
-        var quote = open is null ? default : campaign.QuoteOpportunityResponse(open.Id);
-        DrawTrimmed(open is null ? "No open supply opportunity. Run a port until a relay shortage or incident creates one."
-            : $"OPEN · {Catalog.Sector(open.Sector).Name} {open.Material} · {open.Units - open.UnitsFilled} t short · reward {quote.RewardPerUnit} cr/t · rev {quote.Revision}",
-            56, 358, 640, 14, open is null ? Ink.Dim : Ink.Mint);
+        // The simulation reconciles recovered shortages every five seconds. Use the
+        // current quote in between, without closing a job or changing a funding hold.
+        var active = campaign.OpenOpportunities();
+        var accepted = active.Where(o => o.Status == OpportunityStatus.Accepted).ToArray();
+        var cancel = accepted.FirstOrDefault();
+        SupplyOpportunity? open = null;
+        OpportunityQuote quote = default;
+        foreach (var candidate in active)
+        {
+            if (campaign.State.Tick >= candidate.DeadlineTick) continue;
+            var offer = campaign.QuoteOpportunityResponse(candidate.Id);
+            if (offer.RemainingNeed <= 0 || offer.UnitsAvailable <= 0) continue;
+            if (open is not null && offer.Blocker is not null) continue;
+            open = candidate;
+            quote = offer;
+            if (offer.Blocker is null) break;
+        }
+        var lot = Math.Min(5, Math.Min(quote.UnitsAvailable, quote.RemainingNeed));
+        var available = open is not null && quote.Blocker is null;
+        if (open is null)
+            DrawTrimmed("No open supply requests. Check back when a relay needs cells.", 56, 358, 640, 13, Ink.Dim);
+        else
+        {
+            DrawTrimmed($"{Catalog.Sector(open.Sector).Name} · {quote.RemainingNeed} t short", 56, 348, 640, 14, Ink.Text);
+            DrawTrimmed($"{lot} t {open.Material} at {quote.RewardPerUnit} cr/t · hold {lot * quote.RewardPerUnit} cr",
+                56, 373, 640, 13, available ? Ink.Mint : Ink.Dim);
+        }
         Control(new(720, 350, 300, 38), "ACCEPT OPEN OBLIGATION",
-            () => { if (open is not null && quote.Blocker is null) RunOperation(() => campaign.Execute(new AcceptOpportunity(open.Id, Math.Min(quote.UnitsAvailable, 5), quote.Revision))); },
-            open is not null && quote.Blocker is null, disabledReason: open is null ? "NO OPEN OBLIGATION" : quote.Blocker, glyph: Mark.Charter);
+            () => { if (open is not null && available) RunOperation(() => campaign.Execute(new AcceptOpportunity(open.Id, lot, quote.Revision))); },
+            available, disabledReason: open is null ? "NO OPEN OBLIGATION" : quote.Blocker, glyph: Mark.Charter);
         Control(new(1034, 350, 300, 38), "CANCEL ACCEPTED OBLIGATION",
-            () => { if (accepted is not null) RunOperation(() => campaign.Execute(new CancelOpportunity(accepted.Id))); },
-            accepted is not null, disabledReason: "NO ACCEPTED OBLIGATION", glyph: Mark.Lock);
-        DrawTrimmed(campaign.State.Opportunities is { Count: > 0 } ops ? $"Active obligations: {ops.Count} · held {ops.Sum(o => o.HeldCredits)} cr" : "No accepted funding holds.",
+            () => { if (cancel is not null) RunOperation(() => campaign.Execute(new CancelOpportunity(cancel.Id))); },
+            cancel is not null, disabledReason: "NO ACCEPTED OBLIGATION", glyph: Mark.Lock);
+        DrawTrimmed(cancel is null ? "No accepted funding holds."
+            : $"Accepted: {accepted.Length} · held {accepted.Sum(o => o.HeldCredits)} cr · Cancel releases #{cancel.Id} at {Catalog.Sector(cancel.Sector).Name}",
             56, 404, 1260, 13, Ink.Dim);
 
         var neighbor = Catalog.Neighbors(Catalog.Home)[0];

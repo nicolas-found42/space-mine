@@ -85,6 +85,15 @@ internal sealed partial class FarClaimGame
         rumbleSent = low + high > 0;
     }
 
+    private GamePadState ReadFlightPad()
+    {
+        // Preserve the movement stick's standard filtering and read the aim angle unaltered.
+        const GamePadDeadZone move = GamePadDeadZone.IndependentAxes;
+        const GamePadDeadZone aim = GamePadDeadZone.None;
+        return bindings.SwapFlightSticks ? GamePad.GetState(PlayerIndex.One, aim, move)
+            : GamePad.GetState(PlayerIndex.One, move, aim);
+    }
+
     private void ObserveController(GamePadState pad, GamePadState previous, KeyboardState keyboard, MouseState mouse)
     {
         if (!pad.IsConnected || keyboard.GetPressedKeyCount() > 0 || mouse.Position != lastMouse.Position ||
@@ -92,7 +101,9 @@ internal sealed partial class FarClaimGame
             mouse.RightButton != lastMouse.RightButton || mouse.MiddleButton != lastMouse.MiddleButton)
             controllerActive = false;
         if (!pad.IsConnected) return;
-        if (pad != previous || ControllerAxis(pad.ThumbSticks.Left.Length()) != 0 ||
+        if (pad.IsConnected != previous.IsConnected || pad.Buttons != previous.Buttons ||
+            pad.DPad != previous.DPad || pad.Triggers != previous.Triggers ||
+            ControllerAxis(pad.ThumbSticks.Left.Length()) != 0 ||
             ControllerAxis(pad.ThumbSticks.Right.Length()) != 0)
             controllerActive = true;
     }

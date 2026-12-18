@@ -371,7 +371,7 @@ internal sealed partial class FarClaimGame : Game
     private void ReadInput(double elapsed, KeyboardState keyboard, MouseState mouse, bool active, GamePadState? gamepad = null)
     {
         var startedInCockpit = deck == Deck.Cockpit;
-        var pad = gamepad ?? (probeDirectory is null ? GamePad.GetState(PlayerIndex.One) : default);
+        var pad = gamepad ?? (probeDirectory is null ? ReadFlightPad() : default);
         var previousPad = lastGamepad;
         lastGamepad = pad;
         if (active) ObserveController(pad, previousPad, keyboard, mouse);
@@ -641,13 +641,11 @@ internal sealed partial class FarClaimGame : Game
             var aimStick = bindings.SwapFlightSticks ? pad.ThumbSticks.Left : pad.ThumbSticks.Right;
             padThrust = ControllerAxis(settings.InvertThrust ? -movement.Y : movement.Y);
             padStrafe = ControllerAxis(movement.X);
-            var aimX = ControllerAxis(aimStick.X);
-            var aimY = ControllerAxis(settings.InvertAim ? -aimStick.Y : aimStick.Y);
-            if (aimX != 0 || aimY != 0)
+            // Gate the radius once. Filtering each axis flattens shallow diagonals.
+            if (aimStick.LengthSquared() > stickDeadZone * stickDeadZone)
             {
-                var direction = new Numerics(aimX, -aimY);
-                var length = direction.Length();
-                if (length > .001f) padAim = N(campaign.Flagship.Position + direction / length * 320f);
+                var direction = new Numerics(aimStick.X, settings.InvertAim ? aimStick.Y : -aimStick.Y);
+                padAim = N(campaign.Flagship.Position + Numerics.Normalize(direction) * 320f);
             }
             padMine = FlightDown(pad, Buttons.LeftTrigger);
             padFire = FlightDown(pad, Buttons.RightTrigger);

@@ -141,6 +141,7 @@ internal sealed partial class FarClaimGame
                 if (campaign.State.Progress.Settled != 1) throw new InvalidOperationException("Review spent the award.");
                 Pad(Buttons.DPadRight);
                 RequireFocus("TAKE HUB LICENSE");
+                Expect("specialization", "Hub reward effect was clipped.");
                 captureNext = "27-wake-review";
                 Console.WriteLine("First award passed: right enters choices, review focuses cash without spending, right selects license.");
                 Console.WriteLine("Opening controls passed: RB launch focus, X survey, LT approach, failed jump, remapped SQUARE, swapped sticks, F cut hint, CROSS dock and sell, Charters focus, R1 station and L1 reward.");
@@ -264,6 +265,13 @@ internal sealed partial class FarClaimGame
                 captureNext = "32-approach-large";
                 break;
             case 57:
+                ReadInput(0, default, ProbePointer(310, 420, 0), true);
+                captureNext = "32a-pointer";
+                break;
+            case 58:
+                Expect("Mouse steers", "The active pointer scheme still named only keyboard controls.");
+                Expect("Hold LMB", "The active pointer scheme lost its cut action.");
+
                 BeginExpedition();
                 navCooldown = 0;
                 ReadInput(0, new KeyboardState(Keys.Q), default, true);
@@ -278,6 +286,67 @@ internal sealed partial class FarClaimGame
                 if (campaign.State.Progress.Surveyed == 0)
                     throw new InvalidOperationException("A controller survey between simulation steps was lost.");
                 Console.WriteLine("Quick survey after launch and between ticks passed, including cancellation across decks.");
+                BeginExpedition();
+                navCooldown = 0;
+                var fineAim = new GamePadState(default, new(.9f, .1f), 0, 0, (Buttons)0);
+                for (var i = 0; i < 90; i++) ReadInput(Campaign.StepTime, default, default, true, fineAim);
+                if (Math.Abs(campaign.Flagship.Heading + MathF.Atan2(.1f, .9f)) > .01f)
+                    throw new InvalidOperationException($"Shallow aim snapped to {campaign.Flagship.Heading} rad.");
+                Console.WriteLine($"Shallow stick aim tracked {campaign.Flagship.Heading:F3} rad.");
+                BeginExpedition();
+                navCooldown = 0;
+                bindings.SwapFlightSticks = true;
+                settings.InvertAim = true;
+                ReadInput(Campaign.StepTime, default, default, true,
+                    new GamePadState(new(.04f, .04f), default, 0, 0, (Buttons)0));
+                if (campaign.Flagship.TurnSpeed != 0)
+                    throw new InvalidOperationException("Idle aim stick drifted.");
+                var inverted = new GamePadState(new(.9f, .1f), default, 0, 0, (Buttons)0);
+                for (var i = 0; i < 90; i++) ReadInput(Campaign.StepTime, default, default, true, inverted);
+                if (Math.Abs(campaign.Flagship.Heading - MathF.Atan2(.1f, .9f)) > .01f)
+                    throw new InvalidOperationException("Swapped inverted aim lost its bearing.");
+                break;
+            case 59:
+                campaign = Campaign.New();
+                Navigate(Deck.Charter);
+                operationsOpen = true;
+                operationsTab = 0;
+                campaign.State.Opportunities =
+                [
+                    new() { Id = 1, Sector = Catalog.Home, Material = Material.Cells, Units = 9,
+                        RewardPerUnit = 21, Urgency = 90, DeadlineTick = 10800 },
+                    new() { Id = 2, Status = OpportunityStatus.Cancelled }
+                ];
+                captureNext = "33-recovered";
+                break;
+            case 60:
+                Expect("No open supply", "A resolved shortage was still advertised.");
+                if (hotspots.Single(h => h.Label == "ACCEPT OPEN OBLIGATION").Enabled)
+                    throw new InvalidOperationException("A resolved shortage was actionable.");
+                var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+                campaign.At(neighbor).Port = new Port
+                {
+                    Owner = Banner.Freehold, Facilities = Facilities.Depot | Facilities.Relay,
+                    Integrity = 170, Level = 1, SupplySeconds = 4
+                };
+                campaign.State.Opportunities!.Add(new() { Id = 3, Sector = neighbor, Material = Material.Cells,
+                    Units = 7, RewardPerUnit = 20, DeadlineTick = 10800, Revision = 1 });
+                break;
+            case 61:
+                Expect("5 t", "The actionable job lost its lot size.");
+                Expect("100 cr", "The actual funding hold was not shown.");
+                var accept = hotspots.Single(h => h.Label == "ACCEPT OPEN OBLIGATION" && h.Enabled);
+                ProbeClick(accept.Rect.Center.X, accept.Rect.Center.Y);
+                if (campaign.FindOpportunity(3) is not { UnitsReserved: 5, HeldCredits: 100 })
+                    throw new InvalidOperationException("Accepted the wrong obligation or amount.");
+                break;
+            case 62:
+                Expect("Accepted: 1", "Closed jobs counted as active.");
+                var cancel = hotspots.Single(h => h.Label == "CANCEL ACCEPTED OBLIGATION" && h.Enabled);
+                ProbeClick(cancel.Rect.Center.X, cancel.Rect.Center.Y);
+                if (campaign.FindOpportunity(3) is not { Status: OpportunityStatus.Cancelled, HeldCredits: 0 })
+                    throw new InvalidOperationException("Could not release the accepted obligation.");
+                Console.WriteLine("Recovered relay skipped, live lot held 100 cr for 5 t, cancellation released it.");
                 Exit();
                 break;
         }

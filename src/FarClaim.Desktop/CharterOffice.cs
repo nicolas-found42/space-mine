@@ -570,7 +570,8 @@ internal sealed partial class FarClaimGame
             Control(new(x, 746, 238, 34), index == 0 ? "TAKE CASH" : "TAKE HUB LICENSE",
                 () => Apply(new ChooseCharterReward(Campaign.WakeAward, grant.Kind, grant.Cash)),
                 grant.Blocker is null, glyph: CharterRewardMark(grant.Kind), rewardChoice: true);
-            DrawTrimmed(grant.Blocker ?? grant.Label, x, 790, 237, 13, Ink.Dim);
+            DrawGuideParagraph(grant.Blocker ?? grant.Label, x, 786, 237, 13,
+                grant.Blocker is null ? Ink.Dim : Ink.Amber);
         }
 
         for (var index = 0; index < 2; index++)

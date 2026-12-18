@@ -158,6 +158,7 @@ internal sealed partial class FarClaimGame
             case 32:
                 if (hotspots.Any(item => item.Pending))
                     throw new InvalidOperationException("An unchanged live order was drawn as pending.");
+                Expect("LIVE · STORE IN DEPOT", "Transmitted order was described as a draft.");
                 click("PATROL");
                 break;
             case 34:

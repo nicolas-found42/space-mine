@@ -59,7 +59,10 @@ internal sealed partial class FarClaimGame
     private static Vector2 RadialCenter => new(Width / 2f, 420f);
 
     private string ScanKey => controllerActive ? FlightKey(Buttons.X) : Shortcut(Bind.Scan);
-    private string CutKey => controllerActive ? FlightKey(Buttons.LeftTrigger) : Shortcut(Bind.Cut);
+    private bool MouseFlightHints => !controllerActive && mouseSteering && mouseMovedInCockpit &&
+        bindings.SchemeId == ControlScheme.KeyboardMouse.Id;
+    private string CutKey => controllerActive ? FlightKey(Buttons.LeftTrigger) :
+        MouseFlightHints ? "LMB" : Shortcut(Bind.Cut);
     private string BrakeKey => controllerActive ? FlightKey(Buttons.LeftShoulder) : Shortcut(Bind.Brake);
     private string DockKey => controllerActive ? FlightKey(Buttons.A) : Shortcut(Bind.Dock);
     private string AimStick => bindings.SwapFlightSticks ? "LS" : "RS";
@@ -70,7 +73,7 @@ internal sealed partial class FarClaimGame
     private string ThrustKey => controllerActive
         ? (bindings.SwapFlightSticks ? "RS" : "LS") + (settings.InvertThrust ? " down" : " up")
         : Shortcut(Bind.Thrust);
-    private string TurnHint => controllerActive ? $"{AimStick} aim" :
+    private string TurnHint => controllerActive ? $"{AimStick} aim" : MouseFlightHints ? "Mouse steers" :
         $"{Shortcut(Bind.TurnLeft)}/{Shortcut(Bind.TurnRight)} turn";
     private string MovementHint => $"{TurnHint} · {ThrustKey} thrust · {BrakeKey} brake";
     private bool GuidingReturn => settings.OnboardingEnabled && !FirstSaleComplete && TonsToLoad == 0;
