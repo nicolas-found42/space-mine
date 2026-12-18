@@ -998,7 +998,7 @@ internal sealed partial class FarClaimGame : Game
 
     private void Navigate(Deck next)
     {
-        if (deck == next || practice != null && next != Deck.Cockpit) return;
+        if (deck == next || practice?.Allows(next) == false) return;
         if (deck == Deck.Settings)
         {
             modMenu = false;
@@ -1459,8 +1459,7 @@ internal sealed partial class FarClaimGame : Game
                 DrawDeck();
                 if (portraitConsole) DrawConsolePaneControls();
             }
-            else if (practice is { } run) DrawDrillScore(run);
-            else if (campaign.BoardingTarget() is { } prize)
+            else if (practice is null or { Drill.Id: 12 } && campaign.BoardingTarget() is { } prize)
             {
                 var board = campaign.State.Boarding;
                 var label = board is null ? $"BOARD {prize.Name} · 1 CREW" :
@@ -1468,14 +1467,15 @@ internal sealed partial class FarClaimGame : Game
                 Control(CharterAction, label, () => Apply(new BoardShip(prize.Id)), board is null,
                     style: ControlStyle.Hazard, glyph: Mark.Assault, disabledReason: "Stay within 240 u until capture.");
             }
-            else if (campaign.RevocationSecondsLeft is { } review)
+            else if (practice == null && campaign.RevocationSecondsLeft is { } review)
                 Control(CharterAction, $"CHARTER REVIEW {review / 60}:{review % 60:00} [F3]", () => Navigate(Deck.Charter),
                     style: ControlStyle.Hazard, glyph: Mark.Warning);
-            else if (ShowCharterAward)
+            else if (practice == null && ShowCharterAward)
                 Control(CharterAction, "CHARTER AWARD [F3]", () => Navigate(Deck.Charter), style: ControlStyle.Primary, glyph: Mark.Charter);
             if (!promoProbe && deck is not (Deck.Recovery or Deck.Setup or Deck.Ending or Deck.FirstRun))
             {
-                if (practice == null) DrawTop();
+                if (practice is { } run) DrawDrillScore(run);
+                else DrawTop();
                 DrawFleetCommandOverlay();
             }
             if (!promoProbe && !stackedAtlas && !AdaptiveConsole) DrawToast();

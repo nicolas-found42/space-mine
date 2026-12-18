@@ -13,7 +13,18 @@ internal sealed partial class FarClaimGame
         long StartTick,
         Ship? Target,
         bool Dirty,
-        long Revision);
+        long Revision)
+    {
+        public int GatesPassed { get; set; }
+
+        public bool Allows(Deck next) => next switch
+        {
+            Deck.Cockpit => true,
+            Deck.Station => Drill.Category == DrillCategory.Station,
+            Deck.Fleet => Drill.Id == 19,
+            _ => false
+        };
+    }
 
     private PracticeSession? practice;
     private bool drillMenu;
@@ -122,10 +133,15 @@ internal sealed partial class FarClaimGame
         var remaining = Math.Max(0, drill.TimeLimit - elapsed);
         var medal = MedalForTime(drill, elapsed);
         var pace = medal == MedalTier.None ? "NO MEDAL" : MedalLabel(medal);
+        if (run.Allows(Deck.Station))
+            Control(new(40, 16, 166, 50), "STATION", OpenLocalStation, shortcut: Shortcut(Bind.Station));
+        if (run.Allows(Deck.Fleet))
+            Control(new(218, 16, 166, 50), "FLEET", () => Navigate(Deck.Fleet), shortcut: Shortcut(Bind.Fleet));
         Control(new(420, 16, 600, 50),
             $"PRACTICE · {drill.Name.ToUpperInvariant()}   /   {remaining:0}s LEFT   /   {pace} PACE   /   END DRILL",
             EndDrill, glyph: Mark.Pilot, shortcut: Shortcut(Bind.Back));
-        Label(drill.Objective.ToUpperInvariant(), 420, 72, Ink.Text);
+        var objective = drill.Id == 2 ? $"{drill.Objective} · {run.GatesPassed}/5" : drill.Objective;
+        Label(objective.ToUpperInvariant(), 40, 72, Ink.Text);
     }
 
     private void EndDrill()

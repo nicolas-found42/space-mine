@@ -124,7 +124,7 @@ internal sealed partial class FarClaimGame
         ship.Velocity = default;
         ship.Heading = 0;
         ship.Docked = false;
-        campaign.Local.Rocks.Clear();
+        if (drill.Id != 19) campaign.Local.Rocks.Clear();
 
         void AddRock(int id, int x, int y, int radius, int units = 0, int grade = 1, bool scanned = true) =>
             campaign.Local.Rocks.Add(new Rock
@@ -189,6 +189,11 @@ internal sealed partial class FarClaimGame
             case 17 or 18 or 19:
                 ship.Docked = true;
                 if (drill.Id == 17) ship.Cargo = new Load(Ore: 10);
+                if (drill.Id == 19)
+                {
+                    campaign.State.Progress.Sold = Campaign.FirstSaleTons;
+                    campaign.Of(Banner.Freehold).Credits += Catalog.Ship(Hull.Miner).Price;
+                }
                 break;
             case 20:
                 ship.Cargo = new Load(Cells: 5);
@@ -204,8 +209,7 @@ internal sealed partial class FarClaimGame
         return run.Drill.Id switch
         {
             1 => ship.Velocity.Length() < 30 && !ship.Docked && Numerics.Distance(run.Start, ship.Position) > 50,
-            2 => campaign.Local.Rocks.Count(r => r.Id.Value is >= 100 and < 200 &&
-                Numerics.Distance(r.Position, ship.Position) < 50) >= 5,
+            2 => AdvanceSlalom(run, ship),
             3 => ship.Velocity.Length() > 40 && MathF.Abs(ship.Position.Y - run.Start.Y) < 50 &&
                 ship.Position.X - run.Start.X > 400,
             4 => ship.Docked,
@@ -223,10 +227,19 @@ internal sealed partial class FarClaimGame
                 campaign.State.Tick - run.StartTick >= 10 * Campaign.TicksPerSecond,
             16 => ship.Sector != run.StartSector,
             17 => progress.Sold > 0 && !ship.Docked,
-            18 => true, // Refit has no fitting check yet.
-            19 => campaign.State.Ships.Count(s => s.Banner == Banner.Freehold && s.Alive) > 1,
+            18 => progress.Refit > 0,
+            19 => campaign.State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold &&
+                s.Hull == Hull.Miner && s.Order.Duty == Duty.Mine),
             20 => progress.Delivered > 0,
             _ => false
         };
+    }
+
+    private bool AdvanceSlalom(PracticeSession run, Ship ship)
+    {
+        var gate = campaign.Local.Rocks.FirstOrDefault(r => r.Id.Value == 100 + run.GatesPassed);
+        if (gate is null || Numerics.Distance(gate.Position, ship.Position) >= 50) return false;
+        run.GatesPassed++;
+        return run.GatesPassed == 5;
     }
 }
