@@ -85,7 +85,7 @@ internal sealed partial class FarClaimGame
         foreach (var i in route)
         {
             if (FirstSaleComplete && i < 6) continue;
-            if (i == 14 && UncrewedShip() != null) return 20;
+            if (i == 14 && !LessonMet(20) && UncrewedShip() != null) return 20;
             if (i == 22 && campaign.State.Progress is { RequiresCorridorProof: true, CorridorProof: null } &&
                 campaign.QuoteCorridorProof(CorridorEvidence.ReserveEndurance) != null) return 23;
             // A first miner earns wages while a second crew learns freight.
