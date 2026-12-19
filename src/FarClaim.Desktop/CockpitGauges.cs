@@ -72,46 +72,77 @@ internal sealed partial class FarClaimGame
 
     private static int FullBays(Ship ship) => (int)MathF.Floor(ship.Cargo.Total * HoldBays / (float)Math.Max(1, ship.Capacity) + 1e-4f);
 
+    private static readonly Vector2 FlightScope = new(119, 798);
+
     private void DrawFlightDials(Ship ship, Sector sector)
     {
         // Leave the lane below the counters clear for concurrent fault and thermal warnings.
-        var radar = new Vector2(103, 797);
-        DrawRadar(radar, sector, ship);
-        draw.Center("2.6K U", new(103, 857), 13, Ink.Dim);
+        var at = FlightScope;
+        DrawRadar(at, sector, ship);
         var speed = ship.Velocity.Length();
         var heading = CompassDegrees((int)MathF.Round(MathHelper.ToDegrees(ship.Heading)));
-        DrawTrimmed(ship.Name, 192, 746, 194, 16, Ink.Dim);
-        draw.Head($"{speed:000}", 190, 765, 48, Ink.Text);
-        draw.Text("U/S", 279, 787, 15, Ink.Dim);
-        draw.Text($"HDG {heading:000}", 192, 823, 17, Cyan);
-        DrawTrimmed(DriveMode(ship), 192, 849, 172, 14, Ink.Dim);
+        var speedText = $"{speed:000}";
+        draw.Head(speedText, 213, 747, TextSizeInside(draw.Display, speedText, 47, 84, 53), Ink.Text);
+        draw.Text("U/S", 302, 772, 14, Ink.Dim);
+        draw.Center($"HDG {heading:000}", new(594, 822), 15, Ink.Text);
+        DrawTrimmed(ship.Name, 214, 805, 128, 16, Ink.Dim);
+        DrawTrimmed(DriveMode(ship), 214, 834, 124, 14, Ink.Dim);
 
         var hull = ship.HitPoints / ship.MaximumHull;
         var shield = ship.MaximumShield == 0 ? 0 : ship.Shield / ship.MaximumShield;
         var hullColor = ImpactGaugeTint(ImpactOutcome.Hull, hull < .3f ? Ink.Red : Ink.Mint);
         var shieldColor = ImpactGaugeTint(ImpactOutcome.Shield, Cyan);
-        var at = new Vector2(402, 801);
-        Ring(51, hull, hullColor);
-        Ring(39, shield, shieldColor);
-        var bow = X(Campaign.Unit(ship.Heading));
-        var port = new Vector2(-bow.Y, bow.X);
-        draw.Polyline([at - bow * 13 - port * 11, at + bow * 18,
-            at - bow * 13 + port * 11, at], Ink.Text, 3, true);
-        if (speed > 1) draw.Circle(at + X(ship.Velocity) / speed * 28, 3, Ink.Mint, 4);
-        Counter(476, 761, "HULL", $"{ship.HitPoints:0}/{ship.MaximumHull}", hullColor, Mark.Security);
-        Counter(476, 801, "SHIELD", $"{ship.Shield:0}/{ship.MaximumShield}", shieldColor, Mark.Patrol);
+        Ring(70, hull, hullColor);
+        Ring(61, shield, shieldColor);
+        DrawMark(Mark.Security, new(369, 761), 11, hullColor);
+        DrawMark(Mark.Patrol, new(369, 818), 11, shieldColor);
+        draw.Text("HULL", 391, 753, 14, hullColor);
+        draw.Text("SHIELD", 391, 810, 14, shieldColor);
+        var hullReadout = $"{ship.HitPoints:0}/{ship.MaximumHull}";
+        var shieldReadout = $"{ship.Shield:0}/{ship.MaximumShield}";
+        draw.Text(hullReadout, 359, 775, TextSizeInside(draw.Mono, hullReadout, 21, 116, 28), Ink.Text);
+        draw.Text(shieldReadout, 359, 832, TextSizeInside(draw.Mono, shieldReadout, 21, 116, 28), Ink.Text);
 
+        const int meters = 738;
+        var headingCenter = new Vector2(594, 780);
+        var bow = X(Campaign.Unit(ship.Heading));
+        var side = new Vector2(-bow.Y, bow.X);
+        draw.Circle(headingCenter, 36, Ink.BorderBright, 2);
+        for (var i = 0; i < 12; i++)
+        {
+            var axis = X(Campaign.Unit(i * MathF.Tau / 12));
+            draw.Line(headingCenter + axis * 34, headingCenter + axis * (i % 3 == 0 ? 44 : 39), Ink.Dim, 2);
+        }
+        draw.Polyline([headingCenter - bow * 15 - side * 13, headingCenter + bow * 22,
+            headingCenter - bow * 15 + side * 13, headingCenter], Cyan, 3, true);
+        // Bearings use the same world axes as the scope and are separate from the velocity pip.
+        var bearing = leadDirection;
+        var tint = leadDirection != null ? Ink.Red : Ink.Amber;
+        if (bearing == null)
+        {
+            var destination = LockedGate(ship) ?? CutterTarget?.Position;
+            if (destination == null && SortieTaskFor(ship, sector) == SortieTask.Survey)
+                destination = sector.Rocks.MinBy(rock => System.Numerics.Vector2.DistanceSquared(rock.Position, ship.Position))?.Position;
+            if (destination is { } target && target != ship.Position) bearing = Vector2.Normalize(X(target - ship.Position));
+        }
+        if (bearing is { } arrow)
+        {
+            var cross = new Vector2(-arrow.Y, arrow.X);
+            var tip = headingCenter + arrow * 36;
+            draw.Polyline([tip + arrow * 13 - cross * 8, tip, tip + arrow * 13 + cross * 8], tint, 4);
+        }
+        if (speed > 1) draw.Circle(headingCenter + X(ship.Velocity) / speed * 32, 4, Ink.Mint, 4);
         var load = ship.Cargo.Total / (float)Math.Max(1, ship.Capacity);
         var heat = HeatBand(ship.Heat);
         var holdColor = load > 1 ? Ink.Red : load == 1 ? Ink.Amber : Cyan;
         var heatColor = heat == 2 ? Ink.Red : heat == 1 ? Ink.Amber : Cyan;
-        Counter(738, 748, ship.Packed.Total == 0 ? "HOLD" : $"HOLD +{ship.Packed.Total} V",
+        Counter(meters, 748, ship.Packed.Total == 0 ? "HOLD" : $"HOLD +{ship.Packed.Total} V",
             $"{ship.Cargo.Total}/{ship.Capacity} T", holdColor, Mark.Depot);
-        Counter(738, 795, heat == 2 ? "CRITICAL" : heat == 1 ? "HIGH" : "HEAT",
+        Counter(meters, 795, heat == 2 ? "CRITICAL" : heat == 1 ? "HIGH" : "HEAT",
             $"{ship.Heat:0}%", heatColor, Mark.Core);
         Strip(778, load, holdColor);
         Strip(825, ship.Heat / 100, heatColor);
-        if (heat == 2) draw.AaRect(736, 823, 225, 9, Ink.Alpha(Ink.Red, (int)(255 * HeatRimAlpha(ship.Heat, worldTime))), 2);
+        if (heat == 2) draw.AaRect(meters - 2, 823, 225, 9, Ink.Alpha(Ink.Red, (int)(255 * HeatRimAlpha(ship.Heat, worldTime))), 2);
 
         void Ring(float radius, float fraction, Color color)
         {
@@ -122,9 +153,9 @@ internal sealed partial class FarClaimGame
 
         void Strip(int y, float fraction, Color color)
         {
-            draw.Rect(738, y, 221, 5, Ink.Line);
-            draw.Rect(738, y, 221 * Math.Clamp(fraction, 0, 1), 5, color);
-            for (var i = 1; i < 10; i++) draw.Rect(738 + i * 22, y, 2, 5, Ink.Background);
+            draw.Rect(meters, y, 221, 5, Ink.Line);
+            draw.Rect(meters, y, 221 * Math.Clamp(fraction, 0, 1), 5, color);
+            for (var i = 1; i < 10; i++) draw.Rect(meters + i * 22, y, 2, 5, Ink.Background);
         }
 
         void Counter(int x, int y, string name, string value, Color color, Mark glyph)

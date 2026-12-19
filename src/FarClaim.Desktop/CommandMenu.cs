@@ -14,7 +14,6 @@ internal sealed partial class FarClaimGame
     private void ToggleCommands()
     {
         var wasOpen = ExpandedCommands;
-        if (campaign.State.TacticalPaused) Apply(new SetTacticalPause(false));
         flightTacticsExpanded = fleetOutlinerExpanded = false;
         commandMenuOpen = !wasOpen;
         radialPinned = false;
@@ -25,7 +24,13 @@ internal sealed partial class FarClaimGame
         var open = ExpandedCommands;
         var box = CommandToggle;
         CutFill(box, 12, Instrument);
-        Control(box, "COMMAND MENU", ToggleCommands, selected: open, style: ControlStyle.Tab,
+        void Select()
+        {
+            var paused = campaign.State.TacticalPaused;
+            ToggleCommands();
+            if (paused) Apply(new SetTacticalPause(false));
+        }
+        Control(box, "COMMAND MENU", Select, selected: open, style: ControlStyle.Tab,
             glyph: Mark.Menu, visible: campaign.State.TacticalPaused ? "RESUME" : open ? "CLOSE" : "COMMAND",
             accessibleText: campaign.State.TacticalPaused ? "Resume tactics and close commands" : open ? "Close command menu" : "Open decks, settings and fleet commands");
     }

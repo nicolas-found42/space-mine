@@ -9,6 +9,7 @@ internal sealed partial class FarClaimGame
 {
     private bool hostileBoostPresented;
     private bool gimbalLeadPresented;
+    private Vector2? leadDirection;
     private bool flakPresented;
     private string? presentedFault;
 
@@ -16,6 +17,7 @@ internal sealed partial class FarClaimGame
     {
         hostileBoostPresented = false;
         gimbalLeadPresented = false;
+        leadDirection = null;
         flakPresented = false;
         presentedFault = null;
     }
@@ -98,6 +100,7 @@ internal sealed partial class FarClaimGame
         }
         draw.Dash(mark, pip, Ink.Alpha(Ink.Red, 150), 5, 1.4f);
         var axis = pip - Project(ship.Position);
+        if (axis.LengthSquared() > 1) leadDirection = Vector2.Normalize(axis);
         if (axis.LengthSquared() > 180 * 180)
         {
             var normal = Vector2.Normalize(axis);
@@ -106,7 +109,7 @@ internal sealed partial class FarClaimGame
             draw.Dash(from, to, Ink.Alpha(Ink.Background, 180), 15, 4);
             draw.Dash(from, to, sight, 15, 2.4f);
             var side = new Vector2(-normal.Y, normal.X);
-            var vertex = Vector2.Lerp(from, to, .58f);
+            var vertex = Vector2.Lerp(from, to, .65f);
             draw.Polyline([vertex - normal * 14 - side * 8, vertex, vertex - normal * 14 + side * 8], sight, 3);
         }
         for (var i = 0; i < 4; i++)
@@ -119,7 +122,11 @@ internal sealed partial class FarClaimGame
         draw.Circle(pip, 14, sight, 2.5f, 24);
         draw.Line(pip - new Vector2(23, 0), pip - new Vector2(8, 0), sight, 2.5f);
         draw.Line(pip + new Vector2(8, 0), pip + new Vector2(23, 0), sight, 2.5f);
-        if (offline) draw.Line(pip - new Vector2(10, -10), pip + new Vector2(10, -10), sight, 3);
+        if (offline)
+        {
+            draw.Line(pip - new Vector2(10, -10), pip + new Vector2(10, -10), sight, 3);
+            draw.Line(pip - new Vector2(10, 10), pip + new Vector2(10, 10), sight, 3);
+        }
         gimbalLeadPresented = true;
     }
 

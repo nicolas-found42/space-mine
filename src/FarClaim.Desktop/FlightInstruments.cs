@@ -10,7 +10,7 @@ internal sealed partial class FarClaimGame
 
     private static bool ScanAvailable(Ship ship) => ship.ScanCooldown == 0 && !Campaign.PowerShed(ship, Slot.Scanner);
 
-    private void DrawSurveyAction(Ship ship, Sector sector)
+    private void DrawSurveyAction(Ship ship, Sector sector, bool detailed)
     {
         var rock = sector.Rocks.MinBy(r => System.Numerics.Vector2.DistanceSquared(r.Position, ship.Position));
         var delta = rock == null ? default : rock.Position - ship.Position;
@@ -21,29 +21,28 @@ internal sealed partial class FarClaimGame
         var prompt = Campaign.PowerShed(ship, Slot.Scanner) ? "Scanner unpowered" :
             ship.ScanCooldown > 0 ? $"Scan in {ship.ScanCooldown / (float)Campaign.TicksPerSecond:0.0} s" :
             $"Press {ScanKey} to scan";
-        var mode = campaign.State.DirectionalScan ? "CONE" : "360";
-        var label = rock == null ? $"SURVEY  {mode}" : $"{mode}   BRG {bearing:000}   {delta.Length():0} U";
-        draw.Text(label, 1100, 746, TextSizeInside(draw.Mono, label, 16, 286, 21), Ink.Text);
-        Control(new(1099, 771, 290, 48), "SURVEY SCAN", () => pendingSurvey = true,
+        var cone = campaign.State.DirectionalScan;
+        var mode = cone ? "CONE" : "360";
+        var label = rock == null ? $"SURVEY {mode}   /   {reach:0} U" :
+            $"{mode}   BRG {bearing:000}   {delta.Length():0} / {reach:0} U";
+        draw.Center(label, new(1201, 745), TextSizeInside(draw.Mono, label, 18, 370, 22), Ink.Text);
+        Control(new(1016, 772, 370, 50), "SURVEY SCAN", () => pendingSurvey = true,
             ready && !ship.Docked && !campaign.State.TacticalPaused && !planningPaused && !RadialOpen,
-            style: ControlStyle.Primary, visible: prompt, accessibleText: prompt, yHitOffset: FlightHudOffset,
+            style: ControlStyle.Primary, glyph: Mark.Scanner, visible: prompt, accessibleText: prompt, yHitOffset: FlightHudOffset,
             disabledReason: ready ? "Return to flight" : prompt);
-        var scope = new Vector2(1053, 781);
-        draw.Circle(scope, 31, Ink.Alpha(tint, 130), 2);
-        draw.Circle(scope, 17, Ink.Alpha(tint, 105), 2);
-        var heading = ship.Heading;
-        var start = campaign.State.DirectionalScan ? heading - Campaign.ScanHalfAngle : 0;
-        draw.Arc(scope, 34, start, campaign.State.DirectionalScan ? 2 * Campaign.ScanHalfAngle : MathF.Tau, tint, 3);
-        draw.Line(scope, scope + X(Campaign.Unit(heading)) * 31, Cyan, 3);
-        if (rock != null && reach > 0)
+        draw.Center(MovementHint, new(1201, 832), TextSizeInside(draw.Mono, MovementHint, 15, 370, 20), Ink.Text);
+        // The scanner and radar share one world scale and orientation.
+        var scope = detailed ? new Vector2(102, 802) : FlightScope;
+        var radius = Math.Min(50, reach / RadarUnitsPerPixel);
+        var start = cone ? ship.Heading - Campaign.ScanHalfAngle : 0;
+        if (radius > 0)
+            draw.Arc(scope, radius, start, cone ? 2 * Campaign.ScanHalfAngle : MathF.Tau, tint, 2);
+        if (rock != null && delta.LengthSquared() > 0)
         {
-            var at = scope + Vector2.Clamp(X(delta) * (31 / reach), new(-31), new(31));
-            if (delta.Length() > reach) at = scope + Vector2.Normalize(X(delta)) * 31;
-            draw.Circle(at, 4, tint, 5);
+            var point = scope + Vector2.Normalize(X(delta)) * Math.Min(50, delta.Length() / RadarUnitsPerPixel);
+            draw.Circle(point, 3, Ink.Background, 4);
+            draw.Circle(point, 3, tint, 3);
         }
-        draw.Circle(scope, 2, Ink.Text, 3);
-        draw.Center($"{reach:0} U", new(scope.X, 816), 12, Ink.Dim);
-        draw.Text(MovementHint, 1099, 830, TextSizeInside(draw.Mono, MovementHint, 14, 290, 22), Ink.Dim);
     }
 
     private void DrawLocalInstruments(Ship ship)
@@ -72,16 +71,17 @@ internal sealed partial class FarClaimGame
             return;
         }
         var seconds = (ship.FaultTicks + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond;
-        var label = $"EVADE  /  {seconds}S";
-        var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 16)) + 36;
+        var label = $"GUN OFFLINE {seconds}S  /  EVADE";
+        var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 19)) + 42;
         for (var side = 1; side >= -1; side -= 2)
         {
             var at = (int)center.Y + side * (pilotHit.Height / 2 + 48);
-            var box = new Rectangle((int)center.X - width / 2, at - 17, width, 34);
+            var box = new Rectangle((int)center.X - width / 2, at - 21, width, 42);
             if (!Reserve(box, 6)) continue;
             CutFill(box, 7, Ink.Red);
-            draw.Center(label, new(box.Center.X, at - 9), 16, Ink.Background);
-            draw.Line(new(center.X, at - side * 17), new(center.X, at - side * 34), Ink.Red, 2);
+            DrawMark(Mark.Lock, new(box.Left + 14, at), 8, Ink.Background);
+            draw.Center(label, new(box.Center.X + 8, at - 11), 19, Ink.Background);
+            draw.Line(new(center.X, at - side * 21), new(center.X, at - side * 34), Ink.Red, 2);
             return;
         }
     }
@@ -110,7 +110,7 @@ internal sealed partial class FarClaimGame
     {
         var label = CutterBlocked ? CutterLabel : $"{rock.Units} T {ShortMaterial(rock.Material)}";
         var ship = campaign.Flagship;
-        var mode = ActiveTool == 0 ? "BULK CUT" : CutModeNames[ActiveTool].Name;
+        var mode = ToolLabel == "BULK" ? "BULK CUT" : ToolLabel;
         var detail = $"{mode}  ·  {Math.Max(0, ship.Capacity - ship.Cargo.Total)} T FREE";
         var width = (int)MathF.Ceiling(Math.Max(draw.Mono.Measure(label, 20) + 56, draw.Mono.Measure(detail, 15) + 32));
         var offset = radius + 58;

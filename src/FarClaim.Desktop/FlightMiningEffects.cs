@@ -180,6 +180,7 @@ internal sealed partial class FlightEffects
                 var rim = Ink.Alpha(Ink.Mint, (int)(225 * light));
                 draw.Circle(beam.To, radius, Ink.Alpha(Ink.Background, (int)(205 * light)), radius * .45f, 24);
                 draw.Circle(beam.To, radius, rim, radius * .23f, 24);
+                draw.Line(beam.From, beam.To, Ink.Alpha(beam.Tint, (int)(184 * light)), radius * .25f);
                 draw.Circle(beam.To, radius * .22f, Ink.Alpha(Ink.Text, (int)(250 * light)), radius * .25f, 16);
                 draw.Line(beam.To + side * radius, beam.To + side * (radius * 1.65f), rim, radius * .24f);
                 draw.Line(beam.To - side * radius, beam.To - side * (radius * 1.65f), rim, radius * .24f);

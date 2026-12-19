@@ -1437,10 +1437,20 @@ internal sealed partial class FarClaimGame
     {
         var ship = campaign.Flagship;
         var sector = campaign.Local;
-        if (ExpandedCommands || showHelm) DrawDetailedInstruments(ship, sector);
+        var detailed = ExpandedCommands || showHelm;
+        var scoop = !GuidingReturn && campaign.State.PulseTarget == null ? SkimTarget() : null;
+        var task = SortieTaskFor(ship, sector);
+        var dockAction = ShowDockAction(ship, sector);
+        var gateTarget = LockedGate(ship);
+        var freeFlight = gateTarget == null && !dockAction && constructionAnchor != sector.Id;
+        var core = CutterTarget is { Scanned: true } aimed &&
+            (campaign.State.PulseTarget != null || freeFlight && task is SortieTask.Cut or SortieTask.Complete)
+            ? aimed : null;
+        var survey = freeFlight && scoop == null && core == null && task == SortieTask.Survey &&
+            !compressedContacts && !CombatInterrupt(ship);
+        if (detailed) DrawDetailedInstruments(ship, sector);
         else DrawFlightDials(ship, sector);
         Surface(new(997, 733, 411, 138), CutterBlocked ? Ink.Amber : Cyan);
-        var scoop = !GuidingReturn && campaign.State.PulseTarget == null ? SkimTarget() : null;
         if (scoop == null && (!GuidingReturn || ship.Cargo.Total >= ship.Capacity)) DrawMiningJobStrip(ship);
         var output = FlightPerformance.ThrustOutput(ship.Heat);
         if (output < .995f)
@@ -1457,22 +1467,15 @@ internal sealed partial class FarClaimGame
         else if (ship.OverheatMask != 0 || ship.RepairPaste > 0)
             draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
 
-        if (scoop is { } cloud &&
-            !ShowDockAction(ship, sector) && LockedGate(ship) == null && constructionAnchor != sector.Id)
-            DrawScoop(ship, cloud);
-        else if (CutterTarget is { Scanned: true } target &&
-            (campaign.State.PulseTarget != null || LockedGate(ship) is null && !ShowDockAction(ship, sector) &&
-                constructionAnchor != sector.Id && SortieTaskFor(ship, sector) is SortieTask.Cut or SortieTask.Complete))
-            DrawCoreReadout(target);
-        else if (LockedGate(ship) is { } gate) DrawGateCard(ship, gate);
-        else if (ShowDockAction(ship, sector)) DrawDockAction(ship, sector);
+        if (scoop is { } cloud && freeFlight) DrawScoop(ship, cloud);
+        else if (core != null) DrawCoreReadout(core);
+        else if (gateTarget is { } gate) DrawGateCard(ship, gate);
+        else if (dockAction) DrawDockAction(ship, sector);
         else if (constructionAnchor == sector.Id && campaign.AssessAnchor(sector.Id) is { } anchor) DrawAnchorCard(ship, anchor);
-        else if (SortieTaskFor(ship, sector) == SortieTask.Survey && !compressedContacts && !CombatInterrupt(ship))
-            DrawSurveyAction(ship, sector);
+        else if (survey) DrawSurveyAction(ship, sector, detailed);
         else
         {
             var instruction = FlightInstruction(ship, sector);
-            var task = SortieTaskFor(ship, sector);
             var topic = !CombatInterrupt(ship) && (task is SortieTask.Survey or SortieTask.Cut or SortieTask.Collect)
                 ? $"FIRST SORTIE · {TonsToLoad} T TO LOAD"
                 : instruction.Topic;
@@ -1823,11 +1826,12 @@ internal sealed partial class FarClaimGame
         };
     }
 
+    private const float RadarUnitsPerPixel = 52f;
+
     private void DrawRadar(Vector2 center, Sector sector, Ship ship)
     {
         const float reachRadius = 50f;
-        const float worldUnitsPerPixel = 52f;
-        Vector2 Offset(Numerics position) => X(position - ship.Position) / worldUnitsPerPixel;
+        Vector2 Offset(Numerics position) => X(position - ship.Position) / RadarUnitsPerPixel;
         draw.Glow(center, 121, Ink.Alpha(Cyan, 82));
         draw.Circle(center, reachRadius + 4, Ink.Alpha(Cyan, 96), 1.5f);
         draw.Circle(center, 37, Ink.Alpha(Cyan, 58), 1.1f, 24);
@@ -1935,8 +1939,8 @@ internal sealed partial class FarClaimGame
             CutFill(ToolMenuButton, 12, Instrument);
             Control(ToolMenuButton, "QUICK-CUT RADIAL", () => radialPinned = !radialPinned,
                 selected: RadialOpen, style: ControlStyle.Tab, glyph: Mark.Mine,
-                visible: RadialOpen ? "CLOSE TOOLS" : $"{CutModeNames[cutMode].Name}  /  TOOLS",
-                accessibleText: $"Cutter tools · {CutModeNames[cutMode].Label} · {(RadialOpen ? "close" : "open")}");
+                visible: RadialOpen ? "CLOSE TOOLS" : $"{ToolLabel}  /  TOOLS",
+                accessibleText: $"Cutter tools · {CutModeNames[ActiveTool].Label} · {(RadialOpen ? "close" : "open")}");
         }
         DrawSeismograph();
         if (CombatInterrupt(ship) || CutterBlocked && SortieTaskFor(ship, sector) == SortieTask.Cut) return;

@@ -40,10 +40,14 @@ internal sealed partial class FarClaimGame
             var label = ActiveTool == 4 ? "Find a fuel ice cloud" : campaign.Flagship.Heat >= 80 && cutterHeld ? $"Release {HeldToolKey} to cool" :
                 mining?.Job == MiningJob.Extracting ? $"{tool}   {rock.Fracture / Campaign.Hardness(rock):0%} fractured" :
                 $"Hold {CutKey} · {tool}";
-            DrawTrimmed(label, 1015, 775, 365, 21, Ink.Text);
+            if (mining?.Job == MiningJob.Extracting && campaign.Flagship.Heat < 80)
+            {
+                var work = $"Hold {HeldToolKey}   /   {rock.Fracture / Campaign.Hardness(rock):0%} fractured";
+                draw.Head(work, 1015, 769, TextSizeInside(draw.Display, work, 30, 365, 33), Ink.Mint);
+            }
+            else DrawTrimmed(label, 1015, 775, 365, 21, Ink.Text);
             var fraction = Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1);
-            draw.Rect(1015, 804, 366, 6, Ink.Line);
-            draw.Rect(1015, 804, 366 * fraction, 6, Ink.Mint);
+            Segments(1015, 805, 366, 8, fraction, Ink.Mint, 24);
             var toolHint = controllerActive
                 ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} tool · {BrakeKey} brake"
                 : $"{BrakeKey} brake · Fly close to collect cargo";

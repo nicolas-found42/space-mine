@@ -66,6 +66,7 @@ internal sealed partial class FarClaimGame
                 if (hotspots.Any(h => h.Label is "LIMIT ORDERS" or "LEDGER"))
                     throw new InvalidOperationException("Closed order tools registered a hidden action.");
                 click("ORDER TOOLS");
+                captureNext = "160a-order-tools";
                 // A locked purchase keeps its blocker and draws no balance for a trade that cannot happen.
                 campaign.Of(Banner.Freehold).Credits = 0;
                 break;
@@ -73,7 +74,6 @@ internal sealed partial class FarClaimGame
                 if (Shown($"→ {-campaign.TradeQuote(Catalog.Home, Material.Ore, 5):N0} CR"))
                     throw new InvalidOperationException("A locked purchase still promised a negative balance.");
                 Expect("BUY · BUYING FUNDS 0 CR", "The locked purchase lost its funding blocker.");
-                captureNext = "160a-order-tools";
                 click("LIMIT ORDERS");
                 break;
             case 6:
@@ -414,8 +414,12 @@ internal sealed partial class FarClaimGame
                 selectedSector = Catalog.Home;
                 break;
             }
+            case 71:
+                click("PORT DETAILS");
+                break;
             case 72:
             {
+                if (expandedPort != selectedSector) throw new InvalidOperationException("Port details did not expand over the active yard.");
                 Expect("NEEDS", "The yard hint did not name its missing inputs.");
                 Expect("ALLOY · NONE INBOUND", "A starved yard did not say that nothing is inbound.");
                 var neighbor = Catalog.Neighbors(Catalog.Home)[0];

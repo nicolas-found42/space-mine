@@ -82,6 +82,11 @@ internal sealed partial class FarClaimGame
                 ProbeClick(bulkControl.X, bulkControl.Y);
                 if (RadialOpen || cutMode != 0) throw new InvalidOperationException("The tool wheel failed to select Bulk.");
                 break;
+            case 8:
+                var survey = hotspots.Single(h => h.Label == "SURVEY SCAN").Rect.Center;
+                ProbeClick(survey.X, survey.Y);
+                if (!pendingSurvey) throw new InvalidOperationException("Clicking Scan did not queue a survey.");
+                break;
             case 9:
                 var atlasTab = hotspots.Single(h => h.Label == "ATLAS TAB").Rect.Center;
                 ProbeClick(atlasTab.X, atlasTab.Y);
