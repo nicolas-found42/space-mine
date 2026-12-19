@@ -26,7 +26,7 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private Campaign? preparedCampaign;
+    private int? preparedSeed;
     private readonly Dictionary<StoneKey, StoneJob> preparedRocks = [];
     private CancellationTokenSource? preparing;
 
@@ -35,15 +35,14 @@ internal sealed partial class FarClaimGame
         preparing?.Cancel();
         preparing?.Dispose();
         preparing = null;
-        preparedCampaign = null;
+        preparedSeed = null;
         preparedRocks.Clear();
     }
 
     private void PrepareBelts()
     {
-        if (campaign == preparedCampaign) return;
         ClearPreparedRocks();
-        preparedCampaign = campaign;
+        preparedSeed = campaign.State.Seed;
         if (Environment.ProcessorCount == 1) return;
         foreach (var sector in campaign.State.Sectors)
         {

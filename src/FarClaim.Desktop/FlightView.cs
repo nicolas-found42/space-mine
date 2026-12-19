@@ -459,7 +459,9 @@ internal sealed partial class FarClaimGame
     // preceding draws finish. Upload in painter order before starting the scene.
     private void PrepareFlightFragments()
     {
-        PrepareBelts();
+        // Reloading the same chart can reuse prepared pixels. FragmentTile still
+        // checks the complete silhouette, even for a different save with this seed.
+        if (preparedSeed != campaign.State.Seed) PrepareBelts();
         flightRocks.Clear();
         flightFlotsam.Clear();
         var current = campaign.Local;
