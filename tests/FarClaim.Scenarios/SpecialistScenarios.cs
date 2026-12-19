@@ -65,7 +65,8 @@ internal static partial class FractureScenarios
         var hits = new HashSet<float>();
         Check.Tick(game, 6, input, s =>
         {
-            if (s.Kind == NoticeKind.Beam && s.Emitter == Module.ForkCutter) hits.Add(s.From.Y);
+            if (s.Kind == NoticeKind.Beam && s.Emitter == Module.ForkCutter && s.Beam == BeamOutcome.RockCut)
+                hits.Add(s.From.Y);
         });
         Check.That(hits.SetEquals([-10, 10]) && near.Body?.Scars.Count == 1 && far.Body?.Scars.Count == 1,
             "Fork did not independently contact both pieces.");
@@ -75,6 +76,23 @@ internal static partial class FractureScenarios
         Cut(centered, new() { Assay = true });
         Check.That(centered.State.Progress.Assayed == 1 && centered.State.Progress.HandMined == 3,
             "Precision was doubled by the fork.");
+        Check.That(centered.Signals.Where(s => s.Kind == NoticeKind.Beam).All(s =>
+            s.Lane == BeamLane.Center && s.Beam == BeamOutcome.PrecisionCut), "Assay advertised twin cuts.");
+        Check.That(centered.Signals.Any(s => s.Kind == NoticeKind.Break && s.Emitter == Module.ForkCutter &&
+            s.Source == centered.Flagship.Id), "The released piece had no cutter break cue.");
+
+        var glancing = Equipped(Module.ForkCutter);
+        glancing.Local.Rocks.Clear();
+        glancing.Local.Rocks.Add(new Rock
+        {
+            Position = new(600, -10), Grade = 2, Units = 12, Id = new(1), Radius = 8, Scanned = true
+        });
+        glancing.Step(input);
+        var rays = glancing.Signals.Where(s => s.Kind == NoticeKind.Beam).ToArray();
+        Check.That(rays.Length == 2 && rays.All(s => s.Source == glancing.Flagship.Id && s.From.Y == s.To.Y) &&
+            rays[0] is { Lane: BeamLane.Port, Beam: BeamOutcome.RockCut } &&
+            rays[1] is { Lane: BeamLane.Starboard, Beam: BeamOutcome.OpenRay } && rays[0].To.X < rays[1].To.X,
+            "A fork miss was presented as a second cut, or the rays lost their independent contact distances.");
     }
 
     public static void Recovery()
@@ -93,20 +111,28 @@ internal static partial class FractureScenarios
         var sample = new Flotsam { Position = new(705, 0), Units = 2, TicksLeft = 600 };
         game.Local.Flotsam.Add(sample);
         var pull = new FlightInput { Mine = true };
-        Check.Tick(game, 4, pull);
+        var blockedBeams = new List<Signal>();
+        Check.Tick(game, 4, pull, s => { if (s.Kind == NoticeKind.Beam) blockedBeams.Add(s); });
         Check.That(sample.Velocity == default && game.Local.Rocks[0].Body?.Scars.Count == 1, "Pulled through a solid.");
+        Check.That(blockedBeams.Count > 0 && blockedBeams.All(s => s.Beam == BeamOutcome.RockCut),
+            "The haul ray presented a pull behind a solid face.");
         game.Local.Rocks[0].Position = new(762, 0);
         Check.That(game.AimedRock() == null, "Haul beam advertised the rock behind the cargo.");
-        Check.Tick(game, 8, pull);
+        var haul = new List<Signal>();
+        Check.Tick(game, 8, pull, haul.Add);
         Check.That(sample.Velocity.X < 0 && game.Flagship.Cargo.Total == 0, "Haul beam skipped the approach.");
+        Check.That(haul.Any(s => s.Kind == NoticeKind.Beam && s.Beam == BeamOutcome.CargoPull && s.To.X < 705) &&
+            haul.All(s => s.Kind != NoticeKind.Collect), "A pull resembled a cut or reported premature intake.");
         var restricted = Campaign.Deserialize(game.Serialize());
         restricted.Flagship.Fit = restricted.Flagship.Fit with
         {
             CargoGear = new() { Reserve = Partition.Exclusive, Priority = Material.Ice }
         };
-        Check.Tick(restricted, 210, pull);
+        var restrictedCollection = false;
+        Check.Tick(restricted, 210, pull, s => restrictedCollection |= s.Kind == NoticeKind.Collect);
         Check.That(restricted.Flagship.Cargo.Total == 0 && restricted.Local.Flotsam.Single().Units == 2,
             "Haul beam bypassed the hold reservation.");
+        Check.That(!restrictedCollection, "Rejected cargo triggered the collection cue.");
         var saved = Campaign.Deserialize(game.Serialize());
         for (var i = 0; i < 210 && game.Flagship.Cargo.Total == 0; i++)
         {
@@ -115,6 +141,7 @@ internal static partial class FractureScenarios
         }
         Check.That(game.Flagship.Cargo.Total == 2 && game.Local.Flotsam.Count == 0 &&
             saved.Digest() == game.Digest(), "Reeled cargo failed to reach the intake across reload.");
+        Check.That(game.Signals.Count(s => s.Kind == NoticeKind.Collect) == 1, "Accepted cargo lacked one collection cue.");
         Check.That(game.AimedRock() == game.Local.Rocks.Single(), "Beam did not reacquire the seam.");
         Cut(game, pull);
         Check.That(Total(game) == 22 && game.State.Progress.HandMined == 4, "Haul beam failed to resume cutting.");

@@ -297,11 +297,13 @@ internal sealed partial class FarClaimGame
         }
         DrawTrimmed(same ? $"FC-{ship.Id.Value:000} / {ship.Name}" : "FACTORY REFERENCE", 1035, 290, 345, 15, Ink.Amber);
         var trail = Procedural.Pigment(Draft.Paintwork.Trail, Procedural.Banners[(int)Banner.Freehold]);
+        var outlets = DrivePortsFor(mockup);
+        var heading = new Vector2(MathF.Cos(-.21f), MathF.Sin(-.21f));
         for (var side = -1; side <= 1; side += 2)
         {
-            var nozzle = new Vector2(1141 + side * 6, 418 + side * 30);
-            draw.Line(nozzle, nozzle + new Vector2(-42, 9), Ink.Alpha(trail, 155), 5);
-            draw.Glow(nozzle, 48, Ink.Alpha(trail, 122));
+            var port = side < 0 ? outlets.RearPort : outlets.RearStarboard;
+            var nozzle = new Vector2(1204, 405) + (heading * port.X + new Vector2(-heading.Y, heading.X) * port.Y) * 193;
+            DrawDrivePlume(nozzle, -heading, MathF.PI - .21f, 57, 18, .8f, trail, settings.LowFlash || settings.FieldLegibility);
         }
         DrawShipAssembly(mockup, new(1204, 405), 193, -.21f, true);
         DrawShipAssembly(mockup, new(1350, 453), 43, -.21f, true);

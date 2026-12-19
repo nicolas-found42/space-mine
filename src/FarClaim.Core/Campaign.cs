@@ -668,10 +668,16 @@ public sealed partial class Campaign
     }
 
     private void Emit(NoticeKind kind, Vector2 from, Vector2 to, Banner banner, Material material = Material.Ore,
-        ShipId? source = null, ImpactOutcome impact = ImpactOutcome.None, ShipId? subject = null, Module? emitter = null, float? scanHeading = null)
+        ShipId? source = null, ImpactOutcome impact = ImpactOutcome.None, ShipId? subject = null, Module? emitter = null,
+        float? scanHeading = null, BeamOutcome beam = BeamOutcome.OpenRay, BeamLane lane = BeamLane.Center, bool auxiliary = false)
     {
         if (!CampaignCoreIsFinite(from) || !CampaignCoreIsFinite(to)) return;
 
+        var signal = new Signal(kind, from, to, banner, material)
+        {
+            Source = source, Subject = subject, Impact = impact, Emitter = emitter, ScanHeading = scanHeading,
+            Beam = beam, Lane = lane, Auxiliary = auxiliary
+        };
         var count = signals.Count;
         if (count == 0)
         {
@@ -703,7 +709,7 @@ public sealed partial class Campaign
             if (!isAlert && count >= InfoSignalQuota)
                 return;
 
-            signals.Add(new Signal(kind, from, to, banner, material) { Source = source, Subject = subject, Impact = impact, Emitter = emitter, ScanHeading = scanHeading });
+            signals.Add(signal);
             if (synced)
             {
                 signalPriority[count] = isAlert ? (byte)1 : (byte)0;
@@ -721,7 +727,7 @@ public sealed partial class Campaign
             for (var i = 0; i < MaxSignals; i++)
             {
                 if (signalPriority[i] != 0) continue;
-                signals[i] = new Signal(kind, from, to, banner, material) { Source = source, Subject = subject, Impact = impact, Emitter = emitter, ScanHeading = scanHeading };
+                signals[i] = signal;
                 signalPriority[i] = 1;
                 signalFrom[i] = from;
                 signalTo[i] = to;

@@ -636,7 +636,7 @@ public sealed partial class Campaign
                 Damage = baseDamage,
                 TicksLeft = profile.Lifetime
             });
-            Emit(NoticeKind.Shot, spawn, spawn + heading * 29, ship.Banner, source: ship.Id);
+            Emit(NoticeKind.Shot, spawn, spawn + heading * 29, ship.Banner, source: ship.Id, emitter: ship.Fit.Gun);
             fired++;
         }
 
@@ -676,7 +676,7 @@ public sealed partial class Campaign
                 Owner = ship.Id, Emitter = auxiliary, Banner = ship.Banner, Position = spawn,
                 Velocity = aim * profile.Speed + ship.Velocity * 0.4f, Damage = damage, TicksLeft = profile.Lifetime
             });
-            Emit(NoticeKind.Shot, spawn, spawn + aim * 29, ship.Banner, source: ship.Id);
+            Emit(NoticeKind.Shot, spawn, spawn + aim * 29, ship.Banner, source: ship.Id, emitter: auxiliary, auxiliary: true);
         }
         ship.Heat = Math.Min(100f, ship.Heat + weapon.Heat * 0.39f);
     }

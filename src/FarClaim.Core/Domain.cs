@@ -443,6 +443,8 @@ public readonly record struct Radio(string Text, NoticeKind Kind, long Tick)
 }
 
 public enum ImpactOutcome { None, Scrape, Shield, ShieldBreak, Hull }
+public enum BeamOutcome { OpenRay, RockCut, PrecisionCut, StripCut, CorePulse, HullStop, CargoStop, CargoPush, CargoPull }
+public enum BeamLane { Center, Port, Starboard }
 public readonly record struct DriveSample(float Thrust, float Brake, float Reverse = 0, float Strafe = 0, bool Boosting = false);
 
 public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, Banner Banner, Material Material = Material.Ore)
@@ -452,6 +454,9 @@ public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, 
     public ShipId? Source { get; init; }
     public ShipId? Subject { get; init; }
     public ImpactOutcome Impact { get; init; }
+    public BeamOutcome Beam { get; init; }
+    public BeamLane Lane { get; init; }
+    public bool Auxiliary { get; init; }
 
     public bool IsFinite() => DomainGuard.IsFinite(From) && DomainGuard.IsFinite(To);
 

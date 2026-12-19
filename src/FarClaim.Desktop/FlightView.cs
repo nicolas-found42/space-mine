@@ -272,16 +272,16 @@ internal sealed partial class FarClaimGame
     private const float SkyEaseSeconds = .16f;
     private float skyEaseLeft;
     private readonly record struct SectorVista(Vector2 Anchor, float Diameter, float Drift, float Glow);
-    private readonly record struct HullSockets(Vector2 Scanner, Vector2 Tool, Vector2 Gun, Vector2 Cargo, Vector2 Engine);
+    private readonly record struct HullSockets(Vector2 Scanner, Vector2 Cargo);
     private static readonly Vector2 PlantSocket = new(-.105f, .151f);
     private bool driftVectorShown;
 
     private static readonly HullSockets[] Sockets =
     [
-        new(new(-.14f, -.30f), new(.33f, -.16f), new(.29f, .17f), new(-.17f, .34f), new(-.32f, .16f)),
-        new(new(-.11f, -.29f), new(.29f, -.11f), new(.34f, .12f), new(-.07f, .32f), new(-.40f, .13f)),
-        new(new(-.21f, -.29f), new(.30f, -.17f), new(.29f, .20f), new(-.14f, .31f), new(-.36f, .10f)),
-        new(new(-.18f, -.34f), new(.24f, -.20f), new(.26f, .23f), new(-.15f, .36f), new(-.33f, .23f))
+        new(new(-.14f, -.30f), new(-.17f, .34f)),
+        new(new(-.11f, -.29f), new(-.07f, .32f)),
+        new(new(-.21f, -.29f), new(-.14f, .31f)),
+        new(new(-.18f, -.34f), new(-.15f, .36f))
     ];
 
     private static readonly SectorVista[] Vistas =
@@ -508,7 +508,9 @@ internal sealed partial class FarClaimGame
         {
             var radius = VisibleStationRadius(port, current, ship);
             berthCuePresented = radius > 0;
-            if (sceneryBounds.Intersects(WorldBox(Numerics.Zero, StationRadius(port))))
+            // The projecting slip extends beyond the station's main label exclusion.
+            var extent = port.Build is null ? StationRadius(port) : Math.Max(StationRadius(port), (218 + port.Level * 25) * 1.1f);
+            if (sceneryBounds.Intersects(WorldBox(Numerics.Zero, extent)))
             {
                 DrawStationModel(port, current);
                 DrawBerthApproach(ship, current);
@@ -546,7 +548,6 @@ internal sealed partial class FarClaimGame
             if (rock is { Scanned: true, Material: Material.Ice } && !compressedContacts)
                 DrawVapor(rock);
             DrawStone(spec.Biome, rock, point, radius * 2.45f, 1 / FlightZoom, visual);
-            DrawScarEmbers(spec.Biome, rock, point, radius * 2.45f);
             if (rock.Body != null && !compressedContacts && Numerics.DistanceSquared(ship.Position, rock.Position) < 640 * 640)
                 DrawOpening(rock, current, point);
             var resonating = rock.NotchTicks > 0 || campaign.State.PulseTarget == rock.Id;
@@ -586,15 +587,7 @@ internal sealed partial class FarClaimGame
                 DrawPiece(spec.Biome, debris.Material, point, piece, 1, 1 / FlightZoom, visual);
                 continue;
             }
-            var upper = point + new Vector2(-1, -7);
-            var lower = point + new Vector2(2, 6);
-            var left = point + new Vector2(-6, 0);
-            var right = point + new Vector2(6, -2);
-            draw.Glow(point, 30, Ink.Alpha(color, 88));
-            draw.Line(left, upper, Ink.Mix(color, Ink.Text, .36f), 1.9f);
-            draw.Line(upper, right, color, 2);
-            draw.Line(right, lower, color, 2);
-            draw.Line(lower, left, Ink.Alpha(color, 190), 1.5f);
+            DrawLooseMaterial(debris, point, color);
         }
         foreach (var (contact, _) in detailContacts) DrawShipModel(contact, false);
         DrawShipModel(ship, true);
@@ -613,7 +606,7 @@ internal sealed partial class FarClaimGame
         draw.End();
         DrawEmissiveBloom();
         draw.Begin(RenderWorldMatrix, BlendState.Additive);
-        effects.Draw(draw, RenderWorldMatrix, FlightSafe, compressedContacts);
+        effects.Draw(draw, RenderWorldMatrix, FlightSafe, compressedContacts, ship.Id, CutterTipDistance(ship));
         DrawShockwaveRing();
         draw.End();
         draw.UseWorldPrimitives(null);
@@ -663,6 +656,39 @@ internal sealed partial class FarClaimGame
         driftVectorShown = true;
     }
 
+    private void DrawLooseMaterial(Flotsam debris, Vector2 point, Color tint)
+    {
+        // Raw chips keep their own facets. Packed loads have dark straps
+        // across a light face. Neither uses the projectile trail vocabulary.
+        var span = 4f + Math.Min(4f, MathF.Sqrt(debris.Units));
+        var axis = debris.Material switch
+        {
+            Material.Ice => new Vector2(.45f, -.89f),
+            Material.Silica => new Vector2(.87f, .5f),
+            _ => new Vector2(.96f, -.28f)
+        };
+        var raw = debris.Material is Material.Ore or Material.Ice or Material.Silica;
+        var along = axis * (debris.Material == Material.Ice ? span * 1.25f : span);
+        var side = new Vector2(-axis.Y, axis.X) * (span * .63f);
+        var light = Ink.Mix(tint, Ink.Text, .56f);
+        draw.Glow(point, span * 5, Ink.Alpha(tint, settings.LowFlash ? 32 : 80));
+        draw.Line(point - along, point + along, Ink.Background, span * 1.65f);
+        draw.Line(point - along * .84f, point + along * .84f, Ink.Mix(Ink.Background, tint, .53f), span * 1.2f);
+        draw.Line(point - along * .84f, point + along * .57f, tint, span * .68f);
+        if (compressedContacts) return;
+        draw.Line(point - along * .74f - side * .74f, point + along * .44f - side * .74f, light, 1.3f);
+        if (raw)
+        {
+            draw.Line(point - along * .36f - side * .74f, point + along * .29f + side * .53f, light, 1.2f);
+            draw.Line(point + along * .44f - side * .74f, point + along, tint, 1.4f);
+        }
+        else
+        {
+            draw.Line(point - along * .45f - side, point - along * .45f + side, Ink.Background, 1.6f);
+            draw.Line(point + along * .45f - side, point + along * .45f + side, Ink.Background, 1.6f);
+        }
+    }
+
     private void DrawAssayedSeam(Rock rock, Vector2 point, Color tint)
     {
         var heading = rock.Id.Value * .67f;
@@ -687,83 +713,77 @@ internal sealed partial class FarClaimGame
     {
         var point = X(shot.Position);
         var velocity = X(shot.Velocity);
-        if (velocity.LengthSquared() == 0) return;
-        var axis = Vector2.Normalize(velocity);
+        var speedSquared = velocity.LengthSquared();
+        if (!(speedSquared > 0) || !float.IsFinite(speedSquared)) return;
+        var axis = velocity / MathF.Sqrt(speedSquared);
         var across = new Vector2(-axis.Y, axis.X);
-        var tint = Procedural.Banners[(int)shot.Banner];
-        if (sparse)
-        {
-            var tail = point - axis * 13;
-            switch (shot.Banner)
-            {
-                case Banner.Meridian:
-                    draw.Line(tail + across * 2.2f, point, tint, 1.25f);
-                    draw.Line(tail - across * 2.2f, point, tint, 1.25f);
-                    break;
-                case Banner.Cinder:
-                    draw.Line(tail + across * 3.5f, point, tint, 1.8f);
-                    draw.Line(tail - across * 3.5f, point, tint, 1.8f);
-                    break;
-                case Banner.Vesper:
-                    var angle = MathF.Atan2(axis.Y, axis.X);
-                    draw.Arc(tail, 4, angle - .95f, 1.9f, tint, 1.6f, 6);
-                    draw.Line(point - axis * 6, point, tint, 1.5f);
-                    break;
-                default:
-                    draw.Line(tail, point, tint, 2.6f);
-                    break;
-            }
-            draw.Line(point - .8f * axis, point + 2 * axis, Ink.Mix(tint, Color.White, .66f), 1.5f);
-            return;
-        }
+        var banner = Procedural.Banners[(int)shot.Banner];
+        var accent = FlightEffects.ToolColor(shot.Emitter, banner);
+        var quiet = settings.LowFlash || reducedMotion;
+        var core = Ink.Mix(accent, Ink.Text, quiet ? .34f : .66f);
+        var stroke = Math.Clamp(1f / FlightZoom, 1f, 1.75f);
 
-        var core = Ink.Mix(tint, Color.White, .72f);
-        var accent = FlightEffects.ToolColor(shot.Emitter, tint);
-        switch (shot.Emitter)
-        {
-            case Module.PrismDriver:
-                draw.Polyline([point + axis * 5, point + across * 4, point - axis * 12, point - across * 4],
-                    accent, 1.8f, closed: true);
-                draw.Line(point - axis * 16, point, core, 1.6f);
-                return;
-            case Module.StasisOrb:
-                if (!settings.LowFlash) draw.Glow(point, 30, Ink.Alpha(accent, 110));
-                draw.Circle(point, 7, accent, 1.4f, 16);
-                draw.Circle(point, 3, core, 2, 10);
-                return;
-            case Module.ShieldLeech:
-                var heading = MathF.Atan2(axis.Y, axis.X);
-                draw.Arc(point, 7, heading + 1.8f, 2.68f, accent, 2, 12);
-                draw.Arc(point - axis * 7, 8, heading + 1.8f, 2.68f, accent, 1.5f, 12);
-                draw.Line(point - axis * 6, point + axis * 3, core, 2);
-                return;
-        }
+        // The trailing mark identifies the faction by shape, including the compressed contact view.
+        var tail = point - axis * 17;
+        var shoulder = point - axis * 11;
+        var wake = Ink.Alpha(banner, sparse ? 204 : 156);
         switch (shot.Banner)
         {
-            case Banner.Freehold:
-                draw.Line(point - axis * 26, point, Ink.Alpha(tint, 110), 5);
-                draw.Line(point - axis * 17, point, core, 1.7f);
-                break;
             case Banner.Meridian:
-                var rear = point - axis * 30;
-                draw.Line(rear + across * 4, point, tint, 1.6f);
-                draw.Line(rear - across * 4, point, tint, 1.6f);
-                draw.Line(point - axis * 13, point, core, 1.4f);
+                draw.Line(tail + across * 2, shoulder + across * 2, wake, stroke);
+                draw.Line(tail - across * 2, shoulder - across * 2, wake, stroke);
                 break;
             case Banner.Cinder:
-                var tail = point - axis * 17;
-                draw.Line(tail + across * 5, point, Ink.Alpha(tint, 185), 3);
-                draw.Line(tail - across * 5, point, Ink.Alpha(tint, 185), 3);
-                draw.Line(point - axis * 7, point + axis * 3, core, 2.8f);
+                draw.Line(tail + across * 3.5f, shoulder, wake, 1.5f * stroke);
+                draw.Line(tail - across * 3.5f, shoulder, wake, 1.5f * stroke);
                 break;
             case Banner.Vesper:
-                var tipAngle = MathF.Atan2(axis.Y, axis.X);
-                draw.Arc(point - axis * 5, 7, tipAngle - 1.18f, 2.36f, core, 1.8f, 14);
-                draw.Arc(point - axis * 15, 11, tipAngle - .83f, 1.66f, tint, 1.65f, 14);
-                draw.Line(point - axis * 34, point - axis * 12, Ink.Alpha(tint, 105), 2.4f);
+                var bearing = MathF.Atan2(axis.Y, axis.X);
+                draw.Arc(tail, 4, bearing - 1f, 2f, wake, 1.25f * stroke, 5);
+                break;
+            default:
+                draw.Line(tail, shoulder, wake, 1.6f * stroke);
                 break;
         }
-        if (!settings.LowFlash) draw.Glow(point, 21, Ink.Alpha(tint, 100));
+
+        switch (shot.Emitter)
+        {
+            case Module.ArcLance:
+                // Long, narrow rails guide the eye to the hot needle at the front.
+                var throat = point - axis * 4;
+                var rear = point - axis * (sparse ? 10 : 13);
+                draw.Line(rear + across * 2.2f, throat + across * .85f, accent, stroke);
+                draw.Line(rear - across * 2.2f, throat - across * .85f, accent, stroke);
+                draw.Line(throat, point, core, 2.2f * stroke);
+                break;
+            case Module.Scattergun:
+                // Each pellet has its own short, wide tracer, keeping the real dispersion visible.
+                draw.Line(point - axis * 9, point - axis * 3, accent, 2.3f * stroke);
+                draw.Line(point - axis * 3, point, core, 3f * stroke);
+                break;
+            case Module.PrismDriver:
+                var waist = point - axis * 4;
+                draw.Polyline([point, waist + across * 3.8f, point - axis * 12, waist - across * 3.8f],
+                    accent, 1.2f * stroke, closed: true);
+                draw.Line(waist, point, core, 1.5f * stroke);
+                break;
+            case Module.StasisOrb:
+                var center = point - axis * 4;
+                draw.Circle(center, 4.8f, accent, 1.4f * stroke, 10);
+                draw.Line(center - axis * 2, point, core, 1.5f * stroke);
+                break;
+            case Module.ShieldLeech:
+                var angle = MathF.Atan2(axis.Y, axis.X);
+                draw.Arc(point - axis * 3, 5, angle + 1.72f, 2.85f, accent, 1.5f * stroke, 8);
+                draw.Line(point - axis * 5, point, core, 2f * stroke);
+                break;
+            default:
+                // Kinetic rounds carry a narrow body and a contrasting leading cap.
+                var neck = point - axis * 7;
+                draw.Line(neck, point, accent, 3.5f * stroke);
+                draw.Line(point - axis * 4, point, core, 1.5f * stroke);
+                break;
+        }
     }
 
     private void DrawFlightLabels(Ship ship, Sector sector)
@@ -800,46 +820,90 @@ internal sealed partial class FarClaimGame
 
     private void DrawStationModel(Port port, Sector current)
     {
+        const float berth = Campaign.BerthRadius;
         var paint = Procedural.Banners[(int)port.Owner];
         var size = 218 + port.Level * 25;
-        var beacon = campaign.Accessible(Banner.Freehold, current.Id) ? Cyan : Ink.Red;
-        draw.Circle(Vector2.Zero, Campaign.BerthRadius, Ink.Alpha(beacon, 125), 1.4f, 64);
-        draw.Circle(Vector2.Zero, Campaign.BerthRadius + 18, Ink.Alpha(paint, 49), 1.2f, 48);
-        if (ClearFlightBounds(Numerics.Zero, 224)) draw.Glow(Vector2.Zero, 445, Ink.Alpha(paint, 42));
+        var accessible = campaign.Accessible(campaign.Flagship.Banner, current.Id);
+        var beacon = accessible ? Cyan : Ink.Red;
+        draw.Circle(Vector2.Zero, berth, Ink.Alpha(beacon, 112), 1.3f, 64);
+        if (ClearFlightBounds(Numerics.Zero, 224)) draw.Glow(Vector2.Zero, 445, Ink.Alpha(paint, 26));
+
         var original = port.FrameOrigin ?? port.Owner;
-        var rotation = StationAngle;
         var home = current.Id == Catalog.Home && original == Banner.Freehold;
-        if (home)
-        {
-            draw.Sprite(HomeStationArt, Vector2.Zero, size, size, 0, Color.White);
-            for (var i = 0; i < 12; i++)
-                draw.Arc(Vector2.Zero, Campaign.BerthRadius - 5, i * MathF.PI / 6, .34f, Ink.Alpha(beacon, 218), 2);
-        }
-        else draw.Sprite(art.Station(original, current.Id == Catalog.Home), Vector2.Zero, size, size, rotation, Color.White);
+        var rotation = home ? 0 : StationAngle;
+        var enabled = port.Integrity > 0;
+        var tileSize = size * .32f;
+        var statusTint = enabled ? Color.White : new Color(121, 119, 119);
+        var recentRefining = enabled && port.Processing.LastRefinedAt >= 0 &&
+            campaign.State.Tick - port.Processing.LastRefinedAt < Campaign.TicksPerSecond;
         foreach (var facility in Catalog.Facilities)
         {
             if (!port.Has(facility)) continue;
             var angle = (int)facility * MathF.PI / 3 + rotation;
             var axis = X(Campaign.Unit(angle));
+            var cross = new Vector2(-axis.Y, axis.X);
             var mount = axis * (size * .47f);
-            if (home)
+            draw.Sprite(art.PortModule(original, facility), mount, tileSize, tileSize, angle, statusTint);
+            if (facility == Facility.Refinery && recentRefining)
             {
-                var light = axis * (size * .48f);
-                draw.Glow(light, 21, Ink.Alpha(Cyan, 155));
-                draw.Circle(light, 2, Ink.Text, 2, 8);
+                // LastRefinedAt records actual output. Both outlet housings share the hot manifold.
+                var light = new Color(231, 168, 104);
+                var age = (campaign.State.Tick - port.Processing.LastRefinedAt) / (float)Campaign.TicksPerSecond;
+                for (var side = -1; side <= 1; side += 2)
+                {
+                    var outlet = mount + (axis * .67f + cross * (.465f * side)) * (tileSize * .5f);
+                    draw.Line(outlet - cross * 2, outlet + cross * 2, Ink.Alpha(light, 195), 1.8f);
+                    if (!settings.LowFlash)
+                        draw.Glow(outlet, 22, Ink.Alpha(light, reducedMotion ? 83 : (int)(112 - age * 59)));
+                }
             }
-            else draw.Sprite(art.PortModule(original, facility), mount, size * .32f, size * .32f, angle, Color.White);
-            if (facility == Facility.Refinery && port.Processing.LastRefinedAt >= 0 &&
-                campaign.State.Tick - port.Processing.LastRefinedAt < Campaign.TicksPerSecond)
-                draw.Glow(mount + axis * 12, 37, Ink.Alpha(Ink.Mint, 112));
         }
+
+        // The main frame covers the inner portions of the facility joints.
+        draw.Sprite(home ? HomeStationArt : art.Station(original, current.Id == Catalog.Home),
+            Vector2.Zero, size, size, rotation, statusTint);
+
         if (port.Build != null && port.Has(Facility.Shipyard))
         {
             var yardAngle = (int)Facility.Shipyard * MathF.PI / 3 + rotation;
             DrawBuildSite(port, current, X(Campaign.Unit(yardAngle)), yardAngle, size, paint);
         }
+
+        // Floating berth markers sit on the real acceptance envelope. Their local
+        // open/closed shapes repeat around it so they do not select a single approach.
+        var berthMark = Ink.Alpha(beacon, accessible ? 149 : 201);
+        var shadow = new Color(17, 22, 29, 210);
+        for (var i = 0; i < 12; i++)
+        {
+            var radial = X(Campaign.Unit((i + .5f) * MathF.Tau / 12));
+            var tangent = new Vector2(-radial.Y, radial.X);
+            var point = radial * (berth + 4);
+            var left = point - tangent * 6;
+            var right = point + tangent * 6;
+            draw.Line(left, right, shadow, 6);
+            draw.Line(left, left - radial * 5 + tangent * 1.5f, berthMark, 1.8f);
+            draw.Line(right, right - radial * 5 - tangent * 1.5f, berthMark, 1.8f);
+            if (!accessible) draw.Line(left - radial * 3, right - radial * 3, berthMark, 2.1f);
+            else draw.Line(left + tangent * 3, right - tangent * 3, berthMark, 1.4f);
+        }
+
+        if (original != port.Owner)
+        {
+            // The registry bands carry the current banner over the builder's original frame.
+            for (var i = 0; i < 6; i++)
+            {
+                var radial = X(Campaign.Unit(i * MathF.PI / 3 + rotation));
+                var tangent = new Vector2(-radial.Y, radial.X);
+                var point = radial * (size * .423f);
+                draw.Line(point - tangent * 5, point + tangent * 5, shadow, 5);
+                draw.Line(point - tangent * 4, point + tangent * 4, paint, 2.5f);
+            }
+        }
         if (current.HostileSeconds > 0)
-            draw.Circle(Vector2.Zero, Campaign.BerthRadius + 29, Ink.Alpha(Ink.Red, 145), 2.6f, 24);
+        {
+            for (var i = 0; i < 6; i++)
+                draw.Arc(Vector2.Zero, berth + 28, i * MathF.PI / 3 + .34f, .38f, Ink.Alpha(Ink.Red, 132), 2.3f, 6);
+        }
     }
 
     private void DrawBerthApproach(Ship ship, Sector sector)
@@ -855,17 +919,18 @@ internal sealed partial class FarClaimGame
             draw.Dash(X(ship.Position), crossing, Ink.Alpha(driftTint, 156), 12, 1.5f);
             draw.Circle(crossing, 8, driftTint, 2, 16);
         }
-        const float opening = .19f;
+
+        const float halfArc = .20f;
         const float radius = Campaign.BerthRadius;
         var ready = distanceSquared <= radius * radius &&
             ship.Velocity.LengthSquared() <= Campaign.MaximumDockSpeed * Campaign.MaximumDockSpeed;
         var tint = ready ? Ink.Mint : Ink.Amber;
-        draw.Arc(Vector2.Zero, radius, angle - opening, opening * 2, Ink.Alpha(tint, 202), 2.2f, 14);
-        for (var sign = -1; sign <= 1; sign += 2)
+        draw.Arc(Vector2.Zero, radius, angle - halfArc, halfArc * 2, new Color(15, 22, 29, 224), 5.4f, 14);
+        draw.Arc(Vector2.Zero, radius, angle - halfArc, halfArc * 2, Ink.Alpha(tint, 227), 2.4f, 14);
+        for (var i = -2; i <= 2; i++)
         {
-            var axis = X(Campaign.Unit(angle + sign * opening));
-            var entry = axis * radius;
-            draw.Line(entry, entry + axis * 9, tint, 1.6f);
+            var axis = X(Campaign.Unit(angle + i * halfArc * .4f));
+            draw.Line(axis * (radius + 3), axis * (radius + (i == 0 ? 9 : 6)), Ink.Alpha(tint, 202), 1.8f);
         }
     }
 
@@ -961,7 +1026,7 @@ internal sealed partial class FarClaimGame
         var position = X(ship.Position);
         var aim = X(Campaign.Unit(ship.Heading));
         var tint = Procedural.Banners[(int)ship.Banner];
-        var size = Campaign.ShipRadius(ship) * (player ? 3.55f : 2.7f);
+        var size = player ? FlagshipHullScale(ship) : Campaign.ShipRadius(ship) * 2.7f;
         if (!player && ShowsHullGlyph(ship, size))
         {
             DrawHullGlyph(ship, position, aim, tint);
@@ -970,7 +1035,7 @@ internal sealed partial class FarClaimGame
         if (!ship.Docked && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.56f))
             DrawDrive(ship, position, aim, size, Procedural.Pigment(ship.Fit.Paintwork.Trail, tint), player);
         DrawShipAssembly(ship, position, size, ship.Heading, player || !compressedContacts,
-            sectorLight: player || !compressedContacts ? Catalog.Sector(ship.Sector).Biome : null);
+            sectorLight: player || !compressedContacts ? Catalog.Sector(ship.Sector).Biome : null, live: true);
         if (player && ship is { Banner: Banner.Freehold, Hull: Hull.Rig } && !ship.Fit.Frame.Layout.Custom)
             DrawWorkLamps(ship, position, size);
         if (ship.ShieldDelay > 164 && ship.Shield > 0 && (!compressedContacts || player))
@@ -986,78 +1051,8 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private void DrawDrive(Ship ship, Vector2 center, Vector2 forward, float size, Color tint, bool player)
-    {
-        var output = player ? presentedDrive : ship.DriveOutput;
-        var socket = Sockets[(int)ship.Banner].Engine;
-        var rear = center + forward * (socket.X * size);
-        var across = new Vector2(-forward.Y, forward.X);
-        var flank = across * (socket.Y * size);
-        if (output.Thrust > .025f)
-        {
-            var length = size * (.12f + output.Thrust * (reducedMotion ? .36f : .66f));
-            var core = Ink.Mix(tint, Ink.Text, .48f);
-            for (var side = -1; side <= 1; side += 2)
-            {
-                var throat = rear + flank * side;
-                var tail = throat - forward * length;
-                switch (ship.Banner)
-                {
-                    case Banner.Cinder:
-                        tail = rear - forward * length;
-                        draw.Line(throat, tail, Ink.Alpha(tint, 157), size * .044f);
-                        break;
-                    case Banner.Vesper:
-                        draw.Line(throat, Vector2.Lerp(throat, tail, .64f), Ink.Alpha(tint, 120), size * .044f);
-                        draw.Line(Vector2.Lerp(throat, tail, .54f), tail + across * (size * .12f * side),
-                            Ink.Alpha(tint, 92), size * .022f);
-                        break;
-                    case Banner.Meridian:
-                        draw.Line(throat, Vector2.Lerp(throat, tail, .59f), Ink.Alpha(tint, 153), size * .066f);
-                        draw.Line(Vector2.Lerp(throat, tail, .72f), tail, Ink.Alpha(tint, 109), size * .044f);
-                        break;
-                    default:
-                        draw.Line(throat, tail, Ink.Alpha(tint, 140), size * .061f);
-                        break;
-                }
-                draw.Line(throat, Vector2.Lerp(throat, tail, .31f), core, size * .027f);
-            }
-            if (!reducedMotion)
-            {
-                draw.Glow(rear, size * .91f, Ink.Alpha(tint, (int)(78 * output.Thrust)));
-                effects.Exhaust(rear + flank, forward, tint, output.Thrust);
-            }
-        }
-        else if (player && ship.Velocity.LengthSquared() > 120 * 120 && !reducedMotion)
-        {
-            var drift = Vector2.Normalize(X(ship.Velocity));
-            draw.Line(rear, rear - drift * (size * .22f), Ink.Alpha(Ink.Dim, 68), 1.25f);
-        }
-
-        if (output.Boosting) DrawBoostPlume(rear, forward, size, tint, player);
-        if (Math.Abs(output.Strafe) > .025f)
-        {
-            var jet = -across * Math.Sign(output.Strafe);
-            var start = center + jet * (size * .27f);
-            for (var side = -1; side <= 1; side += 2)
-            {
-                var nozzle = start + forward * (size * .12f * side);
-                draw.Line(nozzle, nozzle + jet * (size * Math.Abs(output.Strafe) * .66f), Cyan, 1.7f);
-            }
-        }
-        if (output.Reverse > .025f)
-            draw.Line(center + forward * (size * .31f), center + forward * (size * (.31f + output.Reverse * .36f)), Cyan, 1.7f);
-        if (output.Brake > .08f && (player || !reducedMotion))
-        {
-            var length = size * (.09f + output.Brake * .18f);
-            var nozzle = center + forward * (size * .27f);
-            draw.Line(nozzle + flank, nozzle + flank + forward * length + across * (length * .51f), Ink.Amber, 1.7f);
-            draw.Line(nozzle - flank, nozzle - flank + forward * length - across * (length * .51f), Ink.Amber, 1.7f);
-        }
-    }
-
     private void DrawShipAssembly(Ship ship, Vector2 center, float size, float heading, bool detail,
-        bool engineering = false, Fitting? proposedFit = null, Biome? sectorLight = null)
+        bool engineering = false, Fitting? proposedFit = null, Biome? sectorLight = null, bool live = false)
     {
         if (ship.Fit.Frame.Layout.Custom)
             DrawModularHull(ship, center, size, heading);
@@ -1068,111 +1063,93 @@ internal sealed partial class FarClaimGame
             if (sectorLight is { } biome && !engineering)
                 DrawSectorRim(art.HullRim(texture), center, size, heading, biome, 50);
         }
-        if (!detail) return;
-        var fit = proposedFit ?? ship.Fit;
-        var forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading)) * size;
+        var axis = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
+        var forward = axis * size;
         var across = new Vector2(-forward.Y, forward.X);
-        if (ship.Fit.Frame != default) DrawFramePlates(ship.Fit.Frame, center, forward, across, size);
-        if (ship.Fit.Paintwork != default) DrawLivery(ship.Fit.Paintwork, center, forward, across, size);
+        DrawDriveHardware(ship, center, axis, size);
+        var fit = proposedFit ?? ship.Fit;
+        if (!detail)
+        {
+            DrawShipWeapons(ship, fit, center, forward, across, size, false, live);
+            return;
+        }
+        if (ship.Fit.Frame != default && !ship.Fit.Frame.Layout.Custom)
+            DrawFramePlates(ship, center, forward, across, size);
+        if (ship.Fit.Paintwork != default) DrawLivery(ship, center, forward, across, size);
         if (ship.Fit.Paintwork.Details != default)
             DrawHullDetails(ship, center, forward, across, size);
         if (ship.Banner == Banner.Freehold && campaign.WingCrest(ship.Id) is var crest && crest != Insignia.None)
             DrawBadge(crest, center + forward * .20f, forward, across, size, Ink.Amber);
         if (ship.Fit.Rigs != default)
         {
-            DrawUtilityMount(ship.Fit.Rigs.Port, center, forward, -across, size, ship.Fit.Rigs.PortOffline, ship.Heat >= 60);
-            DrawUtilityMount(ship.Fit.Rigs.Starboard, center, forward, across, size, ship.Fit.Rigs.StarboardOffline, ship.Heat >= 60);
+            DrawUtilityMount(ship.Fit.Rigs.Port, center, forward, -across, size, ship.Fit.Rigs.PortOffline, ship.Heat >= 60, ship.Fit.Frame.Layout, ship.Hull, ship.Banner);
+            DrawUtilityMount(ship.Fit.Rigs.Starboard, center, forward, across, size, ship.Fit.Rigs.StarboardOffline, ship.Heat >= 60, ship.Fit.Frame.Layout, ship.Hull, ship.Banner);
         }
+        DrawDeckEquipment(ship, fit, center, forward, across, size, heading, engineering);
+        DrawShipWeapons(ship, fit, center, forward, across, size, true, live);
+    }
+
+    private static HullSockets EquipmentSockets(Ship ship)
+    {
         var sockets = Sockets[(int)ship.Banner];
-        var tint = Procedural.Banners[(int)ship.Banner];
+        // Even the narrowest legal plan has a three-panel keel. Bring the
+        // carriers inboard so they can bolt onto its aft panel.
+        return ship.Fit.Frame.Layout.Custom
+            ? sockets with { Scanner = new(-.145f, -.126f), Cargo = new(-.14f, .134f) }
+            : sockets;
+    }
+
+    private void DrawDeckEquipment(Ship ship, Fitting fit, Vector2 center, Vector2 forward, Vector2 across,
+        float size, float heading, bool engineering)
+    {
+        var sockets = EquipmentSockets(ship);
+        var trim = Procedural.Pigment(fit.Paintwork.Trim, Procedural.Banners[(int)ship.Banner]);
         Vector2 At(Vector2 point) => center + forward * point.X + across * point.Y;
+        void Panel(DeckPart part, Vector2 point, float length, float width, Color color) =>
+            draw.Sprite(art.ModularDeck, point, size * length, size * width, heading, color, Procedural.DeckRegion(part));
+        void Arm(Vector2 point, float distance)
+        {
+            var root = point - across * distance;
+            draw.Line(root, point, MountShadow, size * .066f);
+            draw.Line(root, point, MountSteel, size * .043f);
+            draw.Line(root - forward * .015f, point - forward * .015f, MountEdge, size * .009f);
+        }
+
         if (fit.Scanner == Module.SurveyArray)
         {
             var mount = At(sockets.Scanner);
-            var tip = mount - across * .13f;
-            draw.Line(At(new(sockets.Scanner.X, sockets.Scanner.Y * .54f)), mount, tint, size * .041f);
-            draw.Line(mount, tip, Ink.Mint, size * .026f);
-            draw.Line(tip - forward * .07f, tip + forward * .07f, Ink.Mint, size * .018f);
-            draw.Glow(tip, size * .15f, Ink.Alpha(Ink.Mint, 76));
-        }
-        if (fit.Beam != Module.StarterBeam)
-        {
-            var mount = At(sockets.Tool);
-            var color = FlightEffects.ToolColor(fit.Beam, Ink.Text);
-            draw.Line(mount, mount + forward * .15f, Ink.Alpha(tint, 192), size * .06f);
-            if (fit.Beam == Module.ForkCutter)
+            var antenna = mount - across * .093f;
+            Arm(mount, sockets.Scanner.Y + .046f);
+            Arm(antenna, -.093f);
+            Panel(DeckPart.Service, mount, .119f, .112f, Color.White);
+            Panel(DeckPart.FramePlate, antenna, .180f, .062f, Color.White);
+            for (var i = -1; i <= 1; i++)
             {
-                for (var side = -1; side <= 1; side += 2)
-                {
-                    var prong = mount + across * (side * .032f);
-                    draw.Line(prong + forward * .09f, prong + forward * .19f, color, size * .023f);
-                }
+                var lens = antenna + forward * (i * .044f) - across * .016f;
+                draw.Line(lens - forward * .016f, lens + forward * .016f, Ink.Mint, size * .013f);
             }
-            else draw.Line(mount + forward * .12f, mount + forward * .18f, color, size * .034f);
-        }
-        if (fit.Frame.AuxiliaryGun is { } aux)
-        {
-            var side = fit.Frame.Layout.ServiceCell < HullLayout.Width ? -1f : 1f;
-            var socket = center + across * (.22f * side);
-            draw.Line(socket, socket + forward * .21f, Ink.Background, size * .08f);
-            draw.Line(socket, socket + forward * .18f, tint, size * .054f);
-            draw.Line(socket + forward * .14f, socket + forward * .22f, FlightEffects.ToolColor(aux, tint), size * .03f);
-        }
-        if (fit.Gun == Module.ArcLance)
-        {
-            var mount = At(sockets.Gun);
-            draw.Line(mount - forward * .043f, mount + forward * .065f, Ink.Background, size * .099f);
-            draw.Line(mount - forward * .031f, mount + forward * .052f, tint, size * .080f);
-            for (var side = -1; side <= 1; side += 2)
-            {
-                var barrel = mount + across * (side * .026f);
-                draw.Line(barrel + forward * .025f, barrel + forward * .166f, Ink.Dim, size * .025f);
-                draw.Line(barrel + forward * .103f, barrel + forward * .167f, Ink.Text, size * .014f);
-            }
-            draw.Line(mount - across * .031f, mount + across * .031f, Cyan, size * .015f);
-        }
-        else if (fit.Gun is Module.PrismDriver or Module.StasisOrb or Module.ShieldLeech)
-        {
-            var mount = At(sockets.Gun);
-            var color = FlightEffects.ToolColor(fit.Gun, tint);
-            draw.Line(mount - forward * .02f, mount + forward * .085f, Ink.Background, size * .093f);
-            var tip = mount + forward * .08f;
-            if (fit.Gun == Module.PrismDriver)
-                for (var i = -1; i <= 1; i++)
-                    draw.Line(mount, tip + across * (i * .05f), color, size * .018f);
-            else if (fit.Gun == Module.StasisOrb)
-                draw.Circle(tip, size * .046f, color, size * .017f, 12);
-            else
-                draw.Arc(tip, size * .05f, heading + 1.2f, 3.88f, color, size * .021f, 12);
         }
         if (fit.Hold != Module.Rack || ship.Cargo.Total > ship.Capacity / 2)
         {
-            var cargo = At(sockets.Cargo);
-            var support = At(new(sockets.Cargo.X, sockets.Cargo.Y * .57f));
-            draw.Line(support - forward * .099f, cargo - forward * .099f, tint, size * .047f);
-            draw.Line(support + forward * .039f, cargo + forward * .039f, tint, size * .047f);
-            draw.Line(cargo - forward * .17f, cargo + forward * .09f, Ink.Alpha(tint, 170), size * .064f);
-            draw.Line(cargo - forward * .14f, cargo + forward * .043f, Ink.Text, size * .018f);
+            var rack = At(sockets.Cargo);
+            Arm(rack - forward * .064f, sockets.Cargo.Y - .055f);
+            Arm(rack + forward * .064f, sockets.Cargo.Y - .055f);
+            Panel(fit.Hold == Module.ShieldedRack ? DeckPart.Armor : DeckPart.Cargo, rack, .265f, .114f, Color.White);
+            draw.Line(rack - forward * .085f + across * .035f, rack + forward * .085f + across * .035f,
+                trim, .012f * size);
         }
-        if (engineering && Catalog.Ship(ship.Hull).SupportsSlot(Slot.Plant))
+        if (!Catalog.Ship(ship.Hull).SupportsSlot(Slot.Plant) || !engineering && !fit.Plant.HasValue) return;
+        var bay = At(PlantSocket);
+        if (ship.Fit.Frame.Layout.Custom) Arm(bay, .110f);
+        Panel(DeckPart.Service, bay, .159f, .115f, new Color(161, 174, 182));
+        if (fit.Plant is not { } plant) return;
+        for (var i = -1; i <= 1; i++)
         {
-            // The engineering plate is drawn at heading zero. An exposed socket and a fitted process plant have different faces.
-            var mount = At(PlantSocket);
-            var bay = new Rectangle((int)(mount.X - size * .116f), (int)(mount.Y - size * .072f),
-                (int)(size * .232f), (int)(size * .144f));
-            var fitted = fit.Plant.HasValue;
-            var fractionator = fit.Plant == Module.Fractionator;
-            CutFill(bay, 5, Ink.Background);
-            CutOutline(bay, 5, Ink.Mix(Cyan, Ink.Dim, .44f));
-            for (var pipe = 0; pipe < 3; pipe++)
-            {
-                var x = bay.Left + 8 + pipe * (bay.Width - 16) / 3f;
-                if (fractionator)
-                    draw.Circle(new(x + 4, bay.Center.Y), (bay.Height - 12) * .32f, Cyan, 2, 12);
-                else draw.Rect(x, bay.Top + 6, fitted ? 8 : 2, bay.Height - 12, fitted ? Ink.Amber : Ink.Raised);
-            }
-            if (!fitted)
-                draw.Line(new(bay.Left + 7, bay.Bottom - 7), new(bay.Right - 7, bay.Bottom - 7), Ink.Dim, 1.3f);
+            var vat = bay + forward * (.047f * i);
+            draw.Line(vat - across * .035f, vat + across * .035f, MountShadow, size * .044f);
+            draw.Line(vat - across * .028f, vat + across * .028f, plant == Module.Fractionator ? Cyan : MountCopper, size * .032f);
+            draw.Line(vat - across * .021f - forward * .006f, vat + across * .013f - forward * .006f,
+                MountEdge, size * .008f);
         }
     }
 
@@ -2185,11 +2162,9 @@ internal sealed partial class FarClaimGame
         draw.Circle(center, radius * .7f, Ink.Alpha(Ink.Text, fade / 2), 1.5f, 40);
     }
 
-    private void DrawScarEmbers(Biome biome, Rock rock, Vector2 point, float diameter)
+    private void DrawScarEmbers(Rock rock, Vector2 point, float scale)
     {
-        var body = rock.Body;
-        if (body is null || body.Scars.Count == 0) return;
-        var scale = diameter / (2.45f * Math.Max(rock.Bounds, 1));
+        var body = rock.Shape;
         foreach (var scar in body.Scars)
         {
             var key = (body, scar.Cell);

@@ -9,6 +9,20 @@ internal sealed class DirectionalRim(int size, byte[] opacity) : IDisposable
     // Art-local directions, clockwise with +Y down. Only the two sides facing the light need textures.
     private readonly Texture2D?[] masks = new Texture2D[4];
 
+    // Locate the solid edge along a row or column at a given normalized hull coordinate.
+    public float DriveEdge(float cross, bool alongHull, bool positive)
+    {
+        var fixedIndex = Math.Clamp((int)((cross + .5f) * size), 0, size - 1);
+        var first = positive ? size - 1 : 0;
+        var step = positive ? -1 : 1;
+        for (var i = first; (uint)i < (uint)size; i += step)
+        {
+            var index = alongHull ? fixedIndex * size + i : i * size + fixedIndex;
+            if (opacity[index] >= 160) return (i + .5f) / size - .5f;
+        }
+        return 0f;
+    }
+
     public Texture2D Mask(GraphicsDevice device, int direction)
     {
         if (masks[direction] is { } mask) return mask;

@@ -302,14 +302,15 @@ public sealed partial class Campaign
             // Each emitter gets half the draw and its own nearest contact.
             // Resolve the first cut before tracing the second through the new geometry.
             var offset = RockBody.Perp(forward) * ForkOffset;
-            CutRay(ship, sector, origin - offset, forward, output * .5f, false, false);
-            CutRay(ship, sector, origin + offset, forward, output * .5f, false, false);
+            CutRay(ship, sector, origin - offset, forward, output * .5f, false, false, BeamLane.Port);
+            CutRay(ship, sector, origin + offset, forward, output * .5f, false, false, BeamLane.Starboard);
         }
         else CutRay(ship, sector, origin, forward, output, assay, strip);
     }
 
     private const float ForkOffset = 10;
-    private void CutRay(Ship ship, Sector sector, Vector2 origin, Vector2 forward, float output, bool assay, bool strip)
+    private void CutRay(Ship ship, Sector sector, Vector2 origin, Vector2 forward, float output, bool assay, bool strip,
+        BeamLane lane = BeamLane.Center)
     {
         var tool = ship.Fit.Beam;
         var beam = Catalog.Part(tool);
@@ -327,8 +328,8 @@ public sealed partial class Campaign
             var limit = 210 * output * ship.Fit.Tune.Pull() * StepTime / MathF.Sqrt(cargo.Units);
             var change = desired * Math.Min(1, limit / Math.Max(.001f, desired.Length()));
             PushCargo(cargo, origin + forward * distance, change * cargo.Units * Density(cargo.Material));
-            if (State.Tick % 3 == 0)
-                Emit(NoticeKind.Beam, origin, origin + forward * distance, ship.Banner, cargo.Material, emitter: tool);
+            Emit(NoticeKind.Beam, origin, origin + forward * distance, ship.Banner, cargo.Material,
+                source: ship.Id, emitter: tool, beam: BeamOutcome.CargoPull, lane: lane);
             FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * output * StepTime);
             return;
         }
@@ -340,23 +341,29 @@ public sealed partial class Campaign
             var point = origin + forward * distance;
             var workRate = beam.Rating * ship.Fit.Cutting(false) * output * StepTime *
                 OverheatOutputMultiplier(ship, Slot.Beam) * FlightDynamics.BeamFocus(distance, reach);
+            var outcome = BeamOutcome.OpenRay;
             if (loose != null)
             {
+                outcome = BeamOutcome.CargoStop;
                 // Do not fight the intake when it already has a clear hold on a sample.
                 if (ship.Fit.CargoGear.Intake(ship, loose.Material) == 0 ||
                     Vector2.Distance(ship.Position, loose.Position) >= ship.Fit.TractorRadius())
+                {
                     PushCargo(loose, point, forward * (workRate * 38));
+                    outcome = BeamOutcome.CargoPush;
+                }
             }
             else if (hull != null)
             {
                 hull.Velocity += forward * (workRate * 80 / FlightDynamics.Mass(hull));
                 FlightDynamics.AddHeat(hull, workRate * 1.6f);
+                outcome = BeamOutcome.HullStop;
             }
-            if (State.Tick % 4 == 0) Emit(NoticeKind.Beam, origin, point, ship.Banner, emitter: tool);
+            Emit(NoticeKind.Beam, origin, point, ship.Banner, loose?.Material ?? Material.Ore,
+                source: ship.Id, emitter: tool, beam: outcome, lane: lane);
             FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * 0.55f * output);
             return;
         }
-        if (State.Tick % 3 == 0) Emit(NoticeKind.Beam, origin, hit.Point, ship.Banner, hit.Rock.Material, emitter: tool);
         var rock = hit.Rock;
         strip &= rock.Scanned && !assay;
         // A scanned Grade 3-4 relic face can be worked by a precision tool even when its
@@ -364,6 +371,8 @@ public sealed partial class Campaign
         var relicSeam = rock.Scanned && rock.Grade >= 3 && rock.Material == Material.Relics;
         var precision = (assay || tool == Module.VeinSieve && !strip) && rock.Scanned &&
             (rock.TraceRemaining > 0 || relicSeam);
+        Emit(NoticeKind.Beam, origin, hit.Point, ship.Banner, rock.Material, source: ship.Id, emitter: tool,
+            beam: precision ? BeamOutcome.PrecisionCut : strip ? BeamOutcome.StripCut : BeamOutcome.RockCut, lane: lane);
         FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * (precision ? 1.31f : strip ? 1.45f : 1) * output);
         var standoff = hit.Distance;
         var flux = beam.Rating * ship.Fit.Cutting(precision) * OverheatOutputMultiplier(ship, Slot.Beam) *
