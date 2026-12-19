@@ -4,6 +4,7 @@ public sealed partial class Campaign
 {
     private void StepExtensions()
     {
+        relayNeedCacheActive = true;
         void Stage(string name, Action<Campaign> action)
         {
             if (observer is null) { action(this); return; }
@@ -46,6 +47,7 @@ public sealed partial class Campaign
         Stage("renewing-deposits", static game => game.StepRenewingDeposits());
         Stage("fleet-orders", static game => game.StepFleetOrders());
         Stage("ship-systems", static game => game.StepShipSystems());
+        relayNeedCacheActive = false;
         if (observer is not null) Observe("extensions", "end", "", "strategic", "", "", $"tick={State.Tick}", $"credits={Credits}");
     }
 

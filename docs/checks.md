@@ -34,7 +34,11 @@ Run `scripts/compare_simulation.sh origin/main` from the repository root to comp
 
 Each workload runs for 1,320 ticks with the brake held. The combined load starts with 250 local and 70 remote ships. A new campaign starts with just the flagship nearby. The benchmark discards ten warm-ups and reports the median of nine runs, plus tick timings for ordinary ticks and those that run the economy. Repeat small comparisons on an idle machine. These numbers measure simulation work and exclude rendering.
 
-For timings and repeatability within one checkout, run `dotnet run --project tests/FarClaim.Performance -c Release`.
+For timings and repeatability within one checkout, run `dotnet run --project tests/FarClaim.Performance -c Release`. The same harness also runs a batch of headless campaigns five at a time:
+
+```sh
+dotnet run --project tests/FarClaim.Performance -c Release -- --batch --games 100 --workers 5 --ticks 1320
+```
 
 ## Check a longer route
 

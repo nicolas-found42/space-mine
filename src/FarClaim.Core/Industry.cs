@@ -390,10 +390,14 @@ public sealed partial class Campaign
         }
 
         var cap = ProductCap(port);
-        var alloyStock = Math.Max(0, port.Stock[Material.Alloy]);
-        var cellsStock = Math.Max(0, port.Stock[Material.Cells]);
-        var canSmeltAlloy = DepotSpendable(port, Material.Ore, PortSupplyPriority.Industry) >= 2 && alloyStock < cap;
-        var canSmeltCells = DepotSpendable(port, Material.Ice, PortSupplyPriority.Industry) >= 2 && cellsStock < cap;
+        var alloyStock = port.Stock.Alloy;
+        if (alloyStock < 0) alloyStock = 0;
+        var cellsStock = port.Stock.Cells;
+        if (cellsStock < 0) cellsStock = 0;
+        var oreSpend = DepotSpendable(port, Material.Ore, PortSupplyPriority.Industry);
+        var iceSpend = DepotSpendable(port, Material.Ice, PortSupplyPriority.Industry);
+        var canSmeltAlloy = oreSpend >= 2 && alloyStock < cap;
+        var canSmeltCells = iceSpend >= 2 && cellsStock < cap;
         var activeLines = (canSmeltAlloy ? 1 : 0) + (canSmeltCells ? 1 : 0);
 
         // Smooth nonlinear degradation below 75% hull integrity; avoids abrupt binary cliff.
@@ -437,13 +441,16 @@ public sealed partial class Campaign
         if (canSmeltAlloy)
         {
             var backpressure = StorageBackpressure(alloyStock, cap);
-            state.AlloyWork = Math.Min(2f, state.AlloyWork + baseRate * backpressure * dt);
-            while (state.AlloyWork >= 1f && DepotSpendable(port, Material.Ore, PortSupplyPriority.Industry) >= 2 && port.Stock[Material.Alloy] < cap)
+            var work = Math.Min(2f, state.AlloyWork + baseRate * backpressure * dt);
+            while (work >= 1f && oreSpend >= 2 && alloyStock < cap)
             {
                 Refine(at, port, Material.Ore, 2, Material.Alloy);
-                state.AlloyWork -= 1f;
+                work -= 1f;
+                oreSpend -= 2;
+                alloyStock++;
                 smeltedThisStep++;
             }
+            state.AlloyWork = work;
         }
         else
         {
@@ -453,13 +460,16 @@ public sealed partial class Campaign
         if (canSmeltCells)
         {
             var backpressure = StorageBackpressure(cellsStock, cap);
-            state.CellsWork = Math.Min(2f, state.CellsWork + baseRate * backpressure * dt);
-            while (state.CellsWork >= 1f && DepotSpendable(port, Material.Ice, PortSupplyPriority.Industry) >= 2 && port.Stock[Material.Cells] < cap)
+            var work = Math.Min(2f, state.CellsWork + baseRate * backpressure * dt);
+            while (work >= 1f && iceSpend >= 2 && cellsStock < cap)
             {
                 Refine(at, port, Material.Ice, 2, Material.Cells);
-                state.CellsWork -= 1f;
+                work -= 1f;
+                iceSpend -= 2;
+                cellsStock++;
                 smeltedThisStep++;
             }
+            state.CellsWork = work;
         }
         else
         {
@@ -610,8 +620,6 @@ public sealed partial class Campaign
     private void Refine(SectorId at, Port port, Material raw, int quantity, Material product)
     {
         if (quantity <= 0) return;
-        var cap = ProductCap(port);
-        if (DepotSpendable(port, raw, PortSupplyPriority.Industry) < quantity || port.Stock[product] >= cap) return;
         port.Stock = port.Stock.Add(raw, -quantity).Add(product, 1);
         RecordStockFlow(port, raw, StockPool.Depot, -quantity);
         RecordEconomy(EconomyEntryKind.FeedstockConsumed, at, port.Owner, EconomyAccount.Depot, EconomyAccount.Industry,
@@ -623,8 +631,9 @@ public sealed partial class Campaign
         if (port.Owner == Banner.Freehold)
         {
             State.Progress.Smelted++;
-            CreditStationChiefTask(at, OfficerTask.Refinery, $"refinery:{at.Value}:{port.IndustrialCycles}",
-                1, $"Refined {MaterialName(raw)} into {MaterialName(product)}");
+            if (State.Governance is { Officers.Count: > 0 })
+                CreditStationChiefTask(at, OfficerTask.Refinery, $"refinery:{at.Value}:{port.IndustrialCycles}",
+                    1, $"Refined {MaterialName(raw)} into {MaterialName(product)}");
             if (port.Specialization == HubSpecialization.Industrial && port.Has(Facility.Relay) &&
                 port.SupplySeconds > 0 && port.Integrity > 0 && !IsCorridorContested(at))
             {

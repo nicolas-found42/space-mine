@@ -65,7 +65,7 @@ public sealed partial class Campaign
     }
 
     private bool CargoLineBlocked(Ship ship, Flotsam item, float distanceSquared) =>
-        distanceSquared > 1 && CastRocks(Local, ship.Position,
+        distanceSquared > 1 && CastRocksActive(Local, ship.Position,
             Vector2.Normalize(item.Position - ship.Position), MathF.Sqrt(distanceSquared)) != null;
 
     private bool UpdateTow(Ship ship, Flotsam item)
@@ -100,6 +100,7 @@ public sealed partial class Campaign
         State.Progress.Delivered += item.Units;
         ship.TonsDelivered += item.Units;
         Local.Flotsam.Remove(item);
+        flotsamGridDirty = true;
         return null;
     }
 }

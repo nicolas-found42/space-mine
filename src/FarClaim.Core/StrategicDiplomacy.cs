@@ -247,7 +247,7 @@ public sealed partial class Campaign
         foreach (var sector in State.Sectors)
         {
             if (sector.Port is not { Integrity: > 0 } port || !port.Has(Facility.Exchange) ||
-                (State.Progress.VisitedMask & (1 << sector.Id.Value)) == 0) continue;
+                !State.Progress.VisitedMask.Contains(sector.Id.Value)) continue;
             foreach (var material in Catalog.Materials)
             {
                 var key = $"{sector.Id.Value}:{(int)material}";

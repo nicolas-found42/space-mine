@@ -138,10 +138,20 @@ public sealed partial class Campaign
         var list = State.P2Obligations ??= [];
         var episodes = State.P2Episodes ??= [];
         var open = list.Where(o => o.Status is P2ObligationStatus.Open or P2ObligationStatus.Accepted or P2ObligationStatus.Guaranteed).ToList();
-        foreach (var sector in State.Sectors.OrderByDescending(s => CurrentRelayCellNeed(s.Id)).ThenBy(s => s.Id.Value))
+        var sponsorOpen = 0;
+        for (var oi = 0; oi < open.Count; oi++)
+            if (open[oi].Sponsor == Banner.Freehold) sponsorOpen++;
+        if (sponsorOpen >= P2MaximumOffersPerSponsor || open.Count >= P2MaximumOffersPerSponsor * 3) return;
+        var sectorNeeds = new List<(int Need, int Id, Sector Sector)>(State.Sectors.Count);
+        foreach (var sector in State.Sectors)
         {
-            var need = CurrentRelayCellNeed(sector.Id);
-            if (need < P2OpenThreshold) continue;
+            if (sector.Port is null) continue;
+            var needNow = CurrentRelayCellNeed(sector.Id);
+            if (needNow >= P2OpenThreshold) sectorNeeds.Add((needNow, sector.Id.Value, sector));
+        }
+        sectorNeeds.Sort(static (a, b) => a.Need != b.Need ? b.Need.CompareTo(a.Need) : a.Id.CompareTo(b.Id));
+        foreach (var (need, _, sector) in sectorNeeds)
+        {
             var key = $"relay-cells:{sector.Id.Value}";
             if (open.Any(o => o.CauseKey == key)) continue;
             if (list.Any(o => o.CauseKey == key && o.Status is P2ObligationStatus.Filled or P2ObligationStatus.Solved &&
@@ -533,14 +543,22 @@ public sealed partial class Campaign
         // Settle from verified FreightDelivered facts first so an exact-deadline arrival pays before expiry runs.
         if (State.Facts is { Recent.Count: > 0 } facts)
         {
-            foreach (var fact in facts.Recent.OrderBy(f => f.Id))
+            var maxFactId = State.P2LastFactId;
+            for (var fi = 0; fi < facts.Recent.Count; fi++)
             {
-                if (fact.Id <= State.P2LastFactId) continue;
-                if (fact.Kind == SettlementFactKind.FreightDelivered && fact.Destination is { } destination &&
-                    fact.Material is { } material && fact.Quantity > 0)
-                    P2SettleObligationFact(fact, destination, material, fact.Quantity);
+                var id = facts.Recent[fi].Id;
+                if (id > maxFactId) maxFactId = id;
             }
-            State.P2LastFactId = Math.Max(State.P2LastFactId, facts.Recent.Max(f => f.Id));
+            if (maxFactId > State.P2LastFactId)
+            {
+                foreach (var fact in facts.Recent.Where(f => f.Id > State.P2LastFactId).OrderBy(f => f.Id))
+                {
+                    if (fact.Kind == SettlementFactKind.FreightDelivered && fact.Destination is { } destination &&
+                        fact.Material is { } material && fact.Quantity > 0)
+                        P2SettleObligationFact(fact, destination, material, fact.Quantity);
+                }
+                State.P2LastFactId = maxFactId;
+            }
         }
         foreach (var item in list)
         {
@@ -785,20 +803,41 @@ public sealed partial class Campaign
         return item;
     }
 
+    private bool HasP2Template(P2TemplateKind kind)
+    {
+        var list = State.P2Templates;
+        if (list is null) return false;
+        for (var i = 0; i < list.Count; i++)
+            if (list[i].Template == kind) return true;
+        return false;
+    }
+
     public void P2RefreshTemplates()
     {
         State.P2Templates ??= [];
-        if (!State.P2Templates.Any(t => t.Template == P2TemplateKind.RelayShortage))
+        if (!HasP2Template(P2TemplateKind.RelayShortage))
         {
-            var sector = State.Sectors.Where(s => CurrentRelayCellNeed(s.Id) >= P2OpenThreshold)
-                .OrderByDescending(s => CurrentRelayCellNeed(s.Id)).ThenBy(s => s.Id.Value).FirstOrDefault();
+            Sector? sector = null;
+            var bestNeed = -1;
+            foreach (var candidate in State.Sectors)
+            {
+                if (candidate.Port is null) continue;
+                var needNow = CurrentRelayCellNeed(candidate.Id);
+                if (needNow < P2OpenThreshold) continue;
+                if (needNow < bestNeed || needNow == bestNeed && sector is not null && candidate.Id.Value >= sector.Id.Value) continue;
+                bestNeed = needNow;
+                sector = candidate;
+            }
             if (sector is not null)
+            {
+                var needNow = CurrentRelayCellNeed(sector.Id);
                 P2CreateTemplate(P2TemplateKind.RelayShortage, sector.Id, default, Banner.Freehold, Banner.Freehold,
                     null, null, Branch.Transit, $"relay-cells:{sector.Id.Value}",
-                    "SupplyForecast relay stocks below reserve", $"Supply {Math.Min(12, CurrentRelayCellNeed(sector.Id))} t Cells to {Catalog.Sector(sector.Id).Name}",
-                    "Verified delivery restores relay supply", "Sponsor pays reward on verified receipt", "Deliver cells through the normal dispatcher", 80, 180, CurrentRelayCellNeed(sector.Id) * 10);
+                    "SupplyForecast relay stocks below reserve", $"Supply {Math.Min(12, needNow)} t Cells to {Catalog.Sector(sector.Id).Name}",
+                    "Verified delivery restores relay supply", "Sponsor pays reward on verified receipt", "Deliver cells through the normal dispatcher", 80, 180, needNow * 10);
+            }
         }
-        if (!State.P2Templates.Any(t => t.Template == P2TemplateKind.RivalReplacement))
+        if (!HasP2Template(P2TemplateKind.RivalReplacement))
         {
             foreach (var banner in new[] { Banner.Meridian, Banner.Cinder, Banner.Vesper })
             {
@@ -812,13 +851,34 @@ public sealed partial class Campaign
                     break;
             }
         }
-        if (!State.P2Templates.Any(t => t.Template == P2TemplateKind.LaneProtection))
+        if (!HasP2Template(P2TemplateKind.LaneProtection))
         {
-            var observations = State.RouteObservations ?? [];
-            var lane = observations.GroupBy(o => (o.Source, o.Destination))
-                .Select(g => (g.Key.Source, g.Key.Destination, Losses: g.Count(o => o.Outcome == "loss")))
-                .Where(l => l.Losses >= 2).OrderByDescending(l => l.Losses).ThenBy(l => l.Source.Value).ThenBy(l => l.Destination.Value)
-                .FirstOrDefault();
+            var observations = State.RouteObservations;
+            var bestLosses = 1;
+            var laneSource = default(SectorId);
+            var laneDestination = default(SectorId);
+            if (observations is { Count: > 1 })
+            {
+                for (var oi = 0; oi < observations.Count; oi++)
+                {
+                    var sample = observations[oi];
+                    if (sample.Outcome != "loss") continue;
+                    var losses = 0;
+                    for (var oj = 0; oj < observations.Count; oj++)
+                    {
+                        var other = observations[oj];
+                        if (other.Outcome == "loss" && other.Source == sample.Source && other.Destination == sample.Destination)
+                            losses++;
+                    }
+                    if (losses < 2 || losses < bestLosses) continue;
+                    if (losses == bestLosses && (sample.Source.Value > laneSource.Value ||
+                        sample.Source == laneSource && sample.Destination.Value >= laneDestination.Value)) continue;
+                    bestLosses = losses;
+                    laneSource = sample.Source;
+                    laneDestination = sample.Destination;
+                }
+            }
+            var lane = (Source: laneSource, Destination: laneDestination, Losses: bestLosses);
             if (lane.Source != default || lane.Destination != default)
                 P2CreateTemplate(P2TemplateKind.LaneProtection, lane.Destination, lane.Source, Banner.Freehold, Banner.Freehold,
                     null, null, Branch.Security, $"lane-loss:{lane.Source}:{lane.Destination}",
@@ -826,10 +886,19 @@ public sealed partial class Campaign
                     $"Provide escort protection on {Catalog.Sector(lane.Source).Name}->{Catalog.Sector(lane.Destination).Name}",
                     "Fulfilled protection posting covers the lane", "Bounty paid only to an escort that covers the lane", "Fund and fulfil a protection posting", 60, 150, lane.Losses * 20);
         }
-        if (!State.P2Templates.Any(t => t.Template == P2TemplateKind.ProspectingConcession))
+        if (!HasP2Template(P2TemplateKind.ProspectingConcession))
         {
-            var sector = State.Sectors.Where(s => P2DepositValue(s) >= 20)
-                .OrderByDescending(P2DepositValue).ThenBy(s => s.Id.Value).FirstOrDefault();
+            Sector? sector = null;
+            var bestDeposit = 20;
+            for (var si = 0; si < State.Sectors.Count; si++)
+            {
+                var candidate = State.Sectors[si];
+                if (candidate.Rocks.Count == 0 && candidate.Deposit is null) continue;
+                var value = P2DepositValue(candidate);
+                if (value <= bestDeposit) continue;
+                bestDeposit = value;
+                sector = candidate;
+            }
             if (sector is not null)
                 P2CreateTemplate(P2TemplateKind.ProspectingConcession, sector.Id, default, Banner.Freehold, Banner.Freehold,
                     null, null, Branch.Prospect, $"deposit:{sector.Id.Value}",
@@ -837,7 +906,7 @@ public sealed partial class Campaign
                     $"Survey the deposit at {Catalog.Sector(sector.Id).Name}", "Survey bit set for the sector; sale or exclusivity changes rights",
                     "Sale of the lead changes who may exploit it", "Survey the sector and sell under site rights", 60, 140, P2DepositValue(sector));
         }
-        if (!State.P2Templates.Any(t => t.Template == P2TemplateKind.WarMediation))
+        if (!HasP2Template(P2TemplateKind.WarMediation))
         {
             var pair = (A: default(Banner), B: default(Banner));
             foreach (var a in Catalog.Banners)
@@ -856,10 +925,15 @@ public sealed partial class Campaign
                     "The warring houses return to a non-war relation", "Terms and conflicting agreements must be disclosed",
                     "Offer mediation and witness a de-escalation", 100, 190, 200);
         }
-        if (!State.P2Templates.Any(t => t.Template == P2TemplateKind.RefineryReconstruction))
+        if (!HasP2Template(P2TemplateKind.RefineryReconstruction))
         {
-            var sector = State.Sectors.Where(s => s.Port is { Owner: Banner.Freehold } p && p.Has(Facility.Refinery) &&
-                p.Integrity * 100 < p.MaximumIntegrity * 50).OrderBy(s => s.Id.Value).FirstOrDefault();
+            Sector? sector = null;
+            foreach (var candidate in State.Sectors)
+            {
+                if (candidate.Port is not { Owner: Banner.Freehold } candidatePort || !candidatePort.Has(Facility.Refinery) ||
+                    candidatePort.Integrity * 100 >= candidatePort.MaximumIntegrity * 50) continue;
+                if (sector is null || candidate.Id.Value < sector.Id.Value) sector = candidate;
+            }
             if (sector is not null)
                 P2CreateTemplate(P2TemplateKind.RefineryReconstruction, sector.Id, default, Banner.Freehold, Banner.Freehold,
                     null, null, Branch.Industry, $"refinery:{sector.Id.Value}",
@@ -867,11 +941,16 @@ public sealed partial class Campaign
                     $"Restore the refinery at {Catalog.Sector(sector.Id).Name}", "Refinery integrity restored above 80% of maximum",
                     "Reserve materials and meet the completion deadline", "Reserve repair inputs and defend the yard", 70, 170, 120);
         }
-        if (!State.P2Templates.Any(t => t.Template == P2TemplateKind.RouteDevelopment))
+        if (!HasP2Template(P2TemplateKind.RouteDevelopment))
         {
-            var sector = State.Sectors.Where(s => s.Id != Catalog.Home && s.Port is not null && Charted(s.Id) &&
-                FindLane(Catalog.Home, s.Id, Banner.Freehold, false, out _, out _) &&
-                (RouteRecordOf(Catalog.Home, s.Id)?.Deliveries ?? 0) == 0).OrderBy(s => s.Id.Value).FirstOrDefault();
+            Sector? sector = null;
+            foreach (var candidate in State.Sectors)
+            {
+                if (candidate.Id == Catalog.Home || candidate.Port is null || !Charted(candidate.Id) ||
+                    (RouteRecordOf(Catalog.Home, candidate.Id)?.Deliveries ?? 0) != 0 ||
+                    !FindLane(Catalog.Home, candidate.Id, Banner.Freehold, false, out _, out _)) continue;
+                if (sector is null || candidate.Id.Value < sector.Id.Value) sector = candidate;
+            }
             if (sector is not null)
                 P2CreateTemplate(P2TemplateKind.RouteDevelopment, sector.Id, Catalog.Home, Banner.Freehold, Banner.Freehold,
                     null, null, Branch.Transit, $"route:{sector.Id.Value}",
@@ -880,9 +959,13 @@ public sealed partial class Campaign
                     "A verified delivery is recorded on the route", "A delayed route may need an alternate carrier",
                     "Book and complete a freight delivery on the lane", 60, 150, 70);
         }
-        if (!State.P2Templates.Any(t => t.Template == P2TemplateKind.SettlementRescue))
+        if (!HasP2Template(P2TemplateKind.SettlementRescue))
         {
-            var record = State.Settlements?.Where(s => s.Population > 0).OrderBy(s => s.Sector.Value).FirstOrDefault();
+            SettlementRecord? record = null;
+            if (State.Settlements is { } settlements)
+                foreach (var candidateRecord in settlements)
+                    if (candidateRecord.Population > 0 && (record is null || candidateRecord.Sector.Value < record.Sector.Value))
+                        record = candidateRecord;
             if (record is not null)
             {
                 var sector = At(record.Sector);
@@ -904,7 +987,6 @@ public sealed partial class Campaign
         foreach (var t in State.P2Templates)
         {
             if (t.Status is P2TemplateStatus.Solved or P2TemplateStatus.Obsolete or P2TemplateStatus.Declined) continue;
-            var completed = P2TemplateCompleted(t);
             if (t.Status == P2TemplateStatus.Active)
             {
                 // Completion is settled explicitly through P2SettleTemplate after the verified action,
@@ -932,6 +1014,7 @@ public sealed partial class Campaign
             }
             if (!P2TemplateExists(t))
             {
+                var completed = P2TemplateCompleted(t);
                 t.Status = completed ? P2TemplateStatus.Solved : P2TemplateStatus.Obsolete;
                 t.ClosedTick = State.Tick;
                 t.EligibilityBlocker = completed ? null : "The incident is no longer present.";
@@ -978,7 +1061,7 @@ public sealed partial class Campaign
         P2TemplateKind.RivalReplacement => t.Counterparty is { } banner && State.Ships.Count(s => s.Alive && s.Banner == banner) > t.Baseline,
         P2TemplateKind.LaneProtection => (State.EscortRequests?.Any(r => r.Source == t.OtherSector && r.Destination == t.Sector && r.Fulfilled) ?? false) ||
             (State.P2ProtectionPostings?.Any(p => p.Source == t.OtherSector && p.Destination == t.Sector && p.Fulfilled) ?? false),
-        P2TemplateKind.ProspectingConcession => (State.Progress.SurveyMask & (1 << t.Sector.Value)) != 0,
+        P2TemplateKind.ProspectingConcession => State.Progress.SurveyMask.Contains(t.Sector.Value),
         P2TemplateKind.WarMediation => t.Counterparty is { } a && t.OtherBanner is { } b && Between(a, b) != Relation.War &&
             State.Treaties?.Any(tr => tr.Active && !tr.Breached && (tr.Counterparty == a || tr.Counterparty == b)) == true,
         P2TemplateKind.RefineryReconstruction => At(t.Sector).Port is { Owner: Banner.Freehold } reel &&
@@ -989,12 +1072,24 @@ public sealed partial class Campaign
         _ => false
     };
 
+    private int CountLaneLosses(SectorId source, SectorId destination)
+    {
+        if (State.RouteObservations is not { Count: > 0 } observations) return 0;
+        var count = 0;
+        for (var i = 0; i < observations.Count; i++)
+        {
+            var o = observations[i];
+            if (o.Outcome == "loss" && o.Source == source && o.Destination == destination && ++count >= 2) return count;
+        }
+        return count;
+    }
+
     private bool P2TemplateExists(P2EdgeOpportunity t) => t.Template switch
     {
         P2TemplateKind.RelayShortage => At(t.Sector).Port is { Owner: Banner.Freehold } relay && relay.Has(Facility.Relay) &&
             CurrentRelayCellNeed(t.Sector) >= P2OpenThreshold,
         P2TemplateKind.RivalReplacement => t.Counterparty is { } banner && Of(banner).Losses >= 1,
-        P2TemplateKind.LaneProtection => (State.RouteObservations ?? []).Count(o => o.Source == t.OtherSector && o.Destination == t.Sector && o.Outcome == "loss") >= 2,
+        P2TemplateKind.LaneProtection => CountLaneLosses(t.OtherSector, t.Sector) >= 2,
         P2TemplateKind.ProspectingConcession => P2DepositValue(At(t.Sector)) >= 20,
         P2TemplateKind.WarMediation => t.Counterparty is { } a && t.OtherBanner is { } b && Between(a, b) == Relation.War,
         P2TemplateKind.RefineryReconstruction => At(t.Sector).Port is { Owner: Banner.Freehold } reel2 &&
@@ -1752,7 +1847,7 @@ public sealed partial class Campaign
         Governance.CharterAuthority -= quote.AuthorityCost;
         var sector = At(target);
         foreach (var rock in sector.Rocks) rock.Scanned = true;
-        State.Progress.SurveyMask |= 1 << target.Value;
+        State.Progress.SurveyMask = State.Progress.SurveyMask.With(target.Value);
         P2LogDirective(P2DirectiveKind.DeepScan, target, quote.AuthorityCost,
             $"method={quote.Method};cost={quote.Cost};kit={quote.UsesKit}");
         EmitFact(SettlementFactKind.SurveyObserved, $"p2:deepscan:{target.Value}", $"p2:deepscan:{target.Value}:{State.Tick}",

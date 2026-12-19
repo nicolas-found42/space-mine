@@ -366,23 +366,7 @@ public static partial class Catalog
         new("Vesper Survey", "VESPER", "Long surveys, remote claims and precise strikes")
     ];
 
-    private static readonly SectorSpec[] SectorList =
-    [
-        new("Needle's Wake", "NW", Biome.Cinders, new(0.18f, 0.61f), Material.Ore, Material.Ice, "Iron and ice caught in the wake of a burnt moon."),
-        new("Glass Orchard", "GO", Biome.Shards, new(0.31f, 0.38f), Material.Silica, Material.Ore, "Brittle silicate spires surround an old observatory."),
-        new("Rime Cut", "RC", Biome.Veil, new(0.38f, 0.78f), Material.Ice, Material.Ore, "Cold fog hides deep shelves of process ice."),
-        new("Copper Reach", "CR", Biome.Cinders, new(0.48f, 0.53f), Material.Ore, Material.Silica, "A hot belt and the crossroads of the inner charter."),
-        new("Morrow Sound", "MS", Biome.Gas, new(0.43f, 0.16f), Material.Ice, Material.Silica, "A broad gas shadow along a surveyed trade corridor."),
-        new("The Sinter", "TS", Biome.Cinders, new(0.64f, 0.72f), Material.Ore, Material.Silica, "Red clinker and wreck metal from a failed crossing."),
-        new("Lacuna", "LA", Biome.Dark, new(0.63f, 0.35f), Material.Relics, Material.Silica, "A dark gap littered with intact survey instruments."),
-        new("Anchor Deep", "AD", Biome.Veil, new(0.77f, 0.57f), Material.Ice, Material.Ore, "Slow ice reefs with long sightlines to the lanes."),
-        new("Kiln Meridian", "KM", Biome.Gas, new(0.80f, 0.20f), Material.Ore, Material.Silica, "Old industrial space along the Compact's patrol route."),
-        new("Sable Verge", "SV", Biome.Dark, new(0.92f, 0.42f), Material.Relics, Material.Ice, "An outer passage where the survey beacons go dark."),
-        new("Candle Drift", "CD", Biome.Shards, new(0.76f, 0.88f), Material.Silica, Material.Ore, "A low belt reflecting the light of the Sinter."),
-        new("The Still", "ST", Biome.Veil, new(0.91f, 0.74f), Material.Ice, Material.Relics, "Ice in the quiet beyond the final official beacon.")
-    ];
-
-    public static readonly (SectorId A, SectorId B)[] Lanes =
+    private static readonly (SectorId A, SectorId B)[] ClassicLaneLinks =
     [
         (new(0), new(1)), (new(0), new(2)), (new(1), new(3)), (new(1), new(4)), (new(2), new(3)),
         (new(2), new(5)), (new(3), new(5)), (new(3), new(6)), (new(4), new(6)), (new(4), new(8)),
@@ -390,7 +374,131 @@ public static partial class Catalog
         (new(7), new(11)), (new(8), new(9)), (new(9), new(11)), (new(10), new(11))
     ];
 
-    public const int SectorCount = 12;
+    private static readonly SectorSpec[] SectorList = BuildSectorList();
+
+    public static readonly (SectorId A, SectorId B)[] Lanes = BuildLanes(SectorList);
+
+    internal static ReadOnlySpan<(SectorId A, SectorId B)> ClassicLanes => ClassicLaneLinks;
+
+    private static SectorSpec[] BuildSectorList()
+    {
+        const int ClassicCount = 12;
+        var sectors = new List<SectorSpec>(SectorCount)
+        {
+            new("Needle's Wake", "NW", Biome.Cinders, new(0.18f, 0.61f), Material.Ore, Material.Ice, "Iron and ice caught in the wake of a burnt moon."),
+            new("Glass Orchard", "GO", Biome.Shards, new(0.31f, 0.38f), Material.Silica, Material.Ore, "Brittle silicate spires surround an old observatory."),
+            new("Rime Cut", "RC", Biome.Veil, new(0.38f, 0.78f), Material.Ice, Material.Ore, "Cold fog hides deep shelves of process ice."),
+            new("Copper Reach", "CR", Biome.Cinders, new(0.48f, 0.53f), Material.Ore, Material.Silica, "A hot belt and the crossroads of the inner charter."),
+            new("Morrow Sound", "MS", Biome.Gas, new(0.43f, 0.16f), Material.Ice, Material.Silica, "A broad gas shadow along a surveyed trade corridor."),
+            new("The Sinter", "TS", Biome.Cinders, new(0.64f, 0.72f), Material.Ore, Material.Silica, "Red clinker and wreck metal from a failed crossing."),
+            new("Lacuna", "LA", Biome.Dark, new(0.63f, 0.35f), Material.Relics, Material.Silica, "A dark gap littered with intact survey instruments."),
+            new("Anchor Deep", "AD", Biome.Veil, new(0.77f, 0.57f), Material.Ice, Material.Ore, "Slow ice reefs with long sightlines to the lanes."),
+            new("Kiln Meridian", "KM", Biome.Gas, new(0.80f, 0.20f), Material.Ore, Material.Silica, "Old industrial space along the Compact's patrol route."),
+            new("Sable Verge", "SV", Biome.Dark, new(0.92f, 0.42f), Material.Relics, Material.Ice, "An outer passage where the survey beacons go dark."),
+            new("Candle Drift", "CD", Biome.Shards, new(0.76f, 0.88f), Material.Silica, Material.Ore, "A low belt reflecting the light of the Sinter."),
+            new("The Still", "ST", Biome.Veil, new(0.91f, 0.74f), Material.Ice, Material.Relics, "Ice in the quiet beyond the final official beacon.")
+        };
+
+        // Extend the fixed inner chart to the default 100-sector frontier with
+        // deterministic names, biomes, resource pairs, and jittered grid maps.
+        string[] heads = ["Amber", "Brine", "Cobalt", "Dust", "Ember", "Frost", "Glimmer", "Hollow", "Iron", "Juniper", "Kite", "Lumen", "Mica", "Nettle", "Opal", "Pale", "Quill"];
+        string[] tails = ["Basin", "Verge", "Reach", "Sound", "Spires", "Drift", "Hollow", "Garth", "Shelf", "Field", "Crossing", "Wake", "Passage"];
+        var materialCycle = new[] { Material.Ore, Material.Silica, Material.Ice, Material.Relics };
+        var usedNames = new HashSet<string>(sectors.Select(s => s.Name), StringComparer.OrdinalIgnoreCase);
+        var usedMarks = new HashSet<string>(sectors.Select(s => s.Mark), StringComparer.OrdinalIgnoreCase);
+        var mapPoints = sectors.Select(s => s.Map).ToList();
+        var candidates = new List<(float X, float Y, float Nearest)>();
+        const int Grid = 11;
+        for (var gy = 0; gy < Grid; gy++)
+        for (var gx = 0; gx < Grid; gx++)
+        {
+            var cell = gy * Grid + gx;
+            var jitterX = (Hash01(cell, 17) - 0.5f) * 0.036f;
+            var jitterY = (Hash01(cell, 53) - 0.5f) * 0.036f;
+            var x = Math.Clamp((gx + 0.5f) / Grid + jitterX, 0.04f, 0.96f);
+            var y = Math.Clamp((gy + 0.5f) / Grid + jitterY, 0.04f, 0.96f);
+            var nearest = mapPoints.Min(p => Vector2.DistanceSquared(p, new Vector2(x, y)));
+            candidates.Add((x, y, nearest));
+        }
+        var ordered = candidates
+            .OrderByDescending(c => c.Nearest)
+            .ThenBy(c => (int)MathF.Round(c.Y * 1000f))
+            .ThenBy(c => (int)MathF.Round(c.X * 1000f))
+            .ToList();
+        var nameTotal = heads.Length * tails.Length;
+        for (var i = ClassicCount; i < SectorCount; i++)
+        {
+            var n = i - ClassicCount;
+            var nameIndex = (n * 37 + 11) % nameTotal;
+            var name = $"{heads[nameIndex % heads.Length]} {tails[nameIndex / heads.Length]}";
+            var attempt = 0;
+            while (!usedNames.Add(name))
+            {
+                attempt++;
+                nameIndex = (nameIndex + 1) % nameTotal;
+                name = $"{heads[nameIndex % heads.Length]} {tails[nameIndex / heads.Length]}";
+                if (attempt > nameTotal) throw new InvalidOperationException("Sector name pool exhausted.");
+            }
+            var mark = $"S{i}";
+            if (!usedMarks.Add(mark)) throw new InvalidOperationException("Sector mark pool exhausted.");
+            var point = ordered[n];
+            var ore = materialCycle[(i * 3 + i / 4) % materialCycle.Length];
+            var trace = materialCycle[((i * 3 + i / 4) + 1 + i % 3) % materialCycle.Length];
+            if (trace == ore) trace = materialCycle[(Array.IndexOf(materialCycle, ore) + 1) % materialCycle.Length];
+            var biome = (Biome)((i * 2 + i / 5) % 5);
+            sectors.Add(new(name, mark, biome, new(point.X, point.Y), ore, trace,
+                $"Survey charter sector {i + 1}: a {biome.ToString().ToLowerInvariant()} frontier beyond the inner lanes."));
+            mapPoints.Add(new(point.X, point.Y));
+        }
+        return [.. sectors];
+    }
+
+    private static float Hash01(int a, int b)
+    {
+        var h = unchecked((uint)(a * 374761393 + b * 668265263));
+        h = unchecked((h ^ (h >> 13)) * 1274126177u);
+        return (h ^ (h >> 16)) / 4294967296f;
+    }
+
+    private static (SectorId A, SectorId B)[] BuildLanes(SectorSpec[] sectors)
+    {
+        var lanes = new List<(SectorId A, SectorId B)>(SectorCount + 16);
+        lanes.AddRange(ClassicLaneLinks);
+        const int ClassicCount = 12;
+        // Each new sector joins the tree of its nearest classic chart sector, so
+        // every legacy route between the original 12 sectors stays unchanged.
+        var roots = new int[SectorCount];
+        for (var i = 0; i < ClassicCount; i++) roots[i] = i;
+        for (var i = ClassicCount; i < SectorCount; i++)
+        {
+            var best = 0;
+            var bestDist = float.PositiveInfinity;
+            for (var root = 0; root < ClassicCount; root++)
+            {
+                var d = Vector2.DistanceSquared(sectors[i].Map, sectors[root].Map);
+                if (d < bestDist) { bestDist = d; best = root; }
+            }
+            roots[i] = best;
+        }
+        var connected = new List<int>[ClassicCount];
+        for (var r = 0; r < ClassicCount; r++) connected[r] = [r];
+        for (var i = ClassicCount; i < SectorCount; i++)
+        {
+            var group = connected[roots[i]];
+            var best = group[0];
+            var bestDist = float.PositiveInfinity;
+            foreach (var candidate in group)
+            {
+                var d = Vector2.DistanceSquared(sectors[i].Map, sectors[candidate].Map);
+                if (d < bestDist || d == bestDist && candidate < best) { bestDist = d; best = candidate; }
+            }
+            lanes.Add((new(Math.Min(i, best)), new(Math.Max(i, best))));
+            group.Add(i);
+        }
+        return [.. lanes];
+    }
+
+    public const int SectorCount = 100;
     public static readonly SectorId Home = new(0);
 
     // Facility bit indices matching FacilityList order.
@@ -473,7 +581,7 @@ public static partial class Catalog
 
         // Validate and build CSR adjacency graph for sectors.
         var degree = new int[SectorCount];
-        var edgeMask = new ushort[SectorCount];
+        var seenEdge = new bool[SectorCount * SectorCount];
         var validEdgeCount = 0;
         for (var i = 0; i < CanonicalLanes.Length; i++)
         {
@@ -482,12 +590,10 @@ public static partial class Catalog
             if ((uint)a >= SectorCount || (uint)b >= SectorCount || a == b)
                 throw new InvalidOperationException($"Invalid lane ({a}, {b}) in Catalog.Lanes.");
 
-            var bitB = (ushort)(1 << b);
-            if ((edgeMask[a] & bitB) != 0)
+            if (seenEdge[a * SectorCount + b])
                 continue;
 
-            edgeMask[a] |= bitB;
-            edgeMask[b] |= (ushort)(1 << a);
+            seenEdge[a * SectorCount + b] = seenEdge[b * SectorCount + a] = true;
             degree[a]++;
             degree[b]++;
             validEdgeCount++;
@@ -502,17 +608,15 @@ public static partial class Catalog
         var writeCursor = new int[SectorCount];
         Array.Copy(NeighborOffsets, writeCursor, SectorCount);
 
-        Array.Clear(edgeMask);
+        Array.Clear(seenEdge);
         for (var i = 0; i < CanonicalLanes.Length; i++)
         {
             var a = CanonicalLanes[i].A.Value;
             var b = CanonicalLanes[i].B.Value;
-            var bitB = (ushort)(1 << b);
-            if ((edgeMask[a] & bitB) != 0)
+            if (seenEdge[a * SectorCount + b])
                 continue;
 
-            edgeMask[a] |= bitB;
-            edgeMask[b] |= (ushort)(1 << a);
+            seenEdge[a * SectorCount + b] = seenEdge[b * SectorCount + a] = true;
 
             var length = Vector2.Distance(SectorList[a].Map, SectorList[b].Map);
             if (!float.IsFinite(length) || length < 0f)
@@ -984,7 +1088,7 @@ public static partial class Catalog
         _ => Standard
     };
 
-    public static int Mass(Hull hull, Fitting fit)
+    public static int Mass(Hull hull, in Fitting fit)
     {
         long mass = Ship(hull).Mass + fit.AddedMass();
         var slots = CanonicalSlots;
@@ -997,7 +1101,7 @@ public static partial class Catalog
         return mass > int.MaxValue ? int.MaxValue : (int)mass;
     }
 
-    public static int Draw(Fitting fit)
+    public static int Draw(in Fitting fit)
     {
         long draw = fit.AddedDraw();
         var slots = CanonicalSlots;
@@ -1010,19 +1114,19 @@ public static partial class Catalog
         return draw > int.MaxValue ? int.MaxValue : (int)draw;
     }
 
-    public static int CoreCapacity(Fitting fit) =>
+    public static int CoreCapacity(in Fitting fit) =>
         fit.At(Slot.Core) is { } core && TryPart(core, out var spec) && spec is { Slot: Slot.Core }
             ? Math.Max(0, spec.Rating)
             : 0;
 
-    public static int CargoCapacity(Hull hull, Fitting fit)
+    public static int CargoCapacity(Hull hull, in Fitting fit)
     {
         var hullSpec = Ship(hull);
         ModuleSpec? holdSpec = fit.At(Slot.Hold) is { } hold && TryPart(hold, out var spec) ? spec : null;
         return hullSpec.EffectiveCargoCapacity(holdSpec);
     }
 
-    public static int NetHeat(Fitting fit)
+    public static int NetHeat(in Fitting fit)
     {
         long heat = 0;
         var slots = CanonicalSlots;
@@ -1035,7 +1139,7 @@ public static partial class Catalog
         return (int)Math.Clamp(heat, int.MinValue, int.MaxValue);
     }
 
-    public static int TotalBuildPrice(Hull hull, Fitting fit)
+    public static int TotalBuildPrice(Hull hull, in Fitting fit)
     {
         long total = Ship(hull).Price + fit.AddedPrice();
         var slots = CanonicalSlots;

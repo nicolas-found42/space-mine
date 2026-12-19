@@ -20,42 +20,41 @@ public sealed partial class Campaign
 
     private void ResolveHullContacts()
     {
-        var nearby = tacticalRuntime.Nearby;
-        foreach (var ship in active)
+        if (contactPairCount == 0 || fineActive is null) return;
+        var ships = fineActive;
+        for (var i = 0; i < contactPairCount; i++)
         {
-            if (!ship.Alive || ship.Docked) continue;
+            var ship = ships[contactPairA[i]];
+            var other = ships[contactPairB[i]];
+            if (!ship.Alive || ship.Docked || !other.Alive || other.Docked ||
+                ship.Banner == other.Banner || other.TransitSeconds != 0) continue;
+            if (ship.Id.Value > other.Id.Value) (ship, other) = (other, ship);
             var radius = ShipRadius(ship);
-            boltGrid.GatherInRange(ship.Position, (radius + TacticalRuntime.MaxShipRadius) * ContactReach, nearby);
-            foreach (var other in nearby)
-            {
-                // Each pair once, lower id first; GatherInRange already skips docked and dead hulls.
-                if (other.Id.Value <= ship.Id.Value || other.TransitSeconds != 0 || other.Banner == ship.Banner) continue;
-                var reach = (radius + ShipRadius(other)) * ContactReach;
-                var offset = other.Position - ship.Position;
-                var distanceSquared = offset.LengthSquared();
-                if (distanceSquared >= reach * reach) continue;
-                var distance = MathF.Sqrt(distanceSquared);
-                // Coincident hulls part along a fixed id-derived axis so the result never depends on float noise.
-                var normal = distance > 1e-3f ? offset / distance : Unit(ship.Id.Value * 2.399f + other.Id.Value);
-                var closing = Vector2.Dot(ship.Velocity - other.Velocity, normal);
-                var separation = MathF.Min(MaxContactSeparation, (reach - distance) * ContactSpring);
-                var impact = closing > 0f;
-                var wanted = impact ? MathF.Max(separation, closing * ContactRestitution) : separation;
-                var change = (closing + wanted) * (impact ? 1f : ContactSoftness);
-                if (change <= 0f) continue;
-                var massA = TacticalRuntime.EffectiveMass(ship);
-                var massB = TacticalRuntime.EffectiveMass(other);
-                var total = massA + massB;
-                ship.Velocity -= normal * (change * massB / total);
-                other.Velocity += normal * (change * massA / total);
-                if (closing <= RamSpeed) continue;
-                var bump = Math.Max(1, (int)MathF.Round((closing - RamSpeed) / RamDamagePer));
-                var point = ship.Position + normal * MathF.Min(distance, radius);
-                Damage(ship, Math.Max(1, (int)MathF.Round(bump * massB * 2f / total)), point, ship.Banner,
-                    contact: ImpactOutcome.Scrape, allowEscort: false);
-                Damage(other, Math.Max(1, (int)MathF.Round(bump * massA * 2f / total)), point, other.Banner,
-                    contact: ImpactOutcome.Scrape, allowEscort: false);
-            }
+            var reach = (radius + ShipRadius(other)) * ContactReach;
+            var offset = other.Position - ship.Position;
+            var distanceSquared = offset.LengthSquared();
+            if (distanceSquared >= reach * reach) continue;
+            var distance = MathF.Sqrt(distanceSquared);
+            // Coincident hulls part along a fixed id-derived axis so the result never depends on float noise.
+            var normal = distance > 1e-3f ? offset / distance : Unit(ship.Id.Value * 2.399f + other.Id.Value);
+            var closing = Vector2.Dot(ship.Velocity - other.Velocity, normal);
+            var separation = MathF.Min(MaxContactSeparation, (reach - distance) * ContactSpring);
+            var impact = closing > 0f;
+            var wanted = impact ? MathF.Max(separation, closing * ContactRestitution) : separation;
+            var change = (closing + wanted) * (impact ? 1f : ContactSoftness);
+            if (change <= 0f) continue;
+            var massA = TacticalRuntime.EffectiveMass(ship);
+            var massB = TacticalRuntime.EffectiveMass(other);
+            var total = massA + massB;
+            ship.Velocity -= normal * (change * massB / total);
+            other.Velocity += normal * (change * massA / total);
+            if (closing <= RamSpeed) continue;
+            var bump = Math.Max(1, (int)MathF.Round((closing - RamSpeed) / RamDamagePer));
+            var point = ship.Position + normal * MathF.Min(distance, radius);
+            Damage(ship, Math.Max(1, (int)MathF.Round(bump * massB * 2f / total)), point, ship.Banner,
+                contact: ImpactOutcome.Scrape, allowEscort: false);
+            Damage(other, Math.Max(1, (int)MathF.Round(bump * massA * 2f / total)), point, other.Banner,
+                contact: ImpactOutcome.Scrape, allowEscort: false);
         }
     }
 }

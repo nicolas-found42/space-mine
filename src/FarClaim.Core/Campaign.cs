@@ -408,6 +408,7 @@ public sealed partial class Campaign
 
     private void AddRock(Sector sector, bool generated)
     {
+        rockGridDirty = true;
         if (generated && sector.Rocks.Count >= MaximumRocks)
             return;
 
@@ -564,23 +565,60 @@ public sealed partial class Campaign
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static (float Sin, float Cos) FastSinCos(float angle)
+    {
+        if (!float.IsFinite(angle)) return (0f, 1f);
+        var quadrant = (int)MathF.Round(angle * 0.6366197723675814f);
+        var r = angle - quadrant * 1.5707963267948966f;
+        var r2 = r * r;
+        var sine = r * (1f + r2 * (-0.16666667f + r2 * (0.008333334f + r2 * (-0.0001984127f + r2 * 2.7557319e-6f))));
+        var cosine = 1f + r2 * (-0.5f + r2 * (0.041666668f + r2 * (-0.0013888889f + r2 * 2.4801587e-5f)));
+        return (quadrant & 3) switch
+        {
+            0 => (sine, cosine),
+            1 => (cosine, -sine),
+            2 => (-sine, -cosine),
+            _ => (-cosine, sine)
+        };
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector2 Unit(float angle)
     {
         if (!float.IsFinite(angle)) return Vector2.UnitX;
-        var (sin, cos) = MathF.SinCos(angle);
+        var (sin, cos) = FastSinCos(angle);
         return new(cos, sin);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float Angle(Vector2 direction)
     {
-        if (!float.IsFinite(direction.X) || !float.IsFinite(direction.Y)) return 0f;
-        if (direction.LengthSquared() <= 1e-12f) return 0f;
-        return MathF.Atan2(direction.Y, direction.X);
+        var x = direction.X;
+        var y = direction.Y;
+        if (!float.IsFinite(x) || !float.IsFinite(y)) return 0f;
+        var ax = MathF.Abs(x);
+        var ay = MathF.Abs(y);
+        if (ax * ax + ay * ay <= 1e-12f) return 0f;
+        var swapped = ay > ax;
+        if (swapped) (ax, ay) = (ay, ax);
+        var z = ay / ax;
+        var s = z * z;
+        var r = z * (0.9999771f + s * (-0.3326214f + s * (0.1935344f +
+            s * (-0.1164160f + s * (0.05263916f - s * 0.01171684f)))));
+        if (swapped) r = 1.5707963267948966f - r;
+        if (x < 0f) r = 3.1415926535897932f - r;
+        return y < 0f ? -r : r;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float Wrap(float angle) => float.IsFinite(angle) ? MathF.IEEERemainder(angle, MathF.Tau) : 0f;
+    public static float Wrap(float angle)
+    {
+        if (!float.IsFinite(angle)) return 0f;
+        if (angle >= -MathF.PI && angle <= MathF.PI) return angle;
+        if (angle > MathF.PI && angle < 3f * MathF.PI) return angle - MathF.Tau;
+        if (angle < -MathF.PI && angle > -3f * MathF.PI) return angle + MathF.Tau;
+        return MathF.IEEERemainder(angle, MathF.Tau);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool Valid(SectorId id) => id.Value is >= 0 and < Catalog.SectorCount;
@@ -673,11 +711,6 @@ public sealed partial class Campaign
     {
         if (!CampaignCoreIsFinite(from) || !CampaignCoreIsFinite(to)) return;
 
-        var signal = new Signal(kind, from, to, banner, material)
-        {
-            Source = source, Subject = subject, Impact = impact, Emitter = emitter, ScanHeading = scanHeading,
-            Beam = beam, Lane = lane, Auxiliary = auxiliary
-        };
         var count = signals.Count;
         if (count == 0)
         {
@@ -702,13 +735,16 @@ public sealed partial class Campaign
                     return;
             }
         }
+        if (count < MaxSignals && !isAlert && count >= InfoSignalQuota) return;
 
+        var signal = new Signal(kind, from, to, banner, material)
+        {
+            Source = source, Subject = subject, Impact = impact, Emitter = emitter, ScanHeading = scanHeading,
+            Beam = beam, Lane = lane, Auxiliary = auxiliary
+        };
         if (count < MaxSignals)
         {
             // Reserve top slots for critical Alerts so routine traffic cannot drown out hazards.
-            if (!isAlert && count >= InfoSignalQuota)
-                return;
-
             signals.Add(signal);
             if (synced)
             {
@@ -745,7 +781,7 @@ public sealed partial class Campaign
         State.Tick++;
         var ship = Flagship;
         SanitizeShipPosition(ship);
-        MoveRocks(At(ship.Sector));
+        if (MoveRocks(At(ship.Sector))) rockGridDirty = true;
         Fly(ship, input);
         StepShipOverheat(ship, StepTime);
         StepPower(ship, StepTime);
@@ -766,6 +802,7 @@ public sealed partial class Campaign
             AdvanceCharters();
             UpdateMacroTelemetry();
         }
+        TrimEconomyLedger();
     }
 
     public void ClearSignals()
@@ -834,6 +871,7 @@ public sealed partial class Campaign
             HandleCommandSideEffects(command, prevFlagship, prevRelation);
             AdvanceCharters();
         }
+        TrimEconomyLedger();
         return result;
     }
 

@@ -12,7 +12,7 @@ public static class HullFootprint
     // Cells either side of the keel row that the factory outline occupies: its half-beam is one and a half cells.
     private const float StarterHalfBeam = 1.5f;
 
-    public static bool Shaped(Ship ship) => ship.Fit.Frame.Layout is { Custom: true } layout && layout.Valid();
+    public static bool Shaped(Ship ship) => ship.HasShapedLayout;
 
     // World units between cell centres for a given circular clearance.
     public static float Pitch(float clearance) => clearance / StarterHalfBeam;
@@ -40,11 +40,11 @@ public static class HullFootprint
 
     // Entrance clearance: the radius a cut must leave free for this hull to pass nose first.
     public static float Clearance(Ship ship, float circle) =>
-        Shaped(ship) ? Pitch(circle) * HalfBeam(ship.Fit.Frame.Layout) : circle;
+        Shaped(ship) ? Pitch(circle) * ship.LayoutHalfBeam : circle;
 
     // Bounding radius for broad-phase checks and contact forecasts.
     public static float Bounds(Ship ship, float circle) =>
-        Shaped(ship) ? Pitch(circle) * Reach(ship.Fit.Frame.Layout) : circle;
+        Shaped(ship) ? Pitch(circle) * ship.LayoutReach : circle;
 
     // World-space disc centres (relative to the ship) and their shared radius. A hull without a modular layout
     // returns one disc at its centre with the old clearance.
@@ -58,9 +58,9 @@ public static class HullFootprint
         }
         var pitch = Pitch(circle);
         radius = pitch * .5f;
-        var forward = new Vector2(MathF.Cos(ship.Heading), MathF.Sin(ship.Heading));
+        var forward = ship.Forward;
         var across = new Vector2(-forward.Y, forward.X);
-        var layout = ship.Fit.Frame.Layout;
+        var layout = ship.CachedLayout;
         var count = 0;
         for (var cell = 0; cell < HullLayout.CellCount; cell++)
         {

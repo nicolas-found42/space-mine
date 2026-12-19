@@ -86,7 +86,7 @@ internal sealed partial class FarClaimGame
             TabButton(new(378, y, 278, 38), value ? "ON" : "OFF", action, true, value);
         }
         Range(0, "Campaign seed", setup.Seed.ToString(), i => setup.Seed = unchecked(setup.Seed + i));
-        Range(1, "Charted systems", systemCount.ToString(), i => systemCount = Math.Clamp(systemCount + i, 9, 12));
+        Range(1, "Charted systems", systemCount.ToString(), i => systemCount = Math.Clamp(systemCount + i, 9, Catalog.SectorCount));
         Range(2, "Deadspace passages", driftCount.ToString(), i => driftCount = Math.Clamp(driftCount + i, 0, 2));
         Range(3, "Belt richness", $"{setup.AsteroidRichness:0.00}×", i =>
             setup.AsteroidRichness = Math.Clamp(setup.AsteroidRichness + i * .25f, .5f, 2f));

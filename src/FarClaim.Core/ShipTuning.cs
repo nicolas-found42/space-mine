@@ -55,11 +55,12 @@ public sealed partial class Campaign
     }
 
     public const int HeatGuardThreshold = 88;
-    public static HeatGuard Suspended(Ship ship) => ship.Heat >= HeatGuardThreshold ? ship.Fit.Tune.Shed : HeatGuard.Manual;
+    public static HeatGuard Suspended(Ship ship) => ship.Heat >= HeatGuardThreshold ? ship.ShedGuard : HeatGuard.Manual;
 
     public static int CrewCut(Ship ship)
     {
-        var rate = Math.Max(1, Catalog.Part(ship.Fit.Beam).Rating / 6) + (ship.Hull == Hull.Miner ? 3 : 0);
-        return Math.Max(1, (int)MathF.Round(rate * ship.Fit.Cutting(false) * OverheatOutputMultiplier(ship, Slot.Beam)));
+        ref readonly var fit = ref ship.FitRef;
+        var rate = Math.Max(1, Catalog.Part(fit.Beam).Rating / 6) + (ship.Hull == Hull.Miner ? 3 : 0);
+        return Math.Max(1, (int)MathF.Round(rate * fit.Cutting(false) * OverheatOutputMultiplier(ship, Slot.Beam)));
     }
 }

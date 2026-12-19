@@ -14,7 +14,7 @@ public sealed partial class Campaign
     {
         var eligible = CorridorWitnessSectors();
         if (!HasCorridorProofMinimum(eligible)) return Array.Empty<SectorId>();
-        return State.Sectors.Where(s => (eligible & (1u << s.Id.Value)) != 0).Select(s => s.Id).ToArray();
+        return State.Sectors.Where(s => eligible.Contains(s.Id.Value)).Select(s => s.Id).ToArray();
     }
 
     public IReadOnlyList<SectorId> CorridorProofRoute(CorridorOffer offer)
@@ -27,7 +27,7 @@ public sealed partial class Campaign
         while (pending.TryDequeue(out var at) && !predecessor.ContainsKey(offer.Second))
         {
             foreach (var neighbor in Network.Neighbors(at))
-                if ((component & (1u << neighbor.Value)) != 0 && predecessor.TryAdd(neighbor, at))
+                if (component.Contains(neighbor.Value) && predecessor.TryAdd(neighbor, at))
                     pending.Enqueue(neighbor);
         }
         if (!predecessor.ContainsKey(offer.Second)) return Array.Empty<SectorId>();
@@ -43,8 +43,8 @@ public sealed partial class Campaign
         if (!Enum.IsDefined(mode)) return null;
         var eligible = CorridorWitnessSectors();
         if (!HasCorridorProofMinimum(eligible)) return null;
-        var supplier = (eligible & (1u << Catalog.Home.Value)) != 0 ? Catalog.Home :
-            new SectorId(System.Numerics.BitOperations.TrailingZeroCount(eligible));
+        var supplier = eligible.Contains(Catalog.Home.Value) ? Catalog.Home :
+            new SectorId(eligible.LowestIndex);
         Span<int> depth = stackalloc int[Catalog.SectorCount];
         depth.Fill(-1);
         Span<SectorId> pending = stackalloc SectorId[Catalog.SectorCount];
@@ -57,7 +57,7 @@ public sealed partial class Campaign
             foreach (var lane in Network.Lanes)
             {
                 var adjacent = lane.A == at ? lane.B : lane.B == at ? lane.A : new SectorId(-1);
-                if (!Valid(adjacent) || (eligible & (1u << adjacent.Value)) == 0 || depth[adjacent.Value] >= 0) continue;
+                if (!Valid(adjacent) || !eligible.Contains(adjacent.Value) || depth[adjacent.Value] >= 0) continue;
                 depth[adjacent.Value] = depth[at.Value] + 1;
                 pending[count++] = adjacent;
             }
@@ -66,37 +66,37 @@ public sealed partial class Campaign
             new(mode, pending[count - 2], pending[count - 1]);
     }
 
-    private uint CorridorWitnessSectors(bool fullySupplied = false)
+    private SectorMask CorridorWitnessSectors(bool fullySupplied = false)
     {
-        var remaining = 0u;
+        var remaining = default(SectorMask);
         foreach (var sector in State.Sectors)
             if (sector.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay) && port.Integrity > 0 &&
                 (!fullySupplied || sector.Controller == Banner.Freehold && !IsCorridorContested(sector.Id) && port.SupplySeconds > 0))
-                remaining |= 1u << sector.Id.Value;
-        var best = 0u;
-        while (remaining != 0)
+                remaining = remaining.With(sector.Id.Value);
+        var best = default(SectorMask);
+        while (!remaining.IsZero)
         {
-            var group = 1u << System.Numerics.BitOperations.TrailingZeroCount(remaining);
-            uint scan;
+            var group = SectorMask.Bit(remaining.LowestIndex);
+            SectorMask scan;
             do
             {
                 scan = group;
                 foreach (var lane in Network.Lanes)
                 {
-                    var a = 1u << lane.A.Value;
-                    var b = 1u << lane.B.Value;
-                    if ((group & a) != 0) group |= b & remaining;
-                    if ((group & b) != 0) group |= a & remaining;
+                    var a = SectorMask.Bit(lane.A.Value);
+                    var b = SectorMask.Bit(lane.B.Value);
+                    if (!(group & a).IsZero) group |= b & remaining;
+                    if (!(group & b).IsZero) group |= a & remaining;
                 }
             } while (group != scan);
             remaining &= ~group;
-            if (System.Numerics.BitOperations.PopCount(group) > System.Numerics.BitOperations.PopCount(best)) best = group;
+            if (group.Count > best.Count) best = group;
         }
         return best;
     }
 
-    private static bool HasCorridorProofMinimum(uint eligible) =>
-        System.Numerics.BitOperations.PopCount(eligible) >= ProofRelayMinimum;
+    private static bool HasCorridorProofMinimum(SectorMask eligible) =>
+        eligible.Count >= ProofRelayMinimum;
 
     private ActionResult SelectCorridorProof(PledgeCorridor command)
     {
@@ -129,7 +129,7 @@ public sealed partial class Campaign
     {
         if (!Valid(offer.First) || !Valid(offer.Second)) return false;
         var corridor = CorridorWitnessSectors(fullySupplied);
-        var endpoints = (1u << offer.First.Value) | (1u << offer.Second.Value);
+        var endpoints = SectorMask.Bit(offer.First.Value) | SectorMask.Bit(offer.Second.Value);
         return (corridor & endpoints) == endpoints;
     }
 
