@@ -85,6 +85,7 @@
 /implementation/routes/#sampled-minima
 /implementation/routes/#verification
 /implementation/verification/
+/implementation/verification/#100-sector-expansion
 /implementation/verification/#automated-checks
 /implementation/verification/#far-claim-verification
 /implementation/verification/#latest-full-verification
