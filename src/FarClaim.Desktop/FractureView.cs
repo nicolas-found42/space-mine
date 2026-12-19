@@ -13,7 +13,6 @@ internal sealed partial class FarClaimGame
     private readonly Dictionary<RockBody, (FragmentAtlas.Tile Tile, DirectionalRim Rim, Vector2[][] Contour)> fragments = [];
     private readonly FragmentAtlas fragmentAtlas = new();
     private readonly HashSet<RockBody> visibleFragments = [];
-    private readonly Dictionary<Texture2D, Color[]> stonePixels = [];
 
     private void ClearFragmentTextures()
     {
@@ -21,7 +20,6 @@ internal sealed partial class FarClaimGame
         fragmentAtlas.Dispose();
         fragments.Clear();
         visibleFragments.Clear();
-        stonePixels.Clear();
     }
 
     private void RetireFragments()
@@ -61,13 +59,7 @@ internal sealed partial class FarClaimGame
 
     private Color[] BakeFragment(RockBody body, Biome biome, Material material)
     {
-        var texture = art.Rock(biome, body.Source);
-        if (!stonePixels.TryGetValue(texture, out var pixels))
-        {
-            pixels = new Color[texture.Width * texture.Height];
-            texture.GetData(pixels);
-            stonePixels.Add(texture, pixels);
-        }
+        var sample = Procedural.RockShader(biome, body.Source);
         var tint = Procedural.Materials[(int)material];
         var angle = -body.Source * .67f;
         var axis = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
@@ -103,9 +95,9 @@ internal sealed partial class FarClaimGame
             coverage = MathF.Min(coverage, .33f + .67f * Math.Clamp(held / .1f + .5f, 0, 1));
             if (coverage < .33f) return Color.Transparent;
             var uv = (axis * (x + .5f - size / 2) + side * (y + .5f - size / 2)) / size;
-            var tx = (int)((.5f + .68f * uv.X) * texture.Width);
-            var ty = (int)((.5f + .68f * uv.Y) * texture.Height);
-            var shade = pixels[ty * texture.Width + tx];
+            var tx = (int)((.5f + .68f * uv.X) * Procedural.RockTextureSize);
+            var ty = (int)((.5f + .68f * uv.Y) * Procedural.RockTextureSize);
+            var shade = sample(tx, ty);
             if (shade.A < 245) shade = Color.Lerp(new Color(47, 40, 43), tint, .15f);
             if (material == Material.Ice)
             {
@@ -128,9 +120,10 @@ internal sealed partial class FarClaimGame
             return shade * Math.Clamp((coverage - .33f) * 3.5f, 0, 1);
         }
         var shaded = new Color[size * size];
-        for (var y = 0; y < size; y++)
-        for (var x = 0; x < size; x++)
-            shaded[y * size + x] = Shade(x, y);
+        Parallel.For(0, size, y =>
+        {
+            for (var x = 0; x < size; x++) shaded[y * size + x] = Shade(x, y);
+        });
         return shaded;
     }
 
