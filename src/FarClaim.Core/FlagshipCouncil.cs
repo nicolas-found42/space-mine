@@ -11,7 +11,7 @@ public sealed class FlagshipCouncilState
     public CouncilLicense FirstLicense { get; set; }
     public bool SurveyAuthority { get; set; }
     public bool BondedFreight { get; set; }
-    public int OriginalSurveyMask { get; set; }
+    public SectorMask OriginalSurveyMask { get; set; }
     public int OriginalFreightCount { get; set; }
 }
 
@@ -35,7 +35,7 @@ public sealed partial class Campaign
         {
             blocker = council.FirstLicense switch
             {
-                CouncilLicense.SurveyAuthority when (State.Progress.SurveyMask & ~council.OriginalSurveyMask) == 0 =>
+                CouncilLicense.SurveyAuthority when (State.Progress.SurveyMask & ~council.OriginalSurveyMask).IsZero =>
                     "Survey a new sector under your Survey Authority.",
                 CouncilLicense.BondedFreight when CompletedCareerFreight <= council.OriginalFreightCount =>
                     "Deliver one signed freight contract under your Bonded Freight license.",

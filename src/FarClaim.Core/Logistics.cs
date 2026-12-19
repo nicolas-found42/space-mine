@@ -11,7 +11,8 @@ public sealed partial class Campaign
 
     private void UpdateEconomy()
     {
-        Observe("economy", "start", "", "strategic", "", "", $"credits={Credits}", "");
+        if (observer is not null)
+            Observe("economy", "start", "", "strategic", "", "", $"credits={Credits}", "");
         // Normal creation appends ascending IDs. Restored or fixture registries
         // can differ, so make scarce stock and concurrent siege ties canonical.
         for (var index = 1; index < State.Ships.Count; index++)
@@ -25,10 +26,10 @@ public sealed partial class Campaign
             foreach (var ship in State.Ships) ExpireFreight(ship);
         foreach (var sector in State.Sectors)
         {
-            OperatePort(sector, clock);
+            if (sector.Port is not null) OperatePort(sector, clock);
             StepDeposit(sector);
             if (Charted(sector.Id) && clock % 9 == sector.Id.Value % 9 && sector.Rocks.Count < MaximumRocks - (sector.Lift?.Pieces ?? 0)) AddRock(sector, generated: true);
-            if (sector.Id != Flagship.Sector)
+            if (sector.Id != Flagship.Sector && sector.Flotsam.Count != 0)
             {
                 foreach (var flotsam in sector.Flotsam)
                 {
@@ -37,29 +38,37 @@ public sealed partial class Campaign
                         RecordEconomy(EconomyEntryKind.Destruction, sector.Id, Banner.Freehold,
                             EconomyAccount.Debris, EconomyAccount.Consumed, material: flotsam.Material, units: flotsam.Units);
                 }
-                sector.Flotsam.RemoveAll(static item => item.TicksLeft <= 0);
+                if (sector.Flotsam.RemoveAll(static item => item.TicksLeft <= 0) > 0)
+                    flotsamGridDirty = true;
             }
         }
         priorityPacketShips.Clear();
         // Ships already queueing for a narrow-lane departure slot run first so
         // longer waits keep their place ahead of new arrivals.
-        var laneOrder = State.Ships;
-        if (State.Ships.Any(static ship => ship.LaneWaitSeconds > 0))
-            laneOrder = State.Ships.OrderBy(static ship => ship.LaneWaitSeconds > 0 ? 0 : 1)
-                .ThenByDescending(static ship => ship.LaneWaitSeconds).ThenBy(static ship => ship.Id.Value).ToList();
+        var shipsList = State.Ships;
+        var anyLaneWait = false;
+        for (var i = 0; i < shipsList.Count; i++)
+            if (shipsList[i].LaneWaitSeconds > 0) { anyLaneWait = true; break; }
+        var laneOrder = anyLaneWait
+            ? shipsList.OrderBy(static ship => ship.LaneWaitSeconds > 0 ? 0 : 1)
+                .ThenByDescending(static ship => ship.LaneWaitSeconds).ThenBy(static ship => ship.Id.Value).ToList()
+            : shipsList;
+        var anyPriority = false;
+        var flagship = State.Flagship;
         foreach (var ship in laneOrder)
-            if (HasPacketPriority(ship) && ship.Id != State.Flagship)
+        {
+            if (ship.Id == flagship || ship.Posting is null || !HasPacketPriority(ship)) continue;
+            anyPriority = true;
+            priorityPacketShips.Add(ship.Id);
+            if (ship.LaneWaitSeconds > 0 && !ship.Status.StartsWith("Departure queue", StringComparison.Ordinal))
             {
-                priorityPacketShips.Add(ship.Id);
-                if (ship.LaneWaitSeconds > 0 && !ship.Status.StartsWith("Departure queue", StringComparison.Ordinal))
-                {
-                    ship.LaneWaitSeconds = 0;
-                    ship.LaneWaitKey = 0;
-                }
-                RunOrder(ship, clock);
+                ship.LaneWaitSeconds = 0;
+                ship.LaneWaitKey = 0;
             }
+            RunOrder(ship, clock);
+        }
         foreach (var ship in laneOrder)
-            if (ship.Alive && ship.Id != State.Flagship && !priorityPacketShips.Contains(ship.Id))
+            if (ship.Alive && ship.Id != flagship && (!anyPriority || !priorityPacketShips.Contains(ship.Id)))
             {
                 if (ship.LaneWaitSeconds > 0 && !ship.Status.StartsWith("Departure queue", StringComparison.Ordinal))
                 {
@@ -76,14 +85,21 @@ public sealed partial class Campaign
                 sectorFleets[ship.Sector.Value].Add(ship);
         foreach (var sector in State.Sectors)
         {
-            ResolveConflict(sector, sectorFleets[sector.Id.Value], clock);
+            var fleets = sectorFleets[sector.Id.Value];
+            var quiet = fleets.Count == 0 && sector.Port is null && sector.HostileSeconds == 0 &&
+                sector.LastBattle == -10000 && sector.Controller is null && sector.ControlSeconds == 0 &&
+                sector.Jurisdiction.LastPortOwner is null && sector.Jurisdiction.ControlAccumulator == 0f &&
+                sector.Jurisdiction.JammingPressure == 0f;
+            if (quiet) continue;
+            ResolveConflict(sector, fleets, clock);
             ResolveClaim(sector, clock);
         }
         StepFrontierFounding();
         if (clock % 4 == 0) RunRivals(clock);
         State.Ships.RemoveAll(static ship => !ship.Alive);
         EvaluateVictory();
-        Observe("economy", "end", "", "strategic", "", "", "", $"credits={Credits};ships={State.Ships.Count};tick={State.Tick}");
+        if (observer is not null)
+            Observe("economy", "end", "", "strategic", "", "", "", $"credits={Credits};ships={State.Ships.Count};tick={State.Tick}");
     }
 
     private ActionResult OrderShip(ShipId id, Order order, bool temporary = false)
@@ -174,6 +190,8 @@ public sealed partial class Campaign
         Span<int> cost = stackalloc int[Catalog.SectorCount];
         Span<int> estimate = stackalloc int[Catalog.SectorCount];
         Span<bool> settled = stackalloc bool[Catalog.SectorCount];
+        Span<int> heapVertex = stackalloc int[Catalog.SectorCount * 4];
+        Span<int> heapKey = stackalloc int[Catalog.SectorCount * 4];
         previous.Fill(-1);
         cost.Fill(int.MaxValue);
         previous[from.Value] = from.Value;
@@ -181,30 +199,98 @@ public sealed partial class Campaign
         var hasGate = HasOperationalGateForRoute();
         for (var i = 0; i < Catalog.SectorCount; i++)
             estimate[i] = hasGate ? 0 : Math.Max(0, Network.HopDistance(new(i), target)) * RouteHopSeconds;
-        while (true)
+        var heapCount = 0;
+        heapVertex[heapCount] = from.Value;
+        heapKey[heapCount] = estimate[from.Value];
+        heapCount++;
+        while (heapCount > 0)
         {
-            var at = -1;
-            for (var i = 0; i < Catalog.SectorCount; i++)
-                if (!settled[i] && cost[i] != int.MaxValue &&
-                    (at < 0 || cost[i] + estimate[i] < cost[at] + estimate[at])) at = i;
-            if (at < 0 || at == target.Value) break;
+            var at = heapVertex[0];
+            var atKey = heapKey[0];
+            heapCount--;
+            if (heapCount > 0)
+            {
+                var v = heapVertex[heapCount];
+                var k = heapKey[heapCount];
+                var pos = 0;
+                while (true)
+                {
+                    var child = pos * 2 + 1;
+                    if (child >= heapCount) break;
+                    if (child + 1 < heapCount &&
+                        (heapKey[child + 1] < heapKey[child] ||
+                         heapKey[child + 1] == heapKey[child] && heapVertex[child + 1] < heapVertex[child]))
+                        child++;
+                    if (k < heapKey[child] || k == heapKey[child] && v < heapVertex[child]) break;
+                    heapVertex[pos] = heapVertex[child];
+                    heapKey[pos] = heapKey[child];
+                    pos = child;
+                }
+                heapVertex[pos] = v;
+                heapKey[pos] = k;
+            }
+            if (settled[at]) continue;
+            if (atKey != cost[at] + estimate[at]) continue;
+            if (at == target.Value) break;
             settled[at] = true;
             var current = new SectorId(at);
-            foreach (var edge in TransportEdgesFrom(current, banner))
+            var ordered = Network.OrderedNeighbors(current);
+            for (var ni = 0; ni < ordered.Length; ni++)
             {
-                var neighbor = edge.To;
+                var neighbor = ordered[ni];
                 if (!Charted(neighbor) || settled[neighbor.Value]) continue;
                 var sector = At(neighbor);
                 if (!dangerous && !(coveredDeparture && current == from) && (sector.Controller is { } controller && RelationFor(banner, controller, proposal) == Relation.War ||
                     sector.Port is { } port && RelationFor(banner, port.Owner, proposal) == Relation.War ||
                     sector.HostileSeconds > 0 && sector.Controller != banner) && !Screened(banner, neighbor)) continue;
-                var crossing = edge.Kind == TransportEdgeKind.Gate
-                    ? GateTravelSeconds + SectorHazardSeconds(neighbor, banner, proposal)
-                    : LaneStepCost(current, neighbor, banner, proposal);
-                var step = cost[at] + crossing;
+                var step = cost[at] + LaneStepCost(current, neighbor, banner, proposal);
                 if (step >= cost[neighbor.Value]) continue;
                 cost[neighbor.Value] = step;
                 previous[neighbor.Value] = at;
+                if (heapCount == heapVertex.Length) continue;
+                var key = step + estimate[neighbor.Value];
+                var pos = heapCount++;
+                while (pos > 0)
+                {
+                    var parent = (pos - 1) >> 1;
+                    if (heapKey[parent] < key || heapKey[parent] == key && heapVertex[parent] < neighbor.Value) break;
+                    heapVertex[pos] = heapVertex[parent];
+                    heapKey[pos] = heapKey[parent];
+                    pos = parent;
+                }
+                heapVertex[pos] = neighbor.Value;
+                heapKey[pos] = key;
+            }
+            if (State.Endgame is not null)
+            {
+                foreach (var project in State.Endgame.Megastructures)
+                {
+                    if (project is not { Kind: MegastructureKind.JumpGatePair, Complete: true, LinkedSector: { } linked }) continue;
+                    SectorId? peer = project.Sector == current ? linked : linked == current ? project.Sector : null;
+                    if (peer is not { } destination || !IsGateCrossing(current, destination, banner)) continue;
+                    if (!Charted(destination) || settled[destination.Value]) continue;
+                    var sector = At(destination);
+                    if (!dangerous && !(coveredDeparture && current == from) && (sector.Controller is { } controller && RelationFor(banner, controller, proposal) == Relation.War ||
+                        sector.Port is { } port && RelationFor(banner, port.Owner, proposal) == Relation.War ||
+                        sector.HostileSeconds > 0 && sector.Controller != banner) && !Screened(banner, destination)) continue;
+                    var step = cost[at] + GateTravelSeconds + SectorHazardSeconds(destination, banner, proposal);
+                    if (step >= cost[destination.Value]) continue;
+                    cost[destination.Value] = step;
+                    previous[destination.Value] = at;
+                    if (heapCount == heapVertex.Length) continue;
+                    var key = step + estimate[destination.Value];
+                    var pos = heapCount++;
+                    while (pos > 0)
+                    {
+                        var parent = (pos - 1) >> 1;
+                        if (heapKey[parent] < key || heapKey[parent] == key && heapVertex[parent] < destination.Value) break;
+                        heapVertex[pos] = heapVertex[parent];
+                        heapKey[pos] = heapKey[parent];
+                        pos = parent;
+                    }
+                    heapVertex[pos] = destination.Value;
+                    heapKey[pos] = key;
+                }
             }
         }
         if (previous[target.Value] < 0) return false;
@@ -392,14 +478,24 @@ public sealed partial class Campaign
         }
     }
 
+    private readonly string?[] patrolStatusCache = new string?[Catalog.SectorCount];
+    private readonly string?[] escortStatusCache = new string?[Catalog.SectorCount];
+
     private void RunWatch(Ship ship)
     {
         var destination = ship.OutboundWatch ? ship.Order.Destination : ship.Order.Source;
         if (!Move(ship, destination, true)) return;
         ship.Voyage = Voyage.Working;
-        ship.Status = HuntStatus(ship, destination) ??
-            (ship.Order.Duty == Duty.Escort ? $"Screening traffic at {Catalog.Sector(destination).Name}" :
-            $"On patrol at {Catalog.Sector(destination).Name}");
+        var hunted = HuntStatus(ship, destination);
+        if (hunted is not null) ship.Status = hunted;
+        else
+        {
+            var cache = ship.Order.Duty == Duty.Escort ? escortStatusCache : patrolStatusCache;
+            var label = cache[destination.Value] ??= ship.Order.Duty == Duty.Escort
+                ? $"Screening traffic at {Catalog.Sector(destination).Name}"
+                : $"On patrol at {Catalog.Sector(destination).Name}";
+            if (ship.Status != label) ship.Status = label;
+        }
         if (ship.Order.Source == ship.Order.Destination) return;
         if (++ship.WatchSeconds < 12) return;
         ship.WatchSeconds = 0;

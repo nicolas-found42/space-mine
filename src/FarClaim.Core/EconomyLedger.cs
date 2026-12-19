@@ -126,6 +126,7 @@ public sealed partial class Campaign
 
     public EconomyAudit AuditEconomy()
     {
+        TrimEconomyLedger();
         var world = WorldCredits();
         if (State.EconomyOriginCredits is null)
             State.EconomyOriginCredits = world + State.EconomyCreditsConsumed - State.EconomyCreditsSourced;
@@ -156,8 +157,15 @@ public sealed partial class Campaign
         if (from == EconomyAccount.Natural) State.EconomyCreditsSourced += credits;
         TallyCivic(kind, at, from, to, credits);
         var ledger = State.EconomyLedger ??= [];
-        if (ledger.Count == EconomyLedgerCapacity) ledger.RemoveAt(0);
         ledger.Add(new(State.Tick, kind, at, actor, from, to, credits, material, units, ship, freight));
+        if (ledger.Count > EconomyLedgerCapacity + 128)
+            ledger.RemoveRange(0, ledger.Count - EconomyLedgerCapacity);
+    }
+
+    private void TrimEconomyLedger()
+    {
+        if (State.EconomyLedger is { } ledger && ledger.Count > EconomyLedgerCapacity)
+            ledger.RemoveRange(0, ledger.Count - EconomyLedgerCapacity);
     }
 
     internal static bool IsValidEconomyLedger(CampaignState state)

@@ -5,41 +5,90 @@ namespace FarClaim.Core;
 public sealed partial class Campaign
 {
     // Only the active sector advances at 60 Hz, like ships, loose cargo and bolts.
-    private static void MoveRocks(Sector sector)
+    private bool MoveRocks(Sector sector)
     {
         var rocks = sector.Rocks;
+        var moved = false;
+        var bodyCount = 0;
         for (int i = 0; i < rocks.Count; i++)
         {
             var rock = rocks[i];
             if (rock.Body is not { } body) continue;
+            bodyCount++;
+            var before = rock.Position;
             if (rock.VaporOffset != default)
                 rock.VaporOffset = rock.VaporOffset.LengthSquared() < 1e-6f ? default : rock.VaporOffset * (1 - StepTime);
-            body.Angle = Wrap(body.Angle + body.Spin * StepTime);
-            rock.Position += body.Velocity * StepTime;
+            if (body.Spin != 0f) body.Angle = Wrap(body.Angle + body.Spin * StepTime);
+            if (body.Velocity != default) rock.Position += body.Velocity * StepTime;
             if (rock.Position.LengthSquared() > (Radius - rock.Bounds) * (Radius - rock.Bounds))
             {
                 var outward = Vector2.Normalize(rock.Position);
                 rock.Position = outward * (Radius - rock.Bounds);
                 body.Velocity -= outward * (1.4f * Math.Max(0, Vector2.Dot(outward, body.Velocity)));
             }
+            if (rock.Position != before) moved = true;
         }
-        for (var i = 0; i < rocks.Count; i++)
+        if (bodyCount == 0)
         {
-            var a = rocks[i];
-            if (a.Body == null) continue;
-            for (var j = 0; j < rocks.Count; j++)
-            {
-                var b = rocks[j];
-                if (j == i || j < i && b.Body != null) continue;
-                if (!Touch(a.Position, a.Body, b, out var normal, out var depth, out var point)) continue;
-                var massA = RockMass(a);
-                var massB = RockMass(b);
-                var restitution = (RockCollisionRestitution(a.Material) + RockCollisionRestitution(b.Material)) * 0.5f;
-                ExchangeImpulse(a.Body, a.Position, massA, b.Body!, b.Position, massB, normal, point, restitution);
-                a.Position += normal * depth * (massB / (massA + massB));
-                b.Position -= normal * depth * (massA / (massA + massB));
-            }
+            rockBodyCount = 0;
+            rockCollisionsPending = false;
+            return false;
         }
+        var newBodies = bodyCount != rockBodyCount;
+        if (newBodies) rockBodyCount = bodyCount;
+        if (moved || rockCollisionsPending || newBodies)
+        {
+            var collided = false;
+            for (var i = 0; i < rocks.Count; i++)
+            {
+                var a = rocks[i];
+                if (a.Body == null) continue;
+                for (var j = 0; j < rocks.Count; j++)
+                {
+                    var b = rocks[j];
+                    if (j == i || j < i && b.Body != null) continue;
+                    if (!Touch(a.Position, a.Body, b, out var normal, out var depth, out var point)) continue;
+                    var massA = RockMass(a);
+                    var massB = RockMass(b);
+                    var restitution = (RockCollisionRestitution(a.Material) + RockCollisionRestitution(b.Material)) * 0.5f;
+                    ExchangeImpulse(a.Body, a.Position, massA, b.Body!, b.Position, massB, normal, point, restitution);
+                    a.Position += normal * depth * (massB / (massA + massB));
+                    b.Position -= normal * depth * (massA / (massA + massB));
+                    moved = true;
+                    collided = true;
+                }
+            }
+            rockCollisionsPending = collided;
+        }
+        if (moved)
+        {
+            var changed = false;
+            if (rocks.Count != rockKeyCount)
+            {
+                changed = true;
+            }
+            else
+            {
+                for (var i = 0; i < rocks.Count; i++)
+                {
+                    var rock = rocks[i];
+                    var pos = rock.Position;
+                    var bounds = rock.Bounds;
+                    var obstacle = ObstacleRangeKey(rock);
+                    var debris = FineRangeKey(pos.X, pos.Y, bounds + RockDebrisPadding);
+                    var ship = FineRangeKey(pos.X, pos.Y, bounds + RockShipPadding);
+                    var small = FineRangeKey(pos.X, pos.Y, bounds + RockSmallShipPadding);
+                    if (obstacle != rockBuildObstacleKey[i] || debris != rockBuildDebrisKey[i] ||
+                        ship != rockBuildShipKey[i] || small != rockBuildSmallKey[i])
+                    {
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            if (changed) rockGridDirty = true;
+        }
+        return false;
     }
 
     // Test exposed cells only. A concave remnant can pass around, or straddle, another piece.
@@ -95,7 +144,7 @@ public sealed partial class Campaign
 
     private const float LooseCargoRadius = 4;
 
-    private static void DriftDebris(Sector sector, Flotsam item, Vector2 start)
+    private void DriftDebris(Sector sector, Flotsam item, Vector2 start)
     {
         var piece = item.Body;
         var touched = false;
@@ -104,8 +153,16 @@ public sealed partial class Campaign
             piece.Velocity = item.Velocity;
             piece.Angle = Wrap(piece.Angle + StepTime * piece.Spin);
         }
-        foreach (var rock in sector.Rocks)
+        var padding = piece?.Extent ?? LooseCargoRadius;
+        var rockCount = 0;
+        if (piece != null ? RockMaskAt(sector, item.Position, rockShipMask)
+                : RockMaskAt(sector, item.Position, rockDebrisMask))
+            rockCount = GatherRocks(sector, item.Position.X - padding, item.Position.Y - padding,
+                item.Position.X + padding, item.Position.Y + padding);
+        var rocks = sector.Rocks;
+        for (var h = 0; h < rockCount; h++)
         {
+            var rock = rocks[rockHits[h]];
             if (piece != null)
             {
                 if (!Touch(item.Position, piece, rock, out var n, out var depth, out var point)) continue;
@@ -133,14 +190,21 @@ public sealed partial class Campaign
     private static void DeflectLooseCargo(Flotsam item, Vector2 normal, Vector2 surfaceVelocity) =>
         item.Velocity -= normal * (1.4f * Math.Min(0, Vector2.Dot(item.Velocity - surfaceVelocity, normal)));
 
-    private static void CatchFastCargo(Sector sector, Flotsam item, Vector2 start)
+    private void CatchFastCargo(Sector sector, Flotsam item, Vector2 start)
     {
         var travel = item.Position - start;
         var normal = Vector2.Zero;
         var surfaceVelocity = Vector2.Zero;
         var earliest = 1f;
-        foreach (var rock in sector.Rocks)
+        var count = GatherRocks(sector,
+            MathF.Min(start.X, item.Position.X) - LooseCargoRadius,
+            MathF.Min(start.Y, item.Position.Y) - LooseCargoRadius,
+            MathF.Max(start.X, item.Position.X) + LooseCargoRadius,
+            MathF.Max(start.Y, item.Position.Y) + LooseCargoRadius);
+        var rocks = sector.Rocks;
+        for (var h = 0; h < count; h++)
         {
+            var rock = rocks[rockHits[h]];
             var frameTravel = (rock.Body?.Velocity ?? Vector2.Zero) * StepTime;
             var relative = travel - frameTravel;
             var offset = start - rock.Position + frameTravel;
@@ -201,7 +265,7 @@ public sealed partial class Campaign
 
     private bool StrikeCargo(Sector sector, Projectile shot, Vector2 axis, float distance)
     {
-        var target = CastCargo(sector, shot.Position, axis, ref distance);
+        var target = CastCargoActive(sector, shot.Position, axis, ref distance);
         if (target == null) return false;
         var contact = shot.Position + axis * distance;
         if (shot.Emitter == Module.StasisOrb)
@@ -241,16 +305,23 @@ public sealed partial class Campaign
         return blocker;
     }
 
-    private void CollideRock(Ship ship, Sector sector)
+    private void CollideRock(Ship ship, Sector sector, bool maskChecked = false)
     {
         // A modular hull meets rock with one disc per occupied cell (HullFootprint); others with one circle.
+        if (!maskChecked && !HullFootprint.Shaped(ship) && !RockMaskAt(sector, ship.Position, rockShipMask)) return;
         var reach = PilotReach(ship);
         Span<Vector2> discs = stackalloc Vector2[HullLayout.CellCount];
-        var discCount = HullFootprint.Discs(ship, RockCircle(ship), discs, out var hull);
-        foreach (var rock in sector.Rocks)
+        var discCount = -1;
+        var hull = 0f;
+        var count = GatherRocks(sector, ship.Position.X - reach, ship.Position.Y - reach,
+            ship.Position.X + reach, ship.Position.Y + reach);
+        var rocks = sector.Rocks;
+        for (var h = 0; h < count; h++)
         {
+            var rock = rocks[rockHits[h]];
             var delta = ship.Position - rock.Position;
             if (delta.LengthSquared() >= (rock.Bounds + reach) * (rock.Bounds + reach)) continue;
+            if (discCount < 0) discCount = HullFootprint.Discs(ship, RockCircle(ship), discs, out hull);
             var body = rock.Shape;
             var touched = false;
             var normal = Vector2.Zero;
@@ -263,11 +334,14 @@ public sealed partial class Campaign
                 (touched, normal, overlap, cell, disc) = (true, n, o, c, discs[i]);
             }
             if (!touched) continue;
+            if (rock.Body is null) rockGridDirty = true;
             rock.Body = body;
-            ship.Position += normal * overlap;
-            var point = ship.Position + disc - normal * hull;
+            ref var shipPosition = ref ship.PositionRef;
+            ref var shipVelocity = ref ship.VelocityRef;
+            shipPosition += normal * overlap;
+            var point = shipPosition + disc - normal * hull;
             var arm = point - rock.Position;
-            var relative = ship.Velocity - body.SurfaceVelocity(arm);
+            var relative = shipVelocity - body.SurfaceVelocity(arm);
             var speed = -Vector2.Dot(normal, relative);
             if (speed <= 0) continue;
             ship.TravelTicks = 0;
@@ -278,7 +352,7 @@ public sealed partial class Campaign
                 (1 / shipMass + (1 + lever * lever / body.Inertia) / mass);
             var slide = relative + normal * speed;
             var impulse = normal * force - slide * Math.Min(shipMass, FlightDynamics.RockFriction * force / Math.Max(.001f, slide.Length()));
-            ship.Velocity += impulse / shipMass;
+            shipVelocity += impulse / shipMass;
             body.Push(-impulse, arm, mass);
             if (speed <= FlightDynamics.ImpactThreshold) continue;
             var damage = FlightDynamics.ImpactDamage(shipMass, speed);

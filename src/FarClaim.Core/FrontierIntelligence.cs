@@ -156,12 +156,13 @@ public sealed partial class Campaign
         {
             var key = sector.Id.Value;
             var heat = strategy.RaiderHeat.GetValueOrDefault(key);
+            var target = exposedHaulers[key];
+            if (target is null && heat == 0f && !strategy.RaiderWarnings.ContainsKey(key)) continue;
             var battery = sector.Port is { Integrity: > 0, Stock.Cells: > 0 } port && port.Has(Facility.Battery);
             var screened = Screened(Banner.Freehold, sector.Id) || sectorFleets[key].Any(ship => ship is
                 { Alive: true, Banner: Banner.Freehold, TransitSeconds: 0, Withdrawal: null, CrewUnpaid: false,
                     Order.Duty: Duty.Patrol } && ship.Sector == sector.Id && ship.Crew >= ship.RequiredCrew);
             var security = GetSecurityTier(sector.Id);
-            var target = exposedHaulers[key];
             var cargoValue = target is null ? 0 : ValuableCargo(target.Cargo);
             var protection = (battery ? 8f : 0f) + (screened ? 10f : 0f) +
                 (security == SecurityTier.CharteredCore ? 5f : 0f);

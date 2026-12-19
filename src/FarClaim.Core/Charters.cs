@@ -94,8 +94,8 @@ public sealed partial class Campaign
         var claims = Charter_CountSuppliedClaims();
         var relations = Charter_CountTradeRelations();
 
-        var surveyedSectors = BitOperations.PopCount(unchecked((uint)logs.SurveyMask));
-        var visitedSectors = BitOperations.PopCount(unchecked((uint)logs.VisitedMask));
+        var surveyedSectors = logs.SurveyMask.Count;
+        var visitedSectors = logs.VisitedMask.Count;
 
         Span<bool> observed =
         [
@@ -684,11 +684,15 @@ public sealed partial class Campaign
     private int Charter_CompletedFreightContracts()
     {
         var tracked = Charter_RecordFreightDeliveries();
+        if (tracked >= 3) return tracked;
         var current = 0;
-        var seen = new HashSet<int>();
+        HashSet<int>? seen = null;
         foreach (var ship in State.Ships)
-            if (ship.LastFreight is { Outcome: FreightOutcome.Delivered } receipt && seen.Add(receipt.Id.Value))
-                current++;
+        {
+            if (ship.LastFreight is not { Outcome: FreightOutcome.Delivered } receipt) continue;
+            seen ??= [];
+            if (seen.Add(receipt.Id.Value)) current++;
+        }
         return Math.Max(tracked, current);
     }
 
@@ -833,9 +837,8 @@ public sealed partial class Campaign
         var totalFreehold = 0;
         var totalSupplied = 0;
         var contestedSupplied = 0;
-        var uncontestedMask = 0UL;
-        var suppliedMask = 0UL;
-        var requiresLargeFallback = false;
+        var uncontestedMask = default(SectorMask);
+        var suppliedMask = default(SectorMask);
 
         foreach (var sector in State.Sectors)
         {
@@ -850,36 +853,12 @@ public sealed partial class Campaign
             if (!uncontested) contestedSupplied++;
 
             var id = sector.Id.Value;
-            if (id < 0) continue;
-
-            if (id < 64)
-            {
-                var bit = 1UL << id;
-                suppliedMask |= bit;
-                if (uncontested) uncontestedMask |= bit;
-            }
-            else
-            {
-                requiresLargeFallback = true;
-            }
+            if ((uint)id >= 128u) continue;
+            suppliedMask = suppliedMask.With(id);
+            if (uncontested) uncontestedMask = uncontestedMask.With(id);
         }
 
-        if (requiresLargeFallback)
-        {
-            var largestUncontestedLarge = Charter_ComputeLargeConnectedClaims(includeContested: false);
-            var largestSuppliedLarge = Charter_ComputeLargeConnectedClaims(includeContested: true);
-            return new Charter_TopologySnapshot(
-                totalSectors,
-                totalFreehold,
-                totalSupplied,
-                contestedSupplied,
-                largestUncontestedLarge,
-                largestSuppliedLarge,
-                0,
-                0);
-        }
-
-        if (suppliedMask == 0UL)
+        if (suppliedMask.IsZero)
         {
             return new Charter_TopologySnapshot(
                 totalSectors,
@@ -892,22 +871,20 @@ public sealed partial class Campaign
                 0);
         }
 
-        // Stack-allocated 64-sector bit-adjacency matrix enables O(V + E) BFS, unique edge counting, and cut-vertex detection.
-        Span<ulong> adj = stackalloc ulong[64];
+        // Stack-allocated 128-sector bit-adjacency matrix enables O(V + E) BFS, unique edge counting, and cut-vertex detection.
+        Span<SectorMask> adj = stackalloc SectorMask[Catalog.SectorCount];
         adj.Clear();
 
         foreach (var lane in Network.Lanes)
         {
             var a = lane.A.Value;
             var b = lane.B.Value;
-            if ((uint)a >= 64u || (uint)b >= 64u || a == b) continue;
+            if ((uint)a >= 128u || (uint)b >= 128u || a == b ||
+                (uint)a >= (uint)adj.Length || (uint)b >= (uint)adj.Length) continue;
+            if (!suppliedMask.Contains(a) || !suppliedMask.Contains(b)) continue;
 
-            var bitA = 1UL << a;
-            var bitB = 1UL << b;
-            if ((suppliedMask & bitA) == 0 || (suppliedMask & bitB) == 0) continue;
-
-            adj[a] |= bitB;
-            adj[b] |= bitA;
+            adj[a] = adj[a].With(b);
+            adj[b] = adj[b].With(a);
         }
 
         var largestUncontestedMask = Charter_FindLargestComponentMask(uncontestedMask, adj, out var largestUncontestedSize);
@@ -922,29 +899,17 @@ public sealed partial class Campaign
         {
             var degreeSum = 0;
             var scan = largestUncontestedMask;
-            while (scan != 0)
+            while (!scan.IsZero)
             {
-                var node = BitOperations.TrailingZeroCount(scan);
-                scan &= scan - 1;
-                degreeSum += BitOperations.PopCount(adj[node] & largestUncontestedMask);
+                var node = scan.LowestIndex;
+                scan = scan.Without(node);
+                degreeSum += (adj[node] & largestUncontestedMask).Count;
             }
 
             var uniqueEdges = degreeSum / 2;
             redundancyEdges = Math.Max(0, uniqueEdges - (largestUncontestedSize - 1));
 
-            // Identify cut-vertices (single-sector chokepoints) whose loss splits the core corridor.
-            var remainingCheck = largestUncontestedMask;
-            while (remainingCheck != 0)
-            {
-                var removed = BitOperations.TrailingZeroCount(remainingCheck);
-                remainingCheck &= remainingCheck - 1;
-
-                var reducedMask = largestUncontestedMask & ~(1UL << removed);
-                var startNode = BitOperations.TrailingZeroCount(reducedMask);
-                var reached = Charter_TraverseComponent(1UL << startNode, reducedMask, adj);
-                if (BitOperations.PopCount(reached) < largestUncontestedSize - 1)
-                    chokepoints++;
-            }
+            chokepoints = Charter_CountCutVertices(largestUncontestedMask, adj);
         }
 
         return new Charter_TopologySnapshot(
@@ -958,17 +923,17 @@ public sealed partial class Campaign
             chokepoints);
     }
 
-    private static ulong Charter_FindLargestComponentMask(ulong mask, ReadOnlySpan<ulong> adj, out int bestSize)
+    private static SectorMask Charter_FindLargestComponentMask(SectorMask mask, ReadOnlySpan<SectorMask> adj, out int bestSize)
     {
         bestSize = 0;
-        var bestMask = 0UL;
+        var bestMask = default(SectorMask);
         var remaining = mask;
 
-        while (remaining != 0)
+        while (!remaining.IsZero)
         {
-            var seed = remaining & (0UL - remaining);
+            var seed = SectorMask.Bit(remaining.LowestIndex);
             var component = Charter_TraverseComponent(seed, remaining, adj);
-            var size = BitOperations.PopCount(component);
+            var size = component.Count;
             if (size > bestSize)
             {
                 bestSize = size;
@@ -980,25 +945,82 @@ public sealed partial class Campaign
         return bestMask;
     }
 
-    private static int Charter_FindLargestComponentSize(ulong mask, ReadOnlySpan<ulong> adj)
+    private static int Charter_FindLargestComponentSize(SectorMask mask, ReadOnlySpan<SectorMask> adj)
     {
         Charter_FindLargestComponentMask(mask, adj, out var bestSize);
         return bestSize;
     }
 
-    private static ulong Charter_TraverseComponent(ulong seed, ulong allowedMask, ReadOnlySpan<ulong> adj)
+    private static int Charter_CountCutVertices(SectorMask mask, ReadOnlySpan<SectorMask> adj)
+    {
+        Span<int> disc = stackalloc int[Catalog.SectorCount];
+        Span<int> low = stackalloc int[Catalog.SectorCount];
+        Span<int> parent = stackalloc int[Catalog.SectorCount];
+        Span<int> stack = stackalloc int[Catalog.SectorCount];
+        Span<SectorMask> remaining = stackalloc SectorMask[Catalog.SectorCount];
+        Span<bool> cut = stackalloc bool[Catalog.SectorCount];
+        disc.Fill(-1);
+        parent.Fill(-1);
+        cut.Clear();
+        var root = mask.LowestIndex;
+        var time = 0;
+        var rootChildren = 0;
+        var top = 0;
+        stack[top++] = root;
+        disc[root] = low[root] = time++;
+        remaining[root] = adj[root] & mask;
+        while (top > 0)
+        {
+            var u = stack[top - 1];
+            var neighbors = remaining[u];
+            if (!neighbors.IsZero)
+            {
+                var v = neighbors.LowestIndex;
+                remaining[u] = neighbors.Without(v);
+                if (disc[v] < 0)
+                {
+                    parent[v] = u;
+                    if (u == root) rootChildren++;
+                    disc[v] = low[v] = time++;
+                    remaining[v] = adj[v] & mask;
+                    stack[top++] = v;
+                }
+                else if (v != parent[u] && disc[v] < low[u]) low[u] = disc[v];
+                continue;
+            }
+            top--;
+            if (top > 0)
+            {
+                var p = stack[top - 1];
+                if (low[u] < low[p]) low[p] = low[u];
+                if (p != root && low[u] >= disc[p]) cut[p] = true;
+            }
+        }
+        var count = 0;
+        var scan = mask;
+        while (!scan.IsZero)
+        {
+            var node = scan.LowestIndex;
+            scan = scan.Without(node);
+            if (cut[node]) count++;
+        }
+        if (rootChildren > 1) count++;
+        return count;
+    }
+
+    private static SectorMask Charter_TraverseComponent(SectorMask seed, SectorMask allowedMask, ReadOnlySpan<SectorMask> adj)
     {
         var visited = seed;
         var frontier = seed;
 
-        while (frontier != 0)
+        while (!frontier.IsZero)
         {
-            var nextFrontier = 0UL;
+            var nextFrontier = default(SectorMask);
             var cursor = frontier;
-            while (cursor != 0)
+            while (!cursor.IsZero)
             {
-                var node = BitOperations.TrailingZeroCount(cursor);
-                cursor &= cursor - 1;
+                var node = cursor.LowestIndex;
+                cursor = cursor.Without(node);
                 nextFrontier |= adj[node] & allowedMask & ~visited;
             }
             visited |= nextFrontier;

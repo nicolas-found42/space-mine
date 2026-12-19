@@ -114,10 +114,15 @@ public sealed partial class Campaign
 
     private sealed record Envelope(int Version, CampaignState State);
 
-    public byte[] Serialize() => JsonSerializer.SerializeToUtf8Bytes(new Envelope(SaveVersion, State), SaveOptions);
+    public byte[] Serialize()
+    {
+        TrimEconomyLedger();
+        return JsonSerializer.SerializeToUtf8Bytes(new Envelope(SaveVersion, State), SaveOptions);
+    }
 
     public string Digest()
     {
+        TrimEconomyLedger();
         Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
         HashEnvelope(hash);
         return Convert.ToHexString(hash);
@@ -421,6 +426,46 @@ public sealed partial class Campaign
             }
         }
         if (version < 12) MigrateToVersion12(state);
+        if (state.Sectors is { Count: 12 } && Catalog.SectorCount > 12)
+            MigrateClassicTwelveSectorWorld(state);
+    }
+
+    // Saves written before the 100-sector catalog contain only the twelve classic sectors.
+    // Rebuild the appended frontier deterministically from the same seed, keeping every saved
+    // classic sector, ship, ledger entry and claim untouched.
+    private static void MigrateClassicTwelveSectorWorld(CampaignState state)
+    {
+        var seed = state.Seed == 0 ? 41702 : state.Seed;
+        var fresh = Campaign.New(seed);
+        var oldCount = state.Sectors.Count;
+        var oldTelemetry = state.Telemetry.Sectors;
+        var telemetry = new SectorTelemetry[Catalog.SectorCount];
+        if (oldTelemetry is not null)
+            Array.Copy(oldTelemetry, telemetry, Math.Min(oldTelemetry.Length, oldCount));
+        var nextRock = Math.Max(1, state.NextRock);
+        for (var i = oldCount; i < Catalog.SectorCount; i++)
+        {
+            var sector = fresh.State.Sectors[i];
+            foreach (var rock in sector.Rocks)
+                rock.Id = new(nextRock++);
+            state.Sectors.Add(sector);
+            telemetry[i] = fresh.State.Telemetry.Sectors[i];
+        }
+        state.NextRock = nextRock;
+        state.Telemetry.Sectors = telemetry;
+        if (state.Config is { } config && config.Lanes is { Count: < LaneNetwork.MinimumLanes })
+        {
+            var merged = new List<LaneLink>(config.Lanes);
+            var seen = new HashSet<(int, int)>();
+            foreach (var lane in config.Lanes)
+                seen.Add(lane.A < lane.B ? (lane.A, lane.B) : (lane.B, lane.A));
+            foreach (var lane in LaneNetwork.Generate(config.Seed == 0 ? seed : config.Seed))
+            {
+                var key = lane.A < lane.B ? (lane.A, lane.B) : (lane.B, lane.A);
+                if (seen.Add(key)) merged.Add(lane);
+            }
+            config.Lanes = merged;
+        }
     }
 
     // Version 12 adds only nullable/defaulted state. Historical records keep their original

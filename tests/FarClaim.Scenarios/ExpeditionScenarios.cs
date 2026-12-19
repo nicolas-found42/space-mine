@@ -28,7 +28,7 @@ internal static class ExpeditionScenarios
         for (int drift = 0; drift <= 2; drift++)
         {
             var config = Campaign.GenerateChart(seed, count, drift, generated);
-            Check.That(config.Uncharted.Count == 12 - count && config.DeadspaceSectors.Count == drift,
+            Check.That(config.Uncharted.Count == Catalog.SectorCount - count && config.DeadspaceSectors.Count == drift,
                 $"Wrong chart size at seed {seed}, {count} stations, {drift} passages.");
             var repeated = Campaign.GenerateChart(seed, count, drift, generated);
             Check.That(config.Uncharted.SequenceEqual(repeated.Uncharted) &&

@@ -76,8 +76,8 @@ public sealed record FlagshipRecovery(long At, string LostShip, SectorId LostAt,
 
 public sealed class Ledger
 {
-    public int SurveyMask { get; set; }
-    public int VisitedMask { get; set; } = 1;
+    public SectorMask SurveyMask { get; set; }
+    public SectorMask VisitedMask { get; set; } = 1;
     public int Collected { get; set; }
     public int Surveyed { get; set; }
     public int DroneMined { get; set; }
@@ -268,14 +268,20 @@ public sealed class Flotsam
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Towed { get; set; }
 
+    private RockBody? body;
+    private float hitRadius = 5f;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public RockBody? Body { get; set; }
+    public RockBody? Body { get => body; set { body = value; hitRadius = value?.Extent ?? 5f; } }
+    [JsonIgnore]
+    internal float HitRadius => hitRadius;
 
     private Vector2 position;
     private Vector2 velocity;
 
     public Vector2 Position { get => position; set => position = CampaignStateGuard.Finite(value, position); }
     public Vector2 Velocity { get => velocity; set => velocity = CampaignStateGuard.Finite(value, velocity); }
+    internal ref Vector2 PositionRef => ref position;
+    internal ref Vector2 VelocityRef => ref velocity;
     public Material Material { get; set; }
     public int Units { get; set; }
     public int TicksLeft { get; set; }
@@ -283,6 +289,55 @@ public sealed class Flotsam
 
 public sealed partial class Ship
 {
+    internal Ship? CachedTarget;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int CachedTargetId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int CachedFriendlyNearby { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int CachedHostileNearby { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long CachedTargetTick { get; set; }
+    private int addedCoolingStat;
+    private int coreHeatStat;
+    private float shieldRechargeScale;
+    private bool hasAuxiliaryGun;
+    private bool hasPointDefenceRig;
+    private HeatGuard shedGuard;
+    private HullLayout cachedLayout;
+    private bool shapedLayout;
+    private float layoutHalfBeam;
+    private float layoutReach;
+
+    public Ship() => CacheFitStats();
+
+    private void CacheFitStats()
+    {
+        ref readonly var f = ref fit;
+        addedCoolingStat = f.AddedCooling();
+        coreHeatStat = Catalog.Part(f.Core).Heat;
+        shieldRechargeScale = f.Tune.Recharge() * f.Rigs.Recharge();
+        hasAuxiliaryGun = f.Frame.AuxiliaryGun.HasValue;
+        hasPointDefenceRig = f.Rigs.Has(RigKit.PointDefence);
+        shedGuard = f.Tune.Shed;
+        cachedLayout = f.Frame.Layout;
+        shapedLayout = cachedLayout.Custom && cachedLayout.Valid();
+        layoutHalfBeam = shapedLayout ? HullFootprint.HalfBeam(cachedLayout) : 0f;
+        layoutReach = shapedLayout ? HullFootprint.Reach(cachedLayout) : 0f;
+    }
+
+    internal HullLayout CachedLayout => cachedLayout;
+    internal bool HasShapedLayout => shapedLayout;
+    internal float LayoutHalfBeam => layoutHalfBeam;
+    internal float LayoutReach => layoutReach;
+
+    internal int AddedCoolingStat => addedCoolingStat;
+    internal int CoreHeatStat => coreHeatStat;
+    internal float ShieldRechargeScale => shieldRechargeScale;
+    internal bool HasAuxiliaryGun => hasAuxiliaryGun;
+    internal bool HasPointDefenceRig => hasPointDefenceRig;
+    internal HeatGuard ShedGuard => shedGuard;
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ToolsStowed { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -292,6 +347,8 @@ public sealed partial class Ship
     private Vector2 position;
     private Vector2 velocity;
     private float heading;
+    private float headingSin;
+    private float headingCos = 1f;
     private float turnSpeed;
     private float heat;
     private float hitPoints;
@@ -300,13 +357,46 @@ public sealed partial class Ship
 
     public ShipId Id { get; set; }
     public Banner Banner { get; set; }
-    public Hull Hull { get; set; }
+    private Hull hull;
+    private int dryMass = -1;
+    private int maxHull = -1;
+    private int maxShield = -1;
+    private int capacity = -1;
+    private int requiredCrew = -1;
+    public Hull Hull { get => hull; set { hull = value; dryMass = maxHull = maxShield = capacity = requiredCrew = -1; } }
     public string Name { get => name; set => name = value ?? ""; }
     public SectorId Sector { get; set; }
-    public Fitting Fit { get; set; }
+    private Fitting fit;
+    public Fitting Fit { get => fit; set { fit = value; dryMass = maxShield = capacity = -1; CacheFitStats(); } }
+    internal ref readonly Fitting FitRef => ref fit;
+    internal int DryMass
+    {
+        get
+        {
+            if (dryMass < 0) dryMass = Catalog.Mass(hull, fit);
+            return dryMass;
+        }
+    }
     public Vector2 Position { get => position; set => position = CampaignStateGuard.Finite(value, position); }
     public Vector2 Velocity { get => velocity; set => velocity = CampaignStateGuard.Finite(value, velocity); }
-    public float Heading { get => heading; set => heading = CampaignStateGuard.Finite(value, heading); }
+    public float Heading
+    {
+        get => heading;
+        set
+        {
+            var next = CampaignStateGuard.Finite(value, heading);
+            if (next == heading) return;
+            heading = next;
+            var (sin, cos) = Campaign.FastSinCos(next);
+            headingSin = sin;
+            headingCos = cos;
+        }
+    }
+    internal Vector2 Forward => new(headingCos, headingSin);
+    internal ref Vector2 PositionRef => ref position;
+    internal ref Vector2 VelocityRef => ref velocity;
+    internal ref float HeatRef => ref heat;
+    internal ref float ShieldRef => ref shield;
     [System.Text.Json.Serialization.JsonIgnore]
     public DriveSample DriveOutput { get; internal set; }
     public float TurnSpeed { get => turnSpeed; set => turnSpeed = CampaignStateGuard.Finite(value, turnSpeed); }
@@ -315,10 +405,13 @@ public sealed partial class Ship
     public float Shield { get => shield; set => shield = CampaignStateGuard.Saturated(value, shield); }
     public int Fuel { get; set; } = 23;
     public int Crew { get; set; }
-    public Load Cargo { get; set; }
+    private Load cargo;
+    private Load packed;
+    private int payloadCache = -1;
+    public Load Cargo { get => cargo; set { cargo = value; payloadCache = -1; } }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public Load Packed { get; set; }
-    public int Payload => Cargo.Total + Packed.Total;
+    public Load Packed { get => packed; set { packed = value; payloadCache = -1; } }
+    public int Payload => payloadCache >= 0 ? payloadCache : payloadCache = cargo.Total + packed.Total;
     public bool Docked { get; set; }
     public int FireCooldown { get; set; }
     public int ScanCooldown { get; set; }
@@ -370,10 +463,10 @@ public sealed partial class Ship
     public int TonsDelivered { get; set; }
     public int LifetimeMargin { get; set; }
     public string Status { get => status; set => status = value ?? "Standing by"; }
-    public int Capacity => Catalog.Ship(Hull).Cargo + Catalog.Part(Fit.Hold).Rating;
-    public int MaximumHull => Catalog.Ship(Hull).HullPoints;
-    public int MaximumShield => Catalog.Part(Fit.Shield).Rating;
-    public int RequiredCrew => Catalog.Ship(Hull).Crew;
+    public int Capacity => capacity >= 0 ? capacity : capacity = Catalog.Ship(hull).Cargo + Catalog.Part(fit.Hold).Rating;
+    public int MaximumHull => maxHull >= 0 ? maxHull : maxHull = Catalog.Ship(hull).HullPoints;
+    public int MaximumShield => maxShield >= 0 ? maxShield : maxShield = Catalog.Part(fit.Shield).Rating;
+    public int RequiredCrew => requiredCrew >= 0 ? requiredCrew : requiredCrew = Catalog.Ship(hull).Crew;
     public bool Alive => HitPoints > 0;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public byte OverheatMask { get; set; }
@@ -403,6 +496,8 @@ public sealed class Projectile
     public Banner Banner { get; set; }
     public Vector2 Position { get => position; set => position = CampaignStateGuard.Finite(value, position); }
     public Vector2 Velocity { get => velocity; set => velocity = CampaignStateGuard.Finite(value, velocity); }
+    internal ref Vector2 PositionRef => ref position;
+    internal ref Vector2 VelocityRef => ref velocity;
     public int Damage { get; set; }
     public int TicksLeft { get; set; }
 }

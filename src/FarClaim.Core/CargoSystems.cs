@@ -99,7 +99,11 @@ public sealed partial class Campaign
                 units = Math.Min(Math.Min(sample.Units, gear.Intake(ship, material)), cost * 4);
                 sample.Units -= units;
                 if (sample.Units > 0) sample.Body = null;
-                if (sample.Units == 0) Local.Flotsam.Remove(sample);
+                if (sample.Units == 0)
+                {
+                    Local.Flotsam.Remove(sample);
+                    flotsamGridDirty = true;
+                }
             }
         }
         ship.Fuel -= cost;

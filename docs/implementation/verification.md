@@ -52,6 +52,12 @@ On 19 December 2026 the Release build completed with zero warnings and errors:
 
 Still open: a fresh normal-progression campaign through the three alternate victory paths (the added fixtures qualify and file those paths, while the six scripted full-campaign matrix routes still ratify Seven-Claim Charter), independent blind playtests, paired blockade/recovery and faction-loss matrix benchmarks, physical controller and Retina pointer operation, actual VoiceOver speech or braille, speaker loopback, and display/GPU timing measurement.
 
+## 100-sector expansion
+
+The default catalog now ships 100 sectors while preserving the original twelve-sector lanes and IDs. A seeded chart can keep any connected subset from 9 to 100 systems and reserve deadspace passages; classic saves that contain only the original twelve sectors expand deterministically on load, and mid-combat saves restore targeting-cache state for exact save/reload parity.
+
+On this host the headless `Combined load` benchmark (`22 s`, 1320 ticks, brake held) measured a pooled median of 133.8 ms for the 12-sector baseline (`878fa75`) and 32.0 ms for this tree across three alternating process pairs, a 4.19× speed-up. The 100-game headless batch (`--batch --games 100 --workers 5 --ticks 1320`) completed in 1.39 s wall time (72 games/s), with a 43.0 ms median per game under five-way concurrency and 100 distinct campaign digests. `tests/FarClaim.Scenarios` passes all 167 scenarios.
+
 ## Scope of verification
 
 The [controls](controls.md) and [presentation](presentation.md) notes distinguish injected input, readback tests and native interaction. Extra hidden runs exercised 820×700 and 1920×1080, three low-flash palette variants at 1280×720, and keyboard navigation through disabled Ironman restore. The VoiceOver recording sink checked announcement text without using the system speaker.

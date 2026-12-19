@@ -23,7 +23,7 @@ public sealed partial class CampaignConfig
 public sealed class LaneNetwork
 {
     public const int MinimumLanes = Catalog.SectorCount - 1;
-    public const int MaximumLanes = 30;
+    public const int MaximumLanes = Catalog.SectorCount * 3;
     private const int Count = Catalog.SectorCount;
 
     public static readonly LaneNetwork Classic = new(Catalog.Lanes, null, 0);
@@ -33,6 +33,8 @@ public sealed class LaneNetwork
     private readonly int[] nextHop = new int[Count * Count];
     private readonly SectorId[][] neighbors = new SectorId[Count][];
     private readonly Vector2[][] gates = new Vector2[Count][];
+    private readonly int[] orderedOffsets = new int[Count + 1];
+    private readonly SectorId[] orderedNeighbors;
 
     // The saved list this network was built from (null for the classic chart) and its revision.
     internal List<LaneLink>? Source { get; }
@@ -55,6 +57,23 @@ public sealed class LaneNetwork
             degrees[a.Value]++;
             degrees[b.Value]++;
         }
+        // Preserve the saved lane list's endpoint order for deterministic route ties.
+        var orderedCounts = new int[Count];
+        foreach (var (a, b) in lanes)
+        {
+            orderedCounts[a.Value]++;
+            orderedCounts[b.Value]++;
+        }
+        for (var i = 0; i < Count; i++) orderedOffsets[i + 1] = orderedOffsets[i] + orderedCounts[i];
+        orderedNeighbors = new SectorId[orderedOffsets[Count]];
+        var orderedCursor = new int[Count];
+        Array.Copy(orderedOffsets, orderedCursor, Count);
+        foreach (var (a, b) in lanes)
+        {
+            orderedNeighbors[orderedCursor[a.Value]++] = b;
+            orderedNeighbors[orderedCursor[b.Value]++] = a;
+        }
+
         // Neighbours ascend by id, which is also the order the classic lane list visits them in.
         for (var i = 0; i < Count; i++)
         {
@@ -102,6 +121,11 @@ public sealed class LaneNetwork
     public ReadOnlySpan<SectorId> Neighbors(SectorId id) =>
         (uint)id.Value < Count ? neighbors[id.Value] : ReadOnlySpan<SectorId>.Empty;
 
+    internal ReadOnlySpan<SectorId> OrderedNeighbors(SectorId id) =>
+        (uint)id.Value < Count
+            ? orderedNeighbors.AsSpan(orderedOffsets[id.Value], orderedOffsets[id.Value + 1] - orderedOffsets[id.Value])
+            : ReadOnlySpan<SectorId>.Empty;
+
     internal Vector2[] GatesOf(SectorId id) => (uint)id.Value < Count ? gates[id.Value] : [];
 
     // First lane of a fewest-hop route from the cached table.
@@ -139,63 +163,131 @@ public sealed class LaneNetwork
         return network.Reaches([]) ? network : null;
     }
 
-    // A connected, non-crossing lane network over the catalog's sector positions, fixed by the seed. Sector
-    // placement stays the catalog's: names, biomes, ports and every gate position keep their stable IDs, so only the
-    // lanes between them change.
+    // A connected, non-crossing lane network over the catalog's sector positions, fixed by the seed.
+    // Classic inner-chart lanes stay present so legacy routes and the minimum 7-sector core keep working.
+    private static readonly Dictionary<int, (int A, int B)[]> GeneratedCache = [];
+    private static readonly object GeneratedGate = new();
+
     public static List<LaneLink> Generate(int seed)
     {
-        var random = new Random(unchecked(seed * 7919 + 104729));
-        var points = Enumerable.Range(0, Count).Select(i => Catalog.Sector(new(i)).Map).ToArray();
-        var candidates = new List<(int A, int B, float Weight)>();
-        for (var a = 0; a < Count; a++)
-        for (var b = a + 1; b < Count; b++)
-            candidates.Add((a, b, Vector2.Distance(points[a], points[b]) * (.85f + .3f * (float)random.NextDouble())));
-        candidates.Sort((x, y) => x.Weight != y.Weight ? x.Weight.CompareTo(y.Weight) : (x.A * Count + x.B).CompareTo(y.A * Count + y.B));
-
-        // Greedy non-crossing graph: shortest first, never across an accepted lane or through another sector.
-        var planar = new List<(int A, int B, float Weight)>();
-        foreach (var lane in candidates)
+        (int A, int B)[] edges;
+        lock (GeneratedGate)
         {
-            if (planar.Any(other => Cross(points, lane.A, lane.B, other.A, other.B))) continue;
-            var through = false;
-            for (var k = 0; k < Count && !through; k++)
-                through = k != lane.A && k != lane.B && SegmentDistance(points[k], points[lane.A], points[lane.B]) < .045f;
-            if (!through) planar.Add(lane);
+            if (!GeneratedCache.TryGetValue(seed, out edges!))
+            {
+                edges = GenerateEdges(seed);
+                GeneratedCache[seed] = edges;
+            }
         }
+        return [.. edges.Select(e => new LaneLink(e.A, e.B))];
+    }
 
-        // A spanning tree of that graph guarantees every sector is reachable; extra lanes add loops.
-        var root = Enumerable.Range(0, Count).ToArray();
-        int Find(int x) => root[x] == x ? x : root[x] = Find(root[x]);
-        var degrees = new int[Count];
+    private static (int A, int B)[] GenerateEdges(int seed)
+    {
+        var count = Count;
+        var random = new Random(unchecked(seed * 7919 + 104729));
+        var points = new Vector2[count];
+        for (var i = 0; i < count; i++) points[i] = Catalog.Sector(new(i)).Map;
+
         var chosen = new List<(int A, int B)>();
+        var chosenSet = new HashSet<(int A, int B)>();
+        var degree = new int[count];
+        var parent = new int[count];
+        for (var i = 0; i < count; i++) parent[i] = i;
+        int Find(int x)
+        {
+            while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+            return x;
+        }
         void Take(int a, int b)
         {
+            if (a > b) (a, b) = (b, a);
+            if (a == b || !chosenSet.Add((a, b))) return;
             chosen.Add((a, b));
-            degrees[a]++;
-            degrees[b]++;
-            root[Find(a)] = Find(b);
+            degree[a]++;
+            degree[b]++;
+            var ra = Find(a);
+            var rb = Find(b);
+            if (ra != rb) parent[ra] = rb;
         }
-        foreach (var lane in planar)
-            if (Find(lane.A) != Find(lane.B)) Take(lane.A, lane.B);
-        // The filters above keep a planar point set connected; this fallback only guards against a degenerate one.
-        foreach (var lane in candidates)
-            if (Find(lane.A) != Find(lane.B)) Take(lane.A, lane.B);
 
-        var target = 15 + random.Next(5);
-        foreach (var lane in planar)
+        // Seed with the classic inner lanes; this also guarantees the fixed starting ports have a 7-sector core.
+        var planar = new List<(int A, int B)>();
+        foreach (var lane in Catalog.ClassicLanes)
+        {
+            var a = lane.A.Value;
+            var b = lane.B.Value;
+            Take(a, b);
+            planar.Add((Math.Min(a, b), Math.Max(a, b)));
+        }
+
+        // Candidate edges from each sector to a bounded nearest-neighbour set keep generation cheap at 100 sectors.
+        var candidates = new List<(int A, int B, float Weight)>(count * 12);
+        var seenCandidate = new HashSet<long>();
+        for (var a = 0; a < count; a++)
+        {
+            var nearest = Enumerable.Range(0, count)
+                .Where(b => b != a)
+                .OrderBy(b => Vector2.DistanceSquared(points[a], points[b]))
+                .ThenBy(b => b)
+                .Take(12);
+            foreach (var b in nearest)
+            {
+                var lo = Math.Min(a, b);
+                var hi = Math.Max(a, b);
+                if (!seenCandidate.Add(((long)lo * count) + hi)) continue;
+                var weight = Vector2.Distance(points[lo], points[hi]) * (.85f + .3f * (float)random.NextDouble());
+                candidates.Add((lo, hi, weight));
+            }
+        }
+        candidates.Sort((x, y) => x.Weight != y.Weight ? x.Weight.CompareTo(y.Weight) : (x.A * count + x.B).CompareTo(y.A * count + y.B));
+
+        bool CrossesAny((int A, int B) edge)
+        {
+            foreach (var other in planar)
+                if (Cross(points, edge.A, edge.B, other.A, other.B)) return true;
+            return false;
+        }
+
+        foreach (var lane in candidates)
+        {
+            if (chosenSet.Contains((lane.A, lane.B)) || degree[lane.A] >= 6 || degree[lane.B] >= 6) continue;
+            if (CrossesAny((lane.A, lane.B))) continue;
+            var ra = Find(lane.A);
+            var rb = Find(lane.B);
+            if (ra != rb)
+            {
+                Take(lane.A, lane.B);
+                planar.Add((lane.A, lane.B));
+            }
+        }
+        // Connect any remaining components with shortest candidates (rare fallback for degenerate clouds).
+        if (Find(0) is var root0 && Enumerable.Range(1, count - 1).Any(i => Find(i) != root0))
+        {
+            var all = new List<(int A, int B, float Weight)>();
+            for (var a = 0; a < count; a++)
+            for (var b = a + 1; b < count; b++)
+                all.Add((a, b, Vector2.Distance(points[a], points[b])));
+            all.Sort((x, y) => x.Weight != y.Weight ? x.Weight.CompareTo(y.Weight) : (x.A * count + x.B).CompareTo(y.A * count + y.B));
+            foreach (var lane in all)
+            {
+                if (Find(lane.A) == Find(lane.B)) continue;
+                Take(lane.A, lane.B);
+                if (Enumerable.Range(0, count).All(i => Find(i) == Find(0))) break;
+            }
+        }
+
+        var target = Math.Min(MaximumLanes, count + 12 + random.Next(9));
+        foreach (var lane in candidates)
         {
             if (chosen.Count >= target) break;
-            if (chosen.Contains((lane.A, lane.B)) || degrees[lane.A] >= 4 || degrees[lane.B] >= 4) continue;
+            if (chosenSet.Contains((lane.A, lane.B)) || degree[lane.A] >= 6 || degree[lane.B] >= 6) continue;
+            if (CrossesAny((lane.A, lane.B))) continue;
             Take(lane.A, lane.B);
+            planar.Add((lane.A, lane.B));
         }
-        // Home always opens onto two lanes so the first sortie has a choice of neighbour.
-        foreach (var lane in planar)
-        {
-            if (degrees[Catalog.Home.Value] >= 2) break;
-            if ((lane.A == Catalog.Home.Value || lane.B == Catalog.Home.Value) && !chosen.Contains((lane.A, lane.B)))
-                Take(lane.A, lane.B);
-        }
-        return [.. chosen.OrderBy(l => l.A).ThenBy(l => l.B).Select(l => new LaneLink(l.A, l.B))];
+
+        return [.. chosen.OrderBy(l => l.A).ThenBy(l => l.B)];
     }
 
     private static bool Cross(Vector2[] p, int a, int b, int c, int d)

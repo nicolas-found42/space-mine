@@ -66,7 +66,12 @@ public sealed partial class Campaign
 
         if (State.Config?.CrisisEnabled == false || State.Config?.PeacefulSandbox == true) return;
 
-        var claims = Math.Max(Charter_CountSuppliedClaims(), ConnectedClaims());
+        var claims = Charter_CountSuppliedClaims();
+        if (claims < 7)
+        {
+            var connected = ConnectedClaims();
+            if (connected > claims) claims = connected;
+        }
         if (claims >= 3) Charter_TryTriggerCrisis(CorridorCrisisKind.MeridianTariffSqueeze, 1, 3);
         if (claims >= 5) Charter_TryTriggerCrisis(CorridorCrisisKind.CinderRaiderSurge, 2, 5);
         if (claims >= 7 && (State.Progress.CampaignHolds > 0 || State.Progress.Won))

@@ -26,10 +26,11 @@ public sealed partial class Campaign
     private void ArmPointDefence()
     {
         pointDefence.Clear();
+        if (!activeHasPointDefence) return;
         foreach (var ship in active)
         {
             if (ship.PointDefenceCooldown > 0) ship.PointDefenceCooldown--;
-            if (ship.PointDefenceCooldown == 0 && !ship.Docked && ship.Fit.Rigs.Has(RigKit.PointDefence) && ship.Heat < 92f &&
+            if (ship.PointDefenceCooldown == 0 && !ship.Docked && ship.HasPointDefenceRig && ship.Heat < 92f &&
                 !IsModuleBurnedOut(ship, Slot.Gun))
                 pointDefence.Add(ship);
         }

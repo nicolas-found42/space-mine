@@ -37,7 +37,7 @@ public sealed partial class Campaign
             !supplier.Has(Facility.Exchange) || !Accessible(carrier, source) || !Accessible(carrier, destination) ||
             !FindLane(source, destination, carrier, false, out _, out var hops) || hops > 4) return null;
         if (requirement is not null && carrier != Banner.Freehold) return null;
-        if (carrier == Banner.Freehold && (State.Progress.VisitedMask & (1 << destination.Value)) == 0) return null;
+        if (carrier == Banner.Freehold && !State.Progress.VisitedMask.Contains(destination.Value)) return null;
         if (State.Ships.Any(ship => ship.Freight is { } job && (job.Terms.Destination == destination ||
             job.Phase == FreightPhase.AwaitingPickup && job.Terms.Supplier == source))) return null;
 
@@ -97,7 +97,7 @@ public sealed partial class Campaign
     {
         foreach (var supplier in State.Sectors)
         {
-            if ((State.Progress.VisitedMask & (1 << supplier.Id.Value)) == 0) continue;
+            if (!State.Progress.VisitedMask.Contains(supplier.Id.Value)) continue;
             foreach (var material in Catalog.Materials)
                 if (QuoteFreight(Banner.Freehold, supplier.Id, destination, material) is { RelievesShip: not null } offer)
                     yield return offer;

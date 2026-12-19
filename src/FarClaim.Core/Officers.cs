@@ -449,7 +449,7 @@ public sealed partial class Campaign
                 gov.CharterAuthority -= DirectiveAuthorityCost;
                 var sec = At(cmd.Target);
                 foreach (var rock in sec.Rocks) rock.Scanned = true;
-                State.Progress.SurveyMask |= 1 << cmd.Target.Value;
+                State.Progress.SurveyMask = State.Progress.SurveyMask.With(cmd.Target.Value);
                 return ActionResult.Accept($"Deep-Scan Sweep revealed all seams in {Catalog.Sector(cmd.Target).Name}.");
 
             default:

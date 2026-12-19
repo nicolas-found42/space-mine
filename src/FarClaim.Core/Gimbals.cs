@@ -34,8 +34,8 @@ public sealed partial class Campaign
     {
         var cone = Catalog.Gimbal(gun);
         if (cone <= 0f || !target.Alive || target.Docked) return null;
-        var radius = ShipRadius(ship);
-        var weapon = TacticalRuntime.GetWeaponEnvelope(gun, StepTime, radius);
+        var radius = HullRadius(ship.Hull);
+        var weapon = TacticalRuntime.WeaponFor(ship.Hull, gun);
         if (Vector2.DistanceSquared(ship.Position, target.Position) > weapon.MaxFireRange * weapon.MaxFireRange) return null;
         var intercept = TacticalRuntime.SolveIntercept(ship, target, weapon.MuzzleSpeed, weapon.MaxFlightTime, radius);
         if (intercept.LengthSquared() < 1f) return null;

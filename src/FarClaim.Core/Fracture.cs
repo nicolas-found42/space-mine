@@ -59,6 +59,7 @@ public sealed partial class Campaign
 
     private Piece Excavate(Sector sector, RockHit hit, int amount, float width, Vector2 ejection, bool resonate = false)
     {
+        rockGridDirty = true;
         var rock = hit.Rock;
         var original = rock.Body ??= rock.Shape;
         // Artificial high-density trial feed can outlast its last cell.

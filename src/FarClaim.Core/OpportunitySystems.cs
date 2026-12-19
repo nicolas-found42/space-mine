@@ -74,9 +74,27 @@ public sealed partial class Campaign
         (State.Opportunities ?? []).Where(o => o.Status is OpportunityStatus.Open or OpportunityStatus.Accepted)
             .OrderByDescending(o => o.Urgency).ThenBy(o => o.CreatedTick).ThenBy(o => o.Id).ToList();
 
+    private bool relayNeedCacheActive;
+    private readonly long[] relayNeedCachedTick = new long[Catalog.SectorCount];
+    private readonly int[] relayNeedCachedValue = new int[Catalog.SectorCount];
+
     public int CurrentRelayCellNeed(SectorId sector)
     {
-        if (!Valid(sector) || At(sector).Port is not { Owner: Banner.Freehold } port || !port.Has(Facility.Relay)) return 0;
+        if (!Valid(sector)) return 0;
+        if (relayNeedCacheActive && relayNeedCachedTick[sector.Value] == State.Tick)
+            return relayNeedCachedValue[sector.Value];
+        var result = ComputeCurrentRelayCellNeed(sector);
+        if (relayNeedCacheActive)
+        {
+            relayNeedCachedTick[sector.Value] = State.Tick;
+            relayNeedCachedValue[sector.Value] = result;
+        }
+        return result;
+    }
+
+    private int ComputeCurrentRelayCellNeed(SectorId sector)
+    {
+        if (At(sector).Port is not { Owner: Banner.Freehold } port || !port.Has(Facility.Relay)) return 0;
         var forecast = ForecastSupply(sector, Material.Cells, StockPool.Depot);
         var present = port.Stock.Cells + Inventory(sector, Material.Cells).Inbound;
         var need = Math.Max(forecast.Shortfall, port.SupplySeconds <= 6 ? Math.Max(0, 12 - present) : 0);
@@ -249,19 +267,27 @@ public sealed partial class Campaign
                 continue;
             }
         }
-        var activeCauses = list.Where(o => o.Status is OpportunityStatus.Open or OpportunityStatus.Accepted)
-            .Select(o => o.CauseKey).ToHashSet(StringComparer.Ordinal);
+        var activeCount = 0;
+        var activeCauses = new HashSet<string>(StringComparer.Ordinal);
+        for (var li = 0; li < list.Count; li++)
+        {
+            var entry = list[li];
+            if (entry.Status is not (OpportunityStatus.Open or OpportunityStatus.Accepted)) continue;
+            activeCount++;
+            activeCauses.Add(entry.CauseKey);
+        }
+        if (activeCount >= MaximumOpportunities) return;
         var episodes = State.OpportunityEpisodes ??= [];
         foreach (var sector in State.Sectors)
         {
+            if (sector.Port is null) continue;
             var need = CurrentRelayCellNeed(sector.Id);
             if (need < 5) continue;
             var key = $"relay-cells:{sector.Id.Value}";
             if (activeCauses.Contains(key)) continue;
             if (list.Any(o => o.CauseKey == key && o.Status is OpportunityStatus.Filled or OpportunityStatus.Solved &&
                 State.Tick - o.ClosedTick < OpportunityQuietTicks)) continue;
-            if (list.Count(o => o.Status is OpportunityStatus.Open or OpportunityStatus.Accepted) >= MaximumOpportunities ||
-                !ReserveOpportunitySlot()) break;
+            if (activeCount >= MaximumOpportunities || !ReserveOpportunitySlot()) break;
             var units = Math.Min(12, need);
             var episode = episodes.GetValueOrDefault(key) + 1;
             episodes[key] = episode;
@@ -274,6 +300,7 @@ public sealed partial class Campaign
                 Urgency = need * 10
             };
             list.Add(item);
+            activeCount++;
             EmitFact(SettlementFactKind.AccessChanged, $"opportunity:{item.Id}", $"opportunity:{item.Id}:opened:{State.Tick}",
                 actor: Banner.Freehold.ToString(), receiver: sector.Id.Value.ToString(), beneficiary: Banner.Freehold,
                 quantity: units, detail: $"cause={key};episode={episode};urgency={item.Urgency}");

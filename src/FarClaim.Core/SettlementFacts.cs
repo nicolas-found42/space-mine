@@ -133,7 +133,8 @@ public sealed partial class Campaign
         var facts = FactState;
         if (facts.RecentKeys.Contains(key, StringComparer.Ordinal))
         {
-            Observe("fact", "duplicate", sourceId, actor, receiver, key, $"tick={State.Tick}", "rejected");
+            if (observer is not null)
+                Observe("fact", "duplicate", sourceId, actor, receiver, key, $"tick={State.Tick}", "rejected");
             return null;
         }
 
@@ -170,8 +171,9 @@ public sealed partial class Campaign
             var oldest = facts.LastSequence.OrderBy(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.Ordinal).First();
             facts.LastSequence.Remove(oldest.Key);
         }
-        Observe("fact", kind.ToString(), sourceId, actor, receiver, key,
-            $"tick={State.Tick}", $"id={fact.Id};qty={quantity};cost={cost}");
+        if (observer is not null)
+            Observe("fact", kind.ToString(), sourceId, actor, receiver, key,
+                $"tick={State.Tick}", $"id={fact.Id};qty={quantity};cost={cost}");
         return fact;
     }
 
