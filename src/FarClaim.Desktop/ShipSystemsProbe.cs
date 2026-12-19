@@ -12,7 +12,7 @@ internal sealed partial class FarClaimGame
         {
             case 0:
                 // A docked flagship one point inside its brazier core, on the Fittings page.
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Local.Rocks.Clear();
                 var tight = campaign.Flagship;
                 tight.Fit = tight.Fit with
@@ -71,7 +71,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 8:
                 Console.WriteLine("Brownout passed: the cockpit warned while the capacitor drained, then the lowest-ranked scanner shut down.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Local.Rocks.Clear();
                 campaign.Execute(new SetRelation(Banner.Cinder, Relation.War));
                 var boarder = campaign.Flagship;

@@ -30,7 +30,7 @@ public sealed partial class Campaign
             return offer with { Blocker = "The civic reserve cannot settle this award." };
         if (use == AwardUse.Cash) return offer;
         if (Flagship.Sector != Catalog.Home || !Flagship.Docked)
-            return offer with { Blocker = "Berth at Needle's Wake to take local services or freight." };
+            return offer with { Blocker = "Berth at your home port to take local services or freight." };
 
         var balance = Credits + payout;
         if (use == AwardUse.SurveyArray)

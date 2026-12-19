@@ -127,8 +127,8 @@ internal sealed partial class FarClaimGame
         if (log.Won) DrawRatificationSeal(canFile);
         if (branch == Branch.Transit && !log.Won && campaign.State.FirstSoloRun is { } run)
         {
-            var source = Catalog.Sector(run.Source).Mark;
-            var destination = Catalog.Sector(run.Destination).Mark;
+            var source = campaign.Spec(run.Source).Mark;
+            var destination = campaign.Spec(run.Destination).Mark;
             DrawTrimmed($"FIRST SOLO RUN · {source} → {destination} · {run.Units} T {run.Material.ToString().ToUpperInvariant()}",
                 398, 283, 624, 13, Ink.Mint);
             DrawTrimmed($"{run.BookedSeconds} S · {run.FuelHops} FUEL HOPS · {run.WaitingSeconds} S WAIT · {run.Margin:+0;-0;0} CR BEFORE WAGES",
@@ -230,7 +230,7 @@ internal sealed partial class FarClaimGame
             if (log.CorridorProof is { Offer: var completed })
             {
                 var mode = completed.Mode == CorridorEvidence.ReserveEndurance ? "RESERVE ENDURANCE" : "FRONTIER DELIVERY";
-                DrawTrimmed($"{mode} · {Catalog.Sector(completed.First).Name} / {Catalog.Sector(completed.Second).Name}",
+                DrawTrimmed($"{mode} · {campaign.Spec(completed.First).Name} / {campaign.Spec(completed.Second).Name}",
                     398, 770, 974, 15, Ink.Mint);
             }
             if (canFile) Label("VICTORY RECORDED · CHOOSE YOUR REWARD IN SECURITY", 398, 797, Ink.Amber);
@@ -375,9 +375,9 @@ internal sealed partial class FarClaimGame
         var mode = draft.Mode == CorridorEvidence.FrontierDelivery ? "FRONTIER DELIVERY" : "RESERVE ENDURANCE";
         Control(new(398, 733, 260, 34), mode,
             () => charterProofDraft = draft with { Mode = NextEnum(draft.Mode) }, true, glyph: Mark.Relay);
-        Control(new(670, 733, 340, 34), $"FIRST · {Catalog.Sector(draft.First).Name.ToUpperInvariant()}",
+        Control(new(670, 733, 340, 34), $"FIRST · {campaign.Spec(draft.First).Name.ToUpperInvariant()}",
             () => charterProofDraft = draft with { First = NextRelay(relays, draft.First, draft.Second) }, true);
-        Control(new(1022, 733, 348, 34), $"SECOND · {Catalog.Sector(draft.Second).Name.ToUpperInvariant()}",
+        Control(new(1022, 733, 348, 34), $"SECOND · {campaign.Spec(draft.Second).Name.ToUpperInvariant()}",
             () => charterProofDraft = draft with { Second = NextRelay(relays, draft.Second, draft.First) }, true);
         DrawTrimmed(ProofEndpoints(draft), 398, 776, 650, 14, Ink.Dim);
         Control(new(1120, 788, 248, 35), "PLEDGE SELECTED PROOF",
@@ -389,14 +389,14 @@ internal sealed partial class FarClaimGame
         Control(new(898, 788, 210, 35), "BACK TO SUGGESTIONS", () => charterProofDraft = null, true);
     }
 
-    private static string ProofEndpoints(CorridorOffer offer)
+    private string ProofEndpoints(CorridorOffer offer)
     {
-        var first = Catalog.Sector(offer.First).Name;
-        var second = Catalog.Sector(offer.Second).Name;
+        var first = campaign.Spec(offer.First).Name;
+        var second = campaign.Spec(offer.Second).Name;
         return offer.Mode == CorridorEvidence.FrontierDelivery ? $"2 cells / {first} → {second}" : $"Recharge {first} and {second}";
     }
 
-    private static string DescribeCorridorProof(CorridorProof proof) => proof.Offer.Mode switch
+    private string DescribeCorridorProof(CorridorProof proof) => proof.Offer.Mode switch
     {
         CorridorEvidence.ReserveEndurance => $"RESERVE ENDURANCE · {(proof.FirstRecharged ? 1 : 0) + (proof.SecondRecharged ? 1 : 0)}/2 RECHARGES",
         _ when proof.SecondRecharged => "FRONTIER DELIVERY · RECHARGE WITNESSED",
@@ -465,7 +465,7 @@ internal sealed partial class FarClaimGame
         var plotH = Math.Max(1f, area.Height - marginY * 2);
         Vector2 MapOf(SectorId id)
         {
-            var map = Catalog.Sector(id).Map;
+            var map = campaign.Spec(id).Map;
             return new(left + map.X * plotW, top + map.Y * plotH);
         }
 
@@ -589,7 +589,7 @@ internal sealed partial class FarClaimGame
                 disabledReason: offer.Blocker);
             var balance = offer.Payout - offer.Cost;
             var detail = offer.Blocker ?? (offer.Buyer is { } buyer
-                ? $"{offer.Quantity}T {offer.Material} → {Catalog.Sector(buyer).Name}"
+                ? $"{offer.Quantity}T {offer.Material} → {campaign.Spec(buyer).Name}"
                 : Catalog.Part(Module.SurveyArray).Effect.ToUpperInvariant());
             DrawTrimmed(detail, x, 790, 237, 13, offer.Blocker is null ? Ink.Dim : Ink.Amber);
             if (offer.Blocker is null)
@@ -628,9 +628,9 @@ internal sealed partial class FarClaimGame
             398, 797, 974, 15, Ink.Mint);
         if (record.Milestones is not { } milestones) return;
         var outcomes = new List<string>();
-        if (milestones.FirstSalvage is { } salvage) outcomes.Add($"SALVAGE {Catalog.Sector(salvage.Sector).Mark}");
-        if (milestones.FirstAutonomousDelivery is { } delivery) outcomes.Add($"FIRST CREW DELIVERY {Catalog.Sector(delivery.Sector).Mark}");
-        if (milestones.LastBottleneckResolved is { } bottleneck) outcomes.Add($"PRESSURE CLEARED {Catalog.Sector(bottleneck.Sector).Mark}");
+        if (milestones.FirstSalvage is { } salvage) outcomes.Add($"SALVAGE {campaign.Spec(salvage.Sector).Mark}");
+        if (milestones.FirstAutonomousDelivery is { } delivery) outcomes.Add($"FIRST CREW DELIVERY {campaign.Spec(delivery.Sector).Mark}");
+        if (milestones.LastBottleneckResolved is { } bottleneck) outcomes.Add($"PRESSURE CLEARED {campaign.Spec(bottleneck.Sector).Mark}");
         if (milestones.LargestHullLost is { } loss) outcomes.Add($"LARGEST LOSS {Catalog.Ship(loss.Hull).Name}");
         DrawTrimmed(string.Join(" · ", outcomes), 398, 820, 974, 13, Ink.Dim);
     }

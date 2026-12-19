@@ -76,7 +76,7 @@ public sealed partial class Campaign
                     EconomyAccount.Consumed, material: Material.Cells, units: 1, ship: ship.Id);
                 ship.StoresUsed = Math.Max(0, ship.StoresUsed - FieldStoresPerCell);
                 if (wasShort)
-                    Report($"{ship.Name} restocked field stores at {Catalog.Sector(ship.Sector).Name}.", NoticeKind.Trade);
+                    Report($"{ship.Name} restocked field stores at {Spec(ship.Sector).Name}.", NoticeKind.Trade);
                 continue;
             }
             if (ship.StoresUsed >= FieldStoresCapacity)

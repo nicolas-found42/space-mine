@@ -71,7 +71,7 @@ public sealed partial class Campaign
         }
         ship.Posting = posting with { Filed = true };
         ClosePosting(ship, PostingOutcome.Completed);
-        ship.Status = $"Escort term complete · {fee} cr paid by {Catalog.Sector(offer.Depot).Name}";
+        ship.Status = $"Escort term complete · {fee} cr paid by {Spec(offer.Depot).Name}";
     }
 
     private static void ValidateEscortPostings(CampaignState state)

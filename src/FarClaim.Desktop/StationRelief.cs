@@ -13,8 +13,8 @@ internal sealed partial class FarClaimGame
     {
         if (campaign.State.Relief is not { } relief || relief.Phase == ReliefPhase.Paid ||
             relief.Phase == ReliefPhase.Posted && relief.Refuge != supplier) return false;
-        var refuge = Catalog.Sector(relief.Refuge);
-        var destination = Catalog.Sector(relief.Destination);
+        var refuge = campaign.Spec(relief.Refuge);
+        var destination = campaign.Spec(relief.Destination);
         var loaded = relief.Phase == ReliefPhase.Loaded;
         Surface(new(63, 378, 895, 270), Ink.Mint);
         Section(loaded ? "RELIEF CRATES ABOARD" : "REGISTRY RELIEF HAUL", 85, 402, Ink.Mint, Mark.Charter);

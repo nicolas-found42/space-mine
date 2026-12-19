@@ -25,7 +25,7 @@ internal static class BlueprintScenarios
                     Check.That(Blueprint.Import(design.Export()) == design, "Lost frame on " + hull);
             }
         }
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var ship = game.Flagship;
         var credits = game.Credits;
@@ -50,7 +50,7 @@ internal static class BlueprintScenarios
 
     public static void Supplies()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         var home = Catalog.Home;
         Check.Park(game, home);
         var port = game.Local.Port!;
@@ -81,7 +81,7 @@ internal static class BlueprintScenarios
 
     public static void Exchange()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var ship = game.Flagship;
         var donor = Catalog.DefaultFit(Hull.Miner) with

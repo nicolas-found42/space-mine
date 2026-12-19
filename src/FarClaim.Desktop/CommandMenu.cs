@@ -40,7 +40,7 @@ internal sealed partial class FarClaimGame
     private void DrawQuietHeader()
     {
         var ship = campaign.Flagship;
-        var sector = Catalog.Sector(ship.Sector);
+        var sector = campaign.Spec(ship.Sector);
         var cockpit = deck == Deck.Cockpit;
         if (!cockpit)
         {

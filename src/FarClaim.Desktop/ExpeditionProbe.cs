@@ -21,6 +21,7 @@ internal sealed partial class FarClaimGame
         switch (frameIndex)
         {
             case 1:
+                setup.Seed = 41702;
                 Navigate(Deck.Setup);
                 break;
             case 3:
@@ -208,12 +209,14 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Setup);
                 break;
             case 107:
-                Select("LANES   /   CLASSIC");
+                Select("LANES   /   STANDARD");
                 captureNext = "15-seeded-setup";
                 break;
             case 109:
                 Select("LAUNCH EXPEDITION");
-                if (!campaign.Network.Generated || !campaign.Network.Reaches(campaign.State.Config!.Uncharted))
+                if (!denseLanes || !campaign.Network.Generated || !campaign.Network.Reaches(campaign.State.Config!.Uncharted) ||
+                    !campaign.State.Config.Geography!.SequenceEqual(PreviewConfig().Geography!) ||
+                    !campaign.State.Config.Lanes!.SequenceEqual(PreviewConfig().Lanes!))
                     throw new InvalidDataException("The expedition did not launch the previewed lane network.");
                 Navigate(Deck.Atlas);
                 captureNext = "16-seeded-atlas";

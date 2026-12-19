@@ -63,7 +63,7 @@ internal static class FoundationScenarios
 
     private static void TwoDeliveriesInOneSecondEmitStableFacts()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         var home = game.Local.Port!;
         home.Stock = new(Alloy: 20);
@@ -104,13 +104,13 @@ internal static class FoundationScenarios
         var game = DeliveryFixture(1);
         Check.Tick(game, Second);
         var json = JsonNode.Parse(game.Serialize())!.AsObject();
-        Check.That(json["Version"]!.GetValue<int>() == 12, "Save envelope did not advance to version 12.");
+        Check.That(json["Version"]!.GetValue<int>() == 13, "Save envelope did not advance to version 13.");
         var v11 = json.DeepClone().AsObject();
         v11["Version"] = 11;
         var migrated = Campaign.Deserialize(JsonSerializer.SerializeToUtf8Bytes(v11));
         Check.That(migrated.Digest() == game.Digest(), "v11 migration changed migrated semantics or digest.");
         var future = json.DeepClone().AsObject();
-        future["Version"] = 13;
+        future["Version"] = 14;
         var rejected = false;
         try { Campaign.Deserialize(JsonSerializer.SerializeToUtf8Bytes(future)); }
         catch (NewerCampaignSaveException) { rejected = true; }
@@ -137,7 +137,7 @@ internal static class FoundationScenarios
 
     private static void AllAwardsQuoteCompatibleRoles()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         game.State.Progress.Earned = (1UL << Campaign.Charters.Count) - 1;
         game.State.Progress.Settled = 0;
         var officerOffers = 0;
@@ -172,7 +172,7 @@ internal static class FoundationScenarios
 
     private static Campaign RefineryFixture()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         var home = game.Local.Port!;
         home.Facilities |= Facilities.Refinery;
@@ -237,7 +237,7 @@ internal static class FoundationScenarios
     {
         static Campaign HubFixture()
         {
-            var game = Campaign.New(41702);
+            var game = Campaign.Legacy();
             Check.Park(game, Catalog.Home);
             var home = game.At(Catalog.Home).Port!;
             home.Facilities |= Facilities.Relay;
@@ -270,7 +270,7 @@ internal static class FoundationScenarios
             defaulted.At(Catalog.Home).Port!.Specialization == HubSpecialization.Industrial,
             "Hub license without a selection did not preserve the prior default port.");
 
-        var unavailable = Campaign.New(41702);
+        var unavailable = Campaign.Legacy();
         unavailable.State.Progress.Earned |= 1UL << 13;
         unavailable.At(Catalog.Home).Port!.Specialization = HubSpecialization.Industrial;
         var offers = unavailable.QuoteCharterRewards(13);
@@ -282,7 +282,7 @@ internal static class FoundationScenarios
 
     private static void CappedBlueprintAndRecruitMismatchAreExplained()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         game.State.Progress.Earned |= 1UL << 1; // Weight in the hold (Hauler blueprint)
         game.Exploration.Blueprints.Add(new BlueprintRecord
         {
@@ -302,7 +302,7 @@ internal static class FoundationScenarios
 
     private static void LegacyMismatchReassignsExplicitlyAndFree()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 600;
         var home = game.Local.Port!;
@@ -338,7 +338,7 @@ internal static class FoundationScenarios
 
     private static Campaign DeliveryFixture(int freightId)
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         Check.Give(game, new SetRelation(Banner.Cinder, Relation.War));
         game.Of(Banner.Freehold).Credits = 5000;

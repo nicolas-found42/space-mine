@@ -8,7 +8,7 @@ A slot holds one campaign and its recent saves. On first launch choose controls 
 
 ## Guided campaign
 
-Your first shift begins at Needle’s Wake with the standard ship, cargo space and budget. Your sale pays real credits. Your ship orders, crew, depots and territory stay in this save. You can take a different route and the guide will recognize work already done.
+Your first shift begins in your home sector with the standard ship, cargo space and budget. Your sale pays real credits. Your ship orders, crew, depots and territory stay in this save. You can take a different route and the guide will recognize work already done.
 
 - **Flight school** covers survey, cutting, collecting loose fragments, docking and selling 12 t.
 - **First company** leads from a charter reward to commissioning a hull, hiring, transmitting a mining order, receiving a delivery and processing stock.
@@ -33,7 +33,9 @@ During a corridor crisis, check the lower left of **Fleet**. Tactical Steel uses
 
 ## The chart
 
-A seed determines the layout you preview. Classic lanes use the original network. Seeded lanes vary with the seed. A slash through a system means deadspace. Ships can pass through, but you can’t place a relay there. Count the usable stops when you plan a route.
+Each new expedition rolls a galaxy, including your home sector. Wake Exchange is still your first market. Look for the mint ring on the preview. Your opening belt has ore and ice, and one of your neighbors has silica. Red marks rival ports. Choose **Random Seed** to try another layout, or keep the same seed, system count, passage count and lane setting to repeat one on the same build.
+
+In the Atlas, point to a two-letter mark or focus it with the keyboard to see its full name and minerals. **Dense** lanes give you more ways around a contested route. A slash through a system means deadspace. Ships can pass through, but you can’t place a relay there. Count the usable stops when you plan a route.
 
 [Campaign settings](controls.md#campaign-settings) let you change how much pressure you face while learning to fly.
 
@@ -47,7 +49,7 @@ Different beams change what you can recover. [Choose a fitting](fittings.md) for
 
 ## Fuel ice
 
-Survey the three starter rocks at Needle’s Wake. One holds 20 t of **Fuel ice**. Look for blue facets and a moving ring marked with a lightning bolt. Cut the rock normally or fly into its cloud. Both draw from the same supply.
+Survey the three starter rocks in your home sector. One holds 20 t of **Fuel ice**. Look for blue facets and a moving ring marked with a lightning bolt. Cut the rock normally or fly into its cloud. Both draw from the same supply.
 
 **Collect vapor.** Stay in Bulk, aim clear of solid targets and hold the usual cutter (**R**, left mouse, **LT** or **L2**). Brake to 65 u/s or less and stay below 70% heat. With room in the hold you collect one tonne per second, straight into cargo. Aim back at a rock to cut it. **H** or the dedicated **Skim** tool forces vapor collection even when the cutter has a target.
 

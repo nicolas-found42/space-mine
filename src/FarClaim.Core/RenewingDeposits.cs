@@ -49,7 +49,7 @@ public sealed partial class Campaign
             if (absorbed is null) return false;
             sector.Rocks.Remove(absorbed);
         }
-        var spec = Catalog.Sector(sector.Id);
+        var spec = Spec(sector.Id);
         var units = Math.Max(1, (int)MathF.Round(RenewedSeamUnits * (State.Config?.AsteroidRichness ?? 1f)));
         var position = FindRockPosition(sector, RenewedSeamRadius, Radius * 0.4f, Radius - 200f, generated: true);
         var rock = new Rock

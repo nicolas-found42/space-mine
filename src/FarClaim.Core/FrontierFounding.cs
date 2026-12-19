@@ -166,7 +166,7 @@ public sealed partial class Campaign
         project.ChangedAt = State.Tick;
         project.Phase = FoundingPhase.Commissioning;
         project.Blocker = "Holding the supplied anchor";
-        SetStandingOrder(ship, new(Duty.Mine, at, project.Yard, Catalog.Sector(at).Ore));
+        SetStandingOrder(ship, new(Duty.Mine, at, project.Yard, Spec(at).Ore));
         ship.Status = "Frontier relay is commissioning";
         return true;
     }
@@ -190,7 +190,7 @@ public sealed partial class Campaign
                 return true;
             }
             yard = replacement.Item1;
-            SetStandingOrder(carrier, new(Duty.Mine, yard, yard, Catalog.Sector(yard).Ore));
+            SetStandingOrder(carrier, new(Duty.Mine, yard, yard, Spec(yard).Ore));
         }
         DepositMine(carrier, clock);
         return true;
@@ -201,7 +201,7 @@ public sealed partial class Campaign
         var home = ship.Order.Destination;
         if (At(home).Port?.Owner != ship.Banner && RivalYard(ship.Banner) is { } alternative)
             home = alternative.Item1;
-        SetStandingOrder(ship, new(Duty.Mine, home, home, Catalog.Sector(home).Ore));
+        SetStandingOrder(ship, new(Duty.Mine, home, home, Spec(home).Ore));
         if (ship.Cargo.Total > 0 && ship.TransitSeconds == 0 && At(home).Port?.Owner == ship.Banner) DepositMine(ship, clock);
     }
 }

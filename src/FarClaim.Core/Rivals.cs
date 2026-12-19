@@ -147,7 +147,7 @@ public sealed partial class Campaign
         {
             if (sector.Port is not null || sector.HostileSeconds > 0 || !Charted(sector.Id) || IsDeadspace(sector.Id) || reserved[sector.Id.Value] ||
                 !FindLane(home, sector.Id, banner, false, out _, out var hops) || hops > founder.Fuel) continue;
-            var spec = Catalog.Sector(sector.Id);
+            var spec = Spec(sector.Id);
             var value = 30 - hops * 8 + (banner switch
             {
                 Banner.Meridian when spec.Ore == Material.Ore => 9,

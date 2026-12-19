@@ -407,9 +407,9 @@ internal sealed partial class FarClaimGame
                 () => routeDraft = draft with { Order = order with { Material = Catalog.Materials[((int)order.Material + 1) % Catalog.Materials.Length] } });
         var (originName, destinationName) = DraftFieldNames(order);
         var retainsAtBelt = order.Autonomy.Mode == OrderMode.MineUntilFull;
-        Button(new(1035, 400, 349, 39), $"{originName} · {Catalog.Sector(order.Source).Name}",
+        Button(new(1035, 400, 349, 39), $"{originName} · {campaign.Spec(order.Source).Name}",
             () => routeDraft = draft with { Field = RouteField.Origin }, true, draft.Field == RouteField.Origin);
-        Button(new(1035, 450, 349, 39), retainsAtBelt ? "HOLD CARGO AT THE BELT" : $"{destinationName} · {Catalog.Sector(order.Destination).Name}",
+        Button(new(1035, 450, 349, 39), retainsAtBelt ? "HOLD CARGO AT THE BELT" : $"{destinationName} · {campaign.Spec(order.Destination).Name}",
             () => routeDraft = draft with { Field = RouteField.Destination }, !retainsAtBelt, draft.Field == RouteField.Destination,
             disabledReason: "MINE UNTIL FULL KEEPS CARGO AT THE BELT");
         Label($"CHOOSE {(draft.Field == RouteField.Origin ? originName : destinationName)} ON THE MAP", 1036, 507, Ink.Amber);
@@ -472,7 +472,7 @@ internal sealed partial class FarClaimGame
         var temporary = ship is not null && order.Autonomy.Mode == OrderMode.DeliverOnce &&
             (ship.SuspendedOrder is not null || ship.Order.Duty != Duty.Standby && ship.Order != order);
         var detailText = (temporary ? "TEMPORARY · RESTORES STANDING ORDER · " : "") +
-            (routePreview.CommittedHop is { } next ? $"HOP {Catalog.Sector(next).Name} · " : "") + string.Join(" · ", details);
+            (routePreview.CommittedHop is { } next ? $"HOP {campaign.Spec(next).Name} · " : "") + string.Join(" · ", details);
         DrawTrimmed(detailText, 1036, 621, 347, 12,
             routePreview.FuelShortfall > 0 || routePreview.Condition != RouteCondition.Ready ? Ink.Amber : Cyan);
         if (order.Duty == Duty.Haul)
@@ -498,10 +498,10 @@ internal sealed partial class FarClaimGame
                 if (ship?.Shipment is { Sale: true } booked)
                     Label($"BOOKED {booked.Payout} CR · {booked.Units} T", 1036, 679, Ink.Dim);
                 var hops = buyer.HopChange is { } change ? $" · {change:+0;-0;0} HOPS" : "";
-                DrawTrimmed($"ALT {Catalog.Sector(buyer.Destination).Mark} {buyer.Units} T · NET {buyer.Net} CR · BUY {buyer.Cost} {hops}",
+                DrawTrimmed($"ALT {campaign.Spec(buyer.Destination).Mark} {buyer.Units} T · NET {buyer.Net} CR · BUY {buyer.Cost} {hops}",
                     1036, 696, 347, 12, Ink.Dim);
                 Button(new(1035, 714, 349, 30),
-                    $"PLOT ALT · {Catalog.Sector(buyer.Destination).Mark} · {buyer.Units} T",
+                    $"PLOT ALT · {campaign.Spec(buyer.Destination).Mark} · {buyer.Units} T",
                     () => routeDraft = draft with { Order = order with { Destination = buyer.Destination, SettleAtExchange = true } });
             }
             else DrawTrimmed("BOOKED PAYOUT SHOWN ON SHIP · OTHER ROWS ARE ESTIMATES", 1036, 688, 347, 11, Ink.Dim);

@@ -79,14 +79,14 @@ public sealed partial class Campaign
         {
             var units = Math.Min(ship.Cargo[product], Receiving(ship, from, product, depot));
             if (Book(ship, ship.Sector, from, product, units, 0, clock)) Carry(ship, ship.Shipment!, clock);
-            else Wait(ship, $"{Catalog.Sector(from).Name} cannot take {MaterialName(product)}");
+            else Wait(ship, $"{Spec(from).Name} cannot take {MaterialName(product)}");
             return;
         }
         if (ship.Cargo[raw] > 0)
         {
             var units = Math.Min(ship.Cargo[raw], Receiving(ship, to, raw, refinery));
             if (Book(ship, ship.Sector, to, raw, units, 0, clock)) Carry(ship, ship.Shipment!, clock);
-            else Wait(ship, $"{Catalog.Sector(to).Name} cannot take {MaterialName(raw)}");
+            else Wait(ship, $"{Spec(to).Name} cannot take {MaterialName(raw)}");
             return;
         }
 
@@ -104,7 +104,7 @@ public sealed partial class Campaign
             // Wait for the whole batch while the furnace still has feed.
             if (ready < batch && smelting)
             {
-                Wait(ship, $"Refining · {Math.Max(0, ready)}/{batch} t {MaterialName(product)} ready at {Catalog.Sector(to).Name}");
+                Wait(ship, $"Refining · {Math.Max(0, ready)}/{batch} t {MaterialName(product)} ready at {Spec(to).Name}");
                 return;
             }
             if (ready <= 0)
@@ -116,12 +116,12 @@ public sealed partial class Campaign
                     ship.RefineClaim = null;
                     Wait(ship, $"Refinery idle · {claim.Tons} t {MaterialName(product)} claim released");
                 }
-                else Wait(ship, $"{Catalog.Sector(from).Name} cannot take {MaterialName(product)}");
+                else Wait(ship, $"{Spec(from).Name} cannot take {MaterialName(product)}");
                 return;
             }
             if (!Book(ship, to, from, product, ready, 0, clock))
             {
-                Wait(ship, $"{Catalog.Sector(from).Name} cannot take {MaterialName(product)}");
+                Wait(ship, $"{Spec(from).Name} cannot take {MaterialName(product)}");
                 return;
             }
             refinery.Stock = refinery.Stock.Add(product, -ready);

@@ -31,7 +31,7 @@ internal sealed partial class FarClaimGame
         Control(new(210, 12, 112, 37), "SETTINGS ESC", OpenSettings, selected: deck == Deck.Settings,
             style: ControlStyle.Tab, glyph: Mark.None,
             shortcut: controllerActive ? PadLabel(Buttons.Start) : Shortcut(Bind.Back), visible: controllerActive ? "MENU" : "SETTINGS");
-        var here = Catalog.Sector(campaign.Flagship.Sector);
+        var here = campaign.Spec(campaign.Flagship.Sector);
         DrawTrimmed(here.Name, 206, 54, 115, 13, Ink.Dim);
         var x = 330;
         foreach (var item in CommandTabs)
@@ -165,22 +165,22 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private static string NamedRadioText(Radio radio)
+    private string NamedRadioText(Radio radio)
     {
         const string prefix = "Sector ";
         var text = radio.TextOrEmpty();
         if (!text.StartsWith(prefix, StringComparison.Ordinal)) return text;
         var separator = text.IndexOf(' ', prefix.Length);
         if (separator < 0 || !int.TryParse(text.AsSpan(prefix.Length, separator - prefix.Length), out var number) ||
-            number <= 0 || !Catalog.TrySector(new(number - 1), out var sector) || sector is null)
+            number <= 0 || number > Catalog.SectorCount)
             return text;
-        return sector.Name + text[separator..];
+        return campaign.Spec(new(number - 1)).Name + text[separator..];
     }
 
     private HomeAlert? HomeDefenceAlert()
     {
         if (campaign.At(Catalog.Home).Port is not { } port) return null;
-        var name = Catalog.Sector(Catalog.Home).Name.ToUpperInvariant();
+        var name = campaign.Spec(Catalog.Home).Name.ToUpperInvariant();
         if (port.Owner != Banner.Freehold)
             return new($"{name} HELD BY {Catalog.Faction(port.Owner).ShortName.ToUpperInvariant()}", null);
 
@@ -283,8 +283,8 @@ internal sealed partial class FarClaimGame
     private void DrawRecovery()
     {
         if (campaign.State.Progress.LastRecovery is not { } recovery) return;
-        var loss = Catalog.Sector(recovery.LostAt).Name;
-        var refuge = Catalog.Sector(recovery.Refuge).Name;
+        var loss = campaign.Spec(recovery.LostAt).Name;
+        var refuge = campaign.Spec(recovery.Refuge).Name;
         Surface(new(359, 235, 722, 458), Ink.Red);
         CutFill(new(386, 257, 668, 149), 8, Ink.Mix(Instrument, Ink.Red, .15f));
         for (var stripe = 0; stripe < 11; stripe++)

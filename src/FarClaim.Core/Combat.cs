@@ -28,7 +28,7 @@ internal sealed class ShipGrid
     private const float GridOrigin = -Side * Cell * 0.5f;
     private const float GridInverse = 1f / Cell;
     private const int CellCount = Side * Side;
-    private struct GridCellData { public int Stamp, Start, End, Cursor; }
+    private struct GridCellData { public int Stamp, Start, End, Cursor, Banners; }
     private readonly GridCellData[] cells = new GridCellData[CellCount];
     private readonly int[] usedCells = new int[Campaign.MaximumShips];
     private readonly int[] items = new int[Campaign.MaximumShips];
@@ -78,8 +78,10 @@ internal sealed class ShipGrid
             {
                 cell.Stamp = gen;
                 cell.Start = 0;
+                cell.Banners = 0;
                 usedCells[usedCount++] = cellId;
             }
+            cell.Banners |= 1 << gridBanner[i];
             cell.Start++;
         }
         var total = 0;
@@ -196,7 +198,7 @@ internal sealed class ShipGrid
         for (var x = minX; x <= maxX; x++)
         {
             ref readonly var cell = ref cells[y * Side + x];
-            if (cell.Stamp != gen) continue;
+            if (cell.Stamp != gen || (cell.Banners & warMask) == 0) continue;
             var end = cell.End;
             for (var k = cell.Start; k < end; k++)
             {
@@ -261,6 +263,7 @@ public sealed partial class Campaign
         public int[] Banners = new int[MaximumShips];
         public int[] Hulls = new int[MaximumShips];
         public int[] Duties = new int[MaximumShips];
+        public int[] TargetBits = new int[MaximumShips];
         public int[] Flags = new int[MaximumShips];
         public int[] Ids = new int[MaximumShips];
         private int count;
@@ -268,11 +271,6 @@ public sealed partial class Campaign
 
         public int RowStart(int y, int minX) => offsets[y * Side + minX];
         public int RowEnd(int y, int maxX) => offsets[y * Side + maxX + 1];
-        public int CellStart(int cell) => offsets[cell];
-        public int CellEnd(int cell) => offsets[cell + 1];
-        public readonly int[] Occupied = new int[Side * Side];
-        public int OccupiedCount;
-
         public void Clear() => count = 0;
 
         public void Build(Campaign game, List<Ship> active, SectorId sector,
@@ -291,9 +289,10 @@ public sealed partial class Campaign
                 Array.Resize(ref Hulls, size);
                 Array.Resize(ref Duties, size);
                 Array.Resize(ref Flags, size);
+                Array.Resize(ref TargetBits, size);
                 Array.Resize(ref Ids, size);
             }
-            Array.Fill(slots, -1);
+            Array.Fill(slots, -1, 0, active.Count);
             offsets.AsSpan().Clear();
             var live = 0;
             for (var i = 0; i < active.Count; i++)
@@ -325,10 +324,8 @@ public sealed partial class Campaign
                 Flags[slot] = (game.Protects(ship, sector) ? 1 : 0) | (ship.Order.IsCombat() ? 2 : 0) |
                     (ship.HitPoints > 0 ? 4 : 0) | (ship.Docked ? 8 : 0);
                 Ids[slot] = ship.Id.Value;
+                TargetBits[slot] = (Flags[slot] & 12) == 4 ? 1 << Banners[slot] : 0;
             }
-            OccupiedCount = 0;
-            for (var cell = 0; cell < Side * Side; cell++)
-                if (offsets[cell + 1] > offsets[cell]) Occupied[OccupiedCount++] = cell;
         }
 
         public void Refresh(Campaign game, int index, Ship ship, SectorId sector)
@@ -340,22 +337,7 @@ public sealed partial class Campaign
             Vulnerability[slot] = (ship.Shield == 0 ? 1.28f : 1f) + (1f - TacticalRuntime.HullRatio(ship)) * 0.25f;
             var flags = Flags[slot];
             Flags[slot] = (flags & 3) | (ship.HitPoints > 0 ? 4 : 0) | (ship.Docked ? 8 : 0);
-        }
-
-        private void Write(Campaign game, int slot, Ship ship, SectorId sector)
-        {
-            Ships[slot] = ship;
-            var pos = ship.Position;
-            PosX[slot] = pos.X;
-            PosY[slot] = pos.Y;
-            Radius[slot] = ShipRadius(ship);
-            Vulnerability[slot] = (ship.Shield == 0 ? 1.28f : 1f) + (1f - TacticalRuntime.HullRatio(ship)) * 0.25f;
-            Banners[slot] = (int)ship.Banner;
-            Hulls[slot] = (int)ship.Hull;
-            Duties[slot] = (int)ship.Order.Duty;
-            Flags[slot] = (game.Protects(ship, sector) ? 1 : 0) | (ship.Order.IsCombat() ? 2 : 0) |
-                (ship.HitPoints > 0 ? 4 : 0) | (ship.Docked ? 8 : 0);
-            Ids[slot] = ship.Id.Value;
+            TargetBits[slot] = (Flags[slot] & 12) == 4 ? 1 << Banners[slot] : 0;
         }
 
         internal bool HasFriendlyInLineOfFire(Banner banner, long shooterId, Vector2 origin, Vector2 direction, float maxRange)
@@ -569,15 +551,19 @@ public sealed partial class Campaign
             var simpleScore = doctrine == TargetingDoctrine.Balanced && !isEscortWithoutWard &&
                 !(shipDuty == Duty.Patrol && patrolFriendly) && focus is null && shipDuty != Duty.Escort && !isNonCombatant;
             var cachedTarget = ship.CachedTarget;
+            var missingTarget = false;
             if (cachedTarget is null && ship.CachedTargetId > 0)
             {
                 cachedTarget = ship.CachedTarget = Find(new ShipId(ship.CachedTargetId));
-                if (cachedTarget is null) ship.CachedTargetId = 0;
+                if (cachedTarget is null) missingTarget = true;
             }
-            var useCache = simpleScore && State.WingCommand is null && !fullEvalTick && ship.CachedTargetTick > 0;
+            var useCache = simpleScore && State.WingCommand is null && !fullEvalTick && ship.CachedTargetTick > 0 &&
+                !missingTarget && (cachedTarget is null ||
+                cachedTarget is { Alive: true, Docked: false, TransitSeconds: 0 } && cachedTarget.Sector == sector.Id &&
+                (warMasks[(int)shipBanner] & (1 << (int)cachedTarget.Banner)) != 0);
             if (useCache)
             {
-                enemy = cachedTarget is { Alive: true, Docked: false } ? cachedTarget : null;
+                enemy = cachedTarget;
                 friendlyCombatNearby = enemy is null ? 0 : ship.CachedFriendlyNearby;
                 hostileCombatNearby = enemy is null ? 0 : ship.CachedHostileNearby;
                 separation = new Vector2(separationX[index], separationY[index]);
@@ -622,6 +608,9 @@ public sealed partial class Campaign
                     var selfId = ship.Id.Value;
                     var bestNum = 0f;
                     var bestDen = 1f;
+                    var friendsMask = Vector128.Create(1 << (int)shipBanner);
+                    var enemiesMask = Vector128.Create(enemies);
+                    var selfVector = Vector128.Create(selfId);
                     var total = grid.Count;
                     var k = 0;
                     for (; k + 4 <= total; k += 4)
@@ -630,6 +619,17 @@ public sealed partial class Campaign
                         var dyv = Vector128.Subtract(Vector128.LoadUnsafe(ref grid.PosY[k]), centerYVector);
                         var dv = Vector128.Add(Vector128.Multiply(dxv, dxv), Vector128.Multiply(dyv, dyv));
                         var inMask = Vector128.LessThanOrEqual(dv, rangeSqVector).ExtractMostSignificantBits();
+                        if (inMask == 0) continue;
+                        // Count protectors even when no target can improve the current score.
+                        var targets = Vector128.LoadUnsafe(ref grid.TargetBits[k]);
+                        var friends = Vector128.Equals(targets, friendsMask);
+                        var hostile = Vector128.GreaterThan(targets & enemiesMask, Vector128<int>.Zero);
+                        var protects = Vector128.LoadUnsafe(ref grid.Flags[k]) << 31;
+                        var self = Vector128.Equals(Vector128.LoadUnsafe(ref grid.Ids[k]), selfVector);
+                        var nearby = inMask & (protects & ~self).ExtractMostSignificantBits();
+                        friendlyCombatNearby += BitOperations.PopCount(nearby & friends.ExtractMostSignificantBits());
+                        hostileCombatNearby += BitOperations.PopCount(nearby & hostile.ExtractMostSignificantBits());
+                        inMask &= hostile.ExtractMostSignificantBits();
                         if (inMask == 0) continue;
                         var tv = Vector128.Sqrt(Vector128.Max(oneVector, dv));
                         var qv = Vector128.Add(Vector128.Multiply(noseXVector, dxv), Vector128.Multiply(noseYVector, dyv));
@@ -644,22 +644,14 @@ public sealed partial class Campaign
                         var vv = Vector128.LoadUnsafe(ref grid.Vulnerability[k]);
                         var candNumVec = Vector128.Multiply(Vector128.Multiply(Vector128.Multiply(vv, vm), rfv), borev);
                         var candDenVec = Vector128.Multiply(tv, Vector128.Add(prefVector, tv));
-                        var mask = inMask;
+                        // Resolve the surviving candidates in grid order, preserving first-on-tie.
+                        var mask = inMask & Vector128.GreaterThan(candNumVec * Vector128.Create(bestDen),
+                            candDenVec * Vector128.Create(bestNum)).ExtractMostSignificantBits();
                         while (mask != 0)
                         {
                             var lane = System.Numerics.BitOperations.TrailingZeroCount(mask);
                             mask &= mask - 1;
                             var slot = k + lane;
-                            var flags = grid.Flags[slot];
-                            if (grid.Ids[slot] == selfId || (flags & 4) == 0 || (flags & 8) != 0) continue;
-                            var banner = grid.Banners[slot];
-                            if (banner == (int)shipBanner)
-                            {
-                                if ((flags & 1) != 0) friendlyCombatNearby++;
-                                continue;
-                            }
-                            if ((enemies & (1 << banner)) == 0) continue;
-                            if ((flags & 1) != 0) hostileCombatNearby++;
                             var candNum = candNumVec.GetElement(lane);
                             var candDen = candDenVec.GetElement(lane);
                             if (candNum * bestDen > bestNum * candDen)
@@ -843,7 +835,7 @@ public sealed partial class Campaign
             {
                 if (withdrawal.Phase == WithdrawalPhase.Approach && Linked(ship.Sector, withdrawal.Hop))
                 {
-                    var toGate = Gate(ship.Sector, withdrawal.Hop) - ship.Position;
+                    var toGate = GatePosition(ship.Sector, withdrawal.Hop) - ship.Position;
                     var distance = toGate.Length();
                     if (distance > 52)
                     {
@@ -1020,7 +1012,7 @@ public sealed partial class Campaign
             if (gridReady) grid.Refresh(this, index, ship, sector.Id);
         }
 
-        boltGrid.Build(active);
+        if (State.Shots.Count > 0) boltGrid.Build(active);
         AdvanceShots(sector, warMasks);
         ResolveHullContacts();
     }
@@ -1395,7 +1387,7 @@ public sealed partial class Campaign
         Of(ship.Banner).Losses++;
         RecordCareerHullLoss(ship);
         if (ship.Banner == Banner.Freehold)
-            Report($"{ship.Name} lost at {Catalog.Sector(sector.Id).Name}.", NoticeKind.Alert);
+            Report($"{ship.Name} lost at {Spec(sector.Id).Name}.", NoticeKind.Alert);
         if (ship.Id == State.Flagship) RecoverFlagship(ship, cargoAboard);
     }
 
@@ -1466,7 +1458,7 @@ public sealed partial class Campaign
         ship.Name = "Rescue Wren";
         ship.Order = new(Duty.Standby, refuge, refuge);
         State.Shots.Clear();
-        Report($"Distress tug recovered you at {Catalog.Sector(refuge).Name}. A loaner rig is ready.", NoticeKind.Alert);
+        Report($"Distress tug recovered you at {Spec(refuge).Name}. A loaner rig is ready.", NoticeKind.Alert);
     }
 
     private void ResolveConflict(Sector sector, List<Ship> ships, long clock)
@@ -1641,14 +1633,14 @@ public sealed partial class Campaign
         {
             if (!commercial) State.Progress.Captures++;
             var eventText = commercial ? "Freehold acquired the port" : "Freehold colors raised";
-            Report($"{eventText} at {Catalog.Sector(sector.Id).Name}. Supply the relay to make it yours.", NoticeKind.Claim);
+            Report($"{eventText} at {Spec(sector.Id).Name}. Supply the relay to make it yours.", NoticeKind.Claim);
         }
         else if (Flagship.Sector == sector.Id && Flagship.Docked && !Accessible(Banner.Freehold, sector.Id))
         {
             Flagship.Docked = false;
             Flagship.Position = Vector2.UnitY * (BerthRadius + 25);
             Flagship.Velocity = Vector2.UnitY * 45f;
-            Report($"Hostile forces seized {Catalog.Sector(sector.Id).Name}; your moorings were cast off.", NoticeKind.Alert);
+            Report($"Hostile forces seized {Spec(sector.Id).Name}; your moorings were cast off.", NoticeKind.Alert);
         }
     }
 

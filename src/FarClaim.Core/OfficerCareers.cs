@@ -135,7 +135,7 @@ public sealed partial class Campaign
         officer.Memories is { } list ? list : Array.Empty<OfficerMemory>();
 
     public string OfficerOriginLabel(Officer officer) =>
-        officer.OriginSector is { } sector ? $"{Catalog.Faction(officer.OriginFaction).Name} · {Catalog.Sector(sector).Name}" :
+        officer.OriginSector is { } sector ? $"{Catalog.Faction(officer.OriginFaction).Name} · {Spec(sector).Name}" :
             Catalog.Faction(officer.OriginFaction).Name;
 
     public OfficerTask PreferredTaskOf(Officer officer) => officer.PreferredTask ?? PreferenceForTrait(officer.Trait);
@@ -281,7 +281,7 @@ public sealed partial class Campaign
         captain.LostSector = ship.Sector;
         captain.RescueUntilTick = State.Tick + OfficerRescueTicks;
         captain.AssignedShip = null;
-        RecordOfficerMemory(captain, "Ship lost", $"{ship.Name} was lost with its post; last seen at {Catalog.Sector(ship.Sector).Name}.", -8,
+        RecordOfficerMemory(captain, "Ship lost", $"{ship.Name} was lost with its post; last seen at {Spec(ship.Sector).Name}.", -8,
             $"loss:{captain.Id.Value}:{ship.Id.Value}:{State.Tick}");
     }
 

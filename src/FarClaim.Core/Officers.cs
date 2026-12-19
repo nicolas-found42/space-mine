@@ -289,14 +289,14 @@ public sealed partial class Campaign
                 return ActionResult.Reject("Select an owned Freehold port for a Station Chief.");
             foreach (var stationed in Governance.Officers)
                 if (stationed.AssignedSector == sectorId && stationed.Id != officer.Id)
-                    RecordOfficerMemory(stationed, "Reassignment", $"Replaced at {Catalog.Sector(sectorId).Name} by {officer.Name}.", -2,
+                    RecordOfficerMemory(stationed, "Reassignment", $"Replaced at {Spec(sectorId).Name} by {officer.Name}.", -2,
                         $"replace:{stationed.Id.Value}:{officer.Id.Value}:{State.Tick}");
             foreach (var stationed in Governance.Officers)
                 if (stationed.AssignedSector == sectorId) stationed.AssignedSector = null;
             officer.AssignedSector = sectorId;
             officer.AssignedShip = null;
-            RecordOfficerMemory(officer, "Posted", $"Assigned to {Catalog.Sector(sectorId).Name}.", 1, $"post:{officer.Id.Value}:{sectorId.Value}:{State.Tick}");
-            return ActionResult.Accept($"Station Chief {officer.Name} assigned to {Catalog.Sector(sectorId).Name}.");
+            RecordOfficerMemory(officer, "Posted", $"Assigned to {Spec(sectorId).Name}.", 1, $"post:{officer.Id.Value}:{sectorId.Value}:{State.Tick}");
+            return ActionResult.Accept($"Station Chief {officer.Name} assigned to {Spec(sectorId).Name}.");
         }
     }
 
@@ -337,7 +337,7 @@ public sealed partial class Campaign
                 "Specialty matches the current role.", OfficerAssignmentRules.Benefit(officer.Trait, officer.Role, officer.Level),
                 "This officer already works in a compatible role.");
         var proposed = OfficerAssignmentRules.PreferredRole(officer.Trait);
-        var vacated = officer.AssignedSector is { } sector ? Catalog.Sector(sector).Name :
+        var vacated = officer.AssignedSector is { } sector ? Spec(sector).Name :
             officer.AssignedShip is { } ship ? Find(ship)?.Name ?? $"ship {ship.Value}" : "none";
         return new(officer.Id, officer.Name, officer.Role, officer.Trait, proposed,
             officer.AssignedShip, officer.AssignedSector,
@@ -351,7 +351,7 @@ public sealed partial class Campaign
         var preview = PreviewOfficerReassignment(id);
         if (preview.Blocker is { Length: > 0 } blocker) return ActionResult.Reject(blocker);
         if (FindOfficer(id) is not { } officer) return ActionResult.Reject("Officer not found.");
-        var vacated = preview.VacatedSector is { } sector ? Catalog.Sector(sector).Name :
+        var vacated = preview.VacatedSector is { } sector ? Spec(sector).Name :
             preview.VacatedShip is { } ship ? Find(ship)?.Name ?? $"ship {ship.Value}" : "the roster";
         officer.Role = preview.ProposedRole;
         officer.AssignedShip = null;
@@ -438,7 +438,7 @@ public sealed partial class Campaign
                 foreach (var o in gov.Officers)
                     if (o.AssignedSector == cmd.Target)
                         ChangeOfficerLoyalty(o, -5, "Emergency overclock", $"overclock:{o.Id.Value}:{State.Tick}");
-                return ActionResult.Accept($"Emergency Overclock boosted {Catalog.Sector(cmd.Target).Name} shipyard by +40 work.");
+                return ActionResult.Accept($"Emergency Overclock boosted {Spec(cmd.Target).Name} shipyard by +40 work.");
 
             case ExecutiveDirective.RequisitionConvoy:
                 return StartRequisitionConvoy(cmd.Target);
@@ -450,7 +450,7 @@ public sealed partial class Campaign
                 var sec = At(cmd.Target);
                 foreach (var rock in sec.Rocks) rock.Scanned = true;
                 State.Progress.SurveyMask = State.Progress.SurveyMask.With(cmd.Target.Value);
-                return ActionResult.Accept($"Deep-Scan Sweep revealed all seams in {Catalog.Sector(cmd.Target).Name}.");
+                return ActionResult.Accept($"Deep-Scan Sweep revealed all seams in {Spec(cmd.Target).Name}.");
 
             default:
                 return ActionResult.Reject("Unknown executive directive.");

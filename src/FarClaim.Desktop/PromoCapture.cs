@@ -307,7 +307,7 @@ internal sealed partial class FarClaimGame
         campaign.Execute(new RecruitOfficer("Chief Orlov", OfficerRole.StationChief, OfficerTrait.ChiefMetallurgist));
         campaign.Execute(new UnlockDoctrineRank(DoctrineBranch.Extraction));
         campaign.Execute(new LaunchScanProbe(Catalog.Home));
-        campaign.Execute(new TriggerCrisis(CrisisKind.FluxStorm, Catalog.Neighbors(Catalog.Home)[0]));
+        campaign.Execute(new TriggerCrisis(CrisisKind.FluxStorm, campaign.Network.Neighbors(Catalog.Home)[0]));
         campaign.Execute(new AdvanceMegastructure(MegastructureKind.DeepCoreStripper, Catalog.Home));
         campaign.Execute(new DropBookmark(Catalog.Home, "Rich Seam Alpha", new(320, -140)));
         selectedSector = Catalog.Home;

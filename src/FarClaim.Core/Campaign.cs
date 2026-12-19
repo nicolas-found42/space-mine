@@ -196,7 +196,11 @@ public sealed partial class Campaign
 
     private Campaign(CampaignState state) => State = state;
 
-    public static Campaign New(int seed = 41702)
+    public static Campaign New() => New(Random.Shared.Next());
+
+    public static Campaign New(int seed) => NewConfigured(GenerateChart(seed, Catalog.SectorCount, 0));
+
+    internal static Campaign Legacy(int seed = 41702)
     {
         var game = new Campaign(new()
         {
@@ -412,7 +416,7 @@ public sealed partial class Campaign
         if (generated && sector.Rocks.Count >= MaximumRocks)
             return;
 
-        var spec = Catalog.Sector(sector.Id);
+        var spec = Spec(sector.Id);
         var id = State.NextRock++;
 
         // Frontier depth enriches outer-sector veins; it is the share of the farthest lane distance from home.
@@ -553,11 +557,14 @@ public sealed partial class Campaign
         return (int)(((ulong)x * (ulong)(uint)exclusiveMaximum) >> 32);
     }
 
-    public static Vector2 Gate(SectorId from, SectorId to)
+    public static Vector2 Gate(SectorId from, SectorId to) => Gate(from, to, null);
+
+    internal static Vector2 Gate(SectorId from, SectorId to, SectorSpec[]? specs)
     {
         if ((uint)from.Value >= Catalog.SectorCount || (uint)to.Value >= Catalog.SectorCount)
             return new(Radius - GateMargin, 0f);
-        var delta = Catalog.Sector(to).Map - Catalog.Sector(from).Map;
+        var delta = specs is null ? Catalog.Sector(to).Map - Catalog.Sector(from).Map
+            : specs[to.Value].Map - specs[from.Value].Map;
         var lenSq = delta.LengthSquared();
         if (!float.IsFinite(lenSq) || lenSq <= 1e-8f)
             return new(Radius - GateMargin, 0f);
@@ -1017,7 +1024,15 @@ public sealed partial class Campaign
                 if (flagDist < minMargin) minMargin = flagDist;
                 for (var s = 0; s < 3; s++)
                 {
+                    // Reserve the actual approach from spawn, including the rig's braking room.
                     var starterPos = new Vector2(269f + s * 109f, 173f + s * 70f);
+                    if (State.Config?.Geography != null)
+                    {
+                        var leg = StarterBeltPosition(s) - FlagshipSpawnPosition;
+                        var t = Vector2.Dot(candidate - FlagshipSpawnPosition, leg) / leg.LengthSquared();
+                        starterPos = FlagshipSpawnPosition + leg * Math.Clamp(t, 0, 1);
+                        minMargin = Math.Min(minMargin, Vector2.Distance(candidate, starterPos) - radius - 155f);
+                    }
                     var starterClear = (30f + s * 3f) + radius + 36f;
                     var d = Vector2.Distance(candidate, starterPos) - starterClear;
                     if (d < minMargin) minMargin = d;
@@ -1434,7 +1449,7 @@ public sealed partial class Campaign
                         snapshot.SupplyCriticalLatched = true;
                         snapshot.LastSupplyAlertTick = tick;
                         Report(
-                            $"{Catalog.Sector(sector.Id).Name} relay low. Deliver flux cells to its depot.",
+                            $"{Spec(sector.Id).Name} relay low. Deliver flux cells to its depot.",
                             NoticeKind.Alert);
                     }
                     else if (snapshot.SupplyCriticalLatched && !RelayReserveCritical(port))

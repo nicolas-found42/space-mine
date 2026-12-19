@@ -11,6 +11,8 @@ Use a separate [save slot](learn.md#save-slots) to try another chart while keepi
 2. Choose **Launch Expedition** and press **F5** to save. Wait for the tick confirmation before quitting.
 3. Repeat the same command to resume the trial. [Launch without arguments](index.md#launch-the-game) to return to the default slot.
 
+New campaigns save the sector names, locations, resources and lanes you launched with. Opening an older save keeps its existing sectors. A full twelve-system save gains the frontier. A deliberately smaller chart keeps its original size.
+
 ## Recover a previous save
 
 With the game closed, copy the entire slot folder before upgrading or restoring. Keep the original data pack with a modded save. Even a whitespace change can prevent that pack from loading.

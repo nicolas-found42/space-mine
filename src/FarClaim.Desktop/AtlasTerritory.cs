@@ -13,13 +13,13 @@ internal sealed partial class FarClaimGame
     private static readonly Rectangle TerritoryArea = new(62, 232, 914, 550);
     private static readonly int TerritoryColumns = TerritoryArea.Width / TerritoryCell + 1;
     private static readonly int TerritoryRows = TerritoryArea.Height / TerritoryCell + 1;
-    // Sector positions are fixed, so the nearest-sector lookup is computed once; -1 marks open space.
-    private static readonly sbyte[] TerritoryNearest = BuildTerritoryNearest();
+    private Campaign? territoryCampaign;
+    private sbyte[] TerritoryNearest = [];
     private readonly Banner?[] territoryControllers = new Banner?[Catalog.SectorCount];
     private readonly List<(Banner Banner, Vector2 A, Vector2 B)> territorySegments = [];
     private bool territoryTraced;
 
-    private static sbyte[] BuildTerritoryNearest()
+    private sbyte[] BuildTerritoryNearest()
     {
         var nearest = new sbyte[TerritoryColumns * TerritoryRows];
         for (var row = 0; row < TerritoryRows; row++)
@@ -30,6 +30,7 @@ internal sealed partial class FarClaimGame
             var bestDistance = TerritoryReach;
             for (var sector = 0; sector < Catalog.SectorCount; sector++)
             {
+                if (!campaign.Charted(new(sector))) continue;
                 var distance = Vector2.Distance(point, MapPoint(new SectorId(sector)));
                 if (distance > bestDistance) continue;
                 best = sector;
@@ -47,6 +48,12 @@ internal sealed partial class FarClaimGame
 
     internal IReadOnlyList<(Banner Banner, Vector2 A, Vector2 B)> TerritoryBorders()
     {
+        if (territoryCampaign != campaign)
+        {
+            TerritoryNearest = BuildTerritoryNearest();
+            territoryCampaign = campaign;
+            territoryTraced = false;
+        }
         var changed = !territoryTraced;
         foreach (var sector in campaign.State.Sectors)
         {

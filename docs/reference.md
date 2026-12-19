@@ -222,6 +222,10 @@ Exercise flight controls in the [capture run](learn.md#rendering-and-diagnostics
 
 Exercise the expedition panels in the [capture run](learn.md#rendering-and-diagnostics).
 
+### FAR_CLAIM_GALAXY_CAPTURE
+
+Set to `1` during a [capture run](learn.md#rendering-and-diagnostics) to inspect the setup preview and Atlas at seed 41702, followed by a staged cockpit view in sector 99.
+
 ### FAR_CLAIM_BENCHMARK_HIDDEN
 
 Hide the [benchmark](learn.md#rendering-and-diagnostics) window and disable the VSync request.

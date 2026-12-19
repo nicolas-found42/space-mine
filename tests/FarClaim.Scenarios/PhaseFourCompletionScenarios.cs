@@ -20,7 +20,7 @@ internal static class PhaseFourCompletionScenarios
 
     private static Campaign Fresh(out Port home)
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 4000;
         game.State.Progress.VisitedMask |= 1 << Neighbor.Value;

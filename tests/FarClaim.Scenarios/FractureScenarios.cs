@@ -8,7 +8,7 @@ internal static partial class FractureScenarios
 {
     private static Campaign Belt(int units = 20, int radius = 30)
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         var ship = game.Flagship;
         ship.Position = new(440, 0);
         ship.Heading = 0;
@@ -284,7 +284,7 @@ internal static partial class FractureScenarios
 
     public static void Shapes()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         var shapes = new HashSet<string>();
         foreach (var rock in game.Local.Rocks)
         {

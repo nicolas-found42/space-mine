@@ -94,7 +94,7 @@ public sealed partial class Campaign
         if (State.Endgame is { Crisis: not CrisisKind.None, CrisisDefeated: false })
             return ActionResult.Reject("Resolve the current crisis before igniting another.");
         StartCrisisAt(cmd.Kind, cmd.Epicenter, frontier: false);
-        return ActionResult.Accept($"{cmd.Kind} crisis ignited at {Catalog.Sector(cmd.Epicenter).Name}.");
+        return ActionResult.Accept($"{cmd.Kind} crisis ignited at {Spec(cmd.Epicenter).Name}.");
     }
 
     private void IgniteFrontierCrisis(CrisisKind kind, SectorId epicenter) => StartCrisisAt(kind, epicenter, frontier: true);
@@ -110,7 +110,7 @@ public sealed partial class Campaign
         eg.CrisisDefeated = false;
         eg.AffectedSectors.Clear();
         eg.AffectedSectors.Add(epicenter.Value);
-        Report($"FRONTIER CRISIS: {kind} detected at {Catalog.Sector(epicenter).Name}! Crew combat hulls or erect batteries to screen infected relays.", NoticeKind.Alert);
+        Report($"FRONTIER CRISIS: {kind} detected at {Spec(epicenter).Name}! Crew combat hulls or erect batteries to screen infected relays.", NoticeKind.Alert);
     }
 
     private ActionResult ChangeCrisisApproach(SetCrisisApproach cmd)
@@ -137,7 +137,7 @@ public sealed partial class Campaign
             State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold && s.Sector == cmd.Sector &&
                 s.TransitSeconds == 0 && s.Hull is Hull.Escort or Hull.Frigate or Hull.Capital);
         if (!combatPresence)
-            return ActionResult.Reject($"Deploy a combat screen at {Catalog.Sector(cmd.Sector).Name} before purging the crisis.");
+            return ActionResult.Reject($"Deploy a combat screen at {Spec(cmd.Sector).Name} before purging the crisis.");
 
         eg.AffectedSectors.Remove(cmd.Sector.Value);
         eg.SituationProgress = Math.Max(0, eg.SituationProgress - 25);
@@ -146,9 +146,9 @@ public sealed partial class Campaign
             eg.CrisisDefeated = true;
             eg.CrisisStage = 0;
             Report($"CRISIS DEFEATED: {eg.Crisis} purged from the frontier!", NoticeKind.Claim);
-            return ActionResult.Accept($"Purged {Catalog.Sector(cmd.Sector).Name} — {eg.Crisis} crisis defeated!");
+            return ActionResult.Accept($"Purged {Spec(cmd.Sector).Name} — {eg.Crisis} crisis defeated!");
         }
-        return ActionResult.Accept($"Purged {eg.Crisis} from {Catalog.Sector(cmd.Sector).Name} ({eg.AffectedSectors.Count} sector(s) remain).");
+        return ActionResult.Accept($"Purged {eg.Crisis} from {Spec(cmd.Sector).Name} ({eg.AffectedSectors.Count} sector(s) remain).");
     }
 
     private ActionResult BuildMegastructureStage(AdvanceMegastructure cmd)
@@ -171,9 +171,9 @@ public sealed partial class Campaign
                 other.Sector == cmd.LinkedSector && other.LinkedSector == cmd.Sector) == true)
             return ActionResult.Reject("This gate pair is already registered at the other endpoint.");
         if (project is { Complete: true })
-            return ActionResult.Reject($"{cmd.Kind} at {Catalog.Sector(cmd.Sector).Name} is already complete.");
+            return ActionResult.Reject($"{cmd.Kind} at {Spec(cmd.Sector).Name} is already complete.");
         if (Credits < MegastructureStageCredits || !port.Stock.Covers(MegastructureStageCost))
-            return ActionResult.Reject($"Stage requires {MegastructureStageCredits} cr, 25 Alloy, and 15 Cells at {Catalog.Sector(cmd.Sector).Name}.");
+            return ActionResult.Reject($"Stage requires {MegastructureStageCredits} cr, 25 Alloy, and 15 Cells at {Spec(cmd.Sector).Name}.");
 
         if ((long)port.Funds + MegastructureStageCredits > int.MaxValue)
             return ActionResult.Reject("The port treasury is full.");
@@ -200,8 +200,8 @@ public sealed partial class Campaign
         }
 
         return project.Complete
-            ? ActionResult.Accept($"Completed Megastructure: {cmd.Kind} at {Catalog.Sector(cmd.Sector).Name}!")
-            : ActionResult.Accept($"Advanced {cmd.Kind} at {Catalog.Sector(cmd.Sector).Name} to Stage {project.Stage}/3.");
+            ? ActionResult.Accept($"Completed Megastructure: {cmd.Kind} at {Spec(cmd.Sector).Name}!")
+            : ActionResult.Accept($"Advanced {cmd.Kind} at {Spec(cmd.Sector).Name} to Stage {project.Stage}/3.");
     }
 
     internal void StepEndgameCrisisAndMegastructures()
@@ -271,7 +271,7 @@ public sealed partial class Campaign
             {
                 if (!Charted(n) || eg.AffectedSectors.Contains(n.Value) || eg.FrontierCrisis && Charter_SectorTacticalPresence(n)) continue;
                 eg.AffectedSectors.Add(n.Value);
-                Report($"{eg.Crisis} Stage {eg.CrisisStage} spread to {Catalog.Sector(n).Name}!", NoticeKind.Alert);
+                Report($"{eg.Crisis} Stage {eg.CrisisStage} spread to {Spec(n).Name}!", NoticeKind.Alert);
                 return;
             }
         }

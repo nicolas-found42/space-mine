@@ -15,7 +15,7 @@ internal sealed partial class FarClaimGame
         switch (frame)
         {
             case 0:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 Navigate(Deck.Cockpit);
                 for (var save = 0; save < 3; save++)

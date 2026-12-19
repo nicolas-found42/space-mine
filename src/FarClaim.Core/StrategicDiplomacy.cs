@@ -103,13 +103,13 @@ public sealed partial class Campaign
             return ActionResult.Reject("Select a foreign outpost.");
         var inf = GetCommercialInfluence(cmd.Sector);
         if (inf < 100)
-            return ActionResult.Reject($"Commercial Influence must reach 100 to flip {Catalog.Sector(cmd.Sector).Name} (currently {inf}/100).");
+            return ActionResult.Reject($"Commercial Influence must reach 100 to flip {Spec(cmd.Sector).Name} (currently {inf}/100).");
 
         if (Hostile(Banner.Freehold, port.Owner) || At(cmd.Sector).HostileSeconds > 0)
             return ActionResult.Reject("Active hostilities prevent the port acquisition.");
         Capture(At(cmd.Sector), port, Banner.Freehold, commercial: true);
         Strategic.CommercialInfluence[cmd.Sector.Value] = 0;
-        return ActionResult.Accept($"{Catalog.Sector(cmd.Sector).Name} peacefully flipped to Freehold via Commercial Influence!");
+        return ActionResult.Accept($"{Spec(cmd.Sector).Name} peacefully flipped to Freehold via Commercial Influence!");
     }
 
     private ActionResult RegisterLimitOrder(PlaceLimitOrder cmd)
@@ -151,7 +151,7 @@ public sealed partial class Campaign
         RecordEconomy(EconomyEntryKind.Construction, cmd.Sector, Banner.Freehold, EconomyAccount.Faction,
             EconomyAccount.Exchange, MoonDrillCost);
         strat.MoonDrillSectors.Add(cmd.Sector.Value);
-        return ActionResult.Accept($"Installed passive Moon Drill at {Catalog.Sector(cmd.Sector).Name}.");
+        return ActionResult.Accept($"Installed passive Moon Drill at {Spec(cmd.Sector).Name}.");
     }
 
     internal void StepStrategicDiplomacyAndMarkets()

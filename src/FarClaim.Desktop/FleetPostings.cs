@@ -16,7 +16,7 @@ internal sealed partial class FarClaimGame
             var offer = posting.Offer;
             var remaining = Math.Max(0, (posting.Until - campaign.State.Tick + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond);
             Label($"{PostingName(offer.Duty).ToUpperInvariant()} · {remaining}s LEFT IN TERM", 490, 329, Ink.Amber);
-            Label($"{Catalog.Sector(offer.Source).Name} → {Catalog.Sector(offer.Depot).Name}", 490, 365, Ink.Text);
+            Label($"{campaign.Spec(offer.Source).Name} → {campaign.Spec(offer.Depot).Name}", 490, 365, Ink.Text);
             DrawTrimmed(DisplayStatus(ship.Status), 490, 421, 820, 15, ship.Voyage == Voyage.Waiting ? Ink.Amber : Ink.Dim);
             Segments(490, 398, 852, 7, remaining / (float)Math.Max(1, offer.Seconds), Ink.Amber, 24);
             var retained = posting.Retained ?? ship.Order;
@@ -50,9 +50,9 @@ internal sealed partial class FarClaimGame
             var terms = offers[i];
             Surface(new(480, y - 15, 892, 139), PostingTint(terms.Duty));
             DrawMark(PostingMark(terms.Duty), new(506, y + 16), 12, Ink.Amber);
-            draw.Head($"{PostingName(terms.Duty)} · {Catalog.Sector(terms.Depot).Name}", 530, y, 28, Ink.Text);
-            var source = Catalog.Sector(terms.Source).Name;
-            var depot = Catalog.Sector(terms.Depot).Name;
+            draw.Head($"{PostingName(terms.Duty)} · {campaign.Spec(terms.Depot).Name}", 530, y, 28, Ink.Text);
+            var source = campaign.Spec(terms.Source).Name;
+            var depot = campaign.Spec(terms.Depot).Name;
             DrawTrimmed($"{source} → {depot} · {terms.Hops} FUEL HOPS · {terms.Seconds}s TERM", 490, y + 49, 598, 13, Ink.Amber);
             Label(PostingTerms(terms), 490, y + 92);
             Button(new(1101, y + 45, 248, 39), $"ACCEPT OFFER {i + 1}", () => Apply(new TakePosting(ship.Id, terms)), true, true);

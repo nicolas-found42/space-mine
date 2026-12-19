@@ -12,7 +12,7 @@ internal sealed partial class FarClaimGame
         {
             case 0:
             {
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 campaign.Of(Banner.Freehold).Credits = 2_000;
                 var home = campaign.At(Catalog.Home).Port!;

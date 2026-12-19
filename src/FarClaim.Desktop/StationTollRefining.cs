@@ -10,7 +10,7 @@ internal sealed partial class FarClaimGame
         if (campaign.State.TollBatch is { } batch)
         {
             var ship = campaign.Flagship;
-            var text = batch.Port != at ? $"TOLL BATCH AT {Catalog.Sector(batch.Port).Name.ToUpperInvariant()}" :
+            var text = batch.Port != at ? $"TOLL BATCH AT {campaign.Spec(batch.Port).Name.ToUpperInvariant()}" :
                 campaign.TollSecondsLeft > 0 ? $"TOLL BATCH · {batch.Alloy} T ALLOY IN {campaign.TollSecondsLeft}s" :
                 ship.Capacity - ship.Payload < batch.Alloy ? $"CLEAR {batch.Alloy} T HOLD TO COLLECT" :
                 $"DOCK TO COLLECT {batch.Alloy} T ALLOY";

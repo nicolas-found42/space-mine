@@ -106,7 +106,7 @@ internal sealed partial class FarClaimGame
         }
         var index = freightOfferIndex % offers.Length;
         var first = offers[index];
-        var origin = Catalog.Sector(first.Supplier);
+        var origin = campaign.Spec(first.Supplier);
         var relief = first.RelievesShip is { } stalledId ? campaign.Find(stalledId) : null;
         draw.Head(relief is null ? "Bill of lading" : "Breach run manifest", 63, 378, 32, Ink.Text);
         DrawManifestRoute(first, 425);
@@ -145,7 +145,7 @@ internal sealed partial class FarClaimGame
                 visible: blocker.Contains("fuel", StringComparison.OrdinalIgnoreCase) ? "OPEN FLEET TO REFUEL" : null);
         if (receipt is { } last)
             DrawTrimmed(last.Outcome == FreightOutcome.Delivered
-                ? $"LAST DELIVERY · {last.Terms.Units} T {ShortMaterial(last.Terms.Material)} TO {Catalog.Sector(last.Terms.Destination).Name} · {last.Terms.Payout:N0} CR PAID"
+                ? $"LAST DELIVERY · {last.Terms.Units} T {ShortMaterial(last.Terms.Material)} TO {campaign.Spec(last.Terms.Destination).Name} · {last.Terms.Payout:N0} CR PAID"
                 : $"LAST CONTRACT {last.Id.Value} · {last.Outcome.ToString().ToUpperInvariant()}", 64, 737, 894, 14,
                 last.Outcome == FreightOutcome.Delivered ? Ink.Mint : Ink.Dim);
     }
@@ -156,7 +156,7 @@ internal sealed partial class FarClaimGame
         var loaded = contract.Phase == FreightPhase.Loaded;
         var next = loaded ? terms.Destination : terms.Supplier;
         var time = (int)Math.Ceiling(Math.Max(0, contract.Deadline - campaign.State.Tick) / (double)Campaign.TicksPerSecond);
-        var at = Catalog.Sector(next);
+        var at = campaign.Spec(next);
         draw.Head(loaded ? "Cargo committed" : "Pickup reserved", 63, 378, 33, Ink.Text);
         StatusTag($"{time}S LEFT", new(775, 382, 183, 30), time < 12 ? Ink.Red : Ink.Amber, Mark.Warning);
         DrawManifestRoute(terms, 425);
@@ -194,9 +194,9 @@ internal sealed partial class FarClaimGame
         Glyph(terms.OriginOwner, new(92, y + 42), 13, Procedural.Banners[(int)terms.OriginOwner]);
         Glyph(terms.Receiver, new(926, y + 42), 13, Procedural.Banners[(int)terms.Receiver]);
         draw.Text("ORIGIN", 120, y + 13, 12, Ink.Dim);
-        draw.Head(Catalog.Sector(terms.Supplier).Name, 120, y + 31, 28, Ink.Text);
+        draw.Head(campaign.Spec(terms.Supplier).Name, 120, y + 31, 28, Ink.Text);
         draw.Right("DESTINATION", 896, y + 13, 12, Ink.Dim);
-        var destination = Catalog.Sector(terms.Destination).Name;
+        var destination = campaign.Spec(terms.Destination).Name;
         draw.Head(destination, 895 - draw.Display.Measure(destination, 28), y + 31, 28, Ink.Text);
         draw.Dash(new(351, y + 62), new(660, y + 62), Ink.Alpha(Cyan, 147), 15, 1.5f);
         DrawMark(Mark.Transit, new(665, y + 62), 6, Cyan);
@@ -221,7 +221,7 @@ internal sealed partial class FarClaimGame
         var remaining = (int)Math.Ceiling(Math.Max(0, freight.Deadline - campaign.State.Tick) / (double)Campaign.TicksPerSecond);
         Label($"CONTRACT {freight.Id.Value} · {remaining}s LEFT", 1036, 401, Ink.Amber);
         DrawTrimmed(ship.Name, 1036, 433, 347, 16, Ink.Text);
-        DrawTrimmed($"{Catalog.Sector(terms.Supplier).Name} → {Catalog.Sector(terms.Destination).Name}", 1036, 462, 347, 14, Ink.Dim);
+        DrawTrimmed($"{campaign.Spec(terms.Supplier).Name} → {campaign.Spec(terms.Destination).Name}", 1036, 462, 347, 14, Ink.Dim);
         Label($"{terms.Units} T {ShortMaterial(terms.Material)} · {terms.Payout:N0} CR", 1036, 490, Ink.Mint);
         if (ship.Id != campaign.Flagship.Id)
             DrawTrimmed($"THEN RESUME {ship.Order.Duty}", 1036, 508, 347, 12, Ink.Dim);

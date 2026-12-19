@@ -24,7 +24,7 @@ internal static class ResearchBriefScenarios
 
     private static void SalvageDutyPlansFromAtlasPreview()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 4000;
         game.Local.Port!.Stock = new(Alloy: 40, Cells: 30);
@@ -110,7 +110,7 @@ internal static class ResearchBriefScenarios
 
     private static void ClaimSupplyGraceRetainsAndThenLosesClaim()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         var sector = game.At(new SectorId(5));
         sector.Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Stock = default };
         sector.Controller = Banner.Freehold;
@@ -125,7 +125,7 @@ internal static class ResearchBriefScenarios
 
     private static void RaiderFleetsSpawnTravelRaidAndFight()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         game.State.Progress.Charters = 3;
         Check.Tick(game, 182 * Campaign.TicksPerSecond);
@@ -165,7 +165,7 @@ internal static class ResearchBriefScenarios
 
     private static void LedgerAuditConservesCredits()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var port = game.Local.Port!;
         port.MarketStock = new(Ore: 12);
@@ -208,7 +208,7 @@ internal static class ResearchBriefScenarios
 
     private static void ProductionOverlaySummarisesStations()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var overlay = game.BuildProductionOverlay(Material.Ore);
         Check.That(overlay.Commodity == Material.Ore && overlay.WindowSeconds == Campaign.ProductionWindowSeconds,
@@ -223,7 +223,7 @@ internal static class ResearchBriefScenarios
 
     private static void FreightFlowHistoryCountsOnlyDeliveredCargo()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         Check.That(game.LaneDeliveredTons(Catalog.Home, new SectorId(1)) == 0,
             "Freight-flow history was not empty on a fresh campaign.");
@@ -238,7 +238,7 @@ internal static class ResearchBriefScenarios
 
     private static void FreightPlanComparesSpotAndEscrow()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var supplier = Catalog.Home;
         var receiver = new SectorId(1);
@@ -261,7 +261,7 @@ internal static class ResearchBriefScenarios
 
     private static void TemporaryDeliveryRestoresStandingOrder()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 4000;
         game.Local.Port!.Stock = new(Alloy: 40, Cells: 30);
@@ -286,7 +286,7 @@ internal static class ResearchBriefScenarios
 
     private static void LaneSlotsCapNarrowLaneDepartures()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         var tickets = new List<(string Name, bool Ok)>();
         for (var i = 0; i < 4; i++)
         {

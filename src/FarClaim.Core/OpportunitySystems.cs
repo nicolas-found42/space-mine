@@ -146,7 +146,7 @@ public sealed partial class Campaign
         RecordEconomy(EconomyEntryKind.FreightReservation, item.Sector, Banner.Freehold, EconomyAccount.Faction,
             EconomyAccount.Escrow, hold);
         return ActionResult.Accept($"Accepted opportunity {item.Id}: {cmd.Units} t {item.Material} reserved, " +
-            $"{hold:N0} cr held by Freehold treasury for delivery to {Catalog.Sector(item.Sector).Name}.");
+            $"{hold:N0} cr held by Freehold treasury for delivery to {Spec(item.Sector).Name}.");
     }
 
     private ActionResult CancelOpportunityResponse(CancelOpportunity cmd)
@@ -304,7 +304,7 @@ public sealed partial class Campaign
             EmitFact(SettlementFactKind.AccessChanged, $"opportunity:{item.Id}", $"opportunity:{item.Id}:opened:{State.Tick}",
                 actor: Banner.Freehold.ToString(), receiver: sector.Id.Value.ToString(), beneficiary: Banner.Freehold,
                 quantity: units, detail: $"cause={key};episode={episode};urgency={item.Urgency}");
-            Report($"Supply opportunity {item.Id}: {units} t Cells needed at {Catalog.Sector(sector.Id).Name} " +
+            Report($"Supply opportunity {item.Id}: {units} t Cells needed at {Spec(sector.Id).Name} " +
                 $"({item.RewardPerUnit} cr/t, {OpportunityDeadlineTicks / TicksPerSecond}s window).", NoticeKind.Alert);
         }
     }

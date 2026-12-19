@@ -22,7 +22,7 @@ internal static class FleetOrdersScenarios
 
     private static (Campaign Game, Ship[] Wing) WingFixture()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         game.Local.Rocks.Clear();
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 6500;
@@ -49,7 +49,7 @@ internal static class FleetOrdersScenarios
 
     public static void WingQuickOrders()
     {
-        var empty = Campaign.New();
+        var empty = Campaign.Legacy();
         Check.That(!empty.Execute(new OrderWing(WingOrder.Regroup)).Ok, "A wing order was accepted without a wing.");
 
         var (game, wing) = WingFixture();
@@ -138,7 +138,7 @@ internal static class FleetOrdersScenarios
 
     private static (Campaign Game, Ship[] Hunters) HunterFixture(int count)
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         game.State.NextRaiderSpawnTick = 100_000;
         game.Of(Banner.Freehold).Credits = 9000;
@@ -257,7 +257,7 @@ internal static class FleetOrdersScenarios
 
     private static (Campaign Game, Ship Escort, Ship Hauler, SectorId Depot) EscortPostingFixture()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         game.State.NextRaiderSpawnTick = 100_000;
         game.State.Progress.Delivered = 18;
@@ -428,7 +428,7 @@ internal static class FleetOrdersScenarios
 
     private static Campaign WreckFixture(bool tow, int credits = 3000)
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Give(game, new SetRelation(Banner.Cinder, Relation.War));
         if (tow) Check.Give(game, new SetFlagshipTow(true));
         game.Of(Banner.Freehold).Credits = credits;
@@ -455,7 +455,7 @@ internal static class FleetOrdersScenarios
 
     public static void FlagshipTowKeepsFitAndCargo()
     {
-        Check.That(!Campaign.New().State.FlagshipTow && !System.Text.Encoding.UTF8.GetString(Campaign.New().Serialize()).Contains("FlagshipTow"),
+        Check.That(!Campaign.Legacy().State.FlagshipTow && !System.Text.Encoding.UTF8.GetString(Campaign.Legacy().Serialize()).Contains("FlagshipTow"),
             "The flagship tow was on, or saved, by default.");
 
         // Default: the loaner rescue still replaces the wrecked flagship.
@@ -514,7 +514,7 @@ internal static class FleetOrdersScenarios
 
     private static (Campaign Game, Ship Miner, Rock High, Rock Low) MiningPickFixture(MiningPick pick)
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         game.Of(Banner.Freehold).Credits = 4000;
         var rocks = game.Local.Rocks.Where(rock => rock.Material == Material.Ore).Take(2).ToArray();
         var (high, low) = (rocks[0], rocks[1]);
@@ -580,7 +580,7 @@ internal static class FleetOrdersScenarios
 
     private static (Campaign Game, Ship Hauler, Port Home, Port Refinery, SectorId At) RefineFixture()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         game.State.NextRaiderSpawnTick = 100_000;
         var at = new SectorId(1);
@@ -707,7 +707,7 @@ internal static class FleetOrdersScenarios
 
     public static void WeightedRoutesAvoidQueuesTollsAndThreat()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         game.State.NextRaiderSpawnTick = 100_000;
         foreach (var sector in game.State.Sectors) sector.HostileSeconds = 0;
 
@@ -767,7 +767,7 @@ internal static class FleetOrdersScenarios
 
     public static void RouteRecordsTrackDeliveriesLossesAndMargin()
     {
-        Check.That(!System.Text.Encoding.UTF8.GetString(Campaign.New().Serialize()).Contains("RouteRecords", StringComparison.Ordinal),
+        Check.That(!System.Text.Encoding.UTF8.GetString(Campaign.Legacy().Serialize()).Contains("RouteRecords", StringComparison.Ordinal),
             "A new campaign wrote route records.");
         var (game, hauler, home, depot, at) = RefineFixture();
         depot.Facilities = Facilities.Depot;

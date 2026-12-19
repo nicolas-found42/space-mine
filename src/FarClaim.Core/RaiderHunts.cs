@@ -62,7 +62,7 @@ public sealed partial class Campaign
             if (Find(id) is not { } ship || !CanSendHunter(ship, id))
                 return ActionResult.Reject("Send a crewed Freehold escort, frigate or capital on the hunt.");
             var sent = SendHunter(ship, fleet);
-            return sent.Ok ? ActionResult.Accept($"{ship.Name} is hunting {label} at {Catalog.Sector(fleet.Position).Name}.") : sent;
+            return sent.Ok ? ActionResult.Accept($"{ship.Name} is hunting {label} at {Spec(fleet.Position).Name}.") : sent;
         }
 
         if (FindSquadron(command.Squadron!.Value) is not { } squad)
@@ -144,7 +144,7 @@ public sealed partial class Campaign
 
     private string? HuntStatus(Ship ship, SectorId at) =>
         ship.Hunt is { } hunt && FindRaiderFleet(hunt.Fleet) is { } fleet
-            ? $"Hunting {RaiderFleetLabel(fleet)} at {Catalog.Sector(at).Name}"
+            ? $"Hunting {RaiderFleetLabel(fleet)} at {Spec(at).Name}"
             : null;
 
     private static void ValidateRaiderHunts(CampaignState state)

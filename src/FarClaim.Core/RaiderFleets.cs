@@ -71,7 +71,7 @@ public sealed partial class Campaign
                     {
                         fleet.Sector = fleet.Next;
                         fleet.NextMoveTick = clock + RaiderFleetCadenceSeconds;
-                        Report($"{FleetName(fleet)} entered {Catalog.Sector(fleet.Sector).Name}.",
+                        Report($"{FleetName(fleet)} entered {Spec(fleet.Sector).Name}.",
                             NoticeKind.Alert);
                     }
                     continue;
@@ -141,7 +141,7 @@ public sealed partial class Campaign
             SpawnedTick = clock
         };
         (State.RaiderFleets ??= []).Add(fleet);
-        Report($"Raider flotilla #{fleet.Id} sighted at {Catalog.Sector(sector).Name}. Arm a screen or intercept it.",
+        Report($"Raider flotilla #{fleet.Id} sighted at {Spec(sector).Name}. Arm a screen or intercept it.",
             NoticeKind.Alert);
     }
 
@@ -155,7 +155,7 @@ public sealed partial class Campaign
             var before = fleet.Hull;
             fleet.Hull -= Math.Max(4, defense / 2 + (flagshipDefends ? 12 : 0));
             DamageDefenders(sector, Math.Min(8, defense));
-            Report($"{FleetName(fleet)} pressed at {Catalog.Sector(sector).Name}; screen scored {before - Math.Max(0, fleet.Hull)} hull.",
+            Report($"{FleetName(fleet)} pressed at {Spec(sector).Name}; screen scored {before - Math.Max(0, fleet.Hull)} hull.",
                 NoticeKind.Alert);
             if (fleet.Hull <= 0)
             {
@@ -185,7 +185,7 @@ public sealed partial class Campaign
                 fleet.Next = next;
                 fleet.TransitSeconds = RaiderFleetLaneSeconds;
                 fleet.Target = next;
-                Report($"{FleetName(fleet)} departed {Catalog.Sector(sector).Name} toward {Catalog.Sector(next).Name}.",
+                Report($"{FleetName(fleet)} departed {Spec(sector).Name} toward {Spec(next).Name}.",
                     NoticeKind.Alert);
             }
             else
@@ -268,7 +268,7 @@ public sealed partial class Campaign
         RecordEconomy(EconomyEntryKind.Destruction, fleet.Position, Banner.Freehold, EconomyAccount.Vessel,
             EconomyAccount.Consumed, material: material, units: units, ship: victim.Id);
         Damage(victim, 8, victim.Position, fleet.Banner);
-        Report($"{FleetName(fleet)} raided {victim.Name} at {Catalog.Sector(fleet.Position).Name}, stealing {units} t {MaterialName(material)}.",
+        Report($"{FleetName(fleet)} raided {victim.Name} at {Spec(fleet.Position).Name}, stealing {units} t {MaterialName(material)}.",
             NoticeKind.Alert);
     }
 
@@ -309,7 +309,7 @@ public sealed partial class Campaign
         Of(Banner.Freehold).Credits += bounty;
         RecordEconomy(EconomyEntryKind.Salvage, fleet.Position, Banner.Freehold, EconomyAccount.Natural,
             EconomyAccount.Faction, bounty);
-        Report($"Raider flotilla #{fleet.Id} destroyed at {Catalog.Sector(fleet.Position).Name}; salvage bounty {bounty} cr.",
+        Report($"Raider flotilla #{fleet.Id} destroyed at {Spec(fleet.Position).Name}; salvage bounty {bounty} cr.",
             NoticeKind.Claim);
     }
 }

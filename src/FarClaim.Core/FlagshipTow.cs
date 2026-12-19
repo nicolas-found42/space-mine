@@ -94,7 +94,7 @@ public sealed partial class Campaign
         FlagshipTowedTick = State.Tick;
         // Start the hull telemetry afresh so the fatal hit does not read as an ongoing breach at the yard.
         SyncFlagshipBaseline(ship);
-        Report($"A yard tug towed {ship.Name} from {Catalog.Sector(lostAt).Name} to {Catalog.Sector(tow.Yard).Name}. " +
+        Report($"A yard tug towed {ship.Name} from {Spec(lostAt).Name} to {Spec(tow.Yard).Name}. " +
             $"Fit and {ship.Cargo.Total} t cargo kept; hull {ship.HitPoints}/{ship.MaximumHull}. Tow fee {tow.Fee:N0} cr.", NoticeKind.Alert);
         return true;
     }

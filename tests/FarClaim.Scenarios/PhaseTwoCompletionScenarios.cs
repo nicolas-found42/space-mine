@@ -77,7 +77,7 @@ internal static class PhaseTwoCompletionScenarios
 
     private static Campaign ReliefFixture(int seed = 41702)
     {
-        var game = Campaign.New(seed);
+        var game = Campaign.Legacy(seed);
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 5000;
         game.Governance.CharterAuthority = 100;
@@ -106,7 +106,7 @@ internal static class PhaseTwoCompletionScenarios
 
     private static Campaign TemplateBase(int seed = 41800)
     {
-        var game = Campaign.New(seed);
+        var game = Campaign.Legacy(seed);
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 5000;
         game.Governance.CharterAuthority = 100;

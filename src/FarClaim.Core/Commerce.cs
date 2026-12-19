@@ -1023,7 +1023,7 @@ public sealed partial class Campaign
         {
             State.Progress.Repairs++;
             CreditOfficerTask(ship, OfficerTask.Repair, $"repair:{ship.Id.Value}:{State.Tick}",
-                1, $"Repaired {ship.Name} at {Catalog.Sector(ship.Sector).Name}");
+                1, $"Repaired {ship.Name} at {Spec(ship.Sector).Name}");
             CreditStationChiefTask(ship.Sector, OfficerTask.Repair, $"yard-repair:{ship.Id.Value}:{State.Tick}",
                 1, $"Repaired {ship.Name}");
             if (CaptainOf(ship) is { } repairCaptain)

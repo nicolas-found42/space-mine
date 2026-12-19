@@ -9,7 +9,7 @@ internal static class ShipKillScenarios
     // ship it came from. The cue carries no new state and the save is unchanged by it.
     public static void Run()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Give(game, new SetRelation(Banner.Cinder, Relation.War));
         var flagship = game.Flagship;
         var enemy = game.State.Ships.First(item => item.Banner == Banner.Cinder);

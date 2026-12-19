@@ -89,7 +89,7 @@ public sealed partial class Campaign
         {
             if (sector.Port is not { Owner: Banner.Freehold } port || !port.Has(Facility.Relay)) continue;
             var pct = port.MaximumIntegrity > 0 ? Math.Clamp((int)MathF.Round(port.Integrity * 100f / port.MaximumIntegrity), 0, 100) : 0;
-            relays.Add(new(sector.Id, Catalog.Sector(sector.Id).Name, port.SupplySeconds, HasCriticalRelayReserve(sector.Id), pct));
+            relays.Add(new(sector.Id, Spec(sector.Id).Name, port.SupplySeconds, HasCriticalRelayReserve(sector.Id), pct));
         }
 
         var alerts = new List<string>();

@@ -351,7 +351,7 @@ public sealed partial class Campaign
         if (requested is { } sector)
             return Charter_IsEligibleHub(sector)
                 ? null
-                : $"{Catalog.Sector(sector).Name} is not an unspecialized Freehold Relay hub.";
+                : $"{Spec(sector).Name} is not an unspecialized Freehold Relay hub.";
         return Charter_TryFindHubLicenseSector(out _)
             ? null
             : "Requires an unspecialized Freehold Relay hub at an owned port.";
@@ -361,10 +361,10 @@ public sealed partial class Campaign
     {
         if (requested is { } explicitSector)
             return Charter_IsEligibleHub(explicitSector)
-                ? $"Hub license: {Catalog.Sector(explicitSector).Name} specialization"
-                : $"Hub license unavailable at {Catalog.Sector(explicitSector).Name}";
+                ? $"Hub license: {Spec(explicitSector).Name} specialization"
+                : $"Hub license unavailable at {Spec(explicitSector).Name}";
         if (!Charter_TryFindHubLicenseSector(out var sector)) return "Hub specialization license";
-        return $"Hub license: {Catalog.Sector(sector).Name} specialization";
+        return $"Hub license: {Spec(sector).Name} specialization";
     }
 
     private static HubSpecialization Charter_HubSpecFor(Branch branch) => branch switch
@@ -467,7 +467,7 @@ public sealed partial class Campaign
         if (requested is { } explicitSector)
         {
             if (!Charter_IsEligibleHub(explicitSector))
-                return $"{Catalog.Sector(explicitSector).Name} is not an eligible Relay hub; license not applied.";
+                return $"{Spec(explicitSector).Name} is not an eligible Relay hub; license not applied.";
             sector = explicitSector;
         }
         else if (!Charter_TryFindHubLicenseSector(out sector))
@@ -480,6 +480,6 @@ public sealed partial class Campaign
         port.Specialization = spec;
         if (spec == HubSpecialization.Bastion) port.ReinforcementArmed = true;
         applied = sector;
-        return $"Hub license applied: {Catalog.Sector(sector).Name} specialized as {spec} Hub.";
+        return $"Hub license applied: {Spec(sector).Name} specialized as {spec} Hub.";
     }
 }

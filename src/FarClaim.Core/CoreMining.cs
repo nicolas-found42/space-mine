@@ -127,7 +127,7 @@ public sealed partial class Campaign
         bool resonate = false, bool precision = false, bool coreSplit = false)
     {
         var rock = hit.Rock;
-        var spec = Catalog.Sector(sector.Id);
+        var spec = Spec(sector.Id);
         rock.TraceRemaining -= trace;
         // Relics (primary or trace) are gated behind a scanned Grade 3-4 face worked by a
         // precision assay, vein sieve, or two-anchor core split. Any other cut still removes

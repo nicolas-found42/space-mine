@@ -18,7 +18,7 @@ internal static class FleetCommandScenarios
 
     private static void GovernanceAndOfficerRoster()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 3000;
         Check.Give(game, new RecruitOfficer("Mara Vale", OfficerRole.Captain, OfficerTrait.PrecisionCutter));
@@ -66,7 +66,7 @@ internal static class FleetCommandScenarios
 
     private static void MultiYardReinforcement()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         var alternate = Catalog.Neighbors(Catalog.Home)[0];
         var port = new Port
@@ -91,7 +91,7 @@ internal static class FleetCommandScenarios
 
     private static void QualifyingDeliveriesFollowCaptain()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 5000;
         var first = AddMineCrew("Pike");
@@ -143,7 +143,7 @@ internal static class FleetCommandScenarios
 
     private static void SimultaneousDepotTenders()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var firstOrigin = new SectorId(0);
         var firstStop = new SectorId(1);
         var secondOrigin = new SectorId(2);
@@ -188,7 +188,7 @@ internal static class FleetCommandScenarios
 
     private static void CompletedMegaprojectsOperate()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         var start = Catalog.Home;
         var remote = new SectorId(4);
@@ -259,7 +259,7 @@ internal static class FleetCommandScenarios
 
     private static void LimpingConvoyKeepsItsManifest()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         var departure = Catalog.Home;
         var yard = Catalog.Neighbors(departure)[0];
         game.Of(Banner.Freehold).Credits = 4500;
@@ -371,7 +371,7 @@ internal static class FleetCommandScenarios
 
     private static void ExplicitAutonomyOrders()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         var home = Catalog.Home;
         var neighbor = Catalog.Neighbors(home)[0];
         var depot = new Port
@@ -483,7 +483,7 @@ internal static class FleetCommandScenarios
 
     private static void TacticalPauseAndFocus()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var home = Catalog.Home;
         game.Of(Banner.Freehold).Credits = 3000;
         var enemy = new Ship

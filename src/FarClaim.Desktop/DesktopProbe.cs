@@ -52,7 +52,8 @@ internal sealed partial class FarClaimGame
     {
         try
         {
-            if (promoProbe) RunPromoFrame();
+            if (Environment.GetEnvironmentVariable("FAR_CLAIM_GALAXY_CAPTURE") == "1") GalaxyProbe(++probeFrame);
+            else if (promoProbe) RunPromoFrame();
             else if (driveProbe) PlayProbe();
             else if (expeditionCapture) ExpeditionProbe(++probeFrame);
             else if (helmCapture) HelmProbe(++probeFrame);
@@ -63,6 +64,32 @@ internal sealed partial class FarClaimGame
             Console.Error.WriteLine(error);
             ProbeExitCode = 1;
             Exit();
+        }
+    }
+
+    private void GalaxyProbe(int frame)
+    {
+        switch (frame)
+        {
+            case 1:
+                setup.Seed = 41702;
+                Navigate(Deck.Setup);
+                break;
+            case 3: captureNext = "galaxy-setup"; break;
+            case 5:
+                BeginExpedition();
+                Navigate(Deck.Atlas);
+                break;
+            case 7: captureNext = "galaxy-atlas"; break;
+            case 9:
+                var target = new SectorId(99);
+                campaign.Flagship.Sector = campaign.Flagship.Next = target;
+                selectedSector = target;
+                selectedJump = FirstLane(target);
+                Navigate(Deck.Cockpit);
+                break;
+            case 12: captureNext = "galaxy-flight"; break;
+            case 14: Exit(); break;
         }
     }
 
@@ -104,7 +131,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 33:
                 var preview = atlasDepartures.First();
-                var inspect = hotspots.Single(h => h.Label == $"INSPECT {Catalog.Sector(preview).Name}").Rect.Center;
+                var inspect = hotspots.Single(h => h.Label == $"INSPECT {campaign.Spec(preview).Name}").Rect.Center;
                 var previousLane = selectedJump;
                 ProbeClick(inspect.X, inspect.Y);
                 if (deck != Deck.Atlas || selectedSector != preview || laneLocked || selectedJump != previousLane)
@@ -326,7 +353,7 @@ internal sealed partial class FarClaimGame
                 JumpFromHelm();
                 if (presentedTransitions[(int)NoticeKind.Jump] != 0 || laneRevealLeft != 0 || campaign.Flagship.Sector != Catalog.Home)
                     throw new InvalidOperationException("A rejected lane attempt presented an arrival.");
-                campaign.Flagship.Position = Campaign.Gate(Catalog.Home, selectedJump);
+                campaign.Flagship.Position = campaign.GatePosition(Catalog.Home, selectedJump);
                 break;
             case 410:
                 JumpFromHelm();
@@ -404,7 +431,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 510: ProbeClick(1195, 789); break;
             case 512:
-                campaign.Flagship.Position = Campaign.Gate(Catalog.Home, new SectorId(1));
+                campaign.Flagship.Position = campaign.GatePosition(Catalog.Home, new SectorId(1));
                 selectedJump = new(1);
                 JumpFromHelm();
                 break;
@@ -822,7 +849,7 @@ internal sealed partial class FarClaimGame
                 if (postureDraft is not null || campaign.Credits != probeEnvoyBalance || campaign.Between(Banner.Freehold, Banner.Vesper) == Relation.War)
                     throw new InvalidOperationException("Cancelling Fleet's war review changed the posture or treasury.");
                 Console.WriteLine("The staged assault named the neutral faction and opened its exact war terms without starting a war or charging credits.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 var awardIndex = Enumerable.Range(0, Campaign.Charters.Count).Single(i => Campaign.Charters[i].Name == "Freehold corridor");
                 var awardBit = 1UL << awardIndex;
                 campaign.State.Progress.Earned = (awardBit << 1) - 1;
@@ -843,7 +870,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 1192:
                 Console.WriteLine("The Charter Office disclosed Home backing and the ordinary redemption control settled a real 740 cr from the port when the civic reserve was empty.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 for (var i = 0; i < 10; i++)
                     campaign.State.Ships.Add(new()
                     {
@@ -884,7 +911,7 @@ internal sealed partial class FarClaimGame
                 if (fleetOffset != 0 || OwnedFleet().Length != 10 || selectedShip != campaign.Flagship.Id)
                     throw new InvalidOperationException("A lost hull left the flagship hidden behind an unreachable registry slice.");
                 Console.WriteLine("Losing a hull on the second Fleet slice restored the first row and Down and Enter selected the flagship.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.State.Progress.Sold = Campaign.FirstSaleTons;
                 var morrow = new SectorId(4);
                 campaign.At(morrow).Port = new() { Owner = Banner.Freehold };
@@ -996,7 +1023,7 @@ internal sealed partial class FarClaimGame
             case 1396:
                 Console.WriteLine("The Morrow berth kept an in-bounds cue at both approach distances with the full station outside safe bounds.");
                 Console.WriteLine("Morrow's 480 and 248 U center ranges showed actual 334 and 102 U ring gaps. The near scene marker attached to the visible boundary and the clipped cases kept an offscreen bearing.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 var tradingShip = campaign.Flagship;
                 tradingShip.Docked = true;
                 tradingShip.Cargo = new(Ore: tradingShip.Capacity - 3);
@@ -1132,7 +1159,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "78-tactical-hostile-priority";
                 break;
             case 1478:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Flagship.Docked = true;
                 campaign.Flagship.Cargo = new(Ore: 15);
                 campaign.Local.Port!.MarketStock = new(Ore: 1);
@@ -1198,7 +1225,7 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Facilities states separated a depleted installed relay from a charged installation.");
                 break;
             case 1496:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Of(Banner.Freehold).Credits = 1200;
                 campaign.Local.Port!.Stock = new(Alloy: 12, Cells: 8);
                 if (!ProbeCommission(Hull.Rig, Catalog.Home).Ok)
@@ -1248,7 +1275,7 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Page Down focused Recruit Crew without hiring. Keyboard hire focused the available mining order; Enter transmitted it. An incomplete haul kept draft focus.");
                 break;
             case 1516:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Flagship.Position = new(345, 115);
                 campaign.Flagship.Velocity = new(126, 48);
                 campaign.Flagship.Heading = MathHelper.ToRadians(359);
@@ -1266,7 +1293,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "81-berth-drift-instruments";
                 break;
             case 1522:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Flagship.Docked = true;
                 selectedSector = Catalog.Home;
                 service = ServicePage.Facilities;
@@ -1313,7 +1340,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "85-relay-supply-settled";
                 break;
             case 1540:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Of(Banner.Freehold).Credits = 4200;
                 campaign.Local.Port!.Stock = new(Alloy: 48, Cells: 42);
                 var destination = new SectorId(1);
@@ -1468,7 +1495,7 @@ internal sealed partial class FarClaimGame
                 if (deck != Deck.Atlas || layer != ChartLayer.Claims || selectedSector != Catalog.Home)
                     throw new InvalidOperationException("F7 did not open the same home status as the command alert button.");
                 Console.WriteLine("The home siege warned before damage. The mapped action opened home facilities, F7 prepared a defence draft without deployment, and after capture each shortcut retained the correct home sector.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.State.Progress.Earned = 1UL << 5;
                 Navigate(Deck.Charter);
                 break;
@@ -1482,7 +1509,7 @@ internal sealed partial class FarClaimGame
             case 1565:
                 if (focus >= 0 || campaign.State.Progress.Settled != 0)
                     throw new InvalidOperationException("A newly prioritized charter retained focus on a different award.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Flagship.Docked = true;
                 var localDepot = campaign.Local.Port!;
                 localDepot.Stock = localDepot.Stock.Add(Material.Alloy, 20 - localDepot.Stock.Alloy);
@@ -1507,7 +1534,7 @@ internal sealed partial class FarClaimGame
                 if (campaign.Flagship.Cargo.Alloy != 5 || campaign.Local.Port!.Stock.Alloy != 15)
                     throw new InvalidOperationException("Enter did not withdraw the focused 5 t lot from the actual depot.");
                 Console.WriteLine("A selected depot-only alloy lot exposed a direct Page Down path and a separate 5 t withdrawal.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 var rimeCut = new SectorId(2);
                 campaign.Flagship.Sector = campaign.Flagship.Next = rimeCut;
                 campaign.Flagship.Position = new(1033, 0);
@@ -1692,7 +1719,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 1618:
                 Console.WriteLine("Relay supply used the owned depot, kept the reserve, preserved the original order through review and cancel, rejected stale stock, and powered the relay after explicit transmission.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Flagship.Docked = true;
                 campaign.Local.Port!.Stock = new(Cells: 7);
                 commodity = Material.Cells;
@@ -1739,7 +1766,7 @@ internal sealed partial class FarClaimGame
                 ProbeNavigation(Keys.P, 0, Deck.Atlas, expectedPause: true);
                 ProbeNavigation(Keys.F1, 0, Deck.Cockpit, expectedPause: false);
                 Console.WriteLine("An explicit planning pause kept the clock and depot stable through Station, Fleet and Charters. Manual withdrawals worked, both resume inputs stayed on their deck, and Pilot resumed flight.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 toastSeconds = 0;
                 var homeRelay = campaign.At(Catalog.Home);
                 homeRelay.Controller = null;
@@ -1758,7 +1785,7 @@ internal sealed partial class FarClaimGame
                 if (ribbonClaims != 1 || atlasBoard.HomeLinkedClaims != 0 ||
                     atlasBoard.CorridorReachable[selectedSector.Value])
                     throw new InvalidOperationException("An isolated supplied claim was mistaken for a Home-linked relay.");
-                focus = hotspots.FindIndex(item => item.Label == Catalog.Sector(selectedSector).Name);
+                focus = hotspots.FindIndex(item => item.Label == campaign.Spec(selectedSector).Name);
                 if (focus < 0)
                     throw new InvalidOperationException("The selected Atlas sector was unavailable to keyboard focus.");
                 captureNext = "108-isolated-claim-supplied-group";
@@ -1859,7 +1886,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 1656:
                 Console.WriteLine("Short on credits, the paused relay ticket focused Sell Hold, then Buy and Store after three explicit confirmations. One cell reached the depot without advancing the campaign clock.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 var furnaceLog = campaign.State.Progress;
                 furnaceLog.Earned = (1UL << 4) - 1;
                 furnaceLog.Settled = furnaceLog.Earned;
@@ -1898,12 +1925,12 @@ internal sealed partial class FarClaimGame
                 if (layer != ChartLayer.Claims || selectedSector != new SectorId(1) || campaign.Digest() != probeRelayDigest)
                     throw new InvalidOperationException("The Atlas layer shortcuts did not preserve the sector and campaign.");
                 ProbeNavigation(Keys.PageUp, 0, Deck.Atlas, expectedPause: true);
-                if (focus < 0 || hotspots[focus].Label != Catalog.Sector(selectedSector).Name)
+                if (focus < 0 || hotspots[focus].Label != campaign.Spec(selectedSector).Name)
                     throw new InvalidOperationException("Page Up did not focus the selected chart marker.");
                 captureNext = "117-atlas-keyboard-map-jump";
                 break;
             case 1664:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 var iceDepot = campaign.Local.Port!;
                 iceDepot.Facilities = Facilities.Relay;
                 iceDepot.Stock = new(Ice: 94, Cells: 14);
@@ -1939,7 +1966,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 1670:
                 Console.WriteLine("Atlas keys 1–3 switched layers and Page Up reached the selected map marker or Fleet duty. The depot-limited miner delivered as soon as the refinery made room, without a new order.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Local.Port!.Stock = new(Cells: 11);
                 campaign.At(new(1)).Port = new Port { Owner = Banner.Freehold, Facilities = Facilities.Depot | Facilities.Relay, SupplySeconds = 14 };
                 campaign.Flagship.Docked = false;
@@ -2054,7 +2081,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "129-atlas-marker-bindings";
                 break;
             case 1696:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 var replacementBelt = new SectorId(1);
                 foreach (var sector in campaign.State.Sectors)
                     sector.Rocks.RemoveAll(rock => rock.Material == Material.Ice);
@@ -2259,7 +2286,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "140-assault-target-receipt";
                 break;
             case 1740:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 selectedShip = campaign.Flagship.Id;
                 selectedSector = Catalog.Home;
                 campaign.Of(Banner.Freehold).Credits = Math.Max(campaign.Credits, 4000);
@@ -2299,7 +2326,7 @@ internal sealed partial class FarClaimGame
     private void ProbeJumpClaimLeg()
     {
         var ship = campaign.Flagship;
-        ship.Position = Campaign.Gate(ship.Sector, selectedJump);
+        ship.Position = campaign.GatePosition(ship.Sector, selectedJump);
         ship.JumpCooldown = 0;
         lastKeyboard = default;
         ReadInput(0, new KeyboardState(Keys.J), default, true);
@@ -2308,7 +2335,7 @@ internal sealed partial class FarClaimGame
     private void SetKilnApproach(float remaining)
     {
         var ship = campaign.Flagship;
-        var gate = Campaign.Gate(ship.Sector, new(8));
+        var gate = campaign.GatePosition(ship.Sector, new(8));
         ship.Position = gate - Numerics.Normalize(gate) * (Campaign.JumpRadius + remaining - .1f);
         camera = X(ship.Position);
         zoom = desiredZoom = 1.06f;
@@ -2326,7 +2353,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareHostedYardProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         var ship = campaign.Flagship;
         ship.Sector = ship.Next = new(9);
         ship.Docked = true;
@@ -2343,7 +2370,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareRescueProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         if (!Apply(new SetRelation(Banner.Cinder, Relation.War)).Ok)
             throw new InvalidOperationException("The rescue fixture could not establish hostile fire.");
         var ship = campaign.Flagship;
@@ -2367,7 +2394,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareAnchorProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         var ship = campaign.Flagship;
         ship.Sector = ship.Next = new(1);
         ship.Position = new(800, 0);
@@ -2529,7 +2556,7 @@ internal sealed partial class FarClaimGame
     private void PrepareDriveProbe()
     {
         captureLayer = CaptureLayer.Scene;
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         effects.Clear();
         campaign.Local.Rocks.Clear();
         campaign.Flagship.Position = new(-650, 0);
@@ -2544,7 +2571,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareYardProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.Flagship.Docked = true;
         campaign.Flagship.Position = new(0, 95);
         campaign.Flagship.Cargo = new(Alloy: 10);
@@ -2559,7 +2586,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareBerthProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.Flagship.Position = new(430, 0);
         selectedJump = new(1);
         selectedSector = Catalog.Home;
@@ -2574,7 +2601,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareEscortProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.Of(Banner.Freehold).Credits = 4200;
         campaign.Local.Port!.Stock = new(Alloy: 48, Cells: 42);
         if (!ProbeCommission(Hull.Escort, Catalog.Home).Ok || !Apply(new Construct(Catalog.Home, Facility.Battery)).Ok)
@@ -2592,7 +2619,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareContractProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.Local.Port!.MarketStock = new(Cells: 15);
         campaign.At(new(1)).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay,
             Stock = new(Cells: 10), Funds = 2400 };
@@ -2610,7 +2637,7 @@ internal sealed partial class FarClaimGame
 
     private void PreparePledgeProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         foreach (var value in new[] { 0, 1, 2, 3, 4, 5, 6 })
         {
             var sector = campaign.At(new(value));
@@ -2624,7 +2651,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareCrewPostingProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.Local.Port!.Stock = new(Alloy: 47, Cells: 42);
         campaign.At(new(1)).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Funds = 2400 };
         campaign.At(new(1)).Controller = Banner.Freehold;
@@ -2646,7 +2673,7 @@ internal sealed partial class FarClaimGame
     private void PrepareAtlasDraft()
     {
         captureLayer = CaptureLayer.Scene;
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.At(Catalog.Home).Port!.SupplySeconds = 18;
         foreach (var id in new[] { 1, 3, 6 })
             campaign.At(new(id)).Port = new()
@@ -2671,7 +2698,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareRelaySupplyProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.Of(Banner.Freehold).Credits = 4500;
         var ship = campaign.Flagship;
         var destination = new SectorId(1);
@@ -2702,7 +2729,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareOccupiedClaimProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         var target = new SectorId(2);
         var unaffected = new SectorId(1);
         foreach (var sector in campaign.State.Sectors)
@@ -2809,7 +2836,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareHandlingView()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         effects.Clear();
         var ship = campaign.Flagship;
         ship.Position = new(0, 95);
@@ -2829,7 +2856,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareStressView()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         var registry = campaign.State.Ships;
         var wing = new SectorId(0);
         for (var i = 0; i < 249; i++)

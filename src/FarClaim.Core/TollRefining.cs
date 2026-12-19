@@ -57,7 +57,7 @@ public sealed partial class Campaign
         RecordEconomy(EconomyEntryKind.Services, command.At, Banner.Freehold, EconomyAccount.Faction,
             EconomyAccount.Exchange, quote.Toll, ship: ship.Id);
         State.TollBatch = new(command.At, quote.Ore, quote.Alloy, quote.Toll, State.Tick + (long)quote.Seconds * TicksPerSecond);
-        return ActionResult.Accept($"{Catalog.Sector(command.At).Name} refinery took {quote.Ore} t ore for {quote.Toll} cr. " +
+        return ActionResult.Accept($"{Spec(command.At).Name} refinery took {quote.Ore} t ore for {quote.Toll} cr. " +
             $"{quote.Alloy} t alloy ready in {quote.Seconds}s.");
     }
 
@@ -74,7 +74,7 @@ public sealed partial class Campaign
         RecordEconomy(EconomyEntryKind.ProductMade, batch.Port, Banner.Freehold, EconomyAccount.Industry,
             EconomyAccount.Vessel, material: Material.Alloy, units: batch.Alloy, ship: ship.Id);
         State.TollBatch = null;
-        Report($"Toll batch collected: {batch.Alloy} t alloy loaded at {Catalog.Sector(batch.Port).Name}.", NoticeKind.Trade);
+        Report($"Toll batch collected: {batch.Alloy} t alloy loaded at {Spec(batch.Port).Name}.", NoticeKind.Trade);
     }
 
     private static bool ValidTollBatch(CampaignState state) => state.TollBatch is not { } batch ||

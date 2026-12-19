@@ -533,7 +533,7 @@ public sealed partial class Campaign
                 var fuelCost = Math.Min(ship.Fuel, Math.Max(1, claim.Hops));
                 ship.Fuel -= fuelCost;
                 claim.Status = RivalClaimStatus.Travelling;
-                ship.Status = $"Expedition en route to {Catalog.Sector(site.Sector).Name}";
+                ship.Status = $"Expedition en route to {Spec(site.Sector).Name}";
             }
 
             if (claim.Status == RivalClaimStatus.Travelling && State.Tick >= claim.ArriveTick)
@@ -846,7 +846,7 @@ public sealed partial class Campaign
                 actor: Banner.Freehold.ToString(), receiver: command.Yard.Value.ToString(), beneficiary: Banner.Freehold,
                 quantity: 1, cost: order.Fee, detail: $"license={license.Id};hull={command.Hull};funded={order.Funded};phase={project?.Phase}");
             return ActionResult.Accept($"Licensed hull order {order.Id}: {Catalog.Ship(command.Hull).Name} queued at " +
-                $"{Catalog.Sector(command.Yard).Name} under license {license.Id} ({license.RunsRemaining} runs left, " +
+                $"{Spec(command.Yard).Name} under license {license.Id} ({license.RunsRemaining} runs left, " +
                 $"{(order.Funded ? "funded" : "awaiting funding")}).");
         }
 
@@ -885,7 +885,7 @@ public sealed partial class Campaign
             actor: Banner.Freehold.ToString(), receiver: command.Yard.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: command.Copies, cost: labor, detail: $"license={license.Id};module={command.Module};spares={spares + command.Copies}");
         return ActionResult.Accept($"Licensed module batch {moduleOrder.Id}: {command.Copies} × {part.Name} produced at " +
-            $"{Catalog.Sector(command.Yard).Name} under license {license.Id} ({license.RunsRemaining} runs left).");
+            $"{Spec(command.Yard).Name} under license {license.Id} ({license.RunsRemaining} runs left).");
     }
 
     private readonly record struct HullProductionCheck(string? Blocker);
@@ -1199,7 +1199,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.ProjectChanged, $"evidence:{evidence.Id}", $"evidence:{evidence.Id}:project:{project?.Id ?? 0}:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: command.Lab.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: evidence.Units, cost: quote.Cost, detail: $"field={command.Field};hull={command.Hull};source={evidence.Provenance}");
-        return ActionResult.Accept($"{command.Field} research started at {Catalog.Sector(command.Lab).Name} with evidence {evidence.Id} " +
+        return ActionResult.Accept($"{command.Field} research started at {Spec(command.Lab).Name} with evidence {evidence.Id} " +
             $"({evidence.Provenance}); provenance is retained and the sample is consumed once.");
     }
 
@@ -1225,7 +1225,7 @@ public sealed partial class Campaign
             actor: Banner.Freehold.ToString(), receiver: command.ToLab.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: projects.Count + evidence.Count, detail: $"from={command.FromLab};to={command.ToLab};projects={projects.Count};evidence={evidence.Count}");
         return ActionResult.Accept($"Relocated {projects.Count} active project(s) and {evidence.Count} unconsumed evidence record(s) " +
-            $"from {Catalog.Sector(command.FromLab).Name} to {Catalog.Sector(command.ToLab).Name}; " +
+            $"from {Spec(command.FromLab).Name} to {Spec(command.ToLab).Name}; " +
             "consumed evidence keeps its original lab provenance.");
     }
 }
@@ -1404,7 +1404,7 @@ public sealed partial class Campaign
             quantity: quote.Crew, cost: quote.Fee, ship: hull.Id,
             detail: $"hull={hull.Hull};parts={quote.Parts.Total};tow={tow.Id.Value};value={quote.RecoveryValue};insured={quote.Insured}");
         return ActionResult.Accept($"Hull recovery order {order.Id}: tow {tow.Name}, {quote.Crew} engineering crew, " +
-            $"{quote.Parts.Describe()} and slipway berth at {Catalog.Sector(command.Slipway).Name} reserved for {hull.Name} " +
+            $"{quote.Parts.Describe()} and slipway berth at {Spec(command.Slipway).Name} reserved for {hull.Name} " +
             $"({quote.Fee} cr, {quote.TravelSeconds}s tow, {quote.RepairSeconds}s repair). The hull is unserviceable until repaired and crewed.");
     }
 
@@ -1471,7 +1471,7 @@ public sealed partial class Campaign
             actor: Banner.Freehold.ToString(), receiver: order.Slipway.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: 1, ship: hull.Id,
             detail: $"slot={slot};part={part};recovery_value={order.RecoveryValue}");
-        return ActionResult.Accept($"Stripped {Catalog.Part(part).Name} from the wreck into {Catalog.Sector(order.Slipway).Name} spares; " +
+        return ActionResult.Accept($"Stripped {Catalog.Part(part).Name} from the wreck into {Spec(order.Slipway).Name} spares; " +
             $"recovery value is now {order.RecoveryValue} cr.");
     }
 
@@ -1555,7 +1555,7 @@ public sealed partial class Campaign
             actor: Banner.Freehold.ToString(), receiver: order.Slipway.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: 1, cost: order.Fee, ship: hull.Id,
             detail: $"hull={hull.Hull};value={order.RecoveryValue};insured={order.Insured};reconciled={order.InsuranceReconciled};title={hull.Banner}");
-        Report($"{hull.Name} recovered at {Catalog.Sector(order.Slipway).Name}; recruit {hull.RequiredCrew} crew before service.", NoticeKind.Trade);
+        Report($"{hull.Name} recovered at {Spec(order.Slipway).Name}; recruit {hull.RequiredCrew} crew before service.", NoticeKind.Trade);
     }
 
     private void StepHullRecoveries()
@@ -1766,7 +1766,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.DiscoveryVerified, $"site:{site.Id}", $"site:{site.Id}:restore:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: site.Sector.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: 1, detail: $"kind={site.Kind};qualification=relay_supply_pending");
-        return ActionResult.Accept($"Restored station at {Catalog.Sector(site.Sector).Name}. Control still requires ordinary relay supply qualification; " +
+        return ActionResult.Accept($"Restored station at {Spec(site.Sector).Name}. Control still requires ordinary relay supply qualification; " +
             "the consumed structure cannot be restored again.");
     }
 
@@ -1829,7 +1829,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.ProjectChanged, $"site:{site.Id}", $"site:{site.Id}:lab:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: site.Sector.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: 1, detail: $"kind={site.Kind};ownership=freehold_supplied_relay");
-        return ActionResult.Accept($"Refitted the restored station at {Catalog.Sector(site.Sector).Name} as a qualified Freehold laboratory.");
+        return ActionResult.Accept($"Refitted the restored station at {Spec(site.Sector).Name} as a qualified Freehold laboratory.");
     }
 
     public ActionResult SurveyBeaconSite(int siteId)
@@ -1856,8 +1856,8 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.DiscoveryVerified, $"site:{site.Id}", $"site:{site.Id}:beacon:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: site.Sector.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: 1, detail: $"kind={site.Kind};edge=transport_only;lane={key};seconds={BeaconShortcutSeconds}");
-        return ActionResult.Accept($"Surveyed a transport-only beacon shortcut between {Catalog.Sector(home).Name} and " +
-            $"{Catalog.Sector(site.Sector).Name}: {BeaconShortcutSeconds}s / {BeaconShortcutFuel} fuel, no gate, territory or megastructure access.");
+        return ActionResult.Accept($"Surveyed a transport-only beacon shortcut between {Spec(home).Name} and " +
+            $"{Spec(site.Sector).Name}: {BeaconShortcutSeconds}s / {BeaconShortcutFuel} fuel, no gate, territory or megastructure access.");
     }
 
     public ActionResult LicenseBeaconSite(int siteId, Banner buyer)
@@ -1888,7 +1888,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.OwnershipChanged, $"site:{site.Id}", $"site:{site.Id}:license:{buyer}:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: site.Sector.Value.ToString(), beneficiary: buyer,
             quantity: 1, cost: price, detail: $"kind={site.Kind};chart_licensee={buyer}");
-        return ActionResult.Accept($"Licensed the beacon chart at {Catalog.Sector(site.Sector).Name} to {Catalog.Faction(buyer).Name} " +
+        return ActionResult.Accept($"Licensed the beacon chart at {Spec(site.Sector).Name} to {Catalog.Faction(buyer).Name} " +
             $"for {price} cr; a transport-only shortcut still requires surveyed access.");
     }
 
@@ -1918,7 +1918,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.ProjectChanged, $"site:{site.Id}", $"site:{site.Id}:outpost:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: site.Sector.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: site.Remaining, detail: $"kind={site.Kind};outpost=supplied_depot");
-        return ActionResult.Accept($"Established a supply outpost at {Catalog.Sector(site.Sector).Name}; {site.Remaining} t of ice remain for a named refinery delivery.");
+        return ActionResult.Accept($"Established a supply outpost at {Spec(site.Sector).Name}; {site.Remaining} t of ice remain for a named refinery delivery.");
     }
 
     public ActionResult DeliverIceToOutpost(int siteId, SectorId refinery)
@@ -1951,7 +1951,7 @@ public sealed partial class Campaign
             actor: Banner.Freehold.ToString(), receiver: refinery.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: units, origin: site.Sector, destination: refinery, material: Material.Ice,
             detail: $"kind={site.Kind};outpost={site.Sector.Value};refinery={refinery.Value}");
-        return ActionResult.Accept($"Delivered {units} t of ice from the outpost into {Catalog.Sector(refinery).Name}'s refinery stock and forecast; the field is exhausted.");
+        return ActionResult.Accept($"Delivered {units} t of ice from the outpost into {Spec(refinery).Name}'s refinery stock and forecast; the field is exhausted.");
     }
 
     public bool VolatileRecoveryPending(int siteId) =>

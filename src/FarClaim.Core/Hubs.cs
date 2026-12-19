@@ -16,7 +16,7 @@ public sealed partial class Campaign
             return ActionResult.Reject("Select an owned Freehold sector with an active Relay.");
         if (!Enum.IsDefined(cmd.Spec)) return ActionResult.Reject("Select a listed hub specialization.");
         if (port.Specialization == cmd.Spec)
-            return ActionResult.Reject($"{Catalog.Sector(cmd.At).Name} already has the {cmd.Spec} specialization.");
+            return ActionResult.Reject($"{Spec(cmd.At).Name} already has the {cmd.Spec} specialization.");
 
         if (cmd.Spec != HubSpecialization.None)
         {
@@ -37,7 +37,7 @@ public sealed partial class Campaign
         port.Specialization = cmd.Spec;
         if (cmd.Spec == HubSpecialization.Bastion)
             port.ReinforcementArmed = true;
-        return ActionResult.Accept($"{Catalog.Sector(cmd.At).Name} specialized as {cmd.Spec} Hub.");
+        return ActionResult.Accept($"{Spec(cmd.At).Name} specialized as {cmd.Spec} Hub.");
     }
 
     private ActionResult SetCoreDepotFlag(DesignateCoreDepot cmd)
@@ -46,8 +46,8 @@ public sealed partial class Campaign
             return ActionResult.Reject("Select an owned Freehold port with a Depot.");
         port.IsCoreDepot = cmd.IsCore;
         return ActionResult.Accept(cmd.IsCore
-            ? $"{Catalog.Sector(cmd.At).Name} designated as a Core Depot (auto-receiving feeder output)."
-            : $"{Catalog.Sector(cmd.At).Name} returned to standard outpost status.");
+            ? $"{Spec(cmd.At).Name} designated as a Core Depot (auto-receiving feeder output)."
+            : $"{Spec(cmd.At).Name} returned to standard outpost status.");
     }
 
     private ActionResult SetReinforcementArmed(ArmReinforcement cmd)
@@ -56,8 +56,8 @@ public sealed partial class Campaign
             return ActionResult.Reject("Select an owned Freehold sector with a Relay.");
         port.ReinforcementArmed = cmd.Armed;
         return ActionResult.Accept(cmd.Armed
-            ? $"{Catalog.Sector(cmd.At).Name} siege reinforcement timer armed ({DefaultReinforcementSeconds}s window at 25% hull)."
-            : $"{Catalog.Sector(cmd.At).Name} siege reinforcement timer disarmed.");
+            ? $"{Spec(cmd.At).Name} siege reinforcement timer armed ({DefaultReinforcementSeconds}s window at 25% hull)."
+            : $"{Spec(cmd.At).Name} siege reinforcement timer disarmed.");
     }
 
     public SupplyLineBonus EvaluateSupplyLineBonus(SectorId yardSector)
@@ -102,7 +102,7 @@ public sealed partial class Campaign
             {
                 port.ReinforcedSeconds--;
                 if (port.ReinforcedSeconds == 0 && port.Owner == Banner.Freehold)
-                    Report($"{Catalog.Sector(sector.Id).Name} reinforcement window expired — station is vulnerable.", NoticeKind.Alert);
+                    Report($"{Spec(sector.Id).Name} reinforcement window expired — station is vulnerable.", NoticeKind.Alert);
             }
             if (port.Owner == Banner.Freehold && port.IsCoreDepot && port.Has(Facility.Depot) &&
                 port.Integrity > 0 && sector.HostileSeconds == 0 && !IsCorridorContested(sector.Id))

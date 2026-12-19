@@ -50,7 +50,7 @@ internal sealed partial class FarClaimGame
     {
         var here = selectedSector == campaign.Flagship.Sector;
         var tip = here ? "G clear course" : "G plot course";
-        var stop = waypoint is { } via ? $"R clear {Catalog.Sector(via).Mark}" : "R add stop";
+        var stop = waypoint is { } via ? $"R clear {campaign.Spec(via).Mark}" : "R add stop";
         if (campaign.PlotFlight(selectedSector, waypoint) is not { } route)
             return $"No safe course   ·   {stop}";
         var fuel = route.WingFuel is { } tank ? $"   ·   Wing {tank} fuel / {route.ToStop} needed" : "";
@@ -76,7 +76,7 @@ internal sealed partial class FarClaimGame
         waypoint = selectedSector;
         var sector = campaign.At(selectedSector);
         var stock = sector.Port is { Owner: Banner.Freehold } port ? $"{port.Stock.Cells} depot cells" : "no Freehold depot";
-        Toast($"Via {Catalog.Sector(selectedSector).Name} · {route.Hops} hops · {stock}. Select destination and press G.", true);
+        Toast($"Via {campaign.Spec(selectedSector).Name} · {route.Hops} hops · {stock}. Select destination and press G.", true);
     }
 
     private void PlotFlight()
@@ -93,7 +93,7 @@ internal sealed partial class FarClaimGame
         var via = waypoint == selectedSector ? null : waypoint;
         if (!RefreshCourse(new(selectedSector, 0, false, via))) return;
         Navigate(Deck.Cockpit);
-        Toast($"Course to {Catalog.Sector(selectedSector).Name}. Use 2 then 8 to approach each gate. J jumps.", true);
+        Toast($"Course to {campaign.Spec(selectedSector).Name}. Use 2 then 8 to approach each gate. J jumps.", true);
     }
 
     private bool RefreshCourse(ClaimCourse course)
@@ -115,7 +115,7 @@ internal sealed partial class FarClaimGame
         laneLocked = route.Hops > 0;
         claimCourse = laneLocked ? course with { Hops = route.Hops, Via = via } : null;
         if (laneLocked) selectedJump = route.Next;
-        else Toast($"Arrived in {Catalog.Sector(course.Destination).Name}.", true);
+        else Toast($"Arrived in {campaign.Spec(course.Destination).Name}.", true);
         if (course.Via != via)
             Toast($"Reached waypoint. {route.Hops} hops left. Check escort fuel before jumping.", true);
         return true;
@@ -133,7 +133,7 @@ internal sealed partial class FarClaimGame
             SelectChartSector(destination);
             Navigate(Deck.Atlas);
             SetPlanningPause(true);
-            Toast($"{Catalog.Sector(destination).Name} claim course unavailable. Review Atlas.", false);
+            Toast($"{campaign.Spec(destination).Name} claim course unavailable. Review Atlas.", false);
             return false;
         }
         if (hops == 0)

@@ -19,7 +19,7 @@ internal static class EconomyDepthScenarios
 
     private static void SelectedPriorityChangesPhysicalConsumption()
     {
-        var fixture = Campaign.New();
+        var fixture = Campaign.New(41702);
         Check.Park(fixture, Catalog.Home);
         fixture.State.Tick = 20 * Campaign.TicksPerSecond;
         var original = fixture.Local.Port!;
@@ -55,7 +55,7 @@ internal static class EconomyDepthScenarios
 
     private static void StagedBuyingWaitsForLowerPrices()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var port = game.Local.Port!;
         port.Stock = default;
@@ -94,7 +94,7 @@ internal static class EconomyDepthScenarios
 
     private static void BreachRunRestartsRefineryWithoutReplacingRoute()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var failedSupplier = new SectorId(1);
         var destination = new SectorId(4);
@@ -129,7 +129,7 @@ internal static class EconomyDepthScenarios
 
     private static void HullRecoveryUsesPaidBill()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var port = game.Local.Port!;
         port.Stock = new(Alloy: 40, Cells: 30);
@@ -147,7 +147,7 @@ internal static class EconomyDepthScenarios
 
     private static void SpotTradesPostBothSides()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var port = game.Local.Port!;
         port.MarketStock = new(Relics: 1);
@@ -169,7 +169,7 @@ internal static class EconomyDepthScenarios
 
     private static void StandingLimitsUseMarginalPrices()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var port = game.Local.Port!;
         port.MarketStock = new(Ore: 5);
@@ -190,7 +190,7 @@ internal static class EconomyDepthScenarios
 
     private static void PendingHullReservesStagedPurchases()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var port = game.Local.Port!;
         port.Stock = default;
@@ -211,7 +211,7 @@ internal static class EconomyDepthScenarios
 
     private static void NeutralFreightBondsConserveEscrow()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var target = new SectorId(4);
         var receiver = new Port { Owner = Banner.Vesper, Funds = 1200, Facilities = Facilities.Relay,
@@ -239,7 +239,7 @@ internal static class EconomyDepthScenarios
 
     private static void AdvancedStationPaysUpkeep()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         var port = game.At(Catalog.Home).Port!;
         port.Level = 2;
         port.Stock = new(Alloy: 35, Cells: 35, Silica: 20);

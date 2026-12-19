@@ -137,7 +137,7 @@ public sealed partial class Campaign
             {
                 strategy.BorderAims.Remove(pair.Key);
                 AdjustStanding(aim.Rival, -BorderAim.FailurePenalty, "Border objective failed");
-                Report($"Objective at {Catalog.Sector(aim.Port).Name} expired. Standing -{BorderAim.FailurePenalty}.", NoticeKind.Alert);
+                Report($"Objective at {Spec(aim.Port).Name} expired. Standing -{BorderAim.FailurePenalty}.", NoticeKind.Alert);
                 continue;
             }
             if (aim.Kind != BorderAimKind.RelayOffline) continue;
@@ -188,7 +188,7 @@ public sealed partial class Campaign
                 At(site).Port?.Owner == command.Rival);
         if (!validPort) return ActionResult.Reject("Choose a rival relay or an owned port on that rival's frontier.");
         Strategic.BorderAims.Add(command.Rival, new(command.Rival, command.Port, command.Kind, 0, State.Tick));
-        return ActionResult.Accept($"Border objective recorded at {Catalog.Sector(command.Port).Name}.");
+        return ActionResult.Accept($"Border objective recorded at {Spec(command.Port).Name}.");
     }
 
     private ActionResult EndBorderAim(Banner rival, bool settle)

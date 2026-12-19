@@ -41,7 +41,7 @@ internal sealed partial class FarClaimGame
             revealOverviewSelection = false;
         }
         Surface(new(41, 254, 780, 580), Cyan);
-        Section(Catalog.Sector(sector).Name.ToUpperInvariant(), 66, 280, Cyan, Mark.Scanner);
+        Section(campaign.Spec(sector).Name.ToUpperInvariant(), 66, 280, Cyan, Mark.Scanner);
         draw.Right($"{Words(campaign.GetSecurityTier(sector).ToString())}    /    {live.Count} CONTACTS", 795, 280, 15, Ink.Dim);
         foreach (var page in Enum.GetValues<OverviewTab>())
             TabButton(new(66 + (int)page * 184, 318, 177, 36), page.ToString().ToUpperInvariant(), () =>

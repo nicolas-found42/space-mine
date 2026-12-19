@@ -127,7 +127,7 @@ public sealed partial class Campaign
                     destination = next;
                 state.TargetSectorA = from.Value;
                 state.TargetSectorB = destination.Value;
-                var lane = $"{Catalog.Sector(from).Name}–{Catalog.Sector(destination).Name}";
+                var lane = $"{Spec(from).Name}–{Spec(destination).Name}";
                 state.Status = $"Meridian customs charges {MeridianCargoDuty} cr per loaded crossing of {lane}. Screen either end or negotiate a concession.";
                 Report($"CORRIDOR CRISIS: Meridian customs meters cargo on {lane}.", NoticeKind.Alert);
                 break;
@@ -141,9 +141,9 @@ public sealed partial class Campaign
                 state.TargetSectorB = to.Value;
                 var jam = Charter_FindFrontierRelayTarget();
                 state.JammedSector = jam;
-                var jamName = jam >= 0 ? Catalog.Sector(new SectorId(jam)).Name : "frontier relay";
-                state.Status = $"Cinder raiding wings target the {Catalog.Sector(from).Name}–{Catalog.Sector(to).Name} hauling lane and jam {jamName}. Intercept with escorts and batteries (Tactical Steel) or pay for screening (Industrial Leverage).";
-                Report($"CORRIDOR CRISIS: Cinder Raider Surge — raiders target the {Catalog.Sector(from).Name}–{Catalog.Sector(to).Name} lane and jam {jamName}.", NoticeKind.Alert);
+                var jamName = jam >= 0 ? Spec(new SectorId(jam)).Name : "frontier relay";
+                state.Status = $"Cinder raiding wings target the {Spec(from).Name}–{Spec(to).Name} hauling lane and jam {jamName}. Intercept with escorts and batteries (Tactical Steel) or pay for screening (Industrial Leverage).";
+                Report($"CORRIDOR CRISIS: Cinder Raider Surge — raiders target the {Spec(from).Name}–{Spec(to).Name} lane and jam {jamName}.", NoticeKind.Alert);
                 break;
             }
 
@@ -153,7 +153,7 @@ public sealed partial class Campaign
                 state.ContestRival = rival;
                 state.JammedSector = Charter_FindFrontierRelayTarget();
                 var rivalName = Catalog.Faction(rival).Name;
-                var target = state.JammedSector >= 0 ? Catalog.Sector(new(state.JammedSector)).Name : "the frontier";
+                var target = state.JammedSector >= 0 ? Spec(new(state.JammedSector)).Name : "the frontier";
                 state.Status = $"Relays discharge 50% faster. {rivalName} jams {target} for 3 seconds every minute after a 30-second warning unless screened.";
                 Report($"CORRIDOR CRISIS: Ratification Stress Test — {state.Status}", NoticeKind.Alert);
                 break;
@@ -229,7 +229,7 @@ public sealed partial class Campaign
         var replacement = Charter_FindFrontierRelayTarget();
         if (replacement != state.JammedSector && replacement >= 0)
         {
-            var target = Catalog.Sector(new SectorId(replacement)).Name;
+            var target = Spec(new SectorId(replacement)).Name;
             state.Status = state.ActiveKind == CorridorCrisisKind.RatificationStressTest
                 ? $"Relays discharge 50% faster. The rival pressure now targets {target}."
                 : $"Cinder jammers now target {target}. Screen the relay or negotiate a concession.";
@@ -274,7 +274,7 @@ public sealed partial class Campaign
         {
             if (!Charter_HasTacticalCrisisCounter(state, cmd.Sector, out var holdingSector))
                 return ActionResult.Reject("Deploy a crewed escort, frigate, capital, prism/stasis hull, or armed battery to contest this crisis.");
-            var message = $"Tactical Steel prevails — {Catalog.Sector(holdingSector).Name} screened the corridor.";
+            var message = $"Tactical Steel prevails — {Spec(holdingSector).Name} screened the corridor.";
             Charter_ResolveCrisisState(state, message, survived: false);
             return ActionResult.Accept(message);
         }
@@ -335,7 +335,7 @@ public sealed partial class Campaign
 
         if (Charter_TryFindOversupplyQuotaHub(preferredSector, out var hub))
             return new(0, hub.Value, CrisisQuotaCells, CrisisQuotaAlloy,
-                $"Industrial Leverage: {Catalog.Sector(hub).Name} releases an over-supplied {CrisisQuotaCells} Cell / {CrisisQuotaAlloy} Alloy quota to settle the crisis.", null);
+                $"Industrial Leverage: {Spec(hub).Name} releases an over-supplied {CrisisQuotaCells} Cell / {CrisisQuotaAlloy} Alloy quota to settle the crisis.", null);
 
         var cost = state.ActiveKind switch
         {

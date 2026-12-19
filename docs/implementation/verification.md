@@ -54,9 +54,23 @@ Still open: a fresh normal-progression campaign through the three alternate vict
 
 ## 100-sector expansion
 
-The default catalog now ships 100 sectors while preserving the original twelve-sector lanes and IDs. A seeded chart can keep any connected subset from 9 to 100 systems and reserve deadspace passages; classic saves that contain only the original twelve sectors expand deterministically on load, and mid-combat saves restore targeting-cache state for exact save/reload parity.
+The first expansion at `51ad75d` measured 133.8 ms for **twelve** sectors (`878fa75`) and 32.0 ms for 100 sectors. Its 4.19× result used the original twelve-system catalog. That build permitted 9–12 systems and had no playable one-sector campaign.
 
-On this host the headless `Combined load` benchmark (`22 s`, 1320 ticks, brake held) measured a pooled median of 133.8 ms for the 12-sector baseline (`878fa75`) and 32.0 ms for this tree across three alternating process pairs, a 4.19× speed-up. The 100-game headless batch (`--batch --games 100 --workers 5 --ticks 1320`) completed in 1.39 s wall time (72 games/s), with a 43.0 ms median per game under five-way concurrency and 100 distinct campaign digests. `tests/FarClaim.Scenarios` passes all 167 scenarios.
+The generated build creates 100 new sectors by default. The six old-format fixtures used seed 2 with classic and generated links at 9, 11 and 12 visible systems. Four reduced fixtures failed to load at `51ad75d`. All six now step and reload. The reduced charts keep 9 or 11 visible systems and the full charts expand to 100. For combat, the old build retained target 35 on tick 2 after a jump, transit, docking or a truce. The new build evaluated again on tick 2, selecting target 15 for the movement cases and clearing the target for the truce.
+
+Run `python3 scripts/compare_one_sector.py` with commit `878fa75` available locally. The script builds a **synthetic** one-sector version from that archive. It keeps the original simulation steps, restricts the catalog to home and omits remote ports and fleets. It uses the same Release harness in all three cases. Each measurement covers 1,320 ticks with the brake held at seed 41702. Setup, hashing, rendering and loading are outside the timer. Each configuration must reproduce its digest.
+
+The six process groups cover all six launch orders. Each process contributes nine early samples after ten warmups and nine steady samples after 45 total warmups. The gate requires both the pooled speedup and the median paired speedup to reach 4× in each warmed workload. The early samples show the sensitivity to runtime warmup.
+
+| Sectors | Initial ships | Early median | Warm median | Warm speedup | Paired range |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 250 local | 131.91 ms | 131.91 ms | 1× | — |
+| 100 | 250 local | 33.35 ms | 30.17 ms | 4.37× | 3.97–5.08× |
+| 100 | 250 local and 70 remote | 40.34 ms | 31.87 ms | 4.14× | 4.01–5.34× |
+
+The full-load early ratio was 3.27×. One of six matched-ship pairs fell slightly below 4×. The result describes sustained headless simulation on this machine. It does not predict frame rate or the cost of generating a chart.
+
+A separate `--batch --games 100 --workers 5 --ticks 1320` run covered seeds 41702–41801. It produced 100 distinct digests in 1.611 s wall time, with median 54.11 ms and p95 62.49 ms per game under concurrency. The Release scenarios passed 171/171. The 32-seed soak passed at 28,800 ticks each. Both scripted routes passed at seeds 41702, 41703 and 41704 with their original win, outage, recovery and combat checks.
 
 ## Scope of verification
 

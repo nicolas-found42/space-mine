@@ -273,7 +273,7 @@ internal sealed partial class FarClaimGame
         if (campaign.State.CareerMilestones?.FirstAutonomousDelivery is { } delivery)
         {
             draw.Head("First crew delivery received", left, 323, 35, Ink.Mint);
-            var port = Catalog.Sector(delivery.Sector).Name;
+            var port = campaign.Spec(delivery.Sector).Name;
             DrawGuideParagraph(FirstOrderReceipt(delivery, port), left, 386, width, 19, Ink.Text);
             DrawGuideParagraph("A crew transfer completes when cargo is unloaded into a depot or Exchange. " +
                 "Open Fleet to review current assignments, delivered tonnage, and any halt for low fuel, wages or storage.", left, 469, width, 17, Ink.Dim);
@@ -317,7 +317,7 @@ internal sealed partial class FarClaimGame
             explanation = needsCrew
                 ? $"Select Hire {ship.RequiredCrew - ship.Crew} Crew in Fleet. Keep enough credits for wages, then review and transmit the order."
                 : running
-                    ? $"{ship.Order.Duty} from {Catalog.Sector(ship.Order.Source).Name} to {Catalog.Sector(ship.Order.Destination).Name}. " +
+                    ? $"{ship.Order.Duty} from {campaign.Spec(ship.Order.Source).Name} to {campaign.Spec(ship.Order.Destination).Name}. " +
                       $"{DisplayStatus(ship.Status)}. A delivery counts when the receiver unloads the physical cargo."
                     : "The Fleet draft suggests an ore-mining run to Wake Exchange. Review the work sector and receiving port, " +
                       "then transmit the order. Cargo unloading pays the crew and updates delivered tonnage.";

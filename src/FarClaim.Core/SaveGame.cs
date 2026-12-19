@@ -93,7 +93,7 @@ public sealed record ReplayRecording(int Seed, ReplaySegment[] Segments, string 
         var actual = campaign.ReplayHash();
         if (expected != actual)
             throw new InvalidDataException($"Replay first diverged at tick {tick:N0}, segment {segment + 1:N0}, " +
-                $"{Catalog.Sector(campaign.Flagship.Sector).Name} / {campaign.Credits:N0} cr. Expected {expected:X16}, observed {actual:X16}.");
+                $"{campaign.Spec(campaign.Flagship.Sector).Name} / {campaign.Credits:N0} cr. Expected {expected:X16}, observed {actual:X16}.");
     }
 }
 
@@ -101,9 +101,8 @@ public readonly record struct ReplayFrame(FlightInput Input, IReadOnlyList<Comma
 
 public sealed partial class Campaign
 {
-    // Version 12 is the first envelope that persists settled outcome facts and the shared
-    // per-phase state additions. Readers of v11 reject it as newer; Migrate upgrades older slots.
-    private const int SaveVersion = 12;
+    // Version 13 stores the actual sector descriptions and positions alongside the lane graph.
+    private const int SaveVersion = 13;
     private const int MaximumSaveBytes = 12 * 1024 * 1024;
     private static readonly JsonSerializerOptions SaveOptions = new()
     {
@@ -426,7 +425,7 @@ public sealed partial class Campaign
             }
         }
         if (version < 12) MigrateToVersion12(state);
-        if (state.Sectors is { Count: 12 } && Catalog.SectorCount > 12)
+        if (version <= 12 && state.Sectors is { Count: 12 } && Catalog.SectorCount > 12)
             MigrateClassicTwelveSectorWorld(state);
     }
 
@@ -436,7 +435,7 @@ public sealed partial class Campaign
     private static void MigrateClassicTwelveSectorWorld(CampaignState state)
     {
         var seed = state.Seed == 0 ? 41702 : state.Seed;
-        var fresh = Campaign.New(seed);
+        var fresh = Campaign.Legacy(seed);
         var oldCount = state.Sectors.Count;
         var oldTelemetry = state.Telemetry.Sectors;
         var telemetry = new SectorTelemetry[Catalog.SectorCount];
@@ -453,18 +452,25 @@ public sealed partial class Campaign
         }
         state.NextRock = nextRock;
         state.Telemetry.Sectors = telemetry;
-        if (state.Config is { } config && config.Lanes is { Count: < LaneNetwork.MinimumLanes })
+        if (state.Config is not { } config) return;
+        // A smaller chart is deliberate. Adding visible descendants of an omitted root
+        // would disconnect it, even though the original save was perfectly reachable.
+        if (config.Uncharted is { Count: > 0 })
         {
-            var merged = new List<LaneLink>(config.Lanes);
-            var seen = new HashSet<(int, int)>();
-            foreach (var lane in config.Lanes)
-                seen.Add(lane.A < lane.B ? (lane.A, lane.B) : (lane.B, lane.A));
-            foreach (var lane in LaneNetwork.Generate(config.Seed == 0 ? seed : config.Seed))
+            for (var id = oldCount; id < Catalog.SectorCount; id++)
             {
-                var key = lane.A < lane.B ? (lane.A, lane.B) : (lane.B, lane.A);
-                if (seen.Add(key)) merged.Add(lane);
+                config.Uncharted.Add(id);
+                state.Sectors[id].Rocks.Clear();
             }
-            config.Lanes = merged;
+        }
+        if (config.Lanes is { } lanes)
+        {
+            // Keep the exact original graph, including any ties between routes.
+            if (lanes.Any(l => (uint)l.A >= oldCount || (uint)l.B >= oldCount))
+                throw new InvalidDataException("Invalid classic lane endpoint.");
+            foreach (var (a, b) in Catalog.Lanes)
+                if (a.Value >= oldCount || b.Value >= oldCount)
+                    lanes.Add(new(a.Value, b.Value));
         }
     }
 

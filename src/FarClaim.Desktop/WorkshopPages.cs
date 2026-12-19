@@ -73,7 +73,7 @@ internal sealed partial class FarClaimGame
         Picker("NOZZLES", look.Engines, look with { Engines = NextEnum(look.Engines) });
         Button(new(524, 593, 132, 40), "DETAILS", () => detailing = true);
         Button(new(665, 593, 236, 40), "RESET LIVERY", () => Draft = Draft with { Paintwork = default });
-        Label(campaign.State.Exploration?.VaneSource is { } found ? $"SALVAGED VANES   /   RECOVERED AT {Catalog.Sector(found).Name}" :
+        Label(campaign.State.Exploration?.VaneSource is { } found ? $"SALVAGED VANES   /   RECOVERED AT {campaign.Spec(found).Name}" :
             "SALVAGED VANES   /   RECOVER FROM A PROBE SITE IN COMMAND [F6]", 62, 657, Ink.Amber);
         Label("Bodywork is cosmetic. Save a design to reuse the colors and silhouette.", 62, 684);
     }

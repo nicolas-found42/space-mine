@@ -159,7 +159,7 @@ public sealed partial class Campaign
         var notice = ship.SuspendedOrder is { } suspended
             ? $" Standing {suspended.Duty.ToString().ToLowerInvariant()} order suspended until this assignment settles."
             : string.Empty;
-        return ActionResult.Accept($"{ship.Name} / {order.Duty}: {Catalog.Sector(order.Source).Name} → {Catalog.Sector(order.Destination).Name}.{notice}");
+        return ActionResult.Accept($"{ship.Name} / {order.Duty}: {Spec(order.Source).Name} → {Spec(order.Destination).Name}.{notice}");
     }
 
     private static void SetStandingOrder(Ship ship, Order order)
@@ -373,7 +373,7 @@ public sealed partial class Campaign
         var crossingSeconds = gate ? Math.Max(1, CompanyTransitTime(ship, GateTravelSeconds)) : limping ? laneSeconds + (laneSeconds + 1) / 2 : laneSeconds;
         ship.TransitSeconds = crossingSeconds;
         ship.Voyage = Voyage.InLane;
-        ship.Status = $"{(gate ? "Gate transit" : limping ? "Limping" : "In lane")} to {Catalog.Sector(hop).Name}" + (duty > 0 ? $" · {duty} cr Meridian dues" : "");
+        ship.Status = $"{(gate ? "Gate transit" : limping ? "Limping" : "In lane")} to {Spec(hop).Name}" + (duty > 0 ? $" · {duty} cr Meridian dues" : "");
         return false;
     }
 
@@ -394,7 +394,7 @@ public sealed partial class Campaign
             if (--ship.TransitSeconds != 0) return;
             var from = ship.Sector;
             ship.Sector = ship.Next;
-            ship.Position = Gate(ship.Sector, from) * 0.9f;
+            ship.Position = GatePosition(ship.Sector, from) * 0.9f;
             ship.ActiveTicks = 0;
             ship.Velocity = default;
             WitnessBorderArrival(ship, from);
@@ -492,8 +492,8 @@ public sealed partial class Campaign
         {
             var cache = ship.Order.Duty == Duty.Escort ? escortStatusCache : patrolStatusCache;
             var label = cache[destination.Value] ??= ship.Order.Duty == Duty.Escort
-                ? $"Screening traffic at {Catalog.Sector(destination).Name}"
-                : $"On patrol at {Catalog.Sector(destination).Name}";
+                ? $"Screening traffic at {Spec(destination).Name}"
+                : $"On patrol at {Spec(destination).Name}";
             if (ship.Status != label) ship.Status = label;
         }
         if (ship.Order.Source == ship.Order.Destination) return;
@@ -507,7 +507,7 @@ public sealed partial class Campaign
         var waitWhenFull = ship.Order.Autonomy.Mode == OrderMode.MineUntilFull;
         if (waitWhenFull && ship.Cargo.Total >= ship.Capacity)
         {
-            Wait(ship, $"Hold full · waiting at {Catalog.Sector(ship.Sector).Name} for new orders");
+            Wait(ship, $"Hold full · waiting at {Spec(ship.Sector).Name} for new orders");
             return;
         }
         if (!waitWhenFull && (ship.Cargo.Total >= DispatchAt(ship) ||
@@ -693,7 +693,7 @@ public sealed partial class Campaign
             var sellsToMarket = target.Owner != ship.Banner || ship.Order.SettleAtExchange;
             var gap = StockGap(ship, Inventory(to, material), sellsToMarket);
             var status = gap < loadMinimum
-                ? $"Holding {Catalog.Sector(to).Name} stock target · {ship.Order.StockTarget} t"
+                ? $"Holding {Spec(to).Name} stock target · {ship.Order.StockTarget} t"
                 : $"Destination accepts {remaining} t · needs {loadMinimum} t to load";
             Wait(ship, status);
             return;
@@ -875,7 +875,7 @@ public sealed partial class Campaign
             CreditCaptainDelivery(ship, ship.Order.Duty, shipment.Destination, shipment.Units);
             CreditOfficerTask(ship, TaskForDuty(ship.Order.Duty),
                 $"delivery:{ship.Id.Value}:{ship.Deliveries}:{shipment.Origin.Value}:{shipment.Destination.Value}",
-                shipment.Units, $"Delivered {shipment.Units} t {MaterialName(shipment.Material)} to {Catalog.Sector(shipment.Destination).Name}");
+                shipment.Units, $"Delivered {shipment.Units} t {MaterialName(shipment.Material)} to {Spec(shipment.Destination).Name}");
             AwardOperationalData(Math.Clamp(shipment.Units / 8, 1, 8));
             if (haulDuty) State.Progress.HaulDeliveries++;
             if (shipment.Sale) State.Progress.TradeProfit += margin;
@@ -971,7 +971,7 @@ public sealed partial class Campaign
         var cells = Math.Min(3, ship.Cargo.Cells);
         ship.Cargo = ship.Cargo.Add(Material.Cells, -cells);
         port.Stock = port.Stock.Add(Material.Cells, cells);
-        SetStandingOrder(ship, new(Duty.Mine, at, ship.Order.Destination, Catalog.Sector(at).Ore));
+        SetStandingOrder(ship, new(Duty.Mine, at, ship.Order.Destination, Spec(at).Ore));
         ship.Status = "Frontier relay founded";
     }
 }

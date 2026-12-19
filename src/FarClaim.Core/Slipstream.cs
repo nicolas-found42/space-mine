@@ -31,7 +31,7 @@ public sealed partial class Campaign
     {
         get
         {
-            var biome = Catalog.Sector(Flagship.Sector).Biome;
+            var biome = Spec(Flagship.Sector).Biome;
             if (biome is not (Biome.Gas or Biome.Veil)) return null;
             var phase = (State.Tick + Flagship.Sector.Value * TicksPerSecond) % (18 * TicksPerSecond);
             var surge = phase >= 12 * TicksPerSecond;

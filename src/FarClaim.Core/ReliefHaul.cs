@@ -51,7 +51,7 @@ public sealed partial class Campaign
             if (State.Progress.LastRecovery is { } lost && lost.At >= relief.Loaded)
             {
                 State.Relief = relief with { Phase = ReliefPhase.Posted, Loaded = 0 };
-                Report($"Relief crates lost with the ship. The registry reissued them at {Catalog.Sector(relief.Refuge).Name}.",
+                Report($"Relief crates lost with the ship. The registry reissued them at {Spec(relief.Refuge).Name}.",
                     NoticeKind.Alert);
                 return;
             }
@@ -61,7 +61,7 @@ public sealed partial class Campaign
             RecordEconomy(EconomyEntryKind.CharterReward, relief.Destination, Banner.Freehold, EconomyAccount.Natural,
                 EconomyAccount.Faction, relief.Pay, ship: ship.Id);
             State.Relief = relief with { Phase = ReliefPhase.Paid };
-            Report($"Relief crates delivered to {Catalog.Sector(relief.Destination).Name}. The registry paid {relief.Pay:N0} cr.",
+            Report($"Relief crates delivered to {Spec(relief.Destination).Name}. The registry paid {relief.Pay:N0} cr.",
                 NoticeKind.Trade);
             return;
         }
@@ -80,8 +80,8 @@ public sealed partial class Campaign
         if (destination is not { } target) return;
         var pay = ReliefPay(best);
         State.Relief = new(Math.Max(1, State.Tick), refuge, target, ReliefUnits, pay);
-        Report($"Registry relief: dock at {Catalog.Sector(refuge).Name} and carry {ReliefUnits} t of sealed crates to " +
-            $"{Catalog.Sector(target).Name} for {pay:N0} cr. Open the freight office to accept.", NoticeKind.Claim);
+        Report($"Registry relief: dock at {Spec(refuge).Name} and carry {ReliefUnits} t of sealed crates to " +
+            $"{Spec(target).Name} for {pay:N0} cr. Open the freight office to accept.", NoticeKind.Claim);
     }
 
     private ActionResult AcceptReliefHaul(AcceptRelief cmd)
@@ -89,9 +89,9 @@ public sealed partial class Campaign
         if (State.Relief is not { Phase: ReliefPhase.Posted } relief || relief.Posted != cmd.Posted)
             return ActionResult.Reject("There is no matching relief haul to accept.");
         if (!CanAcceptRelief)
-            return ActionResult.Reject($"Dock the flagship at {Catalog.Sector(relief.Refuge).Name} to load the relief crates.");
+            return ActionResult.Reject($"Dock the flagship at {Spec(relief.Refuge).Name} to load the relief crates.");
         State.Relief = relief with { Phase = ReliefPhase.Loaded, Loaded = State.Tick };
-        return ActionResult.Accept($"Relief crates sealed aboard. Dock at {Catalog.Sector(relief.Destination).Name} " +
+        return ActionResult.Accept($"Relief crates sealed aboard. Dock at {Spec(relief.Destination).Name} " +
             $"to collect {relief.Pay:N0} cr.");
     }
 

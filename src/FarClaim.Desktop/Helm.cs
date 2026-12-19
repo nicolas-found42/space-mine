@@ -273,7 +273,7 @@ internal sealed partial class FarClaimGame
         {
             Reference.Bookmark => chartFix!.Label,
             Reference.Wing => leader!.Name,
-            Reference.Gate => Catalog.Sector(selectedJump).Name,
+            Reference.Gate => campaign.Spec(selectedJump).Name,
             Reference.Seam or Reference.Cloud => $"{reference} {helmRock!.Id.Value}",
             Reference.Cargo => $"{pickup!.Units} t {pickup.Material}",
             _ => "Berth"

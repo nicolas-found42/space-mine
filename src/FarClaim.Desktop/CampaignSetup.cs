@@ -5,19 +5,19 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private readonly CampaignConfig setup = new();
+    private readonly CampaignConfig setup = new() { Seed = Random.Shared.Next() };
     private int systemCount = Catalog.SectorCount;
     private int driftCount;
-    private bool generatedLanes;
-    private (int Seed, int Systems, int Drift, bool Generated) previewKey;
+    private bool denseLanes;
+    private (int Seed, int Systems, int Drift, bool Dense) previewKey;
     private CampaignConfig? previewChart;
 
     private CampaignConfig PreviewConfig()
     {
-        var key = (setup.Seed, systemCount, driftCount, generatedLanes);
+        var key = (setup.Seed, systemCount, driftCount, denseLanes);
         if (previewChart is null || key != previewKey)
         {
-            previewChart = Campaign.GenerateChart(setup.Seed, systemCount, driftCount, generatedLanes);
+            previewChart = Campaign.GenerateChart(setup.Seed, systemCount, driftCount, denseLanes);
             previewKey = key;
         }
         var chart = previewChart;
@@ -67,7 +67,7 @@ internal sealed partial class FarClaimGame
         }
         var chart = PreviewConfig();
         draw.Head(demoMode ? "Far Claim demo" : "Chart a new campaign", 76, 53, 59, Ink.Text);
-        draw.Text("NEEDLE'S WAKE    /    FREEHOLD SURVEY OFFICE", 80, 126, 17, Cyan);
+        draw.Text("FREEHOLD SURVEY OFFICE", 80, 126, 17, Cyan);
         Surface(new(76, 186, 612, 550), Cyan);
         Surface(new(714, 186, 650, 550), Ink.Amber);
         Section("EXPEDITION SETTINGS", 106, 213, Cyan, Mark.Menu);
@@ -106,21 +106,24 @@ internal sealed partial class FarClaimGame
         draw.Center($"{setup.RivalCount} RIVAL FLEETS", new(1192, 215), 15, Ink.Text);
         Button(new(1298, 207, 37, 36), "+", () => setup.RivalCount = Math.Min(3, setup.RivalCount + 1));
         Section("LANE PREVIEW", 746, 213, Ink.Amber, Mark.Atlas);
-        Vector2 PointAt(SectorId id) => new Vector2(728, 230) + Catalog.Sector(id).Map * new Vector2(610, 342);
-        foreach (var (a,b) in LaneNetwork.Build(chart.Lanes, chart.LaneRevision)!.Lanes)
-            if (!chart.Uncharted.Contains(a.Value) && !chart.Uncharted.Contains(b.Value))
-                draw.Line(PointAt(a), PointAt(b), Ink.Alpha(Cyan, 128), 2);
+        Vector2 PointAt(SectorId id) => new Vector2(728, 230) + chart.Geography![id.Value].Map * new Vector2(610, 342);
+        foreach (var (a,b) in chart.Lanes!)
+            if (!chart.Uncharted.Contains(a) && !chart.Uncharted.Contains(b))
+                draw.Line(PointAt(new(a)), PointAt(new(b)), Ink.Alpha(Cyan, 128), 2);
         foreach (var sector in campaign.State.Sectors)
         {
             if (chart.Uncharted.Contains(sector.Id.Value)) continue;
             var point = PointAt(sector.Id);
             var drift = chart.DeadspaceSectors.Contains(sector.Id.Value);
-            var color = drift ? Ink.Amber : sector.Id == Catalog.Home ? Ink.Mint : Cyan;
-            draw.Circle(point, 9, color, 2, 16);
+            var color = drift ? Ink.Amber : sector.Id == Catalog.Home ? Ink.Mint :
+                sector.Id.Value is 5 or 8 or 9 ? Ink.Red : Cyan;
+            if (sector.Id == Catalog.Home) draw.Circle(point, 10, Ink.Mint, 2, 16);
+            draw.Circle(point, 7, color, 2, 16);
             if (drift) draw.Line(point - new Vector2(7), point + new Vector2(7), color, 2);
-            draw.Center(Catalog.Sector(sector.Id).Mark, point + new Vector2(0, 14), 14, Ink.Text);
+            draw.Rect(point.X - 10, point.Y + 8, 20, 15, Ink.Background);
+            draw.Center(chart.Geography![sector.Id.Value].Mark, point + new Vector2(0, 9), 12, Ink.Text);
         }
-        DrawTrimmed("Slashed systems permit transit but cannot hold a relay.", 746, 593, 584, 15, Ink.Dim);
+        DrawTrimmed("Mint is home. Red marks rivals. Slashes mark transit only.", 746, 593, 584, 15, Ink.Dim);
         Label(setup.Ironman ? "Ironman autosaves. In-flight restore is disabled." :
             "Standard saves allow in-flight restore.", 746, 636, Ink.Text);
         DrawTrimmed(setup.PeacefulSandbox ? "Peaceful flight disables war and frontier crises." :
@@ -129,8 +132,8 @@ internal sealed partial class FarClaimGame
             "Freight contracts run on standard delivery windows.", 746, 712, 584, 15, Ink.Text);
         Control(new(730, 68, 150, 46), "DATA MODS", () => modMenu = true);
         Control(new(892, 68, 164, 46), "PRACTICE", OpenDrills, glyph: Mark.Pilot);
-        Control(new(1068, 68, 296, 46), generatedLanes ? "LANES   /   SEEDED" : "LANES   /   CLASSIC",
-            () => generatedLanes = !generatedLanes, glyph: Mark.Atlas);
+        Control(new(1068, 68, 296, 46), denseLanes ? "LANES   /   DENSE" : "LANES   /   STANDARD",
+            () => denseLanes = !denseLanes, glyph: Mark.Atlas);
         Button(new(76, 770, 282, 54), "RANDOM SEED", () => setup.Seed = Random.Shared.Next());
         Control(new(380, 770, 492, 54),
             $"CORE SECURITY   /   {setup.SecurityRadius} HOP{(setup.SecurityRadius == 1 ? "" : "S")} FROM HOME",

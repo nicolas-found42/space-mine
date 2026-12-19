@@ -7,7 +7,7 @@ internal static class FlightScenarios
 {
     private static Campaign ClearSky()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         game.Local.Rocks.Clear();
         var ship = game.Flagship;
         ship.Position = new(450, 0);
@@ -132,7 +132,7 @@ internal static class FlightScenarios
         Check.That(Vector2.Distance(ship.Velocity, drift.Velocity) < 1, "Did not match inertial frame.");
         var manual = new FlightInput { Strafe = -1 };
         Check.That(game.Guide(manual, berth, Maneuver.Hold, 150) == manual, "Pilot input was overwritten.");
-        game = Campaign.New();
+        game = Campaign.Legacy();
         var ice = game.Local.Rocks[0];
         ice.Scanned = true;
         ice.Material = Material.Ice;
@@ -151,7 +151,7 @@ internal static class FlightScenarios
         var ship = game.Flagship;
         ship.Velocity = new(300, 0);
         ship.Heading = MathF.PI;
-        var rock = Campaign.New().Local.Rocks[0];
+        var rock = Campaign.Legacy().Local.Rocks[0];
         rock.Position = ship.Position + new Vector2(205, 0);
         game.Local.Rocks.Add(rock);
         var track = game.PredictDrift();
@@ -270,7 +270,7 @@ internal static class FlightScenarios
             var ship = game.Flagship;
             ship.Position = new(1200, 0);
             ship.Heading = MathF.PI;
-            var rock = Campaign.New().Local.Rocks[0];
+            var rock = Campaign.Legacy().Local.Rocks[0];
             rock.Position = new(560, side);
             rock.Radius = 86;
             game.Local.Rocks.Add(rock);

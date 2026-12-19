@@ -18,7 +18,7 @@ internal static class DiplomacyScenarios
 
     internal static (Campaign Game, Sector Yard, Ship Founder) FoundingFixture(int availableCredits)
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         var yard = game.State.Sectors.Single(sector => sector.Port is { Owner: Banner.Meridian } port && port.Has(Facility.Shipyard));
         var founder = game.State.Ships.Where(ship => ship.Banner == Banner.Meridian && ship.Hull is Hull.Hauler or Hull.Miner)
             .OrderByDescending(ship => ship.Capacity).First();
@@ -103,7 +103,7 @@ internal static class DiplomacyScenarios
 
     private static void Embassy()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         game.Of(Banner.Freehold).Credits = 6000;
         const Banner rival = Banner.Meridian;
         var sector = game.State.Sectors.First(site => site.Port?.Owner == rival);
@@ -129,7 +129,8 @@ internal static class DiplomacyScenarios
 
     private static void RivalEscalation()
     {
-        var game = Campaign.NewConfigured(new CampaignConfig { Seed = 41702, RivalAggression = 2f });
+        var game = Campaign.Legacy();
+        game.State.Config = new CampaignConfig { Seed = 41702, RivalAggression = 2f };
         var yard = game.State.Sectors.First(sector => sector.Port?.Owner == Banner.Cinder);
         Ship AddEscort(Banner banner)
         {
@@ -165,7 +166,7 @@ internal static class DiplomacyScenarios
 
     private static void BondedPassageAndWarAim()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         game.Of(Banner.Freehold).Credits = 300;
         var neutral = game.State.Sectors.First(site => site.Port is { Owner: Banner.Vesper } && site.Id != Catalog.Home);
         var source = Catalog.Neighbors(neutral.Id)[0];
@@ -234,7 +235,7 @@ internal static class DiplomacyScenarios
 
     private static void WarrantsAndBreach()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         game.Of(Banner.Freehold).Credits = 600;
         game.State.Ships.RemoveAll(ship => ship.Id != game.Flagship.Id);
         var target = game.State.Sectors.First(sector => sector.Port is { Owner: Banner.Meridian } port && port.Has(Facility.Shipyard));
@@ -316,7 +317,7 @@ internal static class DiplomacyScenarios
 
     private static void RelayDetour()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         var home = Catalog.Home;
         var relay = Catalog.Neighbors(home).ToArray().First(hop =>
             Catalog.Neighbors(hop).ToArray().Any(site => site != home && !Campaign.Connected(home, site)));
@@ -382,7 +383,7 @@ internal static class DiplomacyScenarios
 
     private static void Raids()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         var site = game.State.Sectors.First(sector => sector.Port is null &&
             game.GetSecurityTier(sector.Id) != SecurityTier.CharteredCore);
         var victim = new Ship

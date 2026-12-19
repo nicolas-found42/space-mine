@@ -9,7 +9,7 @@ internal static class ShipSystemsScenarios
     // An undocked flagship at Home in open space, no rocks, every other ship removed and Cinder at war.
     private static Campaign Arena()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         game.Local.Rocks.Clear();
         game.State.Ships.RemoveAll(ship => ship.Id != game.Flagship.Id);

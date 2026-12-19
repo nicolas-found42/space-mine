@@ -8,7 +8,7 @@ internal static class InterfaceReadoutScenarios
 {
     public static void FreightOutlook()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         game.Of(Banner.Freehold).Credits = 4000;
         game.Local.Port!.MarketStock = new(Ore: 30, Ice: 30, Alloy: 30, Cells: 30);
         Check.Give(game, new Commission(Hull.Hauler, Catalog.Home));

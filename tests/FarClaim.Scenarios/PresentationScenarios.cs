@@ -7,7 +7,7 @@ internal static class PresentationScenarios
 {
     public static void Run()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var ship = game.Flagship;
         ship.Sector = Catalog.Home;
         ship.Next = Catalog.Home;

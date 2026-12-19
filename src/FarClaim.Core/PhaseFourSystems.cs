@@ -582,8 +582,8 @@ public sealed partial class Campaign
         var hire = Math.Min(workers, Math.Min(openings, residents));
         if (hire <= 0)
             return ActionResult.Reject(openings <= 0
-                ? $"No {occupation} vacancies at {Catalog.Sector(sector).Name}."
-                : $"No free residents for {occupation} work at {Catalog.Sector(sector).Name} ({settlement.Population} residents, {record.Employed.Sum()} employed).");
+                ? $"No {occupation} vacancies at {Spec(sector).Name}."
+                : $"No free residents for {occupation} work at {Spec(sector).Name} ({settlement.Population} residents, {record.Employed.Sum()} employed).");
         var wage = hire * SettlementWagePerWorker;
         if (port.Funds < wage)
             return ActionResult.Reject($"Employer port needs {wage} cr for wages (has {port.Funds} cr).");
@@ -597,9 +597,9 @@ public sealed partial class Campaign
         settlement.RecentCauses.Add($"Employed {hire} {occupation} ({wage} cr wages)");
         if (settlement.RecentCauses.Count > 8) settlement.RecentCauses.RemoveAt(0);
         PhaseFourLogStation(sector, "employment", $"{hire} {occupation} hired; {wage} cr wages");
-        PhaseFourMemory(sector, "Civilian Employment", $"Employed {hire} {occupation} at {Catalog.Sector(sector).Name}", 1,
+        PhaseFourMemory(sector, "Civilian Employment", $"Employed {hire} {occupation} at {Spec(sector).Name}", 1,
             $"pf:employ:{sector.Value}:{occupation}:{State.Tick}");
-        return ActionResult.Accept($"Employed {hire} {occupation} at {Catalog.Sector(sector).Name}; wages {wage} cr paid from port balance.");
+        return ActionResult.Accept($"Employed {hire} {occupation} at {Spec(sector).Name}; wages {wage} cr paid from port balance.");
     }
 
     private void PhaseFourSyncSettlementTotals(SectorId sector)
@@ -671,7 +671,7 @@ public sealed partial class Campaign
             order.ClosedTick = State.Tick;
         }
         PhaseFourLogStation(order.Sector, "civilian-order", $"Filled {attempt} t {material} for {price} cr");
-        PhaseFourMemory(order.Sector, "Civilian Supply", $"Civilians bought {attempt} t {material} at {Catalog.Sector(order.Sector).Name}", 1,
+        PhaseFourMemory(order.Sector, "Civilian Supply", $"Civilians bought {attempt} t {material} at {Spec(order.Sector).Name}", 1,
             $"pf:demand:{order.Id}:{order.FilledUnits}");
     }
 
@@ -686,7 +686,7 @@ public sealed partial class Campaign
         var room = Math.Max(0, sectorState.CivilianSpend - PhaseFourReservedOrders(sector));
         var affordable = Math.Min(units, room / Math.Max(1, ask));
         if (affordable <= 0)
-            return ActionResult.Reject($"Civilian fund at {Catalog.Sector(sector).Name} cannot fund any {MaterialName(material)} " +
+            return ActionResult.Reject($"Civilian fund at {Spec(sector).Name} cannot fund any {MaterialName(material)} " +
                 $"(balance {sectorState.CivilianSpend} cr, reserved {PhaseFourReservedOrders(sector)} cr).");
         var order = new PhaseFourDemandOrder
         {
@@ -698,7 +698,7 @@ public sealed partial class Campaign
         PhaseFourFillDemandOrder(order, sectorState, port);
         return order.FilledUnits > 0
             ? ActionResult.Accept($"Civilian order {order.Id} filled {order.FilledUnits}/{order.Units} t {MaterialName(material)} for {order.CostPaid} cr.")
-            : ActionResult.Reject($"Civilian order {order.Id} queued; no {MaterialName(material)} stock is available at {Catalog.Sector(sector).Name}.");
+            : ActionResult.Reject($"Civilian order {order.Id} queued; no {MaterialName(material)} stock is available at {Spec(sector).Name}.");
     }
 
     public IReadOnlyList<PhaseFourDemandOrder> PhaseFourDemandOrders(SectorId sector) =>
@@ -721,7 +721,7 @@ public sealed partial class Campaign
                 order.Stage = PhaseFourDemandStage.Cancelled;
                 order.ClosedTick = State.Tick;
                 var unmet = Math.Max(0, order.Units - order.FilledUnits);
-                PhaseFourMemory(order.Sector, "Civilian Shortage", $"{unmet} t {order.Material} unmet at {Catalog.Sector(order.Sector).Name}", -1,
+                PhaseFourMemory(order.Sector, "Civilian Shortage", $"{unmet} t {order.Material} unmet at {Spec(order.Sector).Name}", -1,
                     $"pf:demand:{order.Id}:expired");
                 PhaseFourLogStation(order.Sector, "demand-expired", $"{unmet} t {order.Material} unfilled");
             }
@@ -829,7 +829,7 @@ public sealed partial class Campaign
         };
         (State.PhaseFourTransportOffers ??= []).Add(created);
         return ActionResult.Accept($"Transport offer {created.Id}: {workers} {occupation} workers {(migration ? "migrating" : "commuting")} " +
-            $"from {Catalog.Sector(origin).Name} to {Catalog.Sector(destination).Name}; reserve {reserveCredits} cr. Reserve a crewed ship.");
+            $"from {Spec(origin).Name} to {Spec(destination).Name}; reserve {reserveCredits} cr. Reserve a crewed ship.");
     }
 
     public ActionResult PhaseFourReserveTransport(int offerId, ShipId shipId)
@@ -853,7 +853,7 @@ public sealed partial class Campaign
             return ActionResult.Reject("Reserve a crewed Freehold transport ship.");
         if (ship.Id == State.Flagship) return ActionResult.Reject("Reserve a crewed transport ship, not the flagship.");
         if (ship.TransitSeconds != 0 || ship.Sector != offer.Origin)
-            return ActionResult.Reject($"The transport must be at {Catalog.Sector(offer.Origin).Name}.");
+            return ActionResult.Reject($"The transport must be at {Spec(offer.Origin).Name}.");
         if (ship.Crew < ship.RequiredCrew) return ActionResult.Reject("Crew the transport before reserving it.");
         if (ship.Capacity - ship.Cargo.Total < offer.Workers)
             return ActionResult.Reject($"Transport hold needs {offer.Workers} t free.");
@@ -863,7 +863,7 @@ public sealed partial class Campaign
             return ActionResult.Reject("That ship already has a transport reservation.");
         offer.ReservedShip = shipId;
         offer.ReservedTick = State.Tick;
-        return ActionResult.Accept($"{ship.Name} reserved for transport offer {offer.Id} ({offer.Workers} workers to {Catalog.Sector(offer.Destination).Name}).");
+        return ActionResult.Accept($"{ship.Name} reserved for transport offer {offer.Id} ({offer.Workers} workers to {Spec(offer.Destination).Name}).");
     }
 
     public ActionResult PhaseFourDeliverTransport(int offerId)
@@ -880,7 +880,7 @@ public sealed partial class Campaign
         if (Find(shipId) is not { Alive: true, Banner: Banner.Freehold } ship)
             return ActionResult.Reject("The reserved transport is no longer available.");
         if (ship.TransitSeconds != 0 || ship.Sector != offer.Destination)
-            return ActionResult.Reject($"Bring the reserved transport to {Catalog.Sector(offer.Destination).Name} to land the workers.");
+            return ActionResult.Reject($"Bring the reserved transport to {Spec(offer.Destination).Name} to land the workers.");
         if (ship.Crew < ship.RequiredCrew) return ActionResult.Reject("The transport crew is incomplete.");
         if (ship.Capacity - ship.Cargo.Total < offer.Workers)
             return ActionResult.Reject("The transport hold no longer has room for the workers.");
@@ -935,18 +935,18 @@ public sealed partial class Campaign
         PhaseFourSyncSettlementTotals(offer.Origin);
         PhaseFourSyncSettlementTotals(offer.Destination);
         var label = offer.Migration ? "migrated" : "commute";
-        PhaseFourLogStation(offer.Origin, "transport-out", $"{offer.Workers} {offer.Occupation} workers {label} to {Catalog.Sector(offer.Destination).Name}");
-        PhaseFourLogStation(offer.Destination, "transport-in", $"{offer.Workers} {offer.Occupation} workers {label} from {Catalog.Sector(offer.Origin).Name}");
-        PhaseFourMemory(offer.Destination, "Civilian Labor", $"{offer.Workers} {offer.Occupation} workers arrived from {Catalog.Sector(offer.Origin).Name}", 1,
+        PhaseFourLogStation(offer.Origin, "transport-out", $"{offer.Workers} {offer.Occupation} workers {label} to {Spec(offer.Destination).Name}");
+        PhaseFourLogStation(offer.Destination, "transport-in", $"{offer.Workers} {offer.Occupation} workers {label} from {Spec(offer.Origin).Name}");
+        PhaseFourMemory(offer.Destination, "Civilian Labor", $"{offer.Workers} {offer.Occupation} workers arrived from {Spec(offer.Origin).Name}", 1,
             $"pf:transport:{offer.Id}:dest");
-        PhaseFourMemory(offer.Origin, "Civilian Labor", $"{offer.Workers} {offer.Occupation} workers left for {Catalog.Sector(offer.Destination).Name}",
+        PhaseFourMemory(offer.Origin, "Civilian Labor", $"{offer.Workers} {offer.Occupation} workers left for {Spec(offer.Destination).Name}",
             offer.Migration ? -1 : 0, $"pf:transport:{offer.Id}:origin");
         EmitFact(SettlementFactKind.PersonnelChanged, $"transport:{offer.Id}", $"pf:transport:{offer.Id}:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: offer.Destination.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: offer.Workers, cost: offer.ReserveCredits, ship: ship.Id, origin: offer.Origin, destination: offer.Destination,
             detail: $"kind={(offer.Migration ? "migration" : "commute")};occupation={offer.Occupation};workers={offer.Workers}");
-        return ActionResult.Accept($"{offer.Workers} {offer.Occupation} workers {label} from {Catalog.Sector(offer.Origin).Name} " +
-            $"to {Catalog.Sector(offer.Destination).Name}; fare {offer.ReserveCredits} cr; {ship.Name} spent 1 fuel.");
+        return ActionResult.Accept($"{offer.Workers} {offer.Occupation} workers {label} from {Spec(offer.Origin).Name} " +
+            $"to {Spec(offer.Destination).Name}; fare {offer.ReserveCredits} cr; {ship.Name} spent 1 fuel.");
     }
 
     public ActionResult PhaseFourCancelTransport(int offerId)
@@ -1048,7 +1048,7 @@ public sealed partial class Campaign
                 record.ThroughputPercent = Math.Max(target, record.ThroughputPercent - PhaseFourThroughputDeclinePerStep);
             record.LastTick = State.Tick;
             if (!Supplied(sector.Id))
-                PhaseFourMemory(sector.Id, "Civilian Shortage", $"Essential supply interrupted at {Catalog.Sector(sector.Id).Name}", -1,
+                PhaseFourMemory(sector.Id, "Civilian Shortage", $"Essential supply interrupted at {Spec(sector.Id).Name}", -1,
                     $"pf:supply:{sector.Id.Value}:{State.Tick}");
         }
         PhaseFourExpireTransport();
@@ -1153,7 +1153,7 @@ public sealed partial class Campaign
                 if (!yard.Port!.Stock.Covers(spec.Materials)) { reason = "yard materials are short"; return false; }
                 var result = QueueYardHull(buyer, Hull.Hauler, yard.Id);
                 if (!result.Ok) { reason = result.Message; return false; }
-                reason = $"Queued an alternative hauler at {Catalog.Sector(yard.Id).Name} for {spec.Price} cr";
+                reason = $"Queued an alternative hauler at {Spec(yard.Id).Name} for {spec.Price} cr";
                 return true;
             }
             case PhaseFourDependenceAction.Stockpile:
@@ -1171,7 +1171,7 @@ public sealed partial class Campaign
                 RecordStockFlow(port, material, StockPool.Depot, quantity);
                 RecordEconomy(EconomyEntryKind.DepotTransfer, chosen.Id, buyer, EconomyAccount.Exchange, EconomyAccount.Depot,
                     material: material, units: quantity);
-                reason = $"Moved {quantity} t {material} from its exchange into protected depot reserve at {Catalog.Sector(chosen.Id).Name}";
+                reason = $"Moved {quantity} t {material} from its exchange into protected depot reserve at {Spec(chosen.Id).Name}";
                 return true;
             }
             case PhaseFourDependenceAction.Protect:
@@ -1187,7 +1187,7 @@ public sealed partial class Campaign
                 if (!port.Stock.Covers(cell.Cost)) { reason = "depot materials are short"; return false; }
                 var result = Build(buyer, chosen.Id, Facility.Battery);
                 if (!result.Ok) { reason = result.Message; return false; }
-                reason = $"Built a protective battery at {Catalog.Sector(chosen.Id).Name} for {price} cr";
+                reason = $"Built a protective battery at {Spec(chosen.Id).Name} for {price} cr";
                 return true;
             }
             case PhaseFourDependenceAction.Bargain:
@@ -1210,7 +1210,7 @@ public sealed partial class Campaign
                     reason = "founding infeasible (treasury, kit, founder or route)";
                     return false;
                 }
-                reason = $"Queued a competing frontier anchor from {Catalog.Sector(home.Value).Name}";
+                reason = $"Queued a competing frontier anchor from {Spec(home.Value).Name}";
                 return true;
             }
             default:
@@ -1873,7 +1873,7 @@ public sealed partial class Campaign
         if (IsDeadspace(sector)) return ActionResult.Reject("Deadspace cannot hold shared infrastructure.");
         if (At(sector).Port is not { } port || port.Owner != controller)
             return ActionResult.Reject("Shared infrastructure needs an existing port owned by the controller.");
-        if (port.Has(facility)) return ActionResult.Reject($"{Catalog.Station(facility).Name} is already online at {Catalog.Sector(sector).Name}.");
+        if (port.Has(facility)) return ActionResult.Reject($"{Catalog.Station(facility).Name} is already online at {Spec(sector).Name}.");
         if (port.Integrity <= 0) return ActionResult.Reject("Station hull is disabled; repair before sharing infrastructure.");
         if ((State.PhaseFourJointProjects ?? []).Any(p => p.Sector == sector && p.Facility == facility &&
             p.Status is PhaseFourJointStatus.Proposed or PhaseFourJointStatus.Active or PhaseFourJointStatus.Suspended or PhaseFourJointStatus.Defaulted))
@@ -1893,7 +1893,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.ProjectChanged, $"joint:{project.Id}", $"joint:{project.Id}:created:{State.Tick}",
             actor: controller.ToString(), receiver: sector.Value.ToString(), beneficiary: controller,
             cost: 0, detail: PhaseFourTrim($"facility={facility};target={price};mode=joint", 200));
-        return ActionResult.Accept($"Joint project {project.Id}: {spec.Name} at {Catalog.Sector(sector).Name}, controller {Catalog.Faction(controller).Name}; " +
+        return ActionResult.Accept($"Joint project {project.Id}: {spec.Name} at {Spec(sector).Name}, controller {Catalog.Faction(controller).Name}; " +
             $"target {price} cr and {spec.Cost.Describe()}. Partners may join and contribute real funds and materials.");
     }
 
@@ -2025,7 +2025,7 @@ public sealed partial class Campaign
             actor: project.Controller.ToString(), receiver: project.Sector.Value.ToString(), beneficiary: project.Controller,
             cost: project.TargetCredits, origin: project.Sector, destination: project.Sector,
             detail: PhaseFourTrim($"facility={project.Facility};shares={string.Join("/", project.Contributors.Select(c => $"{c.Banner}:{c.RevenueSharePercent}"))}", 220));
-        Report($"Joint {Catalog.Station(project.Facility).Name} online at {Catalog.Sector(project.Sector).Name}; access shares exposed.", NoticeKind.Info);
+        Report($"Joint {Catalog.Station(project.Facility).Name} online at {Spec(project.Sector).Name}; access shares exposed.", NoticeKind.Info);
     }
 
     public PhaseFourJointSummary PhaseFourJointProjectView(int projectId)
@@ -2096,7 +2096,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.ProjectChanged, $"joint:{project.Id}", $"joint:{project.Id}:repaired:{State.Tick}",
             actor: project.Controller.ToString(), receiver: project.Sector.Value.ToString(), beneficiary: project.Controller,
             cost: cost, detail: "repaired=true;access=restored");
-        return ActionResult.Accept($"Joint project {project.Id} repaired for {cost:N0} cr; access shares restored at {Catalog.Sector(project.Sector).Name}.");
+        return ActionResult.Accept($"Joint project {project.Id} repaired for {cost:N0} cr; access shares restored at {Spec(project.Sector).Name}.");
     }
 
     public ActionResult PhaseFourCureJointDefault(int projectId)
@@ -2246,9 +2246,9 @@ public sealed partial class Campaign
                     EmitFact(SettlementFactKind.AgreementChanged, $"joint:{project.Id}", $"joint:{project.Id}:captured:{State.Tick}",
                         actor: port.Owner.ToString(), receiver: project.Sector.Value.ToString(), beneficiary: project.Controller,
                         detail: PhaseFourTrim($"suspended=true;repair={PhaseFourJointRepairCost(project)};captor={port.Owner}", 200));
-                    PhaseFourMemory(project.Sector, "Joint Capture", $"Joint asset at {Catalog.Sector(project.Sector).Name} suspended by capture", -1,
+                    PhaseFourMemory(project.Sector, "Joint Capture", $"Joint asset at {Spec(project.Sector).Name} suspended by capture", -1,
                         $"pf:joint:{project.Id}:capture");
-                    Report($"Joint asset at {Catalog.Sector(project.Sector).Name} suspended by capture; access closed until repaired.", NoticeKind.Alert);
+                    Report($"Joint asset at {Spec(project.Sector).Name} suspended by capture; access closed until repaired.", NoticeKind.Alert);
                 }
                 continue;
             }
@@ -2443,7 +2443,7 @@ public sealed partial class Campaign
                 EmitFact(SettlementFactKind.AgreementChanged, $"commission:{record.Id}", $"commission:{record.Id}:delayed:{State.Tick}",
                     actor: Banner.Freehold.ToString(), receiver: record.Yard.Value.ToString(), beneficiary: record.Buyer,
                     detail: PhaseFourTrim($"interrupted={delay.SiegeInterrupted};reason={blocker}", 220));
-                Report($"Foreign commission {record.Id} interrupted at {Catalog.Sector(record.Yard).Name}: {blocker}", NoticeKind.Alert);
+                Report($"Foreign commission {record.Id} interrupted at {Spec(record.Yard).Name}: {blocker}", NoticeKind.Alert);
             }
         }
         while (delays.Count > 64) delays.RemoveAt(0);
@@ -2597,9 +2597,9 @@ public sealed partial class Campaign
             actor: Banner.Freehold.ToString(), receiver: sector.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: incident.WastedUnits, cost: incident.WastedCredits, material: incident.WastedMaterial,
             origin: sector, destination: sector, detail: PhaseFourTrim($"kind={risk.Kind};facility={incident.Facility};downtime={incident.RepairSeconds};avoidable={incident.Avoidable}", 220));
-        PhaseFourMemory(sector, "Industrial Failure", $"Failure at {Catalog.Sector(sector).Name}: {risk.Kind} at {incident.Facility}", -2,
+        PhaseFourMemory(sector, "Industrial Failure", $"Failure at {Spec(sector).Name}: {risk.Kind} at {incident.Facility}", -2,
             $"pf:incident:{incident.Id}");
-        Report($"Industrial failure at {Catalog.Sector(sector).Name} ({risk.Kind}, {incident.Facility}): downtime {incident.RepairSeconds}s. " +
+        Report($"Industrial failure at {Spec(sector).Name} ({risk.Kind}, {incident.Facility}): downtime {incident.RepairSeconds}s. " +
             $"Root cause: {incident.RootCause}", NoticeKind.Alert);
     }
 
@@ -2634,7 +2634,7 @@ public sealed partial class Campaign
             EmitFact(SettlementFactKind.RepairCompleted, $"pf-contractor:{incident.Id}", $"pf:incident:{incident.Id}:contractor-done:{State.Tick}",
                 actor: incident.Contractor ?? Banner.Freehold.ToString(), receiver: sector.Value.ToString(), beneficiary: Banner.Freehold,
                 cost: incident.ContractFee, detail: PhaseFourTrim($"facility={incident.Facility};contractor={incident.Contractor}", 200));
-            Report($"Contractor {incident.Contractor ?? "rival"} restored {Catalog.Sector(sector).Name} industry.", NoticeKind.Info);
+            Report($"Contractor {incident.Contractor ?? "rival"} restored {Spec(sector).Name} industry.", NoticeKind.Info);
             return;
         }
         if (!incident.DeclinedRepair || incident.Contractor is not null ||
@@ -2669,7 +2669,7 @@ public sealed partial class Campaign
             EmitFact(SettlementFactKind.AgreementChanged, $"pf-contractor:{incident.Id}", $"pf:incident:{incident.Id}:contractor-take:{banner}:{State.Tick}",
                 actor: banner.ToString(), receiver: sector.Value.ToString(), beneficiary: Banner.Freehold,
                 cost: fee, ship: ship.Id, detail: PhaseFourTrim($"facility={incident.Facility};contractor={banner};fee={fee}", 200));
-            Report($"Rival contractor {Catalog.Faction(banner).Name} took the declined repair at {Catalog.Sector(sector).Name} for {fee} cr.", NoticeKind.Info);
+            Report($"Rival contractor {Catalog.Faction(banner).Name} took the declined repair at {Spec(sector).Name} for {fee} cr.", NoticeKind.Info);
             return;
         }
         record.ContractorBlocker = "No rival contractor had feasible finances, fleet and access.";
@@ -2709,7 +2709,7 @@ public sealed partial class Campaign
                     EmitFact(SettlementFactKind.ProjectChanged, $"pf-incident:{down.Id}", $"pf:incident:{down.Id}:failed:{State.Tick}",
                         actor: Banner.Freehold.ToString(), receiver: sector.Id.Value.ToString(), beneficiary: Banner.Freehold,
                         detail: PhaseFourTrim($"kind={down.Kind};facility={down.Facility};stage=Failed", 200));
-                    Report($"Industrial incident {down.Id} at {Catalog.Sector(sector.Id).Name} is now Failed; rebuild {down.Facility} to recover.", NoticeKind.Alert);
+                    Report($"Industrial incident {down.Id} at {Spec(sector.Id).Name} is now Failed; rebuild {down.Facility} to recover.", NoticeKind.Alert);
                 }
             }
             var risk = PhaseFourIncidentRiskAt(sector.Id);
@@ -2730,7 +2730,7 @@ public sealed partial class Campaign
                 EmitFact(SettlementFactKind.ProjectChanged, $"pf-incident:{created.Id}", $"pf:incident:{created.Id}:warning:{State.Tick}",
                     actor: Banner.Freehold.ToString(), receiver: sector.Id.Value.ToString(), beneficiary: Banner.Freehold,
                     detail: PhaseFourTrim($"kind={risk.Kind};risk={risk.RiskPercent};avoidable={risk.Avoidable}", 200));
-                Report($"Industrial warning at {Catalog.Sector(sector.Id).Name}: {risk.Kind} risk {risk.RiskPercent}% ({risk.Factors}). " +
+                Report($"Industrial warning at {Spec(sector.Id).Name}: {risk.Kind} risk {risk.RiskPercent}% ({risk.Factors}). " +
                     "Maintain, quarantine or repair to avoid failure.", NoticeKind.Alert);
                 open = created;
             }
@@ -2789,9 +2789,9 @@ public sealed partial class Campaign
         record.RiskPercent = risk.RiskPercent;
         record.RiskKind = risk.Kind;
         PhaseFourLogStation(sector, "maintenance", $"Maintenance 25 cr + 1 Alloy; risk {risk.RiskPercent}%");
-        PhaseFourMemory(sector, "Industrial Maintenance", $"Maintained industry at {Catalog.Sector(sector).Name}; risk {risk.RiskPercent}%", 1,
+        PhaseFourMemory(sector, "Industrial Maintenance", $"Maintained industry at {Spec(sector).Name}; risk {risk.RiskPercent}%", 1,
             $"pf:maintain:{sector.Value}:{State.Tick}");
-        return ActionResult.Accept($"Maintained industry at {Catalog.Sector(sector).Name}: 25 cr + 1 Alloy; risk is now {risk.RiskPercent}% ({risk.Factors}).");
+        return ActionResult.Accept($"Maintained industry at {Spec(sector).Name}: 25 cr + 1 Alloy; risk is now {risk.RiskPercent}% ({risk.Factors}).");
     }
 
     public ActionResult PhaseFourQuarantineIndustry(SectorId sector)
@@ -2817,7 +2817,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.ProjectChanged, $"pf-quarantine:{sector.Value}", $"pf:quarantine:{sector.Value}:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: sector.Value.ToString(), beneficiary: Banner.Freehold,
             cost: 15, detail: PhaseFourTrim($"quarantined=true;risk={risk.RiskPercent};factors={risk.Factors}", 200));
-        return ActionResult.Accept($"Industry quarantined at {Catalog.Sector(sector).Name} for 90s; incident risk contained while isolated.");
+        return ActionResult.Accept($"Industry quarantined at {Spec(sector).Name} for 90s; incident risk contained while isolated.");
     }
 
     public ActionResult PhaseFourReleaseQuarantine(SectorId sector)
@@ -2832,7 +2832,7 @@ public sealed partial class Campaign
             isolate.ClosedTick = State.Tick;
         }
         PhaseFourLogStation(sector, "quarantine-lifted", "Quarantine released early");
-        return ActionResult.Accept($"Quarantine released at {Catalog.Sector(sector).Name}; normal monitoring resumes.");
+        return ActionResult.Accept($"Quarantine released at {Spec(sector).Name}; normal monitoring resumes.");
     }
 
     public ActionResult PhaseFourRepairIndustry(SectorId sector)
@@ -2871,9 +2871,9 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.RepairCompleted, $"pf-repair:{incident.Id}", $"pf:incident:{incident.Id}:repaired:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: sector.Value.ToString(), beneficiary: Banner.Freehold, cost: 60,
             detail: PhaseFourTrim($"facility={incident.Facility};kind={incident.Kind}", 200));
-        PhaseFourMemory(sector, "Industrial Repair", $"Repaired {incident.Facility} at {Catalog.Sector(sector).Name}", 1,
+        PhaseFourMemory(sector, "Industrial Repair", $"Repaired {incident.Facility} at {Spec(sector).Name}", 1,
             $"pf:repair:{incident.Id}");
-        return ActionResult.Accept($"Repaired {incident.Facility} at {Catalog.Sector(sector).Name} for 60 cr + 2 Alloy; downtime cleared.");
+        return ActionResult.Accept($"Repaired {incident.Facility} at {Spec(sector).Name} for 60 cr + 2 Alloy; downtime cleared.");
     }
 
     public ActionResult PhaseFourRebuildIndustry(SectorId sector)
@@ -2920,9 +2920,9 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.ProjectChanged, $"pf-rebuild:{incident.Id}", $"pf:incident:{incident.Id}:rebuilt:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: sector.Value.ToString(), beneficiary: Banner.Freehold, cost: 120,
             detail: PhaseFourTrim($"facility={incident.Facility};rebuild=true;kind={incident.Kind}", 200));
-        PhaseFourMemory(sector, "Industrial Rebuild", $"Rebuilt {incident.Facility} at {Catalog.Sector(sector).Name}", 2,
+        PhaseFourMemory(sector, "Industrial Rebuild", $"Rebuilt {incident.Facility} at {Spec(sector).Name}", 2,
             $"pf:rebuild:{incident.Id}");
-        return ActionResult.Accept($"Rebuilt {incident.Facility} at {Catalog.Sector(sector).Name} for 120 cr, 3 Alloy and 2 Cells; " +
+        return ActionResult.Accept($"Rebuilt {incident.Facility} at {Spec(sector).Name} for 120 cr, 3 Alloy and 2 Cells; " +
             "wear reset and dock readiness restored.");
     }
 
@@ -2941,7 +2941,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.AgreementChanged, $"pf-decline:{incident.Id}", $"pf:incident:{incident.Id}:declined:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: sector.Value.ToString(), beneficiary: Banner.Freehold,
             detail: PhaseFourTrim($"facility={incident.Facility};declined=true", 200));
-        return ActionResult.Accept($"Declined repair of {incident.Facility} at {Catalog.Sector(sector).Name}; rivals with feasible finances, fleet and access may take the contract.");
+        return ActionResult.Accept($"Declined repair of {incident.Facility} at {Spec(sector).Name}; rivals with feasible finances, fleet and access may take the contract.");
     }
 
     public IReadOnlyList<PhaseFourWasteEntry> PhaseFourWasteLedger(SectorId sector) =>
@@ -3168,7 +3168,7 @@ public sealed partial class Campaign
             PhaseFourIndustryRecord(sector).WarningRaised = false;
         }
         PhaseFourLogStation(sector, "delegated-work", $"Paid {cost} cr; wear and temperature reduced");
-        message = $"Delegated work at {Catalog.Sector(sector).Name} completed for {cost:N0} cr from treasury.";
+        message = $"Delegated work at {Spec(sector).Name} completed for {cost:N0} cr from treasury.";
         return ActionResult.Accept(message);
 
         static bool creditsOverflow(int funds, int value) => (long)funds + value > int.MaxValue;
@@ -3431,7 +3431,7 @@ public sealed partial class Campaign
             record.CompletedByRival = true;
             record.CompletedTick = State.Tick;
             record.Rival = banner;
-            reason = $"Solved by {Catalog.Faction(banner).Name} from {Catalog.Sector(source.Id).Name} with {ship.Name}.";
+            reason = $"Solved by {Catalog.Faction(banner).Name} from {Spec(source.Id).Name} with {ship.Name}.";
             record.Reason = reason;
             identity.Trust = Math.Clamp(identity.Trust - 3, 0, 100);
             identity.BranchTrust[(int)Branch.Transit] = Math.Max(0, identity.BranchTrust[(int)Branch.Transit] - 5);
@@ -3443,7 +3443,7 @@ public sealed partial class Campaign
                 receiver: item.Sector.Value.ToString(), beneficiary: banner, quantity: item.Units,
                 origin: source.Id, destination: item.Sector, material: item.Material,
                 detail: PhaseFourTrim($"ignored=true;solver={banner};ship={ship.Id.Value}", 200));
-            Report($"Rival {Catalog.Faction(banner).Name} completed ignored supply work at {Catalog.Sector(item.Sector).Name} " +
+            Report($"Rival {Catalog.Faction(banner).Name} completed ignored supply work at {Spec(item.Sector).Name} " +
                 $"({item.Units} t {item.Material}).", NoticeKind.Alert);
             return true;
         }

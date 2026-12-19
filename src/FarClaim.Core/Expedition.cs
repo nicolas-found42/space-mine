@@ -17,96 +17,33 @@ public sealed partial class Campaign
     }
 
     private static readonly int[] FixedStartingSectors = [0, 4, 5, 8, 9];
-    private static readonly int[] InnerCoreConnectors = [1, 3];
 
     private static bool IsExclusionEligible(int id) =>
         (uint)id < Catalog.SectorCount && !FixedStartingSectors.Contains(id);
 
-    // Stable catalog IDs preserve replay and save compatibility. Smaller charts prune only
-    // unoccupied systems, retaining a connected graph including every starting station.
-    public static CampaignConfig GenerateChart(int seed, int systems, int deadspace, bool generated = false)
-    {
-        if (systems is < 9 or > Catalog.SectorCount || deadspace < 0 || deadspace > systems - 7)
-            throw new ArgumentOutOfRangeException(nameof(systems));
-        var config = new CampaignConfig { Seed = seed };
-        LaneNetwork network;
-        if (generated)
-        {
-            config.Lanes = LaneNetwork.Generate(seed);
-            network = LaneNetwork.Build(config.Lanes, 0) ?? throw new InvalidOperationException("Generated chart was disconnected.");
-        }
-        else network = LaneNetwork.Classic;
-
-        var random = new Random(seed);
-        var coreTarget = systems - deadspace;
-        var keep = new HashSet<int>(FixedStartingSectors);
-        foreach (var id in InnerCoreConnectors) keep.Add(id);
-        // The inner core is connected on both the classic and seeded lane charts.
-        var frontier = new List<int>();
-        var inFrontier = new bool[Catalog.SectorCount];
-        void AddFrontier(int id)
-        {
-            if ((uint)id >= (uint)Catalog.SectorCount || keep.Contains(id) || inFrontier[id]) return;
-            inFrontier[id] = true;
-            frontier.Add(id);
-        }
-        foreach (var id in keep)
-            foreach (var neighbor in network.Neighbors(new(id)))
-                AddFrontier(neighbor.Value);
-        while (keep.Count < coreTarget && frontier.Count > 0)
-        {
-            var pick = random.Next(frontier.Count);
-            var id = frontier[pick];
-            frontier[pick] = frontier[^1];
-            frontier.RemoveAt(frontier.Count - 1);
-            inFrontier[id] = false;
-            if (!keep.Add(id)) continue;
-            foreach (var neighbor in network.Neighbors(new(id)))
-                AddFrontier(neighbor.Value);
-        }
-        if (keep.Count != coreTarget)
-            throw new InvalidOperationException("No connected chart supports this expedition.");
-
-        var deadspaceIds = new List<int>(deadspace);
-        if (deadspace > 0)
-        {
-            var pool = Enumerable.Range(0, Catalog.SectorCount)
-                .Where(id => !keep.Contains(id) && IsExclusionEligible(id)).ToList();
-            random.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pool));
-            while (deadspaceIds.Count < deadspace)
-            {
-                var found = false;
-                for (var i = 0; i < pool.Count; i++)
-                {
-                    var candidate = pool[i];
-                    if (deadspaceIds.Contains(candidate)) continue;
-                    var attached = false;
-                    foreach (var neighbor in network.Neighbors(new(candidate)))
-                        if (keep.Contains(neighbor.Value) || deadspaceIds.Contains(neighbor.Value)) { attached = true; break; }
-                    if (!attached) continue;
-                    deadspaceIds.Add(candidate);
-                    found = true;
-                    break;
-                }
-                if (!found) throw new InvalidOperationException("No chart passage supports this expedition.");
-            }
-        }
-        for (var id = 0; id < Catalog.SectorCount; id++)
-            if (!keep.Contains(id) && !deadspaceIds.Contains(id)) config.Uncharted.Add(id);
-        config.DeadspaceSectors.AddRange(deadspaceIds);
-        return config;
-    }
+    public static CampaignConfig GenerateChart(int seed, int systems, int deadspace, bool dense = false) =>
+        GalaxyGenerator.Create(seed, systems, deadspace, dense);
 
     public bool Charted(SectorId id) => Valid(id) && State.Config?.Uncharted.Contains(id.Value) != true;
 
-    private static bool ValidConfig(CampaignConfig c)
+    private static bool ValidConfig(CampaignConfig c, out LaneNetwork? network)
     {
+        network = null;
         if (c.SecurityRadius is < 0 or > 2 || c.RivalCount is < 0 or > 3 || !float.IsFinite(c.CrisisStrength) || c.CrisisStrength is < .5f or > 2f ||
             !float.IsFinite(c.AsteroidRichness) || c.AsteroidRichness is < .5f or > 2 ||
             !float.IsFinite(c.RivalAggression) || c.RivalAggression is < 0 or > 2 ||
             c.Uncharted is null || c.DeadspaceSectors is null) return false;
+        if (c.Geography is { } specs && (c.Lanes is null || specs.Length != Catalog.SectorCount ||
+            specs.Any(s => s is null || string.IsNullOrWhiteSpace(s.Name) || s.Name.Length > 32 ||
+                s.Mark is not { Length: 2 } || s.Survey is not { Length: > 0 and <= 256 } ||
+                !Finite(s.Map) || s.Map.X is < 0 or > 1 || s.Map.Y is < 0 or > 1 ||
+                !Enum.IsDefined(s.Biome) || !Raw(s.Ore) || !Raw(s.Trace) || s.Ore == s.Trace) ||
+            specs.DistinctBy(s => s.Mark).Count() != specs.Length ||
+            specs.DistinctBy(s => s.Name).Count() != specs.Length ||
+            specs.DistinctBy(s => s.Map).Count() != specs.Length)) return false;
+        static bool Raw(Material m) => m is Material.Ore or Material.Ice or Material.Silica or Material.Relics;
         var excluded = c.Uncharted.Concat(c.DeadspaceSectors).ToList();
-        var network = LaneNetwork.Build(c.Lanes, c.LaneRevision);
+        network = LaneNetwork.Build(c.Lanes, c.LaneRevision, c.Geography);
         return network != null && c.LaneRevision >= 0 && excluded.Count <= Catalog.SectorCount - 7 &&
             excluded.All(IsExclusionEligible) &&
             excluded.Distinct().Count() == excluded.Count && network.Reaches(c.Uncharted);
@@ -114,7 +51,7 @@ public sealed partial class Campaign
 
     private static bool ValidExpedition(CampaignState state)
     {
-        if (state.Config is { } c && (c.Seed != state.Seed || !ValidConfig(c) ||
+        if (state.Config is { } c && (c.Seed != state.Seed || !ValidConfig(c, out _) ||
             c.Uncharted.Any(id => state.Sectors[id]?.Port is not null || state.Ships.Any(s => s?.Sector.Value == id))))
             return false;
         if (state.Exploration is not { } exp) return true;

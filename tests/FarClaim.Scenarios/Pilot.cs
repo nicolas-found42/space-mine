@@ -237,7 +237,7 @@ internal sealed partial class Pilot(int seed, bool recordProof = false, Campaign
         for (var attempt = 0; attempt < FlightLaw.MaxSteps; attempt++)
         {
             Check.That(Ship.Sector == originSector && !Ship.Docked,
-                $"Flight to {target} was interrupted in {Catalog.Sector(Ship.Sector).Name}: {Ship.Name}, hull {Ship.HitPoints:0}.");
+                $"Flight to {target} was interrupted in {Game.Spec(Ship.Sector).Name}: {Ship.Name}, hull {Ship.HitPoints:0}.");
             var position = Ship.Position;
             var drift = Ship.Velocity;
             var delta = target - position;
@@ -325,7 +325,7 @@ internal sealed partial class Pilot(int seed, bool recordProof = false, Campaign
         {
             Check.That(Game.FindLane(Ship.Sector, at, Banner.Freehold, true, out var next, out _),
                 $"Autopilot cannot route to destination. No Freehold lane from {Ship.Sector} to {at} after {jumps} jumps.");
-            var gate = Campaign.Gate(Ship.Sector, next);
+            var gate = Game.GatePosition(Ship.Sector, next);
             FlyTo(gate, FlightLaw.GateRadius, FlightLaw.GateSpeed);
             if (Ship.JumpCooldown > 0)
             {

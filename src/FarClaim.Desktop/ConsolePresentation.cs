@@ -153,7 +153,7 @@ internal sealed partial class FarClaimGame
     private void PresentConsole()
     {
         var size = GraphicsDevice.PresentationParameters;
-        var sector = Catalog.Sector(campaign.Flagship.Sector);
+        var sector = campaign.Spec(campaign.Flagship.Sector);
         draw.Batch.Draw(art.Sky(sector.Biome), new Rectangle(0, 0, size.BackBufferWidth, size.BackBufferHeight),
             Ink.Mix(Ink.Background, Color.White, .20f));
         PresentSceneRegion(consoleHeader, ConsoleHeaderSource);

@@ -20,7 +20,7 @@ internal sealed partial class FarClaimGame
         switch (frame)
         {
             case 54:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 var rocks = campaign.Local.Rocks.Take(2).ToArray();
                 campaign.Local.Rocks.Clear();

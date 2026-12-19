@@ -641,7 +641,7 @@ public sealed partial class Campaign
         if (ship.JumpCooldown > 0)
             return ActionResult.Reject(
                 $"Jump drive recharging: {MathF.Ceiling(ship.JumpCooldown * StepTime):0} s before the next lane.");
-        var gap = Vector2.DistanceSquared(ship.Position, Gate(ship.Sector, destination));
+        var gap = Vector2.DistanceSquared(ship.Position, GatePosition(ship.Sector, destination));
         if (gap > JumpRadius * JumpRadius)
             return ActionResult.Reject(
                 $"Reach the selected jump marker first. {MathF.Ceiling(MathF.Sqrt(gap) - JumpRadius):0} u to go.");
@@ -654,7 +654,7 @@ public sealed partial class Campaign
         var exit = FlightDynamics.LaneExitSpeed(ship.Velocity.Length(), top);
         ship.Sector = destination;
         ship.Next = destination;
-        ship.Position = Gate(destination, from) * 0.93f;
+        ship.Position = GatePosition(destination, from) * 0.93f;
         ship.Heading = Angle(-ship.Position);
         ship.TurnSpeed = 0;
         ship.Velocity = Unit(ship.Heading) * exit;
@@ -678,7 +678,7 @@ public sealed partial class Campaign
         State.Progress.VisitedMask = State.Progress.VisitedMask.With(destination.Value);
         Emit(NoticeKind.Jump, ship.Position, default, ship.Banner);
         var crossing = fastGate ? "Jump gate clear" : "Lane clear";
-        return ActionResult.Accept($"{crossing}. Entering {Catalog.Sector(destination).Name}." +
+        return ActionResult.Accept($"{crossing}. Entering {Spec(destination).Name}." +
             (tariff > 0 ? $" Paid {tariff} cr Meridian dues." : ""));
     }
 

@@ -22,7 +22,7 @@ public sealed partial class Campaign
         if (conditions.Distance is < 50 or > 500) throw new ArgumentOutOfRangeException(nameof(conditions));
         if (!Enum.IsDefined(conditions.Cut) || conditions.Grade is < 1 or > 4 || conditions.Feed is not (Material.Ore or Material.Silica or Material.Ice))
             throw new ArgumentOutOfRangeException(nameof(conditions));
-        var sim = New();
+        var sim = Legacy();
         var ship = sim.Flagship;
         var belt = sim.Local;
         ship.Hull = hull;

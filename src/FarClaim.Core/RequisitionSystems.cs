@@ -88,7 +88,7 @@ public sealed partial class Campaign
         }
         if (supplier is not { } chosen || carrier is not { } haul)
             return new(target, default, default, 0, 0, 0, 0, 0, 0, 0, false, 0,
-                $"No owned supplier with 12 Alloy and 6 Cells plus an available carrier can reach {Catalog.Sector(target).Name}.");
+                $"No owned supplier with 12 Alloy and 6 Cells plus an available carrier can reach {Spec(target).Name}.");
         var buy = RequisitionAlloy * RequisitionAlloyPrice + RequisitionCells * RequisitionCellsPrice;
         var fuelCost = hops * RequisitionFuelPrice;
         var payerPort = depot.Funds >= totalCost;
@@ -124,9 +124,9 @@ public sealed partial class Campaign
         };
         (State.Requisitions ??= []).Add(run);
         ship.Order = Order.StandbyAt(ship.Sector);
-        return ActionResult.Accept($"Requisition Convoy mobilized from {Catalog.Sector(quote.Supplier).Name} with {ship.Name}: " +
+        return ActionResult.Accept($"Requisition Convoy mobilized from {Spec(quote.Supplier).Name} with {ship.Name}: " +
             $"{quote.Alloy} Alloy + {quote.Cells} Cells, {quote.Total} cr paid by " +
-            $"{(quote.PayerIsPort ? Catalog.Sector(target).Name + " depot" : "the company treasury")}, " +
+            $"{(quote.PayerIsPort ? Spec(target).Name + " depot" : "the company treasury")}, " +
             $"{quote.Hops} hops / {RequisitionFuelPrice * quote.Hops} cr fuel, wage {quote.Wage} cr.");
     }
 
@@ -176,7 +176,7 @@ public sealed partial class Campaign
                 RecordStockFlow(source, Material.Cells, StockPool.Depot, -cells);
                 ship.Cargo = ship.Cargo.Add(Material.Alloy, alloy).Add(Material.Cells, cells);
                 run.Phase = RequisitionPhase.ToTarget;
-                ship.Status = $"Requisition loaded for {Catalog.Sector(run.Target).Name}";
+                ship.Status = $"Requisition loaded for {Spec(run.Target).Name}";
             }
             else if (run.Phase == RequisitionPhase.ToTarget)
             {
@@ -231,7 +231,7 @@ public sealed partial class Campaign
                     run.Note = "delivered";
                     if (run.HasRetained && ship.Alive) ship.Order = run.RetainedOrder;
                     ship.Status = "Requisition delivered";
-                    Report($"Requisition Convoy delivered 12 Alloy and 6 Cells to {Catalog.Sector(run.Target).Name}.", NoticeKind.Trade);
+                    Report($"Requisition Convoy delivered 12 Alloy and 6 Cells to {Spec(run.Target).Name}.", NoticeKind.Trade);
                 }
             }
         }

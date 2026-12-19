@@ -9,6 +9,7 @@ public enum SideObjectiveKind { CoolHeat, RefineSurplusOre, RefuelLowRelay, Assi
 
 public sealed partial class CampaignConfig
 {
+    public SectorSpec[]? Geography { get; set; }
     public int Seed { get; set; } = 41702;
     public float AsteroidRichness { get; set; } = 1.0f;
     public float RivalAggression { get; set; } = 1.0f;
@@ -35,17 +36,26 @@ public sealed partial class Campaign
     public static Campaign NewConfigured(CampaignConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
-        if (!ValidConfig(config)) throw new ArgumentException("Invalid or disconnected campaign chart.", nameof(config));
-        var campaign = New(config.Seed, config.Lanes);
-        campaign.State.Config = new()
+        if (config.Uncharted is null || config.DeadspaceSectors is null ||
+            (config.Lanes is null) != (config.Geography is null))
+            throw new ArgumentException("A custom chart needs both sectors and lanes.", nameof(config));
+        var chart = config.Lanes is null ? GenerateChart(config.Seed, Catalog.SectorCount, 0) : config;
+        var copy = new CampaignConfig()
         {
             Seed = config.Seed, AsteroidRichness = config.AsteroidRichness, RivalAggression = config.RivalAggression,
             SecurityRadius = config.SecurityRadius, RivalCount = config.RivalCount, CrisisStrength = config.CrisisStrength,
             CrisisEnabled = config.CrisisEnabled, Ironman = config.Ironman, PeacefulSandbox = config.PeacefulSandbox,
             RelaxedDeadlines = config.RelaxedDeadlines,
-            Lanes = campaign.State.Config?.Lanes, LaneRevision = config.LaneRevision,
+            Geography = chart.Geography?.ToArray(), Lanes = chart.Lanes?.ToList(), LaneRevision = config.LaneRevision,
             Uncharted = [.. config.Uncharted], DeadspaceSectors = [.. config.DeadspaceSectors]
         };
+        if (!ValidConfig(copy, out var network))
+            throw new ArgumentException("Invalid or disconnected campaign chart.", nameof(config));
+        var campaign = new Campaign(new() { Seed = config.Seed, Random = MixSeed(config.Seed), Config = copy })
+        {
+            laneNetwork = network
+        };
+        campaign.Populate();
         // Inactive houses retain public ports and treaty access, but field no competing fleet.
         if (config.RivalCount < 3)
         {
@@ -107,7 +117,7 @@ public sealed partial class Campaign
         {
             if (sector.Port is { Owner: Banner.Freehold, SupplySeconds: > 0 and < 8 } p && p.Has(Facility.Relay))
             {
-                list.Add(new(SideObjectiveKind.RefuelLowRelay, $"Refuel {Catalog.Sector(sector.Id).Name} Relay",
+                list.Add(new(SideObjectiveKind.RefuelLowRelay, $"Refuel {Spec(sector.Id).Name} Relay",
                     $"Only {p.SupplySeconds}s of flux reserve left — dispatch a hauler with Cells."));
                 break;
             }
@@ -137,7 +147,7 @@ public sealed partial class Campaign
         State.Bookmarks ??= [];
         var id = Enumerable.Range(1, 128).First(i => !State.Bookmarks.Any(b => b.Id == i));
         State.Bookmarks.Add(new TacticalBookmark(id, cmd.Sector, label, cmd.Position));
-        return ActionResult.Accept($"Dropped tactical bookmark '{label}' in {Catalog.Sector(cmd.Sector).Name}.");
+        return ActionResult.Accept($"Dropped tactical bookmark '{label}' in {Spec(cmd.Sector).Name}.");
     }
 
     public bool TryGetOverviewPosition(OverviewContact contact, out Vector2 position, out string label)
@@ -157,7 +167,7 @@ public sealed partial class Campaign
                 return true;
             case OverviewContactKind.Port when contact.Id == sector.Id.Value && sector.Port is not null:
                 position = Vector2.Zero;
-                label = Catalog.Sector(sector.Id).Name + " Port";
+                label = Spec(sector.Id).Name + " Port";
                 return true;
             case OverviewContactKind.Bookmark when State.Bookmarks?.Find(bookmark => bookmark.Id == contact.Id &&
                 bookmark.Sector == sector.Id) is { } bookmark:
@@ -212,7 +222,7 @@ public sealed partial class Campaign
         else if (tab == OverviewTab.Structures)
         {
             if (sector.Port is { } p)
-                rows.Add(new(Catalog.Sector(sector.Id).Name + " Port", p.Owner.ToString(), ship.Position.Length(), $"L{p.Level} {p.Integrity}/{p.MaximumIntegrity}",
+                rows.Add(new(Spec(sector.Id).Name + " Port", p.Owner.ToString(), ship.Position.Length(), $"L{p.Level} {p.Integrity}/{p.MaximumIntegrity}",
                     new(OverviewContactKind.Port, sector.Id.Value), Vector2.Zero, p.Owner));
             if (State.Bookmarks is not null)
                 foreach (var bm in State.Bookmarks)

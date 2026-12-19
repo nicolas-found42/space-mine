@@ -12,7 +12,7 @@ internal sealed partial class FarClaimGame
     private void DrawRaiderHunt(Ship ship, int y)
     {
         if (ship.Hunt is { } hunt)
-            DrawTrimmed($"HUNTING {campaign.RaiderHuntLabel(hunt.Fleet).ToUpperInvariant()} · {Catalog.Sector(hunt.Sector).Mark}",
+            DrawTrimmed($"HUNTING {campaign.RaiderHuntLabel(hunt.Fleet).ToUpperInvariant()} · {campaign.Spec(hunt.Sector).Mark}",
                 489, y - 20, 880, 13, Ink.Red);
         var fleets = campaign.RaiderFleets;
         if (fleets.Count == 0)

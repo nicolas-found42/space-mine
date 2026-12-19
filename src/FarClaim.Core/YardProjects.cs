@@ -81,7 +81,7 @@ public sealed partial class Campaign
         if (copyRuns > 0) blueprint!.RunsRemaining -= copyRuns;
         port.Build = project;
         TryFundYardHull(port, at, project);
-        return ActionResult.Accept($"{spec.Name} queued at {Catalog.Sector(at).Name}.");
+        return ActionResult.Accept($"{spec.Name} queued at {Spec(at).Name}.");
     }
 
     private static int ReservedRuns(BlueprintRecord? blueprint, int count) =>
@@ -154,7 +154,7 @@ public sealed partial class Campaign
                 material: material, units: project.StagedInputs[material]);
         port.Build = project with { Phase = YardPhase.Building, StagedInputs = default };
         if (project.Buyer == Banner.Freehold)
-            Report($"{Catalog.Ship(project.Hull).Name} materials committed at {Catalog.Sector(at).Name}.", NoticeKind.Info);
+            Report($"{Catalog.Ship(project.Hull).Name} materials committed at {Spec(at).Name}.", NoticeKind.Info);
     }
 
     private int YardWorkRate(SectorId at, Port port)
@@ -199,7 +199,7 @@ public sealed partial class Campaign
         {
             if (project.Squadron is { } squadId)
                 OnSquadronHullLaunched(squadId, ship);
-            Report($"{ship.Name} launched at {Catalog.Sector(sector.Id).Name}. Recruit crew in Fleet.", NoticeKind.Claim);
+            Report($"{ship.Name} launched at {Spec(sector.Id).Name}. Recruit crew in Fleet.", NoticeKind.Claim);
         }
         else
             ship.Order = RivalHullOrder(ship, sector.Id, port);

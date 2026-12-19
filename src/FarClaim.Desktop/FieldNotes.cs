@@ -139,7 +139,7 @@ internal sealed partial class FarClaimGame
                 "Open Freight. Review the two-period cells agreement. It needs two owned ports and 40 credits for each period. Sign once. Check Fleet for a matching haul from Wake.",
                 "Check the booked count and the actual receipts separately. A blocked lane can leave a funded delivery outstanding."),
             32 when campaign.State.PhaseFive?.Reconstructions?.LastOrDefault() is { } works =>
-                ($"Rebuilding {Catalog.Sector(works.Sector).Name} · {works.CompletedWork}/{works.TotalWork} work done. Housing comes before power, repairs, returning workers and production.",
+                ($"Rebuilding {campaign.Spec(works.Sector).Name} · {works.CompletedWork}/{works.TotalWork} work done. Housing comes before power, repairs, returning workers and production.",
                 "Let time pass. Keep an eye on your routes and wait for the completion notice. The work is funded. You do not need another schedule.",
                 "Check the completed schedule in People, then inspect prosperity and essential cover in Industry."),
             32 => ("Rebuilding in place restores services and housing. Evacuation instead needs transport and reserved housing at another port.",
@@ -197,7 +197,7 @@ internal sealed partial class FarClaimGame
     {
         var ship = campaign.Flagship;
         (string, Action) Station(ServicePage page, SectorId sector) =>
-            ($"{Catalog.Sector(sector).Mark} · {page.ToString().ToUpperInvariant()}", () =>
+            ($"{campaign.Spec(sector).Mark} · {page.ToString().ToUpperInvariant()}", () =>
             {
                 selectedSector = sector;
                 service = page;
@@ -209,7 +209,7 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Station);
             });
         (string, Action) Chart(SectorId sector, ChartLayer chart, bool embassy = false) =>
-            ($"{Catalog.Sector(sector).Name} · {(embassy ? "Embassy" : chart)}", () =>
+            ($"{campaign.Spec(sector).Name} · {(embassy ? "Embassy" : chart)}", () =>
             {
                 ChooseAtlasLayer(chart);
                 Navigate(Deck.Atlas);

@@ -42,7 +42,7 @@ public sealed partial class Campaign
             port.Stock -= cost;
             RecordDepotUse(port, cost);
             rock.Bored = true;
-            var spec = Catalog.Sector(cmd.Sector);
+            var spec = Spec(cmd.Sector);
             var signal = unchecked((uint)(rock.Id.Value * 31 + State.Seed));
             // The bore reaches a buried stratum. Surface mining can continue independently.
             var site = new Deposit
@@ -108,7 +108,7 @@ public sealed partial class Campaign
         if (tap.Remaining == 0) tap.Mode = TapMode.Idle;
         tap.NextCycle = tap.Mode == TapMode.Idle ? 0 : State.Tick + tap.Seconds * TicksPerSecond;
         if (tap.Remaining == 0 || tap.Stored == Deposit.BinSize)
-            Report($"{Catalog.Sector(sector.Id).Name} · drain {tap.Stored} t from the extractor in Mining (V).", NoticeKind.Info);
+            Report($"{Spec(sector.Id).Name} · drain {tap.Stored} t from the extractor in Mining (V).", NoticeKind.Info);
     }
 
     private static bool ValidDeposit(CampaignState state, Deposit tap) =>
