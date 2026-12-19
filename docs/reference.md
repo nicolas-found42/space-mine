@@ -28,7 +28,9 @@ Read an opening [recording](learn.md#simulation-and-replay) from the given direc
 
 ### --playtest
 
-Replay a recorded campaign from a directory through the [desktop client](learn.md#rendering-and-diagnostics). Longer routes apply most commands directly.
+Replay a recorded campaign from a directory through the [desktop client](learn.md#rendering-and-diagnostics). Longer routes apply most commands directly. Use [every-tick replay](#FAR_CLAIM_PLAYTEST_EVERY_TICK) to measure flight at normal simulation granularity.
+
+The replay writes draw-thread timings in milliseconds. `cockpit-draw-cpu.csv` covers cockpit draws after warmup, excluding image captures. `fragment-build-cpu.csv` covers every new asteroid tile, including warmup and captures. It includes atlas upload submission and excludes background work, deferred outlines and GPU execution. Both files contain one value per sample and are omitted for empty series.
 
 ### --capture
 
@@ -223,3 +225,7 @@ Hide the [benchmark](learn.md#rendering-and-diagnostics) window and disable the 
 ### FAR_CLAIM_BENCHMARK_SECONDS
 
 Set the timed [benchmark](learn.md#rendering-and-diagnostics) duration to 3–120 seconds. Defaults to 60.
+
+### FAR_CLAIM_PLAYTEST_EVERY_TICK
+
+Set to `1` with [`--playtest`](#--playtest) to draw after each simulation tick. The default advances up to 120 ticks per draw. Both [rendering modes](learn.md#rendering-and-diagnostics) run as fast as possible without waiting for display refresh.

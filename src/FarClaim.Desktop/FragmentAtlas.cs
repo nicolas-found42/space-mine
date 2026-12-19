@@ -75,8 +75,13 @@ internal sealed class FragmentAtlas : IDisposable
         var y = index / Columns * Pitch;
         // Duplicate the edge to preserve the old standalone texture's clamp sampling.
         for (var row = 0; row < Pitch; row++)
-        for (var column = 0; column < Pitch; column++)
-            padded[row * Pitch + column] = pixels[Math.Clamp(row - 1, 0, Size - 1) * Size + Math.Clamp(column - 1, 0, Size - 1)];
+        {
+            var source = pixels.AsSpan(Math.Clamp(row - 1, 0, Size - 1) * Size, Size);
+            var target = padded.AsSpan(row * Pitch, Pitch);
+            source.CopyTo(target[1..]);
+            target[0] = source[0];
+            target[^1] = source[^1];
+        }
         try
         {
             page.Texture.SetData(0, new Rectangle(x, y, Pitch, Pitch), padded, 0, padded.Length);

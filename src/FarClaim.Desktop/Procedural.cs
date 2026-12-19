@@ -8,7 +8,7 @@ internal sealed partial class Procedural : IDisposable
 {
     public const int EngineeringTextureSize = 384;
     private const int HullTextureSize = 320;
-    private const int RockTextureSize = 320;
+    internal const int RockTextureSize = 320;
     private const int HomeStationSize = 640;
     private const int BlueprintWidth = 800;
     private const int BlueprintHeight = 450;
@@ -146,7 +146,7 @@ internal sealed partial class Procedural : IDisposable
     {
         var slot = Wrap((int)biome, BiomeSlots);
         var variant = Wrap(serial, RockVariants);
-        return rocks[slot, variant] ??= RockTile(device, (Biome)slot, variant);
+        return rocks[slot, variant] ??= Bake(device, RockTextureSize, RockTextureSize, RockShader((Biome)slot, variant));
     }
     public Texture2D Sky(Biome biome)
     {
@@ -242,6 +242,7 @@ internal sealed partial class Procedural : IDisposable
                 for (var sx = left; sx < right; sx++)
                 {
                     var pixel = pixels[sy * width + sx];
+                    if (pixel.A == 0) continue;
                     covered += pixel.A;
                     color += Lin.From(pixel) * pixel.A;
                 }
@@ -1205,8 +1206,11 @@ internal sealed partial class Procedural : IDisposable
         return LowestRim + (HighestRim - LowestRim) * level;
     }
 
-    private static Texture2D RockTile(GraphicsDevice device, Biome biome, int index)
+    // Fragments sample the same texels as the full rock texture, without a GPU round trip.
+    internal static Func<int, int, Color> RockShader(Biome biome, int serial)
     {
+        biome = (Biome)Wrap((int)biome, BiomeSlots);
+        var index = Wrap(serial, RockVariants);
         const int Lobes = 11;
         const float Half = (RockTextureSize - 1) * .5f;
         // Facet cells across the rock radius, and the stretch that makes them read as
@@ -1253,7 +1257,7 @@ internal sealed partial class Procedural : IDisposable
             _ => Vector2.One
         };
 
-        return Bake(device, RockTextureSize, RockTextureSize, (x, y) =>
+        return (x, y) =>
         {
             var px = (x / Half - 1f) * aspect.X;
             var py = (y / Half - 1f) * aspect.Y;
@@ -1324,7 +1328,7 @@ internal sealed partial class Procedural : IDisposable
             lit *= 1f - .26f * (1f - Smooth(gap / .16f));      // creases between facets
             lit *= .70f + .30f * Smooth((1f - d) / .22f);      // limb occlusion
             return Encode(lit, cover, x, y);
-        });
+        };
     }
 
     private static Texture2D SkyTile(GraphicsDevice device, Biome biome)

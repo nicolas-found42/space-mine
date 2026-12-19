@@ -451,6 +451,35 @@ internal sealed partial class FarClaimGame
         }
     }
 
+    private Rectangle SceneryBounds => new(0, 84, Width, FlightSafe.Bottom - 84);
+    private readonly List<(Rock Rock, FragmentVisual Visual)> flightRocks = [];
+    private readonly List<(Flotsam Debris, FragmentVisual? Visual)> flightFlotsam = [];
+
+    // Updating a texture after submitting the sky can stall DesktopGL until the
+    // preceding draws finish. Upload in painter order before starting the scene.
+    private void PrepareFlightFragments()
+    {
+        // Reloading the same chart can reuse prepared pixels. FragmentTile still
+        // checks the complete silhouette, even for a different save with this seed.
+        if (preparedSeed != campaign.State.Seed) PrepareBelts();
+        flightRocks.Clear();
+        flightFlotsam.Clear();
+        var current = campaign.Local;
+        var biome = Catalog.Sector(current.Id).Biome;
+        var bounds = SceneryBounds;
+        foreach (var rock in current.Rocks)
+        {
+            // Keep partial silhouettes even when one edge extends behind the cockpit.
+            if (bounds.Intersects(WorldBox(rock.Position, rock.Bounds + Campaign.CloudRadius + 65)))
+                flightRocks.Add((rock, FragmentTile(rock.Shape, biome, rock.Material)));
+        }
+        foreach (var debris in current.Flotsam)
+        {
+            if (bounds.Intersects(WorldBox(debris.Position, debris.Body?.Extent ?? 24)))
+                flightFlotsam.Add((debris, debris.Body is { } piece ? FragmentTile(piece, biome, debris.Material) : null));
+        }
+    }
+
     private void DrawFlight()
     {
         var current = campaign.Local;
@@ -463,7 +492,7 @@ internal sealed partial class FarClaimGame
         seismographTrace = 0;
         seismographEnergy = 0;
         PrepareFlightLayout(current, ship);
-        var sceneryBounds = new Rectangle(0, 84, Width, FlightSafe.Bottom - 84);
+        var sceneryBounds = SceneryBounds;
         draw.UseWorldPrimitives(fragmentAtlas.WorldPrimitives(GraphicsDevice));
         GraphicsDevice.ScissorRectangle = ScenePixels(sceneryBounds);
         draw.Begin(RenderWorldMatrix, scissor: true);
@@ -509,17 +538,14 @@ internal sealed partial class FarClaimGame
                 (int)MathF.Ceiling(18 * draw.UiScale) + 8), Ink.Alpha(Ink.Background, 190));
             draw.Center(gateLabel, center + new Vector2(0, -22), 18, color);
         }
-        foreach (var rock in current.Rocks)
+        foreach (var (rock, visual) in flightRocks)
         {
-            // Scissor partial silhouettes just like stations. A large outcrop
-            // remains solid even when one edge extends behind the cockpit.
-            if (!sceneryBounds.Intersects(WorldBox(rock.Position, rock.Bounds + Campaign.CloudRadius + 65))) continue;
             var point = X(rock.Position);
             var radius = rock.Bounds;
             var tint = rock.Scanned ? Procedural.Materials[(int)rock.Material] : Ink.Faint;
             if (rock is { Scanned: true, Material: Material.Ice } && !compressedContacts)
                 DrawVapor(rock);
-            DrawStone(spec.Biome, rock, point, radius * 2.45f, 1 / FlightZoom);
+            DrawStone(spec.Biome, rock, point, radius * 2.45f, 1 / FlightZoom, visual);
             DrawScarEmbers(spec.Biome, rock, point, radius * 2.45f);
             if (rock.Body != null && !compressedContacts && Numerics.DistanceSquared(ship.Position, rock.Position) < 640 * 640)
                 DrawOpening(rock, current, point);
@@ -550,15 +576,14 @@ internal sealed partial class FarClaimGame
             draw.Circle(point, 9, Ink.Amber, 2, 6);
             draw.Line(point, point + new Vector2(4, 0), Procedural.Materials[(int)trip.Material], 4);
         }
-        foreach (var debris in current.Flotsam)
+        foreach (var (debris, visual) in flightFlotsam)
         {
-            if (!sceneryBounds.Intersects(WorldBox(debris.Position, debris.Body?.Extent ?? 24))) continue;
             var point = X(debris.Position);
             var color = Procedural.Materials[(int)debris.Material];
             if (debris.Body is { } piece)
             {
                 draw.Glow(point, 2 * piece.Extent + 18, Ink.Alpha(color, 98));
-                DrawPiece(spec.Biome, debris.Material, point, piece, 1, 1 / FlightZoom);
+                DrawPiece(spec.Biome, debris.Material, point, piece, 1, 1 / FlightZoom, visual);
                 continue;
             }
             var upper = point + new Vector2(-1, -7);

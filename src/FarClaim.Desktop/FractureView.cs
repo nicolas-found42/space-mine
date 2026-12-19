@@ -1,26 +1,96 @@
+using System.Diagnostics;
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Numerics = System.Numerics.Vector2;
 
 namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    // A topology is immutable. Moving or rotating it requires no GPU uploads. Retire
-    // obsolete textures at the start of a frame, outside the preceding sprite batch.
-    private readonly Dictionary<RockBody, (FragmentAtlas.Tile Tile, DirectionalRim Rim, Vector2[][] Contour)> fragments = [];
+    // The visible belt can change in one frame on a jump. Shade the starting
+    // rocks ahead of time on one worker, without touching live simulation or GL.
+    // 512 tiles of 100 x 100 RGBA pixels cap this cache at 19.6 MiB of pixels.
+    private const int MaxPreparedRocks = 512;
+    private readonly record struct StoneKey(Biome Biome, Material Material, int Source);
+    private sealed record StonePixels(uint[] Rows, Color[] Pixels);
+    private sealed class StoneJob(StoneKey key, Rock rock)
+    {
+        private readonly Func<int, int, Color> sample = Procedural.RockShader(key.Biome, key.Source);
+        private readonly Color tint = Procedural.Materials[(int)key.Material];
+        public volatile StonePixels? Result;
+
+        public void Prepare()
+        {
+            var body = rock.Shape;
+            Result = new(body.Rows, ShadeFragment(body, key.Biome, key.Material, sample, tint, parallel: false));
+        }
+    }
+
+    private int? preparedSeed;
+    private readonly Dictionary<StoneKey, StoneJob> preparedRocks = [];
+    private CancellationTokenSource? preparing;
+
+    private void ClearPreparedRocks()
+    {
+        preparing?.Cancel();
+        preparing?.Dispose();
+        preparing = null;
+        preparedSeed = null;
+        preparedRocks.Clear();
+    }
+
+    private void PrepareBelts()
+    {
+        ClearPreparedRocks();
+        preparedSeed = campaign.State.Seed;
+        if (Environment.ProcessorCount == 1) return;
+        foreach (var sector in campaign.State.Sectors)
+        {
+            var biome = Catalog.Sector(sector.Id).Biome;
+            foreach (var rock in sector.Rocks)
+            {
+                var key = new StoneKey(biome, rock.Material, rock.Body?.Source ?? rock.Id.Value);
+                // A detached shell can lazily generate its geometry on the worker.
+                // Existing bodies only contribute their immutable rows and source.
+                var snapshot = new Rock { Id = rock.Id, Radius = rock.Radius, Body = rock.Body };
+                preparedRocks.TryAdd(key, new(key, snapshot));
+                if (preparedRocks.Count == MaxPreparedRocks) break;
+            }
+            if (preparedRocks.Count == MaxPreparedRocks) break;
+        }
+        var jobs = preparedRocks.Values.ToArray();
+        preparing = new();
+        var token = preparing.Token;
+        _ = Task.Run(() =>
+        {
+            foreach (var job in jobs)
+            {
+                if (token.IsCancellationRequested) return;
+                job.Prepare();
+            }
+        });
+    }
+
+    // Retire atlas tiles between batches as before. Only close-up cut pieces need outlines.
+    private sealed class FragmentVisual(FragmentAtlas.Tile tile, byte[] opacity)
+    {
+        public readonly FragmentAtlas.Tile Tile = tile;
+        public readonly DirectionalRim Rim = new(FragmentBakeSize, opacity);
+        private Vector2[][]? contour;
+        public Vector2[][] Contour => contour ??= RockContour.Trace(opacity, FragmentBakeSize);
+    }
+
+    private readonly Dictionary<RockBody, FragmentVisual> fragments = [];
     private readonly FragmentAtlas fragmentAtlas = new();
     private readonly HashSet<RockBody> visibleFragments = [];
-    private readonly Dictionary<Texture2D, Color[]> stonePixels = [];
 
     private void ClearFragmentTextures()
     {
-        foreach (var (_, rim, _) in fragments.Values) rim.Dispose();
+        ClearPreparedRocks();
+        foreach (var visual in fragments.Values) visual.Rim.Dispose();
         fragmentAtlas.Dispose();
         fragments.Clear();
         visibleFragments.Clear();
-        stonePixels.Clear();
     }
 
     private void RetireFragments()
@@ -41,31 +111,33 @@ internal sealed partial class FarClaimGame
         visibleFragments.Clear();
     }
 
-    private (FragmentAtlas.Tile Tile, DirectionalRim Rim, Vector2[][] Contour) FragmentTile(RockBody body, Biome biome, Material material)
+    private FragmentVisual FragmentTile(RockBody body, Biome biome, Material material)
     {
         visibleFragments.Add(body);
         if (fragments.TryGetValue(body, out var visual)) return visual;
-        var shaded = BakeFragment(body, biome, material);
+        var began = driveProbe ? Stopwatch.GetTimestamp() : 0;
+        // Two pieces of the same parent can have different cuts. Match every row.
+        var shaded = preparedRocks.TryGetValue(new(biome, material, body.Source), out var job) &&
+            job.Result is { } result && body.Rows.AsSpan().SequenceEqual(result.Rows)
+            ? result.Pixels : BakeFragment(body, biome, material);
         var opacity = new byte[shaded.Length];
         for (var index = 0; index < shaded.Length; index++) opacity[index] = shaded[index].A;
-        visual = (fragmentAtlas.Add(GraphicsDevice, shaded), new DirectionalRim(FragmentBakeSize, opacity), RockContour.Trace(opacity, FragmentBakeSize));
+        visual = new(fragmentAtlas.Add(GraphicsDevice, shaded), opacity);
         fragments.Add(body, visual);
+        if (driveProbe) fragmentSamples.Add(Stopwatch.GetElapsedTime(began).TotalMilliseconds);
         return visual;
     }
 
     private const int FragmentBakeScale = 4;
     private const int FragmentBakeSize = RockBody.Size * FragmentBakeScale;
 
-    private Color[] BakeFragment(RockBody body, Biome biome, Material material)
+    private static Color[] BakeFragment(RockBody body, Biome biome, Material material) =>
+        ShadeFragment(body, biome, material, Procedural.RockShader(biome, body.Source),
+            Procedural.Materials[(int)material], parallel: true);
+
+    private static Color[] ShadeFragment(RockBody body, Biome biome, Material material,
+        Func<int, int, Color> sample, Color tint, bool parallel)
     {
-        var texture = art.Rock(biome, body.Source);
-        if (!stonePixels.TryGetValue(texture, out var pixels))
-        {
-            pixels = new Color[texture.Width * texture.Height];
-            texture.GetData(pixels);
-            stonePixels.Add(texture, pixels);
-        }
-        var tint = Procedural.Materials[(int)material];
         var angle = -body.Source * .67f;
         var axis = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
         var side = new Vector2(-axis.Y, axis.X);
@@ -92,17 +164,17 @@ internal sealed partial class FarClaimGame
             var a = MathHelper.Lerp(Fill(i, j), Fill(i + 1, j), u - i);
             var b = MathHelper.Lerp(Fill(i, j + 1), Fill(i + 1, j + 1), u - i);
             var coverage = MathHelper.Lerp(a, b, v - j);
+            if (coverage < .33f) return Color.Transparent;
             // The biome profile carves the rim inward where the averaged mask falls below its
             // threshold; it never adds stone outside the collision cells.
             var e = MathHelper.Lerp(Average(i, j), Average(i + 1, j), u - i);
             var f = MathHelper.Lerp(Average(i, j + 1), Average(i + 1, j + 1), u - i);
             var held = MathHelper.Lerp(e, f, v - j) - Procedural.RimThreshold(biome, Vector2.Dot(new(u, v), axis), Vector2.Dot(new(u, v), side), body.Source);
             coverage = MathF.Min(coverage, .33f + .67f * Math.Clamp(held / .1f + .5f, 0, 1));
-            if (coverage < .33f) return Color.Transparent;
             var uv = (axis * (x + .5f - size / 2) + side * (y + .5f - size / 2)) / size;
-            var tx = (int)((.5f + .68f * uv.X) * texture.Width);
-            var ty = (int)((.5f + .68f * uv.Y) * texture.Height);
-            var shade = pixels[ty * texture.Width + tx];
+            var tx = (int)((.5f + .68f * uv.X) * Procedural.RockTextureSize);
+            var ty = (int)((.5f + .68f * uv.Y) * Procedural.RockTextureSize);
+            var shade = sample(tx, ty);
             if (shade.A < 245) shade = Color.Lerp(new Color(47, 40, 43), tint, .15f);
             if (material == Material.Ice)
             {
@@ -125,17 +197,20 @@ internal sealed partial class FarClaimGame
             return shade * Math.Clamp((coverage - .33f) * 3.5f, 0, 1);
         }
         var shaded = new Color[size * size];
-        for (var y = 0; y < size; y++)
-        for (var x = 0; x < size; x++)
-            shaded[y * size + x] = Shade(x, y);
+        void Row(int y)
+        {
+            for (var x = 0; x < size; x++) shaded[y * size + x] = Shade(x, y);
+        }
+        if (parallel) Parallel.For(0, size, Row);
+        else for (var y = 0; y < size; y++) Row(y);
         return shaded;
     }
 
-    private void DrawStone(Biome biome, Rock rock, Vector2 point, float diameter, float pixel = 0)
+    private void DrawStone(Biome biome, Rock rock, Vector2 point, float diameter, float pixel = 0, FragmentVisual? visual = null)
     {
         var body = rock.Shape;
         var scale = diameter / (2.45f * Math.Max(rock.Bounds, 1));
-        DrawPiece(biome, rock.Material, point, body, scale, rock.Body != null ? pixel : 0);
+        DrawPiece(biome, rock.Material, point, body, scale, rock.Body != null ? pixel : 0, visual);
         if (rock.NotchTicks > 0)
         {
             var path = campaign.ResonanceTrace(rock);
@@ -290,16 +365,17 @@ internal sealed partial class FarClaimGame
     }
 
     // A pixel size above zero marks a cut piece in the flight world, which also gets its contour.
-    private void DrawPiece(Biome biome, Material material, Vector2 point, RockBody body, float scale, float pixel = 0)
+    private void DrawPiece(Biome biome, Material material, Vector2 point, RockBody body, float scale, float pixel, FragmentVisual? visual)
     {
         var center = point + X(body.Offset(new Numerics(RockBody.Size * .5f))) * scale;
         var span = RockBody.Size * body.Pitch * scale;
-        var (tile, rim, contour) = FragmentTile(body, biome, material);
+        visual ??= FragmentTile(body, biome, material);
+        var tile = visual.Tile;
         draw.Sprite(tile.Texture, center, span, span, body.Angle, Color.White, tile.Region);
         if (!compressedContacts && span * FlightZoom >= 56f)
-            DrawSectorRim(rim, center, span, body.Angle, biome, 52);
+            DrawSectorRim(visual.Rim, center, span, body.Angle, biome, 52);
         if (pixel > 0 && !compressedContacts && span / pixel >= ContourMinimumSpan)
-            DrawContour(contour, center, span, body.Angle, biome, material, pixel);
+            DrawContour(visual.Contour, center, span, body.Angle, biome, material, pixel);
     }
 
     // Below this on-screen size the grid steps are smaller than the line itself.

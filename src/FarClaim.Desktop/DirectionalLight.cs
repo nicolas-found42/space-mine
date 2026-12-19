@@ -22,7 +22,8 @@ internal sealed class DirectionalRim(int size, byte[] opacity) : IDisposable
         int OpacityAt(int x, int y) => (uint)x < (uint)size && (uint)y < (uint)size ? opacity[y * size + x] : 0;
         return masks[direction] = Procedural.Texture(device, size, size, (x, y) =>
         {
-            var inside = OpacityAt(x, y);
+            var inside = opacity[y * size + x];
+            if (inside == 0) return new Color(255, 255, 255, 0);
             var outside = OpacityAt(x + offset.X, y + offset.Y);
             return new Color(255, 255, 255, Math.Max(0, inside - outside));
         });
