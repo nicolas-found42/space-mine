@@ -11,7 +11,7 @@ internal sealed partial class FarClaimGame
         switch (frame)
         {
             case 52:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 Navigate(Deck.Cockpit);
                 campaign.State.Progress.Won = true;
@@ -55,7 +55,7 @@ internal sealed partial class FarClaimGame
         switch (frame)
         {
             case 73:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 Navigate(Deck.Cockpit);
                 campaign.State.HeldSuppliedClaim = true;
@@ -107,7 +107,7 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Charter review counted down in the cockpit; Ironman revocation stayed final; standard revocation flew on.");
                 break;
             case 77:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Flagship.Docked = true;
                 campaign.Of(Banner.Freehold).Losses = 1;
                 campaign.Of(Banner.Freehold).Credits = 8;
@@ -145,7 +145,7 @@ internal sealed partial class FarClaimGame
             case 81:
                 setup.RelaxedDeadlines = false;
                 Console.WriteLine("Setup chart toggled relaxed deadlines into the launch config.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 campaign.State.Diplomacy.Single(pair => pair.A == Banner.Freehold && pair.B == Banner.Vesper).Standing = 24;
                 selectedSector = campaign.State.Sectors.First(sector => sector.Port?.Owner == Banner.Vesper).Id;
@@ -189,7 +189,7 @@ internal sealed partial class FarClaimGame
                 if (campaign.Credits != credits || campaign.SensorKitsStocked != 0)
                     throw new InvalidOperationException("Launching the probe did not spend the sensor kit instead of credits.");
                 Console.WriteLine("Home refinery assembled a sensor kit and the embassy probe spent it instead of credits.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 var tollPort = campaign.State.Sectors.First(sector => sector.Port is { Owner: Banner.Meridian } port &&
                     port.Has(Facility.Refinery)).Id;
@@ -231,7 +231,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "180-yard-crew-quote";
                 break;
             case 92:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 campaign.Of(Banner.Freehold).Credits = 3000;
                 var outfitted = campaign.Flagship;
@@ -260,7 +260,7 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("The Home yard stored a removed torch and quoted it back from spares at no charge.");
                 break;
             case 94:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 var belt = campaign.At(Catalog.Home);
                 foreach (var rock in belt.Rocks)

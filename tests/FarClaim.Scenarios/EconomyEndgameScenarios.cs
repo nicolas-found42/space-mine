@@ -8,7 +8,7 @@ internal static class EconomyEndgameScenarios
     // purchases and charter dividends, so total credits are conserved.
     public static void CivicAccounts()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         game.Of(Banner.Freehold).Credits = 5_000;
         // The fixture grant above is outside the ledger; rebaseline the audit after it.
         game.State.EconomyOriginCredits = null;

@@ -131,7 +131,7 @@ public sealed partial class Campaign
                 port.ReinforcementArmed = false;
                 port.ReinforcedSeconds = DefaultReinforcementSeconds;
                 if (port.Owner == Banner.Freehold)
-                    Report($"{Catalog.Sector(sector.Id).Name} entered {DefaultReinforcementSeconds}s siege reinforcement!", NoticeKind.Alert);
+                    Report($"{Spec(sector.Id).Name} entered {DefaultReinforcementSeconds}s siege reinforcement!", NoticeKind.Alert);
                 break;
             }
             if (port.Integrity <= 0)

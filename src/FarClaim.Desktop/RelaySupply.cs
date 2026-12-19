@@ -137,7 +137,7 @@ internal sealed partial class FarClaimGame
         }
 
         DrawTrimmed($"{offer.Ship.Name} · {SupplyHops(offer.Hops)} TO DELIVER", 1036, y, 347, 14, Cyan);
-        DrawTrimmed($"{Catalog.Sector(offer.Order.Source).Name} depot · {offer.Available} T above reserve",
+        DrawTrimmed($"{campaign.Spec(offer.Order.Source).Name} depot · {offer.Available} T above reserve",
             1036, y + 23, 347, 13, Ink.Dim);
         Control(new(1035, y + 46, 349, 33), "DRAFT CELL HAUL", () =>
         {
@@ -165,13 +165,13 @@ internal sealed partial class FarClaimGame
 
         Surface(new(1035, 357, 349, 66), Cyan);
         Section("PICKUP DEPOT", 1048, 367, Cyan, Mark.Depot);
-        DrawTrimmed(Catalog.Sector(order.Source).Name, 1048, 394, 215, 16, Ink.Text);
+        DrawTrimmed(campaign.Spec(order.Source).Name, 1048, 394, 215, 16, Ink.Text);
         draw.Right($"{Math.Max(0, (source?.Stock.Cells ?? 0) - DepotHaulReserve)} T AVAILABLE", 1372, 394, 13, Ink.Mint);
         DrawMark(Mark.Transit, new(1206, 438), 8, Cyan);
 
         Surface(new(1035, 453, 349, 68), Ink.Amber);
         Section("DELIVER FLUX CELLS", 1048, 463, Ink.Amber, Mark.Cells);
-        DrawTrimmed(Catalog.Sector(order.Destination).Name, 1048, 491, 190, 16, Ink.Text);
+        DrawTrimmed(campaign.Spec(order.Destination).Name, 1048, 491, 190, 16, Ink.Text);
         draw.Right($"{order.StockTarget} T STOCK TARGET", 1372, 491, 13, Ink.Amber);
 
         Label($"{inbound.Private} T IN DEPOT · {inbound.PrivateInbound} T BOOKED", 1036, 546, Cyan);

@@ -100,7 +100,7 @@ public sealed partial class Campaign
                     if (!MiningGroundAccessible(ship, source.Id) || FreeFunds(portSector.Id) < 65) continue;
                     var trace = source.Rocks.Find(rock => rock.Scanned && rock.TraceRemaining > 0 && rock.Units > 0);
                     if (trace is null) continue;
-                    yield return (new(duty, source.Id, portSector.Id, Catalog.Sector(source.Id).Trace, pickup + hops, 55, 65, trace.Id),
+                    yield return (new(duty, source.Id, portSector.Id, Spec(source.Id).Trace, pickup + hops, 55, 65, trace.Id),
                         trace.Grade * 3 - (pickup + hops) * 4);
                 }
             }
@@ -120,8 +120,8 @@ public sealed partial class Campaign
         ship.Posting = new(current, State.Tick + current.Seconds * TicksPerSecond);
         if (current.Duty == PostingDuty.Escort) StartEscortPosting(ship, current);
         ship.Assault = null;
-        ship.Status = $"Reporting to {Catalog.Sector(current.Source).Name} for the posting";
-        return ActionResult.Accept($"{ship.Name} posted from {Catalog.Sector(terms.Source).Name} to {Catalog.Sector(terms.Depot).Name}.");
+        ship.Status = $"Reporting to {Spec(current.Source).Name} for the posting";
+        return ActionResult.Accept($"{ship.Name} posted from {Spec(terms.Source).Name} to {Spec(terms.Depot).Name}.");
     }
 
     private ActionResult FinishPosting(ShipId id)
@@ -205,7 +205,7 @@ public sealed partial class Campaign
             Extract(At(offer.Source), rock, 1, ship.Position);
             ship.Cargo = ship.Cargo.Add(offer.Material, 1);
             ship.Posting = posting with { SampleAboard = true };
-            ship.Status = $"Assayed sample for {Catalog.Sector(offer.Depot).Name}";
+            ship.Status = $"Assayed sample for {Spec(offer.Depot).Name}";
             return;
         }
 
@@ -228,7 +228,7 @@ public sealed partial class Campaign
             EconomyAccount.Depot, material: offer.Material, units: 1, ship: ship.Id);
         State.Progress.Assayed++;
         CreditOfficerTask(ship, OfficerTask.Assay, $"assay:{offer.Source.Value}:{State.Tick}",
-            1, $"Filed assay sample at {Catalog.Sector(offer.Depot).Name}");
+            1, $"Filed assay sample at {Spec(offer.Depot).Name}");
         State.Progress.Delivered++;
         Of(ship.Banner).Shipped++;
         ship.Deliveries++;

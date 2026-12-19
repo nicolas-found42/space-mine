@@ -107,7 +107,7 @@ public sealed partial class Campaign
         var exp = Exploration;
         EnsureDiscoverySite(cmd.Sector);
         var supplied = quote.KitSource is { } source
-            ? $" Sensor kit from {Catalog.Sector(source).Name} ({quote.ManufacturingCost}, {quote.DeliverySeconds}s route)."
+            ? $" Sensor kit from {Spec(source).Name} ({quote.ManufacturingCost}, {quote.DeliverySeconds}s route)."
             : "";
 
         // Boost intel on whichever foreign banner controls or holds a port in this sector.
@@ -119,7 +119,7 @@ public sealed partial class Campaign
         // Reveal a deterministic anomaly if none exists yet for this sector.
         var existing = exp.Anomalies.Find(a => a.Sector == cmd.Sector && !a.Resolved);
         if (existing is not null)
-            return ActionResult.Accept($"Probe updated telemetry in {Catalog.Sector(cmd.Sector).Name} (existing {existing.Kind} signal tracked).{supplied}");
+            return ActionResult.Accept($"Probe updated telemetry in {Spec(cmd.Sector).Name} (existing {existing.Kind} signal tracked).{supplied}");
 
         var kind = (AnomalyKind)((cmd.Sector.Value + State.Seed) & 3);
         var stages = kind == AnomalyKind.PrecursorVault ? 3 : 1;
@@ -134,7 +134,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.SurveyObserved, $"anomaly:{anomaly.Id}", $"anomaly:{anomaly.Id}:lead",
             actor: "probe", receiver: cmd.Sector.Value.ToString(), quantity: 1, origin: cmd.Sector,
             destination: cmd.Sector, detail: $"kind={kind};stages={stages}");
-        return ActionResult.Accept($"Scan probe triangulated {kind} ({stages}-stage site) in {Catalog.Sector(cmd.Sector).Name}.{supplied}");
+        return ActionResult.Accept($"Scan probe triangulated {kind} ({stages}-stage site) in {Spec(cmd.Sector).Name}.{supplied}");
     }
 
     private ActionResult WorkAnomaly(ResolveAnomaly cmd)
@@ -146,11 +146,11 @@ public sealed partial class Campaign
 
         var hasShip = State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold && s.Sector == anomaly.Sector);
         if (!hasShip)
-            return ActionResult.Reject($"Move a Freehold ship into {Catalog.Sector(anomaly.Sector).Name} to work this site.");
+            return ActionResult.Reject($"Move a Freehold ship into {Spec(anomaly.Sector).Name} to work this site.");
 
         anomaly.StagesDone++;
         if (anomaly.StagesDone < anomaly.StagesTotal)
-            return ActionResult.Accept($"Excavation stage {anomaly.StagesDone}/{anomaly.StagesTotal} complete at {Catalog.Sector(anomaly.Sector).Name}.");
+            return ActionResult.Accept($"Excavation stage {anomaly.StagesDone}/{anomaly.StagesTotal} complete at {Spec(anomaly.Sector).Name}.");
 
         anomaly.Resolved = true;
         EmitFact(SettlementFactKind.DiscoveryVerified, $"anomaly:{anomaly.Id}", $"anomaly:{anomaly.Id}:resolved",

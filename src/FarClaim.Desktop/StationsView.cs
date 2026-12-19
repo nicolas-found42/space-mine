@@ -912,7 +912,7 @@ internal sealed partial class FarClaimGame
             return;
         }
         var bonus = campaign.EvaluateSupplyLineBonus(sector.Id);
-        Label($"{Catalog.Sector(sector.Id).Name} · {port.Specialization.ToString().ToUpperInvariant()} HUB", 1035, 286, Ink.Text);
+        Label($"{campaign.Spec(sector.Id).Name} · {port.Specialization.ToString().ToUpperInvariant()} HUB", 1035, 286, Ink.Text);
         DrawTrimmed($"SUPPLY CHAIN {bonus.ConnectedSpecializedHubs} HUBS · TIER {bonus.PartTier} · +{MathF.Round((bonus.HullMultiplier - 1f) * 100)}%",
             1035, 308, 346, 12, Ink.Mint);
         var y = 332;
@@ -1015,7 +1015,7 @@ internal sealed partial class FarClaimGame
             glyph: Mark.Found, disabledReason: approachBlocker);
         var affected = campaign.Network.Neighbors(sector.Id).ToArray()
             .Where(neighbor => eg.AffectedSectors.Contains(neighbor.Value))
-            .Select(neighbor => Catalog.Sector(neighbor).Name);
+            .Select(neighbor => campaign.Spec(neighbor).Name);
         var nearby = string.Join(" · ", affected);
         DrawTrimmed(nearby.Length == 0 ? "NO AFFECTED NEIGHBORING SECTORS" : $"AFFECTED NEIGHBORS · {nearby}",
             1035, 446, 346, 13, nearby.Length > 0 ? Ink.Amber : Ink.Dim);
@@ -1036,7 +1036,7 @@ internal sealed partial class FarClaimGame
         var gateBlocker = gate is { Complete: true } ? "CONSTRUCTION COMPLETE" :
             link is not { } destination || campaign.At(destination).Port is not { Owner: Banner.Freehold, Integrity: > 0 }
                 ? "NEED A SECOND FREEHOLD PORT" : megaBlocker;
-        Control(new(1035, 499, 346, 31), link is { } paired ? $"PAIRED PORT · {Catalog.Sector(paired).Name}" : "SELECT PAIRED PORT",
+        Control(new(1035, 499, 346, 31), link is { } paired ? $"PAIRED PORT · {campaign.Spec(paired).Name}" : "SELECT PAIRED PORT",
             () => megaprojectGateSelection = endpoints[(Array.IndexOf(endpoints, link!.Value) + 1) % endpoints.Length],
             gate is null && endpoints.Length > 1, glyph: Mark.Atlas,
             disabledReason: gate is not null ? "JUMP GATE ALREADY BUILT" : "NEED A SECOND FREEHOLD PORT");
@@ -1113,7 +1113,7 @@ internal sealed partial class FarClaimGame
         var quote = campaign.Market(sector.Id, commodity);
         var history = campaign.GetPriceHistory(sector.Id, commodity);
         CutFill(new(1035, 292, 346, 62), 6, Ink.Mix(Instrument, Ink.Amber, .08f));
-        Label($"{MaterialLabel(commodity)} · {Catalog.Sector(sector.Id).Name}", 1047, 302, Ink.Text);
+        Label($"{MaterialLabel(commodity)} · {campaign.Spec(sector.Id).Name}", 1047, 302, Ink.Text);
         Label(port is null ? "NO PORT" : !exchange ? "EXCHANGE OFFLINE" :
             $"ASK {quote.Ask} / BID {quote.Bid} · {history.Count} SAMPLES", 1047, 330, exchange ? Ink.Mint : Ink.Amber);
         Label("LOT", 1035, 372, Ink.Amber);
@@ -1143,7 +1143,7 @@ internal sealed partial class FarClaimGame
             if (order.UnitsRemaining <= 0) continue;
             var local = order.Sector == sector.Id;
             draw.Card(new(1035, ry - 2, 346, 30), Ink.CardTop, Ink.Inset, Ink.Border, local ? Ink.Mint : Ink.Dim, 3);
-            var line = $"{(order.IsBuy ? "BUY" : "SELL")} {order.UnitsRemaining}T {ShortMaterial(order.Material)} @ {order.LimitPrice} CR · {Catalog.Sector(order.Sector).Mark}";
+            var line = $"{(order.IsBuy ? "BUY" : "SELL")} {order.UnitsRemaining}T {ShortMaterial(order.Material)} @ {order.LimitPrice} CR · {campaign.Spec(order.Sector).Mark}";
             DrawTrimmed(line, 1047, ry + 5, 268, 12, local ? Ink.Text : Ink.Dim);
             var id = order.Id;
             Control(new(1324, ry - 2, 52, 29), $"CANCEL ORDER {id}", () => Apply(new CancelLimitOrder(id)),

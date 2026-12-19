@@ -14,7 +14,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareMiningPickProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         var miner = new Ship
         {
             Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Name = "Probe miner",
@@ -35,7 +35,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareRouteRecordProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.State.RouteRecords =
         [
             new() { Source = new(1), Destination = new(3), Deliveries = 3, Tons = 72, Margin = -45 },
@@ -52,7 +52,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareRefineProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.At(new(1)).Port = new()
         {
             Owner = Banner.Freehold, Facilities = Facilities.Depot | Facilities.Refinery, Funds = 1500, SupplySeconds = 18
@@ -77,7 +77,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareFlagshipTowProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         var flagship = campaign.Flagship;
         flagship.Sector = flagship.Next = new(1);
         flagship.Docked = false;
@@ -110,7 +110,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareSquadronCloneProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.Of(Banner.Freehold).Credits = 6000;
         campaign.Local.Port!.Stock = new(Alloy: 60, Cells: 40);
         var ship = new Ship
@@ -134,7 +134,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareEscortPostingProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.State.Progress.Delivered = 18;
         var depot = new SectorId(1);
         campaign.At(depot).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay, Funds = 1500, SupplySeconds = 18 };
@@ -167,7 +167,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareRaiderHuntProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         var hunter = new Ship
         {
             Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Name = "Probe hunter",
@@ -179,7 +179,7 @@ internal sealed partial class FarClaimGame
         hunter.Crew = hunter.RequiredCrew;
         campaign.State.Ships.Add(hunter);
         probeHunter = hunter.Id;
-        var lair = Catalog.Neighbors(Catalog.Home)[0];
+        var lair = campaign.Network.Neighbors(Catalog.Home)[0];
         campaign.State.NextRaiderSpawnTick = 100_000;
         campaign.State.RaiderFleets =
         [
@@ -347,7 +347,7 @@ internal sealed partial class FarClaimGame
 
     private void PrepareWingOrderProbe()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         campaign.Local.Rocks.Clear();
         var pilot = campaign.Flagship;
         pilot.Docked = false;

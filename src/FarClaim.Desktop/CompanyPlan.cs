@@ -106,7 +106,7 @@ internal sealed partial class FarClaimGame
             var hauler = CellCarrier(sector.Id);
             var status = sector.HostileSeconds > 0 ? "Contested" : !on ? "Offline" :
                 sector.Controller != Banner.Freehold ? $"{sector.ControlSeconds:0}/{Campaign.ClaimThresholdSeconds}" : "Online";
-            Control(new(152, y, 232, 39), Catalog.Sector(sector.Id).Name, () =>
+            Control(new(152, y, 232, 39), campaign.Spec(sector.Id).Name, () =>
             {
                 LeaveTraining(false);
                 ChooseAtlasLayer(ChartLayer.Routes);
@@ -115,13 +115,13 @@ internal sealed partial class FarClaimGame
             }, tint: on ? Ink.Mint : Ink.Amber);
             DrawTrimmed($"{status} · {port.Stock.Cells} cells · {port.SupplySeconds:0}s", 400, y + 10, 270, 15, Ink.Text);
             var reason = hauler != null ? $"{hauler.Name} · {hauler.Status}" : supply.Plan is { } h
-                ? $"{h.Ship.Name} from {Catalog.Sector(h.Order.Source).Mark} · " +
+                ? $"{h.Ship.Name} from {campaign.Spec(h.Order.Source).Mark} · " +
                   (h.Ship.Order.Duty == Duty.Standby ? "idle" : h.Ship.Order.Duty == Duty.Haul
-                      ? $"stops haul to {Catalog.Sector(h.Ship.Order.Destination).Mark}" : $"stops {h.Ship.Order.Duty}")
+                      ? $"stops haul to {campaign.Spec(h.Ship.Order.Destination).Mark}" : $"stops {h.Ship.Order.Duty}")
                 : supply.Blocker ?? "No route";
             DrawTrimmed(reason, 680, y + 10, 365, RibbonTextSize(reason, 365, 14),
                 hauler == null && supply.Plan is { Ship.Order.Duty: not Duty.Standby } ? Ink.Amber : Ink.Dim);
-            Control(new(1055, y, 225, 39), $"SUPPLY {Catalog.Sector(sector.Id).Mark}", () =>
+            Control(new(1055, y, 225, 39), $"SUPPLY {campaign.Spec(sector.Id).Mark}", () =>
             {
                 if (hauler != null) ReviewWork(hauler, hauler.Order);
                 else if (supply.Plan is { } offer) ReviewWork(offer.Ship, offer.Order);
@@ -147,14 +147,14 @@ internal sealed partial class FarClaimGame
         var next = AcquisitionTarget();
         if (progress.CorridorProof is { } proof)
         {
-            var targets = $"{Catalog.Sector(proof.Offer.First).Name} + {Catalog.Sector(proof.Offer.Second).Name}";
+            var targets = $"{campaign.Spec(proof.Offer.First).Name} + {campaign.Spec(proof.Offer.Second).Name}";
             var check = proof.Offer.Mode == CorridorEvidence.ReserveEndurance
                 ? $"Recharges {(proof.FirstRecharged ? 1 : 0) + (proof.SecondRecharged ? 1 : 0)}/2" : "Frontier delivery";
             DrawTrimmed($"Hold {progress.CampaignHolds}/{campaign.QuoteRatification(campaign.State.RatificationPath).HoldSeconds}s · {check} · Keep {targets} linked",
                 152, 646, 1120, 16, Ink.Text);
         }
         else DrawTrimmed(next == null ? "Use Atlas to find an empty site. Influence grows beside peaceful neighbours." :
-            $"At 100 influence you can acquire {Catalog.Sector(next.Id).Name}. Supply it after the transfer.", 152, 646, 1120, 16, Ink.Text);
+            $"At 100 influence you can acquire {campaign.Spec(next.Id).Name}. Supply it after the transfer.", 152, 646, 1120, 16, Ink.Text);
         if (home is { Owner: Banner.Freehold, Level: >= 2 } && campaign.StationUpkeepCost(home) > 0)
         {
             var draft = MineDraft(Material.Silica, false);

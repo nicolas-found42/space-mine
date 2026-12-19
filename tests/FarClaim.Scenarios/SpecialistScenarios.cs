@@ -6,7 +6,7 @@ internal static partial class FractureScenarios
 {
     public static void Specialists()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 6000;
         var ship = game.Flagship;

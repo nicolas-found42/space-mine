@@ -45,7 +45,7 @@ public sealed partial class Campaign
         else if (HullBlueprint(hull) is { IsOriginal: true })
             blocker = $"{Catalog.Ship(hull).Name} already has a registered original blueprint; no experimental run is needed.";
         else if (owned.Stock.Relics < RelicExperimentLot)
-            blocker = $"Research needs a reserved lot of {RelicExperimentLot} t assayed Relics at {Catalog.Sector(port).Name}.";
+            blocker = $"Research needs a reserved lot of {RelicExperimentLot} t assayed Relics at {Spec(port).Name}.";
         else if (Credits < RelicExperimentFee)
             blocker = $"Research needs {RelicExperimentFee} cr.";
         else if ((State.Governance?.OperationalData ?? 0) < RelicExperimentData)
@@ -84,7 +84,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.ProjectChanged, $"relic-lab:{cmd.Hull}", $"relic-lab:{cmd.Hull}:{State.Tick}:start",
             actor: Banner.Freehold.ToString(), receiver: cmd.Port.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: quote.Relics, cost: quote.Fee, detail: $"relic_lab=started;exchange_bid={quote.ExchangeBid};savings={quote.ProjectedSavings}");
-        return ActionResult.Accept($"{Catalog.Sector(cmd.Port).Name} lab reserved {quote.Relics} t assayed Relics for one " +
+        return ActionResult.Accept($"{Spec(cmd.Port).Name} lab reserved {quote.Relics} t assayed Relics for one " +
             $"{Catalog.Ship(cmd.Hull).Name} experimental run ({quote.Seconds}s). Exchange bid forgone {quote.ExchangeBid:N0} cr; " +
             $"projected material savings {quote.ProjectedSavings:N0} cr.");
     }
@@ -123,7 +123,7 @@ public sealed partial class Campaign
             $"relic-blueprint:{run.Hull}:{State.Tick}", actor: Banner.Freehold.ToString(),
             receiver: run.Port.Value.ToString(), beneficiary: Banner.Freehold, quantity: 1, cost: run.Fee,
             detail: $"relic_lab=complete;hull={run.Hull};runs=1;relics={run.Relics}");
-        Report($"{Catalog.Sector(run.Port).Name} lab completed a {Catalog.Ship(run.Hull).Name} experimental blueprint run.", NoticeKind.Trade);
+        Report($"{Spec(run.Port).Name} lab completed a {Catalog.Ship(run.Hull).Name} experimental blueprint run.", NoticeKind.Trade);
     }
 
     private static bool ValidRelicLab(CampaignState state)

@@ -41,7 +41,7 @@ internal static class CampaignArcScenarios
             Campaign.Deserialize(reopened.Serialize()).State.EndingAcknowledged,
             "The campaign did not keep running after the ending, or the closed ending reopened.");
 
-        var forged = Campaign.New();
+        var forged = Campaign.Legacy();
         forged.State.EndingAcknowledged = true;
         var rejected = false;
         try { Campaign.Deserialize(forged.Serialize()); }
@@ -105,7 +105,7 @@ internal static class CampaignArcScenarios
 
     public static void Revocation()
     {
-        var opening = Campaign.New();
+        var opening = Campaign.Legacy();
         opening.Of(Banner.Freehold).Credits = 0;
         foreach (var sector in opening.State.Sectors.Where(s => s.Port is not null)) sector.Port!.Facilities &= ~Facilities.Relay;
         Check.Tick(opening, (Campaign.RevocationGraceSeconds + 30) * Campaign.TicksPerSecond);
@@ -166,12 +166,12 @@ internal static class CampaignArcScenarios
 
     public static void Relief()
     {
-        var steady = Campaign.New();
+        var steady = Campaign.Legacy();
         steady.Of(Banner.Freehold).Credits = 10;
         Check.Tick(steady, 5 * Campaign.TicksPerSecond);
         Check.That(steady.State.Relief is null, "Relief was posted before any hull was lost.");
 
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Losses = 1;
         game.Of(Banner.Freehold).Credits = Campaign.ReliefCreditFloor;
@@ -260,7 +260,7 @@ internal static class CampaignArcScenarios
 
     public static void Standing()
     {
-        var fresh = Campaign.New();
+        var fresh = Campaign.Legacy();
         Check.That(fresh.State.Diplomacy.All(pair => pair.Standing == 0) &&
             !System.Text.Encoding.UTF8.GetString(fresh.Serialize()).Contains("\"Standing\"", StringComparison.Ordinal),
             "A new campaign started with standing or wrote it to the save.");
@@ -296,7 +296,7 @@ internal static class CampaignArcScenarios
         Check.That(shunned.QuoteFreight(Banner.Freehold, Catalog.Home, terms.Destination, Material.Cells) is null,
             "An embargoed house still posted a freight request.");
 
-        var treaty = Campaign.New();
+        var treaty = Campaign.Legacy();
         var meridian = treaty.State.Diplomacy.Single(item => item.A == Banner.Freehold && item.B == Banner.Meridian);
         meridian.Status = Relation.Neutral;
         treaty.Of(Banner.Freehold).Credits = 50_000;
@@ -313,7 +313,7 @@ internal static class CampaignArcScenarios
 
     public static void QuickFiling()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         game.State.Progress.Earned = 0b111;
         var offers = game.QuoteCharterRewards(0);
         var cash = offers.Single(offer => offer.Kind == CharterRewardKind.Cash);
@@ -340,7 +340,7 @@ internal static class CampaignArcScenarios
 
     public static void SensorKits()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var home = game.At(Catalog.Home).Port!;
         home.Facilities |= Facilities.Refinery;
         home.Stock = home.Stock with { Silica = 1 };
@@ -400,7 +400,7 @@ internal static class CampaignArcScenarios
     {
         static (Campaign Game, Port Home) Refinery(HubSpecialization spec)
         {
-            var game = Campaign.New();
+            var game = Campaign.Legacy();
             var home = game.At(Catalog.Home).Port!;
             home.Facilities |= Facilities.Refinery;
             home.Specialization = spec;
@@ -427,7 +427,7 @@ internal static class CampaignArcScenarios
 
     public static void TollRefining()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var meridian = game.State.Sectors.First(sector => sector.Port is { Owner: Banner.Meridian } port &&
             port.Has(Facility.Refinery)).Id;
         var ship = game.Flagship;
@@ -492,7 +492,7 @@ internal static class CampaignArcScenarios
 
     public static void CrewQuote()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         var ship = game.Flagship;
         ship.Hull = Hull.Capital;
@@ -519,7 +519,7 @@ internal static class CampaignArcScenarios
 
     public static void SpareParts()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 3000;
         var home = game.At(Catalog.Home).Port!;
@@ -575,7 +575,7 @@ internal static class CampaignArcScenarios
 
     public static void RenewingDeposits()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var stripped = game.State.Sectors.Where(sector => game.Charted(sector.Id) &&
             game.BeltDepletion(sector.Id) >= Campaign.SeamRenewalDepletion).Select(sector => sector.Id.Value).ToList();
         Check.That(stripped.Count == 0, $"Fresh belts already read as stripped: {string.Join(", ", stripped)}.");

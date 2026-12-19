@@ -898,10 +898,10 @@ public sealed partial class Campaign
         if (cmd.Kind == CrisisKind.RefugeeEmergency) PhaseFiveApplyRefugeeStart(incident, cmd.Sector, cmd.Amount);
         if (cmd.Kind == CrisisKind.FuelContamination) incident.Emergency!.RestrictedLots = PhaseFiveFuelLotList.Count(l => PhaseFiveIsLotRestricted(l.Id));
 
-        Report($"EMERGENCY WARNING: {cmd.Kind} at {Catalog.Sector(cmd.Sector).Name} — {PhaseFiveRecipe(cmd.Kind).Trigger}. " +
+        Report($"EMERGENCY WARNING: {cmd.Kind} at {Spec(cmd.Sector).Name} — {PhaseFiveRecipe(cmd.Kind).Trigger}. " +
             $"{(incident.Status == PhaseFiveIncidentStatus.Warning ? "Warns before it bites." : "Active now.")}", NoticeKind.Alert);
         PhaseFiveLog($"{incident.StableId} started {cmd.Kind} at {cmd.Sector.Value}");
-        return ActionResult.Accept($"{incident.StableId} {cmd.Kind} opened at {Catalog.Sector(cmd.Sector).Name}; " +
+        return ActionResult.Accept($"{incident.StableId} {cmd.Kind} opened at {Spec(cmd.Sector).Name}; " +
             $"{incident.EndCondition} Ends by t{incident.EndTick}.");
     }
 
@@ -1018,16 +1018,16 @@ public sealed partial class Campaign
         if (!Valid(cmd.Sector) || incident.AffectedSectors?.Contains(cmd.Sector.Value) != true)
             return ActionResult.Reject("That sector is not affected by this incident.");
         if (!PhaseFiveHasCombatShip(cmd.Sector))
-            return ActionResult.Reject($"Deploy a Freehold combat patrol at {Catalog.Sector(cmd.Sector).Name} to purge the incident.");
+            return ActionResult.Reject($"Deploy a Freehold combat patrol at {Spec(cmd.Sector).Name} to purge the incident.");
         var affected = incident.AffectedSectors ?? [];
         affected.Remove(cmd.Sector.Value);
-        PhaseFiveAddEvidence(incident, $"Purged {Catalog.Sector(cmd.Sector).Name} at t{State.Tick}");
+        PhaseFiveAddEvidence(incident, $"Purged {Spec(cmd.Sector).Name} at t{State.Tick}");
         if (affected.Count == 0)
         {
             PhaseFiveResolveIncident(incident, true, "All affected sectors purged.");
-            return ActionResult.Accept($"Purged {Catalog.Sector(cmd.Sector).Name}; {incident.StableId} contained and closed.");
+            return ActionResult.Accept($"Purged {Spec(cmd.Sector).Name}; {incident.StableId} contained and closed.");
         }
-        return ActionResult.Accept($"Purged {Catalog.Sector(cmd.Sector).Name}; {affected.Count} sector(s) remain.");
+        return ActionResult.Accept($"Purged {Spec(cmd.Sector).Name}; {affected.Count} sector(s) remain.");
     }
 
     public ActionResult PhaseFiveRecoverIncidentLosses(PhaseFiveRecoverIncidentLosses cmd)
@@ -1062,7 +1062,7 @@ public sealed partial class Campaign
         PhaseFiveAddEvidence(incident, $"Ended at t{State.Tick}: {(contained ? "contained" : "expired")} — {aftermath}");
         PhaseFiveCooldownList.Add(new PhaseFiveCooldown { Kind = incident.Kind, Sector = incident.Epicenter, UntilTick = State.Tick + PhaseFiveIncidentCooldownTicks });
         PhaseFiveEmergencyLogList.Add(new PhaseFiveEmergencyLog { IncidentId = incident.Id, Kind = incident.Kind, Outcome = contained ? "Contained" : "Expired", Tick = State.Tick });
-        Report($"EMERGENCY {(contained ? "CONTAINED" : "EXPIRED")}: {incident.Kind} at {Catalog.Sector(incident.Epicenter).Name} — {aftermath}",
+        Report($"EMERGENCY {(contained ? "CONTAINED" : "EXPIRED")}: {incident.Kind} at {Spec(incident.Epicenter).Name} — {aftermath}",
             contained ? NoticeKind.Claim : NoticeKind.Alert);
         PhaseFiveLog($"{incident.StableId} {(contained ? "resolved" : "expired")}: {aftermath}");
     }
@@ -1132,9 +1132,9 @@ public sealed partial class Campaign
             Sector = cmd.Sector, WarnTick = State.Tick,
             ActiveTick = State.Tick + cmd.WarningSeconds * (long)TicksPerSecond
         });
-        Report($"FLUX FRONT WARNED: {Catalog.Sector(cmd.Sector).Name} in {cmd.WarningSeconds}s. Reroute, shelter or retrofit before it crosses.",
+        Report($"FLUX FRONT WARNED: {Spec(cmd.Sector).Name} in {cmd.WarningSeconds}s. Reroute, shelter or retrofit before it crosses.",
             NoticeKind.Alert);
-        return ActionResult.Accept($"Flux front warned at {Catalog.Sector(cmd.Sector).Name}; {cmd.WarningSeconds}s advance visibility.");
+        return ActionResult.Accept($"Flux front warned at {Spec(cmd.Sector).Name}; {cmd.WarningSeconds}s advance visibility.");
     }
 
     public ActionResult PhaseFiveReportShortage(PhaseFiveReportShortage cmd)
@@ -1142,7 +1142,7 @@ public sealed partial class Campaign
         if (PhaseFivePeaceful) return ActionResult.Reject("Crises are disabled for this campaign.");
         if (!Valid(cmd.Sector) || !Enum.IsDefined(cmd.Material)) return ActionResult.Reject("Select a sector and material.");
         (PhaseFive.ShortageSignals ??= []).Add(new PhaseFiveShortageSignal { Sector = cmd.Sector, Material = cmd.Material });
-        return ActionResult.Accept($"Recorded unmet demand for {cmd.Material} at {Catalog.Sector(cmd.Sector).Name}.");
+        return ActionResult.Accept($"Recorded unmet demand for {cmd.Material} at {Spec(cmd.Sector).Name}.");
     }
 
     public ActionResult PhaseFiveReportLaborGrievance(PhaseFiveReportLaborGrievance cmd)
@@ -1150,7 +1150,7 @@ public sealed partial class Campaign
         if (PhaseFivePeaceful) return ActionResult.Reject("Crises are disabled for this campaign.");
         if (!Valid(cmd.Sector)) return ActionResult.Reject("Select a workplace sector.");
         (PhaseFive.LaborGrievances ??= []).Add(new PhaseFiveLaborGrievance { Sector = cmd.Sector, Cause = cmd.Cause });
-        return ActionResult.Accept($"Recorded unresolved grievance at {Catalog.Sector(cmd.Sector).Name}.");
+        return ActionResult.Accept($"Recorded unresolved grievance at {Spec(cmd.Sector).Name}.");
     }
 
     public ActionResult PhaseFiveReportDisplacement(PhaseFiveReportDisplacement cmd)
@@ -1158,7 +1158,7 @@ public sealed partial class Campaign
         if (PhaseFivePeaceful) return ActionResult.Reject("Crises are disabled for this campaign.");
         if (!Valid(cmd.Sector) || cmd.People < 1) return ActionResult.Reject("Select a sector and displaced people count.");
         (PhaseFive.Displacements ??= []).Add(new PhaseFiveDisplacementSignal { Sector = cmd.Sector, People = cmd.People });
-        return ActionResult.Accept($"Recorded {cmd.People} displaced residents at {Catalog.Sector(cmd.Sector).Name}.");
+        return ActionResult.Accept($"Recorded {cmd.People} displaced residents at {Spec(cmd.Sector).Name}.");
     }
 
     public ActionResult PhaseFiveRegisterFuelLot(PhaseFiveRegisterFuelLot cmd)
@@ -1233,7 +1233,7 @@ public sealed partial class Campaign
         var reserve = list.Find(r => r.Sector == cmd.Sector && r.Material == cmd.Material);
         if (reserve is null) { reserve = new PhaseFiveReserve { Sector = cmd.Sector, Material = cmd.Material }; list.Add(reserve); }
         reserve.Tons += cmd.Tons;
-        return ActionResult.Accept($"Reserve at {Catalog.Sector(cmd.Sector).Name}: {reserve.Tons} t {cmd.Material}.");
+        return ActionResult.Accept($"Reserve at {Spec(cmd.Sector).Name}: {reserve.Tons} t {cmd.Material}.");
     }
 
     public ActionResult PhaseFiveRecordIndustrialRisk(PhaseFiveRecordIndustrialRisk cmd)
@@ -1246,7 +1246,7 @@ public sealed partial class Campaign
         var history = port.PhaseFiveWorkHistory ??= [];
         history.Add($"t{State.Tick}: risk+{cmd.Level} {(string.IsNullOrWhiteSpace(cmd.Note) ? "ignored hazard" : cmd.Note)}");
         if (history.Count > 16) history.RemoveAt(0);
-        return ActionResult.Accept($"Recorded hazard risk {port.PhaseFiveRiskLevel} at {Catalog.Sector(cmd.Sector).Name}; source is in work history.");
+        return ActionResult.Accept($"Recorded hazard risk {port.PhaseFiveRiskLevel} at {Spec(cmd.Sector).Name}; source is in work history.");
     }
 
     // ----- 5B emergency actions -----
@@ -1297,7 +1297,7 @@ public sealed partial class Campaign
                 emergency.Progress += 40;
                 emergency.SourceDestroyed = true;
                 emergency.AttackNextTick = long.MaxValue;
-                PhaseFiveAddEvidence(incident, $"Nest destroyed at {Catalog.Sector(sector).Name}; attacks stop.");
+                PhaseFiveAddEvidence(incident, $"Nest destroyed at {Spec(sector).Name}; attacks stop.");
                 if (emergency.Progress >= emergency.RequiredProgress)
                     PhaseFiveResolveIncident(incident, true, "Raider nest destroyed; attacks collapse and salvage remains.");
                 return ActionResult.Accept("Nest destroyed; raider source removed and attacks stop.");
@@ -1365,8 +1365,8 @@ public sealed partial class Campaign
                 emergency.Rerouted = true;
                 emergency.Progress += 25;
                 emergency.ExposedTons = Math.Max(0, emergency.ExposedTons - moved);
-                PhaseFiveAddEvidence(incident, $"Rerouted {moved} exposed hull(s) to {Catalog.Sector(new SectorId(safe)).Name}");
-                return ActionResult.Accept($"Rerouted {moved} exposed ship(s) to {Catalog.Sector(new SectorId(safe)).Name}.");
+                PhaseFiveAddEvidence(incident, $"Rerouted {moved} exposed hull(s) to {Spec(new SectorId(safe)).Name}");
+                return ActionResult.Accept($"Rerouted {moved} exposed ship(s) to {Spec(new SectorId(safe)).Name}.");
             }
             case PhaseFiveEmergencyOption.FluxShutdown:
                 if (emergency.Shutdown) return ActionResult.Reject("Local production is already shut down for this storm.");
@@ -1446,13 +1446,13 @@ public sealed partial class Campaign
                 if (units <= 0) return ActionResult.Reject("An empty release supplies nothing.");
                 var reserve = PhaseFiveReserveList.Find(r => r.Sector == sector && r.Material == material);
                 if (reserve is null || reserve.Tons < units)
-                    return ActionResult.Reject($"No {units} t {material} reserve at {Catalog.Sector(sector).Name}.");
+                    return ActionResult.Reject($"No {units} t {material} reserve at {Spec(sector).Name}.");
                 reserve.Tons -= units;
                 port.Stock = port.Stock.Add(material, units);
                 emergency.Progress += 25;
                 emergency.SupplyRestoredTons += units;
                 PhaseFiveAddEvidence(incident, $"Released {units} t {material} from reserve");
-                return ActionResult.Accept($"Released {units} t {material} from reserve into {Catalog.Sector(sector).Name}.");
+                return ActionResult.Accept($"Released {units} t {material} from reserve into {Spec(sector).Name}.");
             }
             case PhaseFiveEmergencyOption.ShortageDevelopAlternative:
                 if (emergency.AlternativeReadyTick > 0)
@@ -1658,8 +1658,8 @@ public sealed partial class Campaign
                 emergency.CleanSupply = true;
                 emergency.SupplyRestoredTons += units;
                 emergency.Progress += 30;
-                PhaseFiveAddEvidence(incident, $"Sourced {units} t {material} elsewhere from {Catalog.Sector(source.Id).Name}");
-                return ActionResult.Accept($"Sourced {units} t {material} from {Catalog.Sector(source.Id).Name} instead of {Catalog.Faction(partner).Name}.");
+                PhaseFiveAddEvidence(incident, $"Sourced {units} t {material} elsewhere from {Spec(source.Id).Name}");
+                return ActionResult.Accept($"Sourced {units} t {material} from {Spec(source.Id).Name} instead of {Catalog.Faction(partner).Name}.");
             }
             default:
                 return ActionResult.Reject("Unsupported embargo response.");
@@ -1711,8 +1711,8 @@ public sealed partial class Campaign
                 plan.ResettledCount += assign;
                 emergency.Progress += 15;
                 PhaseFiveSyncRefugees(incident);
-                PhaseFiveAddEvidence(incident, $"Resettled {assign} arrived person(s) into {Catalog.Sector(plan.Destination).Name} jobs");
-                return ActionResult.Accept($"Resettled {assign} arrived refugee(s) into {Catalog.Sector(plan.Destination).Name} employment.");
+                PhaseFiveAddEvidence(incident, $"Resettled {assign} arrived person(s) into {Spec(plan.Destination).Name} jobs");
+                return ActionResult.Accept($"Resettled {assign} arrived refugee(s) into {Spec(plan.Destination).Name} employment.");
             }
             default:
                 return ActionResult.Reject("Unsupported refugee response.");
@@ -1762,10 +1762,10 @@ public sealed partial class Campaign
                 emergency.RebuiltSector = target.Value;
                 emergency.ProductionStopped = false;
                 emergency.Progress += 30;
-                PhaseFiveAddEvidence(incident, $"Capacity rebuilt at {Catalog.Sector(target).Name}");
+                PhaseFiveAddEvidence(incident, $"Capacity rebuilt at {Spec(target).Name}");
                 if (emergency.Progress >= emergency.RequiredProgress)
-                    PhaseFiveResolveIncident(incident, true, $"Capacity rebuilt at {Catalog.Sector(target).Name}; original berth remains damaged.");
-                return ActionResult.Accept($"Rebuilt disabled capacity at {Catalog.Sector(target).Name}.");
+                    PhaseFiveResolveIncident(incident, true, $"Capacity rebuilt at {Spec(target).Name}; original berth remains damaged.");
+                return ActionResult.Accept($"Rebuilt disabled capacity at {Spec(target).Name}.");
             }
             default:
                 return ActionResult.Reject("Unsupported industrial accident response.");
@@ -1873,7 +1873,7 @@ public sealed partial class Campaign
             CrisisKind.FuelContamination => $"Contaminated lots purified or quarantined; clean alternatives stayed available.",
             CrisisKind.PoliticalEmbargo => $"Covered trade restored via {(emergency.WaiverActive ? "waiver" : "alternative source")}; both sides recorded lost revenue {emergency.LostRevenue}.",
             CrisisKind.RefugeeEmergency => $"Displaced people reconciled: arrived {emergency.RefugeeArrived}, lost {emergency.RefugeeLost}, resettled {emergency.RefugeeResettled}.",
-            CrisisKind.IndustrialAccident => $"Capacity recovered: repaired={emergency.Repaired}, rebuilt at {(emergency.RebuiltSector >= 0 ? Catalog.Sector(new SectorId(emergency.RebuiltSector)).Name : "origin")}, casualties {emergency.Casualties}.",
+            CrisisKind.IndustrialAccident => $"Capacity recovered: repaired={emergency.Repaired}, rebuilt at {(emergency.RebuiltSector >= 0 ? Spec(new SectorId(emergency.RebuiltSector)).Name : "origin")}, casualties {emergency.Casualties}.",
             _ => "Resolved."
         };
         PhaseFiveResolveIncident(incident, true, aftermath);
@@ -1902,7 +1902,7 @@ public sealed partial class Campaign
                 PhaseFiveAddEvidence(incident, $"Expired at t{tick}: {incident.Aftermath}");
                 PhaseFiveCooldownList.Add(new PhaseFiveCooldown { Kind = incident.Kind, Sector = incident.Epicenter, UntilTick = tick + PhaseFiveIncidentCooldownTicks });
                 PhaseFiveEmergencyLogList.Add(new PhaseFiveEmergencyLog { IncidentId = incident.Id, Kind = incident.Kind, Outcome = "Expired", Tick = tick });
-                Report($"EMERGENCY EXPIRED: {incident.Kind} at {Catalog.Sector(incident.Epicenter).Name} — {incident.Aftermath}", NoticeKind.Alert);
+                Report($"EMERGENCY EXPIRED: {incident.Kind} at {Spec(incident.Epicenter).Name} — {incident.Aftermath}", NoticeKind.Alert);
                 return;
             }
             var aftermath = incident.Kind switch
@@ -1926,7 +1926,7 @@ public sealed partial class Campaign
             incident.Status = PhaseFiveIncidentStatus.Active;
             if (incident.Kind == CrisisKind.IndustrialAccident) PhaseFiveApplyAccidentStart(incident);
             PhaseFiveAddEvidence(incident, $"Warning elapsed at t{tick}; incident active");
-            Report($"EMERGENCY ACTIVE: {incident.Kind} at {Catalog.Sector(incident.Epicenter).Name}.", NoticeKind.Alert);
+            Report($"EMERGENCY ACTIVE: {incident.Kind} at {Spec(incident.Epicenter).Name}.", NoticeKind.Alert);
         }
 
         // Advance emergency timers.
@@ -1988,8 +1988,8 @@ public sealed partial class Campaign
                     if (!Charted(neighbor) || affected.Contains(neighbor.Value)) continue;
                     affected.Add(neighbor.Value);
                     incident.Stage = Math.Min(4, incident.Stage + 1);
-                    PhaseFiveAddEvidence(incident, $"Spread along lane vector to {Catalog.Sector(neighbor).Name} at t{tick}");
-                    Report($"{incident.Kind} spread to {Catalog.Sector(neighbor).Name}!", NoticeKind.Alert);
+                    PhaseFiveAddEvidence(incident, $"Spread along lane vector to {Spec(neighbor).Name} at t{tick}");
+                    Report($"{incident.Kind} spread to {Spec(neighbor).Name}!", NoticeKind.Alert);
                     goto SpreadDone;
                 }
             }
@@ -2187,7 +2187,7 @@ public sealed partial class Campaign
                 var incident = PhaseFiveCreateIncident(CrisisKind.FluxStorm, front.Sector, immediate: false,
                     PhaseFiveIncidentCause.FluxFront, frontierHandoff: false, sourceKey: null, null, null, 0);
                 front.ActiveIncidentId = incident.Id;
-                Report($"FLUX STORM crossing {Catalog.Sector(front.Sector).Name}; warned front is now live.", NoticeKind.Alert);
+                Report($"FLUX STORM crossing {Spec(front.Sector).Name}; warned front is now live.", NoticeKind.Alert);
             }
         }
 
@@ -2202,7 +2202,7 @@ public sealed partial class Campaign
                 var incident = PhaseFiveCreateIncident(CrisisKind.CommodityShortage, signal.Sector, immediate: false,
                     PhaseFiveIncidentCause.CommodityDepletion, false, null, signal.Material, null, 5);
                 shortages.Remove(signal);
-                Report($"COMMODITY SHORTAGE: {signal.Material} at {Catalog.Sector(signal.Sector).Name} — {incident.StableId}.", NoticeKind.Alert);
+                Report($"COMMODITY SHORTAGE: {signal.Material} at {Spec(signal.Sector).Name} — {incident.StableId}.", NoticeKind.Alert);
             }
 
         if (state.LaborGrievances is { Count: > 0 } grievances)
@@ -2215,7 +2215,7 @@ public sealed partial class Campaign
                     PhaseFiveIncidentCause.LaborDispute, false, null, null, null, 0);
                 PhaseFiveApplyStrikeStart(incident);
                 grievances.Remove(grievance);
-                Report($"LABOR STRIKE: staffed hours lost at {Catalog.Sector(grievance.Sector).Name} — {incident.StableId}.", NoticeKind.Alert);
+                Report($"LABOR STRIKE: staffed hours lost at {Spec(grievance.Sector).Name} — {incident.StableId}.", NoticeKind.Alert);
             }
 
         if (state.Displacements is { Count: > 0 } displacements)
@@ -2230,7 +2230,7 @@ public sealed partial class Campaign
                     PhaseFiveIncidentCause.Displacement, false, null, null, null, signal.People);
                 PhaseFiveApplyRefugeeStart(incident, signal.Sector, signal.People);
                 displacements.Remove(signal);
-                Report($"REFUGEE EMERGENCY: displaced residents at {Catalog.Sector(signal.Sector).Name} — {incident.StableId}.", NoticeKind.Alert);
+                Report($"REFUGEE EMERGENCY: displaced residents at {Spec(signal.Sector).Name} — {incident.StableId}.", NoticeKind.Alert);
             }
 
         // Ignored hazard risks become accidents after a grace window.
@@ -2245,7 +2245,7 @@ public sealed partial class Campaign
             var incident = PhaseFiveCreateIncident(CrisisKind.IndustrialAccident, sector.Id, immediate: true,
                 PhaseFiveIncidentCause.IndustrialHazard, false, null, null, null, 0);
             PhaseFiveApplyAccidentStart(incident);
-            Report($"INDUSTRIAL ACCIDENT: ignored risk at {Catalog.Sector(sector.Id).Name} — {incident.StableId}.", NoticeKind.Alert);
+            Report($"INDUSTRIAL ACCIDENT: ignored risk at {Spec(sector.Id).Name} — {incident.StableId}.", NoticeKind.Alert);
         }
 
         // A traced contaminated lot raises a fuel emergency with warning visibility.
@@ -2259,7 +2259,7 @@ public sealed partial class Campaign
                 var incident = PhaseFiveCreateIncident(CrisisKind.FuelContamination, lot.Sector, immediate: false,
                     PhaseFiveIncidentCause.ContaminatedFuel, false, null, Material.Cells, null, 0);
                 incident.Emergency!.RestrictedLots = PhaseFiveFuelLotList.Count(l => PhaseFiveIsLotRestricted(l.Id));
-                Report($"FUEL CONTAMINATION: traced lot {lot.Id} restricted at {Catalog.Sector(lot.Sector).Name}.", NoticeKind.Alert);
+                Report($"FUEL CONTAMINATION: traced lot {lot.Id} restricted at {Spec(lot.Sector).Name}.", NoticeKind.Alert);
             }
         }
 
@@ -2273,7 +2273,7 @@ public sealed partial class Campaign
             if (PhaseFiveIncidentList.Count(i => (i.Status is PhaseFiveIncidentStatus.Warning or PhaseFiveIncidentStatus.Active)) >= PhaseFiveMaxActiveIncidents) break;
             var incident = PhaseFiveCreateIncident(CrisisKind.RogueSwarm, sector.Id, immediate: false,
                 PhaseFiveIncidentCause.RaiderPressure, false, null, null, null, 0);
-            Report($"ROGUE SWARM: raider pressure at {Catalog.Sector(sector.Id).Name} — {incident.StableId}.", NoticeKind.Alert);
+            Report($"ROGUE SWARM: raider pressure at {Spec(sector.Id).Name} — {incident.StableId}.", NoticeKind.Alert);
         }
     }
 
@@ -2448,7 +2448,7 @@ public sealed partial class Campaign
         if (incident is not null) PhaseFiveSyncRefugees(incident);
         PhaseFiveLog($"Evac plan {plan.Id} reserved {total} people {cmd.Origin.Value}->{cmd.Destination.Value}; conversion loss {conversionLoss} t");
         return ActionResult.Accept($"Evac plan {plan.Id}: {total} people reserved across {chosen.Count} carrier(s); housing {total} and " +
-            $"essentials {essentials.Describe()} held at {Catalog.Sector(cmd.Destination).Name}; cargo conversion loss {conversionLoss} t disclosed.");
+            $"essentials {essentials.Describe()} held at {Spec(cmd.Destination).Name}; cargo conversion loss {conversionLoss} t disclosed.");
     }
 
     public ActionResult PhaseFiveDepartEvacuation(PhaseFiveDepartEvacuation cmd)
@@ -2531,8 +2531,8 @@ public sealed partial class Campaign
             plan.DivertedLanding = true;
             plan.Status = PhaseFiveEvacuationStatus.Departed;
             plan.ArrivalTick = State.Tick + PhaseFiveTravelSeconds(plan.Origin, alternative, plan.TenderEscort, plan.ProtectedCorridor) * (long)TicksPerSecond;
-            (plan.Log ??= []).Add($"Diverted from {Catalog.Sector(new SectorId(plan.DivertedFrom)).Name} to {Catalog.Sector(alternative).Name} at t{State.Tick}");
-            return ActionResult.Accept($"Plan {plan.Id} diverted to {Catalog.Sector(alternative).Name}; essentials and housing re-held.");
+            (plan.Log ??= []).Add($"Diverted from {Spec(new SectorId(plan.DivertedFrom)).Name} to {Spec(alternative).Name} at t{State.Tick}");
+            return ActionResult.Accept($"Plan {plan.Id} diverted to {Spec(alternative).Name}; essentials and housing re-held.");
         }
 
         plan.Status = PhaseFiveEvacuationStatus.HeldAboard;
@@ -2593,7 +2593,7 @@ public sealed partial class Campaign
         (plan.Log ??= []).Add($"Assigned {assign} arrivals into destination jobs at t{State.Tick}");
         var incident = PhaseFiveIncidentList.Find(i => i.Id == plan.RefugeeIncidentId);
         if (incident is not null) PhaseFiveSyncRefugees(incident);
-        return ActionResult.Accept($"Assigned {assign} received evacuee(s) to {Catalog.Sector(plan.Destination).Name} jobs.");
+        return ActionResult.Accept($"Assigned {assign} received evacuee(s) to {Spec(plan.Destination).Name} jobs.");
     }
 
     public ActionResult PhaseFiveRequestReturn(PhaseFiveRequestReturn cmd)
@@ -2611,8 +2611,8 @@ public sealed partial class Campaign
         plan.ReturnRequested = true;
         plan.ReturnReadyTick = State.Tick + 5 * (long)TicksPerSecond;
         plan.Origin = returnTo;
-        (plan.Log ??= []).Add($"Return authorized to {Catalog.Sector(returnTo).Name} at t{State.Tick}");
-        return ActionResult.Accept($"Return of {plan.SkilledLaborMoved} skilled worker(s) to {Catalog.Sector(returnTo).Name} authorized after reception and assignment.");
+        (plan.Log ??= []).Add($"Return authorized to {Spec(returnTo).Name} at t{State.Tick}");
+        return ActionResult.Accept($"Return of {plan.SkilledLaborMoved} skilled worker(s) to {Spec(returnTo).Name} authorized after reception and assignment.");
     }
 
     public ActionResult PhaseFiveCompleteResettlement(PhaseFiveCompleteResettlement cmd)
@@ -2623,10 +2623,10 @@ public sealed partial class Campaign
             return ActionResult.Reject("Only an arrived party can be resettled.");
         plan.ResettledCount = plan.ArrivedCount;
         plan.Status = PhaseFiveEvacuationStatus.Resettled;
-        (plan.Log ??= []).Add($"{plan.ResettledCount} people resettled permanently at {Catalog.Sector(plan.Destination).Name}");
+        (plan.Log ??= []).Add($"{plan.ResettledCount} people resettled permanently at {Spec(plan.Destination).Name}");
         var incident = PhaseFiveIncidentList.Find(i => i.Id == plan.RefugeeIncidentId);
         if (incident is not null) PhaseFiveSyncRefugees(incident);
-        return ActionResult.Accept($"Plan {plan.Id}: {plan.ResettledCount} people permanently resettled at {Catalog.Sector(plan.Destination).Name}; " +
+        return ActionResult.Accept($"Plan {plan.Id}: {plan.ResettledCount} people permanently resettled at {Spec(plan.Destination).Name}; " +
             $"origin abandoned assets recorded ({plan.OriginAbandonedAssets} t).");
     }
 
@@ -2675,7 +2675,7 @@ public sealed partial class Campaign
         };
         PhaseFiveReconstructionList.Add(schedule);
         PhaseFiveLog($"Reconstruction {schedule.Id} funded {cmd.FundedCredits} cr at {cmd.Sector.Value} ({cmd.Mode}, {cmd.Contractor})");
-        return ActionResult.Accept($"Reconstruction {schedule.Id}: {cmd.Mode} at {Catalog.Sector(cmd.Sector).Name}, {cmd.FundedCredits} cr funded, " +
+        return ActionResult.Accept($"Reconstruction {schedule.Id}: {cmd.Mode} at {Spec(cmd.Sector).Name}, {cmd.FundedCredits} cr funded, " +
             $"{schedule.TotalWork} work units, contractor {Catalog.Faction(cmd.Contractor).Name}.");
     }
 
@@ -2688,7 +2688,7 @@ public sealed partial class Campaign
                 if (!plan.DestinationClosedNoted)
                 {
                     plan.DestinationClosedNoted = true;
-                    (plan.Log ??= []).Add($"Destination {Catalog.Sector(plan.Destination).Name} closed at t{tick}; party holds for diversion or rescue.");
+                    (plan.Log ??= []).Add($"Destination {Spec(plan.Destination).Name} closed at t{tick}; party holds for diversion or rescue.");
                 }
                 return;
             }
@@ -2701,7 +2701,7 @@ public sealed partial class Campaign
             var dest = Settlement(plan.Destination);
             dest.Population += arrived;
             if (plan.SkilledLaborMoved > 0) dest.SkilledLabor = Math.Min(dest.Population, dest.SkilledLabor + plan.SkilledLaborMoved);
-            (plan.Log ??= []).Add($"Arrived at {Catalog.Sector(plan.Destination).Name} t{tick} with {arrived}; skilled received {plan.SkilledLaborMoved}");
+            (plan.Log ??= []).Add($"Arrived at {Spec(plan.Destination).Name} t{tick} with {arrived}; skilled received {plan.SkilledLaborMoved}");
             PhaseFiveLog($"Evac plan {plan.Id} arrived with {arrived} people at {plan.Destination.Value}");
             var incident = PhaseFiveIncidentList.Find(i => i.Id == plan.RefugeeIncidentId);
             if (incident is not null) PhaseFiveSyncRefugees(incident);
@@ -2727,7 +2727,7 @@ public sealed partial class Campaign
             origin.Employed = Math.Min(origin.Jobs, origin.Employed + back);
             plan.ReturnedCount = back;
             if (plan.ReturnedCount >= plan.SkilledLaborMoved) plan.Status = PhaseFiveEvacuationStatus.Returned;
-            (plan.Log ??= []).Add($"Returned {back} skilled worker(s) to {Catalog.Sector(plan.Origin).Name} at t{tick} after reception and assignment");
+            (plan.Log ??= []).Add($"Returned {back} skilled worker(s) to {Spec(plan.Origin).Name} at t{tick} after reception and assignment");
         }
     }
 
@@ -2774,7 +2774,7 @@ public sealed partial class Campaign
             EmitFact(SettlementFactKind.ProjectChanged, $"p5-rebuild:{schedule.Id}", $"p5-rebuild:{schedule.Id}:done:{tick}",
                 actor: Banner.Freehold.ToString(), receiver: schedule.Sector.Value.ToString(), beneficiary: Banner.Freehold,
                 cost: schedule.TotalWork, detail: $"mode={schedule.Mode};contractor={schedule.Contractor};work={schedule.TotalWork}");
-            Report($"RECONSTRUCTION COMPLETE: {Catalog.Sector(schedule.Sector).Name} — {schedule.Outcome}", NoticeKind.Claim);
+            Report($"RECONSTRUCTION COMPLETE: {Spec(schedule.Sector).Name} — {schedule.Outcome}", NoticeKind.Claim);
             PhaseFiveLog($"Reconstruction {schedule.Id} complete at {schedule.Sector.Value}");
         }
     }
@@ -3073,7 +3073,7 @@ public sealed partial class Campaign
         if (cmd.Endpoint == gate.A) gate.IntegrityA = Math.Max(0, gate.IntegrityA - cmd.Amount);
         else gate.IntegrityB = Math.Max(0, gate.IntegrityB - cmd.Amount);
         (gate.History ??= []).Add($"t{State.Tick}: endpoint {cmd.Endpoint.Value} damaged by {cmd.Amount} (A={gate.IntegrityA}, B={gate.IntegrityB})");
-        return ActionResult.Accept($"Gate {gate.A.Value}-{gate.B.Value}: endpoint {Catalog.Sector(cmd.Endpoint).Name} damaged; integrity A={gate.IntegrityA}, B={gate.IntegrityB}.");
+        return ActionResult.Accept($"Gate {gate.A.Value}-{gate.B.Value}: endpoint {Spec(cmd.Endpoint).Name} damaged; integrity A={gate.IntegrityA}, B={gate.IntegrityB}.");
     }
 
     public ActionResult PhaseFiveGateDrain(PhaseFiveGateDrain cmd)
@@ -3107,7 +3107,7 @@ public sealed partial class Campaign
         var port = At(gate.A).Port;
         if (Credits < costCredits) return ActionResult.Reject($"Gate repair needs {costCredits} cr.");
         if (port is null || port.Stock.Alloy < costAlloy || port.Stock.Cells < costCells)
-            return ActionResult.Reject($"Gate repair needs {costAlloy} Alloy and {costCells} Cells at {Catalog.Sector(gate.A).Name}.");
+            return ActionResult.Reject($"Gate repair needs {costAlloy} Alloy and {costCells} Cells at {Spec(gate.A).Name}.");
         Of(Banner.Freehold).Credits -= costCredits;
         port.Stock = port.Stock.Add(Material.Alloy, -costAlloy).Add(Material.Cells, -costCells);
         gate.IntegrityA = Math.Min(PhaseFiveGateMaxIntegrity, gate.IntegrityA + cmd.IntegrityPoints);
@@ -3217,7 +3217,7 @@ public sealed partial class Campaign
             reserve.InitialTons = reserve.RemainingTons + reserve.MinedTons + reserve.WrittenOffTons;
         }
         (reserve.Log ??= []).Add($"t{State.Tick}: surveyed; grade {reserve.Grade}, remaining {reserve.RemainingTons} t, identity {reserve.DepositIdentity}");
-        return ActionResult.Accept($"Surveyed stripper at {Catalog.Sector(cmd.Sector).Name}: grade {reserve.Grade}, {reserve.RemainingTons} t finite reserve " +
+        return ActionResult.Accept($"Surveyed stripper at {Spec(cmd.Sector).Name}: grade {reserve.Grade}, {reserve.RemainingTons} t finite reserve " +
             $"sharing deposit identity {reserve.DepositIdentity}.");
     }
 
@@ -3246,11 +3246,11 @@ public sealed partial class Campaign
             reserve.Mode = PhaseFiveStripperMode.Reclamation;
             reserve.BlockedOutput = false;
             (reserve.Log ??= []).Add($"t{State.Tick}: reclaimed {take} t at half yield ({output} t recovered, {waste} t waste); reserve closed");
-            return ActionResult.Accept($"Reclaimed stripper at {Catalog.Sector(cmd.Sector).Name}: {output} t recovered from {take} t remaining, {waste} t waste recorded.");
+            return ActionResult.Accept($"Reclaimed stripper at {Spec(cmd.Sector).Name}: {output} t recovered from {take} t remaining, {waste} t waste recorded.");
         }
         reserve.Mode = cmd.Mode;
         (reserve.Log ??= []).Add($"t{State.Tick}: mode {cmd.Mode}");
-        return ActionResult.Accept($"Stripper at {Catalog.Sector(cmd.Sector).Name} set to {cmd.Mode}.");
+        return ActionResult.Accept($"Stripper at {Spec(cmd.Sector).Name} set to {cmd.Mode}.");
     }
 
     public ActionResult PhaseFiveSetStripperCrew(PhaseFiveSetStripperCrew cmd)
@@ -3262,7 +3262,7 @@ public sealed partial class Campaign
         if (cmd.Crew == 0) reserve.StaffBlocked = true;
         else if (reserve.StaffBlocked) reserve.StaffBlocked = false;
         (reserve.Log ??= []).Add($"t{State.Tick}: crew {cmd.Crew}");
-        return ActionResult.Accept($"Stripper at {Catalog.Sector(cmd.Sector).Name}: operating crew {cmd.Crew}.");
+        return ActionResult.Accept($"Stripper at {Spec(cmd.Sector).Name}: operating crew {cmd.Crew}.");
     }
 
     public ActionResult PhaseFiveServiceStripper(PhaseFiveServiceStripper cmd)
@@ -3281,7 +3281,7 @@ public sealed partial class Campaign
         reserve.PowerBlocked = false;
         reserve.ControlBlocked = false;
         (reserve.Log ??= []).Add($"t{State.Tick}: serviced for {costCr} cr");
-        return ActionResult.Accept($"Serviced stripper at {Catalog.Sector(cmd.Sector).Name} for {costCr} cr; debt cleared, instability {reserve.Instability}.");
+        return ActionResult.Accept($"Serviced stripper at {Spec(cmd.Sector).Name} for {costCr} cr; debt cleared, instability {reserve.Instability}.");
     }
 
     public ActionResult PhaseFiveUnloadStripper(PhaseFiveUnloadStripper cmd)
@@ -3299,7 +3299,7 @@ public sealed partial class Campaign
         reserve.ShippedTons += moved;
         reserve.BlockedOutput = false;
         (reserve.Log ??= []).Add($"t{State.Tick}: unloaded {moved} t Ore to port; buffer {reserve.OutputBuffer}");
-        return ActionResult.Accept($"Unloaded {moved} t Ore from stripper buffer to {Catalog.Sector(cmd.Sector).Name}; buffer {reserve.OutputBuffer} t.");
+        return ActionResult.Accept($"Unloaded {moved} t Ore from stripper buffer to {Spec(cmd.Sector).Name}; buffer {reserve.OutputBuffer} t.");
     }
 
     public ActionResult PhaseFiveStripperRivalMove(PhaseFiveStripperRivalMove cmd)
@@ -3318,7 +3318,7 @@ public sealed partial class Campaign
                 if (reserve.Concessionaire is not null) return ActionResult.Reject("A concession is already active at that stripper.");
                 reserve.Concessionaire = cmd.Rival;
                 (reserve.Log ??= []).Add($"t{State.Tick}: concession to {Catalog.Faction(cmd.Rival).Name}");
-                return ActionResult.Accept($"Granted {Catalog.Faction(cmd.Rival).Name} a concession at {Catalog.Sector(cmd.Sector).Name}.");
+                return ActionResult.Accept($"Granted {Catalog.Faction(cmd.Rival).Name} a concession at {Spec(cmd.Sector).Name}.");
             case PhaseFiveRivalMoveKind.ContestAccess:
                 reserve.AccessContested = true;
                 (reserve.Log ??= []).Add($"t{State.Tick}: access contested by {Catalog.Faction(cmd.Rival).Name}");
@@ -3731,7 +3731,7 @@ public sealed partial class Campaign
             }
             case PhaseFiveDrydockJobType.AncientRestoration:
             {
-                var ship = PhaseFiveSpawnShip(job.Yard, job.Buyer, Hull.Frigate, $"Restored {Catalog.Sector(job.Yard).Name} Frigate");
+                var ship = PhaseFiveSpawnShip(job.Yard, job.Buyer, Hull.Frigate, $"Restored {Spec(job.Yard).Name} Frigate");
                 ship.PhaseFiveRestored = true;
                 ship.PhaseFiveRefitTag = "Ancient restoration";
                 break;
@@ -3769,7 +3769,7 @@ public sealed partial class Campaign
             job.EscrowCredits = 0;
         }
         job.Outcome ??= $"{job.JobType} delivered under ownership terms: {job.OwnershipTerms}";
-        Report($"DRYDOCK JOB COMPLETE: {job.JobType} {job.Hull} {job.Variant} at {Catalog.Sector(job.Yard).Name}", NoticeKind.Claim);
+        Report($"DRYDOCK JOB COMPLETE: {job.JobType} {job.Hull} {job.Variant} at {Spec(job.Yard).Name}", NoticeKind.Claim);
         PhaseFiveLog($"Drydock job {job.Id} complete at {job.Yard.Value}; serviced={job.ServicedHulls}; missed={job.MissedHulls}");
     }
 
@@ -3911,8 +3911,8 @@ public sealed partial class Campaign
                 var winners = new List<string>();
                 var losers = new List<string>();
                 var sectors = State.Sectors.OrderByDescending(s => s.Port?.Funds ?? 0).ThenBy(s => s.Id.Value).ToList();
-                if (sectors.Count > 0) winners.Add(Catalog.Sector(sectors[0].Id).Name);
-                if (sectors.Count > 1) losers.Add(Catalog.Sector(sectors[^1].Id).Name);
+                if (sectors.Count > 0) winners.Add(Spec(sectors[0].Id).Name);
+                if (sectors.Count > 1) losers.Add(Spec(sectors[^1].Id).Name);
                 project.RegionalWinners = winners;
                 project.RegionalLosers = losers;
                 (project.Stages ??= []).Add($"t{tick}: completed via ordinary operations; winners={string.Join(',', winners)} losers={string.Join(',', losers)}");

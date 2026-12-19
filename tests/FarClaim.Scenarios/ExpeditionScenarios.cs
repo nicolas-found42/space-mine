@@ -7,7 +7,7 @@ internal static class ExpeditionScenarios
 {
     public static void Charts()
     {
-        var border = Catalog.Neighbors(Catalog.Home)[0];
+        var border = new SectorId(1);
         Check.That(Campaign.NewConfigured(new() { SecurityRadius = 0 }).GetSecurityTier(border) == SecurityTier.ContestedFrontier &&
             Campaign.NewConfigured(new() { SecurityRadius = 2 }).GetSecurityTier(border) == SecurityTier.CharteredCore,
             "Core protection did not move with the security radius.");
@@ -33,8 +33,8 @@ internal static class ExpeditionScenarios
             var repeated = Campaign.GenerateChart(seed, count, drift, generated);
             Check.That(config.Uncharted.SequenceEqual(repeated.Uncharted) &&
                 config.DeadspaceSectors.SequenceEqual(repeated.DeadspaceSectors), "Procedural chart changed between runs.");
-            Check.That(generated ? config.Lanes!.SequenceEqual(repeated.Lanes!) : config.Lanes is null,
-                "Seeded lanes changed between previews or displaced the classic chart.");
+            Check.That(config.Lanes!.SequenceEqual(repeated.Lanes!) && config.Geography!.SequenceEqual(repeated.Geography!),
+                "Seeded sectors or lanes changed between previews.");
             if (seed > 2) continue;
             config.Ironman = config.PeacefulSandbox = true;
             config.AsteroidRichness = .5f;
@@ -71,7 +71,7 @@ internal static class ExpeditionScenarios
 
     public static void Instruments()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         var v10 = System.Text.Json.Nodes.JsonNode.Parse(game.Serialize())!;
         v10["Version"] = 10;
         var migrated = Campaign.Deserialize(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(v10));

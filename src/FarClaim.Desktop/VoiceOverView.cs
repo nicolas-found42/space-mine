@@ -58,8 +58,8 @@ internal sealed partial class FarClaimGame
     private string DescribeFlightStatus()
     {
         var ship = campaign.Flagship;
-        var course = laneLocked ? $"Gate locked for {Catalog.Sector(selectedJump).Name}." : "No gate locked.";
-        return $"{ship.Name}, {Catalog.Sector(ship.Sector).Name}. " +
+        var course = laneLocked ? $"Gate locked for {campaign.Spec(selectedJump).Name}." : "No gate locked.";
+        return $"{ship.Name}, {campaign.Spec(ship.Sector).Name}. " +
             (ship.Docked ? "Berthed. " : $"Speed {ship.Velocity.Length():0}. ") +
             $"Hull {ship.HitPoints:0} of {ship.MaximumHull}. Shields {ship.Shield:0} of {ship.MaximumShield}. " +
             $"Heat {ship.Heat:0} percent. Hold {ship.Cargo.Total} of {ship.Capacity} tonnes. " +

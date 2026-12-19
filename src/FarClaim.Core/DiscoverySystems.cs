@@ -136,7 +136,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.DiscoveryVerified, $"site:{site.Id}", $"site:{site.Id}:verified:{State.Tick}",
             actor: Banner.Freehold.ToString(), receiver: site.Sector.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: site.Remaining, detail: $"kind={site.Kind};generation={site.Generation}");
-        return ActionResult.Accept($"Verified {site.Kind} site {site.Id} in {Catalog.Sector(site.Sector).Name}: {site.Remaining} units.");
+        return ActionResult.Accept($"Verified {site.Kind} site {site.Id} in {Spec(site.Sector).Name}: {site.Remaining} units.");
     }
 
     private ActionResult ChooseDiscoveryOutcomeAction(ChooseSite cmd)
@@ -191,9 +191,9 @@ public sealed partial class Campaign
             EmitFact(SettlementFactKind.DiscoveryVerified, $"site:{site.Id}", $"site:{site.Id}:{cmd.Action}:{State.Tick}",
                 actor: Banner.Freehold.ToString(), receiver: site.Sector.Value.ToString(), beneficiary: Banner.Freehold,
                 quantity: site.Remaining, cost: price, detail: $"kind={site.Kind};action={cmd.Action};generation={site.Generation}");
-            return ActionResult.Accept($"Site {site.Id} {cmd.Action}: executed once in {Catalog.Sector(site.Sector).Name}.");
+            return ActionResult.Accept($"Site {site.Id} {cmd.Action}: executed once in {Spec(site.Sector).Name}.");
         }
-        return ActionResult.Accept($"Reserved {site.Kind} site {site.Id} for {cmd.Action} ({site.Reserved} units) in {Catalog.Sector(site.Sector).Name}.");
+        return ActionResult.Accept($"Reserved {site.Kind} site {site.Id} for {cmd.Action} ({site.Reserved} units) in {Spec(site.Sector).Name}.");
     }
 
     private bool ApplySiteRight(DiscoverySite site, SiteAction action)
@@ -398,7 +398,7 @@ public sealed partial class Campaign
             StartedTick = State.Tick, ReadyTick = State.Tick + TechnologySeconds * TicksPerSecond, Active = true
         };
         (State.TechnologyProjects ??= []).Add(project);
-        return ActionResult.Accept($"Started {cmd.Field} research for {Catalog.Ship(cmd.Hull).Name} at {Catalog.Sector(cmd.Lab).Name} " +
+        return ActionResult.Accept($"Started {cmd.Field} research for {Catalog.Ship(cmd.Hull).Name} at {Spec(cmd.Lab).Name} " +
             $"({quote.Seconds}s, {quote.Cost} cr, {quote.Data} Operational Data).");
     }
 

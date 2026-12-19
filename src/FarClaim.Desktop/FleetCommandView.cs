@@ -71,7 +71,7 @@ internal sealed partial class FarClaimGame
             .ThenByDescending(ship => ship.Duty == Duty.Haul).Take(4))
         {
             var attention = entry.NeedsAttention ? Ink.Amber : Ink.Dim;
-            Control(new(x, y, width, 27), $"{entry.Name} · {entry.Duty} · {Catalog.Sector(entry.Sector).Mark}", () =>
+            Control(new(x, y, width, 27), $"{entry.Name} · {entry.Duty} · {campaign.Spec(entry.Sector).Mark}", () =>
             {
                 if (campaign.Find(entry.Id) is not { Alive: true } ship) return;
                 Navigate(Deck.Fleet);
@@ -119,7 +119,7 @@ internal sealed partial class FarClaimGame
     private void DrawFleetTactics(Ship ship)
     {
         var sector = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
-        DrawTrimmed($"{ship.Name} · {Catalog.Sector(sector).Name}", 489, 527, 880, 16, Ink.Text);
+        DrawTrimmed($"{ship.Name} · {campaign.Spec(sector).Name}", 489, 527, 880, 16, Ink.Text);
         Control(new(489, 552, 282, 36), $"STANCE · {HumanName(ship.Doctrine)}", () =>
             Apply(new SetShipDoctrine(ship.Id, NextEnum(ship.Doctrine), ship.Role, ship.Drones)), glyph: Mark.Patrol);
         Control(new(783, 552, 282, 36), $"ROLE · {HumanName(ship.Role)}", () =>
@@ -150,7 +150,7 @@ internal sealed partial class FarClaimGame
             }
             else if (campaign.FindLane(sector, yard, ship.Banner, false, out var first, out var hops))
             {
-                Control(new(489, 755, 540, 32), $"PLOT REPAIR YARD · {Catalog.Sector(yard).Mark} · {hops} HOPS", () =>
+                Control(new(489, 755, 540, 32), $"PLOT REPAIR YARD · {campaign.Spec(yard).Mark} · {hops} HOPS", () =>
                 {
                     Navigate(Deck.Cockpit);
                     LockLane(first);
@@ -167,7 +167,7 @@ internal sealed partial class FarClaimGame
         var focus = campaign.GetFocusTarget(sector);
         var paused = campaign.State.TacticalPaused;
         var focusName = focus is { } target ? campaign.Find(target)?.Name : null;
-        DrawTrimmed($"{Catalog.Sector(sector).Name} · Focus fire: {focusName ?? "none"}",
+        DrawTrimmed($"{campaign.Spec(sector).Name} · Focus fire: {focusName ?? "none"}",
             x, y, width, 14, focusName is null ? Ink.Dim : Ink.Amber);
         Control(new(x, y + 25, width / 2 - 4, 34), paused ? "RESUME SIMULATION" : "PAUSE FOR ORDERS",
             () => Apply(new SetTacticalPause(!paused)), true, paused, ControlStyle.Toggle);
@@ -244,7 +244,7 @@ internal sealed partial class FarClaimGame
             _ => null
         };
         Control(new(489, 725, 410, 32), $"DIRECTIVE · {HumanName(draftDirective)}", () => draftDirective = NextEnum(draftDirective));
-        Control(new(909, 725, 460, 32), $"ISSUE TO {Catalog.Sector(sector).Mark} · {Campaign.DirectiveAuthorityCost} AUTHORITY",
+        Control(new(909, 725, 460, 32), $"ISSUE TO {campaign.Spec(sector).Mark} · {Campaign.DirectiveAuthorityCost} AUTHORITY",
             () => Apply(new IssueDirective(draftDirective, sector)), directiveBlocker is null, glyph: Mark.Charter, disabledReason: directiveBlocker);
         var directiveEffect = draftDirective switch
         {

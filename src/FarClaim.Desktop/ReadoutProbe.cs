@@ -39,7 +39,7 @@ internal sealed partial class FarClaimGame
         switch (frame)
         {
             case 0:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Flagship.Docked = true;
                 campaign.Flagship.Cargo = new(Ore: 8);
                 campaign.Local.Port!.MarketStock = new(Ore: 20);
@@ -109,7 +109,7 @@ internal sealed partial class FarClaimGame
                 if (exchangeLedgerOpen || limitOrdersOpen || orderToolsOpen)
                     throw new InvalidOperationException("Leaving Station kept the cargo actions covered.");
                 Console.WriteLine("Spot trades match their previews. Order panels hide cargo actions and restore Sell Hold focus on return.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 toastSeconds = 0;
                 SelectShip(campaign.Flagship);
                 Navigate(Deck.Cockpit);
@@ -252,8 +252,8 @@ internal sealed partial class FarClaimGame
                 break;
             case 30:
             {
-                campaign = Campaign.New();
-                var destination = Catalog.Neighbors(Catalog.Home)[0];
+                campaign = Campaign.Legacy();
+                var destination = campaign.Network.Neighbors(Catalog.Home)[0];
                 campaign.At(Catalog.Home).Port!.Stock = new Load(Ore: 42);
                 campaign.At(destination).Port = new Port
                 {
@@ -292,7 +292,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 40:
             {
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Flagship.Docked = true;
                 var port = campaign.At(Catalog.Home).Port!;
                 port.Facilities |= Facilities.Refinery;
@@ -300,7 +300,7 @@ internal sealed partial class FarClaimGame
                 port.Processing.SupplyPriority = PortSupplyPriority.Market;
                 port.MarketStock = new(Ore: 1, Ice: 10);
                 port.Stock = new(Ore: 4, Ice: 6);
-                var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+                var neighbor = campaign.Network.Neighbors(Catalog.Home)[0];
                 var hauler = AddProbeShip(Hull.Hauler);
                 hauler.Sector = hauler.Next = neighbor;
                 hauler.Cargo = new(Ore: 6);
@@ -329,7 +329,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 50:
             {
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 var market = ProbeRivalMarket(out var banner);
                 campaign.State.Exploration ??= new();
                 campaign.State.Exploration.BannerIntel[(int)banner] = 40;
@@ -353,7 +353,7 @@ internal sealed partial class FarClaimGame
             case 55:
             {
                 ProbeRivalMarket(out var banner);
-                var site = Catalog.Neighbors(Catalog.Home)[0];
+                var site = campaign.Network.Neighbors(Catalog.Home)[0];
                 campaign.Strategic.FoundingProjects.Add(new FrontierFounding
                 {
                     Id = 1, Banner = banner, Yard = Catalog.Home, Site = site, Founder = new(1),
@@ -363,7 +363,7 @@ internal sealed partial class FarClaimGame
             }
             case 57:
                 // An active project hides the stale retry; its own phase and blocker lead.
-                Expect($"COMMISSIONING · {Catalog.Sector(Catalog.Neighbors(Catalog.Home)[0]).Name.ToUpperInvariant()}",
+                Expect($"COMMISSIONING · {campaign.Spec(campaign.Network.Neighbors(Catalog.Home)[0]).Name.ToUpperInvariant()}",
                     "An active rival founding did not show its phase and site.");
                 Expect("THE RELAY REQUIRES FLUX CELLS", "An active rival founding did not show its blocker.");
                 captureNext = "167-embassy-founding-active";
@@ -372,7 +372,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 60:
             {
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Of(Banner.Freehold).Credits = 4000;
                 campaign.Local.Port!.MarketStock = new(Ore: 30, Ice: 30, Alloy: 30, Cells: 30);
                 var hauler = AddProbeShip(Hull.Hauler);
@@ -418,7 +418,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 70:
             {
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Of(Banner.Freehold).Credits = 5000;
                 var port = campaign.At(Catalog.Home).Port!;
                 port.Stock = default;
@@ -438,7 +438,7 @@ internal sealed partial class FarClaimGame
                 if (expandedPort != selectedSector) throw new InvalidOperationException("Port details did not expand over the active yard.");
                 Expect("NEEDS", "The yard hint did not name its missing inputs.");
                 Expect("ALLOY · NONE INBOUND", "A starved yard did not say that nothing is inbound.");
-                var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+                var neighbor = campaign.Network.Neighbors(Catalog.Home)[0];
                 var hauler = AddProbeShip(Hull.Hauler);
                 hauler.Sector = hauler.Next = neighbor;
                 hauler.Cargo = new(Alloy: 6);
@@ -455,7 +455,7 @@ internal sealed partial class FarClaimGame
             }
             case 75:
             {
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Of(Banner.Freehold).Credits = 4200;
                 var destination = new SectorId(1);
                 campaign.At(destination).Port = new() { Owner = Banner.Freehold, Facilities = Facilities.Relay };
@@ -477,7 +477,7 @@ internal sealed partial class FarClaimGame
             {
                 Expect("depot stock 0 t · reserve 10 t · none inbound", "A hauler waiting on origin stock did not say nothing is inbound.");
                 var supplier = AddProbeShip(Hull.Hauler);
-                var neighbor = Catalog.Neighbors(Catalog.Home)[1];
+                var neighbor = campaign.Network.Neighbors(Catalog.Home)[1];
                 supplier.Sector = supplier.Next = neighbor;
                 supplier.Cargo = new(Cells: 5);
                 supplier.Shipment = new(neighbor, Catalog.Home, Banner.Freehold, Material.Cells, 5, 0, 0,
@@ -496,7 +496,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 85:
             {
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 foreach (var value in new[] { 0, 1, 2, 3, 4, 5, 6 })
                 {
                     var sector = campaign.At(new(value));
@@ -515,7 +515,7 @@ internal sealed partial class FarClaimGame
             case 87:
             {
                 var offer = campaign.State.Progress.CorridorProof!.Offer;
-                Expect($"NEXT · LOAD 2 T CELLS AT {Catalog.Sector(offer.First).Name.ToUpperInvariant()}",
+                Expect($"NEXT · LOAD 2 T CELLS AT {campaign.Spec(offer.First).Name.ToUpperInvariant()}",
                     "An unloaded frontier proof did not say where to load the witness lot.");
                 campaign.State.Progress.CorridorProof = new(offer, campaign.Flagship.Id, InHold: 2);
                 break;
@@ -523,7 +523,7 @@ internal sealed partial class FarClaimGame
             case 89:
             {
                 var offer = campaign.State.Progress.CorridorProof!.Offer;
-                Expect($"NEXT · STORE 2 T CELLS IN {Catalog.Sector(offer.Second).Name.ToUpperInvariant()} DEPOT",
+                Expect($"NEXT · STORE 2 T CELLS IN {campaign.Spec(offer.Second).Name.ToUpperInvariant()} DEPOT",
                     "A loaded frontier proof did not say where to store the lot.");
                 campaign.State.Progress.CorridorProof = new(offer, campaign.Flagship.Id, InDepot: 2);
                 break;
@@ -548,7 +548,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 100:
             {
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 var flagship = campaign.Flagship;
                 flagship.Position = default;
                 flagship.Velocity = default;
@@ -561,7 +561,7 @@ internal sealed partial class FarClaimGame
                 probeReadoutShip = escort.Id;
                 var hauler = AddProbeShip(Hull.Hauler);
                 hauler.Position = new(470, -190);
-                hauler.Order = new(Duty.Haul, Catalog.Home, Catalog.Neighbors(Catalog.Home)[0]);
+                hauler.Order = new(Duty.Haul, Catalog.Home, campaign.Network.Neighbors(Catalog.Home)[0]);
                 var second = AddProbeShip(Hull.Escort);
                 second.Position = new(560, 40);
                 second.Order = new(Duty.Escort, Catalog.Home, Catalog.Home, Ward: hauler.Id);
@@ -586,7 +586,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 110:
             {
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 var escort = AddProbeShip(Hull.Escort);
                 probeReadoutShip = escort.Id;
                 AddProbeShip(Hull.Hauler);
@@ -643,7 +643,7 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Route drafts name duty-specific picks and offer ward, prospect and target fields.");
                 break;
             case 130:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 Navigate(Deck.Atlas);
                 ChooseAtlasLayer(ChartLayer.Routes);
                 selectedSector = Catalog.Home;
@@ -684,11 +684,11 @@ internal sealed partial class FarClaimGame
                 break;
             case 140:
             {
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 foreach (var sector in campaign.State.Sectors) sector.Controller = null;
                 // Home and a neighbour merge into one Freehold region; a distant rival holds its own.
                 campaign.At(Catalog.Home).Controller = Banner.Freehold;
-                campaign.At(Catalog.Neighbors(Catalog.Home)[0]).Controller = Banner.Freehold;
+                campaign.At(campaign.Network.Neighbors(Catalog.Home)[0]).Controller = Banner.Freehold;
                 campaign.At(ProbeRivalMarket(out var rival)).Controller = rival;
                 Navigate(Deck.Atlas);
                 ChooseAtlasLayer(ChartLayer.Claims);
@@ -722,7 +722,7 @@ internal sealed partial class FarClaimGame
                 break;
             }
             case 150:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 branch = Branch.Passage;
                 charterRewardAward = -1;
                 Navigate(Deck.Charter);
@@ -762,7 +762,7 @@ internal sealed partial class FarClaimGame
                     HoverDescription("WARD", "WARD · Tin Finch") is not null ||
                     HoverDescription("LESS", "-") != "LESS" || HoverDescription("SHIP · Probe Escort", "SHIP · Pro..") is null)
                     throw new InvalidOperationException("Hover descriptions did not follow the hidden-name rule.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 branch = Branch.Passage;
                 Navigate(Deck.Charter);
                 break;
@@ -789,7 +789,7 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Controls with a shortened caption show their full name after a short hover rest.");
                 break;
             case 205:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 fleetFilter = FleetFilter.All;
                 fleetOffset = 0;
                 Navigate(Deck.Fleet);
@@ -847,7 +847,7 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Fleet registry and fittings lists show scroll bars that page on click.");
                 break;
             case 225:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 Navigate(Deck.Atlas);
                 settings.LastSeenRelease = null;
                 if (ReviewWhatsNew(firstLaunch: true) != true || whatsNewOpen || settings.LastSeenRelease != WhatsNewRelease)
@@ -894,7 +894,7 @@ internal sealed partial class FarClaimGame
                 break;
             }
             case 240:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 Navigate(Deck.Atlas);
                 ChooseAtlasLayer(ChartLayer.Claims);
                 break;
@@ -961,7 +961,7 @@ internal sealed partial class FarClaimGame
     }
 
     private bool NodeReads(SectorId id, string standing) =>
-        hotspots.Any(item => item.ChartSector == id && item.AccessibleText == $"{Catalog.Sector(id).Name} · {standing}");
+        hotspots.Any(item => item.ChartSector == id && item.AccessibleText == $"{campaign.Spec(id).Name} · {standing}");
 
     private Ship AddProbeShip(Hull hull)
     {

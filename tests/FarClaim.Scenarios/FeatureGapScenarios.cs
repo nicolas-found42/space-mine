@@ -7,7 +7,7 @@ internal static class FeatureGapScenarios
 {
     public static void SquadronsAndOutliner()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var home = game.At(Catalog.Home).Port!;
         home.Stock = home.Stock + new Load(Alloy: 80, Cells: 40);
@@ -46,7 +46,7 @@ internal static class FeatureGapScenarios
 
     public static void FitDoctrinesAndUndo()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 4000;
         var ship = game.Flagship;
@@ -84,7 +84,7 @@ internal static class FeatureGapScenarios
                    Campaign.DamageMultiplier(Campaign.WeaponDamageType(Module.ArcLance), false),
             "Kinetic Coilgun should deal higher multiplier to hull/armor than EM ArcLance.");
 
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 1000;
         var ship = game.Flagship;
@@ -109,7 +109,7 @@ internal static class FeatureGapScenarios
 
     public static void CombinedArmsAndTactics()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var home = game.At(Catalog.Home).Port!;
         home.Stock = home.Stock + new Load(Alloy: 80, Cells: 40);
@@ -156,7 +156,7 @@ internal static class FeatureGapScenarios
 
     public static void HubsFeedersAndReinforcement()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var home = game.At(Catalog.Home).Port!;
         home.Stock = home.Stock + new Load(Alloy: 40, Cells: 20);
@@ -207,7 +207,7 @@ internal static class FeatureGapScenarios
 
     public static void OfficersDoctrinesAndDirectives()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 3000;
 
@@ -278,7 +278,7 @@ internal static class FeatureGapScenarios
 
     public static void ExplorationRelicsAndIntel()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 3000;
         game.AwardOperationalData(300);
@@ -309,7 +309,7 @@ internal static class FeatureGapScenarios
 
     public static void StrategicDiplomacyAndMarkets()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         game.Of(Banner.Freehold).Credits = 6000;
 
@@ -350,7 +350,7 @@ internal static class FeatureGapScenarios
 
     public static void CrisisMegastructuresAndVictories()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var home = game.At(Catalog.Home).Port!;
         home.Stock = home.Stock + new Load(Alloy: 200, Cells: 120);

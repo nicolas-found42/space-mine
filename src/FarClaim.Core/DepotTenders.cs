@@ -69,7 +69,7 @@ public sealed partial class Campaign
             Id = new(registry.Count + 1), Name = name, Home = cmd.Home, Destinations = [.. cmd.Destinations],
             ReserveCells = cmd.ReserveCells, ReserveGoods = cmd.ReserveGoods
         });
-        return ActionResult.Accept($"Established {name} at {Catalog.Sector(cmd.Home).Name}.");
+        return ActionResult.Accept($"Established {name} at {Spec(cmd.Home).Name}.");
     }
 
     public string? TenderDeliveryBlocker(DepotTenderGroup group, SectorId destination, Material material, int units, out int fuel)
@@ -147,13 +147,13 @@ public sealed partial class Campaign
     public string DepotTenderStatus(DepotTenderGroup group, DepotTenderVoyage trip)
     {
         if (trip.Next != trip.Current)
-            return $"{Catalog.Sector(trip.Current).Mark} → {Catalog.Sector(trip.Next).Mark}";
+            return $"{Spec(trip.Current).Mark} → {Spec(trip.Next).Mark}";
         var destination = trip.Phase == DepotTenderPhase.Outbound ? trip.Destination : group.Home;
         if (!IsTenderDepot(destination)) return "Waiting for depot access";
         if (trip.Current == destination)
             return AvailableCapacity(destination, false) < trip.Units + (trip.Phase == DepotTenderPhase.Returning ? trip.Fuel : 0)
                 ? "Waiting for space at depot" : "At depot";
-        return TenderHopBlocker(group, trip, destination, out _, out _) ?? $"At {Catalog.Sector(trip.Current).Mark}";
+        return TenderHopBlocker(group, trip, destination, out _, out _) ?? $"At {Spec(trip.Current).Mark}";
     }
 
     private ActionResult RecallDepotTender(RecallTenderGroup cmd)
@@ -217,7 +217,7 @@ public sealed partial class Campaign
                     EconomyAccount.Depot, material: trip.Material, units: trip.Units);
                 AwardOperationalData(Math.Clamp(trip.Units / 8, 1, 8));
                 LogTender(group, trip, DepotTenderEvent.Delivered, trip.Units);
-                Report($"{group.Name} delivered {trip.Units} t to {Catalog.Sector(destination).Name}.", NoticeKind.Trade);
+                Report($"{group.Name} delivered {trip.Units} t to {Spec(destination).Name}.", NoticeKind.Trade);
             }
         }
     }

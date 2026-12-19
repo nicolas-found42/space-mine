@@ -84,8 +84,8 @@ Choose these on [the chart](learn.md#the-chart) before launch.
 
 | Setting | Effect |
 | --- | --- |
-| Campaign seed and Lanes | Pick a seed or randomize it. Switch from Classic to Seeded for a different lane preview. |
-| Charted systems and Deadspace passages | Choose 9–12 systems and up to two transit-only sectors. |
+| Campaign seed and Lanes | Choose **Random Seed** to reroll the preview. **Dense** adds more connections than **Standard**. |
+| Charted systems and Deadspace passages | Choose 9–100 systems (100 by default) and up to two transit-only sectors. |
 | Core security | Suppress raider pressure within 0–2 hops of Home. |
 | Belt richness | Scale asteroid resources from 0.5× to 2×. |
 | Rival fleets and Rival aggression | Choose 0–3 rivals and 0.5× to 2× aggression. Inactive fleets keep their ports open. |

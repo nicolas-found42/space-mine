@@ -7,7 +7,7 @@ namespace FarClaim.Scenarios;
 // outcrop. After setup the only way the pilot changes the world is FlightInput.
 internal sealed class OutcropFlight
 {
-    public Campaign Game { get; } = Campaign.New(41731);
+    public Campaign Game { get; } = Campaign.Legacy(41731);
     public Rock Parent { get; }
     public Vector2 Origin { get; }
     public Rock[] Parts { get; private set; } = [];

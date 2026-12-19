@@ -119,7 +119,7 @@ public sealed partial class Campaign
         if (port is not null && port.Owner != owner)
             return ActionResult.Reject("The port belongs to another banner.");
         if (port is not null && port.Has(facility))
-            return ActionResult.Reject($"{spec.Name} is already online at {Catalog.Sector(at).Name}.");
+            return ActionResult.Reject($"{spec.Name} is already online at {Spec(at).Name}.");
         if (port is not null && port.Integrity <= 0)
             return ActionResult.Reject("Station hull is disabled; repair before installing new facilities.");
 
@@ -218,7 +218,7 @@ public sealed partial class Campaign
         else if (isNewPort)
             portState.IndustrialWear = 0f;
 
-        return ActionResult.Accept($"{spec.Name} online at {Catalog.Sector(at).Name}.");
+        return ActionResult.Accept($"{spec.Name} online at {Spec(at).Name}.");
     }
 
     private ActionResult UpgradePort(SectorId id)
@@ -638,7 +638,7 @@ public sealed partial class Campaign
                 port.SupplySeconds > 0 && port.Integrity > 0 && !IsCorridorContested(at))
             {
                 port.HubEvidence = Math.Min(100000, port.HubEvidence + 1);
-                ConsumeSettlementFactForBranch(Branch.Industry, 1, $"Hub batch {Catalog.Sector(at).Name}");
+                ConsumeSettlementFactForBranch(Branch.Industry, 1, $"Hub batch {Spec(at).Name}");
             }
         }
         EmitFact(SettlementFactKind.RefineryBatch, $"refinery:{at.Value}",
@@ -845,7 +845,7 @@ public sealed partial class Campaign
                         : contested
                             ? "sustained hostile jamming"
                             : "depleted relay fuel cells";
-                Report($"Freehold relay claim lost at {Catalog.Sector(sector.Id).Name} ({cause}).", NoticeKind.Claim);
+                Report($"Freehold relay claim lost at {Spec(sector.Id).Name} ({cause}).", NoticeKind.Claim);
             }
         }
 
@@ -855,7 +855,7 @@ public sealed partial class Campaign
         if (port.Owner == Banner.Freehold)
         {
             State.Progress.Charters++;
-            Report($"Relay recognizes the Freehold claim at {Catalog.Sector(sector.Id).Name}.", NoticeKind.Claim);
+            Report($"Relay recognizes the Freehold claim at {Spec(sector.Id).Name}.", NoticeKind.Claim);
             if (sector.Id == Flagship.Sector) Emit(NoticeKind.Claim, Vector2.Zero, default, port.Owner);
         }
         else

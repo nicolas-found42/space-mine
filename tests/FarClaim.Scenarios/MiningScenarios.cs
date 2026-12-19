@@ -7,7 +7,7 @@ internal static class MiningScenarios
 {
     public static void DepotRoom()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var port = game.Local.Port!;
         var sector = Catalog.Home;
         game.Of(Banner.Freehold).Credits = 1000;
@@ -29,7 +29,7 @@ internal static class MiningScenarios
 
     private static Campaign Face(int grade = 2)
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var ship = game.Flagship;
         ship.Position = new(600, 0);
         ship.Heading = 0;
@@ -86,7 +86,7 @@ internal static class MiningScenarios
     {
         foreach (var deep in new[] { false, true })
         {
-            var game = Campaign.New();
+            var game = Campaign.Legacy();
             var at = Catalog.Home;
             game.Of(Banner.Freehold).Credits = 3000;
             var port = game.Local.Port!;
@@ -122,7 +122,7 @@ internal static class MiningScenarios
         var crew = Face(1);
         crew.Of(Banner.Freehold).Credits = 2000;
         var first = crew.Local.Rocks.Single();
-        var second = Campaign.New().Local.Rocks[1];
+        var second = Campaign.Legacy().Local.Rocks[1];
         second.Grade = 4;
         crew.Local.Rocks.Add(second);
         Check.That(!crew.Execute(new MarkSeam(Catalog.Home, second.Id)).Ok, "Marked an unknown rock.");
@@ -337,7 +337,7 @@ internal static class MiningScenarios
 
     public static void Bench()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var ship = game.Flagship;
         var start = game.Digest();
         foreach (var grade in Enumerable.Range(1, 4))

@@ -109,6 +109,7 @@ public sealed partial class Campaign
     public const int P2ClearThreshold = 1;
     public const long P2QuoteValidityTicks = 10L * TicksPerSecond;
     public const long P2ObligationDeadlineTicks = 180L * TicksPerSecond;
+    private const int ReliefHistoryLimit = 256;
     public const long P2ObligationQuietTicks = 30L * TicksPerSecond;
     public const int P2MaximumOffersPerSponsor = 4;
     public const int P2CancellationPerUnit = 4;
@@ -158,6 +159,17 @@ public sealed partial class Campaign
                 State.Tick - o.ClosedTick < P2ObligationQuietTicks)) continue;
             if (open.Count(o => o.Sponsor == Banner.Freehold) >= P2MaximumOffersPerSponsor) continue;
             if (open.Count >= P2MaximumOffersPerSponsor * 3) continue;
+            // Long-running relief scans must stay inside the save format's limit.
+            // Keep active contracts, rival references and the anti-repeat window.
+            if (list.Count >= ReliefHistoryLimit)
+            {
+                var retired = list.FindIndex(o => o.HeldCredits == 0 &&
+                    o.Status is not (P2ObligationStatus.Open or P2ObligationStatus.Accepted or P2ObligationStatus.Guaranteed) &&
+                    State.Tick - o.ClosedTick >= P2ObligationQuietTicks &&
+                    State.P2RivalReliefs?.Any(job => job.ObligationId == o.Id) != true);
+                if (retired < 0) return;
+                list.RemoveAt(retired);
+            }
             var episode = episodes.GetValueOrDefault(key) + 1;
             episodes[key] = episode;
             var units = Math.Min(12, need);
@@ -170,7 +182,7 @@ public sealed partial class Campaign
                 Revision = 1, CreatedTick = State.Tick, DeadlineTick = State.Tick + P2ObligationDeadlineTicks,
                 Status = P2ObligationStatus.Open, Urgency = need * 10,
                 Evidence = "SupplyForecast relay stocks below reserve",
-                Objective = $"Deliver {units} t Cells to {Catalog.Sector(sector.Id).Name}",
+                Objective = $"Deliver {units} t Cells to {Spec(sector.Id).Name}",
                 CompletionTest = $"Verified delivery of {units} t Cells into the depot",
                 Consequences = $"Sponsor pays {reward} cr/t on verified delivery; guaranteed loaded loads pay {P2CancellationPerUnit} cr/t if the sponsor changes course"
             };
@@ -240,7 +252,7 @@ public sealed partial class Campaign
             actor: item.Payer.ToString(), receiver: item.Beneficiary.Value.ToString(), beneficiary: item.Payer,
             quantity: units, cost: hold, detail: $"quoted={quotedTick};cancellation={item.CancellationPerUnit}");
         return ActionResult.Accept($"Accepted obligation {item.Id}: {units} t {item.Material} reserved, {hold:N0} cr held by " +
-            $"{item.PayerAccount} for verified delivery to {Catalog.Sector(item.Beneficiary).Name}. Cancellation rule: " +
+            $"{item.PayerAccount} for verified delivery to {Spec(item.Beneficiary).Name}. Cancellation rule: " +
             $"{item.CancellationPerUnit} cr/t if a guaranteed loaded load is changed by the sponsor.");
     }
 
@@ -355,7 +367,7 @@ public sealed partial class Campaign
         {
             var remaining = (int)Math.Max(0, (item.DeadlineTick - State.Tick) / TicksPerSecond);
             var disruption = item.UnitsReserved > 0
-                ? $"Holds {item.HeldCredits} cr and {item.UnitsReserved} t reservation at {Catalog.Sector(item.Beneficiary).Name}"
+                ? $"Holds {item.HeldCredits} cr and {item.UnitsReserved} t reservation at {Spec(item.Beneficiary).Name}"
                 : $"Reserves {P2RemainingUnits(item)} t of shortfall; competing carriers lose unreserved tonnes";
             rows.Add(new("Active", item.Id,
                 $"Obligation #{item.Id}: {(item.Objective ?? $"{item.Units} t {item.Material} relief")} ({item.Status})",
@@ -380,7 +392,7 @@ public sealed partial class Campaign
             return ActionResult.Reject("The shortfall is already accepted by a player carrier.");
         if (TryP2DispatchRival(item, rival) is { } job)
             return ActionResult.Accept($"Rival {Catalog.Faction(job.Banner).Name} dispatched {Find(job.Carrier)?.Name ?? "carrier"} " +
-                $"from {Catalog.Sector(job.Supplier).Name} to {Catalog.Sector(job.Destination).Name}: {job.Units} t, " +
+                $"from {Spec(job.Supplier).Name} to {Spec(job.Destination).Name}: {job.Units} t, " +
                 $"cost {job.Cost} cr, pickup in {Math.Max(0, (job.PickupTick - State.Tick) / TicksPerSecond)}s, " +
                 $"delivery in {Math.Max(0, (job.DeliveryTick - State.Tick) / TicksPerSecond)}s.");
         return ActionResult.Reject("No capable rival carrier, accessible supplier stock or route can solve this obligation.");
@@ -568,7 +580,7 @@ public sealed partial class Campaign
                 !Accessible(item.Sponsor, item.Beneficiary))
             {
                 P2CloseObligation(item, P2ObligationStatus.Released, P2ReleaseCause.Capture,
-                    $"Capture or access loss at {Catalog.Sector(item.Beneficiary).Name}");
+                    $"Capture or access loss at {Spec(item.Beneficiary).Name}");
                 continue;
             }
             if (item.Status == P2ObligationStatus.Open && CurrentRelayCellNeed(item.Beneficiary) <= P2ClearThreshold)
@@ -657,7 +669,7 @@ public sealed partial class Campaign
                 $"{damaged} t {material} damaged in depot; holds released once");
             released++;
         }
-        return ActionResult.Accept($"Damaged {damaged} t {material} at {Catalog.Sector(sector).Name}; " +
+        return ActionResult.Accept($"Damaged {damaged} t {material} at {Spec(sector).Name}; " +
             $"{released} obligation(s) released and holds returned once.");
     }
 
@@ -833,7 +845,7 @@ public sealed partial class Campaign
                 var needNow = CurrentRelayCellNeed(sector.Id);
                 P2CreateTemplate(P2TemplateKind.RelayShortage, sector.Id, default, Banner.Freehold, Banner.Freehold,
                     null, null, Branch.Transit, $"relay-cells:{sector.Id.Value}",
-                    "SupplyForecast relay stocks below reserve", $"Supply {Math.Min(12, needNow)} t Cells to {Catalog.Sector(sector.Id).Name}",
+                    "SupplyForecast relay stocks below reserve", $"Supply {Math.Min(12, needNow)} t Cells to {Spec(sector.Id).Name}",
                     "Verified delivery restores relay supply", "Sponsor pays reward on verified receipt", "Deliver cells through the normal dispatcher", 80, 180, needNow * 10);
             }
         }
@@ -846,7 +858,7 @@ public sealed partial class Campaign
                 var target = State.Sectors.FirstOrDefault(s => s.Port is { Owner: var o } yardPort && o == banner && yardPort.Has(Facility.Shipyard))?.Id ?? Catalog.Home;
                 if (P2CreateTemplate(P2TemplateKind.RivalReplacement, target, default, banner, banner, banner, null,
                     Branch.Industry, $"rival-loss:{banner}:{Of(banner).Losses}",
-                    $"{Catalog.Faction(banner).Name} lost {Of(banner).Losses} hull(s)", $"Replace a {Catalog.Faction(banner).Name} hull at {Catalog.Sector(target).Name}",
+                    $"{Catalog.Faction(banner).Name} lost {Of(banner).Losses} hull(s)", $"Replace a {Catalog.Faction(banner).Name} hull at {Spec(target).Name}",
                     "A replacement hull launches for that house", "Signed commitment is preserved; the payer funds the replacement", "Queue a hull at the house yard", 100, 160, 90, baseline) is { } created)
                     break;
             }
@@ -882,8 +894,8 @@ public sealed partial class Campaign
             if (lane.Source != default || lane.Destination != default)
                 P2CreateTemplate(P2TemplateKind.LaneProtection, lane.Destination, lane.Source, Banner.Freehold, Banner.Freehold,
                     null, null, Branch.Security, $"lane-loss:{lane.Source}:{lane.Destination}",
-                    $"{lane.Losses} observed losses on {Catalog.Sector(lane.Source).Name}->{Catalog.Sector(lane.Destination).Name}",
-                    $"Provide escort protection on {Catalog.Sector(lane.Source).Name}->{Catalog.Sector(lane.Destination).Name}",
+                    $"{lane.Losses} observed losses on {Spec(lane.Source).Name}->{Spec(lane.Destination).Name}",
+                    $"Provide escort protection on {Spec(lane.Source).Name}->{Spec(lane.Destination).Name}",
                     "Fulfilled protection posting covers the lane", "Bounty paid only to an escort that covers the lane", "Fund and fulfil a protection posting", 60, 150, lane.Losses * 20);
         }
         if (!HasP2Template(P2TemplateKind.ProspectingConcession))
@@ -902,8 +914,8 @@ public sealed partial class Campaign
             if (sector is not null)
                 P2CreateTemplate(P2TemplateKind.ProspectingConcession, sector.Id, default, Banner.Freehold, Banner.Freehold,
                     null, null, Branch.Prospect, $"deposit:{sector.Id.Value}",
-                    $"High-value deposit of {P2DepositValue(sector)} grade-tons at {Catalog.Sector(sector.Id).Name}",
-                    $"Survey the deposit at {Catalog.Sector(sector.Id).Name}", "Survey bit set for the sector; sale or exclusivity changes rights",
+                    $"High-value deposit of {P2DepositValue(sector)} grade-tons at {Spec(sector.Id).Name}",
+                    $"Survey the deposit at {Spec(sector.Id).Name}", "Survey bit set for the sector; sale or exclusivity changes rights",
                     "Sale of the lead changes who may exploit it", "Survey the sector and sell under site rights", 60, 140, P2DepositValue(sector));
         }
         if (!HasP2Template(P2TemplateKind.WarMediation))
@@ -937,8 +949,8 @@ public sealed partial class Campaign
             if (sector is not null)
                 P2CreateTemplate(P2TemplateKind.RefineryReconstruction, sector.Id, default, Banner.Freehold, Banner.Freehold,
                     null, null, Branch.Industry, $"refinery:{sector.Id.Value}",
-                    $"Refinery at {Catalog.Sector(sector.Id).Name} disabled at {sector.Port!.Integrity}/{sector.Port.MaximumIntegrity} integrity",
-                    $"Restore the refinery at {Catalog.Sector(sector.Id).Name}", "Refinery integrity restored above 80% of maximum",
+                    $"Refinery at {Spec(sector.Id).Name} disabled at {sector.Port!.Integrity}/{sector.Port.MaximumIntegrity} integrity",
+                    $"Restore the refinery at {Spec(sector.Id).Name}", "Refinery integrity restored above 80% of maximum",
                     "Reserve materials and meet the completion deadline", "Reserve repair inputs and defend the yard", 70, 170, 120);
         }
         if (!HasP2Template(P2TemplateKind.RouteDevelopment))
@@ -954,8 +966,8 @@ public sealed partial class Campaign
             if (sector is not null)
                 P2CreateTemplate(P2TemplateKind.RouteDevelopment, sector.Id, Catalog.Home, Banner.Freehold, Banner.Freehold,
                     null, null, Branch.Transit, $"route:{sector.Id.Value}",
-                    $"Newly viable lane {Catalog.Sector(Catalog.Home).Name}->{Catalog.Sector(sector.Id).Name} has no completed delivery",
-                    $"Develop commercial traffic on {Catalog.Sector(Catalog.Home).Name}->{Catalog.Sector(sector.Id).Name}",
+                    $"Newly viable lane {Spec(Catalog.Home).Name}->{Spec(sector.Id).Name} has no completed delivery",
+                    $"Develop commercial traffic on {Spec(Catalog.Home).Name}->{Spec(sector.Id).Name}",
                     "A verified delivery is recorded on the route", "A delayed route may need an alternate carrier",
                     "Book and complete a freight delivery on the lane", 60, 150, 70);
         }
@@ -977,8 +989,8 @@ public sealed partial class Campaign
                         FindLane(Catalog.Home, s.Id, Banner.Freehold, false, out _, out _)).Select(s => s.Id).OrderBy(id => id.Value).FirstOrDefault();
                     P2CreateTemplate(P2TemplateKind.SettlementRescue, record.Sector, exchange, Banner.Freehold, Banner.Freehold,
                         null, null, Branch.Transit, $"rescue:{record.Sector.Value}",
-                        $"{record.Population} civilians isolated at {Catalog.Sector(record.Sector).Name}",
-                        $"Rescue the isolated settlement at {Catalog.Sector(record.Sector).Name}",
+                        $"{record.Population} civilians isolated at {Spec(record.Sector).Name}",
+                        $"Rescue the isolated settlement at {Spec(record.Sector).Name}",
                         "Settlement supplied again with a Freehold port", "Requires actual transport and destination",
                         "Dispatch relief through the normal dispatcher", 80, 180, 160);
                 }
@@ -1804,7 +1816,7 @@ public sealed partial class Campaign
             actor: Banner.Freehold.ToString(), receiver: sector.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: 1, cost: quote.AuthorityCost, material: Material.Alloy,
             detail: $"extra_inputs=2 alloy+1 cells;wear={quote.Wear};loyalty=-{quote.LoyaltyPenalty}");
-        return ActionResult.Accept($"Emergency Overclock at {Catalog.Sector(sector).Name}: +{quote.WorkPerSecond} work/s for " +
+        return ActionResult.Accept($"Emergency Overclock at {Spec(sector).Name}: +{quote.WorkPerSecond} work/s for " +
             $"{quote.Seconds}s from 2 Alloy + 1 Cells, wear {quote.Wear}, chief loyalty -{quote.LoyaltyPenalty}.");
     }
 
@@ -1854,7 +1866,7 @@ public sealed partial class Campaign
             actor: Banner.Freehold.ToString(), receiver: target.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: 1, cost: quote.AuthorityCost, destination: target,
             detail: $"method={quote.Method};paid={quote.Cost};chain=verified");
-        return ActionResult.Accept($"Deep-Scan Sweep in {Catalog.Sector(target).Name} used the {quote.Method} chain" +
+        return ActionResult.Accept($"Deep-Scan Sweep in {Spec(target).Name} used the {quote.Method} chain" +
             (quote.Cost > 0 ? $" and paid {quote.Cost} cr." : " and revealed all seams."));
     }
 
@@ -1895,7 +1907,7 @@ public sealed partial class Campaign
                 ? "Only signed foreign commissions are present; signed commitments are preserved and cannot be reprioritized."
                 : "No uncommitted military builds are available for mobilization.";
         var description = displaced.Count == 0 ? null :
-            string.Join(", ", displaced.Select(d => $"{d.Hull} at {Catalog.Sector(d.Sector).Name} ({d.Work}/{d.WorkTarget})"));
+            string.Join(", ", displaced.Select(d => $"{d.Hull} at {Spec(d.Sector).Name} ({d.Work}/{d.WorkTarget})"));
         return new(blocker is null, military, refused, displaced.Count, description, preserved,
             P2MobilizationSeconds, 10, 2, DirectiveAuthorityCost, blocker);
     }
@@ -1978,7 +1990,7 @@ public sealed partial class Campaign
         {
             Id = P2NextId(), Origin = sector, Material = material, Units = units, UnitsDrawn = 0,
             StartTick = State.Tick, EndTick = State.Tick + seconds * TicksPerSecond, Active = true,
-            Note = $"named release {units} t {material} from {Catalog.Sector(sector).Name}"
+            Note = $"named release {units} t {material} from {Spec(sector).Name}"
         };
         (State.P2ReserveReleases ??= []).Add(release);
         P2LogDirective(P2DirectiveKind.StrategicReserveRelease, sector, quote.AuthorityCost,
@@ -1988,7 +2000,7 @@ public sealed partial class Campaign
             quantity: units, cost: quote.AuthorityCost, material: material,
             detail: $"duration={seconds}s;window_end={release.EndTick}");
         return ActionResult.Accept($"Strategic Reserve Release {release.Id}: {units} t {material} from " +
-            $"{Catalog.Sector(sector).Name} authorised for {seconds}s (window closes tick {release.EndTick}).");
+            $"{Spec(sector).Name} authorised for {seconds}s (window closes tick {release.EndTick}).");
     }
 
     public ActionResult P2DrawReserve(int id, SectorId destination, int units)
@@ -2013,7 +2025,7 @@ public sealed partial class Campaign
             quantity: units, material: release.Material,
             detail: $"drawn_total={release.UnitsDrawn};remaining={release.Units - release.UnitsDrawn}");
         return ActionResult.Accept($"Drew {units} t {release.Material} from Strategic Reserve Release {release.Id} " +
-            $"to {Catalog.Sector(destination).Name}; {(release.Units - release.UnitsDrawn)} t remain authorised.");
+            $"to {Spec(destination).Name}; {(release.Units - release.UnitsDrawn)} t remain authorised.");
     }
 
     // ---------- Emergency Procurement ----------
@@ -2077,7 +2089,7 @@ public sealed partial class Campaign
             actor: Banner.Freehold.ToString(), receiver: sector.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: units, cost: quote.AuthorityCost, material: material,
             detail: $"limit={quote.LimitPrice};cap={premiumCapPercent}%;held={quote.HeldCredits};missing={quote.Missing}");
-        return ActionResult.Accept($"Emergency Procurement order {order.Id}: {units} t {material} for {Catalog.Sector(sector).Name}, " +
+        return ActionResult.Accept($"Emergency Procurement order {order.Id}: {units} t {material} for {Spec(sector).Name}, " +
             $"capped at {quote.LimitPrice} cr/t ({premiumCapPercent}% premium), {quote.HeldCredits:N0} cr held; delivery only on actual receipt.");
     }
 
@@ -2095,8 +2107,8 @@ public sealed partial class Campaign
         if (request is null) { request = new P2EvacuationRequest { Source = source, Destination = destination }; list.Add(request); }
         request.Passengers = passengers;
         request.RegisteredTick = State.Tick;
-        return ActionResult.Accept($"Registered {passengers} actual passengers at {Catalog.Sector(source).Name} for " +
-            $"{Catalog.Sector(destination).Name} through the Phase 5 evacuation hook.");
+        return ActionResult.Accept($"Registered {passengers} actual passengers at {Spec(source).Name} for " +
+            $"{Spec(destination).Name} through the Phase 5 evacuation hook.");
     }
 
     public P2EvacuationQuote P2QuoteEvacuation(SectorId source, SectorId destination)
@@ -2160,7 +2172,7 @@ public sealed partial class Campaign
             quantity: quote.Passengers, cost: quote.Cost, ship: quote.Carrier, origin: source, destination: destination,
             detail: "evacuation=dispatched;phase5_hook=true");
         return ActionResult.Accept($"Civilian Evacuation {run.Id}: {quote.Passengers} actual passengers reserved from " +
-            $"{Catalog.Sector(source).Name} to {Catalog.Sector(destination).Name} on {Find(quote.Carrier)?.Name}; " +
+            $"{Spec(source).Name} to {Spec(destination).Name} on {Find(quote.Carrier)?.Name}; " +
             $"wages {quote.Cost} cr paid; arrival in {quote.EtaSeconds}s.");
     }
 
@@ -2230,9 +2242,9 @@ public sealed partial class Campaign
             actor: Banner.Freehold.ToString(), receiver: quote.Refuge.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: quote.SealedUnits, cost: quote.Funding, origin: quote.Sector, destination: quote.Refuge,
             detail: $"kind={kind};one_use=true;sealed=true;episode={quote.EpisodeKey}");
-        return ActionResult.Accept($"Refuge relief {relief.Id} ({kind}) claimed for {Catalog.Sector(quote.Sector).Name}: " +
+        return ActionResult.Accept($"Refuge relief {relief.Id} ({kind}) claimed for {Spec(quote.Sector).Name}: " +
             $"explicit funding {quote.Funding} cr and {quote.SealedUnits} t sealed cargo, delivered only to " +
-            $"{Catalog.Sector(quote.Refuge).Name}; one use per loss episode, no Authority or reputation needed.");
+            $"{Spec(quote.Refuge).Name}; one use per loss episode, no Authority or reputation needed.");
     }
 
     // ---------- step for 2C ----------
@@ -2416,13 +2428,13 @@ public sealed partial class Campaign
                 var moved = Math.Min(run.Passengers, source.Population);
                 source.Population -= moved;
                 destination.Population += moved;
-                source.RecentCauses.Add($"Evacuated {moved} civilians to {Catalog.Sector(run.Destination).Name}");
-                destination.RecentCauses.Add($"Received {moved} evacuated civilians from {Catalog.Sector(run.Source).Name}");
+                source.RecentCauses.Add($"Evacuated {moved} civilians to {Spec(run.Destination).Name}");
+                destination.RecentCauses.Add($"Received {moved} evacuated civilians from {Spec(run.Source).Name}");
                 while (source.RecentCauses.Count > 8) source.RecentCauses.RemoveAt(0);
                 while (destination.RecentCauses.Count > 8) destination.RecentCauses.RemoveAt(0);
                 run.Active = false;
                 run.Completed = true;
-                run.Note = $"Delivered {moved} of {run.Passengers} passengers to {Catalog.Sector(run.Destination).Name}.";
+                run.Note = $"Delivered {moved} of {run.Passengers} passengers to {Spec(run.Destination).Name}.";
                 EmitFact(SettlementFactKind.PersonnelChanged, $"p2:evac:{run.Id}", $"p2:evac:{run.Id}:arrived:{State.Tick}",
                     actor: Banner.Freehold.ToString(), receiver: run.Destination.Value.ToString(), beneficiary: Banner.Freehold,
                     quantity: moved, cost: run.Cost, ship: run.Carrier, origin: run.Source, destination: run.Destination,
@@ -2746,7 +2758,7 @@ public sealed partial class Campaign
         tranche.Interrupted = false;
         tranche.Status = P2TrancheStatus.Dispatched;
         tranche.EtaTick = State.Tick + (long)Math.Max(1, pickup + delivery) * Math.Max(4, LaneTravelSeconds(ship)) * TicksPerSecond;
-        tranche.Note = $"dispatched on {ship.Name} from {Catalog.Sector(tranche.Supplier).Name} to {Catalog.Sector(tranche.Destination).Name}";
+        tranche.Note = $"dispatched on {ship.Name} from {Spec(tranche.Supplier).Name} to {Spec(tranche.Destination).Name}";
         return ActionResult.Accept($"Tranche {tranche.Id} dispatched on {ship.Name}: {remaining} t {tranche.Material}, " +
             $"arrival in {Math.Max(0, (tranche.EtaTick - State.Tick) / TicksPerSecond)}s.");
     }
@@ -2770,7 +2782,7 @@ public sealed partial class Campaign
             actor: Banner.Freehold.ToString(), receiver: destination.Value.ToString(), beneficiary: Banner.Freehold,
             quantity: count, origin: source, destination: destination, detail: "repeat_lane=interrupted");
         return ActionResult.Accept($"Interrupted {count} dispatched repeat tranche(s) on " +
-            $"{Catalog.Sector(source).Name}->{Catalog.Sector(destination).Name}; escrow retained and resumable.");
+            $"{Spec(source).Name}->{Spec(destination).Name}; escrow retained and resumable.");
     }
 
     public ActionResult P2AssignReplacementCarrier(int trancheId, ShipId shipId)
@@ -2827,8 +2839,8 @@ public sealed partial class Campaign
         tranche.EtaTick = 0;
         tranche.LaneSource = null;
         tranche.LaneDestination = null;
-        tranche.Note = $"substitute source {Catalog.Sector(source).Name} at the signed {tranche.UnitPrice} cr/t; reassign carrier to resume.";
-        return ActionResult.Accept($"Tranche {tranche.Id} switched to substitute source {Catalog.Sector(source).Name} " +
+        tranche.Note = $"substitute source {Spec(source).Name} at the signed {tranche.UnitPrice} cr/t; reassign carrier to resume.";
+        return ActionResult.Accept($"Tranche {tranche.Id} switched to substitute source {Spec(source).Name} " +
             $"at signed {tranche.UnitPrice} cr/t; assign a carrier to resume.");
     }
 
@@ -2981,9 +2993,9 @@ public sealed partial class Campaign
         {
             if (At(id).Port is not { } port) continue;
             if (agreement.Material == Material.Cells && port.Has(Facility.Relay) && port.SupplySeconds <= 6)
-                conflicts.Add($"relay burn at {Catalog.Sector(id).Name}");
+                conflicts.Add($"relay burn at {Spec(id).Name}");
             if (port.Build is { } build && build.Materials[agreement.Material] > port.Stock[agreement.Material] + build.StagedInputs[agreement.Material])
-                conflicts.Add($"yard input competition at {Catalog.Sector(id).Name}");
+                conflicts.Add($"yard input competition at {Spec(id).Name}");
         }
         var laneLoss = State.RouteObservations?.Any(o => o.Source == agreement.Supplier && o.Destination == agreement.Destination && o.Outcome == "loss") == true;
         var pendingEscort = State.EscortRequests?.Any(r => r.Source == agreement.Supplier && r.Destination == agreement.Destination && !r.Fulfilled) == true;
@@ -3002,7 +3014,7 @@ public sealed partial class Campaign
             var nextDue = (int)Math.Max(0, (agreement.NextDueTick - State.Tick) / TicksPerSecond);
             var capacity = At(agreement.Destination).Port is { } dest
                 ? $"depot room {Math.Max(0, dest.WarehouseCapacity - dest.Stock.Total - ReservedCapacity(agreement.Destination, false))} t" : "no depot";
-            rows.Add($"#{agreement.Id} {Catalog.Sector(agreement.Supplier).Name}->{Catalog.Sector(agreement.Destination).Name} " +
+            rows.Add($"#{agreement.Id} {Spec(agreement.Supplier).Name}->{Spec(agreement.Destination).Name} " +
                 $"{agreement.TrancheUnits} t {agreement.Material} @ {price} cr/t · next {nextDue}s · " +
                 $"{remaining} queued · {(long)remaining * agreement.TrancheUnits * price:N0} cr future exposure · " +
                 $"budget {agreement.BudgetCap - agreement.BudgetSpent:N0}/{agreement.BudgetCap:N0} cr · {capacity} · " +
@@ -3220,7 +3232,7 @@ public sealed partial class Campaign
             case P2ReportKind.GeologicalDeposit:
                 var tons = P2DepositValue(s);
                 var deep = s.Deposit is { } tap ? Math.Max(0, tap.Stored + tap.Remaining) : 0;
-                return ($"{tons} grade-tons surface; {deep} t deep deposit at {Catalog.Sector(sector).Name}",
+                return ($"{tons} grade-tons surface; {deep} t deep deposit at {Spec(sector).Name}",
                     $"estimated recoverable {tons * 3 / 5} t with current extraction skill", 70, false);
             case P2ReportKind.CommercialShortage:
                 var forecast = ForecastSupply(sector, material, StockPool.Depot);
@@ -3230,17 +3242,17 @@ public sealed partial class Campaign
                 var competing = State.Ships.Count(sh => sh.Alive &&
                     ((sh.Freight is { } f && f.Terms.Destination == sector && f.Terms.Material == material) ||
                      (sh.Shipment is { } ship && ship.Destination == sector && ship.Material == material)));
-                return ($"{competing} active shipments of {material} are bound for {Catalog.Sector(sector).Name}",
+                return ($"{competing} active shipments of {material} are bound for {Spec(sector).Name}",
                     $"inferred arrival competition in the next window ({competing} lots)", 75, true);
             case P2ReportKind.MilitaryRecon:
                 var foreignHulls = State.Ships.Count(sh => sh.Alive && sh.Sector == sector && sh.Banner != Banner.Freehold);
                 var hostileHulls = State.Ships.Count(sh => sh.Alive && sh.Sector == sector && Hostile(sh.Banner, Banner.Freehold));
-                return ($"{foreignHulls} foreign hull(s), {hostileHulls} hostile at {Catalog.Sector(sector).Name}",
+                return ($"{foreignHulls} foreign hull(s), {hostileHulls} hostile at {Spec(sector).Name}",
                     $"inferred combat readiness from {foreignHulls} observed hulls", 65, true);
             case P2ReportKind.AssaultWarning:
                 var raiders = (State.RaiderFleets ?? []).Count(f => f.Position == sector);
                 var assault = State.Ships.Count(sh => sh.Alive && sh.Sector == sector && sh.Order.Duty == Duty.Assault);
-                return ($"{raiders} raider flotilla(s), {assault} assault-order hull(s) observed at {Catalog.Sector(sector).Name}",
+                return ($"{raiders} raider flotilla(s), {assault} assault-order hull(s) observed at {Spec(sector).Name}",
                     $"inferred assault warning credibility {(raiders + assault > 0 ? "credible" : "low")}", 90, true);
             case P2ReportKind.IndustrialProduction:
                 var build = s.Port?.Build;
@@ -3250,7 +3262,7 @@ public sealed partial class Campaign
             case P2ReportKind.PoliticalExpansion:
                 var controller = s.Controller ?? s.Port?.Owner;
                 var expansion = controller is { } cb ? Of(cb).Expansion : 0;
-                return ($"controller {controller?.ToString() ?? "none"}; expansion score {expansion} at {Catalog.Sector(sector).Name}",
+                return ($"controller {controller?.ToString() ?? "none"}; expansion score {expansion} at {Spec(sector).Name}",
                     $"inferred political expansion pressure {(expansion > 0 ? "rising" : "flat")}", 60, true);
             case P2ReportKind.WarForecast:
                 var wars = 0;
@@ -3265,19 +3277,19 @@ public sealed partial class Campaign
                 var losses = laneObs.Count(o => o.Outcome == "loss");
                 var late = laneObs.Count(o => o.Outcome == "late");
                 var blocked = laneObs.Count(o => o.Outcome == "blocked");
-                return ($"{laneObs.Count} observed traversals touching {Catalog.Sector(sector).Name}: {losses} loss, {late} late, {blocked} blocked",
+                return ($"{laneObs.Count} observed traversals touching {Spec(sector).Name}: {losses} loss, {late} late, {blocked} blocked",
                     $"inferred navigation hazard {(losses + late + blocked > 0 ? "elevated" : "nominal")}", 70, true);
             case P2ReportKind.PirateMonitoring:
                 var raiderPositions = (State.RaiderFleets ?? []).Count(f => f.Position == sector);
                 var routeLosses = State.RouteObservations?.Count(o => (o.Source == sector || o.Destination == sector) && o.Outcome == "loss") ?? 0;
-                return ($"{raiderPositions} raider flotilla(s) at {Catalog.Sector(sector).Name}; {routeLosses} lane losses observed",
+                return ($"{raiderPositions} raider flotilla(s) at {Spec(sector).Name}; {routeLosses} lane losses observed",
                     $"inferred pirate risk {(raiderPositions + routeLosses > 0 ? "elevated" : "low")}", 80, true);
             case P2ReportKind.MissingVessel:
                 var lossesCount = Of(Banner.Freehold).Losses;
                 var receipts = State.Ships.Count(sh => sh.LastFreight is { Outcome: not FreightOutcome.Delivered } ||
                     sh.Freight is { } && sh.TransitSeconds > 0);
                 return ($"{lossesCount} Freehold hull loss episode(s); {receipts} overdue or in-transit manifests observed",
-                    $"inferred missing-vessel search area around {Catalog.Sector(sector).Name}", 75, true);
+                    $"inferred missing-vessel search area around {Spec(sector).Name}", 75, true);
             default:
                 return ("No observation", "No inference", 40, false);
         }
@@ -3330,7 +3342,7 @@ public sealed partial class Campaign
             Confidence = confidence, Uncertainty = uncertainty, Version = version,
             FreshnessTicks = P2ReportFreshnessSeconds * (long)TicksPerSecond, Exclusive = exclusive,
             ExclusiveBuyer = exclusive ? buyer : null, PermittedBuyers = permitted, SoldBuyers = [],
-            Subject = $"{kind} at {Catalog.Sector(sector).Name}" + (keyMaterial is { } km ? $" / {km}" : ""),
+            Subject = $"{kind} at {Spec(sector).Name}" + (keyMaterial is { } km ? $" / {km}" : ""),
             BasePrice = obs.BasePrice + (live ? 10 : 0), SiteRight = sight, RightsBasis = basis
         };
         (State.P2Reports ??= []).Add(report);
@@ -3403,15 +3415,15 @@ public sealed partial class Campaign
         if (State.Tick - report.Tick > report.FreshnessTicks)
             return $"Lead stale ({report.Subject}); refresh the observation before acting.";
         if (kind == P2ReportKind.GeologicalDeposit && P2DepositValue(At(sector)) <= 0)
-            return $"Lead invalid: deposit at {Catalog.Sector(sector).Name} is exhausted; no action.";
+            return $"Lead invalid: deposit at {Spec(sector).Name} is exhausted; no action.";
         if (kind == P2ReportKind.GeologicalDeposit && State.DiscoverySites?.Any(s => s.Sector == sector && s.Status == DiscoveryStatus.Exhausted) == true)
-            return $"Lead invalid: site at {Catalog.Sector(sector).Name} is exhausted; no action.";
-        if (At(sector).Port is null) return $"Report received for {Catalog.Sector(sector).Name}; no feasible action (no port or route).";
+            return $"Lead invalid: site at {Spec(sector).Name} is exhausted; no action.";
+        if (At(sector).Port is null) return $"Report received for {Spec(sector).Name}; no feasible action (no port or route).";
         if (At(sector).Port is { } port && Hostile(Banner.Freehold, port.Owner))
-            return $"Report received for {Catalog.Sector(sector).Name}; no feasible action while jurisdiction is hostile.";
+            return $"Report received for {Spec(sector).Name}; no feasible action while jurisdiction is hostile.";
         if (!(report.ActedBuyers?.Contains((int)buyer) == true))
             return "No verified lead; wait for an observation or request a scout.";
-        var label = Catalog.Sector(sector).Name;
+        var label = Spec(sector).Name;
         return kind switch
         {
             P2ReportKind.CommercialShortage => $"Act on verified report {report.Id} v{report.Version}: book {material ?? Material.Cells} shipment to {label}",
@@ -3603,7 +3615,7 @@ public sealed partial class Campaign
             receiver: destination.Value.ToString(), beneficiary: Banner.Freehold, quantity: 1, cost: cargoValue,
             origin: source, destination: destination,
             detail: $"cause={cause};escorted={escorted};key={(string.IsNullOrWhiteSpace(shipmentKey) ? "none" : shipmentKey)}");
-        return ActionResult.Accept($"Recorded {cause} on {Catalog.Sector(source).Name}->{Catalog.Sector(destination).Name} " +
+        return ActionResult.Accept($"Recorded {cause} on {Spec(source).Name}->{Spec(destination).Name} " +
             $"(cargo value {cargoValue:n0} cr, escorted={escorted}); lane demand {P2LaneDemand(source, destination)}.");
     }
 
@@ -3693,7 +3705,7 @@ public sealed partial class Campaign
             Id = P2NextId(), Source = source, Destination = destination, Bounty = quote.Bounty,
             FundedBy = Banner.Freehold, CreatedTick = State.Tick, ExpiresTick = State.Tick + P2ProtectionSeconds * TicksPerSecond,
             CoveragePercent = quote.CoveragePercent, Active = true,
-            Note = $"escrow {quote.Bounty} cr at {Catalog.Sector(destination).Name}; coverage {quote.CoveragePercent}%"
+            Note = $"escrow {quote.Bounty} cr at {Spec(destination).Name}; coverage {quote.CoveragePercent}%"
         };
         (State.P2ProtectionPostings ??= []).Add(posting);
         RecordEconomy(EconomyEntryKind.Services, destination, Banner.Freehold, EconomyAccount.Exchange,
@@ -3702,8 +3714,8 @@ public sealed partial class Campaign
             $"p2:protection:{posting.Id}:fund:{State.Tick}", actor: Banner.Freehold.ToString(),
             receiver: destination.Value.ToString(), beneficiary: Banner.Freehold, quantity: 1, cost: quote.Bounty,
             origin: source, destination: destination, detail: $"bounty={quote.Bounty};coverage={quote.CoveragePercent}%;demand={quote.Demand}");
-        return ActionResult.Accept($"Funded protection posting {posting.Id} on {Catalog.Sector(source).Name}->" +
-            $"{Catalog.Sector(destination).Name}: {quote.Bounty} cr escrowed, {quote.CoveragePercent}% escort coverage for {P2ProtectionSeconds}s.");
+        return ActionResult.Accept($"Funded protection posting {posting.Id} on {Spec(source).Name}->" +
+            $"{Spec(destination).Name}: {quote.Bounty} cr escrowed, {quote.CoveragePercent}% escort coverage for {P2ProtectionSeconds}s.");
     }
 
     public ActionResult P2FulfillProtection(int postingId, ShipId escortShip)
@@ -3779,8 +3791,8 @@ public sealed partial class Campaign
         {
             var second = P2NetFor(source, alt, cargoValue, offeredRevenue);
             var recommendation = second.Net > direct.Net
-                ? $"Safer detour via {Catalog.Sector(alt).Name} nets {second.Net:N0} cr vs direct {direct.Net:N0} cr after wages, tolls, premium and replacement exposure."
-                : $"Direct route nets {direct.Net:N0} cr vs detour via {Catalog.Sector(alt).Name} {second.Net:N0} cr; direct remains preferred.";
+                ? $"Safer detour via {Spec(alt).Name} nets {second.Net:N0} cr vs direct {direct.Net:N0} cr after wages, tolls, premium and replacement exposure."
+                : $"Direct route nets {direct.Net:N0} cr vs detour via {Spec(alt).Name} {second.Net:N0} cr; direct remains preferred.";
             return direct with { DetourDestination = alt, DetourNet = second.Net, Recommendation = recommendation };
         }
         return direct with { Recommendation = $"No safer detour available; direct route nets {direct.Net:N0} cr after wages, tolls, premium and replacement exposure." };
@@ -4017,7 +4029,7 @@ public sealed partial class Campaign
         if (job.Phase != FreightPhase.Loaded) return ActionResult.Reject("Manifest is not loaded for arrival.");
         if (ship.Sector != terms.Destination || ship.TransitSeconds != 0 || At(terms.Destination).Port is not { } port ||
             port.Owner != terms.Receiver || !Accessible(ship.Banner, terms.Destination))
-            return ActionResult.Reject($"Reach the berth at {Catalog.Sector(terms.Destination).Name} to complete the manifest.");
+            return ActionResult.Reject($"Reach the berth at {Spec(terms.Destination).Name} to complete the manifest.");
         if (ship.Cargo[terms.Material] < terms.Units || port.WarehouseCapacity - port.Stock.Total < terms.Units)
             return ActionResult.Reject("Safe arrival needs the contracted cargo and reserved depot room.");
         ship.Cargo = ship.Cargo.Add(terms.Material, -terms.Units);
@@ -4070,7 +4082,7 @@ public sealed partial class Campaign
                 posting.Note = "Escort demand decayed after safe arrivals; bounty escrow returned to source port.";
             }
         }
-        return ActionResult.Accept($"Recorded safe arrival on {Catalog.Sector(source).Name}->{Catalog.Sector(destination).Name}; " +
+        return ActionResult.Accept($"Recorded safe arrival on {Spec(source).Name}->{Spec(destination).Name}; " +
             $"escort demand decayed to {demand}.");
     }
 
@@ -4138,7 +4150,7 @@ public sealed partial class Campaign
         if (state.P2InsuranceReserve < 0) return false;
         if (state.P2Obligations is { } obligations)
         {
-            if (obligations.Count > 256) return false;
+            if (obligations.Count > ReliefHistoryLimit) return false;
             foreach (var o in obligations)
                 if (o is null || o.Id <= 0 || o.Id > state.NextP2Id || !Valid(o.Beneficiary) || !Enum.IsDefined(o.Material) ||
                     !Enum.IsDefined(o.Sponsor) || !Enum.IsDefined(o.Payer) || !Enum.IsDefined(o.Status) ||

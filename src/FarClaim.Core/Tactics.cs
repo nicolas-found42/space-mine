@@ -37,10 +37,10 @@ public sealed partial class Campaign
         if (cmd.Target is null)
         {
             State.SectorFocusTargets.Remove(cmd.Sector.Value);
-            return ActionResult.Accept($"Cleared focus-fire target in {Catalog.Sector(cmd.Sector).Name}.");
+            return ActionResult.Accept($"Cleared focus-fire target in {Spec(cmd.Sector).Name}.");
         }
         State.SectorFocusTargets[cmd.Sector.Value] = cmd.Target.Value;
-        return ActionResult.Accept($"Focus-fire designated in {Catalog.Sector(cmd.Sector).Name} on {Find(cmd.Target.Value)!.Name}.");
+        return ActionResult.Accept($"Focus-fire designated in {Spec(cmd.Sector).Name} on {Find(cmd.Target.Value)!.Name}.");
     }
 
     public ShipId? GetFocusTarget(SectorId sector) =>

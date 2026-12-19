@@ -110,8 +110,8 @@ public sealed partial class Campaign
         progress.CorridorProof = new(current);
         progress.RequiresCorridorProof = true;
         return ActionResult.Accept(command.Mode == CorridorEvidence.FrontierDelivery ?
-            $"Pledged two cells from {Catalog.Sector(current.First).Name} to {Catalog.Sector(current.Second).Name}." :
-            $"Pledged actual recharges at {Catalog.Sector(current.First).Name} and {Catalog.Sector(current.Second).Name}.");
+            $"Pledged two cells from {Spec(current.First).Name} to {Spec(current.Second).Name}." :
+            $"Pledged actual recharges at {Spec(current.First).Name} and {Spec(current.Second).Name}.");
     }
 
     public bool CorridorCertified()

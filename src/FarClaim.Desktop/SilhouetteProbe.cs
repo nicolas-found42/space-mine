@@ -74,7 +74,7 @@ internal sealed partial class FarClaimGame
     private void VerifyCutContours()
     {
         if (contourSegments == 0) throw new InvalidOperationException("No cut rock contour was drawn at close zoom.");
-        var biome = Catalog.Sector(campaign.Local.Id).Biome;
+        var biome = campaign.Spec(campaign.Local.Id).Biome;
         var report = new List<string>();
         foreach (var rock in campaign.Local.Rocks.Where(r => r.Body != null))
         {

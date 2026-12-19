@@ -24,13 +24,13 @@ internal static class DataModScenarios
 
         var folder = Directory.CreateTempSubdirectory("farclaim-mod-");
         var path = Path.Combine(folder.FullName, "campaign.json");
-        var ordinary = Campaign.New().Serialize();
+        var ordinary = Campaign.New(41702).Serialize();
         try
         {
             Catalog.SetDataPack(Read(Json));
             Check.That(Catalog.Ship(Hull.Rig).Name == "Swift rig" && Catalog.BasePrice(Material.Ore) == 18,
                 "The mod did not reach the yard and market.");
-            var game = Campaign.New();
+            var game = Campaign.New(41702);
             Check.Park(game, Catalog.Home);
             var hold = Catalog.ModulesForSlot(Slot.Hold)[^1];
             Check.That(Catalog.Part(hold).Name == "Light frame", "New hold missing from refit options.");
@@ -48,7 +48,7 @@ internal static class DataModScenarios
                 catch (InvalidDataException) { }
                 try { Campaign.Open(path); throw new InvalidOperationException("Loaded without matching data mod."); }
                 catch (DataPackMismatchException e) when (e.Message.Contains("long-haul")) { }
-                try { Campaign.New().Save(path); throw new InvalidOperationException("Overwrote incompatible slot."); }
+                try { Campaign.New(41702).Save(path); throw new InvalidOperationException("Overwrote incompatible slot."); }
                 catch (DataPackMismatchException) { }
             }
             Catalog.SetDataPack(Read(Json));

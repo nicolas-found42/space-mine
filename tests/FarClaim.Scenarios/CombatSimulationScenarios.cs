@@ -10,7 +10,7 @@ internal static class CombatSimulationScenarios
     // A docked flagship at Home, no rocks, every other ship removed and Cinder at war with Freehold.
     private static Campaign Arena()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         game.Local.Rocks.Clear();
         game.State.Ships.RemoveAll(ship => ship.Id != game.Flagship.Id);

@@ -145,7 +145,7 @@ internal sealed partial class FarClaimGame
             draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(1051, y + 15), 25, 25, 0, Color.White);
             DrawTrimmed(ship.Name, 1070, y, impact.After.CommittedHop is null ? 310 : 212, 14, Ink.Text);
             if (impact.After.CommittedHop is { } hop)
-                draw.Right($"LOCKED {Catalog.Sector(hop).Mark}", 1383, y + 1, 11, Ink.Dim);
+                draw.Right($"LOCKED {campaign.Spec(hop).Mark}", 1383, y + 1, 11, Ink.Dim);
             DrawTrimmed(reason, 1070, y + 19, 310, 12, closing ? Ink.Amber : Ink.Dim);
         }
 
@@ -281,7 +281,7 @@ internal sealed partial class FarClaimGame
                 var objective = aim.Kind == BorderAimKind.RelayOffline ? "RELAY OFFLINE" : "SCREENED ARRIVALS";
                 DrawTrimmed($"{objective} · {aim.Progress}/{aim.Target}", 1036, 409, 346, 13, Ink.Text);
                 var remaining = aim.Complete ? "TRUCE READY · 180s" : $"{aim.SecondsLeft(campaign.State.Tick)}s left";
-                DrawTrimmed($"{Catalog.Sector(aim.Port).Name} · {remaining}", 1036, 437, 346, 13, Ink.Dim);
+                DrawTrimmed($"{campaign.Spec(aim.Port).Name} · {remaining}", 1036, 437, 346, 13, Ink.Dim);
                 Control(new(1035, 473, 349, 35), "SETTLE OBJECTIVE", () => Apply(new SettleBorderAim(draft.Banner)),
                     aim.Complete, glyph: Mark.Diplomacy, disabledReason: "The objective remains open.");
                 Control(new(1035, 517, 349, 35), $"WITHDRAW · -{BorderAim.WithdrawalPenalty} STANDING", () => Apply(new WithdrawBorderAim(draft.Banner)),
@@ -297,7 +297,7 @@ internal sealed partial class FarClaimGame
                 Control(new(1035, 479, 349, 36), "SCREEN TWO LOADED CONVOY ARRIVALS",
                     () => { if (screen is { } at) Apply(new SetBorderAim(draft.Banner, at, BorderAimKind.ScreenedPassages)); },
                     screen is not null, glyph: Mark.Escort, disabledReason: "Requires an adjacent Freehold port.",
-                    visible: screen is { } site ? $"SCREEN TWO ARRIVALS · {Catalog.Sector(site).Mark}" : null);
+                    visible: screen is { } site ? $"SCREEN TWO ARRIVALS · {campaign.Spec(site).Mark}" : null);
             }
         }
         else
@@ -339,13 +339,13 @@ internal sealed partial class FarClaimGame
         var y = 519;
         if (stagedShip is not null)
         {
-            DrawWarOperationRow(y, $"ENGAGES AT {Catalog.Sector(stagedShip.Sector).Name.ToUpperInvariant()}",
+            DrawWarOperationRow(y, $"ENGAGES AT {campaign.Spec(stagedShip.Sector).Name.ToUpperInvariant()}",
                 stagedShip.Name, Ink.Red, Mark.Assault);
             y += 56;
         }
         if (berthReleases)
         {
-            DrawWarOperationRow(y, "CONFIRMING WAR RELEASES YOUR BERTH", Catalog.Sector(campaign.Flagship.Sector).Name,
+            DrawWarOperationRow(y, "CONFIRMING WAR RELEASES YOUR BERTH", campaign.Spec(campaign.Flagship.Sector).Name,
                 Ink.Red, Mark.Station);
             y += 56;
         }
@@ -385,7 +385,7 @@ internal sealed partial class FarClaimGame
         }
         if (count > 1) return new($"{count} prospecting ships", $"{count} PROSPECTING SHIPS LOSE BELT ACCESS");
         if (firstCrew is null) return null;
-        var name = Catalog.Sector(firstSite).Name;
+        var name = campaign.Spec(firstSite).Name;
         return new($"{firstCrew.Name} · {name}", $"{firstCrew.Name.ToUpperInvariant()} LOSES {name.ToUpperInvariant()} BELT ACCESS");
     }
 }

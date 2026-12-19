@@ -9,7 +9,7 @@ internal sealed partial class FarClaimGame
     private void DrawFirstMission()
     {
         Surface(new(186, 128, 1068, 644), Cyan);
-        Section("GUIDED CAMPAIGN    /    NEEDLE'S WAKE", 248, 182, Cyan, Mark.Pilot);
+        Section($"GUIDED CAMPAIGN    /    {campaign.Spec(Catalog.Home).Name.ToUpperInvariant()}", 248, 182, Cyan, Mark.Pilot);
         draw.Head("First shift at Wake Exchange", 244, 225, 46, Ink.Text);
         DrawGuideParagraph("Bring 12 tonnes of cargo home. The Exchange pays for the ore you sell. Use those credits to put your first crew to work.",
             248, 305, 928, 19, Ink.Text);
@@ -104,7 +104,7 @@ internal sealed partial class FarClaimGame
                 campaign.Local.Controller != Banner.Freehold && ship.Docked =>
                 $"Hold for {Campaign.ClaimThresholdSeconds} s after charging. Check progress in Atlas.",
             14 or 15 when LowRelay() is { } receiver && CellCarrier(receiver.Id) is { } hauler =>
-                $"{hauler.Name} → {Catalog.Sector(receiver.Id).Name} · {hauler.Status}",
+                $"{hauler.Name} → {campaign.Spec(receiver.Id).Name} · {hauler.Status}",
             14 or 15 when NeedsRelayIce && IceWorker() is { } miner =>
                 IsStalled(miner) ? $"{miner.Name} · {miner.Status}" :
                     $"Ice order active · Wake {campaign.At(Catalog.Home).Port!.Stock.Cells}/{DepotHaulReserve + 1} cells. Wait or hire a hauler.",
@@ -134,11 +134,11 @@ internal sealed partial class FarClaimGame
                 : "Hold drains cells 50% faster. Fleet · Corridor Crisis.",
             22 when WakeNeedsMaintenance => "Wake at 60% output. Company Plan · Supply upkeep.",
             22 when LowRelay() is { Port.Stock.Cells: <= 2 } relay && CellCarrier(relay.Id) is { } carrier =>
-                $"{carrier.Name} → {Catalog.Sector(relay.Id).Name} · {carrier.Status}",
+                $"{carrier.Name} → {campaign.Spec(relay.Id).Name} · {carrier.Status}",
             22 when LowRelay() is { Port.Stock.Cells: <= 2 } low =>
-                $"{Catalog.Sector(low.Id).Name} has {low.Port.Stock.Cells} cells. See Field Notes for supply.",
+                $"{campaign.Spec(low.Id).Name} has {low.Port.Stock.Cells} cells. See Field Notes for supply.",
             22 when campaign.AssessCorridor().Claims > ribbonClaims => "Atlas · Routes · Check hostiles, fuel and missing links.",
-            22 when AcquisitionTarget() is { } market => $"Atlas · {Catalog.Sector(market.Id).Name} · Embassy · Acquire Port.",
+            22 when AcquisitionTarget() is { } market => $"Atlas · {campaign.Spec(market.Id).Name} · Embassy · Acquire Port.",
             22 => "Extend a connected lane. Build and supply a relay.",
             23 when p.RequiresCorridorProof && p.CorridorProof == null => "Charters · Security · Pledge Reserve Endurance.",
             23 when p.CorridorProof is { } proof && !campaign.CorridorCertified() => DescribeCorridorProof(proof),
@@ -178,7 +178,7 @@ internal sealed partial class FarClaimGame
     {
         var rock = LessonRock(index);
         if (rock == null) return NextBelt(index) is { } belt
-            ? $"Atlas · Fly to {Catalog.Sector(belt.Id).Name} for a fresh belt." : "Explore another belt in Atlas.";
+            ? $"Atlas · Fly to {campaign.Spec(belt.Id).Name} for a fresh belt." : "Explore another belt in Atlas.";
         if (!rock.Scanned) return $"Approach the gold marker and press {ScanKey} to survey.";
         var cycle = controllerActive ? FlightKey(Buttons.DPadRight) : "Tool strip";
         if (index == 16)
@@ -331,10 +331,10 @@ internal sealed partial class FarClaimGame
             12 or 14 or 22 when deck != Deck.Atlas => "ATLAS TAB",
             22 when LowRelay()?.Port?.Stock.Cells <= 2 => GuideButton,
             22 when postureDraft is { Embassy: true } => "ACQUIRE PORT · INFLUENCE 100/100",
-            22 when AcquisitionTarget() is { } port => port.Id == selectedSector ? "OPEN EMBASSY" : Catalog.Sector(port.Id).Name,
+            22 when AcquisitionTarget() is { } port => port.Id == selectedSector ? "OPEN EMBASSY" : campaign.Spec(port.Id).Name,
             12 or 22 when layer != ChartLayer.Claims => "CLAIMS",
             12 or 22 when IsOpenClaimAnchor(campaign.At(selectedSector)) && selectedSector != campaign.Flagship.Sector => "PLOT CLAIM COURSE",
-            12 or 22 when AdjacentSite() is { } site => Catalog.Sector(site.Id).Name,
+            12 or 22 when AdjacentSite() is { } site => campaign.Spec(site.Id).Name,
             23 when campaign.State.RatificationRecord != null => GuideButton,
             23 when deck != Deck.Charter => "CHARTERS F3",
             23 when campaign.CanFileRatification => "CLAIM BLUEPRINT",

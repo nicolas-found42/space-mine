@@ -111,7 +111,7 @@ internal sealed partial class FarClaimGame
     {
         if (!campaign.Charted(selectedSector)) selectedSector = campaign.Flagship.Sector;
         var sector = campaign.At(selectedSector);
-        var spec = Catalog.Sector(selectedSector);
+        var spec = campaign.Spec(selectedSector);
         var port = sector.Port;
         var home = port is { Owner: Banner.Freehold } && port.Has(Facility.Relay);
         void Browse(int delta)
@@ -302,7 +302,7 @@ internal sealed partial class FarClaimGame
         var target = center + X(marked.Position) * (76f / Campaign.Radius);
         draw.Line(target + new Vector2(9, 0), new(349, target.Y), Ink.Alpha(Ink.Amber, 123));
         draw.Line(new(349, target.Y), new(381, 401), Ink.Alpha(Ink.Amber, 123));
-        DrawStone(Catalog.Sector(sector.Id).Biome, marked, new(400, 439), 62);
+        DrawStone(campaign.Spec(sector.Id).Biome, marked, new(400, 439), 62);
         draw.CornerBrackets(new(367, 406, 66, 66), Ink.Amber);
     }
 

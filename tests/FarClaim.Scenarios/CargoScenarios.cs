@@ -7,7 +7,7 @@ internal static class CargoScenarios
 {
     private static Campaign Fixture(CargoSystems gear)
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var ship = game.Flagship;
         game.Of(Banner.Freehold).Credits = 1000;

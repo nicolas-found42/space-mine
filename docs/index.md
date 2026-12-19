@@ -1,6 +1,6 @@
 # Fly your first sortie
 
-Take your ship from Needle’s Wake to its first sale at Wake Exchange. You’ll need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and an OpenGL display.
+Take your ship from your home belt to its first sale at Wake Exchange. You’ll need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and an OpenGL display.
 
 ## Launch the game
 

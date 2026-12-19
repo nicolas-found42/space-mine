@@ -47,7 +47,7 @@ internal sealed partial class FarClaimGame
             accessibleText: "Toggle the yard tow that recovers a wrecked flagship with its fit and cargo");
         var quote = campaign.QuoteFlagshipTow();
         var text = quote is { } tow
-            ? $"ON LOSS · TOW TO {Catalog.Sector(tow.Yard).Mark} · {tow.Hops} HOPS · {tow.Fee:N0} CR · FIT AND CARGO KEPT"
+            ? $"ON LOSS · TOW TO {campaign.Spec(tow.Yard).Mark} · {tow.Hops} HOPS · {tow.Fee:N0} CR · FIT AND CARGO KEPT"
             : "NO OWNED YARD IN REACH · A LOANER RIG REPLACES A WRECKED FLAGSHIP";
         DrawTrimmed(enabled ? text : "OFF · A LOANER RIG REPLACES A WRECKED FLAGSHIP", 937, y + 9, 432, 12,
             enabled && quote is not null ? Ink.Mint : Ink.Dim);

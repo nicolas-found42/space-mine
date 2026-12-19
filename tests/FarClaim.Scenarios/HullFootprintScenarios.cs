@@ -60,7 +60,7 @@ internal static class HullFootprintScenarios
         var surface = 11.6f * Pitch;
         float Push(Ship design, float heading)
         {
-            var game = Campaign.New();
+            var game = Campaign.New(41702);
             Check.Park(game, Catalog.Home);
             var ship = game.Flagship;
             ship.Hull = design.Hull;
@@ -91,7 +91,7 @@ internal static class HullFootprintScenarios
             "The trial showed a different footprint from the campaign.");
 
         // Old and modular designs survive a save round trip with their footprint.
-        var saved = Campaign.New();
+        var saved = Campaign.New(41702);
         saved.Flagship.Fit = keel.Fit;
         var loaded = Campaign.Deserialize(saved.Serialize());
         Check.That(Campaign.PilotClearance(loaded.Flagship) == Campaign.PilotClearance(keel), "A reload changed the footprint.");

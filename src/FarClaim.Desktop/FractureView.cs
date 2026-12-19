@@ -46,7 +46,7 @@ internal sealed partial class FarClaimGame
         if (Environment.ProcessorCount == 1) return;
         foreach (var sector in campaign.State.Sectors)
         {
-            var biome = Catalog.Sector(sector.Id).Biome;
+            var biome = campaign.Spec(sector.Id).Biome;
             foreach (var rock in sector.Rocks)
             {
                 var key = new StoneKey(biome, rock.Material, rock.Body?.Source ?? rock.Id.Value);

@@ -197,7 +197,7 @@ public sealed partial class Campaign
         {
             if (!agreement.Active) continue;
             var remaining = Math.Max(0, agreement.PeriodsTotal - agreement.PeriodsBooked);
-            rows.Add($"#{agreement.Id} {Catalog.Sector(agreement.Supplier).Name}->{Catalog.Sector(agreement.Destination).Name} " +
+            rows.Add($"#{agreement.Id} {Spec(agreement.Supplier).Name}->{Spec(agreement.Destination).Name} " +
                 $"{agreement.Units} t {agreement.Material} @ {agreement.PricePerUnit} cr/t · next {Math.Max(0, agreement.NextDueTick - State.Tick) / TicksPerSecond}s · " +
                 $"{remaining} future tranches / {(long)remaining * agreement.Units * agreement.PricePerUnit:N0} cr exposure");
         }
@@ -293,7 +293,7 @@ public sealed partial class Campaign
             Sector = cmd.Sector, Material = cmd.Material, Confidence = reading.Confidence, Uncertainty = uncertainty,
             Version = version, FreshnessTicks = ReportFreshnessSeconds * TicksPerSecond, Exclusive = cmd.Exclusive,
             ExclusiveBuyer = cmd.Buyer, BasePrice = 40 + reading.Confidence / 4,
-            Subject = $"{Catalog.Sector(cmd.Sector).Name} {cmd.Material} deposit / remaining tonnage",
+            Subject = $"{Spec(cmd.Sector).Name} {cmd.Material} deposit / remaining tonnage",
             PermittedBuyers = cmd.Exclusive && cmd.Buyer is { } only ? [(int)only] :
                 Catalog.Banners.Where(b => b != Banner.Freehold && Between(Banner.Freehold, b) != Relation.War).Select(b => (int)b).ToList()
         };
@@ -329,7 +329,7 @@ public sealed partial class Campaign
                 if (report.Sector == sector && report.Material == material && report.SoldBuyers.Contains((int)buyer) &&
                     report.ActedBuyers?.Contains((int)buyer) == true &&
                     State.Tick - report.Tick <= report.FreshnessTicks * 2)
-                    return $"Act on verified report {report.Id} v{report.Version}: dispatch scout to {Catalog.Sector(sector).Name}";
+                    return $"Act on verified report {report.Id} v{report.Version}: dispatch scout to {Spec(sector).Name}";
         }
         return "No verified lead; wait for an observation or press a paid probe.";
     }
@@ -372,7 +372,7 @@ public sealed partial class Campaign
                     Id = ++State.NextEscortRequestId, Source = source, Destination = destination, Bounty = 60,
                     CreatedTick = State.Tick
                 });
-                Report($"Route protection posting funded for {Catalog.Sector(source).Name}->{Catalog.Sector(destination).Name} (60 cr).", NoticeKind.Alert);
+                Report($"Route protection posting funded for {Spec(source).Name}->{Spec(destination).Name} (60 cr).", NoticeKind.Alert);
             }
         }
     }

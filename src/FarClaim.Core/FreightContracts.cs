@@ -235,7 +235,7 @@ public sealed partial class Campaign
         var terms = job.Terms;
         var at = delivering ? terms.Destination : terms.Supplier;
         if (ship.Sector != at || ship.TransitSeconds != 0 || ship.Id == State.Flagship && !ship.Docked || At(at).Port is not { } port)
-            return ActionResult.Reject($"Reach the berth at {Catalog.Sector(at).Name} to transfer the lot.");
+            return ActionResult.Reject($"Reach the berth at {Spec(at).Name} to transfer the lot.");
         if (!delivering)
         {
             if (ship.Cargo.Total > ship.Capacity - terms.Units || (long)port.Funds + terms.Purchase > int.MaxValue)
@@ -249,7 +249,7 @@ public sealed partial class Campaign
                 EconomyAccount.Exchange, terms.Purchase, ship: ship.Id, freight: id);
             RecordEconomy(EconomyEntryKind.FreightPickup, at, ship.Banner, EconomyAccount.Escrow, EconomyAccount.Vessel,
                 material: terms.Material, units: terms.Units, ship: ship.Id, freight: id);
-            return ActionResult.Accept($"Loaded {terms.Units} t for {Catalog.Sector(terms.Destination).Name}.");
+            return ActionResult.Accept($"Loaded {terms.Units} t for {Spec(terms.Destination).Name}.");
         }
 
         if (ship.Cargo[terms.Material] < terms.Units || port.WarehouseCapacity - port.Stock.Total < terms.Units ||
@@ -270,7 +270,7 @@ public sealed partial class Campaign
         ship.Deliveries++;
         CreditCaptainDelivery(ship, Duty.Haul, terms.Destination, terms.Units);
         CreditOfficerTask(ship, OfficerTask.Freight, $"freight:{id.Value}",
-            terms.Units, $"Completed funded freight to {Catalog.Sector(terms.Destination).Name}");
+            terms.Units, $"Completed funded freight to {Spec(terms.Destination).Name}");
         ship.TonsDelivered += terms.Units;
         ship.LifetimeMargin += terms.Payout - terms.Purchase;
         if (ship.Banner == Banner.Freehold) { State.Progress.Delivered += terms.Units; State.Progress.HaulDeliveries++; }

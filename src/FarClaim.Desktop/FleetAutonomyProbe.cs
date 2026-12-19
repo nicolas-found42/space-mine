@@ -12,9 +12,9 @@ internal sealed partial class FarClaimGame
         switch (frame)
         {
             case 60:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 var home = Catalog.Home;
-                var destination = Catalog.Neighbors(home)[0];
+                var destination = campaign.Network.Neighbors(home)[0];
                 campaign.At(home).Port!.Stock = new Load(Ore: 42, Cells: 22);
                 campaign.At(destination).Port = new Port
                 {

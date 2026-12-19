@@ -893,7 +893,7 @@ internal sealed partial class FarClaimGame : Game
             if (!RefreshCourse(course) || claimCourse is null) return;
             if (selectedJump != shownGate)
             {
-                Toast($"Course updated via {Catalog.Sector(selectedJump).Name}.", true);
+                Toast($"Course updated via {campaign.Spec(selectedJump).Name}.", true);
                 return;
             }
         }
@@ -938,7 +938,7 @@ internal sealed partial class FarClaimGame : Game
     {
         var label = deck switch
         {
-            Deck.Atlas when routeDraft is null && postureDraft is null => Catalog.Sector(selectedSector).Name,
+            Deck.Atlas when routeDraft is null && postureDraft is null => campaign.Spec(selectedSector).Name,
             Deck.Fleet when !showCrewPostings => orderDuty.ToString().ToUpperInvariant(),
             _ => null
         };
@@ -1287,7 +1287,7 @@ internal sealed partial class FarClaimGame : Game
         if (stackedAtlas && atlasDossier)
         {
             var map = atlasOverviewViewport;
-            var name = Catalog.Sector(selectedSector).Name;
+            var name = campaign.Spec(selectedSector).Name;
             draw.Begin();
             Section("SELECTED SECTOR", map.X, map.Y - 60, Cyan, Mark.Atlas);
             draw.Head(name, map.X, map.Y - 39, 31, Ink.Text);
@@ -1355,7 +1355,7 @@ internal sealed partial class FarClaimGame : Game
         var best = float.MaxValue;
         foreach (var destination in campaign.PilotGateDestinations(at))
         {
-            var distance = Numerics.DistanceSquared(Campaign.Gate(at, destination), campaign.Flagship.Position);
+            var distance = Numerics.DistanceSquared(campaign.GatePosition(at, destination), campaign.Flagship.Position);
             if (distance >= best) continue;
             best = distance;
             selectedJump = destination;
@@ -1375,7 +1375,7 @@ internal sealed partial class FarClaimGame : Game
         laneLocked = true;
         claimCourse = null;
         constructionAnchor = null;
-        Toast("Lane locked · " + Catalog.Sector(destination).Name, true);
+        Toast("Lane locked · " + campaign.Spec(destination).Name, true);
     }
 
     private ActionResult Apply(Command command)
@@ -1386,9 +1386,9 @@ internal sealed partial class FarClaimGame : Game
         var message = result.Ok ? command switch
         {
             Construct { Facility: Facility.Relay } construction when !campaign.Supplied(construction.At) =>
-                $"Relay installed at {Catalog.Sector(construction.At).Name}. Store Flux cells in its depot to power it.",
+                $"Relay installed at {campaign.Spec(construction.At).Name}. Store Flux cells in its depot to power it.",
             Assign { Order.Duty: Duty.Assault } assignment when campaign.Find(assignment.Ship) is { } ship =>
-                $"{ship.Name} · Assault order accepted for {Catalog.Sector(assignment.Order.Source).Name}.",
+                $"{ship.Name} · Assault order accepted for {campaign.Spec(assignment.Order.Source).Name}.",
             _ => result.Message
         } : result.Message;
         Toast(message, result.Ok, trade: command is Exchange or TradeHold or SignFreight or DeliverFreight);

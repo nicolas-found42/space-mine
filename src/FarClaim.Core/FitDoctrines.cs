@@ -47,7 +47,7 @@ public sealed partial class Campaign
     {
         if (!Enum.IsDefined(hull)) throw new ArgumentOutOfRangeException(nameof(hull));
         var current = Catalog.DefaultFit(hull);
-        var biome = at is { } sid && Valid(sid) ? Catalog.Sector(sid).Biome : Biome.Veil;
+        var biome = at is { } sid && Valid(sid) ? Spec(sid).Biome : Biome.Veil;
         var curProfile = Catalog.EvaluateShip(hull, current, 0, biome);
         if (!proposed.IsCoherent() || !proposed.Frame.Valid())
             return new(hull, current, proposed, curProfile, curProfile, 0, 0, DesignBlocker(hull, proposed));
@@ -62,7 +62,7 @@ public sealed partial class Campaign
         if (Find(shipId) is not { Alive: true, Banner: Banner.Freehold } ship)
             return SimulateHullFit(Hull.Rig, proposed) with { Blocker = "Select a living Freehold ship." };
 
-        var biome = Valid(ship.Sector) ? Catalog.Sector(ship.Sector).Biome : Biome.Veil;
+        var biome = Valid(ship.Sector) ? Spec(ship.Sector).Biome : Biome.Veil;
         var cargo = ship.Cargo.Total + ship.Packed.Total;
         var curProfile = Catalog.EvaluateShip(ship.Hull, ship.Fit, cargo, biome);
         if (!proposed.IsCoherent() || !proposed.Frame.Valid())

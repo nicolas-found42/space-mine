@@ -26,7 +26,7 @@ internal sealed partial class FarClaimGame
             case 0:
                 modMenu = drillMenu = demoEnded = false;
                 setup.Seed = 41702;
-                generatedLanes = false;
+                denseLanes = false;
                 systemCount = Catalog.SectorCount;
                 driftCount = 0;
                 bindings = InputBindings.CreateDefault();
@@ -352,7 +352,7 @@ internal sealed partial class FarClaimGame
                 if (campaign.FindOpportunity(1) is not { Status: OpportunityStatus.Open, HeldCredits: 0 })
                     throw new InvalidOperationException("Pointer accepted a disabled supply request.");
                 Pad(Buttons.DPadDown);
-                var neighbor = Catalog.Neighbors(Catalog.Home)[0];
+                var neighbor = campaign.Network.Neighbors(Catalog.Home)[0];
                 campaign.At(neighbor).Port = new Port
                 {
                     Owner = Banner.Freehold, Facilities = Facilities.Depot | Facilities.Relay,

@@ -22,8 +22,8 @@ public sealed partial class Campaign
             return ActionResult.Reject("Select one of the four depot priorities.");
         port.Processing.SupplyPriority = command.Priority;
         return ActionResult.Accept(command.Priority is { } active
-            ? $"{Catalog.Sector(command.At).Name} reserves depot stock for {active.ToString().ToLowerInvariant()} first."
-            : $"{Catalog.Sector(command.At).Name} restored its standard depot allocation.");
+            ? $"{Spec(command.At).Name} reserves depot stock for {active.ToString().ToLowerInvariant()} first."
+            : $"{Spec(command.At).Name} restored its standard depot allocation.");
     }
 
     public static int DepotSpendable(Port port, Material material, PortSupplyPriority consumer) =>

@@ -42,7 +42,7 @@ public sealed partial class Campaign
         if (ship.Velocity.LengthSquared() > MaximumDockSpeed * MaximumDockSpeed) return "Brake below 105 u/s.";
         if (distance > 1 && CastRocks(At(at), ship.Position, toWellhead / distance, distance) != null)
             return "Clear the line to the wellhead.";
-        if (ship.Fit.CargoGear.Intake(ship, Catalog.Sector(at).Ore) == 0) return "Free space in the hold or check its partition.";
+        if (ship.Fit.CargoGear.Intake(ship, Spec(at).Ore) == 0) return "Free space in the hold or check its partition.";
         return null;
     }
 
@@ -57,7 +57,7 @@ public sealed partial class Campaign
     {
         if (DrillPickupIssue(at) is { } issue) return ActionResult.Reject(issue);
         var sector = At(at);
-        var ore = Catalog.Sector(at).Ore;
+        var ore = Spec(at).Ore;
         var tons = Math.Min(sector.DrillSurfaceStock, Flagship.Fit.CargoGear.Intake(Flagship, ore));
         sector.DrillSurfaceStock -= tons;
         Flagship.Cargo = Flagship.Cargo.Add(ore, tons);
@@ -80,7 +80,7 @@ public sealed partial class Campaign
             }
             var units = Math.Min(3, AvailableCapacity(at, false));
             if (units == 0) continue;
-            var ore = Catalog.Sector(at).Ore;
+            var ore = Spec(at).Ore;
             var port = sector.Port!;
             port.Stock = port.Stock.Add(ore, units);
             RecordStockFlow(port, ore, StockPool.Depot, units);
@@ -129,7 +129,7 @@ public sealed partial class Campaign
                 {
                     Id = new(State.NextRock++), Position = center + tangent * ((i * 2 - lift.Pieces + 1) * 43),
                     Radius = lift.Deep ? 30 : 23, Grade = lift.Deep ? 4 : 3, Scanned = true, Lunar = true,
-                    Material = Catalog.Sector(at).Ore, Units = lift.Tons / lift.Pieces, TraceRemaining = lift.Deep ? 3 : 2
+                    Material = Spec(at).Ore, Units = lift.Tons / lift.Pieces, TraceRemaining = lift.Deep ? 3 : 2
                 };
                 sector.Rocks.Add(rock);
             }
@@ -145,13 +145,13 @@ public sealed partial class Campaign
         foreach (var sector in State.Sectors)
         {
             if (sector.Lift is not { } lift || !ControlsDrill(sector.Id)) continue;
-            var name = Catalog.Sector(sector.Id).Name;
+            var name = Spec(sector.Id).Name;
             if (State.Tick >= lift.Ready && State.Tick - lift.Ready < TicksPerSecond)
                 Report($"{name} · open the moon lift within 30 s in Mining (V).", NoticeKind.Scan);
             var recovered = lift.Tons / 3;
             if (State.Tick < lift.Deadline || AvailableCapacity(sector.Id, false) < recovered) continue;
             var port = sector.Port!;
-            var material = Catalog.Sector(sector.Id).Ore;
+            var material = Spec(sector.Id).Ore;
             port.Stock = port.Stock.Add(material, recovered);
             RecordStockFlow(port, material, StockPool.Depot, recovered);
             sector.Lift = null;

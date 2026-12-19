@@ -46,7 +46,7 @@ public sealed partial class Campaign
         if (ship.Id == State.Flagship || ship.Banner != Banner.Freehold || ship.Withdrawal is not null ||
             ship.HitPoints > .35f * ship.MaximumHull || !IsLoadedConvoy(ship) ||
             FindWithdrawalYard(ship) is not { } yard || !BeginWithdrawal(Banner.Freehold, ship.Id, yard).Ok) return;
-        Report($"{ship.Name} is limping toward {Catalog.Sector(yard).Name}. Cargo and standing order retained.", NoticeKind.Alert);
+        Report($"{ship.Name} is limping toward {Spec(yard).Name}. Cargo and standing order retained.", NoticeKind.Alert);
     }
 
     public bool IsHostedYard(SectorId at) => Valid(at) && At(at).Port is { Owner: not Banner.Freehold, Integrity: > 0 } port &&
@@ -67,7 +67,7 @@ public sealed partial class Campaign
         ship.Assault = null;
         ship.Withdrawal = new(yard, ship.Next, ship.TransitSeconds > 0 ? WithdrawalPhase.InLane : WithdrawalPhase.Approach,
             State.Tick + TicksPerSecond);
-        return ActionResult.Accept($"{ship.Name} withdrawing to {Catalog.Sector(yard).Name}. Order retained.");
+        return ActionResult.Accept($"{ship.Name} withdrawing to {Spec(yard).Name}. Order retained.");
     }
 
     public bool CanResumeDuty(Ship ship) => ship.Withdrawal is { Phase: WithdrawalPhase.AtYard } withdrawal &&
@@ -168,7 +168,7 @@ public sealed partial class Campaign
         }
         if (plan.Phase == WithdrawalPhase.Approach)
         {
-            var atGate = ship.Sector != Flagship.Sector || Vector2.DistanceSquared(ship.Position, Gate(ship.Sector, hop)) <=
+            var atGate = ship.Sector != Flagship.Sector || Vector2.DistanceSquared(ship.Position, GatePosition(ship.Sector, hop)) <=
                 GateApproachRadius * GateApproachRadius;
             if (!atGate || State.Tick < plan.ReadyAt) { Wait(ship, "Withdrawal approaching the gate"); return; }
             ship.Withdrawal = plan with { Phase = WithdrawalPhase.Spooling, ReadyAt = State.Tick + SpoolDuration };

@@ -13,7 +13,7 @@ internal static class WorkshopExpansionScenarios
 
     private static void LayoutAndGhostFit()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var ship = game.Flagship;
         ship.Hull = Hull.Escort;
@@ -89,7 +89,7 @@ internal static class WorkshopExpansionScenarios
 
     private static void ResearchAndConstruction()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         const Hull hull = Hull.Escort;
         var fit = Catalog.DefaultFit(hull) with { Frame = new() { Layout = HullLayout.Starter } };
@@ -116,7 +116,7 @@ internal static class WorkshopExpansionScenarios
 
     private static void RecoveredCopyLicensing()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         const Hull hull = Hull.Escort;
         var fit = Catalog.DefaultFit(hull);

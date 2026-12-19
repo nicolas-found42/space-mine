@@ -169,7 +169,7 @@ internal sealed partial class FarClaimGame
 
     // A rival's frontier founding as a headline (phase, site, time until a deferred decision is
     // retried) and the blocker on its own line, so neither is trimmed away.
-    internal static (string Headline, string? Blocker) DescribeRivalFounding(FoundingReadiness founding, long tick)
+    internal (string Headline, string? Blocker) DescribeRivalFounding(FoundingReadiness founding, long tick)
     {
         var deferred = founding.RetryAt > tick && founding.Project is null or { Phase: FoundingPhase.Cancelled };
         var retry = deferred ? $" · RETRY IN {(founding.RetryAt - tick + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond}S" : "";
@@ -183,7 +183,7 @@ internal sealed partial class FarClaimGame
             FoundingPhase.Claimed => "CLAIMED",
             _ => "CANCELLED"
         };
-        return ($"{phase} · {Catalog.Sector(project.Site).Name.ToUpperInvariant()}{retry}", blocker);
+        return ($"{phase} · {campaign.Spec(project.Site).Name.ToUpperInvariant()}{retry}", blocker);
     }
 
     // Signed freight contracts on the Routes layer: the supplier-to-destination path in amber (red
@@ -236,8 +236,8 @@ internal sealed partial class FarClaimGame
     private string CorridorProofNextAction(CorridorProof proof)
     {
         var offer = proof.Offer;
-        var first = Catalog.Sector(offer.First).Name.ToUpperInvariant();
-        var second = Catalog.Sector(offer.Second).Name.ToUpperInvariant();
+        var first = campaign.Spec(offer.First).Name.ToUpperInvariant();
+        var second = campaign.Spec(offer.Second).Name.ToUpperInvariant();
         if (proof.SecondRecharged && (offer.Mode == CorridorEvidence.FrontierDelivery || proof.FirstRecharged))
             return campaign.ProofEndpointsInCorridor(offer, fullySupplied: true)
                 ? "PROOF WITNESSED · HOLD THE CORRIDOR"
@@ -250,7 +250,7 @@ internal sealed partial class FarClaimGame
 
         string RechargeStep(SectorId at)
         {
-            var name = Catalog.Sector(at).Name.ToUpperInvariant();
+            var name = campaign.Spec(at).Name.ToUpperInvariant();
             return campaign.At(at).Port is { } port && Campaign.DepotSpendable(port, Material.Cells, PortSupplyPriority.Survival) > 0
                 ? $"NEXT · {name} RECHARGES AT 6S CHARGE · NOW {port.SupplySeconds}S"
                 : $"NEXT · STOCK A CELL IN {name} DEPOT TO RECHARGE";

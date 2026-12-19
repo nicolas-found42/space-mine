@@ -6,7 +6,7 @@ internal static class ShipDesignScenarios
 {
     public static void RefitSafety()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var ship = game.Flagship;
         game.Of(Banner.Freehold).Credits = 4000;
@@ -32,7 +32,7 @@ internal static class ShipDesignScenarios
 
     public static void FleetDesigns()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var yard = game.Local.Port!;
         game.Of(Banner.Freehold).Credits = 6000;
@@ -79,7 +79,7 @@ internal static class ShipDesignScenarios
     {
         static Campaign Fly(ShipTuning tune, float distance = 100, bool trace = false, float heat = 0, bool burst = false)
         {
-            var game = Campaign.New();
+            var game = Campaign.New(41702);
             var ship = game.Flagship;
             ship.Fit = Catalog.Standard with { Tune = tune };
             ship.Position = default;
@@ -129,7 +129,7 @@ internal static class ShipDesignScenarios
 
     public static void Liveries()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var ship = game.Flagship;
         var paint = new Livery(Paint.Glacier, Paint.Amber, Paint.Violet, Finish.Metallic, Marking.Hazard,
@@ -159,7 +159,7 @@ internal static class ShipDesignScenarios
 
     public static void Trials()
     {
-        var baseline = Campaign.New();
+        var baseline = Campaign.New(41702);
         var before = baseline.Digest();
         foreach (var hull in Catalog.Hulls)
         {
@@ -182,7 +182,7 @@ internal static class ShipDesignScenarios
 
     public static void CrewPatterns()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var home = game.Local.Port!;
         home.Stock = new(Alloy: 40, Cells: 40);
@@ -219,7 +219,7 @@ internal static class ShipDesignScenarios
 
     public static void Transfers()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var ship = game.Flagship;
         game.Of(Banner.Freehold).Credits = 4000;
@@ -249,7 +249,7 @@ internal static class ShipDesignScenarios
 
     public static void DesignPersistence()
     {
-        var initial = Campaign.New();
+        var initial = Campaign.New(41702);
         Check.Park(initial, Catalog.Home);
         initial.Of(Banner.Freehold).Credits = 3500;
         var json = System.Text.Json.Nodes.JsonNode.Parse(initial.Serialize())!;
@@ -288,7 +288,7 @@ internal static class ShipDesignScenarios
 
     public static void Utility()
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         Check.Park(game, Catalog.Home);
         var ship = game.Flagship;
         var stock = ship.Fit;

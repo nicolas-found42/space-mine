@@ -20,7 +20,7 @@ internal sealed partial class FarClaimGame
         var color = AtlasBoard.BannerColor(port.Owner);
         draw.Head("Claim options", 1035, 245, 34, Ink.Text);
         Glyph(port.Owner, new(1370, 267), 13, color);
-        DrawTrimmed(Catalog.Sector(at).Name.ToUpperInvariant(), 1036, 294, 346, 15, Ink.Text);
+        DrawTrimmed(campaign.Spec(at).Name.ToUpperInvariant(), 1036, 294, 346, 15, Ink.Text);
         DrawTrimmed($"PORT HELD BY {owner.Name.ToUpperInvariant()}", 1036, 323, 346, 13, color);
         draw.Rect(1035, 350, 349, 1, Ink.Line);
 
@@ -42,7 +42,7 @@ internal sealed partial class FarClaimGame
             1036, 499, 346, 13, Ink.Text);
         DrawTrimmed("Hold the supplied sector clear of hostiles.", 1036, 520, 346, 13, Ink.Text);
         var link = NeighboringHomeLink(at);
-        DrawTrimmed(link is { } neighbor ? $"Adjacent Home link · {Catalog.Sector(neighbor).Name}" :
+        DrawTrimmed(link is { } neighbor ? $"Adjacent Home link · {campaign.Spec(neighbor).Name}" :
             "No adjacent Home-linked sector", 1036, 542, 346, 13, link is null ? Ink.Amber : Ink.Mint);
         draw.Rect(1035, 568, 349, 1, Ink.Line);
 
@@ -68,7 +68,7 @@ internal sealed partial class FarClaimGame
                 service = ServicePage.Shipyard;
                 Navigate(Deck.Station);
             }, enabled: yard is not null, style: ControlStyle.Primary, glyph: Mark.Yard, primaryFocus: yard is not null,
-                visible: yard is null ? "NO REACHABLE OWNED SHIPYARD" : $"VIEW {Catalog.Sector(yard.Value).Mark} SHIPYARD",
+                visible: yard is null ? "NO REACHABLE OWNED SHIPYARD" : $"VIEW {campaign.Spec(yard.Value).Mark} SHIPYARD",
                 disabledReason: "NO OWNED SHIPYARD IS REACHABLE FROM THE FLAGSHIP");
         }
 
@@ -91,7 +91,7 @@ internal sealed partial class FarClaimGame
         var warrant = campaign.GetClaimWarrant(sector.Id);
         draw.Head("Claim warrant", 1035, 245, 34, Ink.Text);
         Glyph(draft.Banner, new(1371, 267), 13, AtlasBoard.BannerColor(draft.Banner));
-        DrawTrimmed(Catalog.Sector(sector.Id).Name.ToUpperInvariant(), 1036, 294, 346, 15, Ink.Text);
+        DrawTrimmed(campaign.Spec(sector.Id).Name.ToUpperInvariant(), 1036, 294, 346, 15, Ink.Text);
         DrawTrimmed($"{terms.Fee} CR FILING FEE", 1036, 326, 346, 14, Ink.Amber);
         draw.Rect(1035, 350, 349, 1, Ink.Line);
         DrawTrimmed($"{terms.PreparationSeconds}S NOTICE · {terms.WindowSeconds}S ASSAULT WINDOW", 1036, 368, 346, 14, Ink.Text);

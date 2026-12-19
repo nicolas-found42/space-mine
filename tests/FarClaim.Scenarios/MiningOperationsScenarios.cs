@@ -20,7 +20,7 @@ internal static class MiningOperationsScenarios
 
     private static void Compression()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         game.Flagship.Docked = false;
         game.Flagship.Cargo = new(Ore: 6, Ice: 6, Silica: 6);
         var payload = game.Flagship.Payload;
@@ -36,7 +36,7 @@ internal static class MiningOperationsScenarios
 
     private static void SurfaceBin()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var at = Catalog.Home;
         game.Of(Banner.Freehold).Credits = 1000;
         Check.Give(game, new InstallMoonDrill(at));
@@ -70,7 +70,7 @@ internal static class MiningOperationsScenarios
 
     private static void IndustrialFlight()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         game.Local.Rocks.Clear();
         var ship = game.Flagship;
         ship.Docked = false;
@@ -106,7 +106,7 @@ internal static class MiningOperationsScenarios
 
     private static void RotatingDrift()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var rock = game.Local.Rocks[0];
         game.Local.Rocks.Clear();
         game.Local.Rocks.Add(rock);
@@ -124,7 +124,7 @@ internal static class MiningOperationsScenarios
 
     private static void ThinFaceSweep()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var rock = game.Local.Rocks[0];
         game.Local.Rocks.Clear();
         game.Local.Rocks.Add(rock);
@@ -145,7 +145,7 @@ internal static class MiningOperationsScenarios
 
     private static void RoundedDriftClearance()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var rock = game.Local.Rocks[0];
         game.Local.Rocks.Clear();
         game.Local.Rocks.Add(rock);
@@ -165,7 +165,7 @@ internal static class MiningOperationsScenarios
 
     private static void BeamClearance()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var rocks = game.Local.Rocks.Take(3).ToArray();
         game.Local.Rocks.Clear();
         game.Local.Rocks.AddRange(rocks);
@@ -196,7 +196,7 @@ internal static class MiningOperationsScenarios
 
     private static void OpenPocket()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var rock = game.Local.Rocks[0];
         game.Local.Rocks.Clear();
         game.Local.Rocks.Add(rock);
@@ -230,7 +230,7 @@ internal static class MiningOperationsScenarios
 
     private static void FragmentAssays()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         game.Local.Rocks.Clear();
         game.Local.Rocks.Add(new()
         {

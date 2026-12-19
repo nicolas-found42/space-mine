@@ -82,7 +82,7 @@ public sealed partial class Campaign
         if (status.Total == 0) return ActionResult.Reject("No escorts assigned to the flagship.");
         if (status.Ready == 0 || departure == Departure.Together && status.Ready != status.Total)
             return ActionResult.Reject($"Wing {status.Ready}/{status.Total} ready · {status.Reason}.");
-        var center = Gate(destination, Flagship.Sector) * .93f;
+        var center = GatePosition(destination, Flagship.Sector) * .93f;
         var axis = -Vector2.Normalize(center);
         var slots = new List<(Ship Ship, Vector2 Point)>(status.Ready);
         var sector = At(destination);

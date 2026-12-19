@@ -76,7 +76,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed("No open supply requests. Check back when a relay needs cells.", 56, 358, 640, 13, Ink.Dim);
         else
         {
-            DrawTrimmed($"{Catalog.Sector(open.Sector).Name} · {quote.RemainingNeed} t short", 56, 348, 640, 14, Ink.Text);
+            DrawTrimmed($"{campaign.Spec(open.Sector).Name} · {quote.RemainingNeed} t short", 56, 348, 640, 14, Ink.Text);
             DrawTrimmed($"{lot} t {open.Material} at {quote.RewardPerUnit} cr/t · hold {quote.TotalReward} cr",
                 56, 373, 640, 13, available ? Ink.Mint : Ink.Dim);
         }
@@ -87,7 +87,7 @@ internal sealed partial class FarClaimGame
             () => { if (cancel is not null) RunOperation(() => campaign.Execute(new CancelOpportunity(cancel.Id))); },
             cancel is not null, disabledReason: "NO ACCEPTED OBLIGATION", glyph: Mark.Lock);
         DrawTrimmed(cancel is null ? "No accepted funding holds."
-            : $"Accepted: {accepted.Length} · held {accepted.Sum(o => o.HeldCredits)} cr · Cancel releases #{cancel.Id} at {Catalog.Sector(cancel.Sector).Name}",
+            : $"Accepted: {accepted.Length} · held {accepted.Sum(o => o.HeldCredits)} cr · Cancel releases #{cancel.Id} at {campaign.Spec(cancel.Sector).Name}",
             56, 404, 1260, 13, Ink.Dim);
 
         var neighbor = campaign.Network.Neighbors(Catalog.Home).ToArray()
@@ -123,19 +123,19 @@ internal sealed partial class FarClaimGame
             $"{(agreement.Breached ? " · BREACHED" : "")}", 56, 492, 1260, 14, agreement?.Breached == true ? Ink.Red : Ink.Dim);
         var report = campaign.State.TradeReports?.LastOrDefault();
         DrawTrimmed(report == null ? "No observation reports published." :
-            $"Latest report · {Catalog.Sector(report.Sector).Name} · {MaterialLabel(report.Material)} · {(campaign.State.Tick - report.Tick) / Campaign.TicksPerSecond}s ago · confidence {report.Confidence}%",
+            $"Latest report · {campaign.Spec(report.Sector).Name} · {MaterialLabel(report.Material)} · {(campaign.State.Tick - report.Tick) / Campaign.TicksPerSecond}s ago · confidence {report.Confidence}%",
             56, 520, 1260, 13, Ink.Dim);
         DrawTrimmed(campaign.State.InsurancePolicies is { Count: > 0 } policies ? $"Insurance reserves {campaign.State.InsuranceReserve} cr · policies {policies.Count} · last #{policies[^1].Id} · {(policies[^1].Active ? "active" : policies[^1].Note)}" : "No insurance policies bound.",
             56, 548, 1260, 13, Ink.Dim);
         Section("ARRANGE DELIVERY", 56, 598, Ink.Amber, Mark.Haul);
-        DrawTrimmed($"A two-period agreement funds 2 t of cells to {Catalog.Sector(neighbor).Name} every 30s · 40 cr per period.",
+        DrawTrimmed($"A two-period agreement funds 2 t of cells to {campaign.Spec(neighbor).Name} every 30s · 40 cr per period.",
             56, 632, 1270, 16, Ink.Text);
         DrawTrimmed("Signing does not assign a ship. Send a crew with a matching Haul order in Fleet. Check its delivery receipt.",
             56, 663, 1270, 16, Ink.Text);
         var cover = carrier != null
             ? $"{carrier.Name} · Hull loss · {policy.Premium} cr premium · {policy.Deductible} cr deductible · Up to {policy.MaximumCover} cr covered"
             : WorkingCarrier is { Freight: { } job } insured
-                ? $"{insured.Name} · Insured to {Catalog.Sector(job.Terms.Destination).Name} · Check the deadline in the freight office."
+                ? $"{insured.Name} · Insured to {campaign.Spec(job.Terms.Destination).Name} · Check the deadline in the freight office."
                 : "Insurance needs a signed freight contract. Choose a carrier in the freight office and review the deadline.";
         DrawTrimmed(cover, 56, 694, 1270, 16, Ink.Text);
         Control(new(56, 728, 300, 38), "OPEN FREIGHT OFFICE", () =>
@@ -156,7 +156,7 @@ internal sealed partial class FarClaimGame
         var site = campaign.DiscoverySites.FirstOrDefault(s => s.Status is DiscoveryStatus.Reported or DiscoveryStatus.Verified or DiscoveryStatus.Reserved);
         var quote = site is null ? default : campaign.QuoteSite(site.Id);
         DrawTrimmed(site is null ? "No open discovery site. Launch a scan probe from the Atlas to create a lead."
-            : $"SITE {site.Id} · {site.Kind} at {Catalog.Sector(site.Sector).Name} · {site.Status} · {site.Remaining} units · {quote.Outcomes}",
+            : $"SITE {site.Id} · {site.Kind} at {campaign.Spec(site.Sector).Name} · {site.Status} · {site.Remaining} units · {quote.Outcomes}",
             56, 358, 860, 14, site is null ? Ink.Dim : Ink.Mint);
         Control(new(946, 350, 200, 38), "VERIFY SITE",
             () => { if (site is not null) RunOperation(() => campaign.Execute(new VerifySite(site.Id))); }, site?.Status == DiscoveryStatus.Reported,
@@ -190,7 +190,7 @@ internal sealed partial class FarClaimGame
             56, 478, 1260, 13, Ink.Dim);
         var activeResearch = campaign.State.TechnologyProjects?.FirstOrDefault(t => t.Active);
         var technology = activeResearch != null
-            ? $"{activeResearch.Field} at {Catalog.Sector(activeResearch.Lab).Name} · " +
+            ? $"{activeResearch.Field} at {campaign.Spec(activeResearch.Lab).Name} · " +
                 (campaign.Supplied(activeResearch.Lab)
                     ? $"{Math.Max(0, activeResearch.ReadyTick - campaign.State.Tick + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond}s to prototype"
                     : "Restore supply to finish research")
@@ -252,7 +252,7 @@ internal sealed partial class FarClaimGame
         var joint = campaign.State.PhaseFourJointProjects?.LastOrDefault();
         Control(new(56, 652, 340, 38), "CREATE HOME RELAY JOINT PROJECT",
             () => RunOperation(() => campaign.PhaseFourCreateJointProject(Catalog.Home, Facility.Relay, Banner.Freehold)), glyph: Mark.Industry);
-        DrawTrimmed(joint is null ? "No joint infrastructure project." : $"Joint project {joint.Id}: {joint.Facility} at {Catalog.Sector(joint.Sector).Name} · controller {joint.Controller} · contributions {joint.Contributors.Count} · {joint.Status}",
+        DrawTrimmed(joint is null ? "No joint infrastructure project." : $"Joint project {joint.Id}: {joint.Facility} at {campaign.Spec(joint.Sector).Name} · controller {joint.Controller} · contributions {joint.Contributors.Count} · {joint.Status}",
             410, 662, 950, 13, Ink.Dim);
         DrawTrimmed($"Waste ledger entries {campaign.State.PhaseFourWaste?.Count ?? 0} · quarantined {campaign.PhaseFourIsQuarantined(Catalog.Home)}",
             56, 720, 1000, 13, Ink.Dim);
@@ -314,12 +314,12 @@ internal sealed partial class FarClaimGame
     private void DrawOperationsPeople()
     {
         var capacity = campaign.PhaseFiveEvacuationCapacity(Catalog.Home);
-        DrawTrimmed($"EVACUATION · origin {Catalog.Sector(Catalog.Home).Name} · capacity {capacity} · housing {campaign.PhaseFiveHousingCapacity(Catalog.Home)}",
+        DrawTrimmed($"EVACUATION · origin {campaign.Spec(Catalog.Home).Name} · capacity {capacity} · housing {campaign.PhaseFiveHousingCapacity(Catalog.Home)}",
             56, 358, 1320, 13, Ink.Mint);
         Control(new(56, 402, 280, 38), "REPORT 20 DISPLACED PEOPLE",
             () => RunOperation(() => campaign.PhaseFiveReportDisplacement(new PhaseFiveReportDisplacement(Catalog.Home, 20))), glyph: Mark.Station);
         Control(new(352, 402, 320, 38), "RESERVE 10 EVACUEES TO NEIGHBOR",
-            () => RunOperation(() => campaign.PhaseFiveReserveEvacuation(new PhaseFiveReserveEvacuation(Catalog.Home, Catalog.Neighbors(Catalog.Home)[0], 10))), glyph: Mark.Fleet);
+            () => RunOperation(() => campaign.PhaseFiveReserveEvacuation(new PhaseFiveReserveEvacuation(Catalog.Home, campaign.Network.Neighbors(Catalog.Home)[0], 10))), glyph: Mark.Fleet);
         Control(new(688, 402, 260, 38), "DEPART FIRST EVACUATION",
             () => { if (campaign.PhaseFive.Evacuations is { Count: > 0 } plans) RunOperation(() => campaign.PhaseFiveDepartEvacuation(new PhaseFiveDepartEvacuation(plans[0].Id))); },
             glyph: Mark.Transit);
@@ -327,11 +327,11 @@ internal sealed partial class FarClaimGame
             () => RunOperation(() => campaign.PhaseFivePlanReconstruction(new PhaseFivePlanReconstruction(Catalog.Home, PhaseFiveReconstructionMode.InPlace, Banner.Freehold, 150))), glyph: Mark.Industry);
         var plan = campaign.PhaseFive.Evacuations?.LastOrDefault();
         DrawTrimmed(plan is null ? "No evacuation plan reserved." :
-            $"Plan {plan.Id}: {plan.Passengers} passengers · {plan.Status} from {Catalog.Sector(plan.Origin).Name} to {Catalog.Sector(plan.Destination).Name} · arrived {plan.ArrivedCount} · assigned {plan.AssignedCount}",
+            $"Plan {plan.Id}: {plan.Passengers} passengers · {plan.Status} from {campaign.Spec(plan.Origin).Name} to {campaign.Spec(plan.Destination).Name} · arrived {plan.ArrivedCount} · assigned {plan.AssignedCount}",
             56, 456, 1320, 13, Ink.Dim);
         var rec = campaign.PhaseFive.Reconstructions?.LastOrDefault();
         DrawTrimmed(rec is null ? "No reconstruction schedule funded." :
-            $"Reconstruction {rec.Id}: {rec.Mode} at {Catalog.Sector(rec.Sector).Name} · contractor {rec.Contractor} · work {rec.CompletedWork}/{rec.TotalWork} · funded {rec.FundedCredits} cr · {(rec.Complete ? "complete" : "active")}",
+            $"Reconstruction {rec.Id}: {rec.Mode} at {campaign.Spec(rec.Sector).Name} · contractor {rec.Contractor} · work {rec.CompletedWork}/{rec.TotalWork} · funded {rec.FundedCredits} cr · {(rec.Complete ? "complete" : "active")}",
             56, 484, 1320, 13, Ink.Dim);
     }
 
@@ -339,7 +339,7 @@ internal sealed partial class FarClaimGame
     {
         var incident = campaign.PhaseFive.Incidents?.FirstOrDefault(i => i.Status is PhaseFiveIncidentStatus.Warning or PhaseFiveIncidentStatus.Active);
         DrawTrimmed(incident is null ? "No active frontier incident. Start a shortage or storm warning below."
-            : $"INCIDENT {incident.Id} · {incident.Kind} at {Catalog.Sector(incident.Epicenter).Name} · {incident.Status} · approach {incident.Approach} · budget {incident.Budget} cr · {incident.CommittedWork} work",
+            : $"INCIDENT {incident.Id} · {incident.Kind} at {campaign.Spec(incident.Epicenter).Name} · {incident.Status} · approach {incident.Approach} · budget {incident.Budget} cr · {incident.CommittedWork} work",
             56, 358, 1320, 13, incident is null ? Ink.Dim : Ink.Amber);
         Control(new(56, 400, 260, 36), "START SHORTAGE INCIDENT",
             () => RunOperation(() => campaign.PhaseFiveStartIncident(new PhaseFiveStartIncident(CrisisKind.CommodityShortage, Catalog.Home))), glyph: Mark.Warning);
@@ -376,7 +376,7 @@ internal sealed partial class FarClaimGame
 
         var gate = campaign.State.Endgame?.Megastructures.FirstOrDefault(m => m.Kind == MegastructureKind.JumpGatePair && m.Complete);
         DrawTrimmed(gate is null ? "No completed gate pair. Establish one on Atlas to operate gates."
-            : $"Gate pair at {Catalog.Sector(gate.Sector).Name} · firm crossings and access terms are managed by the gate operations commands.",
+            : $"Gate pair at {campaign.Spec(gate.Sector).Name} · firm crossings and access terms are managed by the gate operations commands.",
             56, 664, 1320, 13, Ink.Dim);
         var project = campaign.State.PhaseFive?.VictoryProjects?.LastOrDefault();
         var ambition = campaign.State.Ambitions?.LastOrDefault();

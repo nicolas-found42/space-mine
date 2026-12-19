@@ -27,7 +27,7 @@ public sealed partial class CampaignState
 
 public sealed partial class Campaign
 {
-    public static string CivicAccountName(SectorId at) => $"{Catalog.Sector(at).Name} Civic Fund";
+    public string CivicAccountName(SectorId at) => $"{Spec(at).Name} Civic Fund";
 
     // A fee raised where no port exists has no local civilians to spend it, so it
     // goes to the Freehold home fund that also backs charter dividends.

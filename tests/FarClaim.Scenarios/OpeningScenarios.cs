@@ -126,7 +126,7 @@ internal static class OpeningScenarios
 
     private static Campaign Stage((RockBody Body, Vector2 Position)[] parts)
     {
-        var game = Campaign.New();
+        var game = Campaign.New(41702);
         game.Local.Rocks.Clear();
         foreach (var (body, position) in parts)
             game.Local.Rocks.Add(new Rock

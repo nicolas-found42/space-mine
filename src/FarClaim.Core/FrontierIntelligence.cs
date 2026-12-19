@@ -183,14 +183,14 @@ public sealed partial class Campaign
                     strategy.RaiderCooldowns[key] = State.Tick + 45L * TicksPerSecond;
                     strategy.RaiderHeat[key] = Math.Max(0f, next - 50f);
                     Damage(victim, 10, victim.Position, Banner.Cinder);
-                    Report($"Raiders struck {victim.Name} on approach to {Catalog.Sector(sector.Id).Name}.", NoticeKind.Alert);
+                    Report($"Raiders struck {victim.Name} on approach to {Spec(sector.Id).Name}.", NoticeKind.Alert);
                 }
             }
             else if (target is not null && !HasProtectedPassage(target, sector.Id) && !screened && !battery && aggression > 0f && next >= 70f &&
                 strategy.RaiderCooldowns.GetValueOrDefault(key) <= State.Tick)
             {
                 strategy.RaiderWarnings[key] = new(target.Id, State.Tick + 8L * TicksPerSecond);
-                Report($"Raiders tracking {target.Name} near {Catalog.Sector(sector.Id).Name}; deploy a lane screen.", NoticeKind.Alert);
+                Report($"Raiders tracking {target.Name} near {Spec(sector.Id).Name}; deploy a lane screen.", NoticeKind.Alert);
             }
         }
     }

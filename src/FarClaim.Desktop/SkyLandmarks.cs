@@ -26,18 +26,18 @@ internal sealed partial class FarClaimGame
     internal List<LandmarkView> LandmarkViews(SectorId at)
     {
         var views = new List<LandmarkView>();
-        var own = Vistas[at.Value];
+        var own = VistaFor(at);
         foreach (var landmark in Landmarks.Where(l => l.Host == at))
             views.Add(new(landmark, own.Anchor, own.Diameter, true));
-        var from = Catalog.Sector(at).Map;
+        var from = campaign.Spec(at).Map;
         foreach (var landmark in Landmarks)
         {
             if (landmark.Host == at || !campaign.Network.Lanes.Any(lane => lane.A == at && lane.B == landmark.Host || lane.B == at && lane.A == landmark.Host))
                 continue;
-            var offset = Catalog.Sector(landmark.Host).Map - from;
+            var offset = campaign.Spec(landmark.Host).Map - from;
             var distance = offset.Length();
             var bearing = MathF.Atan2(offset.Y, offset.X);
-            var diameter = Vistas[landmark.Host.Value].Diameter * Math.Clamp(.06f / distance, .2f, .42f);
+            var diameter = VistaFor(landmark.Host).Diameter * Math.Clamp(.06f / distance, .2f, .42f);
             // Swing away from bodies already placed, alternating sides, in 6 degree steps.
             Vector2 anchor = default;
             for (var step = 0; step <= 12; step++)
@@ -58,8 +58,8 @@ internal sealed partial class FarClaimGame
         drawnLandmarks.Clear();
         foreach (var view in LandmarkViews(at))
         {
-            var host = Vistas[view.Landmark.Host.Value];
-            var form = Catalog.Sector(view.Landmark.Host).Biome;
+            var host = VistaFor(view.Landmark.Host);
+            var form = campaign.Spec(view.Landmark.Host).Biome;
             var point = view.Near
                 ? DistantBodyPoint(host, motionCamera)
                 : DrawDistantBody(form, new(view.Anchor, view.Diameter, host.Drift * .4f, host.Glow * .5f), motionCamera);
@@ -98,14 +98,14 @@ internal sealed partial class FarClaimGame
                 seen[view.Landmark.Name]++;
                 foreach (var other in views)
                     if (other != view && Vector2.Distance(other.Anchor, view.Anchor) < (other.Diameter + view.Diameter) * .5f)
-                        throw new InvalidOperationException($"{view.Landmark.Name} overlaps {other.Landmark.Name} in {Catalog.Sector(at).Name}.");
+                        throw new InvalidOperationException($"{view.Landmark.Name} overlaps {other.Landmark.Name} in {campaign.Spec(at).Name}.");
                 if (view.Near) continue;
-                var chart = Catalog.Sector(view.Landmark.Host).Map - Catalog.Sector(at).Map;
+                var chart = campaign.Spec(view.Landmark.Host).Map - campaign.Spec(at).Map;
                 var sky = (view.Anchor - SkyCenter) / SkyReach;
                 var error = MathF.Abs(MathHelper.WrapAngle(MathF.Atan2(sky.Y, sky.X) - MathF.Atan2(chart.Y, chart.X)));
                 worst = MathF.Max(worst, error);
                 if (error > MathF.PI / 4)
-                    throw new InvalidOperationException($"{view.Landmark.Name} sits {MathHelper.ToDegrees(error):0} degrees off its chart bearing from {Catalog.Sector(at).Name}.");
+                    throw new InvalidOperationException($"{view.Landmark.Name} sits {MathHelper.ToDegrees(error):0} degrees off its chart bearing from {campaign.Spec(at).Name}.");
             }
         }
         foreach (var landmark in Landmarks)

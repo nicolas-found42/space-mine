@@ -43,7 +43,7 @@ internal sealed partial class FarClaimGame
                 AccessibleAnnouncementsProbe.Run();
                 var summary = DescribeFlightStatus();
                 if (!summary.Contains($"Hold {campaign.Flagship.Cargo.Total} of {campaign.Flagship.Capacity} tonnes") ||
-                    !summary.Contains($"{campaign.Credits} credits") || !summary.Contains(Catalog.Sector(campaign.Flagship.Sector).Name))
+                    !summary.Contains($"{campaign.Credits} credits") || !summary.Contains(campaign.Spec(campaign.Flagship.Sector).Name))
                     throw new InvalidOperationException("VoiceOver status omitted position, hold or funds.");
                 Console.WriteLine("VoiceOver text pipeline passed against a silent recording sink.");
                 if (CompactWorkspace)
@@ -51,7 +51,7 @@ internal sealed partial class FarClaimGame
                     ResizeProbeWindow(Width, Height);
                     FitViewport();
                 }
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 Navigate(Deck.Cockpit);
                 flightClock.Reset();
@@ -112,7 +112,7 @@ internal sealed partial class FarClaimGame
                 campaign.Flagship.Position = new(600, 0);
                 campaign.Flagship.Heading = MathF.PI;
                 campaign.Flagship.Velocity = new(320, 0);
-                var rock = Campaign.New().Local.Rocks[0];
+                var rock = Campaign.Legacy().Local.Rocks[0];
                 rock.Position = new(870, 0);
                 campaign.Local.Rocks.Add(rock);
                 camera = X(campaign.Flagship.Position);
@@ -136,7 +136,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 19:
                 Console.WriteLine("Crossed an active thermal front under survey.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Flagship.Docked = true;
                 campaign.Of(Banner.Freehold).Credits = 9000;
                 campaign.Local.Port!.Stock = new(Alloy: 54, Cells: 50);
@@ -146,7 +146,7 @@ internal sealed partial class FarClaimGame
                     !Apply(new Assign(member.Id, new(Duty.Escort, Catalog.Home, Catalog.Home, Ward: campaign.Flagship.Id))).Ok)
                     throw new InvalidOperationException("Wing assignment failed.");
                 Apply(new Dock());
-                campaign.Flagship.Position = Campaign.Gate(Catalog.Home, new(1));
+                campaign.Flagship.Position = campaign.GatePosition(Catalog.Home, new(1));
                 member.Position = campaign.Flagship.Position + new System.Numerics.Vector2(0, 110);
                 camera = X(campaign.Flagship.Position);
                 Hold(1, Keys.C, Keys.OemOpenBrackets);
@@ -165,7 +165,7 @@ internal sealed partial class FarClaimGame
                 Hold(1, Keys.D7);
                 if (reference != Reference.Wing || maneuver != Maneuver.Match)
                     throw new InvalidOperationException("Escort lock failed.");
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 toastSeconds = 0;
                 ReleaseHelm();
                 var ice = campaign.Local.Rocks[0];

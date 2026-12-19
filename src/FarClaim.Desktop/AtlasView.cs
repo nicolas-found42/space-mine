@@ -21,10 +21,33 @@ internal sealed partial class FarClaimGame
     private int atlasLayoutChecks;
     private bool MapMarkerHasFocus => focus >= 0 && focus < hotspots.Count && hotspots[focus].ChartSector is not null;
 
-    private static Vector2 MapPoint(SectorId id)
+    private bool CompactChart => campaign.State.Config?.Geography is not null ||
+        Catalog.SectorCount - (campaign.State.Config?.Uncharted.Count ?? 0) > 20;
+    private SectorId? chartHighlight;
+
+    // Older large saves stored closely spaced positions. Move their screen markers
+    // to the nearest unused cell, without changing the bearings of their gates.
+    private static readonly Lazy<Vector2[]> LegacyMarkers = new(() =>
     {
-        var point = Catalog.Sector(id).Map;
-        return new(71 + point.X * 920, 234 + point.Y * 565);
+        var free = (from x in Enumerable.Range(0, 19) from y in Enumerable.Range(0, 9)
+                    select new Vector2(81 + 48 * x, 275 + 55 * y)).ToList();
+        var positions = new Vector2[Catalog.SectorCount];
+        for (var i = 0; i < positions.Length; i++)
+        {
+            var map = Catalog.Sector(new(i)).Map;
+            var ideal = new Vector2(60 + map.X * 918, 252 + map.Y * 510);
+            positions[i] = free.MinBy(point => Vector2.DistanceSquared(ideal, point));
+            free.Remove(positions[i]);
+        }
+        return positions;
+    });
+
+    private Vector2 MapPoint(SectorId id)
+    {
+        if (CompactChart && campaign.State.Config?.Geography is null) return LegacyMarkers.Value[id.Value];
+        var point = campaign.Spec(id).Map;
+        return CompactChart ? new(60 + point.X * 918, 252 + point.Y * 510)
+            : new(71 + point.X * 920, 234 + point.Y * 565);
     }
 
     private void DrawAtlas()
@@ -96,7 +119,8 @@ internal sealed partial class FarClaimGame
             DrawTerritoryBorders();
         }
 
-        DrawChartScale();
+        chartHighlight = null;
+        if (!CompactChart) DrawChartScale();
         var flagshipSector = campaign.Flagship.Sector;
         var contestPhase = reducedMotion ? 0f : worldTime * AtlasBoard.ContestDashSpeedPx;
         var navPhase = reducedMotion ? 0f : worldTime * AtlasBoard.NavDashSpeedPx;
@@ -251,6 +275,18 @@ internal sealed partial class FarClaimGame
                 if (labelAt is { } placedLabel) DrawAtlasLabel(raiderLabel, placedLabel, 11, Ink.Red);
             }
         }
+        if (CompactChart)
+        {
+            var at = chartHighlight ?? selectedSector;
+            var detail = campaign.Spec(at);
+            var role = at == campaign.Flagship.Sector ? "YOU" : campaign.IsDeadspace(at) ? "PASSAGE" : detail.Biome.ToString();
+            DrawTrimmed($"{detail.Mark}   {detail.Name}    /    {role}    /    {ShortMaterial(detail.Ore)} + {ShortMaterial(detail.Trace)}",
+                250, 229, 540, 15, Cyan);
+            if (atlasLens == AtlasLens.Standard && layer == ChartLayer.Claims)
+                draw.Text("1 LINK = 1 JUMP", 834, 230, 13, Ink.Dim);
+            else
+                DrawMapSectorSubLabel(campaign.At(at), at.Value, atlasBoard.IsValidSector(at.Value), new(883, 229));
+        }
         if (atlasLens != AtlasLens.Standard)
             draw.Text($"LENS · {LensName}", 56, 220, 12, Ink.Amber);
         if (probeDirectory is not null) atlasLayoutChecks++;
@@ -318,22 +354,25 @@ internal sealed partial class FarClaimGame
         var idx = id.Value;
         var validIdx = atlasBoard.IsValidSector(idx);
         var position = MapPoint(id);
-        var spec = Catalog.Sector(id);
+        var spec = campaign.Spec(id);
         var selected = id == selectedSector;
         var controller = sector.Controller;
         var portOwner = sector.Port?.Owner;
         var distinctOwner = portOwner is not null && controller != portOwner;
         var tint = controller is { } owner ? AtlasBoard.BannerColor(owner) : Ink.Dim;
-        var hotspotRect = new Rectangle((int)position.X - 36, (int)position.Y - 20, 72, 63);
+        var hotspotRect = CompactChart ? new Rectangle((int)position.X - 19, (int)position.Y - 18, 38, 49)
+            : new Rectangle((int)position.X - 36, (int)position.Y - 20, 72, 63);
         var hovered = hotspotRect.Contains(cursor.ToPoint());
         var keyed = HasKeyboardFocus(hotspotRect, spec.Name);
-        var spot = new Rectangle((int)position.X - 19, (int)position.Y - 19, 38, 38);
+        var spot = CompactChart ? new Rectangle((int)position.X - 13, (int)position.Y - 13, 26, 26)
+            : new Rectangle((int)position.X - 19, (int)position.Y - 19, 38, 38);
+        if (hovered || keyed) chartHighlight = id;
 
         CheckAtlasMark(spot);
         var halo = controller.HasValue ? tint : Procedural.Biomes[(int)spec.Biome];
         draw.Glow(position, selected ? 133 : 93, Ink.Alpha(halo, selected ? 205 : 116));
-        draw.Sprite(art.Planet(spec.Biome), position, 39, 39, idx * .42f, Color.White);
-        draw.Circle(position, 19, Ink.Alpha(halo, hovered || selected ? 255 : 161), controller.HasValue ? 2.3f : 1.3f);
+        draw.Sprite(art.Planet(spec.Biome), position, spot.Width, spot.Height, idx * .42f, Color.White);
+        draw.Circle(position, spot.Width / 2f, Ink.Alpha(halo, hovered || selected ? 255 : 161), controller.HasValue ? 2.3f : 1.3f);
         if (controller.HasValue || distinctOwner)
         {
             draw.Circle(position, 13, Ink.Alpha(Ink.Background, 192), 7);
@@ -378,17 +417,27 @@ internal sealed partial class FarClaimGame
         var standing = AssessStanding(sector, out var contender);
         DrawNodeStanding(position, standing, contender);
 
-        if (id == waypoint && id != campaign.Flagship.Sector)
-            DrawAtlasLabel("VIA", new(position.X, position.Y - 49), 13, Cyan);
-        if (id == campaign.Flagship.Sector)
+        var nameTint = selected ? Ink.Amber : keyed || hovered ? Cyan : Ink.Text;
+        if (CompactChart)
         {
-            var tag = campaign.Flagship.Docked ? "YOU · DOCK" : "YOU ARE HERE";
-            DrawAtlasLabel(tag, new(position.X, position.Y - 49f), 13f, Ink.Amber);
+            var here = id == campaign.Flagship.Sector;
+            if (here || id == waypoint)
+                draw.Circle(position, 17, here ? Ink.Amber : Cyan, 3);
+            if (campaign.IsDeadspace(id))
+                draw.Line(position - new Vector2(10, 10), position + new Vector2(10, 10), Ink.Amber, 2);
+            DrawAtlasLabel(here ? "YOU" : id == waypoint ? "VIA" : spec.Mark, position + new Vector2(0, 14),
+                13, here ? Ink.Amber : nameTint);
         }
-
-        var nameTint = selected ? Ink.Amber : keyed ? Cyan : Ink.Text;
-        DrawAtlasLabel(spec.Name, position + new Vector2(0, 25f), 15f, nameTint);
-        DrawMapSectorSubLabel(sector, idx, validIdx, position);
+        else
+        {
+            if (id == waypoint && id != campaign.Flagship.Sector)
+                DrawAtlasLabel("VIA", new(position.X, position.Y - 49), 13, Cyan);
+            if (id == campaign.Flagship.Sector)
+                DrawAtlasLabel(campaign.Flagship.Docked ? "YOU · DOCK" : "YOU ARE HERE",
+                    new(position.X, position.Y - 49f), 13f, Ink.Amber);
+            DrawAtlasLabel(spec.Name, position + new Vector2(0, 25f), 15f, nameTint);
+            DrawMapSectorSubLabel(sector, idx, validIdx, position + new Vector2(0, 25 + MathF.Ceiling(draw.Mono.LineHeight(15))));
+        }
 
         if (routeDraft is not { RelaySupply: true })
             nextHotspots.Add(new(hotspotRect, spec.Name, atlasBoard.GetSectorAction(this, id), true, ChartSector: id,
@@ -628,7 +677,7 @@ internal sealed partial class FarClaimGame
         var id = sector.Id;
         var idx = id.Value;
         var validIdx = atlasBoard.IsValidSector(idx);
-        var spec = Catalog.Sector(id);
+        var spec = campaign.Spec(id);
         var port = sector.Port;
         var hops = validIdx ? atlasBoard.Hops[idx] : -1;
         var here = id == campaign.Flagship.Sector;
@@ -783,7 +832,7 @@ internal sealed partial class FarClaimGame
         {
             if (AlternateClaimAnchor() is { } alternate)
             {
-                var name = Catalog.Sector(alternate.Destination).Name.ToUpperInvariant();
+                var name = campaign.Spec(alternate.Destination).Name.ToUpperInvariant();
                 DrawTrimmed($"ANCHOR OCCUPIED · ALTERNATE {alternate.Hops} {(alternate.Hops == 1 ? "HOP" : "HOPS")}",
                     1037, 752, 344, 13, Ink.Amber);
                 Control(routeAction, $"REVIEW {name}", () => SelectChartSector(alternate.Destination),
@@ -835,7 +884,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(CorridorProofNextAction(pledge), 1036, 830, 347, 11, Ink.Amber);
         }
         else if (layer == ChartLayer.Claims && campaign.PostedSurveyAt(id) is { } bulletin)
-            DrawTrimmed($"ASSAY BULLETIN · {Catalog.Sector(bulletin.Site).Name} / {ShortMaterial(bulletin.Trace)}",
+            DrawTrimmed($"ASSAY BULLETIN · {campaign.Spec(bulletin.Site).Name} / {ShortMaterial(bulletin.Trace)}",
                 1036, 826, 347, 12, Ink.Mint);
         else if (port is { Owner: not Banner.Freehold } embassyPort)
             DrawInspectorEmbassy(embassyPort.Owner);
@@ -1009,11 +1058,10 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private void DrawMapSectorSubLabel(Sector sector, int idx, bool validIdx, Vector2 position)
+    private void DrawMapSectorSubLabel(Sector sector, int idx, bool validIdx, Vector2 labelPos)
     {
         Span<char> buf = stackalloc char[32];
         var w = new AtlasBoard.SpanWriter(buf);
-        var labelPos = position + new Vector2(0, 25 + MathF.Ceiling(draw.Mono.LineHeight(15)));
         if (atlasLens != AtlasLens.Standard)
         {
             var reading = campaign.GetAtlasLensReading(sector.Id, atlasLens);
@@ -1195,9 +1243,9 @@ internal sealed partial class FarClaimGame
                 && Campaign.Valid(atlasBoard.BestBuySector)
                 && Campaign.Valid(atlasBoard.BestSellSector))
             {
-                w.Append(Catalog.Sector(atlasBoard.BestBuySector).Mark);
+                w.Append(campaign.Spec(atlasBoard.BestBuySector).Mark);
                 w.Append(" → ");
-                w.Append(Catalog.Sector(atlasBoard.BestSellSector).Mark);
+                w.Append(campaign.Spec(atlasBoard.BestSellSector).Mark);
                 w.Append("  +");
                 w.Append(atlasBoard.GlobalBestMargin);
                 w.Append(" CR/T");
@@ -1324,7 +1372,7 @@ internal sealed partial class FarClaimGame
         {
             w.Append(hops);
             w.Append(" HOPS · VIA ");
-            w.Append(Catalog.Sector(atlasBoard.FirstHop[idx]).Mark);
+            w.Append(campaign.Spec(atlasBoard.FirstHop[idx]).Mark);
             color = Ink.Dim;
         }
         else
@@ -1630,7 +1678,7 @@ internal sealed partial class FarClaimGame
         for (var i = 0; i < 2 && departurePage * 2 + i < atlasDepartures.Count; i++)
         {
             var destination = atlasDepartures[departurePage * 2 + i];
-            var name = Catalog.Sector(destination).Name;
+            var name = campaign.Spec(destination).Name;
             Control(new(1035 + i * (size + 8), 572, size, 40), $"INSPECT {name}",
                 atlasBoard.GetSectorAction(this, destination), glyph: Mark.Scanner, tint: Cyan,
                 visible: name, accessibleText: $"Inspect {name}, one jump away");
@@ -1787,7 +1835,7 @@ internal sealed partial class FarClaimGame
             w.Append("APPROACH IN ");
             w.Append(hops);
             w.Append(hops == 1 ? " HOP VIA " : " HOPS VIA ");
-            w.Append(Catalog.Sector(atlasBoard.FirstHop[idx]).Name);
+            w.Append(campaign.Spec(atlasBoard.FirstHop[idx]).Name);
             DrawTrimmed(w.Span, 1036, emptyY + 82, 347f, 13f, Ink.Dim);
         }
         var cargo = AvailableConstructionCargo(campaign.Flagship);
@@ -1852,7 +1900,7 @@ internal sealed partial class FarClaimGame
         {
             var link = NeighboringHomeLink(sector.Id);
             var note = sector.HostileSeconds > 0 ? "CONTESTED · CLAIM ON HOLD" : link is { } neighbor
-                ? $"LINK ON CLAIM · VIA {Catalog.Sector(neighbor).Name.ToUpperInvariant()}"
+                ? $"LINK ON CLAIM · VIA {campaign.Spec(neighbor).Name.ToUpperInvariant()}"
                 : "ISOLATED CLAIM · LINK AN ADJACENT SECTOR";
             DrawTrimmed(note, 1036, 667, 347, 13, link is not null && sector.HostileSeconds == 0 ? Ink.Mint : Ink.Amber);
         }

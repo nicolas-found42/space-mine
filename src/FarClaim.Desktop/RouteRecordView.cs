@@ -28,8 +28,8 @@ internal sealed partial class FarClaimGame
         var y = 422;
         foreach (var record in records.Take(MaxRouteRecordRows))
         {
-            var from = Catalog.Sector(record.Source).Name;
-            var to = Catalog.Sector(record.Destination).Name;
+            var from = campaign.Spec(record.Source).Name;
+            var to = campaign.Spec(record.Destination).Name;
             DrawTrimmed($"{from} → {to}", 1036, y, 270, 14, record.Source == sector.Id ? Ink.Text : Ink.Dim);
             draw.Right(record.Deliveries == 1 ? "1 RUN" : $"{record.Deliveries} RUNS", 1383, y + 1, 13, Ink.Mint);
             var margin = record.Margin switch { > 0 => $"+{record.Margin:N0}", < 0 => $"{record.Margin:N0}", _ => "0" };

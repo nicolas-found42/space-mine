@@ -150,7 +150,7 @@ public sealed partial class Campaign
         record.Prosperity = Math.Min(100, record.Prosperity + 1);
         record.RecentCauses.Add($"Recruited {workers} workers ({wage} cr wages)");
         if (record.RecentCauses.Count > 8) record.RecentCauses.RemoveAt(0);
-        return ActionResult.Accept($"Employed {workers} settlement workers at {Catalog.Sector(sector).Name}; wages {wage} cr funded from port balance.");
+        return ActionResult.Accept($"Employed {workers} settlement workers at {Spec(sector).Name}; wages {wage} cr funded from port balance.");
     }
 
     public ActionResult TrainSettlementCrew(SectorId sector)
@@ -165,7 +165,7 @@ public sealed partial class Campaign
         record.WorkerTrainingFunded = true;
         record.RecentCauses.Add("Trained one skilled worker (60 cr)");
         if (record.RecentCauses.Count > 8) record.RecentCauses.RemoveAt(0);
-        return ActionResult.Accept($"Trained a skilled worker at {Catalog.Sector(sector).Name}.");
+        return ActionResult.Accept($"Trained a skilled worker at {Spec(sector).Name}.");
     }
 
     internal void StepSettlements()

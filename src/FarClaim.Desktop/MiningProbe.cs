@@ -8,7 +8,7 @@ internal sealed partial class FarClaimGame
     // Two remnants of a split outcrop with a 37 u channel, a blind bore and a narrow slot.
     private void StageCutOpenings()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.Legacy();
         effects.Clear();
         toastSeconds = 0;
         SelectShip(campaign.Flagship);
@@ -59,7 +59,7 @@ internal sealed partial class FarClaimGame
 
         void Demonstrate(Module beam, Module gun, string name)
         {
-            campaign = Campaign.New();
+            campaign = Campaign.Legacy();
             effects.Clear();
             var pilot = campaign.Flagship;
             SelectShip(pilot);
@@ -91,7 +91,7 @@ internal sealed partial class FarClaimGame
         switch (frame)
         {
             case 1:
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 toastSeconds = 0;
                 SelectShip(campaign.Flagship);
                 Navigate(Deck.Cockpit);
@@ -233,7 +233,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 82:
                 Navigate(Deck.Cockpit);
-                campaign = Campaign.New();
+                campaign = Campaign.Legacy();
                 campaign.Flagship.Cargo = new(Ore: 12);
                 campaign.Flagship.Position = new(0, 105);
                 if (!Apply(new PressOre(Material.Ore)).Ok) throw new InvalidOperationException("Unable to seal ore.");

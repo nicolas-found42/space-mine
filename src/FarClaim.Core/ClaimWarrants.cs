@@ -62,7 +62,7 @@ public sealed partial class Campaign
         var ready = State.Tick + terms.PreparationSeconds * (long)TicksPerSecond;
         Strategic.ClaimWarrants.Add(command.Sector.Value,
             new(command.Sector, port.Owner, State.Tick, ready, ready + terms.WindowSeconds * (long)TicksPerSecond));
-        Report($"{Catalog.Faction(port.Owner).Name} received a territorial warrant at {Catalog.Sector(command.Sector).Name}.", NoticeKind.Alert);
+        Report($"{Catalog.Faction(port.Owner).Name} received a territorial warrant at {Spec(command.Sector).Name}.", NoticeKind.Alert);
         return ActionResult.Accept($"Claim warrant filed for {terms.Fee} cr. Siege coordination opens in {terms.PreparationSeconds}s during war.");
     }
 
@@ -120,7 +120,7 @@ public sealed partial class Campaign
         if (waiting is null || screen is null) return;
         var record = new ClaimBreach(sector.Id, waiting.Id, screen.Id, waiting.Name, screen.Name, State.Tick);
         Strategic.ClaimBreaches[sector.Id.Value] = record;
-        Report($"{waiting.Name}: Trade route blocked at {Catalog.Sector(sector.Id).Name}; holding cargo aboard.", NoticeKind.Alert);
+        Report($"{waiting.Name}: Trade route blocked at {Spec(sector.Id).Name}; holding cargo aboard.", NoticeKind.Alert);
         Report($"{screen.Name}: Keeping the convoy covered until the approach clears.", NoticeKind.Claim);
     }
 }

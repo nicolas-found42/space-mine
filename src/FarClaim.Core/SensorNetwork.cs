@@ -95,7 +95,7 @@ public sealed partial class Campaign
             $"scout:{cmd.Sector.Value}:{State.Tick}", actor: Flagship.Id.Value.ToString(),
             receiver: cmd.Sector.Value.ToString(), quantity: 1, origin: Flagship.Sector, destination: cmd.Sector,
             detail: $"method=scout;confidence={report.Confidence};fuel={quote.FuelCost};heat={quote.HeatExposure}");
-        return ActionResult.Accept($"Scout sortie refreshed {Catalog.Sector(cmd.Sector).Name} " +
+        return ActionResult.Accept($"Scout sortie refreshed {Spec(cmd.Sector).Name} " +
             $"({report.Confidence}% confidence, {quote.DurationSeconds}s window); fuel -{quote.FuelCost}, heat +{quote.HeatExposure}.");
     }
 
@@ -109,7 +109,7 @@ public sealed partial class Campaign
         if (!IsActiveSensorHub(sector))
             return ActionResult.Reject("Select a connected, uncontested Freehold Sensor hub.");
         State.SensorFocusSector = sector;
-        return ActionResult.Accept($"{Catalog.Sector(sector).Name} Sensor hub focused: higher-quality reports for its range.");
+        return ActionResult.Accept($"{Spec(sector).Name} Sensor hub focused: higher-quality reports for its range.");
     }
 
     public ProbeSweepQuote QuoteProbeSweep(SectorId target, SectorId? requestedSource = null)
@@ -148,12 +148,12 @@ public sealed partial class Campaign
         }
         if (port.Integrity <= 0 || port.Processing.SensorKits <= 0)
         {
-            blocker = $"{Catalog.Sector(source).Name} holds no usable sensor kit.";
+            blocker = $"{Spec(source).Name} holds no usable sensor kit.";
             return false;
         }
         if (source != target && (!FindLane(source, target, Banner.Freehold, false, out _, out _) || !HasUncontestedSupply(source)))
         {
-            blocker = $"{Catalog.Sector(source).Name} cannot deliver a kit to {Catalog.Sector(target).Name}; pick an alternate source or pay {ScanProbePrice} cr.";
+            blocker = $"{Spec(source).Name} cannot deliver a kit to {Spec(target).Name}; pick an alternate source or pay {ScanProbePrice} cr.";
             return false;
         }
         return true;
@@ -193,7 +193,7 @@ public sealed partial class Campaign
         {
             RelayObservation.Local => "local live observation",
             RelayObservation.Relay => reading.RangeHops > 1
-                ? $"sensor hub {Catalog.Sector(reading.Origin ?? sector).Name}: {reading.RangeHops}-hop live coverage, {reading.Confidence}% confidence"
+                ? $"sensor hub {Spec(reading.Origin ?? sector).Name}: {reading.RangeHops}-hop live coverage, {reading.Confidence}% confidence"
                 : $"relay chain live coverage, {reading.Confidence}% confidence",
             RelayObservation.Scout => $"scout report, age {age}s, {reading.Confidence}% confidence (one-time observation)",
             RelayObservation.LastKnown => $"last known, age {age}s (no current relay coverage)",
@@ -224,7 +224,7 @@ public sealed partial class Campaign
             if (!extra) continue;
             var port = At(sector.Id).Port!;
             port.HubEvidence = Math.Min(100000, port.HubEvidence + 1);
-            ConsumeSettlementFactForBranch(Branch.Industry, 1, $"Sensor hub observation {Catalog.Sector(sector.Id).Name}");
+            ConsumeSettlementFactForBranch(Branch.Industry, 1, $"Sensor hub observation {Spec(sector.Id).Name}");
         }
         State.LastSensorHubEvidenceTick = State.Tick;
     }

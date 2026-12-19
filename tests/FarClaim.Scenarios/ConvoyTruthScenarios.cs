@@ -100,7 +100,7 @@ internal static class ConvoyTruthScenarios
 
     private static (Campaign Game, ShipId Carrier, ShipId Waiting) SharedHeadroom()
     {
-        var game = Campaign.New(41702);
+        var game = Campaign.Legacy();
         game.State.Ships.RemoveAll(ship => ship.Banner != Banner.Freehold);
         var sector = game.At(Destination);
         sector.Port = new() { Owner = Banner.Freehold, Facilities = Facilities.None, Funds = 1000 };

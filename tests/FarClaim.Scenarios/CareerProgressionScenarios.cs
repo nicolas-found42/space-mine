@@ -32,7 +32,7 @@ internal static class CareerProgressionScenarios
         var flagship = game.Flagship;
         flagship.Sector = flagship.Next = origin;
         flagship.Docked = false;
-        flagship.Position = Campaign.Gate(origin, destination);
+        flagship.Position = game.GatePosition(origin, destination);
         flagship.Cargo = new Load(Ore: 1);
         var playerFunds = game.Credits;
         var meridianFunds = game.Of(Banner.Meridian).Credits;
@@ -216,7 +216,7 @@ internal static class CareerProgressionScenarios
 
     private static void CouncilLicenses()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.That(!game.Execute(new ChooseCouncilLicense(CouncilLicense.BondedFreight)).Ok,
             "Council granted an opening license before construction.");
         game.State.Progress.PortUpgrades = 1;
@@ -355,7 +355,7 @@ internal static class CareerProgressionScenarios
 
     private static void OpeningExchanges()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         var home = game.At(Catalog.Home);
         foreach (var sector in game.State.Sectors)
             if (sector.Port is { } other) other.Funds = 0;
@@ -370,7 +370,7 @@ internal static class CareerProgressionScenarios
 
     private static void YardWorkReadout()
     {
-        var game = Campaign.New();
+        var game = Campaign.Legacy();
         Check.Park(game, Catalog.Home);
         var sector = game.Local;
         var port = sector.Port!;
@@ -415,7 +415,7 @@ internal static class CareerProgressionScenarios
         var game = Campaign.NewConfigured(new CampaignConfig { CrisisEnabled = crises });
         var connected = new List<SectorId> { Catalog.Home };
         for (var scan = 0; connected.Count < claims; scan++)
-            foreach (var neighbor in Catalog.Neighbors(connected[scan]))
+            foreach (var neighbor in game.Network.Neighbors(connected[scan]))
             {
                 if (connected.Contains(neighbor)) continue;
                 connected.Add(neighbor);
