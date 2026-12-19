@@ -55,6 +55,11 @@ internal sealed partial class FarClaimGame
             {
                 var buy = campaign.TradeQuote(Catalog.Home, Material.Ore, 5);
                 var sale = campaign.TradeQuote(Catalog.Home, Material.Ore, -5);
+                var buyBox = hotspots.Single(h => h.Label == "BUY").Rect;
+                var sellBox = hotspots.Single(h => h.Label == "SELL").Rect;
+                var wholeHold = hotspots.Single(h => h.Label == "SELL HOLD").Rect;
+                if (buyBox.Right > sellBox.Left || sellBox.Right >= wholeHold.Left || buyBox.Y != sellBox.Y)
+                    throw new InvalidOperationException("The lot controls must align with their quotes and stay separate from Sell Hold.");
                 Expect($"→ {campaign.Credits - buy:N0} CR", "The purchase preview did not show the balance after buying.");
                 Expect($"→ {campaign.Credits + sale:N0} CR", "The sale preview did not show the balance after selling.");
                 Console.WriteLine($"Exchange previews show the balance after the trade: {campaign.Credits:N0} CR → " +
@@ -78,6 +83,8 @@ internal sealed partial class FarClaimGame
                 break;
             case 6:
                 Expect("ACTIVE LIMIT ORDERS", "The limit book did not open.");
+                if (hotspots.Any(h => h.Label is "SELL HOLD" or "STORE" or "WITHDRAW"))
+                    throw new InvalidOperationException("Hidden cargo controls were active in limit orders.");
                 click("BALANCES");
                 break;
             case 7:
@@ -88,12 +95,20 @@ internal sealed partial class FarClaimGame
                 break;
             case 9:
                 Expect("YOUR SHIP", "The ledger did not return to the cargo comparison.");
+                if (!hotspots.Any(h => h.Label == "SELL HOLD" && h.Enabled && h.PrimaryFocus))
+                    throw new InvalidOperationException("Closing the ledger failed to restore the cargo controls.");
                 if (campaign.Credits != 0 || campaign.Flagship.Cargo.Ore != 8 || commodity != Material.Ore ||
                     marketQuantity != 5 || campaign.Local.Port!.MarketStock.Ore != 20)
                     throw new InvalidOperationException("Inspecting orders and balances changed the trade.");
+                click("LEDGER");
                 break;
             case 10:
             {
+                if (!exchangeLedgerOpen) throw new InvalidOperationException("Ledger failed to reopen.");
+                Navigate(Deck.Cockpit);
+                if (exchangeLedgerOpen || limitOrdersOpen || orderToolsOpen)
+                    throw new InvalidOperationException("Leaving Station kept the cargo actions covered.");
+                Console.WriteLine("Spot trades match their previews. Order panels hide cargo actions and restore Sell Hold focus on return.");
                 campaign = Campaign.New();
                 toastSeconds = 0;
                 SelectShip(campaign.Flagship);
@@ -138,6 +153,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "162-mining-extracting";
                 break;
             case 18:
+                Expect("EXTRACTING", "The active cutter lost its work readout.");
                 // Releasing the cutter drops back to ready. A full hold overrides ordinary extraction.
                 navCooldown = 0;
                 ReadInput(1d / Campaign.TicksPerSecond, default, default, true);

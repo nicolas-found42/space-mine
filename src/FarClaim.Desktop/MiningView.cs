@@ -15,6 +15,19 @@ internal sealed partial class FarClaimGame
         ActiveTool == 0 ? campaign.BulkCloud() : null;
     private string SkimKey => skimHeld && cutMode != 4 ? Shortcut(Bind.Skim) : CutKey;
 
+    private void DrawExtractionDial(Rock rock)
+    {
+        var work = Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1);
+        var center = new Vector2(1072, 802);
+        draw.Circle(center, 48, Ink.Line, 9);
+        draw.Arc(center, 48, -MathHelper.PiOver2, MathF.Tau * work, Ink.Mint, 9);
+        draw.Center($"{work:0%}", center - new Vector2(0, 13), 22, Ink.Text);
+        Section("EXTRACTING", 1150, 750, Ink.Mint, Mark.Mine);
+        var hold = $"Hold {HeldToolKey}";
+        draw.Head(hold, 1150, 774, TextSizeInside(draw.Display, hold, 36, 230, 44), Ink.Text);
+        DrawTrimmed($"G{rock.Grade}   ·   {rock.Units} T {ShortMaterial(rock.Material)}", 1150, 828, 231, 16, Ink.Dim);
+    }
+
     private void DrawCoreReadout(Rock rock)
     {
         var energy = campaign.State.PulseTarget == rock.Id ? campaign.State.PulseEnergy : 0;

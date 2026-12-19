@@ -16,6 +16,8 @@ internal sealed partial class FarClaimGame
     private static readonly Rectangle AtlasPlot = new(38, 218, 960, 590);
     private readonly List<Rectangle> atlasForeground = new(48);
     private readonly HashSet<SectorId> atlasCorridorLinks = [];
+    private readonly List<SectorId> atlasDepartures = [];
+    private int departurePage;
     private int atlasLayoutChecks;
     private bool MapMarkerHasFocus => focus >= 0 && focus < hotspots.Count && hotspots[focus].ChartSector is not null;
 
@@ -31,6 +33,7 @@ internal sealed partial class FarClaimGame
         atlasProduction = layer == ChartLayer.Production ? campaign.BuildProductionOverlay(commodity) : null;
         atlasForeground.Clear();
         atlasCorridorLinks.Clear();
+        atlasDepartures.Clear();
 
         var caption = campaign.State.Progress.Won
             ? $"THE FAR CLAIM RATIFIED  /  {ribbonClaims} IN SUPPLIED GROUP"
@@ -151,6 +154,7 @@ internal sealed partial class FarClaimGame
                 if (campaign.CanPilotJump(flagshipSector, destination) &&
                     !firstReading.Contested && !secondReading.Contested)
                 {
+                    atlasDepartures.Add(destination);
                     var outbound = lane.A == flagshipSector;
                     draw.Line(start, stop, Ink.Alpha(Cyan, 54), 13f);
                     draw.Line(start, stop, Cyan, 4f);
@@ -680,6 +684,9 @@ internal sealed partial class FarClaimGame
             visible: activeOrders > 0 ? $"PROBES / ORDERS · {activeOrders}" : "PROBES / ORDERS");
         draw.Rect(1035, 384, 349, 1, Ink.Line);
 
+        var previewDepartures = !atlasDeskOpen && here && layer == ChartLayer.Claims && atlasDepartures.Count > 0 &&
+            expandedPort != id && port is { Owner: Banner.Freehold } && port.Build?.Buyer != Banner.Freehold &&
+            campaign.GetClaimBreach(id) is null;
         if (atlasDeskOpen)
             DrawAtlasDesk(sector, idx, validIdx, port);
         else if (layer == ChartLayer.Markets)
@@ -698,6 +705,7 @@ internal sealed partial class FarClaimGame
         else
             DrawInspectorClaims(sector, idx, validIdx, spec, port, hops);
 
+        if (previewDepartures) DrawDepartureChoices();
         draw.Rect(1035, 620, 349, 1, Ink.Line);
 
         if (port is { Owner: not Banner.Freehold } foreign)
@@ -766,7 +774,12 @@ internal sealed partial class FarClaimGame
                 () => { service = port is null ? ServicePage.Facilities : ServicePage.Exchange; Navigate(Deck.Station); });
 
         var routeAction = new Rectangle(1035, 771, 349, 42);
-        if (layer == ChartLayer.Claims && here && port is { Owner: not Banner.Freehold })
+        if (previewDepartures)
+        {
+            DrawMark(Mark.Transit, new(1051, 789), 11, Cyan);
+            DrawTrimmed("CYAN LANES   /   ONE JUMP", 1079, 779, 302, 16, Cyan);
+        }
+        else if (layer == ChartLayer.Claims && here && port is { Owner: not Banner.Freehold })
         {
             if (AlternateClaimAnchor() is { } alternate)
             {
@@ -1606,6 +1619,26 @@ internal sealed partial class FarClaimGame
     }
 
     private SectorId? expandedPort;
+
+    // These preview the same uncontested lanes highlighted on the plot. Keep them away from
+    // the lock/plot button, so a second click on a preview cannot commit the course.
+    private void DrawDepartureChoices()
+    {
+        var pages = (atlasDepartures.Count + 1) / 2;
+        departurePage %= pages;
+        var size = pages == 1 ? 170 : 141;
+        for (var i = 0; i < 2 && departurePage * 2 + i < atlasDepartures.Count; i++)
+        {
+            var destination = atlasDepartures[departurePage * 2 + i];
+            var name = Catalog.Sector(destination).Name;
+            Control(new(1035 + i * (size + 8), 572, size, 40), $"INSPECT {name}",
+                atlasBoard.GetSectorAction(this, destination), glyph: Mark.Scanner, tint: Cyan,
+                visible: name, accessibleText: $"Inspect {name}, one jump away");
+        }
+        if (pages > 1)
+            Control(new(1333, 572, 51, 40), "MORE LANES", () => departurePage = (departurePage + 1) % pages,
+                visible: $"{departurePage + 1}/{pages}");
+    }
 
     private void DrawInspectorClaims(Sector sector, int idx, bool validIdx, SectorSpec spec, Port? port, int hops)
     {

@@ -84,8 +84,7 @@ internal sealed partial class FarClaimGame
         var speedText = $"{speed:000}";
         draw.Head(speedText, 213, 747, TextSizeInside(draw.Display, speedText, 47, 84, 53), Ink.Text);
         draw.Text("U/S", 302, 772, 14, Ink.Dim);
-        draw.Center($"HDG {heading:000}", new(594, 822), 15, Ink.Text);
-        DrawTrimmed(ship.Name, 214, 805, 128, 16, Ink.Dim);
+        draw.Text($"HDG {heading:000}", 214, 805, 16, Ink.Text);
         DrawTrimmed(DriveMode(ship), 214, 834, 124, 14, Ink.Dim);
 
         var hull = ship.HitPoints / ship.MaximumHull;
@@ -103,18 +102,8 @@ internal sealed partial class FarClaimGame
         draw.Text(hullReadout, 359, 775, TextSizeInside(draw.Mono, hullReadout, 21, 116, 28), Ink.Text);
         draw.Text(shieldReadout, 359, 832, TextSizeInside(draw.Mono, shieldReadout, 21, 116, 28), Ink.Text);
 
-        const int meters = 738;
-        var headingCenter = new Vector2(594, 780);
-        var bow = X(Campaign.Unit(ship.Heading));
-        var side = new Vector2(-bow.Y, bow.X);
-        draw.Circle(headingCenter, 36, Ink.BorderBright, 2);
-        for (var i = 0; i < 12; i++)
-        {
-            var axis = X(Campaign.Unit(i * MathF.Tau / 12));
-            draw.Line(headingCenter + axis * 34, headingCenter + axis * (i % 3 == 0 ? 44 : 39), Ink.Dim, 2);
-        }
-        draw.Polyline([headingCenter - bow * 15 - side * 13, headingCenter + bow * 22,
-            headingCenter - bow * 15 + side * 13, headingCenter], Cyan, 3, true);
+        const int meters = 493;
+        // The scope already shows the ship's bow. Put the bearing just outside its rings.
         // Bearings use the same world axes as the scope and are separate from the velocity pip.
         var bearing = leadDirection;
         var tint = leadDirection != null ? Ink.Red : Ink.Amber;
@@ -128,10 +117,10 @@ internal sealed partial class FarClaimGame
         if (bearing is { } arrow)
         {
             var cross = new Vector2(-arrow.Y, arrow.X);
-            var tip = headingCenter + arrow * 36;
+            var tip = at + arrow * 76;
             draw.Polyline([tip + arrow * 13 - cross * 8, tip, tip + arrow * 13 + cross * 8], tint, 4);
         }
-        if (speed > 1) draw.Circle(headingCenter + X(ship.Velocity) / speed * 32, 4, Ink.Mint, 4);
+        if (speed > 1) draw.Circle(at + X(ship.Velocity) / speed * 55, 4, Ink.Mint, 4);
         var load = ship.Cargo.Total / (float)Math.Max(1, ship.Capacity);
         var heat = HeatBand(ship.Heat);
         var holdColor = load > 1 ? Ink.Red : load == 1 ? Ink.Amber : Cyan;

@@ -1133,7 +1133,8 @@ internal sealed partial class FarClaimGame : Game
     private void Navigate(Deck next)
     {
         if (deck == next || practice?.Allows(next) == false) return;
-        orderToolsOpen = shipToolsOpen = false;
+        if (deck == Deck.Station) CloseOrderTools();
+        shipToolsOpen = false;
         expandedPort = null;
         commandMenuOpen = false;
         flightTacticsExpanded = fleetOutlinerExpanded = false;

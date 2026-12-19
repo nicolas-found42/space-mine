@@ -18,12 +18,17 @@ internal sealed partial class FarClaimGame
         var reach = campaign.SurveyReach * FlightPerformance.ThrustOutput(ship.Heat);
         var ready = ScanAvailable(ship);
         var tint = ready ? Ink.Amber : Ink.Dim;
+        var cone = campaign.State.DirectionalScan;
+        var outside = rock != null && delta.LengthSquared() > reach * reach;
+        var turn = cone && rock != null && System.Numerics.Vector2.Dot(delta, Campaign.Unit(ship.Heading)) <
+            delta.Length() * MathF.Cos(Campaign.ScanHalfAngle);
         var prompt = Campaign.PowerShed(ship, Slot.Scanner) ? "Scanner unpowered" :
             ship.ScanCooldown > 0 ? $"Scan in {ship.ScanCooldown / (float)Campaign.TicksPerSecond:0.0} s" :
             $"Press {ScanKey} to scan";
-        var cone = campaign.State.DirectionalScan;
         var mode = cone ? "CONE" : "360";
-        var label = rock == null ? $"SURVEY {mode}   /   {reach:0} U" :
+        var label = outside ? $"SEAM  {MathF.Ceiling(delta.Length() - reach):0} U BEYOND REACH" :
+            turn ? $"TURN TO SEAM  {bearing:000} DEG" :
+            rock == null ? $"SURVEY {mode}   /   {reach:0} U" :
             $"{mode}   BRG {bearing:000}   {delta.Length():0} / {reach:0} U";
         draw.Center(label, new(1201, 745), TextSizeInside(draw.Mono, label, 18, 370, 22), Ink.Text);
         Control(new(1016, 772, 370, 50), "SURVEY SCAN", () => pendingSurvey = true,
@@ -70,18 +75,24 @@ internal sealed partial class FarClaimGame
                 DrawHeadingArc(center, bow, X(System.Numerics.Vector2.Normalize(rock.Position - ship.Position)));
             return;
         }
-        var seconds = (ship.FaultTicks + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond;
-        var label = $"GUN OFFLINE {seconds}S  /  EVADE";
-        var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 19)) + 42;
+        var label = OfflineLabel(ship);
+        var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 21)) + 52;
         for (var side = 1; side >= -1; side -= 2)
         {
-            var at = (int)center.Y + side * (pilotHit.Height / 2 + 48);
-            var box = new Rectangle((int)center.X - width / 2, at - 21, width, 42);
+            var at = (int)center.Y + side * (pilotHit.Height / 2 + 64);
+            var box = new Rectangle((int)center.X - width / 2, at - 38, width, 76);
             if (!Reserve(box, 6)) continue;
-            CutFill(box, 7, Ink.Red);
-            DrawMark(Mark.Lock, new(box.Left + 14, at), 8, Ink.Background);
-            draw.Center(label, new(box.Center.X + 8, at - 11), 19, Ink.Background);
-            draw.Line(new(center.X, at - side * 21), new(center.X, at - side * 34), Ink.Red, 2);
+            CutFill(box, 8, Instrument);
+            CutOutline(box, 8, Ink.Red, 2);
+            CutFill(new(box.Left + 2, box.Top + 2, width - 4, 37), 6, Ink.Red);
+            draw.Rect(box.Left + 10, at + 2, box.Width - 20, 1, Ink.Alpha(Ink.Red, 126));
+            DrawMark(Mark.Gun, new(box.Left + 21, at - 17), 11, Ink.Background);
+            draw.Center(label, new(box.Center.X + 12, at - 29), 21, Ink.Background);
+            var action = $"EVADE   [{ThrustKey}] THRUST";
+            draw.Center(action, new(box.Center.X, at + 7), TextSizeInside(draw.Mono, action, 17, width - 18, 23), Ink.Text);
+            draw.Line(new(center.X, at - side * 38), new(center.X, at - side * 54), Ink.Red, 2);
+            presentedFault = label;
+            faultAtSight = true;
             return;
         }
     }
@@ -113,6 +124,12 @@ internal sealed partial class FarClaimGame
         var mode = ToolLabel == "BULK" ? "BULK CUT" : ToolLabel;
         var detail = $"{mode}  ·  {Math.Max(0, ship.Capacity - ship.Cargo.Total)} T FREE";
         var width = (int)MathF.Ceiling(Math.Max(draw.Mono.Measure(label, 20) + 56, draw.Mono.Measure(detail, 15) + 32));
+        if (mining?.Job == MiningJob.Extracting)
+        {
+            var work = Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1);
+            draw.Circle(center, radius, Ink.Alpha(Ink.Background, 170), 6);
+            draw.Arc(center, radius, -MathHelper.PiOver2, MathF.Tau * work, tint, 5);
+        }
         var offset = radius + 58;
         ReadOnlySpan<Vector2> anchors = [new(0, offset), new(0, -offset),
             new(width / 2f + offset, 0), new(-width / 2f - offset, 0)];

@@ -1451,7 +1451,11 @@ internal sealed partial class FarClaimGame
         if (detailed) DrawDetailedInstruments(ship, sector);
         else DrawFlightDials(ship, sector);
         Surface(new(997, 733, 411, 138), CutterBlocked ? Ink.Amber : Cyan);
-        if (scoop == null && (!GuidingReturn || ship.Cargo.Total >= ship.Capacity)) DrawMiningJobStrip(ship);
+        var workDial = core != null && mining?.Job == MiningJob.Extracting &&
+            ship.Heat < 80 && !detailed && !GuidingReturn && campaign.State.PulseTarget == null &&
+            (controllerActive || settings.OnboardingEnabled && !FirstSaleComplete) &&
+            !(core.AnchorCell != null && core.NotchTicks >= Campaign.SplitTicks / 2);
+        if (!workDial && scoop == null && (!GuidingReturn || ship.Cargo.Total >= ship.Capacity)) DrawMiningJobStrip(ship);
         var output = FlightPerformance.ThrustOutput(ship.Heat);
         if (output < .995f)
         {
@@ -1468,6 +1472,7 @@ internal sealed partial class FarClaimGame
             draw.Text($"OVH {Convert.ToString(ship.OverheatMask, 2)}  PASTE {ship.RepairPaste}", 503, 843, 11, ship.OverheatMask != 0 ? Ink.Red : Ink.Dim);
 
         if (scoop is { } cloud && freeFlight) DrawScoop(ship, cloud);
+        else if (workDial) DrawExtractionDial(core!);
         else if (core != null) DrawCoreReadout(core);
         else if (gateTarget is { } gate) DrawGateCard(ship, gate);
         else if (dockAction) DrawDockAction(ship, sector);
@@ -1630,7 +1635,7 @@ internal sealed partial class FarClaimGame
             ? $"TO {Catalog.Sector(course.Destination).Name.ToUpperInvariant()} · {course.Hops} {(course.Hops == 1 ? "HOP" : "HOPS")}"
             : $"{(campaign.HasJumpGateLink(ship.Sector, selectedJump) ? "PAIRED JUMP GATE" : "LOCKED GATE")} · {target.Mark}";
         if (CombatInterrupt(ship))
-            Section("ESCAPE ROUTE", 1015, 749, Cyan, Mark.Transit);
+            Section("EVASION  /  GATE", 1015, 749, Ink.Red, Mark.Transit);
         else Section(Trim(subject, 333, 14), 1015, 749, Cyan, Mark.Relay);
         draw.Head(target.Name, 1015, 771, 28, Ink.Text);
         draw.Right($"BRG {bearing:000} DEG", 1381, 776, 13, Ink.Dim);

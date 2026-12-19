@@ -28,6 +28,11 @@ internal sealed partial class FarClaimGame
     private bool orderToolsOpen;
     private bool shipToolsOpen;
 
+    private void CloseOrderTools()
+    {
+        orderToolsOpen = exchangeLedgerOpen = limitOrdersOpen = false;
+    }
+
     private void DrawServices()
     {
         var sector = campaign.At(selectedSector);
@@ -51,7 +56,8 @@ internal sealed partial class FarClaimGame
             var current = page;
             Control(new(x, 143, 163, 40), page.ToString().ToUpperInvariant(), () =>
             {
-                orderToolsOpen = shipToolsOpen = false;
+                CloseOrderTools();
+                shipToolsOpen = false;
                 service = current;
                 if (portraitConsole) FitViewport();
             }, true, current == service,
@@ -274,34 +280,41 @@ internal sealed partial class FarClaimGame
                 true, !maxMarketLot && marketQuantity == lot, ControlStyle.Tab);
         }
         Control(new(858, 609, 103, 34), "MAX", () => maxMarketLot = true, true, maxMarketLot, ControlStyle.Tab);
-        Control(new(64, 736, 174, 37), "BUY", () => Apply(new Exchange(commodity, buyQuantity)),
+        Control(new(74, 729, 429, 43), "BUY", () => Apply(new Exchange(commodity, buyQuantity)),
             buyBlocker is null && buyQuantity > 0, style: primary == "BUY" ? ControlStyle.Primary : ControlStyle.Secondary,
-            visible: buyBlocker is not null ? "BUY LOCKED" : $"BUY {buyQuantity}T · {buy} CR",
+            glyph: Mark.Haul, tint: Cyan, visible: buyBlocker is not null ? "BUY LOCKED" : $"BUY {buyQuantity}T · {buy} CR",
             accessibleText: buyBlocker is null ? $"Buy {buyQuantity} tonnes of {MaterialLabel(commodity)} for {buy} credits. Balance {campaign.Credits - buy:N0}." : "Buy lot",
             primaryFocus: primary == "BUY",
             disabledReason: buyBlocker ?? (buyQuantity <= 0 ? "SELECT A LOT TO BUY" : null));
         var sellBlocker = !docked ? "DOCK HERE TO TRADE" : !market ? "EXCHANGE OFFLINE" :
             sellQuantity <= 0 ? "SELECT A LOT TO SELL" : movable < sellQuantity ? $"HOLD HAS {movable} T AVAILABLE" :
             buyer.ExecutableUnits < sellQuantity ? "BUYER CANNOT TAKE THIS LOT" : "TRADE TREASURY LIMIT";
-        Control(new(247, 736, 174, 37), "SELL", () => Apply(new Exchange(commodity, -sellQuantity)), canSell,
-            visible: !canSell ? "SELL LOCKED" : $"SELL {sellQuantity}T · {sale} CR",
+        Control(new(524, 729, 429, 43), "SELL", () => Apply(new Exchange(commodity, -sellQuantity)), canSell,
+            glyph: Mark.Exchange, tint: Ink.Mint, visible: !canSell ? "SELL LOCKED" : $"SELL {sellQuantity}T · {sale} CR",
             accessibleText: canSell ? $"Sell {sellQuantity} tonnes of {MaterialLabel(commodity)} for {sale} credits. Balance {(long)campaign.Credits + sale:N0}." : "Sell lot",
             disabledReason: sellBlocker);
-        Control(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()),
-            canSellHold, style: primary == "SELL HOLD" ? ControlStyle.Primary : ControlStyle.Secondary, glyph: Mark.Depot, tint: Ink.Amber,
-            accessibleText: "Sell hold. Sell all available cargo at live prices.",
-            primaryFocus: primary == "SELL HOLD",
-            disabledReason: !docked ? "DOCK HERE TO TRADE" : !market ? "EXCHANGE OFFLINE" : "NO UNRESERVED CARGO TO SELL");
-        Control(new(617, 736, 166, 37), "STORE", () => Apply(new Store(commodity, -storeQuantity)),
-            canStore, style: primary == "STORE" ? ControlStyle.Primary : ControlStyle.Secondary,
-            visible: maxMarketLot ? $"STORE {storeQuantity} T" : null, primaryFocus: primary == "STORE",
-            disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : storeQuantity <= 0 ? "SELECT A LOT TO STORE" :
-                depotRoom < storeQuantity ? "DEPOT SPACE INSUFFICIENT" : "HOLD HAS NOTHING TO STORE");
-        Control(new(792, 736, 168, 37), "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
-            canWithdraw, style: primary == "WITHDRAW" ? ControlStyle.Primary : ControlStyle.Secondary,
-            visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW",
-            disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : withdrawQuantity <= 0 ? "NO UNRESERVED STOCK AVAILABLE" :
-                ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : $"HOLD SPACE {holdFree} T");
+        if (!exchangeLedgerOpen && !limitOrdersOpen)
+        {
+            DrawCargoBay(ship);
+            Section("DEPOT", 1035, 565, Cyan, Mark.Depot);
+            var lotLabel = maxMarketLot ? "MAX" : $"{marketQuantity} T";
+            draw.Right($"{MaterialLabel(commodity)}  /  {lotLabel}", 1380, 565, 16, Ink.Text);
+            Control(new(1035, 490, 346, 49), "SELL HOLD", () => Apply(new TradeHold()),
+                canSellHold, style: primary == "SELL HOLD" ? ControlStyle.Primary : ControlStyle.Secondary, glyph: Mark.Depot, tint: Ink.Amber,
+                accessibleText: "Sell hold. Sell all available cargo at live prices.",
+                primaryFocus: primary == "SELL HOLD",
+                disabledReason: !docked ? "DOCK HERE TO TRADE" : !market ? "EXCHANGE OFFLINE" : "NO UNRESERVED CARGO TO SELL");
+            Control(new(1035, 604, 169, 43), "STORE", () => Apply(new Store(commodity, -storeQuantity)),
+                canStore, style: primary == "STORE" ? ControlStyle.Primary : ControlStyle.Secondary,
+                visible: maxMarketLot ? $"STORE {storeQuantity} T" : null, primaryFocus: primary == "STORE",
+                disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : storeQuantity <= 0 ? "SELECT A LOT TO STORE" :
+                    depotRoom < storeQuantity ? "DEPOT SPACE INSUFFICIENT" : "HOLD HAS NOTHING TO STORE");
+            Control(new(1212, 604, 169, 43), "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
+                canWithdraw, style: primary == "WITHDRAW" ? ControlStyle.Primary : ControlStyle.Secondary,
+                visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW",
+                disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : withdrawQuantity <= 0 ? "NO UNRESERVED STOCK AVAILABLE" :
+                    ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : $"HOLD SPACE {holdFree} T");
+        }
         // Both previews end with the treasury balance the trade would leave, so a lot can be
         // judged against wages and refits without doing the arithmetic.
         void Outcome(int x, string action, int tons, long balance, string? reason)
@@ -355,6 +368,7 @@ internal sealed partial class FarClaimGame
 
     private void SelectFluxCellTicket()
     {
+        CloseOrderTools();
         commodity = Material.Cells;
         marketQuantity = 1;
         maxMarketLot = false;
@@ -746,33 +760,34 @@ internal sealed partial class FarClaimGame
             var label = installed ? "INSTALLED" : fullTradeIn ? "FULL-CREDIT FIT" : "INSTALL";
             var inspecting = fittingPreview == module && !installed;
             CutFill(row, 7, Ink.Mix(Instrument, installed ? Ink.Mint : Cyan, inspecting ? .14f : .045f));
-            if (inspecting) CutOutline(row, 7, Cyan);
+            if (inspecting) CutOutline(row, 7, Ink.Amber, 1.6f);
             else draw.Rect(61, y - 8, 899, 1, Ink.Line);
             DrawMark(SlotMarks[(int)slot], new(83, y + 22), 11, installed ? Ink.Mint : Cyan);
             draw.Head(spec.Name, 108, y + 1, 29, Ink.Text);
             DrawTrimmed(spec.Effect, 108, y + 41, 294, 14, Ink.Dim);
-            DrawTrimmed($"POWER {drawRating} → {newDraw}/{newPower}  ·  MASS {predicted.LoadedMass:0.#} T", 418, y + 9, 365, 13,
-                newDraw > newPower ? Ink.Red : Ink.Dim);
+            var powerTint = newDraw > newPower ? Ink.Red : inspecting ? Cyan : Ink.Dim;
+            DrawMark(Mark.Core, new(429, y + 21), 10, powerTint);
+            Segments(453, y + 16, 147, 10, newDraw / (float)Math.Max(1, newPower), powerTint, 12);
+            DrawTrimmed($"{newDraw}/{newPower} POWER", 614, y + 10, 170, 16, powerTint);
             var exchange = new InstallDesign(ship.Sector, ship.Hull, plan, [ship.Id]);
             var designQuote = fullTradeIn && !installed ? campaign.QuoteDesign(exchange) : default;
             var price = fullTradeIn && !installed ? designQuote.NetCost : offer.NetCost;
             var refitBlocker = fullTradeIn && !installed ? designQuote.Blocker : offer.Blocker;
             DrawTrimmed(installed ? "IN SERVICE" : SparePriceLabel(offer, fullTradeIn, price) ?? (price < 0 ? $"REFUND {-price:N0} CR" : ship.Fit.At(slot) is null ?
                 $"INSTALL PRICE {price:N0} CR" : fullTradeIn ? $"FULL CREDIT · {price:N0} CR" : $"AFTER TRADE-IN {price:N0} CR"),
-                418, y + 32, 366, 16, installed ? Ink.Mint : Ink.Text);
+                418, y + 38, 366, 17, installed ? Ink.Mint : Ink.Text);
             if (!installed && atYard && refitBlocker == null)
                 DrawTrimmed($"{(long)campaign.Credits - price:N0} CR LEFT", control.Left, y + 58, control.Width, 15, Ink.Mint);
-            if (!installed && slot is Slot.Drive or Slot.Hold or Slot.Core)
-                DrawTrimmed($"ACCEL {predicted.ColdAcceleration:0} ({predicted.ColdAcceleration - fitted.ColdAcceleration:+0;-0;0}) · BRAKE {predicted.BrakeSeconds:0.00}S",
-                    418, y + 58, 366, 12, predicted.ColdAcceleration > fitted.ColdAcceleration ? Ink.Mint : Ink.Dim);
-            if (!installed && slot is Slot.Drive or Slot.Core)
-                DrawTrimmed($"HEAT {fitted.ThrustHeatPerSecond:+0;-0;0} → {predicted.ThrustHeatPerSecond:+0;-0;0}%/S · TURN {MathHelper.ToDegrees(predicted.TurnRate):0} DEG/S",
-                    418, y + 75, 372, 11, predicted.ThrustHeatPerSecond > fitted.ThrustHeatPerSecond ? Ink.Amber : Ink.Dim);
+            if (inspecting && slot is Slot.Drive or Slot.Core or Slot.Hold)
+            {
+                var motion = $"{predicted.LoadedMass:0.#} T  ·  BRAKE {predicted.BrakeSeconds:0.00} S  ·  TURN {MathHelper.ToDegrees(predicted.TurnRate):0} DEG/S";
+                DrawTrimmed(motion, 418, y + 67, 372, 14, Ink.Text);
+            }
             if (slot == Slot.Gun)
             {
                 var damageType = Campaign.WeaponDamageType(current);
                 DrawTrimmed($"DMG {Campaign.DamageTag(current)} · SHIELD ×{Campaign.DamageMultiplier(damageType, true):0.00} · HULL ×{Campaign.DamageMultiplier(damageType, false):0.00}",
-                    418, y + 58, 366, 12, Ink.Amber);
+                    418, y + 66, 366, 12, Ink.Amber);
             }
             if (!installed && atYard && refitBlocker is { } blocker)
             {
@@ -1053,31 +1068,18 @@ internal sealed partial class FarClaimGame
     private bool limitOrdersOpen;
     private bool fullTradeIn;
 
-    private void DrawExchangeStores(Sector sector, bool docked)
+    private void DrawCargoBay(Ship ship)
     {
-        var ship = campaign.Flagship;
-        var stock = campaign.Inventory(sector.Id, commodity);
-        var tint = Procedural.Materials[(int)commodity];
-        var name = MaterialLabel(commodity);
-        draw.Head(name, 1035, 243, TextSizeInside(draw.Display, name, 35, 288, 41), Ink.Text);
-        DrawMark(CommodityMarks[(int)commodity], new(1356, 264), 19, tint);
-        draw.Rect(1035, 303, 346, 1, Ink.Line);
-        var center = new Vector2(1208, 405);
-        draw.Circle(center, 82, Ink.Alpha(Cyan, 72), 1.5f);
-        draw.Arc(center, 82, -MathHelper.PiOver2, MathHelper.TwoPi * Math.Clamp(ship.Cargo.Total /
-            (float)Math.Max(1, ship.Capacity), 0, 1), Cyan, 5, 72);
-        DrawShipAssembly(ship, center, 145, -.24f, true, engineering: true);
-        draw.Center($"HOLD   {ship.Cargo.Total} / {ship.Capacity} T", new(1208, 502), 16, Cyan);
-        void StoreLine(int at, Mark icon, string label, int units, Color tone)
-        {
-            draw.Rect(1035, at - 9, 346, 1, Ink.Line);
-            DrawMark(icon, new(1050, at + 11), 10, tone);
-            DrawTrimmed(label, 1075, at, 189, 18, tone);
-            draw.Right($"{units:N0} T", 1371, at, 18, Ink.Text);
-        }
-        StoreLine(548, Mark.Pilot, "YOUR SHIP", ship.Cargo[commodity], Cyan);
-        StoreLine(590, Mark.Station, "PORT MARKET", stock.OnHand, Ink.Text);
-        StoreLine(632, Mark.Depot, "PORT DEPOT", stock.Private, Ink.Dim);
+        var center = new Vector2(1208, 353);
+        draw.Circle(center, 98, Ink.Alpha(Cyan, 90), 2);
+        draw.Arc(center, 98, -MathHelper.PiOver2, MathHelper.TwoPi * Math.Clamp(ship.Cargo.Total /
+            (float)Math.Max(1, ship.Capacity), 0, 1), Cyan, 7, 72);
+        DrawShipAssembly(ship, center, 165, -.24f, true, engineering: true);
+        draw.Center($"YOUR SHIP   {ship.Cargo.Total} / {ship.Capacity} T", new(1208, 457), 19, Cyan);
+    }
+
+    private void DrawOrderTools(bool docked)
+    {
         var active = campaign.State.Strategic?.LimitOrders.Count(order => order.UnitsRemaining > 0) ?? 0;
         Control(new(1035, 672, 346, 37), "ORDER TOOLS", () => orderToolsOpen = !orderToolsOpen,
             selected: orderToolsOpen, style: ControlStyle.Tab, glyph: Mark.Menu,
@@ -1094,7 +1096,7 @@ internal sealed partial class FarClaimGame
     {
         if (!exchangeLedgerOpen && !limitOrdersOpen)
         {
-            DrawExchangeStores(sector, docked);
+            if (sector.Port != null) DrawOrderTools(docked);
             return;
         }
         Control(new(1260, 245, 121, 32), "BALANCES",
@@ -1296,7 +1298,10 @@ internal sealed partial class FarClaimGame
             draw.Circle(hardpoint, preview is null ? 8 : 13, Ink.Background, 5f, 24);
             draw.Circle(hardpoint, preview is null ? 8 : 13, guide, 2.5f, 24);
             if (preview != null)
+            {
+                draw.CornerBrackets(Around(hardpoint, 20), guide, 7, 2);
                 DrawMark(SlotMarks[(int)slot], hardpoint, 8, guide);
+            }
         }
         var shownFit = preview is null ? label : $"PROPOSED · {preview.Name.ToUpperInvariant()}";
         DrawTrimmed(shownFit, plate.Left + 14, plate.Bottom - 27, plate.Width - 30, 13,
