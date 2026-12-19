@@ -17,7 +17,7 @@ internal sealed partial class FarClaimGame
     private const float JumpStreakCameraShare = .28f;
     private const float ShockwaveSeconds = .55f;
     private const float HitStopSeconds = .040f;
-    private static readonly Rectangle QuickCutStrip = new(993, 112, 405, 34);
+    private static readonly Rectangle QuickCutStrip = new(993, 109, 405, 32);
     private static readonly (string Name, string Label)[] CutModeNames =
     [
         ("BULK", "Bulk Cut"), ("TRACE", "Precision Trace"), ("STRIP", "Strip"), ("PULSE", "Core Pulse"), ("SKIM", "Skim")
@@ -1924,13 +1924,13 @@ internal sealed partial class FarClaimGame
         for (var i = 0; i < CutModeNames.Length; i++)
         {
             var index = i;
-            var rect = new Rectangle(x, QuickCutStrip.Y + 3, 60, 28);
+            var rect = new Rectangle(x, QuickCutStrip.Y + 2, 60, 28);
             Control(rect, $"CUT MODE {CutModeNames[i].Name}", () => SelectCutMode(index), selected: cutMode == i,
                 style: ControlStyle.Tab, visible: CutModeNames[i].Name,
                 tint: cutMode == i ? Ink.Amber : Cyan);
             x += 62;
         }
-        Control(new Rectangle(x, QuickCutStrip.Y + 3, QuickCutStrip.Right - x - 3, 28), "QUICK-CUT RADIAL",
+        Control(new Rectangle(x, QuickCutStrip.Y + 2, QuickCutStrip.Right - x - 3, 28), "QUICK-CUT RADIAL",
             () => radialPinned = !radialPinned, selected: radialPinned, style: ControlStyle.Secondary,
             visible: radialPinned ? "CLOSE" : "RADIAL", tint: Ink.Amber);
         DrawSeismograph();
