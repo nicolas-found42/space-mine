@@ -24,7 +24,7 @@ internal sealed partial class FarClaimGame
         draw.Rect(0, 83, Width, 1, Ink.BorderBright);
         var sector = Catalog.Sector(campaign.Flagship.Sector);
         var seal = new Vector2(48, 41);
-        draw.Glow(seal, 102, Ink.Alpha(Ink.Amber, 56));
+        draw.Glow(seal, 86, Ink.Alpha(Ink.Amber, 28));
         draw.Circle(seal, 23, Ink.Alpha(Ink.Amber, 115));
         draw.Arc(seal, 27, 2.2f, 3.3f, Ink.Amber, 2);
         draw.Line(seal + new Vector2(-22, 16), seal + new Vector2(23, -17), Ink.Amber, 1);

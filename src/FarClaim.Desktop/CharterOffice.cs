@@ -67,7 +67,7 @@ internal sealed partial class FarClaimGame
             var row = new Rectangle(60, y, 267, 46);
             Control(row, item.ToString().ToUpperInvariant(), () => branch = current, true, branch == item,
                 ControlStyle.Tab, BranchMarks[(int)item]);
-            draw.Right($"{filed}/{total}", 313, y + 8, 12, branch == item ? Ink.Background : Ink.Dim);
+            draw.Right($"{filed}/{total}", 313, y + 8, 12, branch == item ? Ink.Amber : Ink.Dim);
             Segments(223, y + 30, 91, 4, filed / (float)Math.Max(1, total), Ink.Mint, Math.Max(1, total));
             if (ready > 0) draw.Circle(new(row.Right - 7, row.Y + 2), 3.7f, Ink.Amber, 3, 12);
             y += 55;

@@ -318,6 +318,8 @@ internal sealed partial class FarClaimGame
             case 35:
                 settings.DisplayFilter = 0;
                 ResizeProbeWindow(1024, 640);
+                // This synthetic click runs before the next frame's viewport refresh.
+                FitViewport();
                 ReadInput(0, default, ProbePointer(320, 510, 0), true);
                 OpenSettings();
                 break;

@@ -103,6 +103,8 @@ internal sealed partial class FarClaimGame
         var control = deck != Deck.Cockpit && focus >= 0 && focus < hotspots.Count ? hotspots[focus] : null;
         var label = rebindingAction is not null && deck == Deck.Settings
             ? bindingNotice
+            : deck == Deck.Cockpit && CombatInterrupt(campaign.Flagship) ? "Gun offline. Evade until the mount recovers."
+            : deck == Deck.Cockpit && CutterBlocked ? $"{CutterLabel}. {CutterAdvice}"
             : control?.AccessibleText ?? control?.Label;
         voiceOver.Update(title, label, control is { Enabled: false } ? control.DisabledReason : null,
             Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);

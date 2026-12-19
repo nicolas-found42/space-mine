@@ -70,6 +70,23 @@ internal sealed partial class FarClaimGame
                 if (Shown($"→ {-campaign.TradeQuote(Catalog.Home, Material.Ore, 5):N0} CR"))
                     throw new InvalidOperationException("A locked purchase still promised a negative balance.");
                 Expect("BUY · BUYING FUNDS 0 CR", "The locked purchase lost its funding blocker.");
+                click("LIMIT ORDERS");
+                break;
+            case 6:
+                Expect("ACTIVE LIMIT ORDERS", "The limit book did not open.");
+                click("BALANCES");
+                break;
+            case 7:
+                click("LEDGER");
+                break;
+            case 8:
+                click("BALANCES");
+                break;
+            case 9:
+                Expect("YOUR SHIP", "The ledger did not return to the cargo comparison.");
+                if (campaign.Credits != 0 || campaign.Flagship.Cargo.Ore != 8 || commodity != Material.Ore ||
+                    marketQuantity != 5 || campaign.Local.Port!.MarketStock.Ore != 20)
+                    throw new InvalidOperationException("Inspecting orders and balances changed the trade.");
                 break;
             case 10:
             {
@@ -136,6 +153,69 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("A docked ship still showed the mining strip.");
                 Console.WriteLine("Mining strip read wait for range, ready, extracting and hold full; docked hides it.");
                 break;
+            case 22:
+            {
+                var ship = campaign.Flagship;
+                ship.Docked = false;
+                ship.Cargo = default;
+                cutterHeld = true;
+                ship.Heat = 93.99f;
+                if (Campaign.CutterStatus(ship) != CutterState.Available ||
+                    AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.Ready)
+                    throw new InvalidOperationException("Eligibility alone was mistaken for observed output.");
+                ship.Heat = 94;
+                captureNext = "163a-cutter-cooling";
+                break;
+            }
+            case 23:
+            case 24:
+                Expect("CUTTER COOLING", "A blocked beam lost the heat lock.");
+                Expect("Cool below 94%", "A blocked beam lost its recovery action.");
+                if (Shown("READY TO MINE") || Shown("EXTRACTING") || Shown($"Hold {CutKey}"))
+                    throw new InvalidOperationException("A blocked beam still prompted a cut.");
+                campaign.Flagship.Heat = 97;
+                cutterHeld = false;
+                break;
+            case 25:
+            {
+                var ship = campaign.Flagship;
+                var rock = campaign.Local.Rocks[0];
+                var stress = rock.Fracture;
+                RunTicks(Campaign.StepTime, new(0, 0, false, false, true, false));
+                if (rock.Fracture != stress || Campaign.CutterStatus(ship) != CutterState.Cooling)
+                    throw new InvalidOperationException("A hot cutter still worked the rock.");
+                for (var i = 0; i < 600 && ship.Heat >= 94; i++) RunTicks(Campaign.StepTime, default);
+                if (AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.Ready)
+                    throw new InvalidOperationException("A cooled beam did not recover.");
+                ship.Heat = 90;
+                var fit = ship.Fit;
+                ship.Fit = fit with { Tune = fit.Tune with { Shed = HeatGuard.Cutters } };
+                if (AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.Suspended)
+                    throw new InvalidOperationException("The power guard failed to lock the cutter.");
+                ship.Fit = fit;
+                ship.ModuleWear = new float[8];
+                ship.ModuleWear[(int)Slot.Beam] = 100;
+                if (AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.BurnedOut)
+                    throw new InvalidOperationException("A burned out cutter looked usable.");
+                ship.ModuleWear = null;
+                cutMode = 3;
+                if (AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.Pulse)
+                    throw new InvalidOperationException("Pulse was presented as bulk extraction.");
+                cutMode = 4;
+                if (AssessMiningJob(ship, campaign.Local) != null)
+                    throw new InvalidOperationException("Skim displayed a rock-cutting prompt.");
+                cutMode = 0;
+                ship.Brownout = 1 << (int)Slot.Beam;
+                if (AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.Unpowered)
+                    throw new InvalidOperationException("A shed beam still promised output.");
+                ship.Brownout = 0;
+                var obstacle = AddProbeShip(Hull.Miner);
+                obstacle.Position = ship.Position + Campaign.Unit(ship.Heading) * 70;
+                if (AssessMiningJob(ship, campaign.Local) is not (MiningJob.WaitingForRange, 0))
+                    throw new InvalidOperationException("A ship between the bow and the seam failed to block the sight.");
+                Console.WriteLine("Cutter lock matched simulation, release, cooldown, heat guard, burnout, pulse, skim, brownout and obstruction.");
+                break;
+            }
             case 30:
             {
                 campaign = Campaign.New();

@@ -1023,8 +1023,10 @@ internal sealed partial class FarClaimGame : Game
         if (campaign.State.TacticalPaused) return;
         skimHeld = input.Skim;
         cutterHeld = input.Mine || input.Assay || input.Strip || input.Pulse || input.Skim;
+        heldCutMode = input.Skim ? 4 : input.Pulse ? 3 : input.Assay ? 1 : input.Strip ? 2 : input.Mine ? 0 : null;
         var previousIce = campaign.Flagship.Cargo.Ice;
         var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
+        if (steps > 0 || !cutterHeld) observedCut = null;
         if (steps > 0 && pendingSurvey)
         {
             input = input with { Scan = true };
@@ -1102,6 +1104,9 @@ internal sealed partial class FarClaimGame : Game
         {
             if (probeDirectory is not null && signal.Kind is NoticeKind.Dock or NoticeKind.Undock or NoticeKind.Jump)
                 presentedTransitions[(int)signal.Kind]++;
+            if (signal.Kind == NoticeKind.Beam && signal.Source == campaign.Flagship.Id &&
+                signal.Beam is BeamOutcome.RockCut or BeamOutcome.PrecisionCut or BeamOutcome.StripCut)
+                observedCut = signal.Beam;
             var playerHit = signal.Subject == campaign.Flagship.Id;
             ObservePresentationSignal(signal, playerHit);
             if (CanAnnounce) QueueVoiceOverSignal(signal, playerHit);

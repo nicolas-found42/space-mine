@@ -177,7 +177,10 @@ internal sealed partial class FarClaimGame
                 captureNext = "19-yard-awaiting-alloy";
                 break;
             case 296: ProbeClick(781, 163); break;
-            case 299: ProbeClick(891, 526); break;
+            case 299:
+                var alloyRow = hotspots.Single(item => item.Label == $"SELECT {MaterialLabel(Material.Alloy)}").Rect.Center;
+                ProbeClick(alloyRow.X, alloyRow.Y);
+                break;
             case 301:
             case 303: ProbeClick(695, 753); break;
             case 305:
@@ -944,7 +947,10 @@ internal sealed partial class FarClaimGame
                 service = ServicePage.Exchange;
                 Navigate(Deck.Station);
                 break;
-            case 1404: ProbeClick(914, 701); break;
+            case 1404:
+                var maxLot = hotspots.Single(item => item.Label == "MAX").Rect.Center;
+                ProbeClick(maxLot.X, maxLot.Y);
+                break;
             case 1408:
                 probeEnvoyBalance = campaign.Credits;
                 var buyQuote = campaign.TradeQuote(Catalog.Home, Material.Ore, 3);

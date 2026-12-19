@@ -39,7 +39,7 @@ internal sealed partial class FarClaimGame
                 ChartLayer.Routes => "Track active cargo corridors, transit flow, and stalled ships.",
                 ChartLayer.Markets => "Compare exchange spreads, stock depth, and lane arbitrage.",
                 ChartLayer.Production => "Compare commodity surpluses, deficits, throughput and downstream demand.",
-                _ => "Inspect claims, relay supply health, and Home corridor links."
+                _ => "Choose a sector to inspect its supply and plot a course."
             };
         if (routeDraft is null && postureDraft is null && occupiedClaimReview is null &&
             (selectedSector != campaign.Flagship.Sector || waypoint != null || claimCourse != null))
@@ -65,16 +65,17 @@ internal sealed partial class FarClaimGame
         Surface(new(38, 218, 960, 625), Cyan);
         if (!directDossier) DrawDossierSurface(selected);
         var grid = new Rectangle(62, 232, 914, 550);
-        Illustration(art.Wake, grid, 154);
-        foreach (var star in stars)
+        Illustration(art.Wake, grid, 62);
+        // Match the normalized sector coordinates even though the plot is wider than it is tall.
+        for (var i = 0; i <= 9; i++)
         {
-            if (!grid.Contains(star.Point.ToPoint())) continue;
-            var size = star.Layer == 2 ? 2 : 1;
-            draw.Rect(star.Point.X, star.Point.Y, size, size, Ink.Alpha(Ink.Text, star.Tone / 2));
+            var x = 71 + i * 92;
+            var y = 234 + i * 56.5f;
+            draw.Rect(x, 234, 1, 546, Ink.Alpha(Cyan, 33));
+            draw.Rect(71, y, 904, 1, Ink.Alpha(Cyan, 33));
+
         }
-        DrawGrid(grid, Cyan, 47);
-        for (var n = 0; n < 10; n++)
-            draw.Text($"{(char)('A' + n)}", 66 + n * 94, 236, 10, Ink.Faint);
+
 
         if (layer == ChartLayer.Claims)
         {
@@ -94,9 +95,12 @@ internal sealed partial class FarClaimGame
             DrawTerritoryBorders();
         }
 
+        DrawChartScale();
         var flagshipSector = campaign.Flagship.Sector;
         var contestPhase = reducedMotion ? 0f : worldTime * AtlasBoard.ContestDashSpeedPx;
         var navPhase = reducedMotion ? 0f : worldTime * AtlasBoard.NavDashSpeedPx;
+        var showDepartures = layer == ChartLayer.Claims && selectedSector == flagshipSector &&
+            !laneLocked && routeDraft is null && claimCourse is null;
         for (var i = 0; i < atlasBoard.LaneCount; i++)
         {
             var lane = atlasBoard.Lanes[i];
@@ -141,7 +145,19 @@ internal sealed partial class FarClaimGame
             else if (layer != ChartLayer.Claims && (!firstReading.Live || !secondReading.Live))
                 draw.Dash(start, stop, Ink.Alpha(tint, 95), 7f, 1.25f);
             else
-                draw.Line(start, stop, tint, common is null ? 1.75f : 2.4f);
+                draw.Line(start, stop, tint, common is null ? 2f : 2.4f);
+
+            if (showDepartures && (lane.A == flagshipSector || lane.B == flagshipSector))
+            {
+                var destination = lane.A == flagshipSector ? lane.B : lane.A;
+                if (campaign.CanPilotJump(flagshipSector, destination) &&
+                    !firstReading.Contested && !secondReading.Contested)
+                {
+                    var outbound = lane.A == flagshipSector;
+                    draw.Line(start, stop, Ink.Alpha(Cyan, 186), 3f);
+                    DrawLaneDirection(outbound ? start : stop, outbound ? stop : start, Cyan);
+                }
+            }
 
             var isLockedLane = laneLocked && ((lane.A == flagshipSector && lane.B == selectedJump)
                 || (lane.B == flagshipSector && lane.A == selectedJump));
@@ -149,6 +165,7 @@ internal sealed partial class FarClaimGame
             {
                 var from = lane.A == flagshipSector ? start : stop;
                 var to = lane.A == flagshipSector ? stop : start;
+                DrawLaneDirection(from, to, Ink.Amber);
                 draw.Line(from, to, Ink.Alpha(Ink.Amber, 62), 6f);
                 draw.Dash(from, to, Ink.Alpha(Ink.Amber, 210), 14f, 1.8f, navPhase);
             }
@@ -156,7 +173,8 @@ internal sealed partial class FarClaimGame
             {
                 var from = atlasBoard.LaneSelectedForward[i] ? start : stop;
                 var to = atlasBoard.LaneSelectedForward[i] ? stop : start;
-                draw.Dash(from, to, Ink.Alpha(Ink.Text, 140), 12f, 1.5f, navPhase);
+                DrawLaneDirection(from, to, Cyan);
+                draw.Dash(from, to, Cyan, 12f, 2.5f, navPhase);
             }
         }
 
@@ -238,6 +256,34 @@ internal sealed partial class FarClaimGame
         else DrawSectorInspector(selected);
     }
 
+    private void DrawChartScale()
+    {
+        // The atlas is a graph. Geometric line length does not determine the number of jumps.
+        for (var i = 4; i <= 8; i += 2)
+        {
+            var x = 71 + i * 92;
+            draw.Rect(x - 19, 232, 38, 19, Ink.Background);
+            draw.Text($"{i / 10f:0.0}", x - 13, 235, 12, Ink.Dim);
+        }
+        var start = new Vector2(82, 261);
+        var end = start + new Vector2(92, 0);
+        draw.Line(start, end, Cyan, 2);
+        draw.Circle(start, 5, Cyan, 3);
+        draw.Circle(end, 5, Cyan, 3);
+        draw.Text("0.1 GRID", 193, 252, 15, Cyan);
+        DrawTrimmed("1 LINK = 1 JUMP", 82, 283, 201, 16, Ink.Text);
+        CheckAtlasMark(new Rectangle(62, 251, 223, 70));
+    }
+
+    private void DrawLaneDirection(Vector2 from, Vector2 to, Color tint)
+    {
+        var axis = Vector2.Normalize(to - from);
+        var side = new Vector2(-axis.Y, axis.X);
+        var tip = Vector2.Lerp(from, to, .54f);
+        draw.Circle(tip - axis * 5, 8, Ink.Background, 10);
+        draw.Polyline([tip - axis * 12 + side * 7, tip, tip - axis * 12 - side * 7], tint, 3);
+    }
+
     private void DrawWideAtlasHeading()
     {
         var caption = planningPaused ? "Campaign paused" : campaign.State.Progress.Won
@@ -303,7 +349,7 @@ internal sealed partial class FarClaimGame
         }
         else if (hovered) DrawNodeCollar(position, 28f, Ink.Alpha(Ink.Text, 110), 1.1f);
 
-        if (id == selectedJump && id != campaign.Flagship.Sector && campaign.CanPilotJump(campaign.Flagship.Sector, id))
+        if (laneLocked && id == selectedJump && id != campaign.Flagship.Sector && campaign.CanPilotJump(campaign.Flagship.Sector, id))
             DrawLockBrackets(position, 23f, Ink.Amber);
 
         if (validIdx) DrawMapSectorRing(sector, idx, position);
@@ -329,11 +375,11 @@ internal sealed partial class FarClaimGame
         var standing = AssessStanding(sector, out var contender);
         DrawNodeStanding(position, standing, contender);
 
-        if (id == waypoint)
+        if (id == waypoint && id != campaign.Flagship.Sector)
             DrawAtlasLabel("VIA", new(position.X, position.Y - 49), 13, Cyan);
         if (id == campaign.Flagship.Sector)
         {
-            var tag = campaign.Flagship.Docked ? "YOU · DOCK" : "YOU";
+            var tag = campaign.Flagship.Docked ? "YOU · DOCK" : "YOU ARE HERE";
             DrawAtlasLabel(tag, new(position.X, position.Y - 49f), 13f, Ink.Amber);
         }
 

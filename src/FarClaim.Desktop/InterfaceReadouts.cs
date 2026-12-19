@@ -3,7 +3,7 @@ using Microsoft.Xna.Framework;
 
 namespace FarClaim.Desktop;
 
-internal enum MiningJob { WaitingForRange, Ready, Extracting, HoldFull }
+internal enum MiningJob { WaitingForRange, Ready, Extracting, HoldFull, Cooling, Suspended, BurnedOut, Unpowered, Survey, Pulse }
 
 // Readouts that summarize simulation state the player would otherwise infer from several gauges.
 internal sealed partial class FarClaimGame
@@ -12,12 +12,41 @@ internal sealed partial class FarClaimGame
     // from one that is merely aimed.
     private bool cutterHeld;
 
-    private static readonly string[] MiningJobLabels = ["WAIT FOR RANGE", "READY TO MINE", "EXTRACTING", "HOLD FULL"];
+    private int? heldCutMode;
+    private BeamOutcome? observedCut;
+    private string ReleaseHint => !cutterHeld ? "" : $"Release {HeldToolKey} · ";
+    private string HeldToolKey => controllerActive || heldCutMode == cutMode ? CutKey : heldCutMode switch
+    {
+        1 => Shortcut(Bind.Precision), 2 => Shortcut(Bind.Strip), 3 => Shortcut(Bind.Pulse), _ => CutKey
+    };
+    private int ActiveTool => heldCutMode ?? cutMode;
+    private Rock? CutterTarget => campaign.AimedRock(ActiveTool is 1 or 2 or 3);
+    private (MiningJob Job, int Gap)? mining;
+    private bool CutterBlocked => mining?.Job is MiningJob.Cooling or MiningJob.Suspended
+        or MiningJob.BurnedOut or MiningJob.Unpowered or MiningJob.HoldFull;
+
+    private string CutterAdvice => mining?.Job switch
+    {
+        MiningJob.Cooling => $"{ReleaseHint}Cool below {Campaign.CutterHeatLimit}%",
+        MiningJob.Suspended => $"{ReleaseHint}Cool below {Campaign.HeatGuardThreshold}%",
+        MiningJob.BurnedOut => "Return to port for repairs",
+        MiningJob.Unpowered => "Check power priority",
+        MiningJob.HoldFull => "Return to an Exchange",
+        _ => ""
+    };
+
+    private string ToolLabel => !cutterHeld ? CutModeNames[ActiveTool].Name : observedCut switch
+    {
+        BeamOutcome.PrecisionCut => "TRACE",
+        BeamOutcome.StripCut => "STRIP",
+        BeamOutcome.RockCut => "BULK",
+        _ => CutModeNames[ActiveTool].Name
+    };
 
     private (MiningJob Job, int Gap)? AssessMiningJob(Ship ship, Sector sector)
     {
-        if (ship.Docked) return null;
-        var aimed = campaign.AimedRock();
+        if (ship.Docked || ActiveTool == 4 || SkimTarget() != null) return null;
+        var aimed = CutterTarget;
         var full = ship.Cargo.Total >= ship.Capacity;
         var nearest = float.PositiveInfinity;
         if (GuidedSeam(ship, sector) is { } target)
@@ -28,38 +57,52 @@ internal sealed partial class FarClaimGame
                     nearest = Math.Min(nearest, System.Numerics.Vector2.Distance(ship.Position, rock.Position) - rock.Bounds);
         if (aimed is null && float.IsPositiveInfinity(nearest)) return null;
         if (full) return (MiningJob.HoldFull, 0);
+        switch (Campaign.CutterStatus(ship))
+        {
+            case CutterState.Cooling: return (MiningJob.Cooling, 0);
+            case CutterState.Suspended: return (MiningJob.Suspended, 0);
+            case CutterState.BurnedOut: return (MiningJob.BurnedOut, 0);
+        }
+        // A brownout still allows a beam to fire, but its cutting output is zero.
+        if (Campaign.PowerShed(ship, Slot.Beam)) return (MiningJob.Unpowered, 0);
         if (aimed is null)
         {
             // The cutter fires from 13 u ahead of the hull; the gap is what the bow still has to close.
             var gap = nearest - 13 - ship.Fit.Tune.Reach(ship.Fit.Beam);
             return (MiningJob.WaitingForRange, (int)MathF.Ceiling(Math.Max(0, gap)));
         }
-        var beamLive = ship.Heat < 94 && Campaign.Suspended(ship) != HeatGuard.Cutters &&
-            !Campaign.IsModuleBurnedOut(ship, Slot.Beam);
-        return (cutterHeld && beamLive ? MiningJob.Extracting : MiningJob.Ready, 0);
+        if (!aimed.Scanned && ActiveTool == 3) return (MiningJob.Survey, 0);
+        if (ActiveTool == 3 || campaign.State.PulseTarget != null) return (MiningJob.Pulse, 0);
+        return (cutterHeld && observedCut != null ? MiningJob.Extracting : MiningJob.Ready, 0);
     }
 
-    private void DrawMiningJobStrip(Ship ship, Sector sector)
+    private string CutterLabel => mining switch
     {
-        if (AssessMiningJob(ship, sector) is not var (job, gap)) return;
-        var strip = new Rectangle(997, 704, 411, 24);
-        CutFill(strip, 5, Ink.Alpha(Instrument, 230));
-        var cell = strip.Width / MiningJobLabels.Length;
-        for (var i = 0; i < MiningJobLabels.Length; i++)
-        {
-            var box = new Rectangle(strip.X + i * cell + 2, strip.Y + 2, cell - 4, strip.Height - 4);
-            var current = (int)job == i;
-            var tint = (MiningJob)i switch
-            {
-                MiningJob.HoldFull => Ink.Amber, MiningJob.Extracting => Ink.Mint, MiningJob.Ready => Cyan, _ => Ink.Text
-            };
-            if (current) CutFill(box, 3, tint);
-            else CutOutline(box, 3, Ink.Alpha(Ink.Line, 160), 1);
-            var label = current && job == MiningJob.WaitingForRange
-                ? gap > 0 ? $"RANGE {gap} U" : "AIM AT ROCK"
-                : MiningJobLabels[i];
-            draw.Center(label, new(box.Center.X, box.Y + 4), 10, current ? Ink.Background : Ink.Dim);
-        }
+        (MiningJob.WaitingForRange, > 0 and var gap) => $"RANGE {gap} U",
+        (MiningJob.WaitingForRange, _) => "AIM AT ROCK",
+        (MiningJob.Cooling, _) => "CUTTER COOLING",
+        (MiningJob.Suspended, _) => "HEAT GUARD",
+        (MiningJob.BurnedOut, _) => "CUTTER BURNED OUT",
+        (MiningJob.Unpowered, _) => "NO CUTTER POWER",
+        (MiningJob.HoldFull, _) => "HOLD FULL",
+        (MiningJob.Survey, _) => "SCAN BEFORE PULSE",
+        (MiningJob.Pulse, _) => "CORE PULSE",
+        (MiningJob.Extracting, _) => "EXTRACTING",
+        (MiningJob.Ready, _) => "READY TO MINE",
+        _ => ""
+    };
+
+    private void DrawMiningJobStrip(Ship ship)
+    {
+        if (mining == null) return;
+        var strip = new Rectangle(997, 696, 411, 34);
+        var tint = CutterBlocked ? Ink.Amber : mining.Value.Job == MiningJob.Extracting ? Ink.Mint : Cyan;
+        CutFill(strip, 6, Instrument);
+        DrawMark(CutterBlocked ? Mark.Lock : Mark.Mine, new(1019, 713), 9, tint);
+        DrawTrimmed(CutterLabel, 1040, 703, 230, 18, tint);
+        var meter = mining.Value.Job is MiningJob.Cooling or MiningJob.Suspended ? $"{ship.Heat:0}% HEAT" :
+            $"{Math.Max(0, ship.Capacity - ship.Cargo.Total)} T FREE";
+        draw.Right(meter, 1388, 705, 15, Ink.Text);
     }
 
     // A queued edit that has not reached the ship yet: a dashed amber rim and a corner tag, so a
