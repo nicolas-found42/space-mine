@@ -27,7 +27,7 @@ internal sealed partial class FarClaimGame
 {
     private Rectangle FlightSafe => new(42, CommandAlertBottom, 1356, 703 - CommandAlertBottom + FlightHudOffset);
     private static readonly Rectangle ContactSummary = new(47, 111, 319, 82);
-    private static Rectangle CharterAction => new(1150, QuickCutStrip.Bottom + 10, 258, 38);
+    private static readonly Rectangle CharterAction = new(1150, CommandAlertBottom + 6, 258, 38);
     private const int ContactColumns = 3;
     private const int ContactRows = 2;
     private readonly List<(Ship Ship, Vector2 Screen, Rectangle Hit, float Score)> contacts = new(Campaign.MaximumShips);
@@ -289,7 +289,6 @@ internal sealed partial class FarClaimGame
         var wide = FlightZoom < (compressedContacts ? TacticalView.WideExit : TacticalView.WideEnter) &&
             contacts.Count >= (compressedContacts ? TacticalView.WideCountExit : TacticalView.WideCountEnter);
         compressedContacts = crowded || wide;
-        if (!compressedContacts && !showHelm && !promoProbe) Protect(QuickCutStrip, 4);
         if (mining != null) Protect(new(997, 696 + FlightHudOffset, 411, 34), 5);
         contacts.Sort(static (a, b) =>
         {

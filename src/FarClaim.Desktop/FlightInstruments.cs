@@ -15,19 +15,35 @@ internal sealed partial class FarClaimGame
         var rock = sector.Rocks.MinBy(r => System.Numerics.Vector2.DistanceSquared(r.Position, ship.Position));
         var delta = rock == null ? default : rock.Position - ship.Position;
         var bearing = CompassDegrees((int)MathF.Round(MathHelper.ToDegrees(MathF.Atan2(delta.Y, delta.X))));
-        Section($"SURVEY   /   {TonsToLoad} T TO LOAD", 1016, 748, Cyan, Mark.Scanner);
-        if (rock != null) draw.Right($"BRG {bearing:000}", 1386, 748, 15, Ink.Text);
+        var reach = campaign.SurveyReach * FlightPerformance.ThrustOutput(ship.Heat);
+        var ready = ScanAvailable(ship);
+        var tint = ready ? Ink.Amber : Ink.Dim;
         var prompt = Campaign.PowerShed(ship, Slot.Scanner) ? "Scanner unpowered" :
             ship.ScanCooldown > 0 ? $"Scan in {ship.ScanCooldown / (float)Campaign.TicksPerSecond:0.0} s" :
             $"Press {ScanKey} to scan";
-        var size = TextSizeInside(draw.Display, prompt, 40, 267, 45);
-        draw.Head(prompt, 1015, 769, size, Ink.Amber);
-        if (rock != null)
+        var mode = campaign.State.DirectionalScan ? "CONE" : "360";
+        var label = rock == null ? $"SURVEY  {mode}" : $"{mode}   BRG {bearing:000}   {delta.Length():0} U";
+        draw.Text(label, 1100, 746, TextSizeInside(draw.Mono, label, 16, 286, 21), Ink.Text);
+        Control(new(1099, 771, 290, 48), "SURVEY SCAN", () => pendingSurvey = true,
+            ready && !ship.Docked && !campaign.State.TacticalPaused && !planningPaused && !RadialOpen,
+            style: ControlStyle.Primary, visible: prompt, accessibleText: prompt, yHitOffset: FlightHudOffset,
+            disabledReason: ready ? "Return to flight" : prompt);
+        var scope = new Vector2(1053, 781);
+        draw.Circle(scope, 31, Ink.Alpha(tint, 130), 2);
+        draw.Circle(scope, 17, Ink.Alpha(tint, 105), 2);
+        var heading = ship.Heading;
+        var start = campaign.State.DirectionalScan ? heading - Campaign.ScanHalfAngle : 0;
+        draw.Arc(scope, 34, start, campaign.State.DirectionalScan ? 2 * Campaign.ScanHalfAngle : MathF.Tau, tint, 3);
+        draw.Line(scope, scope + X(Campaign.Unit(heading)) * 31, Cyan, 3);
+        if (rock != null && reach > 0)
         {
-            draw.Right("RANGE", 1386, 769, 13, Cyan);
-            draw.Right($"{delta.Length():0} U", 1386, 787, 20, Ink.Text);
+            var at = scope + Vector2.Clamp(X(delta) * (31 / reach), new(-31), new(31));
+            if (delta.Length() > reach) at = scope + Vector2.Normalize(X(delta)) * 31;
+            draw.Circle(at, 4, tint, 5);
         }
-        DrawTrimmed(MovementHint, 1015, 826, 375, 15, Ink.Text);
+        draw.Circle(scope, 2, Ink.Text, 3);
+        draw.Center($"{reach:0} U", new(scope.X, 816), 12, Ink.Dim);
+        draw.Text(MovementHint, 1099, 830, TextSizeInside(draw.Mono, MovementHint, 14, 290, 22), Ink.Dim);
     }
 
     private void DrawLocalInstruments(Ship ship)
@@ -48,29 +64,24 @@ internal sealed partial class FarClaimGame
         }
         if (!offline && (mining != null || LockedGate(ship) != null ||
             SortieTaskFor(ship, campaign.Local) != SortieTask.Survey)) return;
-        var heading = CompassDegrees((int)MathF.Round(MathHelper.ToDegrees(ship.Heading)));
+        if (!offline)
+        {
+            var rock = campaign.Local.Rocks.MinBy(r => System.Numerics.Vector2.DistanceSquared(r.Position, ship.Position));
+            if (rock != null && rock.Position != ship.Position)
+                DrawHeadingArc(center, bow, X(System.Numerics.Vector2.Normalize(rock.Position - ship.Position)));
+            return;
+        }
         var seconds = (ship.FaultTicks + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond;
-        var label = offline ? $"GUN OFFLINE {seconds}S  /  EVADE" : $"HDG {heading:000}   {ship.Velocity.Length():0} U/S";
+        var label = $"EVADE  /  {seconds}S";
         var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 16)) + 36;
-        var accent = offline ? Ink.Red : Cyan;
         for (var side = 1; side >= -1; side -= 2)
         {
             var at = (int)center.Y + side * (pilotHit.Height / 2 + 48);
             var box = new Rectangle((int)center.X - width / 2, at - 17, width, 34);
             if (!Reserve(box, 6)) continue;
-            if (!offline)
-            {
-                // The inner dial shows the bow, the outer pointer the nearest survey bearing.
-                var rock = campaign.Local.Rocks.MinBy(r => System.Numerics.Vector2.DistanceSquared(r.Position, ship.Position));
-                if (rock != null && rock.Position != ship.Position)
-                {
-                    var bearing = X(System.Numerics.Vector2.Normalize(rock.Position - ship.Position));
-                    DrawHeadingArc(center, bow, bearing);
-                }
-            }
-            CutFill(box, 7, offline ? Ink.Red : Instrument);
-            draw.Center(label, new(box.Center.X, at - 9), 16, offline ? Ink.Background : Ink.Text);
-            draw.Line(new(center.X, at - side * 17), new(center.X, at - side * 34), accent, 2);
+            CutFill(box, 7, Ink.Red);
+            draw.Center(label, new(box.Center.X, at - 9), 16, Ink.Background);
+            draw.Line(new(center.X, at - side * 17), new(center.X, at - side * 34), Ink.Red, 2);
             return;
         }
     }
@@ -97,23 +108,26 @@ internal sealed partial class FarClaimGame
 
     private void DrawSeamTelemetry(Vector2 center, float radius, Rock rock, Color tint)
     {
-        var label = CutterBlocked ? CutterLabel :
-            $"{ToolLabel}   /   {rock.Units} T {ShortMaterial(rock.Material)}";
-        var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 20)) + 56;
+        var label = CutterBlocked ? CutterLabel : $"{rock.Units} T {ShortMaterial(rock.Material)}";
+        var ship = campaign.Flagship;
+        var mode = ActiveTool == 0 ? "BULK CUT" : CutModeNames[ActiveTool].Name;
+        var detail = $"{mode}  ·  {Math.Max(0, ship.Capacity - ship.Cargo.Total)} T FREE";
+        var width = (int)MathF.Ceiling(Math.Max(draw.Mono.Measure(label, 20) + 56, draw.Mono.Measure(detail, 15) + 32));
         var offset = radius + 58;
         ReadOnlySpan<Vector2> anchors = [new(0, offset), new(0, -offset),
             new(width / 2f + offset, 0), new(-width / 2f - offset, 0)];
         foreach (var shift in anchors)
         {
             var at = (int)(center.Y + shift.Y);
-            var box = new Rectangle((int)(center.X + shift.X) - width / 2, at - 24, width, 48);
+            var box = new Rectangle((int)(center.X + shift.X) - width / 2, at - 35, width, 70);
             if (!Reserve(box, 5)) continue;
             var edge = Vector2.Clamp(center, new(box.Left, box.Top), new(box.Right, box.Bottom));
             draw.Line(center + Vector2.Normalize(shift) * radius, edge, tint, 2);
             CutFill(box, 6, Instrument);
             CutOutline(box, 6, tint, 1.5f);
-            DrawMark(CutterBlocked ? Mark.Lock : CommodityMarks[(int)rock.Material], new(box.Left + 18, at), 9, tint);
-            draw.Text(label, box.Left + 37, at - 12, 20, tint);
+            DrawMark(CutterBlocked ? Mark.Lock : CommodityMarks[(int)rock.Material], new(box.Left + 18, at - 12), 9, tint);
+            draw.Text(label, box.Left + 37, at - 24, 20, tint);
+            draw.Text(detail, box.Left + 15, at + 5, 15, Ink.Text);
             if (!CutterBlocked && ActiveTool != 3)
                 draw.Rect(box.Left + 6, box.Bottom - 4, (width - 12) * Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1), 4, tint);
             return;

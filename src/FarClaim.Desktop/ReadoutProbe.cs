@@ -63,6 +63,9 @@ internal sealed partial class FarClaimGame
                 break;
             }
             case 3:
+                if (hotspots.Any(h => h.Label is "LIMIT ORDERS" or "LEDGER"))
+                    throw new InvalidOperationException("Closed order tools registered a hidden action.");
+                click("ORDER TOOLS");
                 // A locked purchase keeps its blocker and draws no balance for a trade that cannot happen.
                 campaign.Of(Banner.Freehold).Credits = 0;
                 break;
@@ -70,6 +73,7 @@ internal sealed partial class FarClaimGame
                 if (Shown($"→ {-campaign.TradeQuote(Catalog.Home, Material.Ore, 5):N0} CR"))
                     throw new InvalidOperationException("A locked purchase still promised a negative balance.");
                 Expect("BUY · BUYING FUNDS 0 CR", "The locked purchase lost its funding blocker.");
+                captureNext = "160a-order-tools";
                 click("LIMIT ORDERS");
                 break;
             case 6:

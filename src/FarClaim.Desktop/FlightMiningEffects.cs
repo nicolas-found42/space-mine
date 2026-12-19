@@ -176,9 +176,11 @@ internal sealed partial class FlightEffects
             if (toolShip.HasValue && mark.Source == toolShip && WorkingFace(beam.Outcome) && !sparse)
             {
                 // Pin the contact to the simulated ray, including both fork lanes.
-                var radius = 9 / Math.Max(.1f, projection.M11);
+                var radius = 13 / Math.Max(.1f, projection.M11);
                 var rim = Ink.Alpha(Ink.Mint, (int)(225 * light));
+                draw.Circle(beam.To, radius, Ink.Alpha(Ink.Background, (int)(205 * light)), radius * .45f, 24);
                 draw.Circle(beam.To, radius, rim, radius * .23f, 24);
+                draw.Circle(beam.To, radius * .22f, Ink.Alpha(Ink.Text, (int)(250 * light)), radius * .25f, 16);
                 draw.Line(beam.To + side * radius, beam.To + side * (radius * 1.65f), rim, radius * .24f);
                 draw.Line(beam.To - side * radius, beam.To - side * (radius * 1.65f), rim, radius * .24f);
             }

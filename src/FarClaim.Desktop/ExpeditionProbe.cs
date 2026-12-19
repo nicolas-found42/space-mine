@@ -70,6 +70,10 @@ internal sealed partial class FarClaimGame
                 break;
             case 23: Select("STOW TOOLS"); break;
             case 25: Select("APPROACH"); break;
+            case 26:
+                Select("COMMAND MENU");
+                captureNext = "02a-command-menu";
+                break;
             case 27:
                 if (deck != Deck.Cockpit || !campaign.Flagship.ToolsStowed || ResolveFix() is null)
                     throw new InvalidDataException("Saved waypoint not connected to helm.");
@@ -95,6 +99,7 @@ internal sealed partial class FarClaimGame
                 toastSeconds = 0;
                 captureNext = "04-ore-lens";
                 break;
+            case 42: Select("COMMAND MENU"); break;
             case 43:
                 Select("OUTLINER");
                 captureNext = "05-atlas-outliner";

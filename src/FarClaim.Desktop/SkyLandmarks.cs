@@ -70,7 +70,7 @@ internal sealed partial class FarClaimGame
     // Navigation and threat labels claim their space first.
     private void DrawLandmarkNames()
     {
-        if (compressedContacts || RadialOpen) return;
+        if (compressedContacts || RadialOpen || !ExpandedCommands && !showHelm) return;
         foreach (var (name, point, diameter) in drawnLandmarks)
         {
             var label = name.ToUpperInvariant();

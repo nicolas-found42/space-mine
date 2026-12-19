@@ -71,9 +71,31 @@ internal sealed partial class FarClaimGame
         switch (++probeFrame)
         {
             case 4: captureNext = "01-cockpit"; break;
-            case 9: ProbeClick(494, 41); break;
+            case 5:
+                if (hotspots.Any(h => h.Label.StartsWith("RADIAL MODE ", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("The tool wheel leaked closed actions.");
+                ProbeClick(ToolMenuButton.Center.X, ToolMenuButton.Center.Y);
+                captureNext = "01a-cutter-menu";
+                break;
+            case 7:
+                var bulkControl = hotspots.Single(h => h.Label == "RADIAL MODE BULK").Rect.Center;
+                ProbeClick(bulkControl.X, bulkControl.Y);
+                if (RadialOpen || cutMode != 0) throw new InvalidOperationException("The tool wheel failed to select Bulk.");
+                break;
+            case 9:
+                var atlasTab = hotspots.Single(h => h.Label == "ATLAS TAB").Rect.Center;
+                ProbeClick(atlasTab.X, atlasTab.Y);
+                break;
             case 30: captureNext = "02-atlas"; break;
-            case 32: ProbeClick(1334, 160); break;
+            case 31:
+                var details = hotspots.Single(h => h.Label == "PORT DETAILS").Rect.Center;
+                ProbeClick(details.X, details.Y);
+                captureNext = "02a-port-details";
+                break;
+            case 32:
+                if (expandedPort != selectedSector) throw new InvalidOperationException("Port details did not open.");
+                ProbeClick(1334, 160);
+                break;
             case 36: captureNext = "03-markets"; break;
             case 40: ProbeClick(869, 42); break;
             case 61: captureNext = "04-charters"; break;
@@ -96,6 +118,17 @@ internal sealed partial class FarClaimGame
                 PrepareHandlingView();
                 break;
             case 192: captureNext = "06-loaded-refit"; break;
+            case 193:
+                if (hotspots.Any(h => h.Label is "KIT TEMPLATES" or "DESIGNS" or "SELECT SHIP"))
+                    throw new InvalidOperationException("Closed fitting tools left a hidden action.");
+                var manage = hotspots.Single(h => h.Label == "MANAGE SHIP").Rect.Center;
+                ProbeClick(manage.X, manage.Y);
+                captureNext = "06a-ship-tools";
+                break;
+            case 194:
+                if (hotspots.Count(h => h.Label is "KIT TEMPLATES" or "DESIGNS" or "SELECT SHIP") != 3)
+                    throw new InvalidOperationException("Manage ship did not expose all fitting tools.");
+                break;
             case 195: ProbeClick(1200, 790); break;
             case 210: captureNext = "07-hot-helm"; break;
             case 213: CaptureVista(new(0), "08-needles-wake"); break;
@@ -519,8 +552,14 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The keyboard could not fire while the pointer was in a resize gutter.");
                 captureNext = "47-resized-wide-cockpit";
                 break;
+            case 776:
+                var menu = hotspots.Single(h => h.Label == "COMMAND MENU").Rect.Center;
+                ReadInput(0, default, ProbePointer(menu.X, menu.Y, wheel: 120, left: ButtonState.Pressed), true);
+                ReadInput(0, default, ProbePointer(menu.X, menu.Y, wheel: 120), true);
+                break;
             case 777:
-                ReadInput(0, default, ProbePointer(1378, 41, wheel: 120, left: ButtonState.Pressed), true);
+                var help = hotspots.Single(h => h.Label == "F10").Rect.Center;
+                ReadInput(0, default, ProbePointer(help.X, help.Y, wheel: 120, left: ButtonState.Pressed), true);
                 if (deck != Deck.Help)
                     throw new InvalidOperationException("The canvas-scale click did not open the handbook after the wide resize.");
                 break;

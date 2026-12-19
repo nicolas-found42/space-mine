@@ -152,7 +152,8 @@ internal sealed partial class FarClaimGame
                     !firstReading.Contested && !secondReading.Contested)
                 {
                     var outbound = lane.A == flagshipSector;
-                    draw.Line(start, stop, Ink.Alpha(Cyan, 186), 3f);
+                    draw.Line(start, stop, Ink.Alpha(Cyan, 54), 13f);
+                    draw.Line(start, stop, Cyan, 4f);
                     DrawLaneDirection(outbound ? start : stop, outbound ? stop : start, Cyan);
                 }
             }
@@ -278,8 +279,8 @@ internal sealed partial class FarClaimGame
         var axis = Vector2.Normalize(to - from);
         var side = new Vector2(-axis.Y, axis.X);
         var tip = Vector2.Lerp(from, to, .54f);
-        draw.Circle(tip - axis * 5, 8, Ink.Background, 10);
-        draw.Polyline([tip - axis * 12 + side * 7, tip, tip - axis * 12 - side * 7], tint, 3);
+        draw.Circle(tip - axis * 5, 11, Ink.Background, 13);
+        draw.Polyline([tip - axis * 15 + side * 9, tip, tip - axis * 15 - side * 9], tint, 4);
     }
 
     private void DrawWideAtlasHeading()
@@ -1604,6 +1605,8 @@ internal sealed partial class FarClaimGame
         }
     }
 
+    private SectorId? expandedPort;
+
     private void DrawInspectorClaims(Sector sector, int idx, bool validIdx, SectorSpec spec, Port? port, int hops)
     {
         var y = 396;
@@ -1687,27 +1690,26 @@ internal sealed partial class FarClaimGame
             Segments(1261, gY + 17, 122, 6, holdRatio, holdRatio >= 1f ? Ink.Mint : Ink.Amber, 7);
 
             gY += 32;
-            var occRatio = validIdx ? atlasBoard.OccupancyRatio[idx] : 0f;
-            draw.Text("PORT STORAGE", 1036, gY, 13, Ink.Dim);
-            w = new AtlasBoard.SpanWriter(buf);
-            w.Append(AtlasBoard.ToWhole(port.Occupied));
-            w.Append('/');
-            w.Append(AtlasBoard.ToWhole(port.Capacity));
-            w.Append(" T");
-            draw.Right(w.Span, 1383, gY, 13, Ink.Text);
-            Segments(1036, gY + 17, 347, 6, occRatio, Ink.Heat(occRatio * .9f), 18);
-
-            gY += 31;
-            foreach (var facility in Catalog.Facilities)
+            var details = expandedPort == sector.Id;
+            Control(new(1035, gY, 347, 28), "PORT DETAILS",
+                () => expandedPort = details ? null : sector.Id, selected: details,
+                style: ControlStyle.Tab, glyph: Mark.Station,
+                visible: details ? "HIDE PORT DETAILS" : "STORAGE & FACILITIES");
+            if (details)
             {
-                var i = (int)facility;
-                var online = port.Has(facility) && port.Integrity > 0;
-                var chip = new Rectangle(1036 + i * 59, gY, 52, 29);
-                CutFill(chip, 4, online ? Ink.Raised : Instrument);
-                CutOutline(chip, 4, online ? Ink.Alpha(Ink.Mint, 115) : Ink.Border);
-                DrawMark(FacilityMarks[i], new(chip.X + 13, chip.Center.Y), 6, online ? Ink.Mint : Ink.Faint);
-                draw.Text(Catalog.Station(facility).Name[..2].ToUpperInvariant(),
-                    chip.X + 25, chip.Y + 7, 12, online ? Ink.Text : Ink.Dim);
+                gY += 32;
+                var percent = validIdx ? atlasBoard.OccupancyRatio[idx] : 0f;
+                draw.Text($"{port.Occupied}/{port.Capacity} T", 1036, gY, 13, Ink.Text);
+                Segments(1036, gY + 17, 125, 6, percent, Ink.Heat(percent * .9f), 10);
+                foreach (var facility in Catalog.Facilities)
+                {
+                    var i = (int)facility;
+                    var online = port.Has(facility) && port.Integrity > 0;
+                    var chip = new Rectangle(1174 + i * 35, gY, 30, 26);
+                    CutFill(chip, 4, online ? Ink.Raised : Instrument);
+                    CutOutline(chip, 4, online ? Ink.Alpha(Ink.Mint, 115) : Ink.Border);
+                    DrawMark(FacilityMarks[i], chip.Center.ToVector2(), 8, online ? Ink.Mint : Ink.Faint);
+                }
             }
             if (gY + 63 <= 620 && DrawAtlasYardWork(sector.Id, port, gY + 34)) return;
             if (gY + 49 <= 620 && campaign.GetClaimBreach(sector.Id) is { } breach)

@@ -92,8 +92,9 @@ internal sealed partial class FarClaimGame
         foreach (var side in new[] { -1f, 1f })
         {
             var edge = Campaign.Unit(ship.Heading + side * held.Cone);
-            draw.Dash(Project(ship.Position + edge * (reach * .3f)), Project(ship.Position + edge * (reach * .7f)),
-                Ink.Alpha(sight, 170), 8, 1.6f);
+            var from = Project(ship.Position + edge * (reach * .18f));
+            var to = Project(ship.Position + edge * (reach * .86f));
+            draw.Line(from, to, Ink.Alpha(sight, offline ? 157 : 190), 2);
         }
         draw.Dash(mark, pip, Ink.Alpha(Ink.Red, 150), 5, 1.4f);
         var axis = pip - Project(ship.Position);
@@ -103,7 +104,16 @@ internal sealed partial class FarClaimGame
             var from = Project(ship.Position) + normal * 82;
             var to = pip - normal * 55;
             draw.Dash(from, to, Ink.Alpha(Ink.Background, 180), 15, 4);
-            draw.Dash(from, to, sight, 15, 1.8f);
+            draw.Dash(from, to, sight, 15, 2.4f);
+            var side = new Vector2(-normal.Y, normal.X);
+            var vertex = Vector2.Lerp(from, to, .58f);
+            draw.Polyline([vertex - normal * 14 - side * 8, vertex, vertex - normal * 14 + side * 8], sight, 3);
+        }
+        for (var i = 0; i < 4; i++)
+        {
+            var axisTick = X(Campaign.Unit(i * MathHelper.PiOver2));
+            draw.Line(pip + axisTick * 18, pip + axisTick * 31, Ink.Background, 6);
+            draw.Line(pip + axisTick * 18, pip + axisTick * 31, sight, 3);
         }
         draw.Circle(pip, 14, Ink.Background, 5, 24);
         draw.Circle(pip, 14, sight, 2.5f, 24);
