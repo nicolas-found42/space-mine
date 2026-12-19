@@ -12,27 +12,27 @@ The trade pilot sets a 16 t destination stock target for reserve haulers, leavin
 
 | Seed | Route | Sale | First crew checkpoint | First batch or paid shipment | Seven supplied | Ratified | Corridor restored | Hold complete | Capital | Hostile hit | Final SHA-256 prefix |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 41702 | Production | 958 | 2,878 | 3,178 | 57,059 | 63,660 | 72,053 | 73,253 | 91,350 | 94,009 | 03636A09A3F5 |
-| 41702 | Trade | 958 | 2,878 | 11,117 | 54,858 | 67,560 | 74,369 | 75,569 | 92,287 | 97,476 | 459CC5EAEC6A |
-| 41703 | Production | 779 | 2,759 | 3,119 | 54,197 | 62,280 | 69,229 | 70,429 | 80,875 | 83,513 | 82004112DC5A |
-| 41703 | Trade | 779 | 2,759 | 11,145 | 52,505 | 58,380 | 69,902 | 71,102 | 87,440 | 88,544 | AF5812501E40 |
-| 41704 | Production | 758 | 2,738 | 3,098 | 82,266 | 91,200 | 108,298 | 109,498 | 143,011 | 145,948 | 416D2FF6F414 |
-| 41704 | Trade | 758 | 2,738 | 11,156 | 62,434 | 70,800 | 80,112 | 81,312 | 97,141 | 98,322 | FA487149B5A8 |
+| 41702 | Production | 922 | 2,842 | 3,142 | 42,953 | 51,348 | 66,024 | 67,224 | 79,903 | 81,798 | 319770E68EE2 |
+| 41702 | Trade | 922 | 2,842 | 11,866 | 53,624 | 62,231 | 74,404 | 75,604 | 84,787 | 87,201 | 626D4F486CF4 |
+| 41703 | Production | 753 | 2,733 | 3,033 | 43,701 | 54,527 | 70,242 | 71,442 | 81,062 | 82,873 | D1CD55042AA9 |
+| 41703 | Trade | 753 | 2,733 | 11,874 | 50,284 | 56,974 | 72,416 | 73,616 | 86,085 | 88,660 | 48A00741798E |
+| 41704 | Production | 739 | 2,719 | 3,019 | 50,820 | 150,608 | 166,374 | 167,574 | 216,735 | 217,511 | 94D215C17391 |
+| 41704 | Trade | 739 | 2,719 | 11,843 | 42,380 | 59,040 | 71,126 | 72,326 | 82,779 | 85,738 | 8CC6AEBB68F7 |
 
-Times are campaign ticks at 60 Hz. The first crew checkpoint confirms a completed delivery. The outcome log, route measurements, full digests and six replay files are under `routes/<seed>-<route>/` in the verification script’s evidence folder. The matrix also records outage and claim-lapse ticks plus sampled minimum treasury, depot and crew margins. The matrix command above regenerates these files.
+The table above is from the 19 December 2026 rerun after the broader phase suites landed; all six still pass. The 41704 production route now takes 217,511 ticks (3,625 s) versus its earlier 145,948-tick run, so its hold period is worth a fresh balance investigation even though every qualification and ratification completed normally. Times are campaign ticks at 60 Hz. The first crew checkpoint confirms a completed delivery. The outcome log, route measurements, full digests and six replay files are under `routes/<seed>-<route>/` in the verification script’s evidence folder. The matrix also records outage and claim-lapse ticks plus sampled minimum treasury, depot and crew margins. The matrix command above regenerates these files.
 
 Earlier runs exposed stalled yard funding, a full hold during relic assay, cash attrition from direct wars and shortages when one home depot supplied every relay. The pilot now funds yard stages separately, surveys and assays reachable faces, trades against live depot and exchange quotes, procures missing capital inputs and converts reserve ice aboard the relief flagship. Separate scenarios cover military assault and capture.
 
 
 ## Sampled minima
 
-The lowest personal and Home treasury balances, quantities in Home stores, and crew margins include preparation and recovery. The crew margin is the largest shortfall on any living Freehold ship at a one-second sample. A new hull awaiting recruitment can have a negative margin. The last column counts fully crewed ships during the Seven Claim hold.
+The lowest personal and Home treasury balances, quantities in Home stores, and crew margins include preparation and recovery. The crew margin is the largest shortfall on any living Freehold ship at a one-second sample. The 19 December rerun closed the earlier near-zero personal-credit troughs: minimum personal credits rose from 0–3 to 11–81 across the six routes, while Home fund and stock minima stayed non-negative. A new hull awaiting recruitment can have a negative margin. The last column counts fully crewed ships during the Seven Claim hold.
 
 | Seed | Route | Credits | Home funds | Alloy | Cells | Minimum crew margin | Minimum crewed during hold |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 41702 | production | 3 | 10000 | 3 | 6 | -6 | 5 |
-| 41702 | trade | 0 | 10000 | 4 | 0 | -6 | 5 |
-| 41703 | production | 0 | 10000 | 16 | 2 | -6 | 5 |
-| 41703 | trade | 1 | 10000 | 4 | 7 | -6 | 5 |
-| 41704 | production | 0 | 10000 | 16 | 4 | -6 | 5 |
-| 41704 | trade | 2 | 10000 | 10 | 5 | -6 | 5 |
+| 41702 | production | 38 | 10000 | 16 | 8 | -6 | 5 |
+| 41702 | trade | 81 | 10000 | 10 | 0 | -6 | 5 |
+| 41703 | production | 11 | 10000 | 16 | 8 | -6 | 5 |
+| 41703 | trade | 54 | 10000 | 10 | 0 | -6 | 5 |
+| 41704 | production | 38 | 10000 | 16 | 0 | -6 | 5 |
+| 41704 | trade | 81 | 10000 | 7 | 3 | -6 | 5 |

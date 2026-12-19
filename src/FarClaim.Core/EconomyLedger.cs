@@ -54,14 +54,37 @@ public sealed partial class Campaign
         State.EconomyLedger?.Where(entry => entry.Sector == at).Reverse() ?? [];
 
     // Every place internal credits can sit. Used by the conservation audit and
-    // by the scenario fixtures that check whole-world accounting.
-    public long WorldCredits() =>
-        (State.Strategic?.FoundingProjects.Sum(project => (long)project.HeldCredits) ?? 0) +
-        (State.Strategic?.PassageBonds.Values.Sum(bond => (long)bond.HeldCredits) ?? 0) +
-        State.Factions.Sum(faction => (long)faction.Credits) +
-        State.Sectors.Sum(sector => (long)sector.CivilianSpend + (sector.Port?.Funds ?? 0)) +
-        State.Ships.Sum(ship => ship.Freight is { } contract ? (long)contract.Terms.Payout + contract.Terms.Collateral +
-            (contract.Phase == FreightPhase.AwaitingPickup ? contract.Terms.Purchase : 0) : 0);
+    // by the scenario fixtures that check whole-world accounting. Held escrow
+    // fields are listed explicitly because each deducts from a faction treasury
+    // before its record settles into another holder.
+    public long WorldCredits()
+    {
+        long held = 0;
+        held += State.Strategic?.FoundingProjects.Sum(project => (long)project.HeldCredits) ?? 0;
+        held += State.Strategic?.PassageBonds.Values.Sum(bond => (long)bond.HeldCredits) ?? 0;
+        held += State.Opportunities?.Sum(item => (long)item.HeldCredits) ?? 0;
+        held += State.P2Obligations?.Sum(item => (long)item.HeldCredits) ?? 0;
+        held += State.P2Templates?.Sum(item => (long)item.HeldCredits) ?? 0;
+        held += State.P2Procurements?.Sum(item => (long)item.HeldCredits) ?? 0;
+        held += State.P2RepeatTranches?.Sum(item => (long)item.HeldCredits) ?? 0;
+        held += State.ForeignCommissions?.Sum(item => (long)item.HeldCredits) ?? 0;
+        held += State.RivalSiteClaims?.Sum(item => (long)item.HeldCredits) ?? 0;
+        if (State.PhaseFive is { } five)
+        {
+            held += five.DrydockJobs?.Sum(job => (long)job.EscrowCredits) ?? 0;
+            // A Freehold-contractor reconstruction holds its unspent schedule
+            // inside the state; other contractors receive the transfer in their
+            // faction treasury, which is already counted below.
+            held += five.Reconstructions?.Sum(schedule => schedule.Contractor == Banner.Freehold ?
+                (long)schedule.FundedCredits : 0) ?? 0;
+            held += five.VictoryProjects?.Sum(project => (long)project.FundedCredits) ?? 0;
+        }
+        return held +
+            State.Factions.Sum(faction => (long)faction.Credits) +
+            State.Sectors.Sum(sector => (long)sector.CivilianSpend + (sector.Port?.Funds ?? 0)) +
+            State.Ships.Sum(ship => ship.Freight is { } contract ? (long)contract.Terms.Payout + contract.Terms.Collateral +
+                (contract.Phase == FreightPhase.AwaitingPickup ? contract.Terms.Purchase : 0) : 0);
+    }
 
     // Physical commodity holdings in player, faction and civilian hands. Rocks and
     // the outside world remain natural stock rather than tracked holdings.

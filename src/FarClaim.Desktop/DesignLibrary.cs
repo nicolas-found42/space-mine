@@ -102,10 +102,10 @@ internal sealed partial class FarClaimGame
         Button(new(549, 661, 156, 39), "COPY TEXT", () => CopyPlan(design));
         Button(new(715, 661, 125, 39), "PUBLISH", () => BeginName(Naming.Publisher), design.Parts == default,
             disabledReason: "SELECT SAVED PARTS TO PUBLISH");
-        Button(new(851, 661, 114, 39), deleting == id ? "CONFIRM" : "DELETE", () =>
+        Control(new(851, 661, 114, 39), deleting == id ? "CONFIRM" : "DELETE", () =>
         {
             if (deleting != id) { deleting = id; return; }
             if (Apply(new DeleteDesign(id)).Ok) ShowBench(Bench.Library);
-        }, true, deleting == id);
+        }, true, deleting == id, style: ControlStyle.Hazard, glyph: Mark.Warning);
     }
 }

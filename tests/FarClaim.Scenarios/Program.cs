@@ -30,6 +30,7 @@ var scenarios = new Scenario[]
     new("flight-outcome-signals", "flight outcome signals", PresentationScenarios.Run, new[] { "presentation" }, "in-memory"),
     new("economy-ledger-upkeep-and-bonded-freight", "economy ledger, upkeep and bonded freight", EconomyDepthScenarios.Run, new[] { "economy-depth" }, "in-memory", Weight: 4),
     new("alternate-ratification-corridor-pressure-and-frontier-crisis", "alternate ratification, corridor pressure and frontier crisis", CareerProgressionScenarios.Run, new[] { "career-progression" }, "in-memory", Weight: 2),
+    new("logistics-hegemony-and-frontier-defense-hold-proof-filing-and-save", "logistics hegemony and frontier defense hold, proof, filing and save", CareerProgressionScenarios.AlternateVictoryPaths, new[] { "career-progression" }, "in-memory"),
     new("industrial-flight-and-physical-drill-collection", "industrial flight and physical drill collection", MiningOperationsScenarios.Run, new[] { "mining-operations" }, "in-memory"),
     new("frontier-projects-escalation-and-piracy", "frontier projects, escalation and piracy", DiplomacyScenarios.Run, new[] { "diplomacy" }, "in-memory", Weight: 2),
     new("data-mods-validate-modules-hulls-prices-and-protect-incompatible-saves", "data mods validate modules, hulls, prices and protect incompatible saves", DataModScenarios.Run, new[] { "data-mod", "exclusive" }, "temp-dir", true),

@@ -37,6 +37,9 @@ internal static class PhaseTwoAndThreeScenarios
             game.OpenOpportunities().Single(o => o.Id == id).HeldCredits == 0 &&
             game.FindOpportunity(id)!.UnitsReserved == 0 && game.State.Tick >= 0,
             "Opportunity quote was blocked or changed state before acceptance.");
+        // The fixture injects starting stock, funds and credits directly after creation.
+        game.State.EconomyOriginCredits = null;
+        Check.That(game.AuditEconomy().CreditsConserved, "The rebased opportunity fixture did not open conserved.");
         var creditsBefore = game.Credits;
         var units = Math.Min(quote.UnitsAvailable, 6);
         Check.Give(game, new AcceptOpportunity(id, units, quote.Revision));
@@ -45,12 +48,37 @@ internal static class PhaseTwoAndThreeScenarios
             accepted.Status == OpportunityStatus.Accepted &&
             accepted.UnitsReserved == units && accepted.HeldCredits == units * quote.RewardPerUnit,
             "Accepting the opportunity did not hold one payment per reserved tonne.");
+        Check.That(game.AuditEconomy() is { CreditsConserved: true, LedgerValid: true } escrowAudit,
+            $"Opportunity escrow drifted from whole-world credits: {game.AuditEconomy().Failure}");
         var stale = game.Execute(new AcceptOpportunity(id, 1, quote.Revision));
         Check.That(!stale.Ok && game.Credits == creditsBefore - units * quote.RewardPerUnit,
             "A stale quote displaced the accepted reservation or charged twice.");
         Check.Give(game, new CancelOpportunity(id));
         Check.That(game.Credits == creditsBefore && game.FindOpportunity(id) is { Status: OpportunityStatus.Cancelled } cancelled &&
             cancelled.HeldCredits == 0, "Cancelling the opportunity did not release its hold once.");
+        Check.That(game.AuditEconomy().CreditsConserved, "Cancelling the opportunity lost or duplicated its escrow.");
+
+        // Long campaigns can reach 56+ closed records. A scan that opens a new
+        // supply opportunity must still keep the bounded 64-entry document valid.
+        var retention = game.State.Opportunities!;
+        while (retention.Count < 64)
+        {
+            var oldId = ++game.State.NextOpportunityId;
+            retention.Add(new SupplyOpportunity
+            {
+                Id = oldId, CauseKey = $"relay-cells:{Catalog.Home.Value}", Episode = 1, Sector = Catalog.Home,
+                Material = Material.Cells, Units = 1, RewardPerUnit = 18, Revision = 1, CreatedTick = 0,
+                DeadlineTick = Second, ClosedTick = game.State.Tick, Status = OpportunityStatus.Cancelled,
+                Evidence = "retention"
+            });
+        }
+        Check.Tick(game, 5 * Second);
+        var opportunitiesAfterCap = game.State.Opportunities!;
+        var activeAfterCap = opportunitiesAfterCap.Count(item =>
+            item.Status is OpportunityStatus.Open or OpportunityStatus.Accepted);
+        Check.That(activeAfterCap > 0 && opportunitiesAfterCap.Count <= 64,
+            "A supply-opportunity scan at the 64-entry cap grew past the saved document bound.");
+        Campaign.Deserialize(game.Serialize());
 
         var solved = Campaign.New(41703);
         Check.Park(solved, Catalog.Home);

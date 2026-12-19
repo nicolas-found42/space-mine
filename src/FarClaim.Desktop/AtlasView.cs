@@ -738,14 +738,16 @@ internal sealed partial class FarClaimGame
                     style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true);
             }
             else
-                Control(routeAction, "NO SAFE COURSE TO AN ANCHOR", () => { }, enabled: false);
+                Control(routeAction, "NO SAFE COURSE TO AN ANCHOR", () => { }, enabled: false,
+                    disabledReason: "NO ANCHOR IS REACHABLE FROM THIS SECTOR");
         }
         else if (layer == ChartLayer.Claims && !here && IsOpenClaimAnchor(sector))
         {
             Control(routeAction, hops > 0 ? "PLOT CLAIM COURSE" : "NO SAFE COURSE", () =>
             {
                 if (UpdateClaimCourse(id)) Navigate(Deck.Cockpit);
-            }, hops > 0, style: ControlStyle.Primary, glyph: Mark.Passage, primaryFocus: hops > 0);
+            }, hops > 0, style: ControlStyle.Primary, glyph: Mark.Passage, primaryFocus: hops > 0,
+                disabledReason: hops > 0 ? null : "NO SAFE COURSE TO THAT ANCHOR");
         }
         else
         {

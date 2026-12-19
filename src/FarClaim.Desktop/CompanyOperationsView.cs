@@ -96,7 +96,8 @@ internal sealed partial class FarClaimGame
         var agreement = campaign.Agreements.FirstOrDefault();
         Control(new(56, 438, 310, 38), "SIGN 2-PERIOD CELLS AGREEMENT",
             () => RunOperation(() => campaign.Execute(new SignAgreement(Catalog.Home, neighbor, Material.Cells, 2, 20, 2, 30, 10))),
-            campaign.Credits > 0, glyph: Mark.Exchange);
+            campaign.Credits > 0, disabledReason: campaign.Credits <= 0 ? "NEED CREDITS TO SIGN" : null,
+            glyph: Mark.Exchange);
         Control(new(382, 438, 300, 38), "PUBLISH CELLS REPORT",
             () => RunOperation(() => campaign.Execute(new PublishObservationReport(Catalog.Home, Material.Cells, false))), glyph: Mark.Scanner);
         var carrier = UninsuredCarrier;

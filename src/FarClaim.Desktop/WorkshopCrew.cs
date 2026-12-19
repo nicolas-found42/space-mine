@@ -31,7 +31,8 @@ internal sealed partial class FarClaimGame
             var owned = home?.Owner == Banner.Freehold && home.Has(Facility.Shipyard);
             Button(new(62, 548, 348, 40), "CREATE WING · 2 HULLS", () =>
                 Apply(new CreateSquadron($"Wing {(campaign.State.Squadrons?.Count ?? 0) + 1}", selectedSector,
-                    new Order(Duty.Standby, selectedSector, selectedSector), mockup.Hull, 2)), owned);
+                    new Order(Duty.Standby, selectedSector, selectedSector), mockup.Hull, 2)), owned,
+                disabledReason: owned ? null : "SELECT AN OWNED SHIPYARD TO START A WING");
             Label(owned ? "Standby only. Use F6 to reinforce." : "Select an owned yard to start a wing.", 428, 562);
         }
         else

@@ -154,6 +154,66 @@ internal static class CareerProgressionScenarios
         Check.That(!reopened.CanFileRatification, "The closing grant did not settle the ratification.");
     }
 
+    public static void AlternateVictoryPaths()
+    {
+        // Each alternate charter is completed from a fresh campaign fixture
+        // through its own qualification, hold, corridor proof, filing and save.
+        foreach (var path in new[] { RatificationPath.Logistics, RatificationPath.FrontierDefense })
+        {
+            var game = Corridor(7, crises: false);
+            var progress = game.State.Progress;
+            progress.Delivered = 250;
+            if (path == RatificationPath.Logistics)
+            {
+                game.At(Catalog.Home).Port!.IsCoreDepot = true;
+                Check.That(game.QuoteRatification(path).HoldSeconds == 150 &&
+                    game.QuoteRatification(path).Qualified,
+                    "A supplied Core Depot did not qualify Logistics Hegemony for a 150 s hold.");
+            }
+            else
+            {
+                progress.Defeated = 3;
+                foreach (var sector in game.State.Sectors.Where(sector => sector.Controller == Banner.Freehold &&
+                    sector.Port is { Owner: Banner.Freehold }).Take(5))
+                    sector.Port!.Facilities |= Facilities.Battery;
+                Check.That(game.QuoteRatification(path).HoldSeconds == 120 &&
+                    game.QuoteRatification(path).Qualified,
+                    "Five fortified supplied claims and three neutralized hostiles did not qualify Frontier Defense.");
+            }
+            foreach (var other in new[] { RatificationPath.Logistics, RatificationPath.TradeAlliance, RatificationPath.FrontierDefense })
+                if (other != path)
+                    Check.That(!game.QuoteRatification(other).Qualified,
+                        $"The {path} fixture accidentally qualified {other}.");
+
+            Check.Give(game, new SelectRatificationPath(path));
+            progress.CampaignHolds = game.QuoteRatification(path).HoldSeconds - 1;
+            Check.Tick(game, Campaign.TicksPerSecond);
+            Check.That(!progress.Won && progress.CampaignHolds == game.QuoteRatification(path).HoldSeconds &&
+                !game.Execute(new SelectRatificationPath(RatificationPath.SevenClaim)).Ok,
+                $"The {path} hold capped without requiring the physical corridor witness.");
+
+            var offer = game.QuoteCorridorProof(CorridorEvidence.ReserveEndurance)
+                ?? game.QuoteCorridorProof(CorridorEvidence.FrontierDelivery)
+                ?? throw new InvalidOperationException($"No legal corridor proof was offered for {path}.");
+            Check.That(offer.First != offer.Second &&
+                game.CorridorProofRoute(offer).First() == offer.First && game.CorridorProofRoute(offer).Last() == offer.Second,
+                $"{path} corridor proof did not join its two selected supplied endpoints.");
+            Check.Give(game, new PledgeCorridor(offer.Mode, offer.First, offer.Second));
+            foreach (var endpoint in new[] { offer.First, offer.Second })
+                if (game.At(endpoint).Port is { } port) port.SupplySeconds = 1;
+            Check.Tick(game, Campaign.TicksPerSecond);
+            Check.That(progress.Won && game.State.RatificationRecord is { } record && record.Path == path &&
+                record.Delivered == 250 && record.Proof == offer &&
+                (progress.Earned & (1UL << Campaign.RatificationAward)) != 0,
+                $"{path} did not complete its own qualification, hold threshold and corridor proof.");
+            var reopened = Campaign.Deserialize(game.Serialize());
+            Check.That(reopened.State.RatificationRecord == game.State.RatificationRecord && reopened.State.Progress.Won,
+                $"{path} ratification did not survive a save round trip.");
+            Check.Give(reopened, new ChooseCharterReward(Campaign.RatificationAward, CharterRewardKind.Blueprint, 0));
+            Check.That(!reopened.CanFileRatification, $"{path} closing grant did not settle the ratification.");
+        }
+    }
+
     private static void CouncilLicenses()
     {
         var game = Campaign.New();

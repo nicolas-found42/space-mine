@@ -41,7 +41,7 @@ internal sealed partial class FarClaimGame
                 Apply(request);
                 pendingSwap = null;
             }
-        }, offer.Blocker == null, pendingSwap != null);
+        }, offer.Blocker == null, pendingSwap != null, disabledReason: offer.Blocker);
         if (pendingSwap != null) Button(new(1265, 699, 116, 39), "CANCEL", () => pendingSwap = null);
     }
 }

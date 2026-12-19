@@ -117,10 +117,10 @@ internal sealed partial class FarClaimGame
             showHelm = true;
             maneuver = Maneuver.Approach;
         }, fix != null && !pilot.Docked, disabledReason: fix == null ? "NO FIX SELECTED" : "UNDOCK TO APPROACH A FIX");
-        Button(new(1212, 499, 163, 36), "REMOVE", () =>
+        Control(new(1212, 499, 163, 36), "REMOVE", () =>
         {
             Apply(new RemoveBookmark(fix!.Id));
-        }, fix != null, disabledReason: "NO FIX SELECTED");
+        }, fix != null, style: ControlStyle.Hazard, glyph: Mark.Warning, disabledReason: "NO FIX SELECTED");
 
         Section("RELIC ARCHIVE", 867, 569, Ink.Mint, Mark.Relics);
         var available = campaign.HasRelic(selectedRelic);

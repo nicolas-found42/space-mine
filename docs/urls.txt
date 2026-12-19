@@ -57,6 +57,7 @@
 /implementation/diplomacy/#rival-expansion-diplomacy-and-siege
 /implementation/economy/
 /implementation/economy/#economy-and-industry-implementation
+/implementation/economy/#long-run-economy-soak
 /implementation/economy/#research-implementation-briefs
 /implementation/economy/#strategic-replay-boundaries
 /implementation/fleet-command/
@@ -86,6 +87,7 @@
 /implementation/verification/
 /implementation/verification/#automated-checks
 /implementation/verification/#far-claim-verification
+/implementation/verification/#latest-full-verification
 /implementation/verification/#scope-of-verification
 /implementation/verification/#stress-measurements
 /implementation/workshop/
@@ -133,6 +135,7 @@
 /reference/#--inspect-playtest-save
 /reference/#--interrupt-save
 /reference/#--list
+/reference/#--long
 /reference/#--matrix
 /reference/#--only
 /reference/#--opening

@@ -25,16 +25,20 @@ internal sealed partial class FarClaimGame
         {
             tenderDraftHome = NextTenderDepot(depots, tenderDraftHome);
             tenderDraftRoutes.Clear();
-        }, depots.Length > 0, glyph: Mark.Depot);
+        }, depots.Length > 0, glyph: Mark.Depot,
+            disabledReason: depots.Length > 0 ? null : "NO OWNED DEPOT TO HOST A TENDER");
         var allowed = depots.Where(at => campaign.TenderRouteHops(tenderDraftHome, at) is not null).ToArray();
         var candidate = allowed.Contains(tenderDraftDestination) ? tenderDraftDestination : allowed.FirstOrDefault(tenderDraftHome);
         Control(new(489, 592, 274, 34), $"ROUTE · {Catalog.Sector(candidate).Name}", () =>
-            tenderDraftDestination = NextTenderDepot(allowed, candidate), allowed.Length > 0, glyph: Mark.Transit);
+            tenderDraftDestination = NextTenderDepot(allowed, candidate), allowed.Length > 0, glyph: Mark.Transit,
+            disabledReason: allowed.Length > 0 ? null : "NO REACHABLE ROUTE FROM HOME DEPOT");
         var included = tenderDraftRoutes.Contains(candidate);
         Control(new(771, 592, 148, 34), included ? "REMOVE" : "ADD ROUTE", () =>
         {
             if (!tenderDraftRoutes.Remove(candidate)) tenderDraftRoutes.Add(candidate);
-        }, allowed.Length > 0 && (included || tenderDraftRoutes.Count < 6), included, ControlStyle.Tab);
+        }, allowed.Length > 0 && (included || tenderDraftRoutes.Count < 6), included, ControlStyle.Tab,
+            disabledReason: allowed.Length == 0 ? "NO REACHABLE ROUTE FROM HOME DEPOT" :
+                !included && tenderDraftRoutes.Count >= 6 ? "SIX ROUTE LIMIT REACHED" : null);
         Control(new(489, 635, 208, 34), $"CELL RESERVE · {tenderCellReserve} T",
             () => tenderCellReserve = (tenderCellReserve + 4) % 52, glyph: Mark.Cells);
         Control(new(705, 635, 214, 34), $"CARGO RESERVE · {tenderGoodsReserve} T",
@@ -68,10 +72,11 @@ internal sealed partial class FarClaimGame
         {
             tenderIndex = (Array.IndexOf(groups.ToArray(), group) + 1) % groups.Count;
             tenderRouteIndex = 0;
-        }, groups.Count > 1);
+        }, groups.Count > 1, disabledReason: groups.Count > 1 ? null : "ONLY ONE TENDER GROUP");
         var destination = group.Destinations[Math.Clamp(tenderRouteIndex, 0, group.Destinations.Length - 1)];
         Control(new(940, 550, 295, 34), $"TO · {Catalog.Sector(destination).Name}", () =>
-            tenderRouteIndex = (tenderRouteIndex + 1) % group.Destinations.Length, group.Destinations.Length > 1, glyph: Mark.Transit);
+            tenderRouteIndex = (tenderRouteIndex + 1) % group.Destinations.Length, group.Destinations.Length > 1, glyph: Mark.Transit,
+            disabledReason: group.Destinations.Length > 1 ? null : "ONLY ONE ROUTE FOR THIS GROUP");
         Control(new(940, 592, 224, 34), $"LOAD · {tenderMaterial}", () => tenderMaterial = NextEnum(tenderMaterial), glyph: Mark.Depot);
         Control(new(1172, 592, 197, 34), $"CARGO · {tenderUnits} T", () => tenderUnits = tenderUnits % Campaign.TenderHold + 1);
         var blocker = campaign.TenderDeliveryBlocker(group, destination, tenderMaterial, tenderUnits, out var fuel);
@@ -81,7 +86,8 @@ internal sealed partial class FarClaimGame
             DrawTrimmed($"#{trip.Order} · {trip.Phase} · {position} · {trip.Units} T {trip.Material} · {trip.Fuel} FUEL",
                 940, 637, 429, 13, trip.Next == trip.Current ? Ink.Amber : Cyan);
             Control(new(940, 660, 429, 32), "RECALL TO HOME", () => Apply(new RecallTenderGroup(group.Id)),
-                trip.Phase == DepotTenderPhase.Outbound, glyph: Mark.Depot);
+                trip.Phase == DepotTenderPhase.Outbound, glyph: Mark.Depot,
+                disabledReason: trip.Phase == DepotTenderPhase.Outbound ? null : "TENDER IS NOT OUTBOUND");
         }
         else
         {

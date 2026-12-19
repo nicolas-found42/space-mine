@@ -348,7 +348,8 @@ internal sealed partial class FarClaimGame
             CutFill(new(x - 2, 732, 473, 75), 6, Ink.Mix(Instrument, Ink.Amber, .08f));
             Control(new(x, 740, 469, 36), deliveryMode ? "PLEDGE FRONTIER DELIVERY" : "PLEDGE RESERVE ENDURANCE",
                 () => Apply(new PledgeCorridor(offer.Mode, offer.First, offer.Second)), canChoose,
-                progress.CorridorProof?.Offer == offer, ControlStyle.Tab, deliveryMode ? Mark.Haul : Mark.Relay);
+                progress.CorridorProof?.Offer == offer, ControlStyle.Tab, deliveryMode ? Mark.Haul : Mark.Relay,
+                disabledReason: canChoose ? null : "CORRIDOR PROOF CANNOT BE PLEDGED NOW");
             Label(ProofEndpoints(offer), x, 783);
             x += 497;
         }
@@ -550,7 +551,7 @@ internal sealed partial class FarClaimGame
             Control(new(x, 747, width - 12, 34), offer.Label, () =>
                     Apply(new ChooseCharterReward(award, selected.Kind, selected.Cash)),
                 offer.Blocker is null, style: i == 0 ? ControlStyle.Primary : ControlStyle.Secondary,
-                glyph: CharterRewardMark(offer.Kind), rewardChoice: true);
+                glyph: CharterRewardMark(offer.Kind), rewardChoice: true, disabledReason: offer.Blocker);
             var detail = offer.Blocker ?? (offer.Cash > 0
                 ? $"{offer.Cash:N0} CR · PAID ON FILING"
                 : $"{offer.Kind.ToString().ToUpperInvariant()} · GRANTED ON FILING");
@@ -571,7 +572,8 @@ internal sealed partial class FarClaimGame
             var x = 398 + 247 * index;
             Control(new(x, 746, 238, 34), index == 0 ? "TAKE CASH" : "TAKE HUB LICENSE",
                 () => Apply(new ChooseCharterReward(Campaign.WakeAward, grant.Kind, grant.Cash)),
-                grant.Blocker is null, glyph: CharterRewardMark(grant.Kind), rewardChoice: true);
+                grant.Blocker is null, glyph: CharterRewardMark(grant.Kind), rewardChoice: true,
+                disabledReason: grant.Blocker);
             DrawGuideParagraph(grant.Blocker ?? grant.Label, x, 786, 237, 13,
                 grant.Blocker is null ? Ink.Dim : Ink.Amber);
         }
@@ -583,7 +585,8 @@ internal sealed partial class FarClaimGame
             var x = 892 + 247 * index;
             Control(new(x, 746, 238, 34), index == 0 ? "FIT FAR-FIELD ARRAY" : "TAKE SPOT FREIGHT",
                 () => Apply(new FileCharter(Campaign.WakeAward, use, offer.Terms)),
-                offer.Blocker is null, glyph: index == 0 ? Mark.Scanner : Mark.Haul, rewardChoice: true);
+                offer.Blocker is null, glyph: index == 0 ? Mark.Scanner : Mark.Haul, rewardChoice: true,
+                disabledReason: offer.Blocker);
             var balance = offer.Payout - offer.Cost;
             var detail = offer.Blocker ?? (offer.Buyer is { } buyer
                 ? $"{offer.Quantity}T {offer.Material} → {Catalog.Sector(buyer).Name}"
@@ -609,7 +612,8 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(offer.Benefit, x + 18, 426, 434, 15, Ink.Dim);
             Control(new(x + 18, 459, 434, 38), offer.Issued ? "LICENSE ISSUED" : "ISSUE LICENSE",
                 () => Apply(new ChooseCouncilLicense(license)), !offer.Issued && offer.Blocker is null,
-                glyph: license == CouncilLicense.SurveyAuthority ? Mark.Scanner : Mark.Haul);
+                glyph: license == CouncilLicense.SurveyAuthority ? Mark.Scanner : Mark.Haul,
+                disabledReason: offer.Issued ? "LICENSE ALREADY ISSUED" : offer.Blocker);
             if (offer.Blocker is { } blocker)
                 DrawTrimmed(blocker, x + 18, 513, 434, 14, Ink.Amber);
             x += 502;

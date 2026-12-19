@@ -138,8 +138,10 @@ internal sealed partial class FarClaimGame
         }
         if (ports.Length > rows)
         {
-            Control(new(1024, 340, 120, 35), "PREV", () => planOffset -= rows, planOffset > 0);
-            Control(new(1160, 340, 120, 35), "MORE", () => planOffset += rows, planOffset + rows < ports.Length);
+            Control(new(1024, 340, 120, 35), "PREV", () => planOffset -= rows, planOffset > 0,
+                disabledReason: planOffset > 0 ? null : "ALREADY AT THE FIRST PAGE");
+            Control(new(1160, 340, 120, 35), "MORE", () => planOffset += rows, planOffset + rows < ports.Length,
+                disabledReason: planOffset + rows < ports.Length ? null : "NO MORE PORTS");
         }
         var pending = progress.Earned & ~progress.Settled;
         var next = AcquisitionTarget();
