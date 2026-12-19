@@ -22,7 +22,11 @@ internal sealed partial class FarClaimGame
             $"Press {ScanKey} to scan";
         var size = TextSizeInside(draw.Display, prompt, 40, 267, 45);
         draw.Head(prompt, 1015, 769, size, Ink.Amber);
-        if (rock != null) draw.Right($"{delta.Length():0} U", 1386, 783, 19, Ink.Text);
+        if (rock != null)
+        {
+            draw.Right("RANGE", 1386, 769, 13, Cyan);
+            draw.Right($"{delta.Length():0} U", 1386, 787, 20, Ink.Text);
+        }
         DrawTrimmed(MovementHint, 1015, 826, 375, 15, Ink.Text);
     }
 
@@ -32,7 +36,7 @@ internal sealed partial class FarClaimGame
         var center = Project(ship.Position);
         var offline = CombatInterrupt(ship);
         var bow = X(Campaign.Unit(ship.Heading));
-        if (offline)
+        if (offline && !gimbalLeadPresented)
         {
             var point = center + bow * (pilotHit.Width * .5f + 44);
             if (Reserve(Around(point, 16), 3))

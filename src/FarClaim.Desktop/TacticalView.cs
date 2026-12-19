@@ -402,7 +402,7 @@ internal sealed partial class FarClaimGame
     {
         ReadOnlySpan<Point> directions =
         [
-            new(1, 0), new(-1, 0), new(0, -1), new(0, 1),
+            new(0, -1), new(0, 1), new(1, 0), new(-1, 0),
             new(1, -1), new(-1, 1), new(-1, -1), new(1, 1)
         ];
         for (var reach = 22; reach <= 102; reach += 40)

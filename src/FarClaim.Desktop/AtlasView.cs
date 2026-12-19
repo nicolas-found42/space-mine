@@ -73,9 +73,7 @@ internal sealed partial class FarClaimGame
             var y = 234 + i * 56.5f;
             draw.Rect(x, 234, 1, 546, Ink.Alpha(Cyan, 33));
             draw.Rect(71, y, 904, 1, Ink.Alpha(Cyan, 33));
-
         }
-
 
         if (layer == ChartLayer.Claims)
         {

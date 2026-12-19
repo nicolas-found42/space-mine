@@ -331,6 +331,8 @@ internal sealed partial class FarClaimGame
 
     private void DrawToast()
     {
+        if (deck == Deck.Cockpit && CombatInterrupt(campaign.Flagship) && lockedGateCuePresented &&
+            toast.StartsWith("Lane locked · ", StringComparison.Ordinal)) return;
         if (toastGood && toastTrade && deck == Deck.Cockpit && (nearestHostile != null || showHelm)) return;
         if (toastSeconds <= 0 || deck == Deck.Cockpit && ClaimCourseInterrupted &&
             toast.StartsWith("Lane clear.", StringComparison.Ordinal)) return;

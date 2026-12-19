@@ -1007,11 +1007,12 @@ internal sealed partial class FarClaimGame
         var distance = radius * FlightZoom + 118;
         ReadOnlySpan<Vector2> sides = [new(1, 0), new(-1, 0), new(0, 1)];
         var name = PortName(sector.Id);
-        var width = Math.Max(172, (int)MathF.Ceiling(draw.Display.Measure(name, 23)) + 51);
+        var range = campaign.Flagship.Position.Length();
+        var width = Math.Max(204, (int)MathF.Ceiling(draw.Display.Measure(name, 23)) + 51);
         foreach (var offset in sides)
         {
             var center = position + offset * distance;
-            var card = new Rectangle((int)center.X - width / 2, (int)center.Y - 24, width, 48);
+            var card = new Rectangle((int)center.X - width / 2, (int)center.Y - 35, width, 70);
             var aim = position + offset * (radius * FlightZoom + 2);
             if (!FlightSafe.Contains(aim.ToPoint()) || !Reserve(card, 7)) continue;
             var tint = Procedural.Banners[(int)port.Owner];
@@ -1025,7 +1026,8 @@ internal sealed partial class FarClaimGame
             CutOutline(card, 5, Ink.Alpha(tint, 145));
             Glyph(port.Owner, new(card.Left + 20, card.Top + 18), 7, tint);
             draw.Head(name, card.Left + 35, card.Top + 3, 23, Ink.Text);
-            draw.Center($"BERTH {port.Level} · {port.Integrity}/{port.MaximumIntegrity}", new(card.Center.X, card.Top + 28), 14, tint);
+            DrawTrimmed($"DIST {range:0} U", card.Left + 15, card.Top + 28, width - 30, 17, tint);
+            DrawTrimmed($"BERTH {port.Level} · {port.Integrity}/{port.MaximumIntegrity}", card.Left + 15, card.Top + 50, width - 30, 13, Ink.Dim);
             break;
         }
     }
@@ -1244,7 +1246,7 @@ internal sealed partial class FarClaimGame
             if (candidate is not null)
             {
                 DrawBearing(ship, candidate.Position, Ink.Amber, guide: true);
-                var label = ScanAvailable(ship) ? $"{ScanKey} SURVEY" : "SURVEY";
+                var label = ScanAvailable(ship) ? $"{ScanKey} SURVEY  /  RANGE" : "SURVEY  /  RANGE";
                 DrawWaypointMarker(ship, candidate.Position, label, candidate.Radius, true);
             }
             return;
@@ -1384,7 +1386,7 @@ internal sealed partial class FarClaimGame
         var range = arrivalRadius > 0 ? MathF.Max(0, MathF.Ceiling(distance - arrivalRadius)) : distance;
         var labelText = rangeBeforeLabel ? $"{range:0} U TO {label}" :
             showRangeAtTarget ? $"{label} · {range:0} U" : $"{label} {range:0} u";
-        var emphasized = !visible && (settings.FieldLegibility || markVisible || LockedGate(ship) != null);
+        var emphasized = !visible && (settings.FieldLegibility || markVisible || LockedGate(ship) != null && !CombatInterrupt(ship));
         var labelSize = emphasized ? 20 : 15;
         var textLeft = emphasized ? 38 : 29;
         var cueHeight = emphasized ? 46 : 33;

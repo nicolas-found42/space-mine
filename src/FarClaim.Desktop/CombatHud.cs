@@ -86,18 +86,30 @@ internal sealed partial class FarClaimGame
         var pip = Project(held.Lead);
         var mark = Project(target.Position);
         if (!FlightSafe.Contains(pip.ToPoint())) return;
+        var offline = CombatInterrupt(ship);
+        var sight = offline ? Ink.Red : Ink.Amber;
         var reach = System.Numerics.Vector2.Distance(ship.Position, held.Lead);
         foreach (var side in new[] { -1f, 1f })
         {
             var edge = Campaign.Unit(ship.Heading + side * held.Cone);
             draw.Dash(Project(ship.Position + edge * (reach * .3f)), Project(ship.Position + edge * (reach * .7f)),
-                Ink.Alpha(Ink.Amber, 120), 6, 1.4f);
+                Ink.Alpha(sight, 170), 8, 1.6f);
         }
         draw.Dash(mark, pip, Ink.Alpha(Ink.Red, 150), 5, 1.4f);
-        draw.Circle(pip, 9, Ink.Background, 4, 16);
-        draw.Circle(pip, 9, Ink.Amber, 2, 16);
-        draw.Line(pip - new Vector2(13, 0), pip - new Vector2(5, 0), Ink.Amber, 2);
-        draw.Line(pip + new Vector2(5, 0), pip + new Vector2(13, 0), Ink.Amber, 2);
+        var axis = pip - Project(ship.Position);
+        if (axis.LengthSquared() > 180 * 180)
+        {
+            var normal = Vector2.Normalize(axis);
+            var from = Project(ship.Position) + normal * 82;
+            var to = pip - normal * 55;
+            draw.Dash(from, to, Ink.Alpha(Ink.Background, 180), 15, 4);
+            draw.Dash(from, to, sight, 15, 1.8f);
+        }
+        draw.Circle(pip, 14, Ink.Background, 5, 24);
+        draw.Circle(pip, 14, sight, 2.5f, 24);
+        draw.Line(pip - new Vector2(23, 0), pip - new Vector2(8, 0), sight, 2.5f);
+        draw.Line(pip + new Vector2(8, 0), pip + new Vector2(23, 0), sight, 2.5f);
+        if (offline) draw.Line(pip - new Vector2(10, -10), pip + new Vector2(10, -10), sight, 3);
         gimbalLeadPresented = true;
     }
 
