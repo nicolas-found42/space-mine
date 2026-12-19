@@ -462,6 +462,7 @@ internal sealed partial class FarClaimGame
         seismographRock = null;
         seismographTrace = 0;
         seismographEnergy = 0;
+        PrepareBelts();
         PrepareFlightLayout(current, ship);
         var sceneryBounds = new Rectangle(0, 84, Width, FlightSafe.Bottom - 84);
         draw.UseWorldPrimitives(fragmentAtlas.WorldPrimitives(GraphicsDevice));
