@@ -295,6 +295,9 @@ internal sealed partial class FarClaimGame : Game
         deckBlend = Math.Min(1, deckBlend + dt * (reducedMotion ? 20 : 5.5f));
         laneRevealLeft = Math.Max(0, laneRevealLeft - dt);
         clampLeft = Math.Max(0, clampLeft - dt);
+        // Age effects that existed at the start of the frame; signals presented by input below are
+        // new this frame and must survive to their first draw even when a frame is slower than their life.
+        effects.Update(visualDt);
         if (benchmarkProbe)
             RunBenchmarkFrame(elapsed);
         else if (probeDirectory is not null)
@@ -307,7 +310,6 @@ internal sealed partial class FarClaimGame : Game
         }
         UpdateRibbon(dt);
         UpdateFlightJuice(dt);
-        effects.Update(visualDt);
         UpdateIncomingHits(dt);
         var ship = campaign.Flagship;
         UpdateFlightPresentation(dt);
