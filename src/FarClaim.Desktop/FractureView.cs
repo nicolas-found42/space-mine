@@ -207,11 +207,11 @@ internal sealed partial class FarClaimGame
         return shaded;
     }
 
-    private void DrawStone(Biome biome, Rock rock, Vector2 point, float diameter, float pixel = 0)
+    private void DrawStone(Biome biome, Rock rock, Vector2 point, float diameter, float pixel = 0, FragmentVisual? visual = null)
     {
         var body = rock.Shape;
         var scale = diameter / (2.45f * Math.Max(rock.Bounds, 1));
-        DrawPiece(biome, rock.Material, point, body, scale, rock.Body != null ? pixel : 0);
+        DrawPiece(biome, rock.Material, point, body, scale, rock.Body != null ? pixel : 0, visual);
         if (rock.NotchTicks > 0)
         {
             var path = campaign.ResonanceTrace(rock);
@@ -366,11 +366,11 @@ internal sealed partial class FarClaimGame
     }
 
     // A pixel size above zero marks a cut piece in the flight world, which also gets its contour.
-    private void DrawPiece(Biome biome, Material material, Vector2 point, RockBody body, float scale, float pixel = 0)
+    private void DrawPiece(Biome biome, Material material, Vector2 point, RockBody body, float scale, float pixel, FragmentVisual? visual)
     {
         var center = point + X(body.Offset(new Numerics(RockBody.Size * .5f))) * scale;
         var span = RockBody.Size * body.Pitch * scale;
-        var visual = FragmentTile(body, biome, material);
+        visual ??= FragmentTile(body, biome, material);
         var tile = visual.Tile;
         draw.Sprite(tile.Texture, center, span, span, body.Angle, Color.White, tile.Region);
         if (!compressedContacts && span * FlightZoom >= 56f)

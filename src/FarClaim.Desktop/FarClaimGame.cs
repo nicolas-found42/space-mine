@@ -1549,6 +1549,7 @@ internal sealed partial class FarClaimGame : Game
         disabledHint = null;
         AdvanceHoverDwell();
         PrepareDossierFrame();
+        if (captureLayer == CaptureLayer.Scene && deck == Deck.Cockpit) PrepareFlightFragments();
         BeginScene();
         GraphicsDevice.Clear(Ink.Background);
         if (captureLayer == CaptureLayer.Hulls) DrawHullPlate();
