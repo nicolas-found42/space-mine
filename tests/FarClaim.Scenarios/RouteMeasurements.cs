@@ -47,15 +47,19 @@ internal sealed partial class Pilot
             corridor.Crewed, Game.State.Progress.Delivered, corridor.Connected));
     }
 
-    internal void VerifyRouteReplay()
+    internal void VerifyRouteReplay(Action<Campaign>? afterTick = null)
     {
-        var replay = Campaign.New(Game.State.Seed);
+        var replay = chart is null ? Campaign.New(Game.State.Seed) : Campaign.NewConfigured(chart);
         foreach (var segment in Segments)
         {
             for (int i = 0; i < segment.Commands.Length; i++)
                 segment.VerifyResult(i, replay.Execute(segment.Commands[i]), replay.State.Tick);
             segment.VerifyCheckpoint(replay);
-            Check.Tick(replay, segment.Ticks, segment.Input);
+            for (var i = 0; i < segment.Ticks; i++)
+            {
+                Check.Tick(replay, 1, segment.Input);
+                afterTick?.Invoke(replay);
+            }
         }
         Check.That(replay.Digest() == Game.Digest(), $"Command replay diverged at tick {Game.State.Tick}.");
     }
