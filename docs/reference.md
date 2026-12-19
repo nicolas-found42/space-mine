@@ -138,6 +138,10 @@ End a recording, a route-filtered matrix or a soak command with a signed integer
 
 Check [simulation](learn.md#simulation-and-replay) and save invariants across 1–4096 seeds, default 32. Each run spans eight simulated minutes and compares a resumed save with continuous play.
 
+### --long
+
+Extend a soak run to 180 phases of 40 simulated seconds each (7,200 seconds) and fork the resumed save at phase 61. See [simulation and replay](learn.md#simulation-and-replay).
+
 ### --inspect-playtest-save
 
 Supply a copy of a [save](learn.md#save-slots) to read its digest, progress and ratification status. See the [moderator procedure](playtesting.md#review-the-evidence).

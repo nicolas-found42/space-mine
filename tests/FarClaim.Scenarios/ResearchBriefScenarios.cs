@@ -181,6 +181,29 @@ internal static class ResearchBriefScenarios
         var reaudit = reopened.AuditEconomy();
         Check.That(reaudit.CreditsConserved && reaudit.ExpectedCredits == audit.ExpectedCredits &&
             reaudit.WorldCredits == audit.WorldCredits, "Economy audit drifted across save and reload.");
+
+        // Every escrow holder a command can deduct into must be in the world total.
+        var held = Campaign.New(41705);
+        var baseline = held.WorldCredits();
+        held.State.Opportunities = [new SupplyOpportunity { HeldCredits = 7 }];
+        held.State.P2Obligations = [new P2ReliefObligation { HeldCredits = 11 }];
+        held.State.P2Templates = [new P2EdgeOpportunity { HeldCredits = 13 }];
+        held.State.P2Procurements = [new P2ProcurementOrder { HeldCredits = 17 }];
+        held.State.P2RepeatTranches = [new P2RepeatTranche { HeldCredits = 19 }];
+        held.State.ForeignCommissions = [new ForeignCommission { HeldCredits = 23 }];
+        held.State.RivalSiteClaims = [new RivalSiteClaim { HeldCredits = 29 }];
+        held.State.PhaseFive = new PhaseFiveState
+        {
+            DrydockJobs = [new PhaseFiveDrydockJob { EscrowCredits = 31 }],
+            Reconstructions =
+            [
+                new PhaseFiveReconstructionSchedule { Contractor = Banner.Freehold, FundedCredits = 37 },
+                new PhaseFiveReconstructionSchedule { Contractor = Banner.Meridian, FundedCredits = 500 }
+            ],
+            VictoryProjects = [new PhaseFiveVictoryProject { FundedCredits = 41 }]
+        };
+        Check.That(held.WorldCredits() - baseline == 7 + 11 + 13 + 17 + 19 + 23 + 29 + 31 + 37 + 41,
+            $"WorldCredits omitted an escrow holder: delta {held.WorldCredits() - baseline}.");
     }
 
     private static void ProductionOverlaySummarisesStations()
