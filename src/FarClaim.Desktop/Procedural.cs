@@ -242,6 +242,7 @@ internal sealed partial class Procedural : IDisposable
                 for (var sx = left; sx < right; sx++)
                 {
                     var pixel = pixels[sy * width + sx];
+                    if (pixel.A == 0) continue;
                     covered += pixel.A;
                     color += Lin.From(pixel) * pixel.A;
                 }
