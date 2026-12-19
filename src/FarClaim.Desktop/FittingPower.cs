@@ -47,9 +47,13 @@ internal sealed partial class FarClaimGame
             var current = slot;
             var place = rank + 1;
             Control(new(1239, y + 4, 66, 36), $"RAISE {slot.ToString().ToUpperInvariant()}",
-                () => Apply(new SetPowerPriority(ship.Id, current, place - 1)), editable && rank > 0, visible: "UP");
+                () => Apply(new SetPowerPriority(ship.Id, current, place - 1)), editable && rank > 0, visible: "UP",
+                disabledReason: !editable ? "ONLY YOUR OWN SHIP CAN REORDER POWER" :
+                    rank <= 0 ? "ALREADY HIGHEST POWER PRIORITY" : null);
             Control(new(1311, y + 4, 66, 36), $"LOWER {slot.ToString().ToUpperInvariant()}",
-                () => Apply(new SetPowerPriority(ship.Id, current, place + 1)), editable && rank < order.Count - 1, visible: "DOWN");
+                () => Apply(new SetPowerPriority(ship.Id, current, place + 1)), editable && rank < order.Count - 1, visible: "DOWN",
+                disabledReason: !editable ? "ONLY YOUR OWN SHIP CAN REORDER POWER" :
+                    rank >= order.Count - 1 ? "ALREADY LOWEST POWER PRIORITY" : null);
         }
         DrawWrapped("When demand passes the core, the lowest rows shut down first.",
             1035, 704, 346, 13, Ink.Dim);

@@ -80,8 +80,10 @@ internal sealed partial class FarClaimGame
         if (dataMods.Count == 0) Label("No valid data mods found.", 143, 405, Ink.Dim);
         if (dataMods.Count > 4)
         {
-            Control(new(143, 646, 180, 43), "PREVIOUS", () => modPage--, modPage > 0);
-            Control(new(340, 646, 180, 43), "NEXT", () => modPage++, (modPage + 1) * 4 < dataMods.Count);
+            Control(new(143, 646, 180, 43), "PREVIOUS", () => modPage--, modPage > 0,
+                disabledReason: modPage > 0 ? null : "FIRST MOD PAGE");
+            Control(new(340, 646, 180, 43), "NEXT", () => modPage++, (modPage + 1) * 4 < dataMods.Count,
+                disabledReason: (modPage + 1) * 4 < dataMods.Count ? null : "LAST MOD PAGE");
         }
         DrawTrimmed(modNotice.Length > 0 ? modNotice : ModsFolder, 143, 722, 1140, 16, Ink.Amber);
     }

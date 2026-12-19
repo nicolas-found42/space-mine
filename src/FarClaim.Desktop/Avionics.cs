@@ -17,7 +17,7 @@ internal sealed partial class FarClaimGame
     }
 
     private static readonly Color Instrument = new(8, 14, 24, 234);
-    private static Color Cyan => Ink.ColorblindMode == 0 ? new(117, 211, 244) : Ink.Cyan;
+    private static Color Cyan => Ink.Cyan;
     private static readonly Mark[] CommodityMarks = [Mark.Ore, Mark.Silica, Mark.Ice, Mark.Alloy, Mark.Cells, Mark.Relics];
     private static readonly Mark[] FacilityMarks = [Mark.Exchange, Mark.Refinery, Mark.Depot, Mark.Yard, Mark.Battery, Mark.Relay];
     private static readonly Mark[] DutyMarks = [Mark.Standby, Mark.Mine, Mark.Haul, Mark.Patrol, Mark.Assault, Mark.Escort, Mark.Salvage, Mark.Found];

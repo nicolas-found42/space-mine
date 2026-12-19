@@ -1686,7 +1686,7 @@ internal sealed partial class FarClaimGame : Game
             captureNext = null;
         }
         BeginNativePresentation();
-        GraphicsDevice.Clear(new Color(5, 8, 15));
+        GraphicsDevice.Clear(Ink.Background);
         draw.Begin(blend: BlendState.Opaque, effect: PresentationFilter());
         PresentCanvas();
         draw.End();

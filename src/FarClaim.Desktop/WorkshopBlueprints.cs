@@ -29,9 +29,9 @@ internal sealed partial class FarClaimGame
         Label($"MATERIAL EFFICIENCY {blueprint?.MaterialEfficiency ?? 0}/10", 62, 467, Ink.Text);
         Label($"TIME EFFICIENCY {blueprint?.TimeEfficiency ?? 0}/20", 62, 521, Ink.Text);
         Button(new(627, 450, 338, 40), "RESEARCH MATERIAL EFFICIENCY",
-            () => Apply(new ResearchBlueprint(hull, true)), me is null);
+            () => Apply(new ResearchBlueprint(hull, true)), me is null, disabledReason: me);
         Button(new(627, 504, 338, 40), "RESEARCH TIME EFFICIENCY",
-            () => Apply(new ResearchBlueprint(hull, false)), te is null);
+            () => Apply(new ResearchBlueprint(hull, false)), te is null, disabledReason: te);
         var inputs = campaign.QuoteHullInputs(hull, Draft);
         Label($"DRAFT CONSTRUCTION   {inputs.Alloy} T ALLOY · {inputs.Cells} T CELLS · {campaign.QuoteHullWork(hull, Draft)} WORK",
             62, 576, Ink.Amber);
@@ -152,8 +152,10 @@ internal sealed partial class FarClaimGame
                 ShowBench(Bench.Trial);
             });
         }
-        Button(new(62, 661, 137, 39), "PREVIOUS", () => filePage--, filePage > 0);
-        Button(new(209, 661, 137, 39), "NEXT", () => filePage++, (filePage + 1) * 5 < listings.Length);
+        Button(new(62, 661, 137, 39), "PREVIOUS", () => filePage--, filePage > 0,
+            disabledReason: filePage > 0 ? null : "FIRST BLUEPRINT PAGE");
+        Button(new(209, 661, 137, 39), "NEXT", () => filePage++, (filePage + 1) * 5 < listings.Length,
+            disabledReason: (filePage + 1) * 5 < listings.Length ? null : "LAST BLUEPRINT PAGE");
         Button(new(356, 661, 159, 39), "REFRESH", OpenCommunityListings);
         Button(new(795, 661, 170, 39), "LOCAL IMPORT", OpenExchangeFiles);
     }

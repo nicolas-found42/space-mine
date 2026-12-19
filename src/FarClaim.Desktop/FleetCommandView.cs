@@ -172,7 +172,8 @@ internal sealed partial class FarClaimGame
         Control(new(x, y + 25, width / 2 - 4, 34), paused ? "RESUME SIMULATION" : "PAUSE FOR ORDERS",
             () => Apply(new SetTacticalPause(!paused)), true, paused, ControlStyle.Toggle);
         Control(new(x + width / 2 + 4, y + 25, width / 2 - 4, 34), "CLEAR FOCUS",
-            () => Apply(new SetFocusTarget(sector, null)), focus is not null);
+            () => Apply(new SetFocusTarget(sector, null)), focus is not null,
+            disabledReason: focus is null ? "NO FOCUS TARGET SET" : null);
         if (enemies.Length == 0)
         {
             DrawTrimmed("No hostile targets in this sector.", x, y + 72, width, 13, Ink.Dim);
@@ -183,7 +184,8 @@ internal sealed partial class FarClaimGame
         Control(new(x, y + 66, width - 102, 34), $"FOCUS · {candidate.Name}",
             () => Apply(new SetFocusTarget(sector, candidate.Id)), true, focus == candidate.Id, glyph: Mark.Battery);
         Control(new(x + width - 94, y + 66, 94, 34), "NEXT", () =>
-            focusCandidateOffset = (Array.IndexOf(enemies, candidate) + 1) % enemies.Length, enemies.Length > 1);
+            focusCandidateOffset = (Array.IndexOf(enemies, candidate) + 1) % enemies.Length, enemies.Length > 1,
+            disabledReason: enemies.Length <= 1 ? "ONLY ONE TARGET IN RANGE" : null);
     }
 
     private void DrawCompanyDoctrine(Ship ship)
@@ -213,13 +215,15 @@ internal sealed partial class FarClaimGame
             {
                 if (confirmDoctrineReset) Apply(new RespecDoctrines());
                 confirmDoctrineReset = !confirmDoctrineReset;
-            }, gov.DoctrineRanks.Any(rank => rank > 0), confirmDoctrineReset, ControlStyle.Tab, Mark.Charter);
+            }, gov.DoctrineRanks.Any(rank => rank > 0), confirmDoctrineReset, ControlStyle.Tab, Mark.Charter,
+            disabledReason: gov.DoctrineRanks.Any(rank => rank > 0) ? null : "NO DOCTRINE RANKS TO RESPEC");
         var autoRepair = gov.FlagshipAutoRepair;
         Control(new(932, 616, 437, 33), autoRepair ? "PAID FLAGSHIP YARD REPAIR · ON" : "PAID FLAGSHIP YARD REPAIR · OFF",
             () => Apply(new SetFlagshipAutoRepair(!autoRepair)), true, autoRepair, ControlStyle.Toggle, Mark.Yard);
         Control(new(489, 662, 410, 32), $"DRAFT POLICY · {HumanName(draftPolicy)}", () => draftPolicy = NextEnum(draftPolicy));
         Control(new(909, 662, 460, 32), $"ADOPT POLICY · CURRENT {HumanName(gov.Policy)}",
-            () => Apply(new SetOperatingPolicy(draftPolicy)), gov.Policy != draftPolicy, glyph: Mark.Charter);
+            () => Apply(new SetOperatingPolicy(draftPolicy)), gov.Policy != draftPolicy, glyph: Mark.Charter,
+            disabledReason: gov.Policy == draftPolicy ? "THAT POLICY IS ALREADY ACTIVE" : null);
         var policyEffect = draftPolicy switch
         {
             OperatingPolicy.QuotaOverdrive => "+25% crew cut, +15% hull damage taken.",

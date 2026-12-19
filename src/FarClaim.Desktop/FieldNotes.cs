@@ -323,8 +323,10 @@ internal sealed partial class FarClaimGame
         DrawGuideParagraph(page.Try, 154, 426, 1115, 18, Ink.Text);
         Section("CHECK YOUR RESULT", 152, 563, Ink.Mint, Mark.Check);
         DrawGuideParagraph(page.Check, 154, 601, 1115, 17, Ink.Text);
-        Control(new(151, 730, 265, 53), "PREVIOUS NOTE", () => lessonIndex--, lessonIndex > 0);
-        Control(new(438, 730, 265, 53), "NEXT NOTE", () => lessonIndex++, lessonIndex + 1 < Lessons.Length);
+        Control(new(151, 730, 265, 53), "PREVIOUS NOTE", () => lessonIndex--, lessonIndex > 0,
+            disabledReason: lessonIndex > 0 ? null : "ALREADY AT THE FIRST NOTE");
+        Control(new(438, 730, 265, 53), "NEXT NOTE", () => lessonIndex++, lessonIndex + 1 < Lessons.Length,
+            disabledReason: lessonIndex + 1 < Lessons.Length ? null : "NO MORE NOTES");
         Control(new(729, 730, 550, 53), "BACK TO LESSON", () => { fieldNotes = false; focus = -1; },
             style: ControlStyle.Primary, primaryFocus: true, shortcut: controllerActive ? PadLabel(Buttons.B) : null);
     }

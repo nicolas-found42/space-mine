@@ -56,7 +56,8 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(problem ?? plan.Blocker ?? "The exchange can cover this shortage.", 62, 651, 557, 15,
             problem == null && plan.Blocker == null ? Ink.Mint : Ink.Amber);
         Button(new(635, 638, 329, 42), $"BUY SHORTAGE · {plan.Price:N0} CR",
-            () => Apply(new SupplyYard(yard, hull, copies, plan.Missing, plan.Price) { Design = Draft }), plan.Blocker == null && problem == null);
+            () => Apply(new SupplyYard(yard, hull, copies, plan.Missing, plan.Price) { Design = Draft }), plan.Blocker == null && problem == null,
+            disabledReason: problem ?? plan.Blocker);
     }
 
     private void DrawRoster(ShipId[] fleet)
@@ -74,8 +75,10 @@ internal sealed partial class FarClaimGame
                 $"{(selected ? "+" : "-")} FC-{id.Value:000}  {Trim(ship.Name, 172, 15)}  {PriceLabel(cost)}",
                 () => { if (!excluded.Add(id)) excluded.Remove(id); }, true, selected);
         }
-        Button(new(62, 661, 161, 39), "PREVIOUS", () => rosterPage--, rosterPage > 0);
-        Button(new(235, 661, 161, 39), "NEXT", () => rosterPage++, (rosterPage + 1) * 10 < fleet.Length);
+        Button(new(62, 661, 161, 39), "PREVIOUS", () => rosterPage--, rosterPage > 0,
+            disabledReason: rosterPage > 0 ? null : "FIRST HULL PAGE");
+        Button(new(235, 661, 161, 39), "NEXT", () => rosterPage++, (rosterPage + 1) * 10 < fleet.Length,
+            disabledReason: (rosterPage + 1) * 10 < fleet.Length ? null : "LAST HULL PAGE");
         Button(new(408, 661, 161, 39), "ALL", excluded.Clear);
         Button(new(581, 661, 161, 39), "NONE", () => excluded.UnionWith(fleet));
         Label($"{fleet.Count(id => !excluded.Contains(id))} SELECTED", 785, 674, Ink.Amber);
@@ -90,7 +93,8 @@ internal sealed partial class FarClaimGame
         BackToOrders();
         Label($"Integrity   {ship.HitPoints:0.0} / {ship.MaximumHull}   ·   {quote.Alloy} t depot alloy", 62, 427, Ink.Text);
         Button(new(665, 410, 299, 40), $"REPAIR HULL · {quote.Price} CR",
-            () => Apply(new Repair(id, quote.Price, quote.Alloy)), here && quote.Blocker == null);
+            () => Apply(new Repair(id, quote.Price, quote.Alloy)), here && quote.Blocker == null,
+            disabledReason: !here ? "RETURN TO THIS YARD FOR SERVICE" : quote.Blocker);
         Label(!here ? "Return to this yard for service." : quote.Blocker ?? "Repair preserves the draft.", 62, 469, Ink.Amber);
         draw.Rect(62, 508, 900, 1, Ink.Line);
         var wear = ship.ModuleWear?.Max() ?? 0;
@@ -99,9 +103,13 @@ internal sealed partial class FarClaimGame
         var slotWear = Campaign.GetModuleWear(ship, serviceSlot);
         Button(new(629, 525, 335, 40), $"{serviceSlot} · {slotWear:0.0}% WEAR", () => serviceSlot = NextEnum(serviceSlot));
         Button(new(62, 635, 280, 41), $"BUY PACK · {Campaign.RepairPastePrice} CR", () => Apply(new BuyRepairPaste(id, 1)),
-            here && campaign.Credits >= Campaign.RepairPastePrice);
-        Button(new(355, 635, 260, 41), "PATCH ALL", () => Apply(new ApplyRepairPaste(id)), ship.RepairPaste > 0 && wear > 0);
+            here && campaign.Credits >= Campaign.RepairPastePrice,
+            disabledReason: !here ? "RETURN TO THIS YARD FOR SERVICE" :
+                campaign.Credits < Campaign.RepairPastePrice ? $"NEED {Campaign.RepairPastePrice} CR" : null);
+        Button(new(355, 635, 260, 41), "PATCH ALL", () => Apply(new ApplyRepairPaste(id)), ship.RepairPaste > 0 && wear > 0,
+            disabledReason: ship.RepairPaste <= 0 ? "NO REPAIR PACKS" : wear <= 0 ? "NO MODULE WEAR TO PATCH" : null);
         Button(new(629, 635, 335, 41), $"RESTORE {serviceSlot.ToString().ToUpperInvariant()}", () =>
-            Apply(new ApplyRepairPaste(id, serviceSlot)), ship.RepairPaste > 0 && slotWear > 0);
+            Apply(new ApplyRepairPaste(id, serviceSlot)), ship.RepairPaste > 0 && slotWear > 0,
+            disabledReason: ship.RepairPaste <= 0 ? "NO REPAIR PACKS" : slotWear <= 0 ? "THIS MODULE HAS NO WEAR" : null);
     }
 }

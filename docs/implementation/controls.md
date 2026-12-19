@@ -16,7 +16,7 @@
 
 The hidden desktop helm run reported 1024×640 and 1280×720 compact layouts, 1920×1200 wide layout, and an Ironman restore reason visible to keyboard focus with no activation. Captures 140–145 were reviewed afterward. Run the same harness with `FAR_CLAIM_HELM_CAPTURE=1 dotnet run --project src/FarClaim.Desktop -c Release --no-build -- --capture /tmp/far-claim-helm`.
 
-The acceptance sessions described in the research cover additional evidence. Open checks include native Retina pointer behavior and adjacent-marker inspection (05), an independent fresh player (07 and 17), subjective saturated grayscale and audio-only contact identification (15), and a new like-for-like commercial screenshot comparison (25). Some older disabled controls still supply no specific reason, and the controller keeps fixed deck navigation and analog axes.
+The acceptance sessions described in the research cover additional evidence. Open checks include native Retina pointer behavior and adjacent-marker inspection (05), an independent fresh player (07 and 17), subjective saturated grayscale and audio-only contact identification (15), and a new like-for-like commercial screenshot comparison (25). Every deck control that can be unavailable now supplies a specific reason; `python3 scripts/check_disabled_reasons.py` audits all Button, Control and TabButton call sites in `src/FarClaim.Desktop` and reports zero disabled controls without a `disabledReason`. The controller keeps fixed deck navigation and analog axes.
 
 ## macOS VoiceOver announcements
 
