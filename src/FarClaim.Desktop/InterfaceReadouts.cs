@@ -56,7 +56,8 @@ internal sealed partial class FarClaimGame
                 if (rock.Scanned && rock.Units > 0)
                     nearest = Math.Min(nearest, System.Numerics.Vector2.Distance(ship.Position, rock.Position) - rock.Bounds);
         if (aimed is null && float.IsPositiveInfinity(nearest)) return null;
-        if (full) return (MiningJob.HoldFull, 0);
+        // A live core can still vent material even when no more cargo will fit.
+        if (full && campaign.State.PulseTarget == null && ActiveTool != 3) return (MiningJob.HoldFull, 0);
         switch (Campaign.CutterStatus(ship))
         {
             case CutterState.Cooling: return (MiningJob.Cooling, 0);

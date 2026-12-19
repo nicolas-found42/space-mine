@@ -134,7 +134,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "162-mining-extracting";
                 break;
             case 18:
-                // Releasing the cutter drops back to ready; a full hold overrides every other state.
+                // Releasing the cutter drops back to ready. A full hold overrides ordinary extraction.
                 navCooldown = 0;
                 ReadInput(1d / Campaign.TicksPerSecond, default, default, true);
                 if (AssessMiningJob(campaign.Flagship, campaign.Local)?.Job != MiningJob.Ready)
@@ -213,9 +213,23 @@ internal sealed partial class FarClaimGame
                 obstacle.Position = ship.Position + Campaign.Unit(ship.Heading) * 70;
                 if (AssessMiningJob(ship, campaign.Local) is not (MiningJob.WaitingForRange, 0))
                     throw new InvalidOperationException("A ship between the bow and the seam failed to block the sight.");
+                obstacle.Position += new System.Numerics.Vector2(0, 500);
+                ship.Cargo = new(Ore: ship.Capacity);
+                ship.Heat = 0;
+                RunTicks(Campaign.StepTime, new(0, 0, false, false, false, false, Pulse: true));
+                if (campaign.State.PulseTarget != rock.Id || campaign.State.PulseEnergy <= 0)
+                    throw new InvalidOperationException("The full-hold pulse fixture did not energize the core.");
+                campaign.State.PulseEnergy = 95;
+                captureNext = "163b-full-hold-pulse";
                 Console.WriteLine("Cutter lock matched simulation, release, cooldown, heat guard, burnout, pulse, skim, brownout and obstruction.");
                 break;
             }
+            case 27:
+                Expect("Release ", "A full hold hid the pulse release warning.");
+                Expect("100% VENTS", "A full hold hid the pulse energy band.");
+                if (Shown("Cutting paused") || Shown("HOLD FULL"))
+                    throw new InvalidOperationException("The cockpit reported a stopped cutter during an active pulse.");
+                break;
             case 30:
             {
                 campaign = Campaign.New();
