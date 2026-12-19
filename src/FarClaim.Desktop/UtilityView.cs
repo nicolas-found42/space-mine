@@ -5,48 +5,122 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private void DrawUtilityMount(RigKit kit, Vector2 center, Vector2 forward, Vector2 side, float size, bool offline, bool hot)
+    private void DrawUtilityMount(RigKit kit, Vector2 center, Vector2 forward, Vector2 side, float size,
+        bool offline, bool hot, HullLayout layout, Hull hull, Banner banner)
     {
         if (kit == RigKit.Empty) return;
-        var rail = center + forward * .055f + side * .27f;
-        var end = rail + side * .09f;
-        draw.Line(rail - side * .08f, end, Ink.Border, size * .065f);
-        draw.Line(rail - side * .08f, end, Ink.Dim, size * .023f);
-        if (offline)
+        var well = new Color(13, 19, 25);
+        var body = new Color(57, 70, 79);
+        var edge = new Color(156, 161, 155);
+        var copper = new Color(161, 108, 65);
+        var signal = offline ? new Color(90, 91, 83) : Ink.Mint;
+        var across = new Vector2(-forward.Y, forward.X);
+        var sign = Vector2.Dot(side, across) < 0 ? -1 : 1;
+        Vector2 root;
+        if (layout.Custom)
         {
-            draw.Line(end - forward * .054f, end + forward * .054f, Ink.Dim, size * .044f);
-            draw.Line(rail, end, Ink.Amber, size * .018f);
-            return;
+            var cell = UtilityFoot(layout, sign);
+            var offset = HullFootprint.Offset(cell);
+            root = center + (forward * offset.X + across * offset.Y + side * .22f) * .151f;
         }
+        else
+        {
+            var socket = Procedural.StockUtilitySocket(banner, hull, sign);
+            root = center + forward * socket.X + across * socket.Y;
+        }
+
+        // The two hinges meet inside the armor. The kit sits on the outer bearing just past the rail.
+        var rail = root + side * .072f;
+        var head = rail + side * .026f;
+        void Stroke(Vector2 a, Vector2 b, float width, Color tint) => draw.Line(a, b, tint, size * width);
+        Stroke(root - forward * .048f, root + forward * .048f, .089f, well);
+        Stroke(root - forward * .041f, root + forward * .041f, .061f, body);
+        Stroke(root, rail, .083f, well);
+        Stroke(root, rail, .052f, body);
+        Stroke(root - forward * .013f, rail - forward * .013f, .014f, edge);
+        Stroke(rail - forward * .052f, rail + forward * .052f, .057f, well);
+        Stroke(rail - forward * .044f, rail + forward * .044f, .034f, copper);
+
         switch (kit)
         {
             case RigKit.Radiator:
-            case RigKit.Brake:
+                // The three fins stay distinct when retracted. Only a powered, hot bank unfurls.
                 for (var i = -1; i <= 1; i++)
                 {
-                    var fin = rail + forward * (i * .04f);
-                    if (kit == RigKit.Radiator && hot) fin += side * .05f + forward * (i * .03f);
-                    draw.Line(fin, fin + side * .105f - forward * (kit == RigKit.Brake ? .075f : 0), Ink.Text, size * .021f);
+                    var foot = head + forward * (i * .039f);
+                    var tip = foot + side * (!offline && hot ? .119f : .063f)
+                        + forward * (!offline && hot ? i * .028f : 0);
+                    Stroke(foot, tip, .030f, well);
+                    Stroke(foot + side * .009f, tip, .018f, offline ? body : edge);
+                    if (!offline && hot) Stroke(foot, foot + (tip - foot) * .56f, .012f, copper);
                 }
                 break;
+            case RigKit.Brake:
+                var heel = head - forward * .087f + side * .054f;
+                var toe = head + forward * .047f + side * .031f;
+                Stroke(heel, toe, .083f, well);
+                Stroke(heel, toe, .057f, body);
+                Stroke(heel + side * .023f, toe + side * .023f, .025f, offline ? body : edge);
+                Stroke(heel, toe, .013f, copper);
+                break;
             case RigKit.Aperture:
-                draw.Line(end - forward * .082f, end + forward * .082f, Ink.Mint, size * .026f);
+                Stroke(head - forward * .085f, head + forward * .085f, .080f, well);
+                Stroke(head - forward * .075f, head + forward * .075f, .057f, body);
+                Stroke(head - forward * .056f, head + forward * .056f, .028f, signal);
+                Stroke(head - side * .023f, head + side * .023f, .017f, well);
                 break;
             case RigKit.Winch:
-                draw.Circle(end, size * .049f, Ink.Amber, size * .018f, 12);
+                Stroke(head - forward * .057f, head + forward * .054f, .093f, well);
+                Stroke(head - forward * .047f, head + forward * .045f, .067f, body);
+                for (var rib = -1; rib <= 1; rib++)
+                {
+                    var wrap = head + forward * (rib * .022f);
+                    Stroke(wrap - side * .035f, wrap + side * .035f, .014f, offline ? edge : copper);
+                }
                 break;
             case RigKit.Charger:
-                draw.Circle(end, size * .05f, Ink.Mint, size * .026f, 4);
+                Stroke(head - forward * .058f, head + forward * .061f, .086f, well);
+                Stroke(head - forward * .049f, head + forward * .047f, .062f, body);
+                Stroke(head - forward * .031f - side * .017f, head + forward * .027f - side * .017f, .018f, signal);
+                Stroke(head - forward * .031f + side * .017f, head + forward * .027f + side * .017f, .018f, signal);
                 break;
             case RigKit.PointDefence:
-                draw.Circle(end, size * .036f, Ink.Text, size * .022f, 8);
-                draw.Line(end, end + forward * .07f + side * .03f, Ink.Amber, size * .02f);
+                var barrel = head + forward * .083f + side * .025f;
+                Stroke(head - forward * .045f, head + forward * .035f, .081f, well);
+                Stroke(head - forward * .035f, head + forward * .022f, .056f, body);
+                Stroke(head, barrel, .038f, well);
+                Stroke(head, barrel, .021f, offline ? body : edge);
+                Stroke(barrel - forward * .018f, barrel, .026f, copper);
                 break;
-            default:
-                draw.Line(end - forward * .054f, end + forward * .054f,
-                    Ink.Amber, size * .044f);
+            case RigKit.Resonator:
+                Stroke(head - forward * .063f, head + forward * .063f, .095f, well);
+                Stroke(head - forward * .050f, head + forward * .050f, .062f, body);
+                Stroke(head - forward * .051f + side * .042f, head - forward * .017f, .028f, edge);
+                Stroke(head + forward * .051f + side * .042f, head + forward * .017f, .028f, edge);
+                Stroke(head - forward * .029f - side * .021f, head + forward * .029f - side * .021f,
+                    .013f, offline ? body : signal);
                 break;
         }
+    }
+
+    private static int UtilityFoot(HullLayout layout, int side)
+    {
+        // Prefer an unused outboard panel near the aft half of the hull, then the outer edge of the
+        // keel. The auxiliary collar and bridge keep their deck space even on a crowded fit.
+        var best = HullLayout.Stern;
+        var bestScore = int.MinValue;
+        for (var cell = 0; cell < HullLayout.CellCount; cell++)
+        {
+            if (!layout.Occupied(cell) || cell == layout.BridgeCell) continue;
+            var row = cell / HullLayout.Width - 1;
+            if (row * side < 0 || row == 0 && layout.Occupied(cell + side * HullLayout.Width)) continue;
+            var score = (row == side ? 6 : 0) - Math.Abs(cell % HullLayout.Width - 1) * 2;
+            if (cell == layout.ServiceCell && layout.ServiceClear) score -= 10;
+            if (score <= bestScore) continue;
+            best = cell;
+            bestScore = score;
+        }
+        return best;
     }
 
     private void DrawRigs()

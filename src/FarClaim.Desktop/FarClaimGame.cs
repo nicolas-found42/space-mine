@@ -1488,6 +1488,7 @@ internal sealed partial class FarClaimGame : Game
         audio.Dispose();
         effects.Clear();
         draw.Dispose();
+        DisposeDriveTextures();
         ClearFragmentTextures();
         art.Dispose();
         frame.Dispose();

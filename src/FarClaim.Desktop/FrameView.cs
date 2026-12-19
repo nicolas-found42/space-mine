@@ -28,21 +28,31 @@ internal sealed partial class FarClaimGame
         Button(new(737, 654, 228, 39), "BACK TO PARTS", () => framePage = false);
     }
 
-    private void DrawFramePlates(ShipFrame frame, Vector2 center, Vector2 forward, Vector2 across, float size)
+    private static Color FramePlateTint(Framing material) => material switch
     {
-        void Plate(Framing section, float x)
+        Framing.Ceramic => new(249, 237, 207),
+        Framing.Laminate => new(157, 213, 206),
+        Framing.Carbon => new(112, 128, 144),
+        _ => new(211, 218, 223)
+    };
+
+    private void DrawFramePlates(Ship ship, Vector2 center, Vector2 forward, Vector2 across, float size)
+    {
+        var frame = ship.Fit.Frame;
+        var heading = MathF.Atan2(forward.Y, forward.X);
+        void Plate(Framing section, float station)
         {
             if (section == Framing.Alloy) return;
-            var tint = section switch { Framing.Ceramic => Ink.Text, Framing.Laminate => Ink.Mint, _ => Ink.Faint };
             for (var side = -1; side <= 1; side += 2)
             {
-                var midpoint = center + forward * x + across * (.112f * side);
-                draw.AaLine(midpoint - forward * .075f, midpoint + forward * .075f, Ink.Background, size * .057f);
-                draw.AaLine(midpoint - forward * .065f, midpoint + forward * .065f, tint, size * .036f);
+                var socket = Procedural.StockFrameSocket(ship.Banner, ship.Hull, side, station);
+                var midpoint = center + forward * socket.X + across * socket.Y;
+                draw.Sprite(art.ModularDeck, midpoint, size * .124f, size * .054f, heading,
+                    FramePlateTint(section), Procedural.DeckRegion(DeckPart.FramePlate));
             }
         }
-        Plate(frame.Bow, .19f);
-        Plate(frame.Spine, 0);
-        Plate(frame.Stern, -.19f);
+        Plate(frame.Bow, .34f);
+        Plate(frame.Spine, -.03f);
+        Plate(frame.Stern, -.57f);
     }
 }

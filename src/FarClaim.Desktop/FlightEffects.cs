@@ -17,11 +17,7 @@ internal sealed partial class FlightEffects
         public NoticeKind Kind;
     }
 
-    private const int BeamLimit = 100;            // simultaneous beams, the list is sized for it up front
-    private const float BeamSeconds = 0.075f;     // s a beam segment stays lit
     private const float Drag = 1.9f;              // 1/s, velocity decay rate of debris in the sector medium
-    private const float ExhaustRate = 60f;        // particles/s per engine: one per call at 60 Hz
-    private const int ExhaustBurstLimit = 4;      // particles per call, covers frames down to 15 Hz
     private const float EdgeFade = 24f;           // screen px over which effects fade before the safe boundary
     private const float Hemisphere = MathF.PI;    // rad, ejecta spread around the surface normal
     private const float ImpulseShare = 0.908f;    // 1 / mean(1/sqrt(s)) for s uniform in [0.4, 1.4]: keeps mean speed
@@ -35,12 +31,6 @@ internal sealed partial class FlightEffects
     public int ActiveParticles => count;
     public int DrawnParticles { get; private set; }
     private readonly Random random = new(71917);
-    private readonly List<(Vector2 From, Vector2 To, Color Color, float Left, bool Soft)> beams = new(BeamLimit);
-    private const int HitLimit = 24;
-    private readonly record struct HitMark(Vector2 Center, float Radius, float Angle, Color Tint, ImpactOutcome Impact,
-        float Left, float Duration, bool Player, bool Soft);
-    private readonly List<HitMark> hits = new(HitLimit);
-    private float frameSeconds;
 
     public static Color ToolColor(Module? emitter, Color fallback) => emitter switch
     {
@@ -51,7 +41,7 @@ internal sealed partial class FlightEffects
         _ => fallback
     };
 
-    public void Clear() { count = 0; replace = 0; beams.Clear(); hits.Clear(); ClearWreckage(); }
+    public void Clear() { count = 0; replace = 0; ClearMiningEffects(); hits.Clear(); discharges.Clear(); ClearWreckage(); }
 
     public void Receive(Signal signal, bool reduced, bool playerHit = false)
     {
@@ -62,19 +52,25 @@ internal sealed partial class FlightEffects
         switch (signal.Kind)
         {
             case NoticeKind.Beam:
-                if (beams.Count < BeamLimit) beams.Add((from, to, ToolColor(signal.Emitter, material), BeamSeconds, reduced));
-                // Ablated material leaves the face the beam strikes, back toward the emitter.
-                Burst(to, material, reduced ? 1 : 3, 58, 0.35f, 4, NoticeKind.Beam, from - to, Hemisphere);
+                ReceiveBeam(signal, from, to, material, reduced);
+                break;
+            case NoticeKind.Shot:
+                ReceiveShot(signal, from, tint, reduced);
                 break;
             case NoticeKind.Hit:
-                ReceiveHit(signal.Impact, from, to, tint, reduced, playerHit);
+                ReceiveHit(signal.Impact, from, to, tint, material, reduced, playerHit);
                 break;
             case NoticeKind.Break:
+                if (signal.Source.HasValue && signal.Emitter.HasValue && signal.Subject is null)
+                {
+                    ReceiveCutRelease(from, to, material, reduced);
+                    break;
+                }
                 Burst(from, material, reduced ? 3 : 10, 93, 0.42f, 2.4f, NoticeKind.Break, Vector2.Zero, MathF.Tau);
                 if (!reduced) Add(from, Vector2.Zero, material, 0.15f, 32, NoticeKind.Break);
                 break;
             case NoticeKind.Collect:
-                Burst(to, material, reduced ? 3 : 7, 37, 0.27f, 4, NoticeKind.Collect, Vector2.Zero, MathF.Tau);
+                ReceiveIntake(from, to, material, reduced);
                 break;
             case NoticeKind.Scan:
                 Add(from, Vector2.Zero, tint, 0.85f, to.X, NoticeKind.Scan, scanHeading: signal.ScanHeading);
@@ -82,45 +78,6 @@ internal sealed partial class FlightEffects
             case NoticeKind.Claim:
                 Add(from, Vector2.Zero, tint, 0.7f, 210, NoticeKind.Scan);
                 break;
-        }
-    }
-
-    private void ReceiveHit(ImpactOutcome outcome, Vector2 from, Vector2 center, Color tint, bool reduced, bool player)
-    {
-        var normal = from - center;
-        var shield = outcome is ImpactOutcome.Shield or ImpactOutcome.ShieldBreak;
-        var scrape = outcome == ImpactOutcome.Scrape;
-        var color = shield ? Ink.Cyan : Ink.Mix(tint, Ink.Amber, .42f);
-        var sparks = scrape ? 5 : shield ? 7 : 10;
-        Burst(from, color, reduced ? Math.Min(2, sparks) : sparks, scrape ? 74 : shield ? 63 : 113,
-            scrape ? .21f : shield ? .27f : .46f, shield || scrape ? 4 : 6, NoticeKind.Hit, normal, Hemisphere);
-
-        if (hits.Count >= HitLimit - (player ? 0 : 5))
-        {
-            if (!player) return;
-            var other = hits.FindIndex(hit => !hit.Player);
-            hits.RemoveAt(other >= 0 ? other : 0);
-        }
-        var length = Math.Clamp(normal.Length(), 8, 46);
-        var angle = normal.LengthSquared() > 1 ? MathF.Atan2(normal.Y, normal.X) : -.75f;
-        var life = scrape ? .21f : shield ? .25f : .32f;
-        hits.Add(new(center, length, angle, color, outcome, life, life, player, reduced));
-    }
-
-    public void Exhaust(Vector2 at, Vector2 heading, Color tint, float power)
-    {
-        if (!(power > 0f)) power = 0f; // also maps NaN to idle
-        // Emission is a rate, not a per-call count: the expected number this frame is rounded stochastically so the
-        // long-run density is the same at any frame rate.
-        var emit = Math.Min(ExhaustBurstLimit, (int)(ExhaustRate * frameSeconds + random.NextSingle()));
-        var reverse = MathF.Atan2(heading.Y, heading.X) + MathF.PI;
-        for (var i = 0; i < emit; i++)
-        {
-            var angle = reverse + (random.NextSingle() - 0.5f) * 0.45f;
-            var velocity = new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (40 + 95 * power);
-            var life = 0.25f + random.NextSingle() * 0.26f;
-            var age = frameSeconds * i / emit; // spread a multi-particle frame along the trail
-            Add(at + velocity * age, velocity, tint, life, 3 + power * 3, NoticeKind.Shot, age);
         }
     }
 
@@ -173,12 +130,7 @@ internal sealed partial class FlightEffects
 
     public void Update(float dt)
     {
-        if (!(dt > 0f) || float.IsInfinity(dt))
-        {
-            frameSeconds = 0f;
-            return;
-        }
-        frameSeconds = dt;
+        if (!(dt > 0f) || float.IsInfinity(dt)) return;
         UpdateWreckage(dt);
         var keep = MathF.Exp(-Drag * dt);
         var glide = (1f - keep) / Drag; // exact integral of the decaying velocity over dt
@@ -194,40 +146,25 @@ internal sealed partial class FlightEffects
             item.Position += item.Velocity * glide;
             item.Velocity *= keep;
         }
-        for (var i = beams.Count - 1; i >= 0; i--)
-        {
-            var item = beams[i];
-            item.Left -= dt;
-            if (item.Left <= 0) beams.RemoveAt(i);
-            else beams[i] = item;
-        }
-        for (var i = hits.Count - 1; i >= 0; i--)
-        {
-            var mark = hits[i];
-            var left = mark.Left - dt;
-            if (left <= 0) hits.RemoveAt(i);
-            else hits[i] = mark with { Left = left };
-        }
+        UpdateMiningEffects(dt);
+        UpdateWeaponEffects(dt);
     }
 
-    public bool HasEmissiveSources => beams.Count != 0 || hits.Count != 0;
+    public bool HasEmissiveSources => HasMiningEmission || hits.Count != 0;
 
     public void DrawEmission(Drawing draw, Matrix projection, Rectangle safe)
     {
-        foreach (var beam in beams)
-        {
-            if (beam.Soft || !safe.Contains(Vector2.Transform(beam.To, projection).ToPoint())) continue;
-            draw.Glow(beam.To, 26, Ink.Alpha(beam.Color, 115));
-        }
+        DrawMiningEmission(draw, projection, safe);
         foreach (var hit in hits)
         {
-            if (hit.Soft || !hit.Player || hit.Impact is ImpactOutcome.Scrape or ImpactOutcome.None ||
-                !safe.Contains(Vector2.Transform(hit.Center, projection).ToPoint())) continue;
-            draw.Glow(hit.Center, hit.Radius * 1.8f, Ink.Alpha(hit.Tint, (int)(84 * hit.Left / hit.Duration)));
+            if (hit.Soft || !hit.Player || hit.Impact == ImpactOutcome.Scrape) continue;
+            var reveal = RevealProjected(hit.Contact, projection, safe, 15, projection.M11);
+            if (reveal <= 0f) continue;
+            draw.Glow(hit.Contact, 22, Ink.Alpha(hit.Tint, (int)(62 * reveal * hit.Left / hit.Duration)));
         }
     }
 
-    public void Draw(Drawing draw, Matrix projection, Rectangle safe, bool sparse)
+    public void Draw(Drawing draw, Matrix projection, Rectangle safe, bool sparse, ShipId? toolShip = null, float toolInset = 0)
     {
         var zoom = projection.M11;
         // 1 well inside the safe region, falling to 0 where the effect's extent would touch its edge.
@@ -240,55 +177,8 @@ internal sealed partial class FlightEffects
             return room >= EdgeFade ? 1f : room > 0f ? room / EdgeFade : 0f; // NaN fails both tests
         }
 
-        foreach (var beam in beams)
-        {
-            var reveal = Math.Min(Reveal(beam.From, 12), Reveal(beam.To, 25));
-            if (reveal <= 0f) continue;
-            // Selective bloom stack: wide soft wings, mid halo, hot core, white incandescence and emitter spill.
-            draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)((beam.Soft ? 168 : 220) * reveal)), 3);
-            if (beam.Soft) continue;
-            draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)(24 * reveal)), 22);
-            draw.Line(beam.From, beam.To, Ink.Alpha(beam.Color, (int)(48 * reveal)), 13);
-            draw.AaLine(beam.From, beam.To, Ink.Alpha(Color.White, (int)(140 * reveal)), 1);
-            draw.Bloom(beam.From, 34, Ink.Alpha(beam.Color, (int)(110 * reveal)), .85f);
-            draw.Bloom(beam.To, 62, Ink.Alpha(Ink.Mix(beam.Color, Color.White, .25f), (int)(165 * reveal)), 1f);
-        }
-        foreach (var mark in hits)
-        {
-            if (sparse && !mark.Player) continue;
-            var radius = mark.Radius + (mark.Impact == ImpactOutcome.ShieldBreak ? 6 : 3);
-            var reveal = Reveal(mark.Center, radius + 9);
-            if (reveal <= 0f) continue;
-            var fade = mark.Left / mark.Duration;
-            var color = Ink.Alpha(mark.Tint, (int)(215 * reveal * fade));
-            if (mark.Impact is ImpactOutcome.Shield or ImpactOutcome.ShieldBreak)
-            {
-                var spread = mark.Impact == ImpactOutcome.ShieldBreak ? 1.48f : .72f;
-                if (mark.Impact == ImpactOutcome.ShieldBreak)
-                {
-                    // Shield-break arcs carry the bloom budget: a wide broken halo plus a hot inner fracture arc.
-                    draw.Arc(mark.Center, radius + 8, mark.Angle - spread, spread * 2, Ink.Fade(color, .32f), 6.5f, 22);
-                    if (!mark.Soft) draw.Bloom(mark.Center, radius * 2.6f, Ink.Alpha(mark.Tint, (int)(190 * reveal * fade)), 1.15f);
-                    draw.AaArc(mark.Center, radius, mark.Angle - spread, spread * 2, color, 2.8f, 18);
-                    draw.AaArc(mark.Center, radius + 5, mark.Angle - .56f, 1.12f, Ink.Mix(color, Color.White, .25f), 2.2f, 14);
-                }
-                else draw.AaArc(mark.Center, radius, mark.Angle - spread, spread * 2, color, 2.6f, 17);
-            }
-            else
-            {
-                var outwards = new Vector2(MathF.Cos(mark.Angle), MathF.Sin(mark.Angle));
-                var across = new Vector2(-outwards.Y, outwards.X);
-                var contact = mark.Center + outwards * mark.Radius;
-                if (mark.Impact == ImpactOutcome.Scrape)
-                    draw.AaLine(contact - across * 7, contact + across * 7, color, 1.8f);
-                else
-                {
-                    var vertex = contact + outwards * 4;
-                    draw.AaLine(contact - across * 7 - outwards * 3, vertex, color, 2.4f);
-                    draw.AaLine(vertex, contact + across * 7 - outwards * 3, color, 2.4f);
-                }
-            }
-        }
+        DrawMiningEffects(draw, projection, safe, sparse, toolShip, toolInset);
+        DrawWeaponEffects(draw, projection, safe, sparse);
         var shown = 0;
         DrawnParticles = 0;
         for (var i = count - 1; i >= 0; i--)

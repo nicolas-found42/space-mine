@@ -22,7 +22,7 @@ internal sealed partial class FarClaimGame
         public void Prepare()
         {
             var body = rock.Shape;
-            Result = new(body.Rows, ShadeFragment(body, key.Biome, key.Material, sample, tint, parallel: false));
+            Result = new(body.Rows, ShadeFragment(body, key.Biome, key.Material, sample, tint, parallel: false, intact: rock.Body is null));
         }
     }
 
@@ -136,7 +136,7 @@ internal sealed partial class FarClaimGame
             Procedural.Materials[(int)material], parallel: true);
 
     private static Color[] ShadeFragment(RockBody body, Biome biome, Material material,
-        Func<int, int, Color> sample, Color tint, bool parallel)
+        Func<int, int, Color> sample, Color tint, bool parallel, bool intact = false)
     {
         var angle = -body.Source * .67f;
         var axis = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
@@ -144,6 +144,18 @@ internal sealed partial class FarClaimGame
         const int scale = FragmentBakeScale;
         const int size = FragmentBakeSize;
         float Fill(int x, int y) => body.Solid(x, y) ? 1 : 0;
+        // Only missing cells from the original parent expose a mineral face. A
+        // rescaled or detached piece still uses its parent's grid and source.
+        var parent = intact ? null : RockBody.Whole(new Rock { Id = new(body.Source), Radius = 1 });
+        var exposed = new uint[RockBody.Size];
+        if (parent != null)
+            for (var y = 0; y < RockBody.Size; y++)
+            {
+                var removed = parent.Rows[y] & ~body.Rows[y];
+                exposed[y] |= (removed << 1) | (removed >> 1);
+                if (y > 0) exposed[y - 1] |= removed;
+                if (y + 1 < RockBody.Size) exposed[y + 1] |= removed;
+            }
         var averaged = new float[RockBody.Size * RockBody.Size];
         for (var y = 0; y < RockBody.Size; y++)
         for (var x = 0; x < RockBody.Size; x++)
@@ -187,6 +199,17 @@ internal sealed partial class FarClaimGame
                 if (MathF.Abs(split) < .045f && light > .48f) light = 1;
                 var glass = Color.Lerp(new Color(12, 43, 90), new Color(176, 251, 255), light);
                 shade = Color.Lerp(shade, glass, .81f);
+            }
+            // Keep mineral bands on the remaining side of a cut. Light
+            // catches the lip, then falls off into the dark of the kerf.
+            if ((exposed[y / scale] & (1u << (x / scale))) != 0)
+            {
+                var depth = MathHelper.Lerp(e, f, v - j);
+                var grain = ((x * 17 ^ y * 29 ^ body.Source) & 15) / 15f;
+                var stratum = MathF.Sin(uv.X * 103 + uv.Y * 57 + grain * .75f);
+                var lip = Math.Clamp(1 - MathF.Abs(depth - .54f) * 12, 0, 1);
+                var core = Color.Lerp(new Color(28, 25, 33), tint, .22f + .14f * stratum + grain * .16f);
+                shade = Color.Lerp(shade, Color.Lerp(core, tint, lip * .74f), .86f);
             }
             if (coverage < 1)
             {
@@ -248,27 +271,7 @@ internal sealed partial class FarClaimGame
             if (rock.NotchTicks >= Campaign.SplitTicks / 2)
                 draw.Circle(contact, 5.2f * scale, Ink.Amber, .7f * scale, 6);
         }
-        foreach (var scar in body.Scars)
-        {
-            var cell = new Numerics(scar.Cell % RockBody.Size + .5f, scar.Cell / RockBody.Size + .5f);
-            var start = point + X(body.Offset(cell)) * scale;
-            var fraction = Math.Clamp(scar.Work / Campaign.Hardness(rock), 0, 1);
-            var direction = body.Center - cell;
-            if (direction.LengthSquared() <= .01f) continue;
-            direction = Numerics.Normalize(direction);
-            var cross = new Numerics(-direction.Y, direction.X);
-            draw.Glow(start, (6 + fraction * 18) * scale, Ink.Alpha(Ink.Amber, 110));
-            var prev = start;
-            for (var k = 1; k <= 1 + fraction * 8; k++)
-            {
-                var q = cell + direction * k + cross * (.7f * MathF.Sin(k * 2.3f + scar.Cell));
-                if (!body.Solid((int)q.X, (int)q.Y)) break;
-                var next = point + X(body.Offset(q)) * scale;
-                draw.Line(prev, next, Ink.Alpha(Ink.Background, 210), 1.85f * scale);
-                draw.Line(prev, next, Ink.Mix(Ink.Amber, Ink.Text, fraction), .78f * scale);
-                prev = next;
-            }
-        }
+        if (body.Scars.Count > 0) DrawScarEmbers(rock, point, scale);
     }
 
     // Research note 28: tell the pilot whether a cut opening admits the hull. The

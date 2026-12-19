@@ -1,15 +1,15 @@
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 
 namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    // Research note 12: the Wren carries work lamps of the same material as Wake Exchange's
-    // berth lamps. The baked lamps sit at the front of the two cargo rails; the pools they
-    // cast are a small local layer attached to those sockets and turned with the hull.
-    internal static readonly Color WorkLamp = new(175, 232, 225);
-    internal static readonly Vector2 WorkLampSocket = new(.32f, .43f); // hull tile units, half-size
+    // The two recessed optic faces are stamped at these coordinates in the Wren tile.
+    internal static readonly Color WorkLamp = new(254, 222, 171);
+    internal static readonly Vector2 WorkLampSocket = new(.16f, .215f); // fractions of the full sprite
+    private Texture2D? workLampCone;
 
     private readonly List<(Vector2 Lamp, Vector2 Pool)> drawnWorkLamps = [];
 
@@ -17,7 +17,7 @@ internal sealed partial class FarClaimGame
     {
         var forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
         var across = new Vector2(-forward.Y, forward.X);
-        var lamp = center + forward * (WorkLampSocket.X * size * .5f) + across * (side * WorkLampSocket.Y * size * .5f);
+        var lamp = center + forward * (WorkLampSocket.X * size) + across * (side * WorkLampSocket.Y * size);
         // The pools converge a little ahead of the cutter lip, where the rig works the rock.
         var pool = lamp + forward * (size * .62f) - across * (side * size * .08f);
         return (lamp, pool);
@@ -26,12 +26,23 @@ internal sealed partial class FarClaimGame
     private void DrawWorkLamps(Ship ship, Vector2 center, float size)
     {
         drawnWorkLamps.Clear();
-        var strength = settings.LowFlash || settings.FieldLegibility ? .6f : 1f;
+        var strength = settings.LowFlash || settings.FieldLegibility ? .54f : 1f;
+        var cone = workLampCone ??= Procedural.Texture(GraphicsDevice, 64, 32, (x, y) =>
+        {
+            var along = (x + .5f) / 64f;
+            var across = Math.Abs((y + .5f) / 16f - 1f);
+            var spread = .19f + along * .75f;
+            var edge = Math.Clamp(1f - across / spread, 0f, 1f);
+            var falloff = 1f - along;
+            return new Color(255, 255, 255, (int)(255f * edge * edge * falloff));
+        });
         for (var side = -1; side <= 1; side += 2)
         {
             var (lamp, pool) = WorkLampAt(center, ship.Heading, size, side);
-            draw.Glow(pool, size * .7f, Ink.Alpha(WorkLamp, (int)(62 * strength)));
-            draw.Glow(lamp, size * .17f, Ink.Alpha(WorkLamp, (int)(165 * strength)));
+            var aim = pool - lamp;
+            draw.Sprite(cone, lamp + aim * .5f, aim.Length(), size * .32f, MathF.Atan2(aim.Y, aim.X),
+                Ink.Alpha(WorkLamp, (int)(95 * strength)));
+            draw.Glow(lamp, size * .095f, Ink.Alpha(WorkLamp, (int)(120 * strength)));
             drawnWorkLamps.Add((lamp, pool));
         }
     }
@@ -46,7 +57,7 @@ internal sealed partial class FarClaimGame
         var forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
         for (var side = -1; side <= 1; side += 2)
         {
-            var expected = center + Vector2.Transform(new Vector2(WorkLampSocket.X, side * WorkLampSocket.Y) * size * .5f, Matrix.CreateRotationZ(heading));
+            var expected = center + Vector2.Transform(new Vector2(WorkLampSocket.X, side * WorkLampSocket.Y) * size, Matrix.CreateRotationZ(heading));
             var (lamp, pool) = drawnWorkLamps[(side + 1) / 2];
             if (Vector2.Distance(lamp, expected) > .5f)
                 throw new InvalidOperationException($"A work lamp left its rail socket at heading {MathHelper.ToDegrees(heading):0}: {lamp} vs {expected}.");

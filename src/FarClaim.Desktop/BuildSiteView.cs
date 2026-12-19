@@ -1,6 +1,5 @@
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 
 namespace FarClaim.Desktop;
 
@@ -12,77 +11,148 @@ internal sealed partial class FarClaimGame
     // The last build site drawn in flight, for the probe.
     private BuildSiteFrame? drawnBuildSite;
 
-    // Research note 03: a yard project shows a construction frame and material pods at the
-    // build site beyond the shipyard module. Pods fill by delivered over required stock and
-    // the cradle ribs and hull ghost fill with assembly work.
+    // A slipway fixed to the shipyard rails. The exposed ribs fill with assembly
+    // work, and the pod windows show exactly how much usable stock has arrived.
     private void DrawBuildSite(Port port, Sector current, Vector2 axis, float angle, float size, Color paint)
     {
         if (port.Build is not { } project) return;
-        var assessment = campaign.AssessYard(current.Id);
-        var pods = new List<BuildPod>();
+        var work = campaign.GetYardWorkStatus(current.Id);
+        var assessment = work.Assessment;
+        Span<BuildPod> pods = stackalloc BuildPod[Catalog.Materials.Length];
+        var count = 0;
         foreach (var material in Catalog.Materials)
         {
             var required = project.Materials[material];
             if (required <= 0) continue;
             var delivered = project.Phase == YardPhase.AwaitingFunding
                 ? Math.Clamp(required - assessment.Missing[material], 0, required) : required;
-            pods.Add(new(material, delivered, required));
+            pods[count++] = new(material, delivered, required);
         }
         var progress = project.Phase switch
         {
             YardPhase.ReadyToLaunch => 1f,
-            YardPhase.Building => project.WorkTarget > 0 ? Math.Clamp(project.Work / (float)project.WorkTarget, 0, 1) : 0,
+            YardPhase.Building => work.WorkFraction,
             _ => 0f,
         };
-        drawnBuildSite = new(project.Id, progress, [.. pods]);
+        if (probeDirectory is not null) drawnBuildSite = new(project.Id, progress, pods[..count].ToArray());
 
-        var side = new Vector2(-axis.Y, axis.X);
+        var cross = new Vector2(-axis.Y, axis.X);
         var length = size * .46f;
-        var width = size * .26f;
-        var center = axis * (size * .47f + size * .16f + length * .5f);
-        var inner = center - axis * (length * .5f);
-        var outer = center + axis * (length * .5f);
+        var inner = axis * (size * .585f);
+        var halfWidth = size * .087f;
+        var outerWidth = halfWidth + size * .033f;
+        var footing = new Color(15, 21, 28);
+        var girder = new Color(58, 68, 75);
+        var steel = new Color(129, 137, 132);
+        var edge = new Color(172, 171, 151);
+        var panel = Ink.Mix(girder, paint, .44f);
         var stalled = assessment.Condition is not (YardCondition.Working or YardCondition.Idle);
-        var frame = Ink.Alpha(Color.Lerp(paint, Ink.Text, .35f), 190);
+        var exitLamp = stalled ? Ink.Amber : project.Phase == YardPhase.ReadyToLaunch ? Ink.Mint : Ink.Mix(Ink.Faint, panel, .45f);
 
-        // Tether to the shipyard module, then the cradle: two rails, open at the launch end.
-        draw.Dash(axis * (size * .47f + size * .1f), inner, Ink.Alpha(frame, 140), 7, 1.4f);
-        for (var sign = -1; sign <= 1; sign += 2)
-            draw.Line(inner + side * (sign * width * .5f), outer + side * (sign * width * .5f), frame, 2.2f);
-        const int Ribs = 6;
+        Vector2 Slip(float along, float across = 0) => inner + axis * (length * along) + cross * across;
+
+        // Exposed cross girders underneath the workpiece. Unbuilt girders retain
+        // the outline of the rig and completed ones carry the manufactured deck.
+        const int Ribs = 8;
         for (var rib = 0; rib < Ribs; rib++)
         {
-            var at = rib / (Ribs - 1f);
-            var point = Vector2.Lerp(inner, outer, at * .82f);
+            var along = (rib + .4f) * .9f / Ribs;
             var built = progress >= (rib + .5f) / Ribs;
-            draw.Line(point - side * (width * .5f), point + side * (width * .5f),
-                built ? Ink.Alpha(paint, 225) : Ink.Alpha(frame, 85), built ? 2.6f : 1.2f);
+            var start = Slip(along, -halfWidth);
+            var end = Slip(along, halfWidth);
+            draw.Line(start, end, footing, built ? 7.8f : 4);
+            draw.Line(start, end, built ? steel : girder, built ? 5.2f : 2.1f);
+            if (built) draw.Line(start - axis * 1.8f, end - axis * 1.8f, edge, .9f);
         }
 
-        // Hull ghost on the slipway: an outline until work starts, solid when ready to launch.
-        var hullSize = (project.Hull switch { Hull.Capital => Campaign.MaximumShipRadius, Hull.Frigate => 33f, Hull.Hauler => 27f, _ => 20f }) * 2.7f;
-        var hull = art.Ship(project.Buyer, project.Hull);
-        draw.Sprite(hull, center, hullSize, hullSize, angle, Ink.Alpha(Color.White, (int)(75 + 180 * progress)));
-        if (progress is > 0 and < 1)
+        var hullSize = Math.Min(length * .88f, (project.Hull switch
         {
-            var weld = Vector2.Lerp(inner, outer, progress * .82f);
-            draw.Glow(weld, 34, Ink.Alpha(Ink.Amber, reducedMotion ? 120 : (int)(110 + 60 * MathF.Sin(campaign.State.Tick * .25f))));
+            Hull.Capital => Campaign.MaximumShipRadius,
+            Hull.Frigate => 33f,
+            Hull.Hauler => 27f,
+            _ => 20f,
+        }) * 2.7f);
+        var hullCenter = Slip(.47f);
+        if (progress < 1)
+            draw.Sprite(art.EngineeringHull(project.Buyer, project.Hull), hullCenter, hullSize, hullSize, angle,
+                Ink.Alpha(new Color(182, 199, 201), 116));
+        if (progress > 0)
+        {
+            var hull = art.Ship(project.Buyer, project.Hull);
+            var builtPixels = Math.Clamp((int)MathF.Ceiling(hull.Width * progress), 1, hull.Width);
+            var builtWidth = hullSize * builtPixels / hull.Width;
+            draw.Sprite(hull, hullCenter + axis * ((builtWidth - hullSize) * .5f), builtWidth, hullSize,
+                angle, Color.White, new Rectangle(0, 0, builtPixels, hull.Height));
         }
 
-        // Material pods along the near rail, each a capsule filled from its base.
-        for (var i = 0; i < pods.Count; i++)
+        // Two raised trusses extend directly from the module's factory rails.
+        for (var side = -1; side <= 1; side += 2)
+        {
+            var rail = halfWidth * side;
+            var service = outerWidth * side;
+            draw.Line(Slip(0, rail), Slip(.99f, rail), footing, 13);
+            draw.Line(Slip(.06f, service), Slip(.94f, service), footing, 6.5f);
+            for (var brace = 0; brace < 5; brace++)
+            {
+                var along = .055f + brace * .176f;
+                var root = Slip(along, rail);
+                var end = Slip(along + .12f, service);
+                draw.Line(root, end, footing, 5);
+                draw.Line(root, end, girder, 3);
+            }
+            draw.Line(Slip(.06f, service), Slip(.94f, service), steel, 2.1f);
+            draw.Line(Slip(0, rail), Slip(.99f, rail), girder, 8.5f);
+            draw.Line(Slip(.045f, rail - side * 2), Slip(.95f, rail - side * 2), edge, 1.6f);
+            ReadOnlySpan<float> collars = [.05f, .34f, .65f, .93f];
+            foreach (var along in collars)
+            {
+                draw.Line(Slip(along - .035f, rail), Slip(along + .035f, rail), footing, 15);
+                draw.Line(Slip(along - .025f, rail), Slip(along + .025f, rail), panel, 11);
+                draw.Line(Slip(along - .018f, rail - side * 4), Slip(along + .018f, rail - side * 4), steel, 1.8f);
+            }
+            draw.Line(Slip(.922f, rail), Slip(.953f, rail), exitLamp, 3.2f);
+        }
+
+        if (work.ToolsRunning)
+        {
+            var along = .085f + progress * .76f;
+            var contact = Slip(along);
+            for (var side = -1; side <= 1; side += 2)
+            {
+                var carriage = Slip(along, halfWidth * side);
+                var tip = Slip(along + .035f, 5 * side);
+                draw.Line(carriage, tip, footing, 7);
+                draw.Line(carriage, tip, edge, 3.4f);
+                draw.Line(tip, contact, Ink.Alpha(Ink.Amber, 207), 1.65f);
+            }
+            if (!settings.LowFlash) draw.Glow(contact, 26, Ink.Alpha(Ink.Amber, 104));
+        }
+
+        for (var i = 0; i < count; i++)
         {
             var pod = pods[i];
-            var along = Vector2.Lerp(inner, outer, (i + .5f) / Math.Max(pods.Count, 3) * .9f);
-            var spot = along - side * (width * .5f + 15);
+            var along = .06f + (i + .5f) * .88f / Math.Max(count, 3);
+            var bracket = Slip(along, -outerWidth);
+            var spot = bracket - cross * 12;
             var tint = Procedural.Materials[(int)pod.Material];
-            var bottom = spot - axis * 11;
-            var top = spot + axis * 11;
-            draw.Line(bottom - axis * 2, top + axis * 2, Ink.Alpha(Ink.Background, 230), 14);
-            draw.Line(bottom - axis * 2, top + axis * 2, Ink.Alpha(tint, 120), 1.2f);
+            var halfPod = Math.Min(12, length * .33f / Math.Max(count, 3));
+            var bottom = spot - axis * halfPod;
+            var top = spot + axis * halfPod;
+            draw.Line(bracket, spot, footing, 9);
+            draw.Line(bracket, spot, steel, 5.5f);
+            draw.Line(bottom - axis * 2, top + axis * 2, footing, 16);
+            draw.Line(bottom - axis, top + axis, steel, 12);
+            draw.Line(bottom, top, footing, 8.5f);
             var fill = pod.Delivered / (float)pod.Required;
-            if (fill > 0) draw.Line(bottom, Vector2.Lerp(bottom, top, fill), tint, 10);
-            if (fill < 1 && stalled) draw.Circle(spot - side * 12, 2.5f, Ink.Amber, 1.6f, 8);
+            if (fill > 0)
+            {
+                var head = Vector2.Lerp(bottom, top, fill);
+                draw.Line(bottom, head, tint, 7);
+                draw.Line(bottom + cross * 2, head + cross * 2, Ink.Mix(tint, Ink.Text, .4f), 1.5f);
+            }
+            draw.Line(bottom - cross * 5, bottom + cross * 5, tint, 2);
+            if (fill < 1 && stalled)
+                draw.Line(top - cross * 3, top + cross * 3, Ink.Amber, 2.1f);
         }
     }
 
@@ -100,7 +170,7 @@ internal sealed partial class FarClaimGame
         port.Stock = default;
         port.Build = new YardProject(new(campaign.State.NextYardProject++), Banner.Freehold, Hull.Hauler,
             new Load(Alloy: 20, Cells: 8, Silica: 6), 900, 600, 0, YardPhase.AwaitingFunding) { StagedInputs = new(Alloy: 10) };
-        var yard = Campaign.Unit((int)Facility.Shipyard * MathF.PI / 3 + StationAngle) * 180;
+        var yard = Campaign.Unit((int)Facility.Shipyard * MathF.PI / 3) * 180;
         campaign.Flagship.Docked = false;
         campaign.Flagship.Position = yard * 1.9f;
         campaign.Flagship.Velocity = default;

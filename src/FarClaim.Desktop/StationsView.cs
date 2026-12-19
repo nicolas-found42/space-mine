@@ -1176,14 +1176,15 @@ internal sealed partial class FarClaimGame
         draw.Circle(center, assembly * .417f, Ink.Alpha(Cyan, 64), 1.2f);
         draw.Dash(center - axis, center + axis, Ink.Alpha(Cyan, 108), 13);
         DrawShipAssembly(ship, center, assembly, 0, true, engineering: true, proposedFit: preview is null ? null : offered);
-        var sockets = Sockets[(int)ship.Banner];
+        var sockets = EquipmentSockets(ship);
+        var weapons = WeaponSockets(ship);
         var locus = slot switch
         {
-            Slot.Drive => sockets.Engine,
-            Slot.Beam => sockets.Tool,
+            Slot.Drive => DrivePortsFor(ship).RearStarboard,
+            Slot.Beam => weapons.Tool,
             Slot.Hold => sockets.Cargo,
             Slot.Scanner => sockets.Scanner,
-            Slot.Gun => sockets.Gun,
+            Slot.Gun => weapons.Gun,
             Slot.Shield => new Vector2(0, -.15f),
             Slot.Plant => PlantSocket,
             _ => Vector2.Zero

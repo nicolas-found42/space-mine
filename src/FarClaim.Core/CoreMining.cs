@@ -34,8 +34,8 @@ public sealed partial class Campaign
             if (input.Brake) gain = Math.Clamp((low + high) / 2f - State.PulseEnergy, -gain, gain * .65f);
             State.PulseEnergy += gain;
             FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * .72f);
-            if (State.Tick % 3 == 0)
-                Emit(NoticeKind.Beam, ship.Position, hit.Point, ship.Banner, rock.Material);
+            Emit(NoticeKind.Beam, ship.Position + hit.Axis * 13, hit.Point, ship.Banner, rock.Material,
+                source: ship.Id, emitter: ship.Fit.Beam, beam: BeamOutcome.CorePulse);
         }
         else State.PulseEnergy = Math.Max(0, State.PulseEnergy - 34 * StepTime);
 
@@ -48,7 +48,7 @@ public sealed partial class Campaign
             rock.AnchorCell = null;
             FlightDynamics.AddHeat(ship, 24);
             Report($"Core vented · {lost} t lost. Brake while pulsing to steady the cutter.", NoticeKind.Alert);
-            Emit(NoticeKind.Break, hit.Point, ship.Position, ship.Banner, rock.Material);
+            Emit(NoticeKind.Break, hit.Point, ship.Position, ship.Banner, rock.Material, source: ship.Id, emitter: ship.Fit.Beam);
             ClearPulse();
             return;
         }
@@ -172,6 +172,6 @@ public sealed partial class Campaign
             }
         }
         else if (ore > 0) AddDebris(sector, chunk.Position, chunk.Body.Velocity, rock.Material, ore, chunk.Body);
-        Emit(NoticeKind.Break, hit.Point, ship.Position, ship.Banner, harvested);
+        Emit(NoticeKind.Break, hit.Point, ship.Position, ship.Banner, harvested, source: ship.Id, emitter: ship.Fit.Beam);
     }
 }

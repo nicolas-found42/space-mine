@@ -262,14 +262,23 @@ internal static partial class FractureScenarios
         var control = baseline.Find(other.Id)!;
         Check.That(other.Velocity.X > control.Velocity.X && other.Heat > control.Heat && game.Local.Rocks[0].Body == null,
             "Cutter missed the hull or heated the rock behind it.");
+        var blockedRay = game.Signals.Single(s => s.Kind == NoticeKind.Beam);
+        Check.That(blockedRay.Beam == BeamOutcome.HullStop && blockedRay.To.X < other.Position.X,
+            "A hull stop was presented as mining or passed through the blocker.");
+        game.ClearSignals();
         game.State.Ships.Remove(other);
         var chunk = new Flotsam { Position = new(653, 0), Units = 4, TicksLeft = 600 };
         game.Local.Flotsam.Add(chunk);
         game.Step(new() { Mine = true });
         Check.That(chunk.Velocity.X == 0, "A cutter moved cargo behind cover.");
+        Check.That(game.Signals.Single(s => s.Kind == NoticeKind.Beam).Beam == BeamOutcome.RockCut,
+            "The cutter reported loose cargo when the face intercepted it.");
+        game.ClearSignals();
         game.Local.Rocks.Clear();
         game.Step(new() { Mine = true });
         Check.That(chunk.Velocity.X > 0, "Unfocused cutter failed to move loose cargo.");
+        Check.That(game.Signals.Single(s => s.Kind == NoticeKind.Beam).Beam == BeamOutcome.CargoPush,
+            "The unfocused cutter misidentified the displaced cargo.");
         Check.That(ship.Cargo.Total == 0, "Out-of-range collection.");
     }
 
