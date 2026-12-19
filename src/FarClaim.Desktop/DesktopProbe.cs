@@ -43,6 +43,9 @@ internal sealed partial class FarClaimGame
     private string? requestedSaveDigest;
     private readonly int[] presentedTransitions = new int[Enum.GetValues<NoticeKind>().Length];
     private const string FrontierRouteMarker = "20-claim-routes-";
+    private readonly int replayTickBudget = Environment.GetEnvironmentVariable("FAR_CLAIM_PLAYTEST_EVERY_TICK") == "1" ? 1 : 120;
+    private readonly List<double> fragmentSamples = [];
+    private readonly List<double> cockpitSamples = [];
     private readonly List<double> renderSamples = new(3600);
 
     private void RunProbeFrame()
@@ -2839,7 +2842,7 @@ internal sealed partial class FarClaimGame
             marker = null;
             return;
         }
-        var budget = 120;
+        var budget = openingProbe ? 120 : replayTickBudget;
         while (budget > 0 && segmentIndex < replay.Segments.Length)
         {
             var segment = replay.Segments[segmentIndex];
@@ -2910,6 +2913,8 @@ internal sealed partial class FarClaimGame
             Console.WriteLine($"Desktop replay matched {digest} after {campaign.State.Tick} ticks and won.");
         }
         PrintRenderSamples();
+        WriteBenchmarkSeries("Cockpit draw CPU", cockpitSamples);
+        WriteBenchmarkSeries("Fragment build CPU", fragmentSamples);
         PrintFlightLayout();
         Exit();
     }
@@ -3067,6 +3072,10 @@ internal sealed partial class FarClaimGame
     private void SampleRender(long began)
     {
         if ((benchmarkProbe ? benchmarkStarted > 0 : probeDirectory is not null && probeFrame > 3) && captureNext is null)
-            renderSamples.Add(Stopwatch.GetElapsedTime(began).TotalMilliseconds);
+        {
+            var elapsed = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+            renderSamples.Add(elapsed);
+            if (driveProbe && deck == Deck.Cockpit) cockpitSamples.Add(elapsed);
+        }
     }
 }

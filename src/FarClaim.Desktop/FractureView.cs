@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -45,11 +46,13 @@ internal sealed partial class FarClaimGame
     {
         visibleFragments.Add(body);
         if (fragments.TryGetValue(body, out var visual)) return visual;
+        var began = driveProbe ? Stopwatch.GetTimestamp() : 0;
         var shaded = BakeFragment(body, biome, material);
         var opacity = new byte[shaded.Length];
         for (var index = 0; index < shaded.Length; index++) opacity[index] = shaded[index].A;
         visual = (fragmentAtlas.Add(GraphicsDevice, shaded), new DirectionalRim(FragmentBakeSize, opacity), RockContour.Trace(opacity, FragmentBakeSize));
         fragments.Add(body, visual);
+        if (driveProbe) fragmentSamples.Add(Stopwatch.GetElapsedTime(began).TotalMilliseconds);
         return visual;
     }
 
