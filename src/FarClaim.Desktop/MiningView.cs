@@ -11,9 +11,22 @@ internal sealed partial class FarClaimGame
     private bool focusFuelChoice;
     private string OperationsKey => controllerActive ? FlightKey(Buttons.Y) : Shortcut(Bind.Operations);
     private bool skimHeld;
-    private Rock? SkimTarget() => skimHeld || cutMode == 4 ? campaign.NearbyCloud() :
-        cutMode == 0 ? campaign.BulkCloud() : null;
+    private Rock? SkimTarget() => ActiveTool == 4 ? campaign.NearbyCloud() :
+        ActiveTool == 0 ? campaign.BulkCloud() : null;
     private string SkimKey => skimHeld && cutMode != 4 ? Shortcut(Bind.Skim) : CutKey;
+
+    private void DrawExtractionDial(Rock rock)
+    {
+        var work = Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1);
+        var center = new Vector2(1072, 802);
+        draw.Circle(center, 48, Ink.Line, 9);
+        draw.Arc(center, 48, -MathHelper.PiOver2, MathF.Tau * work, Ink.Mint, 9);
+        draw.Center($"{work:0%}", center - new Vector2(0, 13), 22, Ink.Text);
+        Section("EXTRACTING", 1150, 750, Ink.Mint, Mark.Mine);
+        var hold = $"Hold {HeldToolKey}";
+        draw.Head(hold, 1150, 774, TextSizeInside(draw.Display, hold, 36, 230, 44), Ink.Text);
+        DrawTrimmed($"G{rock.Grade}   ·   {rock.Units} T {ShortMaterial(rock.Material)}", 1150, 828, 231, 16, Ink.Dim);
+    }
 
     private void DrawCoreReadout(Rock rock)
     {
@@ -25,13 +38,29 @@ internal sealed partial class FarClaimGame
         var tint = energy > high ? Ink.Red : inBand ? Ink.Mint : Ink.Amber;
         Section($"G{rock.Grade} · {rock.Units} T {ShortMaterial(rock.Material)}", 1015, 749, Cyan, Mark.Prospect);
         draw.Right($"CORE {Campaign.CoreYield(rock)} T · {Math.Min(rock.Units, rock.TraceRemaining)} TRACE", 1382, 749, 14, Ink.Text);
+        if (CutterBlocked)
+        {
+            DrawTrimmed(CutterAdvice, 1015, 779, 370, 21, Ink.Amber);
+            DrawTrimmed(mining?.Job is MiningJob.Cooling or MiningJob.Suspended
+                ? $"{BrakeKey} brake · Let the beam cool" : "Cutting paused", 1015, 820, 366, 16, Ink.Text);
+            return;
+        }
         var anchored = rock.AnchorCell != null && rock.NotchTicks >= Campaign.SplitTicks / 2;
         var resonator = Campaign.CanResonate(campaign.Flagship, rock);
-        if (!active && !anchored && cutMode != 3 && (controllerActive || settings.OnboardingEnabled && !FirstSaleComplete))
+        if (!active && !anchored && ActiveTool != 3 && (controllerActive || settings.OnboardingEnabled && !FirstSaleComplete))
         {
-            var tool = CutModeNames[cutMode].Name;
-            var label = cutMode == 4 ? "Find a fuel ice cloud" : $"Hold {CutKey} · {tool}";
-            DrawTrimmed(label, 1015, 779, 365, 21, Ink.Text);
+            var tool = ToolLabel;
+            var label = ActiveTool == 4 ? "Find a fuel ice cloud" : campaign.Flagship.Heat >= 80 && cutterHeld ? $"Release {HeldToolKey} to cool" :
+                mining?.Job == MiningJob.Extracting ? $"{tool}   {rock.Fracture / Campaign.Hardness(rock):0%} fractured" :
+                $"Hold {CutKey} · {tool}";
+            if (mining?.Job == MiningJob.Extracting && campaign.Flagship.Heat < 80)
+            {
+                var work = $"Hold {HeldToolKey}   /   {rock.Fracture / Campaign.Hardness(rock):0%} fractured";
+                draw.Head(work, 1015, 769, TextSizeInside(draw.Display, work, 30, 365, 33), Ink.Mint);
+            }
+            else DrawTrimmed(label, 1015, 775, 365, 21, Ink.Text);
+            var fraction = Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1);
+            Segments(1015, 805, 366, 8, fraction, Ink.Mint, 24);
             var toolHint = controllerActive
                 ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} tool · {BrakeKey} brake"
                 : $"{BrakeKey} brake · Fly close to collect cargo";

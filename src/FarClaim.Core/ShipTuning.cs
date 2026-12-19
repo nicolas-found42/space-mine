@@ -54,7 +54,8 @@ public sealed partial class Campaign
         return ActionResult.Accept($"Power distribution · {cmd.Power}");
     }
 
-    public static HeatGuard Suspended(Ship ship) => ship.Heat >= 88 ? ship.Fit.Tune.Shed : HeatGuard.Manual;
+    public const int HeatGuardThreshold = 88;
+    public static HeatGuard Suspended(Ship ship) => ship.Heat >= HeatGuardThreshold ? ship.Fit.Tune.Shed : HeatGuard.Manual;
 
     public static int CrewCut(Ship ship)
     {

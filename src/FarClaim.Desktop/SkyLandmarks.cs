@@ -56,10 +56,6 @@ internal sealed partial class FarClaimGame
     private void DrawLandmarks(SectorId at, Vector2 motionCamera)
     {
         drawnLandmarks.Clear();
-        // Sky names sit on the backdrop, under every panel and veil, so the contrast gate (which cannot
-        // see what covers them) skips them. Over open sky their plate measures 9.2:1.
-        var contrastLog = draw.TextLog;
-        draw.TextLog = null;
         foreach (var view in LandmarkViews(at))
         {
             var host = Vistas[view.Landmark.Host.Value];
@@ -67,16 +63,24 @@ internal sealed partial class FarClaimGame
             var point = view.Near
                 ? DistantBodyPoint(host, motionCamera)
                 : DrawDistantBody(form, new(view.Anchor, view.Diameter, host.Drift * .4f, host.Glow * .5f), motionCamera);
-            var label = view.Landmark.Name.ToUpperInvariant();
-            var below = point + new Vector2(0, view.Diameter * .5f + (view.Near ? 10 : 6));
-            // A faint plate keeps the name legible over bright nebula without a hard box.
-            var size = view.Near ? 13f : 12f;
-            var width = draw.Mono.Measure(label, size);
-            draw.Rect(below.X - width / 2 - 5, below.Y - 2, width + 10, size + 5, Ink.Alpha(Ink.Background, 190));
-            draw.Center(label, below, size, Ink.Dim);
             drawnLandmarks.Add((view.Landmark.Name, point, view.Diameter));
         }
-        draw.TextLog = contrastLog;
+    }
+
+    // Navigation and threat labels claim their space first.
+    private void DrawLandmarkNames()
+    {
+        if (compressedContacts || RadialOpen || !ExpandedCommands && !showHelm) return;
+        foreach (var (name, point, diameter) in drawnLandmarks)
+        {
+            var label = name.ToUpperInvariant();
+            const int size = 13;
+            var width = (int)MathF.Ceiling(draw.Mono.Measure(label, size)) + 14;
+            var box = new Rectangle((int)point.X - width / 2, (int)(point.Y + diameter * .5f) + 8, width, 21);
+            if (!Reserve(box, 6)) continue;
+            CutFill(box, 3, Instrument);
+            draw.Center(label, new(box.Center.X, box.Top + 3), size, Ink.Dim);
+        }
     }
 
     // Probe: every named form appears in its host and every lane neighbour, on the chart

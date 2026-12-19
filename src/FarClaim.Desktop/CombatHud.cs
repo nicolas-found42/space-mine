@@ -9,24 +9,32 @@ internal sealed partial class FarClaimGame
 {
     private bool hostileBoostPresented;
     private bool gimbalLeadPresented;
+    private Vector2? leadDirection;
     private bool flakPresented;
     private string? presentedFault;
+    private bool faultAtSight;
 
     private void ResetCombatPresentation()
     {
         hostileBoostPresented = false;
         gimbalLeadPresented = false;
+        leadDirection = null;
         flakPresented = false;
         presentedFault = null;
+        faultAtSight = false;
     }
+
+    private static string OfflineLabel(Ship ship) =>
+        $"{ship.Fault.ToString().ToUpperInvariant()} OFFLINE {(ship.FaultTicks + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond}S";
 
     // Under the shield gauge: a red strip with a countdown while a subsystem is offline, an amber one while it
     // runs degraded and needs a port.
     private void DrawFaultReadout(Ship ship)
     {
+        if (faultAtSight) return;
         var offline = ship.FaultTicks > 0;
         var name = ship.Fault.ToString().ToUpperInvariant();
-        var text = offline ? $"{name} OFFLINE {(ship.FaultTicks + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond}S"
+        var text = offline ? OfflineLabel(ship)
             : $"{name} DEGRADED · PORT";
         var strip = new Rectangle(503, 841, 209, 23);
         CutFill(strip, 5, offline ? Ink.Red : Ink.Amber);
@@ -71,7 +79,7 @@ internal sealed partial class FarClaimGame
             var offset = Campaign.ManualGunOffset(ship, gun, bearing);
             var p = Project(ship.Position + Campaign.Unit(ship.Heading + offset) * 260);
             if (!FlightSafe.Contains(p.ToPoint())) return;
-            var tint = MathF.Abs(offset) >= cone ? Ink.Amber : Ink.Mint;
+            var tint = CombatInterrupt(ship) ? Ink.Red : MathF.Abs(offset) >= cone ? Ink.Amber : Ink.Mint;
             draw.Circle(p, 7, Ink.Background, 4, 16);
             draw.Circle(p, 7, tint, 2, 16);
             foreach (var side in new[] { -1f, 1f })
@@ -86,18 +94,58 @@ internal sealed partial class FarClaimGame
         var pip = Project(held.Lead);
         var mark = Project(target.Position);
         if (!FlightSafe.Contains(pip.ToPoint())) return;
+        var offline = CombatInterrupt(ship);
+        var sight = offline ? Ink.Red : Ink.Amber;
         var reach = System.Numerics.Vector2.Distance(ship.Position, held.Lead);
         foreach (var side in new[] { -1f, 1f })
         {
             var edge = Campaign.Unit(ship.Heading + side * held.Cone);
-            draw.Dash(Project(ship.Position + edge * (reach * .3f)), Project(ship.Position + edge * (reach * .7f)),
-                Ink.Alpha(Ink.Amber, 120), 6, 1.4f);
+            var from = Project(ship.Position + edge * (reach * .18f));
+            var to = Project(ship.Position + edge * (reach * .86f));
+            draw.Line(from, to, Ink.Alpha(sight, offline ? 157 : 190), 2);
         }
         draw.Dash(mark, pip, Ink.Alpha(Ink.Red, 150), 5, 1.4f);
-        draw.Circle(pip, 9, Ink.Background, 4, 16);
-        draw.Circle(pip, 9, Ink.Amber, 2, 16);
-        draw.Line(pip - new Vector2(13, 0), pip - new Vector2(5, 0), Ink.Amber, 2);
-        draw.Line(pip + new Vector2(5, 0), pip + new Vector2(13, 0), Ink.Amber, 2);
+        var axis = pip - Project(ship.Position);
+        if (axis.LengthSquared() > 1) leadDirection = Vector2.Normalize(axis);
+        if (axis.LengthSquared() > 180 * 180)
+        {
+            var normal = Vector2.Normalize(axis);
+            var from = Project(ship.Position) + normal * 52;
+            draw.Circle(from, 5, Ink.Background, 5);
+            draw.Circle(from, 5, sight, 3);
+            var to = pip - normal * 55;
+            draw.Dash(from, to, Ink.Alpha(Ink.Background, 180), 15, 4);
+            draw.Dash(from, to, offline ? Ink.Text : sight, 15, 2.8f);
+            var side = new Vector2(-normal.Y, normal.X);
+            var vertex = Vector2.Lerp(from, to, .65f);
+            draw.Polyline([vertex - normal * 37 - side * 9, vertex - normal * 22, vertex - normal * 37 + side * 9], sight, 3);
+            draw.Polyline([vertex - normal * 14 - side * 8, vertex, vertex - normal * 14 + side * 8], sight, 3);
+        }
+        for (var i = 0; i < 4; i++)
+        {
+            var axisTick = X(Campaign.Unit(i * MathHelper.PiOver2));
+            draw.Line(pip + axisTick * 18, pip + axisTick * 31, Ink.Background, 6);
+            draw.Line(pip + axisTick * 18, pip + axisTick * 31, sight, 3);
+        }
+        // The inner mark tracks the predicted intercept. The outer jaws stay on the actual hull.
+        if (FlightSafe.Contains(Around(mark, 41)))
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                var start = MathHelper.PiOver2 * i + .32f;
+                draw.Arc(mark, 39, start, MathHelper.PiOver2 - .64f, Ink.Background, 6);
+                draw.Arc(mark, 39, start, MathHelper.PiOver2 - .64f, sight, 4);
+            }
+        }
+        draw.Circle(pip, 14, Ink.Background, 5, 24);
+        draw.Circle(pip, 14, sight, 2.5f, 24);
+        draw.Line(pip - new Vector2(23, 0), pip - new Vector2(8, 0), sight, 2.5f);
+        draw.Line(pip + new Vector2(8, 0), pip + new Vector2(23, 0), sight, 2.5f);
+        if (offline)
+        {
+            draw.Line(pip - new Vector2(10, -10), pip + new Vector2(10, -10), sight, 3);
+            draw.Line(pip - new Vector2(10, 10), pip + new Vector2(10, 10), sight, 3);
+        }
         gimbalLeadPresented = true;
     }
 

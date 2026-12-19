@@ -55,6 +55,11 @@ internal sealed partial class FarClaimGame
             {
                 var buy = campaign.TradeQuote(Catalog.Home, Material.Ore, 5);
                 var sale = campaign.TradeQuote(Catalog.Home, Material.Ore, -5);
+                var buyBox = hotspots.Single(h => h.Label == "BUY").Rect;
+                var sellBox = hotspots.Single(h => h.Label == "SELL").Rect;
+                var wholeHold = hotspots.Single(h => h.Label == "SELL HOLD").Rect;
+                if (buyBox.Right > sellBox.Left || sellBox.Right >= wholeHold.Left || buyBox.Y != sellBox.Y)
+                    throw new InvalidOperationException("The lot controls must align with their quotes and stay separate from Sell Hold.");
                 Expect($"→ {campaign.Credits - buy:N0} CR", "The purchase preview did not show the balance after buying.");
                 Expect($"→ {campaign.Credits + sale:N0} CR", "The sale preview did not show the balance after selling.");
                 Console.WriteLine($"Exchange previews show the balance after the trade: {campaign.Credits:N0} CR → " +
@@ -63,6 +68,10 @@ internal sealed partial class FarClaimGame
                 break;
             }
             case 3:
+                if (hotspots.Any(h => h.Label is "LIMIT ORDERS" or "LEDGER"))
+                    throw new InvalidOperationException("Closed order tools registered a hidden action.");
+                click("ORDER TOOLS");
+                captureNext = "160a-order-tools";
                 // A locked purchase keeps its blocker and draws no balance for a trade that cannot happen.
                 campaign.Of(Banner.Freehold).Credits = 0;
                 break;
@@ -70,9 +79,36 @@ internal sealed partial class FarClaimGame
                 if (Shown($"→ {-campaign.TradeQuote(Catalog.Home, Material.Ore, 5):N0} CR"))
                     throw new InvalidOperationException("A locked purchase still promised a negative balance.");
                 Expect("BUY · BUYING FUNDS 0 CR", "The locked purchase lost its funding blocker.");
+                click("LIMIT ORDERS");
+                break;
+            case 6:
+                Expect("ACTIVE LIMIT ORDERS", "The limit book did not open.");
+                if (hotspots.Any(h => h.Label is "SELL HOLD" or "STORE" or "WITHDRAW"))
+                    throw new InvalidOperationException("Hidden cargo controls were active in limit orders.");
+                click("BALANCES");
+                break;
+            case 7:
+                click("LEDGER");
+                break;
+            case 8:
+                click("BALANCES");
+                break;
+            case 9:
+                Expect("YOUR SHIP", "The ledger did not return to the cargo comparison.");
+                if (!hotspots.Any(h => h.Label == "SELL HOLD" && h.Enabled && h.PrimaryFocus))
+                    throw new InvalidOperationException("Closing the ledger failed to restore the cargo controls.");
+                if (campaign.Credits != 0 || campaign.Flagship.Cargo.Ore != 8 || commodity != Material.Ore ||
+                    marketQuantity != 5 || campaign.Local.Port!.MarketStock.Ore != 20)
+                    throw new InvalidOperationException("Inspecting orders and balances changed the trade.");
+                click("LEDGER");
                 break;
             case 10:
             {
+                if (!exchangeLedgerOpen) throw new InvalidOperationException("Ledger failed to reopen.");
+                Navigate(Deck.Cockpit);
+                if (exchangeLedgerOpen || limitOrdersOpen || orderToolsOpen)
+                    throw new InvalidOperationException("Leaving Station kept the cargo actions covered.");
+                Console.WriteLine("Spot trades match their previews. Order panels hide cargo actions and restore Sell Hold focus on return.");
                 campaign = Campaign.New();
                 toastSeconds = 0;
                 SelectShip(campaign.Flagship);
@@ -117,7 +153,8 @@ internal sealed partial class FarClaimGame
                 captureNext = "162-mining-extracting";
                 break;
             case 18:
-                // Releasing the cutter drops back to ready; a full hold overrides every other state.
+                Expect("EXTRACTING", "The active cutter lost its work readout.");
+                // Releasing the cutter drops back to ready. A full hold overrides ordinary extraction.
                 navCooldown = 0;
                 ReadInput(1d / Campaign.TicksPerSecond, default, default, true);
                 if (AssessMiningJob(campaign.Flagship, campaign.Local)?.Job != MiningJob.Ready)
@@ -135,6 +172,83 @@ internal sealed partial class FarClaimGame
                 if (AssessMiningJob(campaign.Flagship, campaign.Local) is not null)
                     throw new InvalidOperationException("A docked ship still showed the mining strip.");
                 Console.WriteLine("Mining strip read wait for range, ready, extracting and hold full; docked hides it.");
+                break;
+            case 22:
+            {
+                var ship = campaign.Flagship;
+                ship.Docked = false;
+                ship.Cargo = default;
+                cutterHeld = true;
+                ship.Heat = 93.99f;
+                if (Campaign.CutterStatus(ship) != CutterState.Available ||
+                    AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.Ready)
+                    throw new InvalidOperationException("Eligibility alone was mistaken for observed output.");
+                ship.Heat = 94;
+                captureNext = "163a-cutter-cooling";
+                break;
+            }
+            case 23:
+            case 24:
+                Expect("CUTTER COOLING", "A blocked beam lost the heat lock.");
+                Expect("Cool below 94%", "A blocked beam lost its recovery action.");
+                if (Shown("READY TO MINE") || Shown("EXTRACTING") || Shown($"Hold {CutKey}"))
+                    throw new InvalidOperationException("A blocked beam still prompted a cut.");
+                campaign.Flagship.Heat = 97;
+                cutterHeld = false;
+                break;
+            case 25:
+            {
+                var ship = campaign.Flagship;
+                var rock = campaign.Local.Rocks[0];
+                var stress = rock.Fracture;
+                RunTicks(Campaign.StepTime, new(0, 0, false, false, true, false));
+                if (rock.Fracture != stress || Campaign.CutterStatus(ship) != CutterState.Cooling)
+                    throw new InvalidOperationException("A hot cutter still worked the rock.");
+                for (var i = 0; i < 600 && ship.Heat >= 94; i++) RunTicks(Campaign.StepTime, default);
+                if (AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.Ready)
+                    throw new InvalidOperationException("A cooled beam did not recover.");
+                ship.Heat = 90;
+                var fit = ship.Fit;
+                ship.Fit = fit with { Tune = fit.Tune with { Shed = HeatGuard.Cutters } };
+                if (AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.Suspended)
+                    throw new InvalidOperationException("The power guard failed to lock the cutter.");
+                ship.Fit = fit;
+                ship.ModuleWear = new float[8];
+                ship.ModuleWear[(int)Slot.Beam] = 100;
+                if (AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.BurnedOut)
+                    throw new InvalidOperationException("A burned out cutter looked usable.");
+                ship.ModuleWear = null;
+                cutMode = 3;
+                if (AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.Pulse)
+                    throw new InvalidOperationException("Pulse was presented as bulk extraction.");
+                cutMode = 4;
+                if (AssessMiningJob(ship, campaign.Local) != null)
+                    throw new InvalidOperationException("Skim displayed a rock-cutting prompt.");
+                cutMode = 0;
+                ship.Brownout = 1 << (int)Slot.Beam;
+                if (AssessMiningJob(ship, campaign.Local)?.Job != MiningJob.Unpowered)
+                    throw new InvalidOperationException("A shed beam still promised output.");
+                ship.Brownout = 0;
+                var obstacle = AddProbeShip(Hull.Miner);
+                obstacle.Position = ship.Position + Campaign.Unit(ship.Heading) * 70;
+                if (AssessMiningJob(ship, campaign.Local) is not (MiningJob.WaitingForRange, 0))
+                    throw new InvalidOperationException("A ship between the bow and the seam failed to block the sight.");
+                obstacle.Position += new System.Numerics.Vector2(0, 500);
+                ship.Cargo = new(Ore: ship.Capacity);
+                ship.Heat = 0;
+                RunTicks(Campaign.StepTime, new(0, 0, false, false, false, false, Pulse: true));
+                if (campaign.State.PulseTarget != rock.Id || campaign.State.PulseEnergy <= 0)
+                    throw new InvalidOperationException("The full-hold pulse fixture did not energize the core.");
+                campaign.State.PulseEnergy = 95;
+                captureNext = "163b-full-hold-pulse";
+                Console.WriteLine("Cutter lock matched simulation, release, cooldown, heat guard, burnout, pulse, skim, brownout and obstruction.");
+                break;
+            }
+            case 27:
+                Expect("Release ", "A full hold hid the pulse release warning.");
+                Expect("100% VENTS", "A full hold hid the pulse energy band.");
+                if (Shown("Cutting paused") || Shown("HOLD FULL"))
+                    throw new InvalidOperationException("The cockpit reported a stopped cutter during an active pulse.");
                 break;
             case 30:
             {
@@ -316,8 +430,12 @@ internal sealed partial class FarClaimGame
                 selectedSector = Catalog.Home;
                 break;
             }
+            case 71:
+                click("PORT DETAILS");
+                break;
             case 72:
             {
+                if (expandedPort != selectedSector) throw new InvalidOperationException("Port details did not expand over the active yard.");
                 Expect("NEEDS", "The yard hint did not name its missing inputs.");
                 Expect("ALLOY · NONE INBOUND", "A starved yard did not say that nothing is inbound.");
                 var neighbor = Catalog.Neighbors(Catalog.Home)[0];

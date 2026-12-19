@@ -25,6 +25,14 @@ internal sealed partial class FarClaimGame
             if (modules[i] == part) fittingPage = i / FittingRows;
     }
 
+    private bool orderToolsOpen;
+    private bool shipToolsOpen;
+
+    private void CloseOrderTools()
+    {
+        orderToolsOpen = exchangeLedgerOpen = limitOrdersOpen = false;
+    }
+
     private void DrawServices()
     {
         var sector = campaign.At(selectedSector);
@@ -48,6 +56,8 @@ internal sealed partial class FarClaimGame
             var current = page;
             Control(new(x, 143, 163, 40), page.ToString().ToUpperInvariant(), () =>
             {
+                CloseOrderTools();
+                shipToolsOpen = false;
                 service = current;
                 if (portraitConsole) FitViewport();
             }, true, current == service,
@@ -169,11 +179,11 @@ internal sealed partial class FarClaimGame
             Label("This anchor does not have an exchange.", 61, 310);
             return;
         }
-        var labels = new (string Name, int X)[] { ("COMMODITY", 64), ("STOCK", 290), ("INBOUND", 414),
-            ("SELL / BUY", 530), ("DEPOT / SHIP", 665) };
-        foreach (var pair in labels) Label(pair.Name, pair.X, 311, Ink.Amber);
+        var labels = new (string Name, int X)[] { ("COMMODITY", 64), ("PORT", 290), ("INBOUND", 394),
+            ("BID / ASK", 517), ("DEPOT", 656), ("YOUR SHIP", 730) };
+        foreach (var pair in labels) Label(pair.Name, pair.X, 298, Ink.Dim);
         var ship = campaign.Flagship;
-        var y = 348;
+        var y = 326;
         foreach (var material in Catalog.Materials)
         {
             var current = material;
@@ -181,20 +191,20 @@ internal sealed partial class FarClaimGame
             var quote = campaign.Market(sector.Id, material);
             if (commodity == material && port.Has(Facility.Exchange))
                 DrawAskTrace(new(484, 247, 237, 39), sector.Id, material, quote.Ask);
-            var box = new Rectangle(60, y - 2, 906, 47);
+            var box = new Rectangle(60, y - 2, 906, 42);
             var tint = Procedural.Materials[(int)material];
             var selected = commodity == material;
             var focused = box.Contains(cursor.ToPoint());
-            var background = selected ? Ink.Mix(Instrument, tint, .19f) :
+            var background = selected ? Ink.Mix(Instrument, tint, .14f) :
                 focused ? Ink.Raised : ((int)material & 1) == 0 ? Ink.PanelTop : Ink.Inset;
             CutFill(box, 5, background);
             if (selected) CutOutline(box, 5, Ink.Alpha(tint, 142));
-            draw.Rect(61, y + 44, 904, 1, Ink.Line);
+            draw.Rect(61, y + 40, 904, 1, Ink.Line);
             DrawMark(CommodityMarks[(int)material], new(77, y + 20), 10, tint);
-            Label(MaterialLabel(material), 97, y + 10, tint);
+            DrawTrimmed(MaterialLabel(material), 99, y + 8, 180, 18, selected ? tint : Ink.Text);
             Label($"{inv.OnHand} T", 290, y + 4, Ink.Text);
             Segments(290, y + 28, 95, 5, inv.OnHand / (float)port.MarketCapacity, tint, 10);
-            if (inv.Inbound > 0) StatusTag($"+{inv.Inbound} T", new(410, y + 7, 96, 27), Ink.Mint);
+            if (inv.Inbound > 0) StatusTag($"+{inv.Inbound} T", new(392, y + 7, 96, 27), Ink.Mint);
             else Label("—", 431, y + 10);
             if (port.Has(Facility.Exchange))
             {
@@ -203,18 +213,24 @@ internal sealed partial class FarClaimGame
                 draw.Text($"{quote.Ask}", 591, y + 10, 16, Ink.Text);
             }
             else Label("—", 572, y + 10);
-            Label($"{inv.Private} / {ship.Cargo[material]} T", 665, y + 4);
-            Segments(665, y + 28, 66, 5, inv.Private / (float)port.WarehouseCapacity, tint, 8);
-            Segments(740, y + 28, 55, 5, ship.Cargo[material] / (float)ship.Capacity, Cyan, 7);
-            Control(new(807, y + 2, 150, 36), $"SELECT {MaterialLabel(material)}", () => commodity = current,
-                selected: selected, visible: selected ? "SELECTED" : "SELECT");
-            y += 52;
+            Label($"{inv.Private} T", 656, y + 4);
+            Label($"{ship.Cargo[material]} T", 744, y + 4, Cyan);
+            Segments(656, y + 28, 66, 5, inv.Private / (float)port.WarehouseCapacity, tint, 8);
+            Segments(744, y + 28, 55, 5, ship.Cargo[material] / (float)ship.Capacity, Cyan, 7);
+            var label = $"SELECT {MaterialLabel(material)}";
+            if (selected) DrawMark(Mark.Check, new(925, y + 20), 12, tint);
+            if (HasKeyboardFocus(box, label)) CutOutline(box, 5, Ink.Text, 2);
+            nextHotspots.Add(new(box, label, () => commodity = current, true,
+                AccessibleText: $"{MaterialLabel(material)} · {inv.OnHand} tonnes at port · {inv.Private} in depot · {ship.Cargo[material]} aboard"));
+            y += 45;
         }
-        var tradePanel = new Rectangle(59, 675, 909, 102);
-        CutFill(tradePanel, 8, Ink.Mix(Instrument, Ink.Amber, .10f));
-        CutOutline(tradePanel, 8, Ink.Alpha(Ink.Amber, 147));
+        var tradePanel = new Rectangle(59, 601, 909, 178);
+        CutFill(tradePanel, 8, Ink.Mix(Instrument, Cyan, .06f));
+        CutOutline(tradePanel, 8, Ink.BorderBright);
         var tintSelected = Procedural.Materials[(int)commodity];
-        Section(MaterialLabel(commodity).ToUpperInvariant(), 70, 694, tintSelected, CommodityMarks[(int)commodity]);
+        DrawMark(CommodityMarks[(int)commodity], new(83, 626), 12, tintSelected);
+        draw.Head(MaterialLabel(commodity), 108, 608, 30, Ink.Text);
+        draw.Right("SPOT TRADE", 425, 618, 15, Cyan);
         var market = port.Has(Facility.Exchange);
         var holdFree = Math.Max(0, ship.Capacity - ship.Cargo.Total);
         if (docked && ship.Packed.Total > 0)
@@ -260,45 +276,66 @@ internal sealed partial class FarClaimGame
         for (var i = 0; i < MarketLots.Length; i++)
         {
             var lot = MarketLots[i];
-            Control(new(446 + 103 * i, 682, 99, 34), $"{lot}T", () => { marketQuantity = lot; maxMarketLot = false; },
+            Control(new(446 + 103 * i, 609, 99, 34), $"{lot}T", () => { marketQuantity = lot; maxMarketLot = false; },
                 true, !maxMarketLot && marketQuantity == lot, ControlStyle.Tab);
         }
-        Control(new(858, 682, 103, 34), "MAX", () => maxMarketLot = true, true, maxMarketLot, ControlStyle.Tab);
-        Control(new(64, 736, 174, 37), "BUY", () => Apply(new Exchange(commodity, buyQuantity)),
+        Control(new(858, 609, 103, 34), "MAX", () => maxMarketLot = true, true, maxMarketLot, ControlStyle.Tab);
+        Control(new(74, 729, 429, 43), "BUY", () => Apply(new Exchange(commodity, buyQuantity)),
             buyBlocker is null && buyQuantity > 0, style: primary == "BUY" ? ControlStyle.Primary : ControlStyle.Secondary,
-            visible: buyBlocker is not null ? "BUY LOCKED" : maxMarketLot ? $"BUY {buyQuantity}T {buy}CR" : $"BUY {buy} CR",
+            glyph: Mark.Haul, tint: Cyan, visible: buyBlocker is not null ? "BUY LOCKED" : $"BUY {buyQuantity}T · {buy} CR",
+            accessibleText: buyBlocker is null ? $"Buy {buyQuantity} tonnes of {MaterialLabel(commodity)} for {buy} credits. Balance {campaign.Credits - buy:N0}." : "Buy lot",
             primaryFocus: primary == "BUY",
             disabledReason: buyBlocker ?? (buyQuantity <= 0 ? "SELECT A LOT TO BUY" : null));
         var sellBlocker = !docked ? "DOCK HERE TO TRADE" : !market ? "EXCHANGE OFFLINE" :
             sellQuantity <= 0 ? "SELECT A LOT TO SELL" : movable < sellQuantity ? $"HOLD HAS {movable} T AVAILABLE" :
             buyer.ExecutableUnits < sellQuantity ? "BUYER CANNOT TAKE THIS LOT" : "TRADE TREASURY LIMIT";
-        Control(new(247, 736, 174, 37), "SELL", () => Apply(new Exchange(commodity, -sellQuantity)), canSell,
-            visible: !canSell ? "SELL LOCKED" : maxMarketLot ? $"SELL {sellQuantity}T {sale}CR" : $"SELL {sale} CR",
+        Control(new(524, 729, 429, 43), "SELL", () => Apply(new Exchange(commodity, -sellQuantity)), canSell,
+            glyph: Mark.Exchange, tint: Ink.Mint, visible: !canSell ? "SELL LOCKED" : $"SELL {sellQuantity}T · {sale} CR",
+            accessibleText: canSell ? $"Sell {sellQuantity} tonnes of {MaterialLabel(commodity)} for {sale} credits. Balance {(long)campaign.Credits + sale:N0}." : "Sell lot",
             disabledReason: sellBlocker);
-        Control(new(430, 736, 178, 37), "SELL HOLD", () => Apply(new TradeHold()),
-            canSellHold, style: primary == "SELL HOLD" ? ControlStyle.Primary : ControlStyle.Secondary, glyph: Mark.Depot,
-            primaryFocus: primary == "SELL HOLD",
-            disabledReason: !docked ? "DOCK HERE TO TRADE" : !market ? "EXCHANGE OFFLINE" : "NO UNRESERVED CARGO TO SELL");
-        Control(new(617, 736, 166, 37), "STORE", () => Apply(new Store(commodity, -storeQuantity)),
-            canStore, style: primary == "STORE" ? ControlStyle.Primary : ControlStyle.Secondary,
-            visible: maxMarketLot ? $"STORE {storeQuantity} T" : null, primaryFocus: primary == "STORE",
-            disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : storeQuantity <= 0 ? "SELECT A LOT TO STORE" :
-                depotRoom < storeQuantity ? "DEPOT SPACE INSUFFICIENT" : "HOLD HAS NOTHING TO STORE");
-        Control(new(792, 736, 168, 37), "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
-            canWithdraw, style: primary == "WITHDRAW" ? ControlStyle.Primary : ControlStyle.Secondary,
-            visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW",
-            disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : withdrawQuantity <= 0 ? "NO UNRESERVED STOCK AVAILABLE" :
-                ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : $"HOLD SPACE {holdFree} T");
+        if (!exchangeLedgerOpen && !limitOrdersOpen)
+        {
+            DrawCargoBay(ship);
+            Section("DEPOT", 1035, 565, Cyan, Mark.Depot);
+            var lotLabel = maxMarketLot ? "MAX" : $"{marketQuantity} T";
+            draw.Right($"{MaterialLabel(commodity)}  /  {lotLabel}", 1380, 565, 16, Ink.Text);
+            Control(new(1035, 490, 346, 49), "SELL HOLD", () => Apply(new TradeHold()),
+                canSellHold, style: primary == "SELL HOLD" ? ControlStyle.Primary : ControlStyle.Secondary, glyph: Mark.Depot, tint: Ink.Amber,
+                accessibleText: "Sell hold. Sell all available cargo at live prices.",
+                primaryFocus: primary == "SELL HOLD",
+                disabledReason: !docked ? "DOCK HERE TO TRADE" : !market ? "EXCHANGE OFFLINE" : "NO UNRESERVED CARGO TO SELL");
+            Control(new(1035, 604, 169, 43), "STORE", () => Apply(new Store(commodity, -storeQuantity)),
+                canStore, style: primary == "STORE" ? ControlStyle.Primary : ControlStyle.Secondary,
+                visible: maxMarketLot ? $"STORE {storeQuantity} T" : null, primaryFocus: primary == "STORE",
+                disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : storeQuantity <= 0 ? "SELECT A LOT TO STORE" :
+                    depotRoom < storeQuantity ? "DEPOT SPACE INSUFFICIENT" : "HOLD HAS NOTHING TO STORE");
+            Control(new(1212, 604, 169, 43), "WITHDRAW", () => Apply(new Store(commodity, withdrawQuantity)),
+                canWithdraw, style: primary == "WITHDRAW" ? ControlStyle.Primary : ControlStyle.Secondary,
+                visible: maxMarketLot ? $"WITHDRAW {withdrawQuantity} T" : null, primaryFocus: primary == "WITHDRAW",
+                disabledReason: !ownDepot ? "DOCK AT AN OWNED DEPOT" : withdrawQuantity <= 0 ? "NO UNRESERVED STOCK AVAILABLE" :
+                    ownDepot && accessibleStock < withdrawQuantity ? "DEPOT PRIORITY RESERVES THIS STOCK" : $"HOLD SPACE {holdFree} T");
+        }
         // Both previews end with the treasury balance the trade would leave, so a lot can be
         // judged against wages and refits without doing the arithmetic.
-        var purchasePreview = buyBlocker is null ? $"BUY · +{buyQuantity} T / {buy} CR → {campaign.Credits - buy:N0} CR" : $"BUY · {buyBlocker}";
-        var saleBalance = $"→ {(long)campaign.Credits + sale:N0} CR";
-        var salePreview = canSell
-            ? sellQuantity < movable ? $"SELL LOT · {sellQuantity} T / {sale} CR · {movable - sellQuantity} T LEFT {saleBalance}" : $"SELL LOT · {sellQuantity} T / {sale} CR {saleBalance}"
-            : movable < sellQuantity || movable == 0 ? $"SELL LOT · {movable} T AVAILABLE"
-            : (long)campaign.Credits + sale > int.MaxValue ? "SELL LOT · TREASURY FULL" : $"SELL LOT · {DescribeBuyer(buyer)}";
-        DrawTrimmed($"{purchasePreview}   /   {salePreview}", 72, 717, 882, 12,
-            buyBlocker is null && canSell ? Ink.Dim : Ink.Amber);
+        void Outcome(int x, string action, int tons, long balance, string? reason)
+        {
+            draw.Rect(x, 651, 429, 1, Ink.Line);
+            if (reason != null)
+            {
+                DrawMark(Mark.Lock, new(x + 13, 686), 9, Ink.Amber);
+                DrawTrimmed($"{action} · {reason}", x + 35, 677, 390, 16, Ink.Amber);
+                return;
+            }
+            var after = ship.Cargo[commodity] + tons;
+            var color = tons > 0 ? Cyan : Ink.Mint;
+            DrawMark(tons > 0 ? Mark.Haul : Mark.Exchange, new(x + 13, 671), 9, color);
+            DrawTrimmed($"{action} {Math.Abs(tons)} T   /   SHIP {ship.Cargo[commodity]} → {after} T", x + 35, 661, 390, 16, Ink.Text);
+            var total = $"{campaign.Credits:N0} → {balance:N0} CR";
+            DrawTrimmed(total, x + 34, 684, 387, 24, color);
+        }
+        Outcome(74, "BUY", buyQuantity, campaign.Credits - buy, buyBlocker);
+        Outcome(524, "SELL LOT", -sellQuantity, (long)campaign.Credits + sale, canSell ? null : sellBlocker);
+        draw.Rect(511, 656, 1, 63, Ink.Line);
         var forecast = campaign.ForecastSupply(sector.Id, commodity, StockPool.Depot);
         var exchangeNote = relaySupply && primary == "SELL HOLD" && buy > campaign.Credits
             ? $"SELL HOLD · ALL SELLABLE CARGO · {buy - campaign.Credits:N0} CR SHORT FOR CELLS"
@@ -314,7 +351,7 @@ internal sealed partial class FarClaimGame
             exchangeNote = $"SEALED {ship.Packed.Total} T · UNPACK BEFORE SALE";
         var noteTone = relaySupply ? Ink.Amber : canSellHold || primary is "WITHDRAW" or "STORE" ? Cyan :
             docked && buyer.Status != BuyerStatus.Open ? Ink.Amber : Ink.Dim;
-        Label(exchangeNote, 64, 790, noteTone);
+        DrawTrimmed(exchangeNote, 64, 790, ownDepot ? 586 : 890, 15, noteTone);
         if (ownDepot)
             draw.Right($"DEPOT ROOM {depotRoom} T  ·  HOLD ROOM {holdFree} T", 959, 790, 12, Cyan);
         Label($"{DescribeSupply(forecast)} · LAST MINUTE {forecast.Delivered} T IN / {forecast.Consumed} T USED",
@@ -331,6 +368,7 @@ internal sealed partial class FarClaimGame
 
     private void SelectFluxCellTicket()
     {
+        CloseOrderTools();
         commodity = Material.Cells;
         marketQuantity = 1;
         maxMarketLot = false;
@@ -657,12 +695,12 @@ internal sealed partial class FarClaimGame
             Control(new(514, 242, 212, 43), $"{action}  {fittingPage + 1}/{pages}",
                 () => fittingPage = (fittingPage + 1) % pages);
         }
-        var title = $"Outfitting / {ship.Name}";
+        var title = $"Outfitting   /   {ship.Name}";
         var width = pages > 1 ? 439 : 663;
         var size = Math.Min(35, width * 35 / draw.Display.Measure(title, 35));
         draw.Head(title, 59, 245 + (35 - size) / 2, size, Ink.Text);
         Control(new(736, 242, 228, 43), "SHIP DESIGNER", () => StartDesign(ship),
-            selected: true, shortcut: "PGDN", primaryFocus: true);
+            shortcut: "PGDN", primaryFocus: true);
         var atYard = ship.Sector == selectedSector && campaign.CanServiceAtYard(ship);
         var x = 59;
         foreach (var group in Catalog.Slots)
@@ -691,7 +729,23 @@ internal sealed partial class FarClaimGame
         var start = fittingPage * FittingRows;
         ScrollBar(new(973, 426, 6, FittingRows * 102 - 6), start, FittingRows, modules.Length,
             value => fittingPage = (value + FittingRows - 1) / FittingRows, "SCROLL MODULES");
-        foreach (var module in modules.Slice(start, Math.Min(FittingRows, modules.Length - start)))
+        var page = modules.Slice(start, Math.Min(FittingRows, modules.Length - start));
+        // Pin a real alternative until the pilot points at a row or navigates to one.
+        // This is only a comparison. Installation still runs through the command handler below.
+        for (var i = 0; i < page.Length; i++)
+        {
+            var installed = ship.Fit.At(slot) == page[i];
+            var label = installed ? "INSTALLED" : fullTradeIn ? "FULL-CREDIT FIT" : "INSTALL";
+            if (HasKeyboardFocus(new(801, y + i * 102 + 7, 159, 44), label) ||
+                (!controllerActive || menuPointer != null) && focus < 0 &&
+                new Rectangle(60, y + i * 102 - 8, 906, 96).Contains(cursor.ToPoint()))
+            {
+                fittingPreview = page[i];
+                break;
+            }
+            if (!installed && Catalog.Ship(ship.Hull).SupportsSlot(slot)) fittingPreview ??= page[i];
+        }
+        foreach (var module in page)
         {
             var spec = Catalog.Part(module);
             var current = module;
@@ -704,33 +758,36 @@ internal sealed partial class FarClaimGame
             var control = new Rectangle(801, y + 7, 159, 44);
             var row = new Rectangle(60, y - 8, 906, 96);
             var label = installed ? "INSTALLED" : fullTradeIn ? "FULL-CREDIT FIT" : "INSTALL";
-            var inspecting = row.Contains(cursor.ToPoint()) || HasKeyboardFocus(control, label);
-            if (inspecting) fittingPreview = module;
-            CutFill(row, 7, Ink.Mix(Instrument, installed ? Ink.Mint : Cyan, inspecting ? .16f : .08f));
-            draw.Rect(61, y - 8, 899, 1, Ink.Line);
+            var inspecting = fittingPreview == module && !installed;
+            CutFill(row, 7, Ink.Mix(Instrument, installed ? Ink.Mint : Cyan, inspecting ? .14f : .045f));
+            if (inspecting) CutOutline(row, 7, Ink.Amber, 1.6f);
+            else draw.Rect(61, y - 8, 899, 1, Ink.Line);
             DrawMark(SlotMarks[(int)slot], new(83, y + 22), 11, installed ? Ink.Mint : Cyan);
             draw.Head(spec.Name, 108, y + 1, 29, Ink.Text);
             DrawTrimmed(spec.Effect, 108, y + 41, 294, 14, Ink.Dim);
-            DrawTrimmed($"POWER {drawRating} → {newDraw}/{newPower}  ·  MASS {predicted.LoadedMass:0.#} T", 418, y + 9, 365, 13,
-                newDraw > newPower ? Ink.Red : Ink.Dim);
+            var powerTint = newDraw > newPower ? Ink.Red : inspecting ? Cyan : Ink.Dim;
+            DrawMark(Mark.Core, new(429, y + 21), 10, powerTint);
+            Segments(453, y + 16, 147, 10, newDraw / (float)Math.Max(1, newPower), powerTint, 12);
+            DrawTrimmed($"{newDraw}/{newPower} POWER", 614, y + 10, 170, 16, powerTint);
             var exchange = new InstallDesign(ship.Sector, ship.Hull, plan, [ship.Id]);
             var designQuote = fullTradeIn && !installed ? campaign.QuoteDesign(exchange) : default;
             var price = fullTradeIn && !installed ? designQuote.NetCost : offer.NetCost;
             var refitBlocker = fullTradeIn && !installed ? designQuote.Blocker : offer.Blocker;
-            Label(installed ? "IN SERVICE" : SparePriceLabel(offer, fullTradeIn, price) ?? (price < 0 ? $"REFUND {-price:N0} CR" : ship.Fit.At(slot) is null ?
+            DrawTrimmed(installed ? "IN SERVICE" : SparePriceLabel(offer, fullTradeIn, price) ?? (price < 0 ? $"REFUND {-price:N0} CR" : ship.Fit.At(slot) is null ?
                 $"INSTALL PRICE {price:N0} CR" : fullTradeIn ? $"FULL CREDIT · {price:N0} CR" : $"AFTER TRADE-IN {price:N0} CR"),
-                418, y + 40, Ink.Amber);
-            if (!installed && slot is Slot.Drive or Slot.Hold or Slot.Core)
-                DrawTrimmed($"ACCEL {predicted.ColdAcceleration:0} ({predicted.ColdAcceleration - fitted.ColdAcceleration:+0;-0;0}) · BRAKE {predicted.BrakeSeconds:0.00}S",
-                    418, y + 58, 366, 12, predicted.ColdAcceleration > fitted.ColdAcceleration ? Ink.Mint : Ink.Dim);
-            if (!installed && slot is Slot.Drive or Slot.Core)
-                DrawTrimmed($"HEAT {fitted.ThrustHeatPerSecond:+0;-0;0} → {predicted.ThrustHeatPerSecond:+0;-0;0}%/S · TURN {MathHelper.ToDegrees(predicted.TurnRate):0} DEG/S",
-                    418, y + 75, 372, 11, predicted.ThrustHeatPerSecond > fitted.ThrustHeatPerSecond ? Ink.Amber : Ink.Dim);
+                418, y + 38, 366, 17, installed ? Ink.Mint : Ink.Text);
+            if (!installed && atYard && refitBlocker == null)
+                DrawTrimmed($"{(long)campaign.Credits - price:N0} CR LEFT", control.Left, y + 58, control.Width, 15, Ink.Mint);
+            if (inspecting && slot is Slot.Drive or Slot.Core or Slot.Hold)
+            {
+                var motion = $"{predicted.LoadedMass:0.#} T  ·  BRAKE {predicted.BrakeSeconds:0.00} S  ·  TURN {MathHelper.ToDegrees(predicted.TurnRate):0} DEG/S";
+                DrawTrimmed(motion, 418, y + 67, 372, 14, Ink.Text);
+            }
             if (slot == Slot.Gun)
             {
                 var damageType = Campaign.WeaponDamageType(current);
                 DrawTrimmed($"DMG {Campaign.DamageTag(current)} · SHIELD ×{Campaign.DamageMultiplier(damageType, true):0.00} · HULL ×{Campaign.DamageMultiplier(damageType, false):0.00}",
-                    418, y + 58, 366, 12, Ink.Amber);
+                    418, y + 66, 366, 12, Ink.Amber);
             }
             if (!installed && atYard && refitBlocker is { } blocker)
             {
@@ -752,23 +809,29 @@ internal sealed partial class FarClaimGame
                 if (fullTradeIn) Apply(exchange);
                 else Apply(new Equip(ship.Id, current));
             }, atYard && !installed && refitBlocker is null,
-                installed, installed ? ControlStyle.Secondary : ControlStyle.Primary, installed ? Mark.Check : SlotMarks[(int)slot],
+                installed, inspecting ? ControlStyle.Primary : ControlStyle.Secondary, installed ? Mark.Check : SlotMarks[(int)slot],
+                visible: inspecting && atYard && refitBlocker == null && !fullTradeIn ? "CONFIRM FIT" : label,
+                accessibleText: installed ? $"Installed {spec.Name}" : $"{label} {spec.Name}. {price:N0} credits.",
                 disabledReason: installed ? "MODULE ALREADY INSTALLED" : atYard ? refitBlocker : "DOCK AT AN AVAILABLE SHIPYARD");
             y += 102;
         }
         DrawSparePool(ship);
-        var footerText = atYard ? "Cool thrust at load. Brake to 10%, thrust released." :
-            "Dock flagship at an available service yard.";
-        draw.Card(new(59, 756, 262, 52), Ink.CardTop, Ink.Inset, Ink.Border, atYard ? Ink.Cyan : Ink.Red, 3);
-        DrawWrapped(footerText, 72, 764, 238, 13, atYard ? Ink.Dim : Ink.Red);
-        Control(new(327, 765, 132, 42), "KIT TEMPLATES",
-            () => { fittingKitsOpen = !fittingKitsOpen; powerPriorityOpen = false; fittingPreview = null; }, true, fittingKitsOpen,
-            glyph: Mark.Core, tint: fittingKitsOpen ? Ink.Amber : Cyan);
+        Control(new(60, 765, 202, 42), "MANAGE SHIP", () => shipToolsOpen = !shipToolsOpen,
+            selected: shipToolsOpen, style: ControlStyle.Tab, glyph: Mark.Menu,
+            visible: shipToolsOpen ? "CLOSE TOOLS" : "MANAGE SHIP");
         if (campaign.CanUndoRefit(ship.Id))
-            Button(new(468, 765, 146, 42), "UNDO REFIT", () => Apply(new UndoRefit(ship.Id)), true, false);
-        Button(new(622, 765, 153, 42), "DESIGNS", () => { StartDesign(ship); bench = Bench.Library; });
-        Button(new(783, 765, 181, 42), "SELECT SHIP", () => Navigate(Deck.Fleet));
+            Control(new(271, 765, 146, 42), "UNDO REFIT", () => Apply(new UndoRefit(ship.Id)));
+        if (shipToolsOpen)
+        {
+            Control(new(427, 765, 156, 42), "KIT TEMPLATES",
+                () => { fittingKitsOpen = !fittingKitsOpen; powerPriorityOpen = false; fittingPreview = null; },
+                selected: fittingKitsOpen, glyph: Mark.Core);
+            Button(new(593, 765, 163, 42), "DESIGNS", () => { StartDesign(ship); bench = Bench.Library; });
+            Button(new(766, 765, 198, 42), "SELECT SHIP", () => Navigate(Deck.Fleet));
+        }
+        else if (!atYard) DrawTrimmed("Dock at an available service yard.", 432, 778, 528, 16, Ink.Red);
     }
+
     private readonly record struct FittingKit(string Name, Hull Hull, Module? Drive, Module? Beam, Module? Hold,
         Module? Core, Module? Scanner, Module? Shield, Module? Gun, string Modules);
 
@@ -1002,18 +1065,49 @@ internal sealed partial class FarClaimGame
     }
 
     private bool exchangeLedgerOpen;
+    private bool limitOrdersOpen;
     private bool fullTradeIn;
+
+    private void DrawCargoBay(Ship ship)
+    {
+        var center = new Vector2(1208, 353);
+        draw.Circle(center, 98, Ink.Alpha(Cyan, 90), 2);
+        draw.Arc(center, 98, -MathHelper.PiOver2, MathHelper.TwoPi * Math.Clamp(ship.Cargo.Total /
+            (float)Math.Max(1, ship.Capacity), 0, 1), Cyan, 7, 72);
+        DrawShipAssembly(ship, center, 165, -.24f, true, engineering: true);
+        draw.Center($"YOUR SHIP   {ship.Cargo.Total} / {ship.Capacity} T", new(1208, 457), 19, Cyan);
+    }
+
+    private void DrawOrderTools(bool docked)
+    {
+        var active = campaign.State.Strategic?.LimitOrders.Count(order => order.UnitsRemaining > 0) ?? 0;
+        Control(new(1035, 672, 346, 37), "ORDER TOOLS", () => orderToolsOpen = !orderToolsOpen,
+            selected: orderToolsOpen, style: ControlStyle.Tab, glyph: Mark.Menu,
+            visible: orderToolsOpen ? "CLOSE ORDER TOOLS" : active > 0 ? $"ORDERS & LEDGER  ({active})" : "ORDERS & LEDGER");
+        if (orderToolsOpen)
+        {
+            Control(new(1035, 716, 202, 37), "LIMIT ORDERS", () => limitOrdersOpen = true, glyph: Mark.Exchange);
+            Control(new(1244, 716, 137, 37), "LEDGER", () => exchangeLedgerOpen = true, glyph: Mark.Charter);
+        }
+        else if (!docked) DrawTrimmed("Dock here to transfer cargo.", 1035, 733, 346, 14, Ink.Dim);
+    }
 
     private void DrawExchangeOrders(Sector sector, bool docked)
     {
-        Control(new(1260, 245, 121, 32), exchangeLedgerOpen ? "ORDERS" : "LEDGER",
-            () => exchangeLedgerOpen = !exchangeLedgerOpen, glyph: Mark.Charter);
+        if (!exchangeLedgerOpen && !limitOrdersOpen)
+        {
+            if (sector.Port != null) DrawOrderTools(docked);
+            return;
+        }
+        Control(new(1260, 245, 121, 32), "BALANCES",
+            () => { exchangeLedgerOpen = false; limitOrdersOpen = false; }, glyph: Mark.Exchange);
         if (exchangeLedgerOpen)
         {
             DrawEconomyLedger(sector.Id);
             return;
         }
-        draw.Head("Limit orders", 1034, 245, 34, Ink.Text);
+        draw.Head("Limit orders", 1034, 243, 30, Ink.Text);
+        draw.Text("DEFERRED  /  DEPOT", 1035, 275, 13, Ink.Dim);
         var port = sector.Port;
         var exchange = port?.Has(Facility.Exchange) == true;
         var quote = campaign.Market(sector.Id, commodity);
@@ -1035,7 +1129,7 @@ internal sealed partial class FarClaimGame
         var lotUnits = limitOrderLot;
         Control(new(1035, 408, 346, 38), $"BUY LIMIT {lotUnits}T @ {quote.Ask}",
             () => Apply(new PlaceLimitOrder(sector.Id, commodity, true, Math.Max(1, quote.Ask), lotUnits)),
-            blocker is null, style: ControlStyle.Primary, glyph: Mark.Exchange, disabledReason: blocker);
+            blocker is null, glyph: Mark.Exchange, disabledReason: blocker);
         Control(new(1035, 452, 346, 38), $"SELL LIMIT {lotUnits}T @ {quote.Bid}",
             () => Apply(new PlaceLimitOrder(sector.Id, commodity, false, Math.Max(1, quote.Bid), lotUnits)),
             blocker is null, glyph: Mark.Exchange, disabledReason: blocker);
@@ -1070,7 +1164,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawEconomyLedger(SectorId at)
     {
-        draw.Head("Transaction ledger", 1034, 245, 29, Ink.Text);
+        draw.Head("Ledger", 1034, 245, 29, Ink.Text);
         DrawCivicAccount(at, 288);
         var y = 372;
         foreach (var entry in campaign.RecentEconomyEntries(at).Take(9))
@@ -1161,10 +1255,12 @@ internal sealed partial class FarClaimGame
         var after = preview is null ? before : Campaign.DescribeFlight(ship.Hull, offered, ship.Payload);
         var tint = Procedural.Banners[(int)ship.Banner];
 
-        draw.Head("Hull and fittings", expanded ? 605 : 1034, expanded ? 228 : 245, 34, Ink.Text);
+        draw.Head(preview == null ? "Hull and fittings" : "Fit preview", expanded ? 605 : 1034, expanded ? 228 : 245, 34, Ink.Text);
         var plate = expanded ? new Rectangle(605, 322, 477, 455) : new Rectangle(1035, 296, 346, 265);
         Surface(plate, Cyan, grid: true);
         Label(Catalog.Ship(ship.Hull).Name.ToUpperInvariant(), plate.Left + 14, plate.Top + 14, tint);
+        if (preview != null && !expanded)
+            draw.Right("NOT INSTALLED", plate.Right - 14, plate.Top + 14, 14, Ink.Amber);
         var center = new Vector2(plate.Center.X, plate.Center.Y + 3);
         var assembly = expanded ? 408 : 254;
         draw.Glow(center, plate.Width, Ink.Alpha(Cyan, 66));
@@ -1199,7 +1295,13 @@ internal sealed partial class FarClaimGame
             var guide = preview is null ? Cyan : Ink.Amber;
             draw.Line(hardpoint, elbow, guide, 1.3f);
             draw.Line(elbow, new(plate.Right - 21, elbow.Y), guide, 1.3f);
-            draw.Circle(hardpoint, preview is null ? 8 : 12, guide, 1.6f, 18);
+            draw.Circle(hardpoint, preview is null ? 8 : 13, Ink.Background, 5f, 24);
+            draw.Circle(hardpoint, preview is null ? 8 : 13, guide, 2.5f, 24);
+            if (preview != null)
+            {
+                draw.CornerBrackets(Around(hardpoint, 20), guide, 7, 2);
+                DrawMark(SlotMarks[(int)slot], hardpoint, 8, guide);
+            }
         }
         var shownFit = preview is null ? label : $"PROPOSED · {preview.Name.ToUpperInvariant()}";
         DrawTrimmed(shownFit, plate.Left + 14, plate.Bottom - 27, plate.Width - 30, 13,
@@ -1225,6 +1327,29 @@ internal sealed partial class FarClaimGame
         var left = expanded ? 1111 : 1035;
         var top = expanded ? 556 : 577;
         var width = 1381 - left;
+        if (!expanded && preview != null)
+        {
+            var existing = current.At(slot) is { } item ? Catalog.Part(item).Name : "Empty";
+            DrawTrimmed($"NOW   {existing}", left, top, width, 16, Ink.Text);
+            DrawTrimmed($"FIT   {preview.Name}", left, top + 24, width, 16, Ink.Amber);
+            void Compare(int row, string key, string oldValue, string newValue, Color tone)
+            {
+                var y = top + 55 + row * 31;
+                draw.Rect(left, y - 4, width, 1, Ink.Line);
+                draw.Text(key, left, y, 14, Ink.Dim);
+                draw.Right(oldValue, left + 202, y, 15, Ink.Text);
+                draw.Text("→", left + 218, y, 15, Ink.Dim);
+                draw.Right(newValue, 1380, y, 15, tone);
+            }
+            var rating = Catalog.Part(offered.Core).Rating;
+            var demand = Catalog.Draw(offered);
+            Compare(0, "POWER", $"{Catalog.Draw(current)}/{Catalog.Part(current.Core).Rating}", $"{demand}/{rating}", demand > rating ? Ink.Red : Cyan);
+            Compare(1, "ACCEL U/S^2", $"{before.ColdAcceleration:0}", $"{after.ColdAcceleration:0}", after.ColdAcceleration < before.ColdAcceleration ? Ink.Amber : Cyan);
+            Compare(2, "HEAT %/S", $"{before.ThrustHeatPerSecond:+0;-0;0}", $"{after.ThrustHeatPerSecond:+0;-0;0}", after.ThrustHeatPerSecond > before.ThrustHeatPerSecond ? Ink.Amber : Cyan);
+            var room = Catalog.Ship(ship.Hull).EffectiveCargoCapacity(Catalog.Part(offered.Hold));
+            Compare(3, "HOLD T", $"{cargo}/{ship.Capacity}", $"{cargo}/{room}", room < cargo ? Ink.Red : Cyan);
+            return;
+        }
         var half = (width - 18) / 2;
         var rightMetric = left + half + 18;
         var power = Catalog.Part(offered.Core).Rating;

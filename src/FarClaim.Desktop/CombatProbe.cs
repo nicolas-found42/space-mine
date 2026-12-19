@@ -77,7 +77,7 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The cockpit did not draw the gimbal cone and lead pip for a locked hostile.");
                 if (!flakPresented)
                     throw new InvalidOperationException("The flight view did not draw the point-defence burst.");
-                if (presentedFault != "GUN OFFLINE 5S")
+                if (presentedFault != "GUN OFFLINE 5S" || !faultAtSight || leadDirection == null)
                     throw new InvalidOperationException($"The cockpit fault readout showed '{presentedFault}' for a gun offline 5 s.");
                 Console.WriteLine("Combat probe: a hostile escort boosted to close and its plume reached the flight view; " +
                     "the gimbal cone and lead pip marked the locked hull; the flak rig engaged a bolt on screen; " +

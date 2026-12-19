@@ -20,43 +20,31 @@ internal sealed partial class FarClaimGame
 
     private void DrawTop()
     {
+        if (!ExpandedCommands)
+        {
+            DrawQuietHeader();
+            return;
+        }
         draw.GradRect(0, 0, Width, 84, Ink.PanelTop, Ink.Background);
         draw.Rect(0, 83, Width, 1, Ink.BorderBright);
-        var sector = Catalog.Sector(campaign.Flagship.Sector);
-        var seal = new Vector2(48, 41);
-        draw.Glow(seal, 102, Ink.Alpha(Ink.Amber, 56));
-        draw.Circle(seal, 23, Ink.Alpha(Ink.Amber, 115));
-        draw.Arc(seal, 27, 2.2f, 3.3f, Ink.Amber, 2);
-        draw.Line(seal + new Vector2(-22, 16), seal + new Vector2(23, -17), Ink.Amber, 1);
-        Glyph(Banner.Freehold, seal, 12, Ink.Amber);
-        draw.Head("FAR CLAIM", 87, 14, TextSizeInside(draw.Display, "FAR CLAIM", 28, 117, 38), Ink.Text);
+        DrawCommandToggle();
         Control(new(210, 12, 112, 37), "SETTINGS ESC", OpenSettings, selected: deck == Deck.Settings,
             style: ControlStyle.Tab, glyph: Mark.None,
             shortcut: controllerActive ? PadLabel(Buttons.Start) : Shortcut(Bind.Back), visible: controllerActive ? "MENU" : "SETTINGS");
-        draw.Rect(89, 60, 5, 5, Ink.Mint);
-        draw.Text(Trim($"{sector.Mark} · {sector.Name.ToUpperInvariant()}", 214, 13), 101, 55, 13, Ink.Dim);
-        var log = campaign.State.Progress;
+        var here = Catalog.Sector(campaign.Flagship.Sector);
+        DrawTrimmed(here.Name, 206, 54, 115, 13, Ink.Dim);
         var x = 330;
         foreach (var item in CommandTabs)
         {
             var current = item.Deck;
-            var lockedReason = current switch
-            {
-                Deck.Fleet => FleetLockReason,
-                Deck.Charter => CharterLockReason,
-                _ => null
-            };
+            var lockedReason = DeckLock(current);
             var locked = lockedReason is not null;
             var tab = new Rectangle(x, 22, item.Width, 39);
             var label = $"{item.Label} {item.Key}";
             var shortcut = controllerActive
                 ? current == Deck.Atlas ? PadLabel(Buttons.Back) : HasKeyboardFocus(tab, label) && !locked ? PadLabel(Buttons.A) : null
                 : Shortcut(item.Binding);
-            Control(tab, label, () =>
-            {
-                if (current == Deck.Station) OpenLocalStation();
-                else Navigate(current);
-            }, !locked, deck == current, ControlStyle.Tab, controllerActive && shortcut != null ? Mark.None : item.Icon, shortcut: shortcut, visible: item.Label,
+            Control(tab, label, () => SwitchDeck(current), !locked, deck == current, ControlStyle.Tab, controllerActive && shortcut != null ? Mark.None : item.Icon, shortcut: shortcut, visible: item.Label,
                 disabledReason: lockedReason);
             if (!locked && current == Deck.Charter && charterPulseLeft > 0 && settings.OnboardingEnabled)
             {
@@ -66,13 +54,7 @@ internal sealed partial class FarClaimGame
                     Ink.Alpha(Ink.Amber, (int)(34 + pulse * 88)));
                 CutOutline(pulseBox, 7, Ink.Alpha(Ink.Amber, (int)(70 + pulse * 150)), 1.4f + pulse * .8f);
             }
-            var signal = current switch
-            {
-                Deck.Charter when (log.Earned & ~log.Settled) != 0 => Ink.Amber,
-                Deck.Fleet when campaign.State.Ships.Any(s => s.Banner == Banner.Freehold && s.Alive && FleetAlert(s)) => Ink.Red,
-                Deck.Station when campaign.Flagship.Docked => Cyan,
-                _ => Color.Transparent
-            };
+            var signal = DeckSignal(current);
             if (signal.A != 0) draw.Circle(new(x + item.Width - 9, 22), 3.5f, signal, 3, 12);
             x += item.Width + 8;
         }
@@ -331,6 +313,8 @@ internal sealed partial class FarClaimGame
 
     private void DrawToast()
     {
+        if (deck == Deck.Cockpit && CombatInterrupt(campaign.Flagship) && lockedGateCuePresented &&
+            toast.StartsWith("Lane locked · ", StringComparison.Ordinal)) return;
         if (toastGood && toastTrade && deck == Deck.Cockpit && (nearestHostile != null || showHelm)) return;
         if (toastSeconds <= 0 || deck == Deck.Cockpit && ClaimCourseInterrupted &&
             toast.StartsWith("Lane clear.", StringComparison.Ordinal)) return;

@@ -47,19 +47,11 @@ internal sealed partial class FarClaimGame
 
     private void Surface(Rectangle box, Color? tint = null, bool grid = false)
     {
-        var shadow = box;
-        shadow.Offset(0, 5);
-        CutFill(shadow, 12, Ink.Shadow);
-        CutFill(box, 12, Ink.PanelBottom);
-        draw.GradRect(box.X + 1, box.Y + 1, box.Width - 14, Math.Min(96, box.Height - 14),
-            Ink.Alpha(Ink.BorderBright, 60), Color.Transparent);
-        var light = new Rectangle(box.X + 8, box.Y + 5, box.Width - 16, box.Height - 10);
-        if (light.Width > 0 && light.Height > 0)
-            draw.SurfaceSheen(light, Ink.Mix(Color.White, tint ?? Cyan, .32f));
-        CutOutline(box, 12, Ink.Mix(Ink.Border, tint ?? Ink.Dim, .22f));
-        draw.Rect(box.X + 1, box.Y + 1, box.Width - 16, 2, Ink.Alpha(tint ?? Cyan, tint is null ? 49 : 180));
-        draw.Line(new(box.Right - 20, box.Bottom), new(box.Right, box.Bottom), Ink.Alpha(tint ?? Cyan, 150), 2);
-        draw.Line(new(box.Right, box.Bottom - 11), new(box.Right, box.Bottom), Ink.Alpha(tint ?? Cyan, 150), 2);
+        CutFill(box, 10, Ink.PanelBottom);
+        var accent = tint ?? Cyan;
+        draw.GradRect(box.X + 1, box.Y + 1, box.Width - 12, Math.Min(78, box.Height - 12),
+            Ink.Alpha(accent, 14), Color.Transparent);
+        CutOutline(box, 10, Ink.Mix(Ink.Border, accent, .12f));
         if (grid) DrawGrid(new(box.X + 13, box.Y + 13, box.Width - 26, box.Height - 26), tint ?? Cyan, 28);
     }
 
@@ -143,7 +135,8 @@ internal sealed partial class FarClaimGame
         var keyed = enabled && keyedHit;
         var pressed = hover && lastMouse.LeftButton == ButtonState.Pressed;
         var accent = style == ControlStyle.Hazard ? Ink.Red : tint ?? (style == ControlStyle.Primary || selected ? Ink.Amber : Cyan);
-        var lit = enabled && (style == ControlStyle.Primary || selected && style != ControlStyle.Toggle && visible != "");
+        var tab = style == ControlStyle.Tab;
+        var lit = enabled && (style == ControlStyle.Primary || selected && !tab && style != ControlStyle.Toggle && visible != "");
         var baseTone = style == ControlStyle.Tab ? Ink.Inset : Ink.Raised;
         var fill = !enabled ? Ink.Inset : lit ? Ink.Mix(accent, pressed ? Ink.Background : Ink.Text,
             pressed ? .22f : hover ? .42f : .06f) : Ink.Mix(baseTone, accent,
@@ -154,14 +147,11 @@ internal sealed partial class FarClaimGame
             style == ControlStyle.Hazard || selected ? accent : Ink.Text;
         var keyTone = lit ? Ink.Text : foreground;
         var corner = box.Height >= 38 ? 7 : 4;
-        CutFill(box, corner, fill);
-        if (enabled)
-        {
-            draw.GradRect(box.X + 1, box.Y + 1, box.Width - corner - 2, box.Height - corner - 2,
-                Ink.Alpha(lit ? Color.White : Cyan, pressed ? 0 : lit ? 68 : 23), Color.Transparent);
-            draw.Rect(box.X + corner, box.Bottom - 3, box.Width - corner, 3, Ink.Alpha(Ink.Background, 85));
-        }
-        CutOutline(box, corner, edge, keyedHit ? 2 : 1);
+        if (!tab || hover || keyedHit || selected || !enabled) CutFill(box, corner, fill);
+        if (tab && selected)
+            draw.Rect(box.Left + corner, box.Bottom - 3, box.Width - corner * 2, 3, accent);
+        if (!tab || hover || keyedHit)
+            CutOutline(box, corner, edge, keyedHit ? 2 : 1);
         if (keyedHit)
         {
             var focus = box;

@@ -249,7 +249,8 @@ internal sealed partial class FarClaimGame
             case 90:
                 if (campaign.Flagship.Cargo.Ore != 12 || campaign.Flagship.Packed.Total != 0 || commodity != Material.Ore)
                     throw new InvalidOperationException("Exchange could not unpack the sealed pallet.");
-                ProbeClick(509, 751);
+                var sellAll = hotspots.Single(item => item.Label == "SELL HOLD").Rect.Center;
+                ProbeClick(sellAll.X, sellAll.Y);
                 break;
             case 93:
                 if (campaign.State.Progress.Sold != 12) throw new InvalidOperationException("Sale missed unpacked ore.");

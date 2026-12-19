@@ -38,7 +38,8 @@ internal sealed partial class FarClaimGame
             case 13: ProbeClick(880, 462); break;
             case 15:
                 if (ship.Fit.Gun != Module.PrismDriver) throw new InvalidOperationException("Could not install the Prism driver.");
-                ProbeClick(533, 783);
+                var undo = hotspots.Single(h => h.Label == "UNDO REFIT").Rect.Center;
+                ProbeClick(undo.X, undo.Y);
                 break;
             case 17:
                 if (ship.Fit.Gun == Module.PrismDriver) throw new InvalidOperationException("Could not undo the Prism refit.");

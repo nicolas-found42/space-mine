@@ -23,6 +23,8 @@ using System.Numerics;
 
 namespace FarClaim.Core;
 
+public enum CutterState { Available, Cooling, Suspended, BurnedOut }
+
 public readonly record struct FlightPerformance(float LoadedMass, float ColdAcceleration, float TurnRate, float MaximumSpeed,
     float BrakeRetention, float ThrustHeatPerSecond)
 {
@@ -33,6 +35,13 @@ public readonly record struct FlightPerformance(float LoadedMass, float ColdAcce
 
 public sealed partial class Campaign
 {
+    public const int CutterHeatLimit = 94;
+
+    public static CutterState CutterStatus(Ship ship) =>
+        IsModuleBurnedOut(ship, Slot.Beam) ? CutterState.BurnedOut :
+        Suspended(ship) == HeatGuard.Cutters ? CutterState.Suspended :
+        ship.Heat < CutterHeatLimit ? CutterState.Available : CutterState.Cooling;
+
     public const int TravelSpool = 45;
     public const int DashRecharge = 150;
     public const int VentDuration = 90;
@@ -205,7 +214,7 @@ public sealed partial class Campaign
         var sector = At(ship.Sector);
         CollideRock(ship, sector);
         if (input.Scan && ship.ScanCooldown == 0 && !PowerShed(ship, Slot.Scanner)) Scan(ship, sector);
-        var available = ship.Heat < 94 && Suspended(ship) != HeatGuard.Cutters && !IsModuleBurnedOut(ship, Slot.Beam);
+        var available = CutterStatus(ship) == CutterState.Available;
         var bulk = input.Mine && !input.Assay && !input.Pulse && !input.Strip;
         var cloud = input.Skim ? NearbyCloud() : bulk ? BulkCloud() : null;
         if (input.Skim || cloud != null)
@@ -406,9 +415,9 @@ public sealed partial class Campaign
         return CutterBlocker(ship, origin, forward, ref distance) == null ? hit : null;
     }
 
-    public Rock? AimedRock()
+    public Rock? AimedRock(bool centerOnly = false)
     {
-        if (State.PulseTarget != null) return CutterContact()?.Rock;
+        if (centerOnly || State.PulseTarget != null) return CutterContact()?.Rock;
         if (Flagship.Fit.Beam == Module.HaulBeam)
         {
             var hit = CutterContact();

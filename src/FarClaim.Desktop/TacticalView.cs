@@ -27,7 +27,7 @@ internal sealed partial class FarClaimGame
 {
     private Rectangle FlightSafe => new(42, CommandAlertBottom, 1356, 703 - CommandAlertBottom + FlightHudOffset);
     private static readonly Rectangle ContactSummary = new(47, 111, 319, 82);
-    private static readonly Rectangle CharterAction = new(1150, 110, 258, 38);
+    private static readonly Rectangle CharterAction = new(1150, CommandAlertBottom + 6, 258, 38);
     private const int ContactColumns = 3;
     private const int ContactRows = 2;
     private readonly List<(Ship Ship, Vector2 Screen, Rectangle Hit, float Score)> contacts = new(Campaign.MaximumShips);
@@ -289,6 +289,7 @@ internal sealed partial class FarClaimGame
         var wide = FlightZoom < (compressedContacts ? TacticalView.WideExit : TacticalView.WideEnter) &&
             contacts.Count >= (compressedContacts ? TacticalView.WideCountExit : TacticalView.WideCountEnter);
         compressedContacts = crowded || wide;
+        if (mining != null) Protect(new(997, 696 + FlightHudOffset, 411, 34), 5);
         contacts.Sort(static (a, b) =>
         {
             var score = a.Score.CompareTo(b.Score);
@@ -335,8 +336,8 @@ internal sealed partial class FarClaimGame
         {
             if (!view.Hostile(ship.Banner)) continue;
             priorityTarget ??= ship.Id;
-            var namedWidth = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(ship.Name, 14)) + 36, 160, 256);
-            if (PlacePriorityReadout(hit, namedWidth, 42) || namedWidth > 160 && PlacePriorityReadout(hit, 160, 42) ||
+            var namedWidth = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(ship.Name, 16)) + 48, 194, 256);
+            if (PlacePriorityReadout(hit, namedWidth, 52) || namedWidth > 160 && PlacePriorityReadout(hit, 160, 42) ||
                 PlacePriorityReadout(hit, 123, 26))
             {
                 priorityTarget = ship.Id;
@@ -400,7 +401,7 @@ internal sealed partial class FarClaimGame
     {
         ReadOnlySpan<Point> directions =
         [
-            new(1, 0), new(-1, 0), new(0, -1), new(0, 1),
+            new(0, -1), new(0, 1), new(1, 0), new(-1, 0),
             new(1, -1), new(-1, 1), new(-1, -1), new(1, 1)
         ];
         for (var reach = 22; reach <= 102; reach += 40)
@@ -525,7 +526,15 @@ internal sealed partial class FarClaimGame
             var threat = ship.Id == priorityTarget;
             if (threat)
             {
-                DrawLockBrackets(hit.Center.ToVector2(), Math.Max(hit.Width, hit.Height) * .5f, Ink.Red);
+                var at = hit.Center.ToVector2();
+                var radius = Math.Max(hit.Width, hit.Height) * .5f;
+                draw.Circle(at, radius, Ink.Alpha(Ink.Background, 161), 4);
+                DrawLockBrackets(at, radius, Ink.Red);
+                for (var i = 0; i < 4; i++)
+                {
+                    var direction = X(Campaign.Unit(i * MathF.PI * .5f));
+                    draw.Line(at + direction * (radius - 6), at + direction * (radius + 7), Ink.Red, 3);
+                }
                 highlightedHostile = true;
                 if (!priorityReadout.IsEmpty)
                 {
@@ -585,6 +594,16 @@ internal sealed partial class FarClaimGame
         {
             DrawMark(Mark.Assault, new(box.Left + 14, box.Center.Y), 6, Ink.Red);
             DrawTrimmed($"#{ship.Id.Value} · {range:0} U", box.Left + 25, box.Top + 5, box.Width - 33, 13, Ink.Text);
+            return;
+        }
+        if (box.Height >= 52)
+        {
+            DrawMark(Mark.Assault, new(box.Left + 17, box.Top + 15), 9, Ink.Red);
+            DrawTrimmed(ship.Name, box.Left + 35, box.Top + 6, box.Width - 44, 17, Ink.Text);
+            draw.Text($"{range:0} U", box.Left + 10, box.Top + 29, 15, Ink.Text);
+            var approach = Math.Abs(closing) < TacticalView.ClosingFloor ? "HOSTILE" :
+                closing > 0 ? $"IN {closing:0} U/S" : $"OUT {-closing:0} U/S";
+            draw.Right(approach, box.Right - 10, box.Top + 29, 14, Ink.Red);
             return;
         }
         DrawMark(Mark.Assault, new(box.Left + 13, box.Top + 11), 6, Ink.Red);

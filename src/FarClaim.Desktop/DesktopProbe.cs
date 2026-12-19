@@ -71,9 +71,50 @@ internal sealed partial class FarClaimGame
         switch (++probeFrame)
         {
             case 4: captureNext = "01-cockpit"; break;
-            case 9: ProbeClick(494, 41); break;
+            case 5:
+                if (hotspots.Any(h => h.Label.StartsWith("RADIAL MODE ", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("The tool wheel leaked closed actions.");
+                ProbeClick(ToolMenuButton.Center.X, ToolMenuButton.Center.Y);
+                captureNext = "01a-cutter-menu";
+                break;
+            case 7:
+                var bulkControl = hotspots.Single(h => h.Label == "RADIAL MODE BULK").Rect.Center;
+                ProbeClick(bulkControl.X, bulkControl.Y);
+                if (RadialOpen || cutMode != 0) throw new InvalidOperationException("The tool wheel failed to select Bulk.");
+                break;
+            case 8:
+                var survey = hotspots.Single(h => h.Label == "SURVEY SCAN").Rect.Center;
+                ProbeClick(survey.X, survey.Y);
+                if (!pendingSurvey) throw new InvalidOperationException("Clicking Scan did not queue a survey.");
+                break;
+            case 9:
+                var atlasTab = hotspots.Single(h => h.Label == "ATLAS TAB").Rect.Center;
+                ProbeClick(atlasTab.X, atlasTab.Y);
+                break;
             case 30: captureNext = "02-atlas"; break;
-            case 32: ProbeClick(1334, 160); break;
+            case 31:
+                var details = hotspots.Single(h => h.Label == "PORT DETAILS").Rect.Center;
+                ProbeClick(details.X, details.Y);
+                captureNext = "02a-port-details";
+                break;
+            case 32:
+                if (expandedPort != selectedSector) throw new InvalidOperationException("Port details did not open.");
+                var collapsePort = hotspots.Single(h => h.Label == "PORT DETAILS").Rect.Center;
+                ProbeClick(collapsePort.X, collapsePort.Y);
+                break;
+            case 33:
+                var preview = atlasDepartures.First();
+                var inspect = hotspots.Single(h => h.Label == $"INSPECT {Catalog.Sector(preview).Name}").Rect.Center;
+                var previousLane = selectedJump;
+                ProbeClick(inspect.X, inspect.Y);
+                if (deck != Deck.Atlas || selectedSector != preview || laneLocked || selectedJump != previousLane)
+                    throw new InvalidOperationException("Inspecting a direct lane must only select the chart sector.");
+                captureNext = "02b-inspect-lane";
+                break;
+            case 34:
+                SelectChartSector(campaign.Flagship.Sector);
+                ProbeClick(1334, 160);
+                break;
             case 36: captureNext = "03-markets"; break;
             case 40: ProbeClick(869, 42); break;
             case 61: captureNext = "04-charters"; break;
@@ -96,6 +137,17 @@ internal sealed partial class FarClaimGame
                 PrepareHandlingView();
                 break;
             case 192: captureNext = "06-loaded-refit"; break;
+            case 193:
+                if (hotspots.Any(h => h.Label is "KIT TEMPLATES" or "DESIGNS" or "SELECT SHIP"))
+                    throw new InvalidOperationException("Closed fitting tools left a hidden action.");
+                var manage = hotspots.Single(h => h.Label == "MANAGE SHIP").Rect.Center;
+                ProbeClick(manage.X, manage.Y);
+                captureNext = "06a-ship-tools";
+                break;
+            case 194:
+                if (hotspots.Count(h => h.Label is "KIT TEMPLATES" or "DESIGNS" or "SELECT SHIP") != 3)
+                    throw new InvalidOperationException("Manage ship did not expose all fitting tools.");
+                break;
             case 195: ProbeClick(1200, 790); break;
             case 210: captureNext = "07-hot-helm"; break;
             case 213: CaptureVista(new(0), "08-needles-wake"); break;
@@ -177,9 +229,15 @@ internal sealed partial class FarClaimGame
                 captureNext = "19-yard-awaiting-alloy";
                 break;
             case 296: ProbeClick(781, 163); break;
-            case 299: ProbeClick(891, 526); break;
+            case 299:
+                var alloyRow = hotspots.Single(item => item.Label == $"SELECT {MaterialLabel(Material.Alloy)}").Rect.Center;
+                ProbeClick(alloyRow.X, alloyRow.Y);
+                break;
             case 301:
-            case 303: ProbeClick(695, 753); break;
+            case 303:
+                var storeLot = hotspots.Single(item => item.Label == "STORE").Rect.Center;
+                ProbeClick(storeLot.X, storeLot.Y);
+                break;
             case 305:
                 for (var tick = 0; tick < Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
                 if (campaign.Local.Port?.Build is not { Phase: YardPhase.Building })
@@ -516,8 +574,14 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The keyboard could not fire while the pointer was in a resize gutter.");
                 captureNext = "47-resized-wide-cockpit";
                 break;
+            case 776:
+                var menu = hotspots.Single(h => h.Label == "COMMAND MENU").Rect.Center;
+                ReadInput(0, default, ProbePointer(menu.X, menu.Y, wheel: 120, left: ButtonState.Pressed), true);
+                ReadInput(0, default, ProbePointer(menu.X, menu.Y, wheel: 120), true);
+                break;
             case 777:
-                ReadInput(0, default, ProbePointer(1378, 41, wheel: 120, left: ButtonState.Pressed), true);
+                var help = hotspots.Single(h => h.Label == "F10").Rect.Center;
+                ReadInput(0, default, ProbePointer(help.X, help.Y, wheel: 120, left: ButtonState.Pressed), true);
                 if (deck != Deck.Help)
                     throw new InvalidOperationException("The canvas-scale click did not open the handbook after the wide resize.");
                 break;
@@ -944,22 +1008,27 @@ internal sealed partial class FarClaimGame
                 service = ServicePage.Exchange;
                 Navigate(Deck.Station);
                 break;
-            case 1404: ProbeClick(914, 701); break;
+            case 1404:
+                var maxLot = hotspots.Single(item => item.Label == "MAX").Rect.Center;
+                ProbeClick(maxLot.X, maxLot.Y);
+                break;
             case 1408:
                 probeEnvoyBalance = campaign.Credits;
                 var buyQuote = campaign.TradeQuote(Catalog.Home, Material.Ore, 3);
-                ProbeClick(148, 754);
+                var buyLot = hotspots.Single(h => h.Label == "BUY").Rect.Center;
+                ProbeClick(buyLot.X, buyLot.Y);
                 if (campaign.Flagship.Cargo.Total != campaign.Flagship.Capacity ||
                     campaign.Local.Port!.MarketStock.Ore != 7 || campaign.Credits != probeEnvoyBalance - buyQuote)
                     throw new InvalidOperationException("MAX purchase did not settle exactly the available three tons of hold space.");
                 captureNext = "71-market-max-full-hold";
                 break;
             case 1412:
-                if (hotspots.Single(h => h.Rect.Contains(new Point(148, 754))).Enabled)
+                if (hotspots.Single(h => h.Label == "BUY").Enabled)
                     throw new InvalidOperationException("MAX offered a purchase against a full hold.");
-                if (hotspots.Single(h => h.Rect.Contains(new Point(330, 754))) is not { Enabled: true })
+                if (hotspots.Single(h => h.Label == "SELL") is not { Enabled: true })
                     throw new InvalidOperationException("MAX lost a funded sale when buy became unavailable.");
-                ProbeClick(330, 754);
+                var sellLot = hotspots.Single(h => h.Label == "SELL").Rect.Center;
+                ProbeClick(sellLot.X, sellLot.Y);
                 if (campaign.Flagship.Cargo.Total != 1 || campaign.Local.Port!.MarketStock.Ore != 26)
                     throw new InvalidOperationException("MAX sale ignored buyer intake or sold the final unmatched ton.");
                 Console.WriteLine("The Max ticket bought the three tons that fit, disabled buying at 20/20 t, then sold exactly 19 t of open buyer intake.");
@@ -2317,7 +2386,7 @@ internal sealed partial class FarClaimGame
 
     private void ProbeKeyboardSale()
     {
-        var sellHold = new Point(519, 753);
+        var sellHold = hotspots.Single(item => item.Label == "SELL HOLD").Rect.Center;
         ReadInput(0, default, default, true);
         ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
         if (focus < 0 || !hotspots[focus].Rect.Contains(sellHold) || campaign.State.Progress.Sold != 0)
@@ -2957,7 +3026,7 @@ internal sealed partial class FarClaimGame
             (int X, int Y)[] clicks = command switch
             {
                 Dock => [(DockAction.Center.X, DockAction.Center.Y)],
-                TradeHold => [(740, 41), (780, 161), (519, 753)],
+                TradeHold => [(740, 41), (780, 161), openingClick == 2 ? FindControl("SELL HOLD") : default],
                 ClaimContract => [(871, 41), (195, 785)],
                 Equip { Module: Module.Torch } => [(740, 41), (1300, 161), (878, 552)],
                 QueueHull { Hull: Hull.Miner } => [(740, 41), (1120, 161), (874, 411)],

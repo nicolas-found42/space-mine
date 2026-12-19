@@ -424,6 +424,13 @@ internal sealed partial class FarClaimGame : Game
             lastMouse = mouse;
             return;
         }
+        if (commandMenuOpen && (PressBind(Bind.Back) || PadPressed(Buttons.B)))
+        {
+            ToggleCommands();
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
         if (practice != null && (PressBind(Bind.Back) || PadPressed(Buttons.B)))
         {
             EndDrill();
@@ -680,6 +687,8 @@ internal sealed partial class FarClaimGame : Game
         }
         if (deck != Deck.Cockpit && PressBind(Bind.PrimaryFocus)) FocusPrimaryAction();
         if (deck != Deck.Cockpit && PressBind(Bind.Activate)) ActivateFocused();
+        if (commandMenuOpen && onCanvas && cursor.Y >= 84 && mouse.LeftButton == ButtonState.Pressed &&
+            lastMouse.LeftButton == ButtonState.Released) commandMenuOpen = false;
         var usedClick = onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released &&
             ActivateAt(cursor);
         bool FlightPressed(Buttons action) => FlightDown(pad, action) && !FlightDown(previousPad, action);
@@ -753,7 +762,7 @@ internal sealed partial class FarClaimGame : Game
             shiftHeld = cursorAimLatched;
         }
         else cursorAimLatched = false;
-        var overFlight = onCanvas && cursor.Y > 90 && cursor.Y < 747 + FlightHudOffset && !OverQuickCutHud(cursor);
+        var overFlight = onCanvas && cursor.Y > 90 && cursor.Y < 747 + FlightHudOffset;
         var contactPicking = deck == Deck.Cockpit && overFlight && !RadialOpen &&
             (keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl));
         if (contactPicking && !usedClick && mouse.LeftButton == ButtonState.Pressed &&
@@ -1023,8 +1032,10 @@ internal sealed partial class FarClaimGame : Game
         if (campaign.State.TacticalPaused) return;
         skimHeld = input.Skim;
         cutterHeld = input.Mine || input.Assay || input.Strip || input.Pulse || input.Skim;
+        heldCutMode = input.Skim ? 4 : input.Pulse ? 3 : input.Assay ? 1 : input.Strip ? 2 : input.Mine ? 0 : null;
         var previousIce = campaign.Flagship.Cargo.Ice;
         var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
+        if (steps > 0 || !cutterHeld) observedCut = null;
         if (steps > 0 && pendingSurvey)
         {
             input = input with { Scan = true };
@@ -1102,6 +1113,9 @@ internal sealed partial class FarClaimGame : Game
         {
             if (probeDirectory is not null && signal.Kind is NoticeKind.Dock or NoticeKind.Undock or NoticeKind.Jump)
                 presentedTransitions[(int)signal.Kind]++;
+            if (signal.Kind == NoticeKind.Beam && signal.Source == campaign.Flagship.Id &&
+                signal.Beam is BeamOutcome.RockCut or BeamOutcome.PrecisionCut or BeamOutcome.StripCut)
+                observedCut = signal.Beam;
             var playerHit = signal.Subject == campaign.Flagship.Id;
             ObservePresentationSignal(signal, playerHit);
             if (CanAnnounce) QueueVoiceOverSignal(signal, playerHit);
@@ -1119,6 +1133,11 @@ internal sealed partial class FarClaimGame : Game
     private void Navigate(Deck next)
     {
         if (deck == next || practice?.Allows(next) == false) return;
+        if (deck == Deck.Station) CloseOrderTools();
+        shipToolsOpen = false;
+        expandedPort = null;
+        commandMenuOpen = false;
+        flightTacticsExpanded = fleetOutlinerExpanded = false;
         if (deck == Deck.Settings)
         {
             modMenu = false;
@@ -1603,7 +1622,7 @@ internal sealed partial class FarClaimGame : Game
             {
                 if (practice is { } run) DrawDrillScore(run);
                 else DrawTop();
-                DrawFleetCommandOverlay();
+                if (ExpandedCommands || practice != null) DrawFleetCommandOverlay();
             }
             if (!promoProbe && !stackedAtlas && !AdaptiveConsole) DrawToast();
             if (!promoProbe && whatsNewOpen) DrawWhatsNew();

@@ -71,6 +71,8 @@ internal sealed partial class FarClaimGame
             case 74:
                 if (hotspots.All(item => !item.Label.StartsWith("CHARTER REVIEW ", StringComparison.Ordinal)))
                     throw new InvalidOperationException("The cockpit did not show the charter review countdown.");
+                if (hotspots.Single(item => item.Label == "QUICK-CUT RADIAL").Rect.Intersects(CharterAction))
+                    throw new InvalidOperationException("The charter action intercepted a cutter control.");
                 campaign.State.Tick = (Campaign.RevocationGraceSeconds + 10) * Campaign.TicksPerSecond;
                 campaign.State.InsolventSince = campaign.State.Tick - (Campaign.RevocationGraceSeconds - 1) * Campaign.TicksPerSecond;
                 for (var tick = 0; tick < 2 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
