@@ -97,6 +97,18 @@ internal sealed partial class FarClaimGame
     {
         switch (++probeFrame)
         {
+            case 2:
+                captureLayer = CaptureLayer.Hulls;
+                draw.DrawnStrings = [];
+                beamModPlate = true;
+                captureNext = "00-data-pack-beam";
+                break;
+            case 3:
+                Expect("QUARTZ CUTTER  /  RELOADED", "The data-pack beam capture did not render.");
+                draw.DrawnStrings = null;
+                beamModPlate = false;
+                captureLayer = CaptureLayer.Scene;
+                break;
             case 4: captureNext = "01-cockpit"; break;
             case 5:
                 if (hotspots.Any(h => h.Label.StartsWith("RADIAL MODE ", StringComparison.Ordinal)))
@@ -2933,10 +2945,15 @@ internal sealed partial class FarClaimGame
         Console.WriteLine($"Faction art has {signatures.Count} distinct alpha silhouettes within their texture bounds.");
     }
 
-    private bool portPlate, assemblyPlate, architecturePlate, equipmentPlate;
+    private bool portPlate, assemblyPlate, architecturePlate, equipmentPlate, beamModPlate;
 
     private void DrawHullPlate()
     {
+        if (beamModPlate)
+        {
+            DrawBeamModPlate();
+            return;
+        }
         if (equipmentPlate)
         {
             DrawEquipmentPlate();

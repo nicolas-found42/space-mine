@@ -32,7 +32,10 @@ internal sealed partial class Procedural
         {
             Module.Coilgun => 0, Module.ArcLance => 1, Module.Scattergun => 2,
             Module.PrismDriver => 3, Module.StasisOrb => 4, Module.ShieldLeech => 5,
-            Module.StarterBeam => 6, Module.SplitBeam => 7, Module.DeepBeam => 8,
+            Module.SplitBeam => 7, Module.DeepBeam => 8,
+            // Data packs define stats without artwork. Share the starter emitter
+            // with registered beams while keeping the fitted module's own ID.
+            _ when Fitting.Fits(Slot.Beam, module) => 6,
             _ => throw new ArgumentOutOfRangeException(nameof(module))
         };
         if (hardware[cell] is { } model) return model;
