@@ -117,6 +117,7 @@ internal sealed partial class FarClaimGame : Game
     private string bindingNotice = "";
     private GamePadState lastGamepad;
     private bool muted;
+    private bool virtualWindowHidden;
     private SaveProtection saveProtection;
     private SectorId selectedSector = Catalog.Home;
     private SectorId selectedJump = new(1);
@@ -292,6 +293,17 @@ internal sealed partial class FarClaimGame : Game
         // A scripted playtest controller holds the campaign still between its commands.
         if (probeDirectory is null && virtualPad is { } scripted)
         {
+            // SDL shows the window when the run loop starts, after LoadContent hid it.
+            if (!virtualWindowHidden)
+            {
+                ProbeWindow.Hide(Window.Handle);
+                if (OperatingSystem.IsMacOS() && SdlCocoa.NSWindow(Window.Handle) is var window and not 0)
+                {
+                    ObjC.SendVoid(window, ObjC.Sel("setIgnoresMouseEvents:"), true);
+                    ObjC.SendVoid(window, ObjC.Sel("orderOut:"), 0);
+                }
+                virtualWindowHidden = true;
+            }
             var running = scripted.Advance(elapsed);
             if (scripted.CaptureName is { } shot) captureNext ??= shot;
             if (!running)

@@ -20,6 +20,10 @@ Give the participant a fresh Apple Silicon playtest archive without this guide, 
 - Check that the host allows process-targeted events. Confirm the intended executable, PID, named game window, and canvas bounds before sending a bounded key or pointer action. Pair the press and release, and observe the frontmost app before and after. Stop posting events when the target, geometry, permissions, or foreground situation is uncertain. Re-establish the exact target before resuming and preserve the user's control of the desktop.
 - Verify a fresh game response after input. A successful event-post call can arrive without an observable action. Before repeating an uncertain operation, inspect the current game state for evidence that it already applied. This is especially important for trades, hiring, orders, and helm transfers.
 
+## Moderate an agent with a virtual controller
+
+An agent participant plays a playtest build without the desktop. Set [`FAR_CLAIM_VIRTUAL_PAD`](reference.md#FAR_CLAIM_VIRTUAL_PAD) to an empty folder before launch. The game hides its window, plays no sound and ignores the keyboard and mouse. It reads one command at a time from `inbox/` and writes a screenshot and result to `outbox/`, holding the campaign still between commands. Give the participant `scripts/virtual_pad.py` as their controller. Its `--why` note goes to `history.jsonl` with each command for the moderator timeline. A release build refuses the variable rather than opening a visible game.
+
 The [feedback loop research](research/17-playtest-feedback.md) records the sources and trial evidence behind these checks.
 
 ## Debrief in order
