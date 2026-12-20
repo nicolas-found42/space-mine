@@ -424,6 +424,7 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(issue ?? $"Hold {SkimKey} to skim", 1015, 773, 365, 24, issue == null ? Ink.Mint : Ink.Amber);
         draw.Rect(1015, 810, 366, 9, Ink.Line);
         draw.Rect(1015, 810, 366f * cloud.CondenseTicks / Campaign.TicksPerSecond, 9, Cyan);
-        DrawTrimmed($"1 T/S · {ship.Cargo.Ice} T ABOARD · {OperationsKey} FUEL OPTIONS", 1015, 832, 365, 15, Ink.Text);
+        var fuel = $"1 T/S · {ship.Cargo.Ice} T · {OperationsKey} FUEL OPTIONS";
+        draw.Text(fuel, 1015, 832, TextSizeInside(draw.Mono, fuel, 15, 365, 20), Ink.Text);
     }
 }

@@ -83,14 +83,14 @@ internal sealed partial class FarClaimGame
         // The pad takes the middle of the page: labels for the centre buttons above it, then the
         // shoulder labels, then the body. Side columns keep room for their words.
         var columnWidth = (int)Math.Clamp(area.Width * .24f, 220, 330);
-        const int centerStrip = 34;
+        var compact = bottom - top < 280;
+        var centerStrip = compact ? 28 : 34;
         const int shoulders = 34;
         var bodyWidth = Math.Min(area.Width - 2 * (columnWidth + 20 + 56),
-            (bottom - top - centerStrip - shoulders) * 2 / outline.Aspect / 1.04f);
+            (bottom - top - centerStrip - shoulders) / outline.Aspect / 1.04f);
         var half = new Vector2(bodyWidth / 2, bodyWidth / 2 * outline.Aspect);
         var center = new Vector2(area.Center.X, top + centerStrip + shoulders + half.Y);
         var rowHeight = Math.Min(52, (bottom - top) / Math.Max(left.Length, right.Length));
-        var twoLines = rowHeight >= 40;
         DrawPadBody(outline, center, half);
 
         void Column(PadRow[] rows, int x, bool rightSide)
@@ -127,8 +127,8 @@ internal sealed partial class FarClaimGame
                     else draw.Right(shown, x + textWidth, y + dy, size, tint);
                     draw.DrawnStrings?.Add(shown);
                 }
-                Words(row.Flight, 1, 17, Ink.Text);
-                if (twoLines && row.Menu.Length > 0) Words(row.Menu, 22, 14, Ink.Dim);
+                Words(row.Flight, 1, compact ? 15 : 17, Ink.Text);
+                if (row.Menu.Length > 0) Words(row.Menu, compact ? 18 : 22, compact ? 12 : 14, Ink.Dim);
             }
         }
         Column(left, area.X + 20, rightSide: false);
