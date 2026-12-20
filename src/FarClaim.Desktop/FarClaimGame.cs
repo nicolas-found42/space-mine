@@ -1560,6 +1560,7 @@ internal sealed partial class FarClaimGame : Game
         accessibilityTree = null;
         reviewSheet?.Dispose();
         foreach (var tile in architecturePreviews) tile.Dispose();
+        padOutlineTexture?.Dispose();
         audio.Dispose();
         effects.Clear();
         draw.Dispose();
