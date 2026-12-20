@@ -206,14 +206,15 @@ internal sealed partial class FarClaimGame : Game
 
     protected override void LoadContent()
     {
-        if (probeDirectory is not null && (!benchmarkProbe || hiddenBenchmark)) ProbeWindow.Hide(Window.Handle);
+        // Probes and moderated agent playtests run headless and muted.
+        if (probeDirectory is not null && (!benchmarkProbe || hiddenBenchmark) || virtualPad is not null) ProbeWindow.Hide(Window.Handle);
         Window.TextInput += (_, e) => TypeLetter(e.Character);
         draw = new(GraphicsDevice);
         InitializeNativeBacking(probeDirectory is null && Environment.GetEnvironmentVariable("FAR_CLAIM_STANDARD_DPI") != "1");
         art = new(GraphicsDevice);
         frame = new(GraphicsDevice, Width, MaximumCanvasHeight, false, SurfaceFormat.Color, DepthFormat.None);
         effects = new();
-        audio = new(probeDirectory is not null);
+        audio = new(probeDirectory is not null || virtualPad is not null);
         var showFirstRun = false;
         if (probeDirectory is null)
         {
@@ -1693,6 +1694,12 @@ internal sealed partial class FarClaimGame : Game
             workshopShip != null && previous.Rect.Y >= 359)
             focus = nextHotspots.FindIndex(item => item.Enabled && item.Rect == previous.Rect);
         if (ControllerPanelOpen && focus < 0) focus = nextHotspots.FindIndex(item => item.Enabled);
+        // A controller cursor always rests on a choice: the primary action, or else the first one.
+        if (focus < 0 && menuPointer == null && PadCursorShown)
+        {
+            focus = nextHotspots.FindIndex(item => item is { Enabled: true, Focusable: true, PrimaryFocus: true });
+            if (focus < 0) focus = nextHotspots.FindIndex(item => item is { Enabled: true, Focusable: true });
+        }
         if (focus < 0 && deck is Deck.FirstRun or Deck.Setup && !drillMenu && !modMenu)
             focus = nextHotspots.FindIndex(item => item.Enabled && item.PrimaryFocus);
         if (focusFuelChoice)

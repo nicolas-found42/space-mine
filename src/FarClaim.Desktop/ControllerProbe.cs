@@ -254,11 +254,40 @@ internal sealed partial class FarClaimGame
                 Expect("DualSense Wireless Controller", "First run did not name the detected controller.");
                 if (!draw.DrawnStrings!.Contains("CROSS")) throw new InvalidOperationException("First run kept Xbox icons for a DualSense.");
                 Console.WriteLine("Button layout pages drew PS5 and Xbox controllers, and first run named the DualSense.");
+                // The cursor shows before any stick input and rests on a choice.
+                focus = -1;
+                menuPointer = null;
+                ReadInput(.016, default, lastMouse, true, new GamePadState(default, default, 0, 0, (Buttons)0));
+                controllerActive = true;
+                break;
+            case 38:
+                if (!PadCursorShown || focus < 0 || SnappedPointer() is not { } rest || menuPointer != null)
+                    throw new InvalidOperationException($"First run hid the controller cursor. Focus {focus}, pointer {menuPointer}.");
+                cursorRest = rest;
+                var idle = new GamePadState(default, default, 0, 0, (Buttons)0);
+                ReadInput(.016, default, lastMouse, true, new GamePadState(default, default, 0, 0, Buttons.DPadDown));
+                ReadInput(.016, default, lastMouse, true, idle);
+                if (menuPointer != null || SnappedPointer() is not { } moved || moved == rest)
+                    throw new InvalidOperationException("The D-pad did not snap the cursor to the next choice.");
+                captureNext = "cursor-snapped";
+                break;
+            case 39:
+                var snapped = SnappedPointer()!.Value;
+                for (var i = 0; i < 12; i++)
+                    ReadInput(.016, default, lastMouse, true, new GamePadState(new Vector2(.8f, 0), default, 0, 0, (Buttons)0));
+                if (menuPointer is not { } free || free.X <= snapped.X + 4 || !PadCursorShown)
+                    throw new InvalidOperationException($"The left stick did not free the cursor from {snapped}: {menuPointer}.");
+                captureNext = "cursor-free";
+                break;
+            case 40:
+                Console.WriteLine($"Controller cursor rested on a choice at {cursorRest}, snapped with the D-pad and moved freely with the left stick.");
                 Exit();
                 break;
         }
         draw.DrawnStrings?.Clear();
     }
+
+    private Vector2 cursorRest;
 
     private void ProbeControllerDetection()
     {

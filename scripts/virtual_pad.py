@@ -14,6 +14,8 @@ prints the path of a screenshot taken afterwards. The game is paused between com
   pad hold l2 3 --move 0 0.6    combine buttons and sticks: hold L2 3 s while pushing the left stick
   pad wait 2                    let 2 s pass with no input
   pad look                      take a screenshot without letting time pass
+
+Add --why "what you expect" to any command to note your intent in the session history.
 """
 import argparse
 import json
@@ -47,7 +49,7 @@ def step(buttons, seconds, move=None, aim=None):
     return entry
 
 
-def send(steps, settle_ms=500, timeout=120):
+def send(steps, settle_ms=500, timeout=120, why=None):
     pad = folder()
     inbox, outbox = pad / "inbox", pad / "outbox"
     inbox.mkdir(parents=True, exist_ok=True)
@@ -70,6 +72,9 @@ def send(steps, settle_ms=500, timeout=120):
     small = shot.with_suffix(".jpg")
     subprocess.run(["sips", "-s", "format", "jpeg", "-Z", "1440", str(shot), "--out", str(small)],
                    check=True, capture_output=True)
+    with open(pad / "history.jsonl", "a") as history:
+        history.write(json.dumps({"id": ident, "time": time.strftime("%H:%M:%S"), "command": sys.argv[1:],
+                                  "why": why, "screen": str(small)}) + "\n")
     print(f"Screen: {small}")
 
 
@@ -80,38 +85,40 @@ def pair(values):
 def main():
     parser = argparse.ArgumentParser(prog="pad", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="verb", required=True)
-    press = sub.add_parser("press")
+    note = argparse.ArgumentParser(add_help=False)
+    note.add_argument("--why", help="what you are trying to do")
+    press = sub.add_parser("press", parents=[note])
     press.add_argument("buttons", nargs="+")
     press.add_argument("--times", type=int, default=1)
-    hold = sub.add_parser("hold")
+    hold = sub.add_parser("hold", parents=[note])
     hold.add_argument("buttons", nargs="*")
     hold.add_argument("seconds", type=float)
     hold.add_argument("--move", nargs=2, metavar=("X", "Y"))
     hold.add_argument("--aim", nargs=2, metavar=("X", "Y"))
     for verb in ("move", "aim"):
-        stick = sub.add_parser(verb)
+        stick = sub.add_parser(verb, parents=[note])
         stick.add_argument("x", type=float)
         stick.add_argument("y", type=float)
         stick.add_argument("seconds", type=float)
-    wait = sub.add_parser("wait")
+    wait = sub.add_parser("wait", parents=[note])
     wait.add_argument("seconds", type=float)
-    sub.add_parser("look")
+    sub.add_parser("look", parents=[note])
     args = parser.parse_args()
     if args.verb == "press":
         steps = []
         for _ in range(max(1, min(args.times, 20))):
             steps += [step(args.buttons, 0.1), step([], 0.1)]
-        send(steps)
+        send(steps, why=args.why)
     elif args.verb == "hold":
-        send([step(args.buttons, args.seconds, pair(args.move), pair(args.aim)), step([], 0.05)])
+        send([step(args.buttons, args.seconds, pair(args.move), pair(args.aim)), step([], 0.05)], why=args.why)
     elif args.verb in ("move", "aim"):
         values = pair([args.x, args.y])
         send([step([], args.seconds, values if args.verb == "move" else None, values if args.verb == "aim" else None),
-              step([], 0.05)])
+              step([], 0.05)], why=args.why)
     elif args.verb == "wait":
-        send([], settle_ms=min(10_000, round(args.seconds * 1000)))
+        send([], settle_ms=min(10_000, round(args.seconds * 1000)), why=args.why)
     else:
-        send([], settle_ms=0)
+        send([], settle_ms=0, why=args.why)
 
 
 if __name__ == "__main__":
