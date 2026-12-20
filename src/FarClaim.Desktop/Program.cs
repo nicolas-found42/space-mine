@@ -76,7 +76,20 @@ internal static class Program
         string? target = null;
         if (args.Length == 2 && !TryResolvePath(mode, args[1], probe, out target, out var problem))
             return RejectUsage(problem);
-        if (probe && OperatingSystem.IsMacOS())
+        var scriptedPad = false;
+        var padFolder = Environment.GetEnvironmentVariable("FAR_CLAIM_VIRTUAL_PAD");
+#if FAR_CLAIM_PLAYTEST
+        scriptedPad = !string.IsNullOrWhiteSpace(padFolder);
+#else
+        // A moderated session must stay headless and muted. Never fall back to a visible game with sound.
+        if (!string.IsNullOrWhiteSpace(padFolder))
+        {
+            Console.Error.WriteLine("FAR_CLAIM_VIRTUAL_PAD needs a playtest build (-p:FarClaimPlaytest=true).");
+            return UsageExitCode;
+        }
+#endif
+        // Probes and scripted playtests leave the user's foreground app and keyboard focus alone.
+        if ((probe || scriptedPad) && OperatingSystem.IsMacOS())
             Environment.SetEnvironmentVariable("SDL_MAC_BACKGROUND_APP", "1");
         var phase = "startup";
         try

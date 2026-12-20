@@ -83,30 +83,6 @@ internal sealed partial class FarClaimGame
     private HandbookPage handbookPage;
     private int handbookGroup;
 
-    private (string Heading, (string[] Keys, string Text)[] Rows)[] ControllerHandbook =>
-    [
-        ("FLY THE SHIP", [
-            ([bindings.SwapFlightSticks ? "RS" : "LS", bindings.SwapFlightSticks ? "LS" : "RS"], settings.ShipRelativeMovement ? "Thrust and strafe / aim and turn" : "Steer and move / aim guns within their arc"),
-            ([FlightKey(Buttons.LeftShoulder), FlightKey(Buttons.RightShoulder)], "Brake / shield boost"),
-            ([FlightKey(Buttons.LeftStick), FlightKey(Buttons.RightStick)], "Spool travel / turn and stop"),
-            ([FlightKey(Buttons.A), FlightKey(Buttons.B)], "Berth / jump through the locked gate"),
-            ([FlightKey(Buttons.DPadUp), FlightKey(Buttons.DPadDown)], "Lock nearest gate / cycle flight assist")]),
-        ("CUT & NAVIGATE", [
-            ([FlightKey(Buttons.X)], "Survey an aimed rock"),
-            ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.RightTrigger)], "Use the selected tool / fire gun"),
-            ([FlightKey(Buttons.DPadLeft), FlightKey(Buttons.DPadRight)], "Cycle mining mode"),
-            ([FlightKey(Buttons.LeftTrigger), FlightKey(Buttons.LeftShoulder)], "Pulse mode · hold both to steady"),
-            ([FlightKey(Buttons.Y), PadLabel(Buttons.Back)], "Mining operations / Atlas"),
-            ([PadLabel(Buttons.Start)], "Open or close Settings")]),
-        ("OPERATE A DECK", [
-            (["DPAD", "LS"], "Step through controls / point the cursor"),
-            ([PadLabel(Buttons.Back)], "Hold for Command. Tap for Atlas."),
-            ([PadLabel(Buttons.A), PadLabel(Buttons.B)], "Activate / go back"),
-            ([PadLabel(Buttons.LeftShoulder), PadLabel(Buttons.RightShoulder)], "Workspace / focus primary action"),
-            (["LEFT", "RIGHT"], "Adjust a focused mixer slider"),
-            ([PadLabel(Buttons.X), PadLabel(Buttons.Y)], "Naming · add chosen letter / erase")])
-    ];
-
     private string Shortcut(string action) => InputBindings.KeyLabel(bindings.Get(action));
 
     private void DrawHelp()
@@ -119,6 +95,7 @@ internal sealed partial class FarClaimGame
         Control(new(314, 210, 260, 37), "CHECKOUT GUIDE", () => handbookPage = HandbookPage.Checkout,
             selected: handbookPage == HandbookPage.Checkout, glyph: Mark.Check, visible: "WAKE CHECK-OUT");
         Control(new(590, 210, 260, 37), "CONTROLLER GUIDE", () => handbookPage = HandbookPage.Controller,
+            primaryFocus: handbookPage == HandbookPage.Controller,
             selected: handbookPage == HandbookPage.Controller, glyph: Mark.Menu, visible: "CONTROLLER");
         Control(new(866, 210, 260, 37), "PHYSICS GUIDE", () => handbookPage = HandbookPage.Physics,
             selected: handbookPage == HandbookPage.Physics, glyph: Mark.Drive, visible: "SHIP PHYSICS");
@@ -147,9 +124,16 @@ internal sealed partial class FarClaimGame
             DrawCheckoutGuide();
             return;
         }
+        if (handbookPage == HandbookPage.Controller)
+        {
+            var bottom = Math.Min(canvasHeight - 58, 838);
+            var area = new Rectangle(38, 260, 1364, bottom - 260);
+            Surface(area, Cyan);
+            DrawPadLayout(area);
+            return;
+        }
         var sections = handbookPage switch
         {
-            HandbookPage.Controller => ControllerHandbook,
             HandbookPage.Physics => PhysicsHandbook,
             _ => advancedHelm ? HelmHandbook : Handbook
         };

@@ -1308,6 +1308,8 @@ internal sealed partial class FarClaimGame
                 .MinBy(rock => Numerics.DistanceSquared(ship.Position, rock.Position));
             if (rock is not null)
             {
+                if (ControllerApproach(sortie, ship) && mining is (MiningJob.WaitingForRange, 0))
+                    DrawCutterBearing(ship);
                 if (settings.GuidedCampaign && aimed == null)
                     DrawBearing(ship, rock.Position, Ink.Amber, guide: true);
                 var label = aimed == rock ? "CUTTER ON SEAM" : "SURVEYED SEAM";
@@ -1344,6 +1346,25 @@ internal sealed partial class FarClaimGame
             DrawWaypointMarker(ship, Numerics.Zero, "ANCHOR", 212, false);
         else if (selectedJump != sector.Id && campaign.CanPilotJump(sector.Id, selectedJump))
             DrawWaypointMarker(ship, campaign.GatePosition(sector.Id, selectedJump), campaign.Spec(selectedJump).Mark, 211, false);
+    }
+
+    // The gold arrow points to the rock. The dashes show the fixed cutter's centre line
+    // only while the rock is close enough but no cutter ray actually hits a face.
+    private void DrawCutterBearing(Ship ship)
+    {
+        var forward = new Numerics(MathF.Cos(ship.Heading), MathF.Sin(ship.Heading));
+        var origin = Project(ship.Position + forward * 13);
+        var end = Project(ship.Position + forward * (13 + ship.Fit.Tune.Reach(ship.Fit.Beam)));
+        var length = Math.Min(105, Vector2.Distance(origin, end));
+        if (length < 8) return;
+        var axis = Vector2.Normalize(end - origin);
+        for (var d = 0; d + 7 <= length; d += 14)
+        {
+            var a = origin + axis * d;
+            var b = a + axis * 7;
+            draw.Line(a, b, Ink.Background, 4);
+            draw.Line(a, b, Ink.Text, 2);
+        }
     }
 
     private void DrawBearing(Ship ship, Numerics target, Color tint, bool guide = false)
@@ -1543,9 +1564,12 @@ internal sealed partial class FarClaimGame
             if (ControllerApproach(task, ship))
             {
                 Section($"LOAD {TonsToLoad} T MORE", 1015, 748, Ink.Amber, Mark.Mine);
-                draw.Head(instruction.Action, 1015, 773, 32, Ink.Text);
-                draw.Center(MovementHint, new(1201, 821), TextSizeInside(draw.Mono, MovementHint, 17, 376, 20), Ink.Text);
-                var cutting = $"Follow gold arrow · Hold {CutKey} to cut";
+                var missed = mining is (MiningJob.WaitingForRange, 0);
+                var aimStick = settings.ShipRelativeMovement ? AimStick : MoveStick;
+                var advice = missed ? $"{aimStick} turn until brackets go green" : MovementHint;
+                draw.Head(missed ? "Line up the dashed sight" : instruction.Action, 1015, 773, 32, Ink.Text);
+                draw.Center(advice, new(1201, 821), TextSizeInside(draw.Mono, advice, 17, 376, 20), Ink.Text);
+                var cutting = missed ? $"{BrakeKey} brake · Hold {CutKey} when ready" : $"Follow gold arrow · Hold {CutKey} to cut";
                 draw.Center(cutting, new(1201, 848), TextSizeInside(draw.Mono, cutting, 17, 376, 20), Cyan);
             }
             else
@@ -2018,7 +2042,9 @@ internal sealed partial class FarClaimGame
         if (CombatInterrupt(ship) || CutterBlocked && SortieTaskFor(ship, sector) == SortieTask.Cut) return;
         if (!settings.OnboardingEnabled || practice != null) return;
         if (!ship.Docked && ship.Cargo.Ice > 0 && fuelTipShownFor == campaign.State.Progress && fuelTipSeconds > 0 &&
-            !ShowDockAction(ship, sector) && LockedGate(ship) == null)
+            !ShowDockAction(ship, sector) && LockedGate(ship) == null &&
+            !(controllerActive && (mining is (MiningJob.WaitingForRange, 0) ||
+                ship.Velocity.LengthSquared() >= 8 * 8 && campaign.PredictDrift().Contact != null)))
         {
             var tip = new Rectangle(420, 152, 616, settings.UiScalePercent == 100 ? 86 : 101);
             if (Reserve(tip, 6))

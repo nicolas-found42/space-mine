@@ -46,6 +46,11 @@ internal sealed partial class FarClaimGame
             SetControllerPanel();
             return;
         }
+        if (destinationsOpen && GamepadPressed(pad, previous, Buttons.X))
+        {
+            OpenControllerLayout();
+            return;
+        }
         if (ReadMenuPointer(pad, previous, elapsed)) return;
         if (onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released)
         {
@@ -83,6 +88,13 @@ internal sealed partial class FarClaimGame
             Hint(1041, PadLabel(Buttons.B), "Go back");
         }
         else Label("Arrow keys to move   ·   Enter to select   ·   Esc to go back", 155, 768, Ink.Text);
+    }
+
+    private void OpenControllerLayout()
+    {
+        SetControllerPanel();
+        handbookPage = HandbookPage.Controller;
+        Navigate(Deck.Help);
     }
 
     private void DrawDestinations()
@@ -129,6 +141,9 @@ internal sealed partial class FarClaimGame
             menuPointer = viewport.Center.ToVector2();
         });
         Tile(8, "Settings", "Controls, audio and display", Mark.Menu, OpenSettings);
+        if (controllerActive)
+            Control(new(1030, 160, 254, 48), "BUTTON LAYOUT", OpenControllerLayout,
+                glyph: Mark.Menu, shortcut: PadLabel(Buttons.X), visible: "Button layout");
     }
 
     private void DrawFitReview(FitReview review)

@@ -194,6 +194,18 @@ Choose a [capture or benchmark](learn.md#rendering-and-diagnostics) size. The de
 
 Set to `1` with [capture mode](learn.md#rendering-and-diagnostics) to exercise the [controller route](research/45-controller-interface.md) with simulated gamepad states and save rendered frames. Includes a funded station fixture.
 
+### FAR_CLAIM_VIRTUAL_PAD
+
+Point a [playtest build](#FarClaimPlaytest) at a folder to run a [moderated](learn.md#simulation-and-replay) [agent session](playtesting.md#moderate-an-agent-with-a-virtual-controller). The game runs hidden and muted and takes controller input only from `scripts/virtual_pad.py`. Other builds exit with a usage error.
+
+### FAR_CLAIM_VIRTUAL_PAD_NAME
+
+Name the controller a [virtual pad](learn.md#simulation-and-replay) reports. The default is `DualSense Wireless Controller`. Use `Xbox Wireless Controller` to test Xbox icons.
+
+### FAR_CLAIM_VIRTUAL_PAD_ID
+
+Set the SDL identifier a [virtual pad](learn.md#simulation-and-replay) reports. With neither override set, the default is a DualSense identifier. Set only the name or only the identifier to test detection from one field.
+
 ### FAR_CLAIM_WIDE_CAPTURE
 
 Use the wide [probe](learn.md#rendering-and-diagnostics) layout at 1280×720 unless an explicit size overrides it.

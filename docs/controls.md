@@ -16,7 +16,7 @@ Choose a layout under **Input Options**. On a fresh install, you can also choose
 | --- | --- | --- |
 | Keyboard scheme | Classic, Keyboard + mouse | Classic uses A/D to turn. Keyboard + mouse uses A/D to strafe. Rebinding a key or flight button marks the scheme as Custom. Choosing a built-in scheme replaces your custom keys. |
 | Pad preset | Standard, Swapped sticks | Standard uses the left stick to steer and the right to aim guns. Swapped sticks reverses them. |
-| Glyph family | Auto, Xbox, PlayStation, Nintendo | Auto uses the first pad’s reported name and identifier. An unknown controller uses Xbox icons. Override this if an adapter hides your device. |
+| Glyph family | Auto, Xbox, PlayStation, Nintendo | Auto follows the controller you last pressed a button on, using its reported name and identifier. A DualShock 4 shows **SHARE** where a DualSense shows **CREATE**. An unknown controller uses Xbox icons. Override this if an adapter hides your device. |
 
 ## Flight and mining
 
@@ -60,9 +60,9 @@ To board a disabled hostile ship, bring at least two crew within 240 units. Sele
 
 ## Controller and accessibility
 
-With Standard, the left stick moves the ship relative to the screen. The right stick aims guns within their mount limits. The reticle turns amber at the limit. Release the stick for automatic lead. For nose-relative thrust and right-stick turning, switch **Ship** to **RS turns** in **Settings → Input Options**. Use **X** (Xbox) or **Square** (PlayStation) to survey, the left shoulder to brake and the bottom face button to berth. In menus, point with the left stick and click with **A** or **Cross**. The D-pad returns to focus navigation. The right face button goes back. Labels follow the selected glyph family.
+With Standard, the left stick moves the ship relative to the screen. The right stick aims guns within their mount limits. The reticle turns amber at the limit. Release the stick for automatic lead. For nose-relative thrust and right-stick turning, switch **Ship** to **RS turns** in **Settings → Input Options**. Use **X** (Xbox) or **Square** (PlayStation) to survey, the left shoulder to brake and the bottom face button to berth. In menus, a cursor ring always rests on a choice. The D-pad snaps it to the next choice. Push the left stick to move it freely, then click with **A** or **Cross**. The right face button goes back. Labels follow the selected glyph family.
 
-Tap **Create** (DualSense) or **View** (Xbox) for Atlas. Hold it in campaign flight to open **Command**, then let go. The game pauses while you choose. **Field guide** shows your next task. To point at flight controls, select **Cockpit cursor**. Press **Circle** or **B** to fly again. On management screens, press the right stick to open Command. Choose **More commands** for the expanded bar.
+Tap **Create** (DualSense) or **View** (Xbox) for Atlas. Hold it in campaign flight to open **Command**, then let go. The game pauses while you choose. **Field guide** shows your next task. To point at flight controls, select **Cockpit cursor**. Press **Circle** or **B** to fly again. In Atlas, press **Square** or **X** to add or remove a stop. Click the **left stick** to plot the course, or click it at your current sector to clear the course. On management screens, press the right stick to open Command. Choose **More commands** for the expanded bar.
 
 Tilt the left stick slightly for fine control. The ring turns amber over a control and shows a slash over an unavailable choice. The D-pad moves from the choice under the ring. Swapping the flight sticks leaves the menu cursor on the left stick. The right stick has no effect on the fixed cutter.
 
@@ -73,6 +73,8 @@ On DualSense, press **Options** then **Triangle** for the [campaign guide](learn
 In Station, Fleet, Atlas or Charters, **Triangle** or **Y** opens your current lesson. Press it again for Field Notes. **R1** or **RB** focuses the suggested destination. Confirm separately with **Cross** or **A**. After the first sale, use **Square** or **X** in the lesson to open Company Plan. **Circle** or **B** backs out one page.
 
 While safely docked in Station, Fleet or Charters, hold **R2**, **RT** or **Right Shift** to run the campaign up to four times faster. Release to return to normal speed. Rivals, payroll and relay consumption speed up too. Watch your supplies and ship orders while waiting.
+
+Open **Command** and press **Square** or **X** for **Button layout**. **Pilot Handbook → Controller** draws the controller you are using, a DualSense, DualShock 4 or Xbox pad, with every button's flight and menu action. Nintendo pads use the Xbox drawing with Nintendo labels. The outlines are traced from Xelu's free controller prompts, released under CC0.
 
 Choose **Controller** from the key bindings panel, select a flight action and press the new button. Its old action moves to the freed button. **Start** cancels binding. Deck navigation stays fixed.
 

@@ -23,7 +23,7 @@ internal sealed partial class FarClaimGame
         return button switch
         {
             Buttons.Start => playStation ? "OPTIONS" : nintendo ? "+" : "MENU",
-            Buttons.Back => playStation ? "CREATE" : nintendo ? "-" : "VIEW",
+            Buttons.Back => playStation ? settings.GlyphFamily == "auto" && dualShock ? "SHARE" : "CREATE" : nintendo ? "-" : "VIEW",
             Buttons.A when nintendo => "B", Buttons.B when nintendo => "A",
             Buttons.X when nintendo => "Y", Buttons.Y when nintendo => "X",
             Buttons.LeftShoulder when nintendo => "L", Buttons.RightShoulder when nintendo => "R",

@@ -867,7 +867,14 @@ internal sealed partial class FarClaimGame
         {
             Control(routeAction, hops > 0 ? "PLOT CLAIM COURSE" : "NO SAFE COURSE", () =>
             {
-                if (UpdateClaimCourse(id)) Navigate(Deck.Cockpit);
+                if (!UpdateClaimCourse(id)) return;
+                Navigate(Deck.Cockpit);
+                if (controllerActive)
+                {
+                    var shortfall = Catalog.Station(Facility.Relay).Price - campaign.Credits;
+                    var next = shortfall > 0 ? $"Relay still needs {shortfall:N0} cr." : "Build the relay on arrival.";
+                    Toast($"Course set for {campaign.Spec(id).Name}. {next}", true);
+                }
             }, hops > 0, style: ControlStyle.Primary, glyph: Mark.Passage, primaryFocus: hops > 0,
                 disabledReason: hops > 0 ? null : "NO SAFE COURSE TO THAT ANCHOR");
         }
@@ -883,7 +890,7 @@ internal sealed partial class FarClaimGame
                 ? "LOCK PAIRED JUMP GATE"
                 : atlasBoard.GetJumpButtonLabel(connected, here, laneLocked && id == selectedJump, hops);
             if (!connected && !here && campaign.PlotFlight(id, waypoint) is { } route)
-                Control(routeAction, $"FLY COURSE · {route.Hops} HOPS", PlotFlight, shortcut: "G", glyph: Mark.Transit);
+                Control(routeAction, $"FLY COURSE · {route.Hops} HOPS", PlotFlight, shortcut: PlotKey, glyph: Mark.Transit);
             else Button(routeAction, jumpLabel, () =>
             {
                 LockLane(id);

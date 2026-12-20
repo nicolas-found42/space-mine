@@ -28,7 +28,13 @@ internal sealed partial class FarClaimGame
                 menuPointer = null;
                 cockpitPointerHold = 0;
             }
-            else ReadMenuPointer(pad, previous, elapsed);
+            else if (!ReadMenuPointer(pad, previous, elapsed))
+            {
+                var direction = RepeatControllerDirection(pad, elapsed);
+                if (direction.Y != 0) MoveFocusVertically(direction.Y);
+                else if (direction.X != 0) MoveFocusAcross(direction.X);
+                else if (GamepadPressed(pad, previous, Buttons.A)) ActivateFocused();
+            }
             return true;
         }
         if (pad.IsButtonDown(Buttons.Back))
@@ -60,7 +66,7 @@ internal sealed partial class FarClaimGame
         $"{MoveStick} {(settings.ShipRelativeMovement ? "thrust/strafe" : "steer")} · {AimStick} {(settings.ShipRelativeMovement ? "aim" : "guns")} · {FlightKey(Buttons.LeftShoulder)} brake · {FlightKey(Buttons.LeftTrigger)} cut · " +
         $"{FlightKey(Buttons.RightTrigger)} fire · {FlightKey(Buttons.A)} berth · {FlightKey(Buttons.B)} jump · {FlightKey(Buttons.X)} survey";
     private string ControllerDeckHint =>
-        $"LS cursor · D-pad focus · {PadLabel(Buttons.A)} select · {PadLabel(Buttons.B)} back · {PadLabel(Buttons.RightShoulder)} primary · {PadLabel(Buttons.Start)} settings";
+        $"LS or D-pad cursor · {PadLabel(Buttons.A)} select · {PadLabel(Buttons.B)} back · {PadLabel(Buttons.RightShoulder)} primary · {PadLabel(Buttons.Start)} settings";
 
     private static bool GamepadPressed(GamePadState pad, GamePadState previous, Buttons button) =>
         pad.IsConnected && pad.IsButtonDown(button) && !previous.IsButtonDown(button);
@@ -128,19 +134,23 @@ internal sealed partial class FarClaimGame
         presentedRumble = (low, high);
         if (probeDirectory is not null || !IsActive && low + high > 0) return;
         if (low + high <= 0 && !rumbleSent) return;
-        GamePad.SetVibration(PlayerIndex.One, low, high);
+        if (padSlot is >= 0 and < VirtualSlot) GamePad.SetVibration((PlayerIndex)padSlot, low, high);
         rumbleSent = low + high > 0;
     }
 
     // Read both sticks without axis clipping. The configured radial dead zone also
     // applies to shallow steering angles and slow pointer movement.
-    private static GamePadState ReadFlightPad() =>
-        GamePad.GetState(PlayerIndex.One, GamePadDeadZone.None, GamePadDeadZone.None);
+    private GamePadState ReadFlightPad() => ReadControllers();
 
     private float? manualGunBearing;
 
     private void ObserveController(GamePadState pad, GamePadState previous, KeyboardState keyboard, MouseState mouse)
     {
+        if (virtualPad is not null)
+        {
+            controllerActive = true;
+            return;
+        }
         if (!pad.IsConnected || keyboard.GetPressedKeyCount() > 0 || mouse.Position != lastMouse.Position ||
             mouse.ScrollWheelValue != lastMouse.ScrollWheelValue || mouse.LeftButton != lastMouse.LeftButton ||
             mouse.RightButton != lastMouse.RightButton || mouse.MiddleButton != lastMouse.MiddleButton)
@@ -173,13 +183,7 @@ internal sealed partial class FarClaimGame
         var bounds = stackedAtlas || AdaptiveConsole
             ? new Rectangle(0, 0, screen.BackBufferWidth, screen.BackBufferHeight) : viewport;
         if (bounds.IsEmpty || (menuPointer == null && strength == 0)) return false;
-        var position = menuPointer ?? bounds.Center.ToVector2();
-        if (menuPointer == null && focus >= 0 && focus < hotspots.Count)
-        {
-            var center = hotspots[focus].Rect.Center.ToVector2();
-            if (stackedAtlas || AdaptiveConsole) position = FocusPosition(center);
-            else if (MapPointBetween(center, new(0, 0, Width, canvasHeight), viewport, out var origin)) position = origin;
-        }
+        var position = menuPointer ?? SnappedPointer() ?? bounds.Center.ToVector2();
         if (strength > 0)
         {
             var speed = bounds.Height * (.14f * strength + 1.1f * strength * strength);
@@ -201,10 +205,28 @@ internal sealed partial class FarClaimGame
         return null;
     }
 
+    // The controller cursor stays on screen wherever a controller points at menus. It rests on the
+    // selected choice and the D-pad snaps it between choices. Pushing the left stick frees it.
+    private bool PadCursorShown => controllerActive && lastGamepad.IsConnected && naming == null &&
+        (deck != Deck.Cockpit || ControllerPanelOpen || cockpitPointerActive || whatsNewOpen);
+
+    private Vector2? SnappedPointer()
+    {
+        if (focus < 0 || focus >= hotspots.Count) return null;
+        var box = hotspots[focus].Rect;
+        var center = box.Center.ToVector2();
+        // Rest over the leading icon on wide controls, leaving the action name readable.
+        if (box.Width >= 150 && hotspots[focus].ChartSector is null) center.X = box.Left + 24;
+        if (stackedAtlas || AdaptiveConsole) return FocusPosition(center);
+        return MapPointBetween(center, new(0, 0, Width, canvasHeight), viewport, out var origin) ? origin : null;
+    }
+
     private void DrawMenuPointer()
     {
-        if (menuPointer is not { } p || deck == Deck.Cockpit && !ControllerPanelOpen && !cockpitPointerActive && !whatsNewOpen) return;
-        var target = PointerTarget();
+        if (!PadCursorShown) return;
+        var free = menuPointer;
+        if ((free ?? SnappedPointer()) is not { } p) return;
+        var target = free != null ? PointerTarget() : hotspots[focus];
         var pressed = lastGamepad.IsButtonDown(Buttons.A);
         var color = target == null ? Ink.Text : target.Enabled ? Ink.Amber : Ink.Red;
         var radius = Math.Clamp(viewport.Height / 58f, 12, 32) * (pressed ? .75f : 1);
@@ -276,6 +298,11 @@ internal sealed partial class FarClaimGame
             else if (deck == Deck.Atlas && occupiedClaimReview is not null) occupiedClaimReview = null;
             else Navigate(Deck.Cockpit);
             return true;
+        }
+        if (deck == Deck.Atlas && !ExpandedCommands && routeDraft is null && postureDraft is null && occupiedClaimReview is null)
+        {
+            if (Press(Buttons.X)) { MarkWaypoint(); return true; }
+            if (Press(Buttons.LeftStick)) { PlotFlight(); return true; }
         }
         var direction = RepeatControllerDirection(pad, elapsed);
         if (direction.Y != 0)

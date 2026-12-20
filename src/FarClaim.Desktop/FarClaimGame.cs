@@ -117,6 +117,7 @@ internal sealed partial class FarClaimGame : Game
     private string bindingNotice = "";
     private GamePadState lastGamepad;
     private bool muted;
+    private bool virtualWindowHidden;
     private SaveProtection saveProtection;
     private SectorId selectedSector = Catalog.Home;
     private SectorId selectedJump = new(1);
@@ -163,6 +164,7 @@ internal sealed partial class FarClaimGame : Game
             saveFile += "." + pack.Id;
         }
         probeDirectory = directory;
+        virtualPad = directory is null ? VirtualPad.FromEnvironment() : null;
         captureScreens = mode == ProbeMode.Capture;
         benchmarkProbe = mode == ProbeMode.Benchmark;
         interpolateRender = directory is null;
@@ -205,14 +207,15 @@ internal sealed partial class FarClaimGame : Game
 
     protected override void LoadContent()
     {
-        if (probeDirectory is not null && (!benchmarkProbe || hiddenBenchmark)) ProbeWindow.Hide(Window.Handle);
+        // Probes and moderated agent playtests run headless and muted.
+        if (probeDirectory is not null && (!benchmarkProbe || hiddenBenchmark) || virtualPad is not null) ProbeWindow.Hide(Window.Handle);
         Window.TextInput += (_, e) => TypeLetter(e.Character);
         draw = new(GraphicsDevice);
         InitializeNativeBacking(probeDirectory is null && Environment.GetEnvironmentVariable("FAR_CLAIM_STANDARD_DPI") != "1");
         art = new(GraphicsDevice);
         frame = new(GraphicsDevice, Width, MaximumCanvasHeight, false, SurfaceFormat.Color, DepthFormat.None);
         effects = new();
-        audio = new(probeDirectory is not null);
+        audio = new(probeDirectory is not null || virtualPad is not null);
         var showFirstRun = false;
         if (probeDirectory is null)
         {
@@ -287,6 +290,36 @@ internal sealed partial class FarClaimGame : Game
         ApplyAccessibilityPress();
         PumpSavePublisher();
         var elapsed = gameTime.ElapsedGameTime.TotalSeconds;
+        // A scripted playtest controller holds the campaign still between its commands.
+        if (probeDirectory is null && virtualPad is { } scripted)
+        {
+            // SDL shows the window when the run loop starts, after LoadContent hid it.
+            if (!virtualWindowHidden)
+            {
+                ProbeWindow.Hide(Window.Handle);
+                if (OperatingSystem.IsMacOS() && SdlCocoa.NSWindow(Window.Handle) is var window and not 0)
+                {
+                    ObjC.SendVoid(window, ObjC.Sel("setIgnoresMouseEvents:"), true);
+                    ObjC.SendVoid(window, ObjC.Sel("orderOut:"), 0);
+                }
+                // A first "look" must show the pad before either input or simulation advances.
+                lastGamepad = ReadControllers();
+                controllerActive = true;
+                virtualWindowHidden = true;
+            }
+            var running = scripted.Advance(elapsed);
+            if (scripted.CaptureName is { } shot) captureNext ??= shot;
+            if (!running)
+            {
+                if (scripted.Idle)
+                {
+                    SuppressDraw();
+                    System.Threading.Thread.Sleep(16);
+                }
+                base.Update(gameTime);
+                return;
+            }
+        }
         var dt = Math.Clamp((float)elapsed, 0, 0.1f);
         if (probeDirectory is not null && !benchmarkProbe) dt = 1f / 60;
         var hitStop = hitStopLeft > 0;
@@ -375,7 +408,11 @@ internal sealed partial class FarClaimGame : Game
 
     private void ReadInput(double elapsed)
     {
-        ReadInput(elapsed, Keyboard.GetState(), Mouse.GetState(), IsActive);
+        // A moderated agent plays with the scripted controller only. The desktop keyboard and mouse stay with the user.
+        if (virtualPad is not null)
+            ReadInput(elapsed, default, new MouseState(-10_000, -10_000, 0, ButtonState.Released, ButtonState.Released,
+                ButtonState.Released, ButtonState.Released, ButtonState.Released), true);
+        else ReadInput(elapsed, Keyboard.GetState(), Mouse.GetState(), IsActive);
     }
 
     private void ReadInput(double elapsed, KeyboardState keyboard, MouseState mouse, bool active, GamePadState? gamepad = null)
@@ -383,12 +420,8 @@ internal sealed partial class FarClaimGame : Game
         manualGunBearing = null;
         var startedInCockpit = deck == Deck.Cockpit;
         var pad = gamepad ?? (probeDirectory is null ? ReadFlightPad() : default);
-        var previousPad = lastGamepad;
-        if (probeDirectory is null && pad.IsConnected != previousPad.IsConnected)
-        {
-            UpdatePadIdentity(pad.IsConnected);
-            if (deck == Deck.FirstRun) focus = -1;
-        }
+        var previousPad = gamepad is null && probeDirectory is null ? previousSlotState : lastGamepad;
+        if (probeDirectory is null && pad.IsConnected != lastGamepad.IsConnected && deck == Deck.FirstRun) focus = -1;
         lastGamepad = pad;
         if (active) ObserveController(pad, previousPad, keyboard, mouse);
         else controllerDirection = Point.Zero;
@@ -1042,7 +1075,7 @@ internal sealed partial class FarClaimGame : Game
         return AdaptiveConsole && MapConsolePointer(center, toCanvas: false, out var mapped) ? mapped : center;
     }
 
-    private bool HasKeyboardFocus(Rectangle bounds, string label) => menuPointer == null && (deck != Deck.Cockpit || ControllerPanelOpen) && focus >= 0 && focus < hotspots.Count &&
+    private bool HasKeyboardFocus(Rectangle bounds, string label) => menuPointer == null && (deck != Deck.Cockpit || ControllerPanelOpen || cockpitPointerActive) && focus >= 0 && focus < hotspots.Count &&
         hotspots[focus].Rect == bounds && hotspots[focus].Label == label;
 
     private void RunTicks(double elapsed, FlightInput input, int maxSteps = int.MaxValue)
@@ -1535,6 +1568,7 @@ internal sealed partial class FarClaimGame : Game
         accessibilityTree = null;
         reviewSheet?.Dispose();
         foreach (var tile in architecturePreviews) tile.Dispose();
+        padOutlineTexture?.Dispose();
         audio.Dispose();
         effects.Clear();
         draw.Dispose();
@@ -1681,6 +1715,12 @@ internal sealed partial class FarClaimGame : Game
             workshopShip != null && previous.Rect.Y >= 359)
             focus = nextHotspots.FindIndex(item => item.Enabled && item.Rect == previous.Rect);
         if (ControllerPanelOpen && focus < 0) focus = nextHotspots.FindIndex(item => item.Enabled);
+        // A controller cursor always rests on a choice: the primary action, or else the first one.
+        if (focus < 0 && menuPointer == null && PadCursorShown)
+        {
+            focus = nextHotspots.FindIndex(item => item is { Enabled: true, Focusable: true, PrimaryFocus: true });
+            if (focus < 0) focus = nextHotspots.FindIndex(item => item is { Enabled: true, Focusable: true });
+        }
         if (focus < 0 && deck is Deck.FirstRun or Deck.Setup && !drillMenu && !modMenu)
             focus = nextHotspots.FindIndex(item => item.Enabled && item.PrimaryFocus);
         if (focusFuelChoice)
@@ -1725,11 +1765,13 @@ internal sealed partial class FarClaimGame : Game
         RefreshAccessibilityTree();
         GraphicsDevice.SetRenderTarget(null);
         draw.RasterScale = 1;
-        if (captureNext is { } name && probeDirectory is not null)
+        if (captureNext is { } name && (probeDirectory ?? virtualPad?.Outbox) is { } captureFolder)
         {
-            if (captureGroup != null) VerifyReviewFrame(name);
-            GateTextContrast(name);
-            using var output = File.Create(Path.Combine(probeDirectory, name + ".png"));
+            if (probeDirectory is not null)
+            {
+                if (captureGroup != null) VerifyReviewFrame(name);
+                GateTextContrast(name);
+            }
             var size = GraphicsDevice.PresentationParameters;
             using var scaled = new RenderTarget2D(GraphicsDevice, size.BackBufferWidth, size.BackBufferHeight);
             GraphicsDevice.SetRenderTarget(scaled);
@@ -1742,10 +1784,12 @@ internal sealed partial class FarClaimGame : Game
             PresentDisabledReason(size.BackBufferWidth, size.BackBufferHeight);
             DrawMenuPointer();
             GraphicsDevice.SetRenderTarget(null);
-            scaled.SaveAsPng(output, scaled.Width, scaled.Height);
+            using (var output = File.Create(Path.Combine(captureFolder, name + ".png")))
+                scaled.SaveAsPng(output, scaled.Width, scaled.Height);
             if (captureGroup != null) AddReviewFrame(scaled);
             if (name is "05-tactical-battle" or "15-faction-hulls" && !compactProbe) SaveGrayDiagnostic(name);
             captureNext = null;
+            if (probeDirectory is null) virtualPad?.Captured();
         }
         BeginNativePresentation();
         GraphicsDevice.Clear(Ink.Background);

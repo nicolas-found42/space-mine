@@ -221,6 +221,8 @@ internal sealed partial class FarClaimGame
             if (!cargo.Covers(kit.Cost) || cargo.Cells == kit.Cost.Cells)
                 return $"Withdraw {kit.Cost.Alloy} alloy and {kit.Cost.Cells + 5} cells. Aboard {cargo.Alloy} and {cargo.Cells}.";
             if (campaign.Credits < kit.Price) return $"Keep {kit.Price} cr for a relay. Earn cash or redeem awards.";
+            if (controllerActive && deck == Deck.Atlas)
+                return $"{PadLabel(Buttons.RightShoulder)} finds the next claim step. {PadLabel(Buttons.A)} selects it.";
             return $"Undock with {DockKey} from Pilot. Open Atlas and pick an empty site.";
         }
         if (laneLocked) return $"Fly to the gate. Press {(controllerActive ? FlightKey(Buttons.B) : Shortcut(Bind.Jump))} to jump.";
@@ -305,7 +307,7 @@ internal sealed partial class FarClaimGame
             11 or 13 when deck != Deck.Station => "STATION F4",
             11 or 13 when service != ServicePage.Facilities => "FACILITIES",
             11 => "BUILD REFINERY",
-            12 when campaign.Flagship.Docked => LoadKitFocus(),
+            12 when campaign.Flagship.Docked && deck != Deck.Atlas => LoadKitFocus(),
             14 when campaign.Flagship.Docked && campaign.Flagship.Sector != Catalog.Home && campaign.Flagship.Cargo.Cells > 0 =>
                 deck != Deck.Station ? "STATION F4" : service != ServicePage.Exchange ? "EXCHANGE" :
                 commodity != Material.Cells ? $"SELECT {MaterialLabel(Material.Cells)}" : !maxMarketLot ? "MAX" : "STORE",
