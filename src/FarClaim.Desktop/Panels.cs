@@ -349,8 +349,7 @@ internal sealed partial class FarClaimGame
 
     private void Heading(string title, string caption)
     {
-        draw.Head(title, 38, 109, TextSizeInside(draw.Display, title, 54, 1030, 58), Ink.Text);
-        draw.Rect(40, 168, 52, 2, Ink.Amber);
+        draw.Head(title, 38, 116, TextSizeInside(draw.Display, title, 45, 1030, 51), Ink.Text);
         DrawTrimmed(caption, 41, 176, 1339, 16, Ink.Dim);
     }
 

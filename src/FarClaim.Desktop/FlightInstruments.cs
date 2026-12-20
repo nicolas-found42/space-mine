@@ -24,16 +24,27 @@ internal sealed partial class FarClaimGame
             delta.Length() * MathF.Cos(Campaign.ScanHalfAngle);
         var prompt = Campaign.PowerShed(ship, Slot.Scanner) ? "Scanner unpowered" :
             ship.ScanCooldown > 0 ? $"Scan in {ship.ScanCooldown / (float)Campaign.TicksPerSecond:0.0} s" :
-            $"Press {ScanKey} to scan";
+            "Scan for seams";
         var mode = cone ? "CONE" : "360";
         var label = outside ? $"SEAM  {MathF.Ceiling(delta.Length() - reach):0} U BEYOND REACH" :
             turn ? $"TURN TO SEAM  {bearing:000} DEG" :
             rock == null ? $"SURVEY {mode}   /   {reach:0} U" :
             $"{mode}   BRG {bearing:000}   {delta.Length():0} / {reach:0} U";
-        draw.Center(label, new(1201, 745), TextSizeInside(draw.Mono, label, 18, 370, 22), Ink.Text);
-        Control(new(1016, 772, 370, 50), "SURVEY SCAN", () => pendingSurvey = true,
+        draw.Center(label, new(1201, 740), TextSizeInside(draw.Mono, label, 18, 370, 22), Ink.Text);
+        if (rock != null && reach > 0)
+        {
+            // Scanner range, independent of the ship's heading and the radar zoom.
+            var fraction = Math.Min(delta.Length() / reach, 1);
+            draw.Rect(1016, 765, 370, 2, Ink.BorderBright);
+            draw.Rect(1016, 765, 370 * fraction, 2, tint);
+            for (var i = 0; i <= 10; i++)
+                draw.Rect(1016 + i * 37, 763, 1, i % 5 == 0 ? 7 : 4, Ink.Dim);
+            draw.Rect(1015 + fraction * 370, 761, 3, 9, outside ? Ink.Red : Ink.Text);
+        }
+        Control(new(1016, 777, 370, 45), "SURVEY SCAN", () => pendingSurvey = true,
             ready && !ship.Docked && !campaign.State.TacticalPaused && !planningPaused && !RadialOpen,
-            style: ControlStyle.Primary, glyph: Mark.Scanner, visible: prompt, accessibleText: prompt, yHitOffset: FlightHudOffset,
+            style: ControlStyle.Tab, selected: ready, glyph: Mark.Scanner, shortcut: ready ? ScanKey : null,
+            visible: prompt, accessibleText: ready ? $"Press {ScanKey} to scan" : prompt, yHitOffset: FlightHudOffset,
             disabledReason: ready ? "Return to flight" : prompt);
         draw.Center(MovementHint, new(1201, 832), TextSizeInside(draw.Mono, MovementHint, 15, 370, 20), Ink.Text);
         // The scanner and radar share one world scale and orientation.

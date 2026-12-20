@@ -2039,23 +2039,23 @@ internal sealed partial class FarClaimGame
             case 1684:
                 ProbeNavigation(Keys.PageUp, 0, Deck.Atlas, expectedPause: true);
                 ProbeNavigation(Keys.Down, 0, Deck.Atlas, expectedPause: true);
-                if (focus < 0 || hotspots[focus].ChartSector != new SectorId(2) || selectedSector != Catalog.Home ||
+                if (focus < 0 || hotspots[focus].ChartSector != new SectorId(97) || selectedSector != Catalog.Home ||
                     campaign.Digest() != probeRelayDigest)
-                    throw new InvalidOperationException("Down from Home did not focus Rime Cut without selecting it.");
+                    throw new InvalidOperationException("Down from Home did not focus Lumen Sound without selecting it.");
                 captureNext = "125-atlas-directional-focus";
                 break;
             case 1686:
-                ProbeNavigation(Keys.Left, 0, Deck.Atlas, expectedPause: true);
+                ProbeNavigation(Keys.Up, 0, Deck.Atlas, expectedPause: true);
                 if (focus < 0 || hotspots[focus].ChartSector != Catalog.Home)
-                    throw new InvalidOperationException("Left did not return the chart focus to Home.");
+                    throw new InvalidOperationException("Up did not return the chart focus to Home.");
                 ProbeNavigation(Keys.Down, 0, Deck.Atlas, expectedPause: true);
                 ProbeNavigation(Keys.Enter, 0, Deck.Atlas, expectedPause: true);
-                if (selectedSector != new SectorId(2) || campaign.Digest() != probeRelayDigest)
-                    throw new InvalidOperationException("Enter did not inspect the focused Rime Cut marker while preserving the campaign.");
+                if (selectedSector != new SectorId(97) || campaign.Digest() != probeRelayDigest)
+                    throw new InvalidOperationException("Enter did not inspect the focused Lumen Sound marker while preserving the campaign.");
                 captureNext = "126-atlas-directional-selection";
                 break;
             case 1688:
-                Console.WriteLine("Atlas Down focused the visible Rime Cut marker below Home, Left returned to Home, and Enter selected the focused sector without advancing campaign time.");
+                Console.WriteLine("Atlas Down focused the visible Lumen Sound marker below Home, Up returned to Home, and Enter selected the focused sector without advancing campaign time.");
                 campaign.State.Tick = 1174L * Campaign.TicksPerSecond;
                 lastRibbonCredits = 947;
                 campaign.Of(Banner.Freehold).Credits = 1567;

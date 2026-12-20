@@ -47,11 +47,9 @@ internal sealed partial class FarClaimGame
 
     private void Surface(Rectangle box, Color? tint = null, bool grid = false)
     {
-        CutFill(box, 10, Ink.PanelBottom);
-        var accent = tint ?? Cyan;
-        draw.GradRect(box.X + 1, box.Y + 1, box.Width - 12, Math.Min(78, box.Height - 12),
-            Ink.Alpha(accent, 14), Color.Transparent);
-        CutOutline(box, 10, Ink.Mix(Ink.Border, accent, .12f));
+        draw.Rect(box.X, box.Y, box.Width, box.Height, Ink.PanelBottom);
+        draw.Rect(box.X, box.Y, box.Width, 1, Ink.Mix(Ink.BorderBright, tint ?? Cyan, .28f));
+        draw.Rect(box.X, box.Bottom - 1, box.Width, 1, Ink.Line);
         if (grid) DrawGrid(new(box.X + 13, box.Y + 13, box.Width - 26, box.Height - 26), tint ?? Cyan, 28);
     }
 
@@ -72,8 +70,8 @@ internal sealed partial class FarClaimGame
 
     private void StatusTag(string label, Rectangle box, Color tint, Mark mark = Mark.None)
     {
-        CutFill(box, 4, Ink.Mix(Instrument, tint, .16f));
-        CutOutline(box, 4, Ink.Alpha(tint, 136));
+        draw.Rect(box.X, box.Y, box.Width, box.Height, Ink.Mix(Instrument, tint, .12f));
+        draw.Rect(box.X, box.Y, 2, box.Height, tint);
         var iconWidth = mark == Mark.None ? 0 : 20;
         if (iconWidth > 0) DrawMark(mark, new(box.X + 11, box.Center.Y), 5, tint);
         draw.Center(Trim(label, box.Width - 12 - iconWidth, 13),
@@ -146,12 +144,14 @@ internal sealed partial class FarClaimGame
         var foreground = !enabled ? Ink.Dim : lit ? Ink.Background :
             style == ControlStyle.Hazard || selected ? accent : Ink.Text;
         var keyTone = lit ? Ink.Text : foreground;
-        var corner = box.Height >= 38 ? 7 : 4;
-        if (!tab || hover || keyedHit || selected || !enabled) CutFill(box, corner, fill);
+        if (!tab || hover || keyedHit || selected || !enabled)
+            draw.Rect(box.X, box.Y, box.Width, box.Height, fill);
         if (tab && selected)
-            draw.Rect(box.Left + corner, box.Bottom - 3, box.Width - corner * 2, 3, accent);
-        if (!tab || hover || keyedHit)
-            CutOutline(box, corner, edge, keyedHit ? 2 : 1);
+            draw.Rect(box.Left, box.Bottom - 3, box.Width, 3, accent);
+        else if (!tab && !lit)
+            draw.Rect(box.X, box.Bottom - 1, box.Width, 1, edge);
+        if (keyedHit || hover || style == ControlStyle.Hazard)
+            draw.AaRect(box.X, box.Y, box.Width, box.Height, edge, keyedHit ? 2 : 1);
         if (keyedHit)
         {
             var focus = box;
