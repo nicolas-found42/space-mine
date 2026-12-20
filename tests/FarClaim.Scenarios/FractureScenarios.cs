@@ -25,6 +25,23 @@ internal static partial class FractureScenarios
     private static int Total(Campaign c) => c.Local.Rocks.Sum(r => r.Units) + c.Local.Flotsam.Sum(f => f.Units)
         + c.Flagship.Cargo.Total + c.State.Progress.Residue;
 
+    // The beam has removed material from the face, whether or not a ton is free yet.
+    // Spoil holds the cells bored out since the last whole-ton chip.
+    private static bool Bored(Rock rock) => rock.Body != null && rock.Spoil > 0;
+
+    // Step until the beam has freed exactly this many whole tons, one tick at a time.
+    private static void Mined(Campaign game, FlightInput input, int tons)
+    {
+        for (int i = 0; i < 600 && game.State.Progress.HandMined < tons; i++)
+        {
+            // A narrow bore lets the beam pass through; keep it on the remaining face.
+            var face = game.Local.Rocks.MaxBy(r => r.Units);
+            game.Step(face == null ? input : input with { Aim = face.Shape.AimPoint(face.Position, game.Flagship.Position) });
+        }
+        Check.That(game.State.Progress.HandMined >= tons && game.State.Progress.HandMined <= tons + 1,
+            $"Mined {game.State.Progress.HandMined} t, expected {tons}.");
+    }
+
     private static void Cut(Campaign game, FlightInput input)
     {
         for (int i = 0; i < 100 && game.Local.Flotsam.Count == 0; i++) game.Step(input);
@@ -35,26 +52,48 @@ internal static partial class FractureScenarios
     {
         var game = Belt();
         var rock = game.Local.Rocks[0];
+        var whole = RockBody.Whole(rock);
         var input = new FlightInput { Mine = true, Brake = true };
-        Check.Tick(game, 11, input);
+        Check.Tick(game, 4, input);
+        var body = rock.Shape;
         game.Step(input);
         var first = game.Signals.Last(s => s.Kind == NoticeKind.Beam);
-        var body = rock.Body!;
         var row = (int)body.Grid(first.To - rock.Position).Y;
         var edge = BitOperations.TrailingZeroCount(body.Rows[row]);
         var expected = rock.Position.X + (edge - body.Center.X) * body.Pitch;
-        Check.That(Math.Abs(first.To.X - expected) < .2f && body.Scars.Count == 1, "Missed the surface.");
+        Check.That(Math.Abs(first.To.X - expected) < .2f, "Missed the surface.");
+        // The beam removes the cells it reaches, before a whole ton is free, and
+        // only on the face it touches: every bored cell lies on the near side.
+        bool[] Removed()
+        {
+            var gone = new bool[RockBody.Size * RockBody.Size];
+            for (var y = 0; y < RockBody.Size; y++)
+            for (var x = 0; x < RockBody.Size; x++)
+                gone[y * RockBody.Size + x] = whole.Solid(x, y) && !rock.Shape.Solid(x, y);
+            return gone;
+        }
+        var near = Removed();
+        Check.That(near.Any(g => g) && rock.Units == 20 && rock.Spoil > 0 && game.Local.Flotsam.Count == 0 &&
+            near.Select((g, id) => (g, id)).Where(c => c.g).All(c => c.id % RockBody.Size < whole.Center.X),
+            "The beam did not bore the face it touched.");
         game.Flagship.Position = new(600, -160);
         game.Flagship.Heading = MathF.PI / 2;
         Check.Tick(game, 6, input);
-        Check.That(rock.Body!.Scars.Count == 2 && rock.Units == 20, "Cut jumped to a separate face.");
+        var both = Removed();
+        Check.That(rock.Units >= 19 && near.Select((g, id) => !g || both[id]).All(kept => kept) &&
+            both.Select((g, id) => (g, id)).Any(c => c.g && c.id / RockBody.Size < whole.Center.Y - 4),
+            "The second face did not start its own bore, or the first channel closed.");
         var saved = Campaign.Deserialize(game.Serialize());
         Cut(game, input);
         Cut(saved, input);
-        var piece = game.Local.Flotsam.Single();
-        Check.That(rock.Body.Velocity.Y > 0 && piece.Velocity.Y < 0 && piece.Body != null &&
-            rock.Body.Count + piece.Body.Count == RockBody.Whole(rock).Count && Total(game) == 20,
-            "Separation lost material or failed to recoil.");
+        var piece = game.Local.Flotsam.First();
+        var bored = Removed();
+        var chipInBore = true;
+        for (var y = 0; y < RockBody.Size; y++)
+        for (var x = 0; x < RockBody.Size; x++)
+            if (piece.Body!.Solid(x, y)) chipInBore &= bored[y * RockBody.Size + x];
+        Check.That(rock.Body!.Velocity.Y > 0 && piece.Velocity.Y < 0 && piece.Body != null && chipInBore &&
+            rock.Units < 20 && Total(game) == 20, "The freed chip lost material or failed to recoil.");
         Check.That(game.Digest() == saved.Digest(), "Mid-cut reload changed which cells broke.");
         var again = Campaign.Deserialize(game.Serialize());
         Check.Tick(game, 90);
@@ -99,19 +138,26 @@ internal static partial class FractureScenarios
     {
         var game = Belt(16);
         game.Flagship.Fit = game.Flagship.Fit with { Beam = Module.DeepBeam, Core = Module.FluxCore };
-        Cut(game, new() { Mine = true });
+        var original = RockBody.Whole(game.Local.Rocks[0]);
         var rocks = game.Local.Rocks;
+        // A needle beam drives a narrow channel straight through. The rock splits
+        // only once that channel severs it, and the beam then passes between.
+        for (var i = 0; i < 100 && rocks.Count < 2; i++) game.Step(new() { Mine = true });
         Check.That(rocks.Count == 2 && rocks[0].Id != rocks[1].Id && rocks.All(r => r.Body != null && r.Units > 1) &&
             Total(game) == 16 && game.AimedRock() == null, $"Bore did not open a passage. {rocks.Count} bodies.");
-        var chip = game.Local.Flotsam.Single();
-        var original = RockBody.Whole(rocks[0]);
+        var channel = 0;
         for (var y = 0; y < RockBody.Size; y++)
         {
             var a = rocks[0].Body!.Rows[y];
             var b = rocks[1].Body!.Rows[y];
-            var c = chip.Body!.Rows[y];
-            Check.That((a & b | b & c | a & c) == 0 && (a | b | c) == original.Rows[y], "Duplicate or lost cell.");
+            var gone = original.Rows[y] & ~(a | b);
+            Check.That((a & b) == 0 && ((a | b) & ~original.Rows[y]) == 0, "Duplicate or invented cell.");
+            channel += BitOperations.PopCount(gone);
+            for (var x = 0; x < RockBody.Size; x++)
+                if ((gone & (1u << x)) != 0)
+                    Check.That(Math.Abs(y + .5f - original.Center.Y) < 2.5f, "The bore wandered off the beam line.");
         }
+        Check.That(channel is > 0 and < RockBody.Size * 2, $"The channel removed {channel} cells instead of a narrow bore.");
         var distance = Vector2.Distance(rocks[0].Position, rocks[1].Position);
         Check.Tick(game, 15);
         Check.That(Vector2.Distance(rocks[0].Position, rocks[1].Position) > distance, "Separated bodies remained fixed.");

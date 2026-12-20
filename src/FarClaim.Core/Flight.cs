@@ -321,7 +321,7 @@ public sealed partial class Campaign
     {
         if (centerOnly || ship.Fit.Beam is Module.HaulBeam or Module.VeinSieve) return new(1, 0);
         if (ship.Fit.Beam == Module.ForkCutter) return new(2, 20);
-        return new(Catalog.Mounts(ship.Hull).Cutters, HullMounts.CutterSpacing);
+        return new(Catalog.Mounts(ship).Cutters, HullMounts.CutterSpacing);
     }
 
     private void Mine(Ship ship, Sector sector, bool assay, bool strip)
@@ -416,23 +416,37 @@ public sealed partial class Campaign
         FlightDynamics.AddHeat(ship, beam.Heat * ship.Fit.Tune.CutHeat() * StepTime * (precision ? 1.31f : strip ? 1.45f : 1) * output);
         var standoff = hit.Distance;
         var flux = beam.Rating * ship.Fit.Cutting(precision) * OverheatOutputMultiplier(ship, Slot.Beam) *
-            CompanyExtractionMultiplier(ship) * Catalog.Mounts(ship.Hull).CuttingScale * output * FlightDynamics.BeamFocus(standoff, reach);
-        var hardness = Hardness(rock);
+            CompanyExtractionMultiplier(ship) * Catalog.Mounts(ship).CuttingScale * output * FlightDynamics.BeamFocus(standoff, reach);
         var body = rock.Body ??= rock.Shape;
         var work = flux * StepTime * (precision ? .79f : rock.Scanned ? 1.22f : .83f);
-        rock.Fracture = body.Stress(hit.Cell, work, hardness);
         body.Push(forward * work * 3, hit.Point - rock.Position, RockMass(rock));
-        if (rock.Fracture < hardness) return;
         var fork = tool == Module.ForkCutter && !assay && !strip;
         var bulk = rock.Scanned ? 4 : 2;
-        var tons = Math.Min(rock.Units, precision ? 3 : strip ? 7 : fork ? bulk / 2 : bulk);
-        var trace = precision ? Math.Min(Math.Min(tons, rock.TraceRemaining), tool == Module.VeinSieve ? 2 : 1) : 0;
+        // Tons removed per Hardness of work. A strip pass also wastes three in ten.
+        var yield = precision ? 3 : strip ? 10 : fork ? bulk / 2f : bulk;
         var width = strip ? 3.4f : precision ? .47f : ship.Fit.Beam switch
         {
             Module.DeepBeam => .09f, Module.SplitBeam => 2.8f, Module.ForkCutter => .52f,
             Module.HaulBeam => 2.2f, Module.VeinSieve => .76f, _ => 1.85f
         };
-        ReleaseCut(ship, sector, hit, tons, trace, strip ? Math.Min(3, rock.Units - tons) : 0, width, precision: precision);
+        // A broad head takes a row of cells across the bore at once. A needle
+        // beam takes a single cell and drives a narrow, deep channel.
+        var bite = Math.Clamp((int)MathF.Round(width * 1.6f), 1, 6);
+        var eject = -forward * (tool == Module.DeepBeam ? 53 : 24) + Unit(Range(6284) / 1000f) * 5;
+        if (Bore(sector, hit, work, yield, bite, width, eject) is not { Tons: > 0 } spall) return;
+        // Account for each freed ton in order against the campaign's running total.
+        // A strip pass wastes three tons in every ten; a precision tool lifts its
+        // trace share of every three as it goes.
+        int residue = 0, trace = 0;
+        var lifted = State.Progress.HandMined + State.Progress.Residue;
+        for (var k = 0; k < spall.Tons; k++)
+        {
+            if (strip && (lifted + k) % 10 < 3) residue++;
+            else if (precision && trace < rock.TraceRemaining &&
+                (State.Progress.HandMined + k) % 3 < (tool == Module.VeinSieve ? 2 : 1)) trace++;
+        }
+        var (paidTrace, ore) = Account(sector, rock, spall.Tons - residue, trace, residue, precision, false);
+        Payout(ship, sector, hit, paidTrace, ore, spall.Chip, false);
     }
 
     private RockHit? CutterContact()

@@ -965,7 +965,7 @@ public sealed partial class Campaign
         if (!CanServiceAtYard(ship)) return new(0, 0, "Return to an available service yard.");
         var damage = (double)(ship.MaximumHull - ship.HitPoints);
         // A subsystem left degraded by a heavy hit is refitted with the hull at a flat yard fee.
-        var wearCost = ModuleOverhaulCost(ship) + (ship.FaultLasting ? FaultRepairCost : 0);
+        var wearCost = ModuleOverhaulCost(ship) + (ship.FaultLasting ? FaultRepairCost : 0) + SectionRepairCost(ship);
         if (damage <= 0.0 && wearCost <= 0)
             return new(0, 0, "Hull is already sound.");
 
@@ -1019,6 +1019,7 @@ public sealed partial class Campaign
         ship.HitPoints = ship.MaximumHull;
         if (ship.ModuleWear is { } wear) Array.Clear(wear);
         ClearFault(ship);
+        RestoreSections(ship);
         if (ship.Banner == Banner.Freehold)
         {
             State.Progress.Repairs++;

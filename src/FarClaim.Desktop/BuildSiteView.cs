@@ -73,12 +73,12 @@ internal sealed partial class FarClaimGame
             _ => 20f,
         }) * 2.7f);
         var hullCenter = Slip(.47f);
+        var hull = project.Design is { } design ? art.Model(project.Buyer, project.Hull, design) : art.Ship(project.Buyer, project.Hull);
         if (progress < 1)
-            draw.Sprite(art.Ship(project.Buyer, project.Hull), hullCenter, hullSize, hullSize, angle,
+            draw.Sprite(hull, hullCenter, hullSize, hullSize, angle,
                 Ink.Alpha(new Color(182, 199, 201), 116));
         if (progress > 0)
         {
-            var hull = art.Ship(project.Buyer, project.Hull);
             var builtPixels = Math.Clamp((int)MathF.Ceiling(hull.Width * progress), 1, hull.Width);
             var builtWidth = hullSize * builtPixels / hull.Width;
             draw.Sprite(hull, hullCenter + axis * ((builtWidth - hullSize) * .5f), builtWidth, hullSize,

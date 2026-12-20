@@ -263,6 +263,14 @@ public sealed class Rock
     public int Units { get; set; }
     public float Fracture { get => fracture; set => fracture = CampaignStateGuard.Finite(value, fracture); }
     public bool Scanned { get; set; }
+    // Cells already bored out of the body but not yet released as a whole-ton chip.
+    // The shape keeps those cells, in the body's material frame, so the chip can
+    // carry the material actually lifted from the channel.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public float Spoil { get => spoil; set => spoil = CampaignStateGuard.Finite(value, spoil); }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint[]? SpoilShape { get; set; }
+    private float spoil;
 }
 
 public sealed class Flotsam
@@ -465,7 +473,7 @@ public sealed partial class Ship
     public int TonsDelivered { get; set; }
     public int LifetimeMargin { get; set; }
     public string Status { get => status; set => status = value ?? "Standing by"; }
-    public int Capacity => capacity >= 0 ? capacity : capacity = Catalog.Ship(hull).Cargo + Catalog.Part(fit.Hold).Rating;
+    public int Capacity => capacity >= 0 ? capacity : capacity = SectionCapacity(Catalog.Ship(hull).Cargo + Catalog.Part(fit.Hold).Rating);
     public int MaximumHull => maxHull >= 0 ? maxHull : maxHull = Catalog.Ship(hull).HullPoints;
     public int MaximumShield => maxShield >= 0 ? maxShield : maxShield = Catalog.Part(fit.Shield).Rating;
     public int RequiredCrew => requiredCrew >= 0 ? requiredCrew : requiredCrew = Catalog.Ship(hull).Crew;

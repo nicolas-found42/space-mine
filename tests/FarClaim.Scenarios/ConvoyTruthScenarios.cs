@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Reflection;
 using FarClaim.Core;
 
@@ -139,6 +140,6 @@ internal static class ConvoyTruthScenarios
     {
         var damage = typeof(Campaign).GetMethod("Damage", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException("The campaign damage path was not found.");
-        damage.Invoke(game, [ship, 100_000, ship.Position, Banner.Cinder, null, ImpactOutcome.None, false, DamageType.Kinetic]);
+        damage.Invoke(game, [ship, 100_000, ship.Position, Banner.Cinder, null, ImpactOutcome.None, false, DamageType.Kinetic, 0f, Vector2.Zero]);
     }
 }

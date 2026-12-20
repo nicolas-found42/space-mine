@@ -69,6 +69,8 @@ internal sealed partial class FlightEffects
                     ReceiveCutRelease(from, to, material, reduced);
                     break;
                 }
+                // Hull sections separate in place of a blast; the client spawns them with their seam embers.
+                if (signal.Subject is not null) break;
                 Burst(from, material, reduced ? 3 : 10, 93, 0.42f, 2.4f, NoticeKind.Break, Vector2.Zero, MathF.Tau);
                 if (!reduced) Add(from, Vector2.Zero, material, 0.15f, 32, NoticeKind.Break);
                 break;

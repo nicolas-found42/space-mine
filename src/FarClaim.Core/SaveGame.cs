@@ -657,6 +657,9 @@ public sealed partial class Campaign
                     rock.CondenseTicks != 0 && (!rock.Scanned || rock.Material != Material.Ice) ||
                     rock.NotchTicks is < 0 or >= SplitTicks || rock.Units <= 0 || rock.Grade is < 1 or > 4 || rock.TraceRemaining is < 0 or > 4 || !float.IsFinite(rock.Fracture) ||
                     rock.Body is { } body && (!body.Valid() || body.Extent > 210 || !body.Fits(rock)) ||
+                    rock.Spoil is < 0 or > RockBody.Size * RockBody.Size || rock.Spoil > 0 && rock.Body == null ||
+                    rock.SpoilShape is { } spoil && (rock.Body is not { } bored || spoil.Length != RockBody.Size ||
+                        spoil.Where((bits, y) => bits >= 1u << RockBody.Size || (bits & bored.Rows[y]) != 0).Any()) ||
                     !Finite(rock.VaporOffset) || rock.VaporOffset.LengthSquared() > 1e6f ||
                     rock.AnchorCell is { } anchor && (rock.NotchTicks == 0 || rock.Body == null || anchor < 0 ||
                         !rock.Body.Solid(anchor % RockBody.Size, anchor / RockBody.Size)) ||
@@ -732,7 +735,7 @@ public sealed partial class Campaign
                 ship.Fault == Subsystem.None && (ship.FaultTicks != 0 || ship.FaultLasting) ||
                 ship.Fault != Subsystem.None && ship.FaultTicks == 0 && !ship.FaultLasting || !float.IsFinite(ship.Shield) || ship.TransitSeconds is < 0 or > 20 ||
                 ship.Fuel is < 0 or > 24 || !Nonnegative(ship.Cargo) || ship.Name is not { Length: > 0 and <= 45 } ||
-                ship.Crew < 0 || ship.Crew > Catalog.Ship(ship.Hull).Crew)
+                ship.Crew < 0 || ship.Crew > Catalog.Ship(ship.Hull).Crew || !ValidSections(ship))
                 throw new InvalidDataException("Save has invalid ship state.");
             if (ship.Freight is { } contract && (contract.Id.Value < 1 || contract.Id.Value > state.LatestFreightId ||
                 !freight.Add(contract.Id) || !ValidFreightTerms(contract.Terms) || contract.Deadline <= state.Tick ||
@@ -814,4 +817,9 @@ public sealed partial class Campaign
                 !Fitting.Fits(Slot.Gun, shot.Emitter) || shot.Damage <= 0 || shot.TicksLeft is < 1 or > 90)
                 throw new InvalidDataException("Save has invalid projectile state.");
     }
+
+    // Section wear is five finite fractions; a torn-off section needs a wear record and the keel never leaves a live hull.
+    private static bool ValidSections(Ship ship) =>
+        (ship.Wear is null || ship.Wear.Length == SectionCount && Array.TrueForAll(ship.Wear, w => w is >= 0 and <= 1)) &&
+        (ship.Severed & ~AllSections) == 0 && (ship.Severed == 0 || ship.Wear is not null) && !ship.Lost(HullSection.Keel);
 }

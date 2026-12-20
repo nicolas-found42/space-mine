@@ -20,7 +20,8 @@ public sealed partial class Campaign
 
     private void DropHullSalvage(Ship ship, Sector sector)
     {
-        var recovered = WreckRecovery(ship);
+        // Sections torn off earlier already carried their share away.
+        var recovered = RemainingWreckRecovery(ship);
         foreach (var material in Catalog.Materials)
         {
             var units = recovered[material];

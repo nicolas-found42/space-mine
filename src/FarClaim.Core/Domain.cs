@@ -458,6 +458,8 @@ public readonly record struct Signal(NoticeKind Kind, Vector2 From, Vector2 To, 
     public BeamOutcome Beam { get; init; }
     public BeamLane Lane { get; init; }
     public bool Auxiliary { get; init; }
+    // Hull sections breaking away in a Break signal about a ship, one bit per HullSection.
+    public byte Sections { get; init; }
 
     public bool IsFinite() => DomainGuard.IsFinite(From) && DomainGuard.IsFinite(To);
 

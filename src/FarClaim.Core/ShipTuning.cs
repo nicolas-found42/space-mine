@@ -60,7 +60,7 @@ public sealed partial class Campaign
     public static int CrewCut(Ship ship)
     {
         ref readonly var fit = ref ship.FitRef;
-        var rate = Math.Max(1, Catalog.Part(fit.Beam).Rating / 6) * Catalog.Mounts(ship.Hull).Cutters;
+        var rate = Math.Max(1, Catalog.Part(fit.Beam).Rating / 6) * Catalog.Mounts(ship).Cutters;
         return Math.Max(1, (int)MathF.Round(rate * fit.Cutting(false) * OverheatOutputMultiplier(ship, Slot.Beam)));
     }
 }

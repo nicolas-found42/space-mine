@@ -56,6 +56,7 @@ public sealed partial class Campaign
     }
 
     private readonly record struct Piece(Vector2 Position, RockBody Body);
+    private const int LooseTons = 2;
 
     private Piece Excavate(Sector sector, RockHit hit, int amount, float width, Vector2 ejection, bool resonate = false)
     {
@@ -71,7 +72,7 @@ public sealed partial class Campaign
         var center = rock.Position;
         var plume = VaporCenter(rock);
         var count = amount == rock.Units ? original.Count :
-            Math.Clamp((int)MathF.Round(original.Count * (amount / (float)rock.Units)), 1, original.Count - 1);
+            Math.Clamp((int)MathF.Round(amount * CellsPerTon(rock)), 1, original.Count - 1);
         var (cut, islands) = original.Excise(hit.Cell, hit.Axis, width, count, resonate);
         var offset = original.Offset(cut.Center);
         var piece = new Piece(center + offset, cut);
@@ -91,8 +92,22 @@ public sealed partial class Campaign
         }
 
         // Allocate whole tons once. The largest island keeps the claim, ID and work order.
-        var cellsLeft = original.Count - cut.Count;
         var correction = original.Velocity * (remaining + amount) - cut.Velocity * amount;
+        if (islands.Count > 1) { rock.Spoil = 0; rock.SpoilShape = null; }
+        Settle(sector, rock, original, islands, center, plume, correction + ejection * amount, -impulse,
+            piece.Position, resonate, keepHeat: false);
+        return piece;
+    }
+
+    // Assign the remaining whole tons to the surviving islands by cell share.
+    // The largest island keeps the rock's identity; the others become new rocks
+    // or debris. `momentum` is the linear momentum left for the islands to carry.
+    private void Settle(Sector sector, Rock rock, RockBody original, List<RockBody> islands, Vector2 center,
+        Vector2 plume, Vector2 momentum, Vector2 impulse, Vector2 impulseAt, bool resonate, bool keepHeat, bool mined = false)
+    {
+        var remaining = rock.Units;
+        var cellsLeft = islands.Sum(b => b.Count);
+        var correction = momentum;
         var traceLeft = Math.Min(remaining, rock.TraceRemaining);
         for (var i = islands.Count - 1; i >= 0; i--)
         {
@@ -119,8 +134,11 @@ public sealed partial class Campaign
             var fragment = rock;
             if (i != 0)
             {
-                if (sector.Rocks.Count >= MaximumRocks - (sector.Lift?.Pieces ?? 0))
+                // A loose sliver of a ton or two is cargo, not a new rock to cut.
+                if (sector.Rocks.Count >= MaximumRocks - (sector.Lift?.Pieces ?? 0) ||
+                    mined && units <= LooseTons && rock.Material != Material.Relics && traceShare == 0)
                 {
+                    if (mined && units <= LooseTons) State.Progress.HandMined += units;
                     AddDebris(sector, position, body.Velocity, rock.Material, units, body);
                     continue;
                 }
@@ -136,7 +154,7 @@ public sealed partial class Campaign
             fragment.Body = body;
             fragment.Position = position;
             fragment.Radius = Math.Max(1, (int)MathF.Round(body.Pitch * MathF.Sqrt(body.Count / MathF.PI)));
-            fragment.Fracture = body.Scars.Count == 0 ? 0 : body.Scars.Max(s => s.Work);
+            if (i != 0 || !keepHeat) fragment.Fracture = body.Scars.Count == 0 ? 0 : body.Scars.Max(s => s.Work);
             if (i == 0)
             {
                 // Ice already in flight cannot jump to the new centroid when
@@ -151,11 +169,101 @@ public sealed partial class Campaign
                 }
                 // Whole-ton rounding and multiple daughters change the mass split.
                 // Assign the balancing linear impulse to the largest remnant.
-                body.Push(-impulse, piece.Position - position, RockMass(fragment));
-                body.Velocity += (correction + ejection * amount) / units;
+                body.Push(impulse, impulseAt - position, RockMass(fragment));
+                body.Velocity += correction / units;
             }
         }
-        return piece;
+    }
+
+    // Continuous ablation. Work heats the exact face cell the ray reaches. Once the
+    // face holds enough energy for a bite, that cell and its nearest neighbours
+    // across the bore leave the body, so the channel advances along the ray. The
+    // removed material is owed as spoil and leaves as a chip once it adds up to a
+    // whole ton. Islands separate only when the channel actually severs the body.
+    // `yield` is tons removed per Hardness of work, which sets the extraction rate.
+    private readonly record struct Spall(int Tons, Piece Chip, bool Severed, bool Spent);
+
+    internal static float CellsPerTon(Rock rock) =>
+        (rock.Shape.Count + rock.Spoil) / Math.Max(1f, rock.Units);
+
+    public static float SpallProgress(Rock rock) => Math.Clamp(rock.Spoil / CellsPerTon(rock), 0, 1);
+
+    internal static float BiteCost(Rock rock, float yield) => Hardness(rock) / (yield * CellsPerTon(rock));
+
+    private Spall? Bore(Sector sector, RockHit hit, float work, float yield, int bite, float width, Vector2 ejection,
+        int limit = 96, bool mined = true)
+    {
+        var rock = hit.Rock;
+        var original = rock.Body ??= rock.Shape;
+        if (original.Count <= 1 && rock.Units > 1)
+        {
+            rock.Body = original = RockBody.Whole(rock);
+            rock.Spoil = 0;
+            hit = Surface(rock, hit.Point);
+        }
+        var cost = BiteCost(rock, yield);
+        rock.Fracture += work;
+        // The face glows where the tool bites; cells cut away below take their scar with them.
+        original.Mark(hit.Cell, rock.Fracture);
+        var cells = (int)(rock.Fracture / cost);
+        if (cells < bite) return null;
+        cells = Math.Min(Math.Min(cells, limit), original.Count);
+        rock.Fracture = Math.Min(Math.Max(0, rock.Fracture - cells * cost), cost * bite);
+        rockGridDirty = true;
+
+        var perTon = CellsPerTon(rock);
+        var center = rock.Position;
+        var plume = VaporCenter(rock);
+        var (cut, islands) = original.Excise(hit.Cell, hit.Axis, width, cells, false);
+        rock.Spoil += cut.Count;
+        var spoilShape = rock.SpoilShape ?? new uint[RockBody.Size];
+        for (var y = 0; y < RockBody.Size; y++) spoilShape[y] |= cut.Rows[y];
+        var tons = Math.Min(rock.Units, (int)(rock.Spoil / perTon + .05f));
+        // Less than half a ton of crumbs cannot stand as a rock. They leave with the last chip.
+        var spent = islands.Count == 0 || tons >= rock.Units ||
+            rock.Units - tons == 1 && islands.Sum(b => b.Count) < perTon * .5f;
+        if (spent)
+        {
+            tons = rock.Units;
+            foreach (var crumb in islands)
+                for (var y = 0; y < RockBody.Size; y++) spoilShape[y] |= crumb.Rows[y];
+        }
+
+        // The chip carries the material actually lifted from the bore.
+        var chipBody = tons > 0 ? original.Chip(spoilShape) : cut;
+        var chipOffset = original.Offset(chipBody.Center);
+        chipBody.Velocity = original.SurfaceVelocity(chipOffset) + ejection;
+        chipBody.Scars.Clear();
+        var chip = new Piece(center + chipOffset, chipBody);
+        if (tons > 0)
+        {
+            rock.Spoil = Math.Max(0, rock.Spoil - tons * perTon);
+            rock.SpoilShape = null;
+        }
+        else rock.SpoilShape = spoilShape;
+
+        var before = rock.Units;
+        rock.Units -= tons;
+        if (spent)
+        {
+            sector.Rocks.Remove(rock);
+            if (State.PulseTarget == rock.Id) ClearPulse();
+            return new(tons, chip, islands.Count > 1, true);
+        }
+        var momentum = original.Velocity * before - chipBody.Velocity * tons;
+        if (islands.Count > 1)
+        {
+            // A severing cut settles the owed fraction into the daughters by share.
+            rock.Spoil = 0;
+            rock.SpoilShape = null;
+        }
+        else if (rock.SpoilShape is { } shape)
+        {
+            // Spoil cells are never solid in the surviving body.
+            for (var y = 0; y < RockBody.Size; y++) shape[y] &= ~islands[0].Rows[y];
+        }
+        Settle(sector, rock, original, islands, center, plume, momentum, Vector2.Zero, chip.Position, false, keepHeat: true, mined);
+        return new(tons, chip, islands.Count > 1, false);
     }
 
     private void ImpactRock(Sector sector, RockHit hit, float power, float width, Banner banner, bool transfer = true)
@@ -163,16 +271,21 @@ public sealed partial class Campaign
         var rock = hit.Rock;
         var body = rock.Body ??= rock.Shape;
         if (transfer) body.Push(hit.Axis * power * 32, hit.Point - rock.Position, RockMass(rock));
-        var limit = Hardness(rock);
-        rock.Fracture = body.Stress(hit.Cell, power, limit);
-        if (rock.Fracture < limit)
+        // A round blasts a crater at the impact cell immediately. One Hardness of
+        // impact work still frees about one ton, as before.
+        var bite = Math.Clamp((int)(CellsPerTon(rock) * .08f), 1, 4);
+        var cap = Math.Max(bite, (int)(CellsPerTon(rock) * 5));
+        if (Bore(sector, hit, power, 1, bite, width, -hit.Axis * 28, cap, mined: false) is not { } spall)
         {
             Emit(NoticeKind.Hit, hit.Point, hit.Point - hit.Axis, banner, rock.Material);
             return;
         }
-        var tons = Math.Min(rock.Units, Math.Clamp((int)(rock.Fracture / limit), 1, 5));
-        var piece = Excavate(sector, hit, tons, width, -hit.Axis * 28);
-        AddDebris(sector, piece.Position, piece.Body.Velocity, rock.Material, tons, piece.Body);
-        Emit(NoticeKind.Break, hit.Point, piece.Position, banner, rock.Material);
+        if (spall.Tons == 0)
+        {
+            Emit(NoticeKind.Hit, hit.Point, hit.Point - hit.Axis, banner, rock.Material);
+            return;
+        }
+        AddDebris(sector, spall.Chip.Position, spall.Chip.Body.Velocity, rock.Material, spall.Tons, spall.Chip.Body);
+        Emit(NoticeKind.Break, hit.Point, spall.Chip.Position, banner, rock.Material);
     }
 }

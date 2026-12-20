@@ -750,7 +750,7 @@ public sealed partial class Campaign
 
     private void Emit(NoticeKind kind, Vector2 from, Vector2 to, Banner banner, Material material = Material.Ore,
         ShipId? source = null, ImpactOutcome impact = ImpactOutcome.None, ShipId? subject = null, Module? emitter = null,
-        float? scanHeading = null, BeamOutcome beam = BeamOutcome.OpenRay, BeamLane lane = BeamLane.Center, bool auxiliary = false)
+        float? scanHeading = null, BeamOutcome beam = BeamOutcome.OpenRay, BeamLane lane = BeamLane.Center, bool auxiliary = false, byte sections = 0)
     {
         if (!CampaignCoreIsFinite(from) || !CampaignCoreIsFinite(to)) return;
 
@@ -783,7 +783,7 @@ public sealed partial class Campaign
         var signal = new Signal(kind, from, to, banner, material)
         {
             Source = source, Subject = subject, Impact = impact, Emitter = emitter, ScanHeading = scanHeading,
-            Beam = beam, Lane = lane, Auxiliary = auxiliary
+            Beam = beam, Lane = lane, Auxiliary = auxiliary, Sections = sections
         };
         if (count < MaxSignals)
         {

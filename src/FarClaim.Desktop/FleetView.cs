@@ -614,7 +614,7 @@ internal sealed partial class FarClaimGame
         box.Y = y;
         var label = helm ? ship.Name.ToUpperInvariant() + " / HELM" : RegistryLabel(ship);
         Control(box, label, () => SelectShip(ship), true, selected, tint: tone, visible: "");
-        draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(83, y + 22), 44, 44, 0, Color.White);
+        draw.Sprite(art.Model(ship), new(83, y + 22), 44, 44, 0, Color.White);
         var net = campaign.LifetimeNet(ship);
         DrawTrimmed(ship.Name, 109, y + 3, 159, 15, Ink.Text);
         DrawMark(DutyMarks[(int)ship.Order.Duty], new(118, y + 31), 6, tone);

@@ -270,6 +270,19 @@ public sealed partial class RockBody
         return found;
     }
 
+    // The glowing contact of a cutter. Nearby contacts share one scar, which carries the face's heat so far.
+    internal void Mark(int cell, float work)
+    {
+        for (var i = 0; i < Scars.Count; i++)
+        {
+            if (Vector2.DistanceSquared(Cell(cell), Cell(Scars[i].Cell)) >= 10f) continue;
+            Scars[i] = new(cell, work);
+            return;
+        }
+        if (Scars.Count == 16) Scars.RemoveAt(0);
+        Scars.Add(new(cell, work));
+    }
+
     internal float Stress(int cell, float work, float limit)
     {
         // Separate faces keep separate work. Nearby impacts feed the same crack.
@@ -409,6 +422,10 @@ public sealed partial class RockBody
         }
         return groups.Select(Piece).OrderBy(b => b.Count).ToArray();
     }
+
+    // The largest connected part of a set of removed cells, as a free body.
+    internal RockBody Chip(uint[] rows) =>
+        Piece(Components((uint[])rows.Clone()).MaxBy(part => part.Sum(bits => BitOperations.PopCount(bits)))!);
 
     private RockBody Piece(uint[] rows)
     {

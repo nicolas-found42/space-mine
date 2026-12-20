@@ -485,7 +485,7 @@ public sealed partial class Campaign
             var outcome = receipt?.Outcome;
             var covered = policy.Cause switch
             {
-                InsuranceCause.HullLoss => outcome == FreightOutcome.VesselLost || Find(policy.Ship) is not { Alive: true },
+                InsuranceCause.HullLoss => outcome is FreightOutcome.VesselLost or FreightOutcome.CargoLost || Find(policy.Ship) is not { Alive: true },
                 InsuranceCause.Piracy => outcome == FreightOutcome.AccessLost,
                 InsuranceCause.LateDelivery => outcome == FreightOutcome.Expired,
                 _ => false

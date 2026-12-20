@@ -23,4 +23,16 @@ public static partial class Catalog
         Hull.Rig or Hull.Surveyor => new(1, 1, 2),
         _ => throw new ArgumentOutOfRangeException(nameof(hull))
     };
+
+    // Gun and cutter banks are cast into the keel, so a donor keel brings its own. Utility rails and the
+    // auxiliary recoil mount stay with the chassis frame.
+    public static HullMounts Mounts(Hull hull, in Fitting fit)
+    {
+        var frame = Mounts(hull);
+        if (fit.Frame.Sections.Keel is not { } donor || !Enum.IsDefined(donor)) return frame;
+        var keel = Mounts(donor);
+        return frame with { Guns = keel.Guns, Cutters = keel.Cutters };
+    }
+
+    public static HullMounts Mounts(Ship ship) => Mounts(ship.Hull, ship.FitRef);
 }

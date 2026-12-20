@@ -39,20 +39,44 @@ internal sealed partial class Procedural
             _ => throw new ArgumentOutOfRangeException(nameof(module))
         };
         if (hardware[cell] is { } model) return model;
+        return hardware[cell] = Commit(device, Sheet("Hardware").Size, Sheet("Hardware").Size, HardwarePixels(cell));
+    }
+
+    private readonly Dictionary<(int Cell, Banner Banner, Paint Hull, Finish Finish), Texture2D> enamelledHardware = [];
+
+    // Hardware wears the hull's enamel so the receiver and cowl stripes match the plating they sit in.
+    internal Texture2D Hardpoint(Module module, Banner banner, Livery paint)
+    {
+        var plain = Hardpoint(module);
+        if (!Enamelled(banner, paint)) return plain;
+        var cell = Array.IndexOf(hardware, plain);
+        var key = (cell, banner, paint.Hull, paint.Finish);
+        if (enamelledHardware.TryGetValue(key, out var model)) return model;
+        var pixels = HardwarePixels(cell);
+        ApplyEnamel(pixels, Pigment(paint.Hull, Banners[(int)banner]), paint);
+        return enamelledHardware[key] = Commit(device, Sheet("Hardware").Size, Sheet("Hardware").Size, pixels);
+    }
+
+    private Color[] HardwarePixels(int cell)
+    {
         var sheet = Sheet("Hardware");
         var pixels = new Color[sheet.Size * sheet.Size];
         sheet.Overlay(pixels, cell);
-        return hardware[cell] = Commit(device, sheet.Size, sheet.Size, pixels);
+        return pixels;
     }
 
     private Texture2D ShipTile(Banner banner, Hull hull, Livery scheme = default) =>
         Assemble(banner, ShipAssembly.Stock(hull), scheme);
 
-    private Texture2D Assemble(Banner banner, ShipAssembly recipe, Livery paint)
+    private bool Enamelled(Banner banner, Livery paint) => profiles[(int)banner] != null || banner != Banner.Freehold ||
+        Ink.ColorblindMode != 0 || paint.Hull != Paint.Factory || paint.Finish != Finish.Satin;
+
+    private Texture2D Assemble(Banner banner, ShipAssembly recipe, Livery paint,
+        ShipAssembly.Section sections = ShipAssembly.Section.All)
     {
         var pixels = new Color[EngineeringTextureSize * EngineeringTextureSize];
-        recipe.Compose(banner, Sheet, pixels);
-        if (profiles[(int)banner] != null || banner != Banner.Freehold || Ink.ColorblindMode != 0 || paint.Hull != Paint.Factory || paint.Finish != Finish.Satin)
+        recipe.Compose(banner, Sheet, pixels, sections);
+        if (Enamelled(banner, paint))
             ApplyEnamel(pixels, Pigment(paint.Hull, Banners[(int)banner]), paint);
 
         // Commit uses its input as scratch space for mip levels. Keep the final silhouette first.
@@ -141,9 +165,9 @@ internal sealed partial class Procedural
         return PortTile((int)focus, banner, "Outposts");
     }
 
-    internal Vector2 StockFrameSocket(Banner banner, Hull hull, int side, float station)
+    internal Vector2 FrameSocket(Ship ship, int side, float station)
     {
-        var rim = HullRim(Ship(banner, hull));
+        var rim = HullRim(Model(ship));
         var x = station * .4f;
         var y = rim.DriveEdge(x, alongHull: false, positive: side > 0);
         return new(x, y - side * .018f);

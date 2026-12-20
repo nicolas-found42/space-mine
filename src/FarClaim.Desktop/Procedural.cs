@@ -1973,6 +1973,11 @@ internal sealed partial class Procedural : IDisposable
     {
         foreach (var rim in shipRims.Values) rim.Dispose();
         shipRims.Clear();
+        foreach (var model in assembled.Values) model.Dispose();
+        assembled.Clear();
+        inView.Clear();
+        foreach (var part in parts.Values) part.Image.Dispose();
+        parts.Clear();
         preview?.Model.Dispose();
         preview = null;
         foreach (var texture in painted.Values) texture.Dispose();

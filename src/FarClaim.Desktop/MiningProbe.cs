@@ -5,6 +5,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private int strippedHand;
     // Two remnants of a split outcrop with a 37 u channel, a blind bore and a narrow slot.
     private void StageCutOpenings()
     {
@@ -119,12 +120,28 @@ internal sealed partial class FarClaimGame
                 Hold(160, Keys.X, Keys.Space);
                 if (campaign.State.Progress.CoresSplit != 1 || campaign.State.Progress.HandMined != 12)
                     throw new InvalidOperationException("The helm missed the core split.");
-                Hold(50, Keys.T);
-                if (campaign.State.Progress.Residue != 1)
-                    throw new InvalidOperationException("Strip key failed to clear the remnant.");
+                {
+                    // The split pieces drift apart, so line up on the larger remnant and strip until a pass vents waste.
+                    var pilot = campaign.Flagship;
+                    var (berth, bearing, hold, loose) = (pilot.Position, pilot.Heading, pilot.Cargo, campaign.Local.Flotsam.Count);
+                    var remnant = campaign.Local.Rocks.MaxBy(r => r.Units) ?? throw new InvalidOperationException("The core split left nothing to strip.");
+                    var offset = pilot.Position - remnant.Position;
+                    var standoff = remnant.Radius + 46;
+                    pilot.Position = remnant.Position + (offset.LengthSquared() > 1 ? System.Numerics.Vector2.Normalize(offset) : new(-1, 0)) * standoff;
+                    pilot.Velocity = default;
+                    pilot.Heading = MathF.Atan2(remnant.Position.Y - pilot.Position.Y, remnant.Position.X - pilot.Position.X);
+                    var vented = campaign.State.Progress.Residue;
+                    for (var pass = 0; pass < 12 && campaign.State.Progress.Residue == vented; pass++) Hold(25, Keys.T);
+                    strippedHand = campaign.State.Progress.HandMined;
+                    // Put the helm, hold and loose chips back so the operations deck opens on the tap as before.
+                    (pilot.Position, pilot.Heading, pilot.Velocity, pilot.Cargo) = (berth, bearing, default, hold);
+                    if (campaign.Local.Flotsam.Count > loose) campaign.Local.Flotsam.RemoveRange(loose, campaign.Local.Flotsam.Count - loose);
+                    if (campaign.State.Progress.Residue == vented)
+                        throw new InvalidOperationException("Strip key failed to vent waste from the remnant.");
+                }
                 break;
             case 10:
-                Console.WriteLine("Survey, steady pulse and strip keys recovered a trace core and vented one ton.");
+                Console.WriteLine("Survey, steady pulse and strip keys recovered a trace core and vented strip waste.");
                 campaign.Of(Banner.Freehold).Credits = 1200;
                 Hold(1, Keys.V);
                 break;
@@ -226,8 +243,8 @@ internal sealed partial class FarClaimGame
                 break;
             case 81:
                 var log = campaign.State.Progress;
-                if (millPage != MillPage.Log || log.HandMined != 19 || log.Condensed != 1 || log.DroneMined != 4)
-                    throw new InvalidOperationException("Pilot log mixed extraction methods.");
+                if (millPage != MillPage.Log || log.HandMined != strippedHand || log.Condensed != 1 || log.DroneMined != 4)
+                    throw new InvalidOperationException($"Pilot log mixed extraction methods: hand {log.HandMined}, condensed {log.Condensed}, drone {log.DroneMined}, page {millPage}.");
                 toastSeconds = 0;
                 captureNext = "123-methods";
                 break;

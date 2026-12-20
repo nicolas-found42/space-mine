@@ -143,7 +143,7 @@ internal sealed partial class FarClaimGame
         var width = (int)MathF.Ceiling(Math.Max(draw.Mono.Measure(label, 20) + 56, draw.Mono.Measure(detail, 15) + 32));
         if (mining?.Job == MiningJob.Extracting)
         {
-            var work = Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1);
+            var work = Campaign.SpallProgress(rock);
             // Keep the approach side open so the gauge never cuts through the beams.
             var start = ship.Heading + MathF.PI + .58f;
             const float sweep = MathF.Tau - 1.16f;
@@ -171,7 +171,7 @@ internal sealed partial class FarClaimGame
                     ship.Heat > Campaign.CutterHeatLimit * i / 12f ? hot ? Ink.Amber : Cyan : Ink.BorderBright);
             draw.Text(detail, box.Left + 15, at + 5, 15, Ink.Text);
             if (!CutterBlocked && ActiveTool != 3)
-                draw.Rect(box.Left + 6, box.Bottom - 4, (width - 12) * Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1), 4, tint);
+                draw.Rect(box.Left + 6, box.Bottom - 4, (width - 12) * Campaign.SpallProgress(rock), 4, tint);
             return;
         }
     }

@@ -145,7 +145,13 @@ var scenarios = new Scenario[]
     new("gimballed-guns-lay-bolts-on-the-lead-point-of-a-locked-target-inside-the-cone", "Gimballed guns lay bolts on the lead point of a locked target inside the cone", CombatSimulationScenarios.GimballedGuns, new[] { "combat-simulation" }, "in-memory"),
     new("a-point-defence-rig-downs-some-hostile-bolts-for-heat-and-never-friendly-ones", "A point-defence rig downs some hostile bolts for heat and never friendly ones", CombatSimulationScenarios.PointDefence, new[] { "combat-simulation" }, "in-memory"),
     new("heavy-hull-hits-knock-a-subsystem-offline-and-critical-ones-leave-it-degraded-until-a-port", "Heavy hull hits knock a subsystem offline, and critical ones leave it degraded until a port", CombatSimulationScenarios.SubsystemDamage, new[] { "combat-simulation" }, "in-memory"),
-    new("hulls-of-different-banners-part-softly-bounce-and-scrape-on-a-fast-ram", "Hulls of different banners part softly, bounce and scrape on a fast ram", CombatSimulationScenarios.HullContact, new[] { "combat-simulation" }, "in-memory"),
+    new("hulls-of-different-banners-part-softly-bounce-and-scrape-on-a-fast-ram", "Hulls part softly, bounce and scrape on a fast ram, and own traffic gives way to the flagship", CombatSimulationScenarios.HullContact, new[] { "combat-simulation" }, "in-memory"),
+    new("bolts-tear-off-the-section-they-strike-and-a-port-rebuilds-it", "Bolts tear off the section they strike and a port rebuilds it", SectionDamageScenarios.TornSection, new[] { "combat-simulation" }, "in-memory"),
+    new("impact-speed-angle-and-damage-type-weigh-section-wear", "Impact speed, angle and damage type weigh section wear", SectionDamageScenarios.ImpactWeight, new[] { "combat-simulation" }, "in-memory"),
+    new("a-lost-hull-separates-into-drifting-sections-instead-of-exploding", "A lost hull separates into drifting sections instead of exploding", SectionDamageScenarios.Breakup, new[] { "combat-simulation" }, "in-memory"),
+    new("an-off-centre-ram-spins-both-hulls-and-wears-the-struck-sections", "An off-centre ram spins both hulls and wears the struck sections", SectionDamageScenarios.Collision, new[] { "combat-simulation" }, "in-memory"),
+    new("a-torn-flank-spills-loose-cargo-first-and-section-salvage-counts-against-the-wreck", "A torn flank spills loose cargo first and section salvage counts against the wreck", SectionDamageScenarios.SectionSpill, new[] { "ship-design" }, "in-memory"),
+    new("hull-sections-swap-within-a-size-class-and-the-yard-prices-and-guards-them", "Hull sections swap within a size class and the yard prices and guards them", SectionDamageScenarios.SectionBuild, new[] { "ship-design" }, "in-memory"),
     new("a-local-port-battery-fires-bolts-that-strike-a-raider-holding-course-and-miss-one-that-jinks", "A local port battery fires bolts that strike a raider holding course and miss one that jinks", CombatSimulationScenarios.BatteryBolts, new[] { "combat-simulation" }, "in-memory"),
     new("freight-outlook-reports-deadline-arrival-and-the-first-delivery-blocker-without-changing-state", "freight outlook reports deadline, arrival and the first delivery blocker without changing state", InterfaceReadoutScenarios.FreightOutlook, new[] { "interface-readout" }, "in-memory"),
     new("ratification-opens-an-ending-that-can-be-closed-once-and-survives-a-save", "ratification opens an ending that can be closed once and survives a save", CampaignArcScenarios.Ending, new[] { "campaign-arc" }, "in-memory"),
@@ -372,7 +378,8 @@ static void FlyOpening(Pilot pilot, bool useAward = false)
         pilot.Command(new QueueHull(Hull.Miner, Catalog.Home));
         for (var seconds = 0; seconds < 90 && pilot.Game.Local.Port!.Build is not null; seconds++)
             pilot.Tick(Campaign.TicksPerSecond);
-        miner = pilot.Game.State.Ships[^1];
+        // Rival traffic can spawn while the yard works, so pick the launched miner itself.
+        miner = pilot.Game.State.Ships.Last(s => s is { Banner: Banner.Freehold, Hull: Hull.Miner, Alive: true });
     }
     pilot.Command(new Recruit(miner.Id, miner.RequiredCrew));
     pilot.Command(new Assign(miner.Id, new(Duty.Mine, Catalog.Home, Catalog.Home, Material.Ore)));
@@ -1655,7 +1662,9 @@ static void Assay()
     rock.TraceRemaining = 2;
     var before = rock.Units;
     ship.Position = rock.Position - new Vector2(88, 0);
-    Check.Tick(game, 60, new(0, 0, true, true, false, false, rock.Position, true));
+    // Precision cuts a narrow bore; keep the aim on the remaining face.
+    for (var tick = 0; tick < 240 && game.State.Progress.Assayed == 0; tick++)
+        Check.Tick(game, 1, new(0, 0, true, tick == 0, false, false, rock.Shape.AimPoint(rock.Position, ship.Position), true));
     var after = rock.Units;
     var ejected = game.Local.Flotsam.Sum(item => item.Units);
     Check.That(game.State.Progress.Assayed == 1 && rock.TraceRemaining == 1, "Scanned trace extraction did not produce one assay.");

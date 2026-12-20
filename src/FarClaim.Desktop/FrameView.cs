@@ -22,10 +22,11 @@ internal sealed partial class FarClaimGame
         Section("STERN", 537, frame.Stern, frame with { Stern = NextEnum(frame.Stern) });
         var total = frame.Total();
         Label($"FRAME   /   {total.Mass:+0;-0;0} T   ·   {total.Cooling:+0;-0;0} COOLING   ·   {total.Draw} POWER   ·   {total.Price} CR", 62, 604, Ink.Amber);
-        Button(new(62, 654, 253, 39), "MATCH BOW", () => Draft = Draft with { Frame = new(frame.Bow, frame.Bow, frame.Bow) });
-        Button(new(326, 654, 253, 39), "RESET FRAME", () => Draft = Draft with { Frame = default });
-        Button(new(590, 654, 136, 39), "HULL LAYOUT", () => layoutPage = true);
-        Button(new(737, 654, 228, 39), "BACK TO PARTS", () => framePage = false);
+        Button(new(62, 654, 183, 39), "MATCH BOW", () => Draft = Draft with { Frame = frame with { Spine = frame.Bow, Stern = frame.Bow } });
+        Button(new(254, 654, 213, 39), "RESET MATERIALS", () => Draft = Draft with { Frame = frame with { Bow = default, Spine = default, Stern = default } });
+        Button(new(476, 654, 158, 39), "HULL SECTIONS", () => sectionsPage = true);
+        Button(new(643, 654, 136, 39), "HULL LAYOUT", () => layoutPage = true);
+        Button(new(788, 654, 177, 39), "BACK TO PARTS", () => framePage = false);
     }
 
     private static Color FramePlateTint(Framing material) => material switch
@@ -45,7 +46,7 @@ internal sealed partial class FarClaimGame
             if (section == Framing.Alloy) return;
             for (var side = -1; side <= 1; side += 2)
             {
-                var socket = art.StockFrameSocket(ship.Banner, ship.Hull, side, station);
+                var socket = art.FrameSocket(ship, side, station);
                 var midpoint = center + forward * socket.X + across * socket.Y;
                 draw.Sprite(art.ModularDeck, midpoint, size * .124f, size * .054f, heading,
                     FramePlateTint(section), Procedural.DeckRegion(DeckPart.FramePlate));

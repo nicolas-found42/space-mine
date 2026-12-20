@@ -76,7 +76,7 @@ internal sealed partial class FarClaimGame
     private Vector2 LiveryRail(Ship ship, int side, float station)
     {
         var layout = ship.Fit.Frame.Layout;
-        if (!layout.Custom) return art.StockFrameSocket(ship.Banner, ship.Hull, side, station);
+        if (!layout.Custom) return art.FrameSocket(ship, side, station);
         var row = side < 0 ? 0 : HullLayout.Height - 1;
         var bestCell = HullLayout.Bridge;
         var nearest = float.PositiveInfinity;

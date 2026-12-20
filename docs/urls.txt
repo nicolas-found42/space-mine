@@ -67,6 +67,7 @@
 /implementation/fleet-command/
 /implementation/fleet-command/#fleet-command-and-endurance
 /implementation/mining/
+/implementation/mining/#contact-point-boring
 /implementation/mining/#follow-up-geometry-audit
 /implementation/mining/#mining-cargo-and-industrial-flight
 /implementation/presentation/
@@ -80,6 +81,7 @@
 /implementation/presentation/#off-screen-incoming-hits
 /implementation/presentation/#render-interpolation
 /implementation/presentation/#research-implementation-briefs
+/implementation/presentation/#section-damage-collisions-and-breakup
 /implementation/presentation/#ship-breakup-and-impact-kick
 /implementation/presentation/#sprite-batching
 /implementation/presentation/#text-contrast-gate

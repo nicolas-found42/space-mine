@@ -6,13 +6,19 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private void DrawUtilityMount(RigKit kit, Vector2 center, Vector2 forward, Vector2 side, float size,
-        bool offline, bool hot, HullLayout layout, Hull hull, Banner banner, bool dorsal = false)
+        bool offline, bool hot, Ship ship, bool dorsal = false)
     {
         if (kit == RigKit.Empty) return;
+        var layout = ship.Fit.Frame.Layout;
+        // Kits are cast in the hull's own enamel and trim so they read as part of the frame.
+        var paint = ship.Fit.Paintwork;
+        var banner = Procedural.Banners[(int)ship.Banner];
+        var hull = Procedural.Pigment(paint.Hull, banner);
+        var factory = paint.Hull == Paint.Factory;
         var well = new Color(13, 19, 25);
-        var body = new Color(57, 70, 79);
-        var edge = new Color(156, 161, 155);
-        var copper = new Color(161, 108, 65);
+        var body = Ink.Mix(new Color(57, 70, 79), new Color(hull.R / 3, hull.G / 3, hull.B / 3), factory ? .25f : .55f);
+        var edge = Ink.Mix(new Color(156, 161, 155), hull, factory ? .13f : .40f);
+        var copper = Ink.Mix(new Color(161, 108, 65), Procedural.Pigment(paint.Trim, banner), .40f);
         var signal = offline ? new Color(90, 91, 83) : Ink.Mint;
         var across = new Vector2(-forward.Y, forward.X);
         var sign = Vector2.Dot(side, across) < 0 ? -1 : 1;
@@ -26,7 +32,7 @@ internal sealed partial class FarClaimGame
         }
         else
         {
-            var socket = art.StockFrameSocket(banner, hull, sign, -.19f);
+            var socket = art.FrameSocket(ship, sign, -.19f);
             root = center + forward * socket.X + across * socket.Y;
         }
 

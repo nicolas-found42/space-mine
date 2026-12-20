@@ -41,17 +41,18 @@ internal sealed partial class FarClaimGame
         }
 
         var key = (ship.Banner, ship.Hull);
-        if (stockDrivePorts.TryGetValue(key, out var ports)) return ports;
-        var rim = art.HullRim(art.Ship(ship.Banner, ship.Hull));
+        var sections = ship.Fit.Frame.Sections;
+        if (sections == default && stockDrivePorts.TryGetValue(key, out var ports)) return ports;
+        var rim = art.HullRim(art.Model(ship));
         Vector2 Axial(float y, bool positive) => new(rim.DriveEdge(y, alongHull: true, positive: positive), y);
         Vector2 Lateral(float x, bool positive) => new(x, rim.DriveEdge(x, alongHull: false, positive: positive));
-        var assembly = ShipAssembly.Stock(ship.Hull);
+        var assembly = ShipAssembly.Resolve(ship.Hull, sections);
         var port = assembly.Exhaust(-1);
         var starboard = assembly.Exhaust(1);
         ports = new(port, starboard, Axial(-.05f, false), Axial(.05f, false),
             Axial(port.Y, true), Axial(starboard.Y, true),
             Lateral(-.075f, false), Lateral(-.075f, true));
-        stockDrivePorts.Add(key, ports);
+        if (sections == default) stockDrivePorts.Add(key, ports);
         return ports;
     }
 

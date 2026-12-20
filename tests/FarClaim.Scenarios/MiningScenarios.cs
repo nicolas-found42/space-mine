@@ -64,18 +64,24 @@ internal static class MiningScenarios
                 game.State.Progress.CoresSplit == 1 && game.State.Progress.Assayed == 2 &&
                 game.Local.Flotsam.Sum(x => x.Units) + game.Flagship.Cargo.Total == tons, "Core split diverged or leaked mass.");
             // Track each moving remnant rather than holding the cutter on the original centre.
-            for (var tick = 0; tick < 300 && game.Local.Rocks.Count > 0; tick++)
-                game.Step(new() { Mine = true, Aim = game.Local.Rocks[0].Position });
+            for (var tick = 0; tick < 900 && game.Local.Rocks.Count > 0; tick++)
+                game.Step(new() { Mine = true, Aim = game.Local.Rocks[0].Shape.AimPoint(game.Local.Rocks[0].Position, game.Flagship.Position) });
             Check.That(game.Local.Rocks.Count == 0 && game.State.Progress.HandMined == 20, "Core remnant could not be recovered.");
         }
         var hot = Face(4);
         Check.Tick(hot, 145, pulse with { Brake = false });
         Check.That(hot.State.Progress.Residue == 4 && hot.Local.Rocks.Single().Units == 16 &&
             hot.State.Progress.HandMined == 0, "Overcharge did not vent exactly once.");
+        // A strip head wastes three tons of every ten it lifts from the face.
         var sweep = Face();
-        Check.Tick(sweep, 40, strip);
-        Check.That(sweep.State.Progress.Residue == 3 && sweep.State.Progress.HandMined == 7 &&
-            sweep.Local.Rocks.Single().Units == 10, "Strip cut failed to account for tailings.");
+        int Left() => sweep.Local.Rocks.Sum(r => r.Units);
+        for (var tick = 0; tick < 600 && Left() > 10; tick++)
+        {
+            var face = sweep.Local.Rocks.MaxBy(r => r.Units)!;
+            sweep.Step(strip with { Aim = face.Shape.AimPoint(face.Position, sweep.Flagship.Position) });
+        }
+        Check.That(sweep.State.Progress.Residue == 3 && sweep.State.Progress.HandMined + sweep.State.Progress.Residue == 20 - Left() &&
+            Left() is <= 10 and >= 8, $"Strip cut failed to account for tailings. {sweep.State.Progress.Residue} residue, {sweep.State.Progress.HandMined} mined, {Left()} left.");
         var blind = Face();
         blind.Local.Rocks.Single().Scanned = false;
         Check.Tick(blind, 360, pulse);
@@ -372,7 +378,16 @@ internal static class MiningScenarios
         pilot.Tick(170, pulse);
         pilot.ConfirmResume(170, pulse, "first core split");
         Check.That(game.State.Progress.CoresSplit == 1, "Starter cutter could not split its first surveyed face.");
-        pilot.Tick(80, new() { Strip = true, Aim = face.Position, Brake = true });
+        // The strip head bores a channel and can sever the remnant. Re-aim at the
+        // nearest remaining piece of this face between passes.
+        var daughters = game.State.NextRock;
+        for (var pass = 0; pass < 16; pass++)
+        {
+            var piece = game.Local.Rocks.Where(r => r == face || r.Id.Value >= daughters)
+                .OrderBy(r => Vector2.DistanceSquared(r.Position, pilot.Ship.Position)).FirstOrDefault();
+            if (piece == null) break;
+            pilot.Tick(10, new() { Strip = true, Aim = piece.Shape.AimPoint(piece.Position, pilot.Ship.Position), Brake = true });
+        }
         pilot.FlyTo(game.Local.Flotsam.First().Position, 25);
         pilot.Tick(180, new() { Brake = true });
         Check.That(pilot.Ship.Cargo.Ore == 19 && game.State.Progress.Residue == 1,
