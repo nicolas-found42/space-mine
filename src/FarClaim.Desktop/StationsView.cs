@@ -179,9 +179,23 @@ internal sealed partial class FarClaimGame
             Label("This anchor does not have an exchange.", 61, 310);
             return;
         }
-        var labels = new (string Name, int X)[] { ("COMMODITY", 64), ("PORT", 290), ("INBOUND", 394),
-            ("BID / ASK", 517), ("DEPOT", 656), ("YOUR SHIP", 730) };
-        foreach (var pair in labels) Label(pair.Name, pair.X, 298, Ink.Dim);
+        const int stockRight = 360, incoming = 440, priceCenter = 585, depotRight = 755, cargoRight = 889;
+        Label("COMMODITY", 64, 298);
+        draw.Right("PORT", stockRight, 298, 15, Ink.Dim);
+        draw.Center("INBOUND", new(incoming, 298), 15, Ink.Dim);
+        draw.Center("BID / ASK", new(priceCenter, 298), 15, Ink.Dim);
+        draw.Right("DEPOT", depotRight, 298, 15, Ink.Dim);
+        draw.Right("YOUR SHIP", cargoRight, 298, 15, Ink.Dim);
+
+        void Stock(int right, int top, int units, int capacity, Color text, Color tint)
+        {
+            var amount = $"{units} T";
+            draw.Right(amount, right, top + 8, TextSizeInside(draw.Mono, amount, 17, 91, 22), text);
+            if (units <= 0 || capacity <= 0) return;
+            draw.Rect(right - 80, top + 33, 80, 3, Ink.Line);
+            draw.Rect(right - 80, top + 33, Math.Clamp(80f * units / capacity, 1, 80), 3, tint);
+        }
+
         var ship = campaign.Flagship;
         var y = 326;
         foreach (var material in Catalog.Materials)
@@ -196,27 +210,24 @@ internal sealed partial class FarClaimGame
             var selected = commodity == material;
             var focused = box.Contains(cursor.ToPoint());
             var background = selected ? Ink.Mix(Instrument, tint, .14f) :
-                focused ? Ink.Raised : ((int)material & 1) == 0 ? Ink.PanelTop : Ink.Inset;
-            CutFill(box, 5, background);
-            if (selected) CutOutline(box, 5, Ink.Alpha(tint, 142));
+                focused ? Ink.Raised : Ink.PanelBottom;
+            draw.Rect(box.X, box.Y, box.Width, box.Height, background);
+            if (selected) draw.Rect(box.X, box.Y, 4, box.Height, tint);
             draw.Rect(61, y + 40, 904, 1, Ink.Line);
             DrawMark(CommodityMarks[(int)material], new(77, y + 20), 10, tint);
             DrawTrimmed(MaterialLabel(material), 99, y + 8, 180, 18, selected ? tint : Ink.Text);
-            Label($"{inv.OnHand} T", 290, y + 4, Ink.Text);
-            Segments(290, y + 28, 95, 5, inv.OnHand / (float)port.MarketCapacity, tint, 10);
-            if (inv.Inbound > 0) StatusTag($"+{inv.Inbound} T", new(392, y + 7, 96, 27), Ink.Mint);
-            else Label("—", 431, y + 10);
+            Stock(stockRight, y, inv.OnHand, port.MarketCapacity, Ink.Text, tint);
+            if (inv.Inbound > 0) StatusTag($"+{inv.Inbound} T", new(incoming - 48, y + 7, 96, 27), Ink.Mint);
+            else draw.Center("—", new(incoming, y + 10), 15, Ink.Dim);
             if (port.Has(Facility.Exchange))
             {
-                draw.Right($"{quote.Bid}", 567, y + 10, 16, Ink.Mint);
-                draw.Center("/", new(578, y + 10), 15, Ink.Dim);
-                draw.Text($"{quote.Ask}", 591, y + 10, 16, Ink.Text);
+                draw.Right($"{quote.Bid}", priceCenter - 11, y + 10, 16, Ink.Mint);
+                draw.Center("/", new(priceCenter, y + 10), 15, Ink.Dim);
+                draw.Text($"{quote.Ask}", priceCenter + 13, y + 10, 16, Ink.Text);
             }
-            else Label("—", 572, y + 10);
-            Label($"{inv.Private} T", 656, y + 4);
-            Label($"{ship.Cargo[material]} T", 744, y + 4, Cyan);
-            Segments(656, y + 28, 66, 5, inv.Private / (float)port.WarehouseCapacity, tint, 8);
-            Segments(744, y + 28, 55, 5, ship.Cargo[material] / (float)ship.Capacity, Cyan, 7);
+            else draw.Center("—", new(priceCenter, y + 10), 15, Ink.Dim);
+            Stock(depotRight, y, inv.Private, port.WarehouseCapacity, Ink.Dim, tint);
+            Stock(cargoRight, y, ship.Cargo[material], ship.Capacity, Cyan, Cyan);
             var label = $"SELECT {MaterialLabel(material)}";
             if (selected) DrawMark(Mark.Check, new(925, y + 20), 12, tint);
             if (HasKeyboardFocus(box, label)) CutOutline(box, 5, Ink.Text, 2);
@@ -225,8 +236,8 @@ internal sealed partial class FarClaimGame
             y += 45;
         }
         var tradePanel = new Rectangle(59, 601, 909, 178);
-        CutFill(tradePanel, 8, Ink.Mix(Instrument, Cyan, .06f));
-        CutOutline(tradePanel, 8, Ink.BorderBright);
+        draw.Rect(tradePanel.X, tradePanel.Y, tradePanel.Width, tradePanel.Height, Ink.Inset);
+        draw.Rect(tradePanel.X, tradePanel.Y, tradePanel.Width, 1, Ink.BorderBright);
         var tintSelected = Procedural.Materials[(int)commodity];
         DrawMark(CommodityMarks[(int)commodity], new(83, 626), 12, tintSelected);
         draw.Head(MaterialLabel(commodity), 108, 608, 30, Ink.Text);
@@ -759,8 +770,9 @@ internal sealed partial class FarClaimGame
             var row = new Rectangle(60, y - 8, 906, 96);
             var label = installed ? "INSTALLED" : fullTradeIn ? "FULL-CREDIT FIT" : "INSTALL";
             var inspecting = fittingPreview == module && !installed;
-            CutFill(row, 7, Ink.Mix(Instrument, installed ? Ink.Mint : Cyan, inspecting ? .14f : .045f));
-            if (inspecting) CutOutline(row, 7, Ink.Amber, 1.6f);
+            draw.Rect(row.X, row.Y, row.Width, row.Height,
+                Ink.Mix(Instrument, inspecting ? Ink.Amber : installed ? Ink.Mint : Cyan, inspecting ? .1f : .045f));
+            if (inspecting) draw.Rect(row.X, row.Y, 4, row.Height, Ink.Amber);
             else draw.Rect(61, y - 8, 899, 1, Ink.Line);
             DrawMark(SlotMarks[(int)slot], new(83, y + 22), 11, installed ? Ink.Mint : Cyan);
             draw.Head(spec.Name, 108, y + 1, 29, Ink.Text);

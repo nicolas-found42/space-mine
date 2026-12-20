@@ -76,13 +76,13 @@ internal sealed partial class FarClaimGame
             visible: planningPaused ? "RESUME CAMPAIGN" : "PAUSE CAMPAIGN");
         var layerShortcuts = routeDraft is null && postureDraft is null;
         Control(AtlasLayerControls[0], "CLAIMS", () => ChooseAtlasLayer(ChartLayer.Claims), true, layer == ChartLayer.Claims,
-            ControlStyle.Tab, Mark.Relay, shortcut: layerShortcuts ? "1" : null);
+            ControlStyle.Tab, shortcut: layerShortcuts ? "1" : null);
         Control(AtlasLayerControls[1], "ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), true, layer == ChartLayer.Routes,
-            ControlStyle.Tab, Mark.Transit, shortcut: layerShortcuts ? "2" : null);
+            ControlStyle.Tab, shortcut: layerShortcuts ? "2" : null);
         Control(AtlasLayerControls[2], "MARKETS", () => ChooseAtlasLayer(ChartLayer.Markets), true, layer == ChartLayer.Markets,
-            ControlStyle.Tab, Mark.Exchange, shortcut: layerShortcuts ? "3" : null);
+            ControlStyle.Tab, shortcut: layerShortcuts ? "3" : null);
         Control(AtlasLayerControls[3], "OUTPUT", () => ChooseAtlasLayer(ChartLayer.Production), true, layer == ChartLayer.Production,
-            ControlStyle.Tab, Mark.Industry, shortcut: layerShortcuts ? "4" : null);
+            ControlStyle.Tab, shortcut: layerShortcuts ? "4" : null);
         if (!stackedAtlas && !WideAtlas && layerShortcuts) DrawMapFocusHint(992, 148);
         if (stackedAtlas)
             Control(new(764, 142, 237, 39), atlasDossier ? "ENLARGE CHART" : "INSPECT SECTOR",
@@ -91,7 +91,7 @@ internal sealed partial class FarClaimGame
         Surface(new(38, 218, 960, 625), Cyan);
         if (!directDossier) DrawDossierSurface(selected);
         var grid = new Rectangle(62, 232, 914, 550);
-        Illustration(art.Wake, grid, 62);
+        Illustration(art.Wake, grid, CompactChart ? 25 : 62);
         // Match the normalized sector coordinates even though the plot is wider than it is tall.
         for (var i = 0; i <= 9; i++)
         {
@@ -135,7 +135,7 @@ internal sealed partial class FarClaimGame
             var start = MapPoint(lane.A);
             var stop = MapPoint(lane.B);
             var common = a.Controller.HasValue && a.Controller == b.Controller ? a.Controller : null;
-            var tint = common is { } owner ? Ink.Alpha(AtlasBoard.BannerColor(owner), 184) : Ink.Alpha(Ink.Dim, 180);
+            var tint = common is { } owner ? Ink.Alpha(AtlasBoard.BannerColor(owner), 184) : Ink.Alpha(Ink.Dim, CompactChart ? 135 : 180);
 
             if (layer == ChartLayer.Claims && common is { } corridorOwner)
             {
@@ -170,7 +170,7 @@ internal sealed partial class FarClaimGame
             else if (layer != ChartLayer.Claims && (!firstReading.Live || !secondReading.Live))
                 draw.Dash(start, stop, Ink.Alpha(tint, 95), 7f, 1.25f);
             else
-                draw.Line(start, stop, tint, common is null ? 2f : 2.4f);
+                draw.Line(start, stop, tint, common is not null ? 2.4f : CompactChart ? 1.35f : 2f);
 
             if (showDepartures && (lane.A == flagshipSector || lane.B == flagshipSector))
             {
@@ -370,9 +370,20 @@ internal sealed partial class FarClaimGame
 
         CheckAtlasMark(spot);
         var halo = controller.HasValue ? tint : Procedural.Biomes[(int)spec.Biome];
-        draw.Glow(position, selected ? 133 : 93, Ink.Alpha(halo, selected ? 205 : 116));
-        draw.Sprite(art.Planet(spec.Biome), position, spot.Width, spot.Height, idx * .42f, Color.White);
-        draw.Circle(position, spot.Width / 2f, Ink.Alpha(halo, hovered || selected ? 255 : 161), controller.HasValue ? 2.3f : 1.3f);
+        var quiet = CompactChart && !selected && !keyed && !hovered && controller is null &&
+            sector.Port is null && id != waypoint && id != campaign.Flagship.Sector && !campaign.IsDeadspace(id);
+        if (quiet)
+        {
+            draw.Glow(position, 44, Ink.Alpha(halo, 175));
+            draw.Circle(position, 4, halo, 3);
+            draw.Circle(position, 1.5f, Ink.Text, 3);
+        }
+        else
+        {
+            draw.Glow(position, selected ? 100 : 68, Ink.Alpha(halo, selected ? 205 : 116));
+            draw.Sprite(art.Planet(spec.Biome), position, spot.Width, spot.Height, idx * .42f, Color.White);
+            draw.Circle(position, spot.Width / 2f, Ink.Alpha(halo, hovered || selected ? 255 : 161), controller.HasValue ? 2.3f : 1.3f);
+        }
         if (controller.HasValue || distinctOwner)
         {
             draw.Circle(position, 13, Ink.Alpha(Ink.Background, 192), 7);
@@ -382,7 +393,11 @@ internal sealed partial class FarClaimGame
         if (sector.Port is { } port)
             for (var tier = 0; tier < Math.Clamp(port.Level, 1, 3); tier++)
                 draw.Rect(spot.Left + 6 + tier * 7, spot.Bottom - 4, 5, 2, tint);
-        if (selected)
+        if (selected && CompactChart)
+        {
+            draw.CornerBrackets(new((int)position.X - 19, (int)position.Y - 18, 38, 34), Ink.Amber, 8);
+        }
+        else if (selected)
         {
             DrawNodeCollar(position, 32, Ink.Amber, 3);
             draw.Circle(position, 23, Ink.Amber, 1.5f);
@@ -398,7 +413,7 @@ internal sealed partial class FarClaimGame
 
         var governmentMark = distinctOwner ? position - new Vector2(10, 0) : position;
         if (controller is { } banner) Glyph(banner, governmentMark, distinctOwner ? 8.5f : 9.5f, tint);
-        else
+        else if (!quiet)
         {
             draw.Line(governmentMark - new Vector2(5, 0), governmentMark + new Vector2(5, 0), tint, 1.5f);
             draw.Line(governmentMark - new Vector2(0, 5), governmentMark + new Vector2(0, 5), tint, 1.5f);
@@ -417,16 +432,16 @@ internal sealed partial class FarClaimGame
         var standing = AssessStanding(sector, out var contender);
         DrawNodeStanding(position, standing, contender);
 
-        var nameTint = selected ? Ink.Amber : keyed || hovered ? Cyan : Ink.Text;
+        var nameTint = selected ? Ink.Amber : keyed || hovered ? Cyan : quiet ? Ink.Dim : Ink.Text;
         if (CompactChart)
         {
             var here = id == campaign.Flagship.Sector;
-            if (here || id == waypoint)
+            if (!selected && (here || id == waypoint))
                 draw.Circle(position, 17, here ? Ink.Amber : Cyan, 3);
             if (campaign.IsDeadspace(id))
                 draw.Line(position - new Vector2(10, 10), position + new Vector2(10, 10), Ink.Amber, 2);
             DrawAtlasLabel(here ? "YOU" : id == waypoint ? "VIA" : spec.Mark, position + new Vector2(0, 14),
-                13, here ? Ink.Amber : nameTint);
+                13, here ? Ink.Amber : id == waypoint ? Cyan : nameTint);
         }
         else
         {
@@ -1452,19 +1467,20 @@ internal sealed partial class FarClaimGame
         }
         else if (sector.Controller == Banner.Freehold && validIdx && !atlasBoard.CorridorReachable[idx])
         {
-            w.Append("ISOLATED CLAIM · ");
+            w.Append("ISOLATED · ");
             w.Append(port is not null ? AtlasBoard.ToWhole(port.SupplySeconds) : 0);
             w.Append("s BUFFER");
             color = Ink.Amber;
         }
         else
         {
-            w.Append(sector.Controller == Banner.Freehold ? "CORRIDOR RELAY · " : "SUPPLIED RELAY · ");
+            w.Append(sector.Controller == Banner.Freehold ? "CORRIDOR · " : "SUPPLIED · ");
             w.Append(port is not null ? AtlasBoard.ToWhole(port.SupplySeconds) : 0);
             w.Append("s BUFFER");
             color = Ink.Mint;
         }
-        DrawTrimmed(w.Span, 1036, 353, 190, 14, color);
+        var size = Math.Min(14f, 190 * 14 / Math.Max(1, draw.Mono.Measure(w.Span, 14)));
+        DrawTrimmed(w.Span, 1036, 353, 190, Math.Max(12 / draw.UiScale, size), color);
     }
 
     private void DrawInspectorMarkets(Sector sector, int idx, bool validIdx)

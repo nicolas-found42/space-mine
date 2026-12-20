@@ -20,18 +20,22 @@ internal sealed partial class FarClaimGame
 
     private void DrawHeatGauge(Ship ship, bool thermal, float x, float y)
     {
-        const float width = 209;
         var band = HeatBand(ship.Heat);
         var color = thermal || band == 2 ? Ink.Red : band == 1 ? Ink.Mix(Ink.Amber, Ink.Red, .4f) : Ink.Amber;
         Gauge(band switch { 2 => "HEAT · CRITICAL", 1 => "HEAT · HIGH", _ => "HEAT" }, $"{ship.Heat:0}%", x, y, ship.Heat / 100, color);
-        var bar = y + 20;
+        DrawHeatBands(x, y + 20, 11, ship.Heat);
+    }
+
+    private void DrawHeatBands(float x, float bar, float height, float heat)
+    {
+        const float width = 209;
         // Band strip under the bar, with ticks at the two thresholds.
-        draw.Rect(x + width * HeatHigh / 100, bar + 12, width * (HeatCritical - HeatHigh) / 100, 2, Ink.Alpha(Ink.Amber, 170));
-        draw.Rect(x + width * HeatCritical / 100, bar + 12, width * (100 - HeatCritical) / 100, 2, Ink.Alpha(Ink.Red, 200));
+        draw.Rect(x + width * HeatHigh / 100, bar + height + 1, width * (HeatCritical - HeatHigh) / 100, 2, Ink.Alpha(Ink.Amber, 170));
+        draw.Rect(x + width * HeatCritical / 100, bar + height + 1, width * (100 - HeatCritical) / 100, 2, Ink.Alpha(Ink.Red, 200));
         foreach (var mark in new[] { HeatHigh, HeatCritical })
-            draw.Rect(x + width * mark / 100 - .5f, bar - 2, 1, 16, Ink.Alpha(mark == HeatHigh ? Ink.Amber : Ink.Red, 190));
-        var rim = HeatRimAlpha(ship.Heat, worldTime);
-        if (rim > 0) draw.AaRect(x - 2, bar - 2, width + 4, 15, Ink.Alpha(Ink.Red, (int)(255 * rim)), 1.5f);
+            draw.Rect(x + width * mark / 100 - .5f, bar - 2, 1, height + 5, Ink.Alpha(mark == HeatHigh ? Ink.Amber : Ink.Red, 190));
+        var rim = HeatRimAlpha(heat, worldTime);
+        if (rim > 0) draw.AaRect(x - 2, bar - 2, width + 4, height + 4, Ink.Alpha(Ink.Red, (int)(255 * rim)), 1.5f);
     }
 
     // The hold reads as bays: each of the twelve fills with the colours of what it holds, in load order,
@@ -78,21 +82,32 @@ internal sealed partial class FarClaimGame
     {
         // Leave the lane below the counters clear for concurrent fault and thermal warnings.
         var at = FlightScope;
+        draw.HorizGradRect(new(0, 719, 785, 181), Ink.Alpha(Ink.Background, 220), Color.Transparent);
         DrawRadar(at, sector, ship);
         var speed = ship.Velocity.Length();
         var heading = CompassDegrees((int)MathF.Round(MathHelper.ToDegrees(ship.Heading)));
         var speedText = $"{speed:000}";
         draw.Head(speedText, 213, 747, TextSizeInside(draw.Display, speedText, 47, 84, 53), Ink.Text);
         draw.Text("U/S", 302, 772, 14, Ink.Dim);
-        draw.Text($"HDG {heading:000}", 214, 805, 16, Ink.Text);
+        var rated = Campaign.DescribeFlight(ship.Hull, ship.Fit, ship.Payload).MaximumSpeed;
+        var dial = Math.Min(1, speed / rated);
+        draw.Rect(214, 798, 116, 3, Ink.BorderBright);
+        draw.Rect(214, 798, 116 * dial, 3, speed > rated ? Ink.Amber : Cyan);
+        draw.Rect(214, 801, 116 * Math.Min(1, Campaign.MaximumDockSpeed / rated), 2, Ink.Mint);
+        for (var i = 0; i <= 10; i++)
+            draw.Rect(214 + i * 11.6f, 795, 1, i % 5 == 0 ? 8 : 4, Ink.Dim);
+        draw.Rect(213 + 116 * dial, 793, 3, 10, Ink.Text);
+        draw.Text($"HDG {heading:000}", 214, 810, 16, Ink.Text);
         DrawTrimmed(DriveMode(ship), 214, 834, 124, 14, Ink.Dim);
 
         var hull = ship.HitPoints / ship.MaximumHull;
         var shield = ship.MaximumShield == 0 ? 0 : ship.Shield / ship.MaximumShield;
         var hullColor = ImpactGaugeTint(ImpactOutcome.Hull, hull < .3f ? Ink.Red : Ink.Mint);
         var shieldColor = ImpactGaugeTint(ImpactOutcome.Shield, Cyan);
-        Ring(70, hull, hullColor);
+        Ring(69, hull, hullColor);
         Ring(61, shield, shieldColor);
+        draw.Rect(344, 751, 1, 101, Ink.Line);
+        draw.Rect(478, 751, 1, 101, Ink.Line);
         DrawMark(Mark.Security, new(369, 761), 11, hullColor);
         DrawMark(Mark.Patrol, new(369, 818), 11, shieldColor);
         draw.Text("HULL", 391, 753, 14, hullColor);
@@ -129,29 +144,29 @@ internal sealed partial class FarClaimGame
             $"{ship.Cargo.Total}/{ship.Capacity} T", holdColor, Mark.Depot);
         Counter(meters, 795, heat == 2 ? "CRITICAL" : heat == 1 ? "HIGH" : "HEAT",
             $"{ship.Heat:0}%", heatColor, Mark.Core);
-        Strip(778, load, holdColor);
-        Strip(825, ship.Heat / 100, heatColor);
-        if (heat == 2) draw.AaRect(meters - 2, 823, 225, 9, Ink.Alpha(Ink.Red, (int)(255 * HeatRimAlpha(ship.Heat, worldTime))), 2);
+        DrawHoldBays(ship, meters, 778);
+        draw.Rect(meters, 825, 209, 6, Ink.Line);
+        draw.Rect(meters, 825, 209 * Math.Clamp(ship.Heat / 100, 0, 1), 6, heatColor);
+        DrawHeatBands(meters, 825, 6, ship.Heat);
 
         void Ring(float radius, float fraction, Color color)
         {
-            const float start = -MathF.PI / 2;
-            draw.Circle(at, radius, Ink.Line, 6);
-            draw.Arc(at, radius, start, MathF.Tau * Math.Clamp(fraction, 0, 1), color, 6);
-        }
-
-        void Strip(int y, float fraction, Color color)
-        {
-            draw.Rect(meters, y, 221, 5, Ink.Line);
-            draw.Rect(meters, y, 221 * Math.Clamp(fraction, 0, 1), 5, color);
-            for (var i = 1; i < 10; i++) draw.Rect(meters + i * 22, y, 2, 5, Ink.Background);
+            // Four separate quadrants give a quarter-scale reference at a glance.
+            for (var i = 0; i < 4; i++)
+            {
+                var start = (i - 1) * MathHelper.PiOver2 + .04f;
+                const float span = MathHelper.PiOver2 - .08f;
+                draw.Arc(at, radius, start, span, Ink.Line, 4);
+                var fill = Math.Clamp(fraction * 4 - i, 0, 1);
+                if (fill > 0) draw.Arc(at, radius, start, span * fill, color, 4);
+            }
         }
 
         void Counter(int x, int y, string name, string value, Color color, Mark glyph)
         {
             DrawMark(glyph, new(x + 9, y + 13), 9, color);
             draw.Text(name, x + 26, y + 5, TextSizeInside(draw.Mono, name, 16, 97, 21), Ink.Dim);
-            draw.Right(value, x + 221, y, TextSizeInside(draw.Mono, value, 21, 95, 27), Ink.Text);
+            draw.Right(value, x + 209, y, TextSizeInside(draw.Mono, value, 21, 95, 27), Ink.Text);
         }
     }
 }

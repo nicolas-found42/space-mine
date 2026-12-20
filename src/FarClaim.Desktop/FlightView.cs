@@ -626,6 +626,8 @@ internal sealed partial class FarClaimGame
         anchorRangePresented = false;
         lockedGateCuePresented = false;
         draw.Begin();
+        if (!promoProbe && !ExpandedCommands && practice == null)
+            draw.GradRect(0, 0, Width, 94, Ink.Alpha(Ink.Background, 236), Color.Transparent);
         DrawCheckoutHud(ship, current);
         DrawContactMarkers();
         DrawHelm();
@@ -1010,30 +1012,30 @@ internal sealed partial class FarClaimGame
         var position = Project(Numerics.Zero);
         if (!FlightSafe.Contains(position.ToPoint())) return;
         var compact = !ExpandedCommands && !campaign.Flagship.Docked && !ShowDockAction(campaign.Flagship, sector);
-        var distance = radius * FlightZoom + 118;
         ReadOnlySpan<Vector2> sides = [new(1, 0), new(-1, 0), new(0, 1)];
         var name = PortName(sector.Id);
         var range = campaign.Flagship.Position.Length();
         var width = Math.Max(204, (int)MathF.Ceiling(draw.Display.Measure(name, 23)) + 51);
         foreach (var offset in sides)
         {
-            var center = position + offset * distance;
             var height = compact ? 52 : 70;
+            var extent = offset.X == 0 ? height / 2f : width / 2f;
+            var center = position + offset * (radius * FlightZoom + extent + 35);
             var card = new Rectangle((int)center.X - width / 2, (int)center.Y - height / 2, width, height);
             var aim = position + offset * (radius * FlightZoom + 2);
             if (!FlightSafe.Contains(aim.ToPoint()) || !Reserve(card, 7)) continue;
             var tint = Procedural.Banners[(int)port.Owner];
-            var edge = center - offset * (offset.X == 0 ? card.Height / 2f : card.Width / 2f);
+            var edge = center - offset * extent;
             if (Vector2.Dot(edge - aim, offset) > 16f)
             {
                 draw.Line(aim + offset * 4, edge, Ink.Alpha(tint, 159));
                 draw.Circle(aim, 3, tint, 1.3f, 12);
             }
-            CutFill(card, 5, Instrument);
-            CutOutline(card, 5, Ink.Alpha(tint, 145));
+            draw.Rect(card.X, card.Y, card.Width, card.Height, Instrument);
+            draw.Rect(card.X, card.Y, 2, card.Height, tint);
             Glyph(port.Owner, new(card.Left + 20, card.Top + 18), 7, tint);
             draw.Head(name, card.Left + 35, card.Top + 3, 23, Ink.Text);
-            DrawTrimmed($"DIST {range:0} U", card.Left + 15, card.Top + 28, width - 30, 17, tint);
+            DrawTrimmed($"DIST {range:0} U", card.Left + 35, card.Top + 28, width - 42, 17, tint);
             if (!compact) DrawTrimmed($"BERTH {port.Level} · {port.Integrity}/{port.MaximumIntegrity}", card.Left + 15, card.Top + 50, width - 30, 13, Ink.Dim);
             break;
         }
@@ -1253,8 +1255,7 @@ internal sealed partial class FarClaimGame
             if (candidate is not null)
             {
                 DrawBearing(ship, candidate.Position, Ink.Amber, guide: true);
-                var label = ScanAvailable(ship) ? $"SCAN SEAM  [{ScanKey}]" : "SEAM";
-                DrawWaypointMarker(ship, candidate.Position, label, candidate.Radius, true);
+                DrawWaypointMarker(ship, candidate.Position, "SEAM", candidate.Radius, true);
             }
             return;
         }
@@ -1420,8 +1421,8 @@ internal sealed partial class FarClaimGame
                 var marker = pt + Vector2.Normalize(edge - pt) * radius;
                 draw.Line(marker, edge, Ink.Alpha(Ink.Amber, 140), 1.25f);
             }
-            CutFill(box, 6, Instrument);
-            CutOutline(box, 6, Ink.Alpha(Ink.Amber, emphasized ? 245 : 123), emphasized ? 2 : 1);
+            draw.Rect(box.X, box.Y, box.Width, box.Height, Instrument);
+            draw.Rect(box.X, box.Y, 2, box.Height, Ink.Amber);
             var tip = new Vector2(box.Left + (emphasized ? 22 : 15), box.Center.Y);
             var normal = new Vector2(-direction.Y, direction.X);
             var arm = emphasized ? 10 : 7;
@@ -1457,7 +1458,8 @@ internal sealed partial class FarClaimGame
             !compressedContacts && !CombatInterrupt(ship);
         if (detailed) DrawDetailedInstruments(ship, sector);
         else DrawFlightDials(ship, sector);
-        Surface(new(997, 733, 411, 138), CutterBlocked ? Ink.Amber : Cyan);
+        draw.Rect(997, 733, 411, 138, Instrument);
+        draw.Rect(997, 733, 3, 138, CutterBlocked ? Ink.Amber : Cyan);
         var workDial = core != null && mining?.Job == MiningJob.Extracting &&
             ship.Heat < 80 && !detailed && !GuidingReturn && campaign.State.PulseTarget == null &&
             (controllerActive || settings.OnboardingEnabled && !FirstSaleComplete) &&
@@ -1948,7 +1950,7 @@ internal sealed partial class FarClaimGame
         if (promoProbe || showHelm || compressedContacts || deck != Deck.Cockpit) return;
         if (!ExpandedCommands && practice == null)
         {
-            CutFill(ToolMenuButton, 12, Instrument);
+            draw.Rect(ToolMenuButton.Left, 26, 1, 30, Ink.BorderBright);
             Control(ToolMenuButton, "QUICK-CUT RADIAL", () => radialPinned = !radialPinned,
                 selected: RadialOpen, style: ControlStyle.Tab, glyph: Mark.Mine,
                 visible: RadialOpen ? "CLOSE TOOLS" : $"{ToolLabel}  /  TOOLS",

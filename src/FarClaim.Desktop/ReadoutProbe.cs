@@ -688,7 +688,10 @@ internal sealed partial class FarClaimGame
                 foreach (var sector in campaign.State.Sectors) sector.Controller = null;
                 // Home and a neighbour merge into one Freehold region; a distant rival holds its own.
                 campaign.At(Catalog.Home).Controller = Banner.Freehold;
-                campaign.At(campaign.Network.Neighbors(Catalog.Home)[0]).Controller = Banner.Freehold;
+                // A jump lane can cross other sectors. Borders use chart distance.
+                var adjacent = campaign.State.Sectors.Where(s => s.Id != Catalog.Home)
+                    .MinBy(s => Vector2.DistanceSquared(MapPoint(s.Id), MapPoint(Catalog.Home)))!;
+                adjacent.Controller = Banner.Freehold;
                 campaign.At(ProbeRivalMarket(out var rival)).Controller = rival;
                 Navigate(Deck.Atlas);
                 ChooseAtlasLayer(ChartLayer.Claims);

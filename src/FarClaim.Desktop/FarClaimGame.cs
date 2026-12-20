@@ -45,6 +45,7 @@ internal sealed partial class FarClaimGame : Game
     private readonly List<Hotspot> nextHotspots = new(80);
     private readonly Vector2 cursorInitial = new(-100, -100);
     private Campaign campaign = null!;
+    private readonly bool captureScreens;
     private Drawing draw = null!;
     private Procedural art = null!;
     private RenderTarget2D frame = null!;
@@ -161,6 +162,7 @@ internal sealed partial class FarClaimGame : Game
             saveFile += "." + pack.Id;
         }
         probeDirectory = directory;
+        captureScreens = mode == ProbeMode.Capture;
         benchmarkProbe = mode == ProbeMode.Benchmark;
         interpolateRender = directory is null;
         hiddenBenchmark = benchmarkProbe && Environment.GetEnvironmentVariable("FAR_CLAIM_BENCHMARK_HIDDEN") == "1";
@@ -257,7 +259,8 @@ internal sealed partial class FarClaimGame : Game
         }
         else
         {
-            campaign = Campaign.New();
+            // Keep screenshot comparisons on the same generated chart.
+            campaign = captureScreens ? Campaign.New(41702) : Campaign.New();
             if (probeDirectory is null)
             {
                 deck = showFirstRun ? Deck.FirstRun : Deck.Setup;
