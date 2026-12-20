@@ -44,6 +44,25 @@ internal sealed partial class Procedural
 {
     internal void VerifyPartConnections()
     {
+        // The atlas follows the base catalogue, guns first, then cutters. Probe every
+        // built-in module even when no stock hull happens to carry it.
+        var cell = 0;
+        foreach (var type in new[] { Slot.Gun, Slot.Beam })
+        foreach (var module in Catalog.ModulesForSlot(type))
+        {
+            var sprite = Hardpoint(module);
+            // Specialist cutters share the standard emitter body.
+            if (module is Module.ForkCutter or Module.VeinSieve or Module.HaulBeam)
+            {
+                if (sprite != hardware[6]) throw new InvalidDataException($"Wrong emitter for {module}.");
+                continue;
+            }
+            if (cell >= hardware.Length || sprite != hardware[cell])
+                throw new InvalidDataException($"Incorrect hardware cell {cell} for {module}.");
+            cell++;
+        }
+        if (cell != hardware.Length) throw new InvalidDataException("Unreferenced hardware cells.");
+
         // Check each attachment against every bare keel. Other sections can conceal a
         // detached part in the complete model. Start the flood at the common origin.
         const int size = EngineeringTextureSize;

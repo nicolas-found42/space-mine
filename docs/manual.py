@@ -72,7 +72,9 @@ def on_page_markdown(markdown, page, config, files):
 def check_entries(article):
     pending = {group: names.copy() for group, names in options.items()}
     for heading in article.select("h3"):
-        name = heading["id"]
+        # Both binaries expose --only. The desktop entry has a qualified anchor
+        # so existing links to the scenario runner keep their original meaning.
+        name = "--only" if heading["id"] == "desktop-only" else heading["id"]
         group = heading.find_previous("h2").contents[0]
         if group == "Desktop diagnostics":
             group = "Desktop"
@@ -100,7 +102,10 @@ def on_page_content(html, page, config, files):
         names = set.union(*options.values())
         for code in article.select("code"):
             name = code.get_text()
-            if name in names and not code.parent.get("href", "").endswith(f"reference/#{name}"):
+            anchors = (f"reference/#{name}",)
+            if name == "--only":
+                anchors += ("reference/#desktop-only",)
+            if name in names and not code.parent.get("href", "").endswith(anchors):
                 raise PluginError(f"{path}: link {name} to its reference entry")
 
     for block in article.select("pre"):

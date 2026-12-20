@@ -36,6 +36,10 @@ The replay writes draw-thread timings in milliseconds. `cockpit-draw-cpu.csv` co
 
 Write hidden-window [captures](learn.md#rendering-and-diagnostics) to a directory. Use a fresh directory for each run.
 
+### --only {#desktop-only}
+
+Append `--only fleet` after a desktop capture directory to render one group of [diagnostic scenes](learn.md#rendering-and-diagnostics). See [all six capture groups](checks.md#review-flight-art). This selector takes an exact group name.
+
 ### --benchmark
 
 Run the [rendering benchmark](learn.md#rendering-and-diagnostics) in a visible window by default. The directory receives timing data and a scratch save.

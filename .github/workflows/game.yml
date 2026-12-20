@@ -1,0 +1,48 @@
+name: Game
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ALSOFT_DRIVERS: "null"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build the whole solution
+        run: dotnet build FarClaim.slnx -c Release -m:1
+      - name: Run all scenarios
+        run: dotnet run --project tests/FarClaim.Scenarios -c Release --no-build
+      - name: Prepare DesktopGL and asset checks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri libsdl2-2.0-0 libopenal1 python3-pil
+      - name: Check fleet atlases and tooling
+        run: |
+          /usr/bin/python3 scripts/check_fleet_assets.py
+          /usr/bin/python3 -m unittest discover -s scripts -p 'test_review_tools.py'
+      - name: Render fitted and reloaded cutters, ships, ports, mining and combat
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1200x24" dotnet run --project src/FarClaim.Desktop -c Release --no-build -- --capture "$RUNNER_TEMP/flight" --only smoke
+          test -s "$RUNNER_TEMP/flight/smoke-sheet.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flight-review
+          path: ${{ runner.temp }}/flight
+          if-no-files-found: ignore
+          retention-days: 7

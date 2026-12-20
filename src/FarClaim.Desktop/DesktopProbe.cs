@@ -52,7 +52,8 @@ internal sealed partial class FarClaimGame
     {
         try
         {
-            if (Environment.GetEnvironmentVariable("FAR_CLAIM_GALAXY_CAPTURE") == "1") GalaxyProbe(++probeFrame);
+            if (captureGroup != null) RunReviewFrame(captureGroup);
+            else if (Environment.GetEnvironmentVariable("FAR_CLAIM_GALAXY_CAPTURE") == "1") GalaxyProbe(++probeFrame);
             else if (promoProbe) RunPromoFrame();
             else if (driveProbe) PlayProbe();
             else if (expeditionCapture) ExpeditionProbe(++probeFrame);
@@ -280,35 +281,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 272:
             {
-                campaign = Campaign.Legacy();
-                var pilot = campaign.Flagship;
-                SelectShip(pilot);
-                effects.Clear();
-                toastSeconds = 0;
-                navCooldown = 0;
-                flightClock.Reset();
-                SetPlanningPause(false);
-                pilot.Hull = Hull.Dredger;
-                pilot.Fit = Catalog.DefaultFit(Hull.Dredger);
-                pilot.Crew = pilot.RequiredCrew;
-                pilot.HitPoints = pilot.MaximumHull;
-                pilot.Shield = pilot.MaximumShield;
-                UpdateRibbon(0);
-                pilot.Position = new(600, 0);
-                pilot.Heading = 0;
-                pilot.Heat = 78;
-                camera = X(pilot.Position);
-                zoom = desiredZoom = 1.4f;
-                cutMode = 0;
-                campaign.Local.Rocks.Clear();
-                campaign.Local.Rocks.Add(new Rock
-                {
-                    Id = new(1), Position = new(803, 0), Units = 44, Radius = 42, Grade = 3, Scanned = true
-                });
-                ReadInput(1d / Campaign.TicksPerSecond, new KeyboardState(Keys.R), default, true);
-                if (AssessMiningJob(pilot, campaign.Local)?.Job != MiningJob.Extracting ||
-                    campaign.CutterAim() is not { Aligned: 3, Total: 3 })
-                    throw new InvalidOperationException("Dredger sight failed to track three cutting lanes.");
+                PrepareCutterBank();
                 draw.DrawnStrings = [];
                 captureNext = "18-mining-bank";
                 break;
@@ -321,19 +294,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 274:
             {
-                var pilot = campaign.Flagship;
-                campaign.Local.Rocks.Clear();
-                effects.Clear();
-                pilot.Hull = Hull.Capital;
-                pilot.Fit = Catalog.DefaultFit(pilot.Hull);
-                pilot.HitPoints = pilot.MaximumHull;
-                pilot.Crew = pilot.RequiredCrew;
-                pilot.Shield = pilot.MaximumShield * .4f;
-                pilot.ShieldDelay = 200;
-                pilot.Heat = 0;
-                RunTicks(5d / Campaign.TicksPerSecond, new() { Fire = true });
-                if (campaign.State.Shots.Count(shot => shot.Owner == pilot.Id) < 4)
-                    throw new InvalidOperationException("Capital battery capture did not fire a full volley.");
+                PrepareCapitalVolley();
                 captureNext = "18-volley";
                 break;
             }
@@ -364,17 +325,7 @@ internal sealed partial class FarClaimGame
             case 288:
                 equipmentPlate = false;
                 captureLayer = CaptureLayer.Scene;
-                var tender = campaign.State.Ships.First(s => s.Sector.Value >= 12 && s.Banner != Banner.Freehold);
-                campaign.Flagship.Sector = campaign.Flagship.Next = tender.Sector;
-                campaign.Flagship.Position = new(175, 55);
-                effects.Clear();
-                toastSeconds = 0;
-                tender.Position = new(256, -84);
-                tender.Heading = -.22f;
-                SelectShip(campaign.Flagship);
-                Navigate(Deck.Cockpit);
-                zoom = desiredZoom = 1.63f;
-                camera = new(79, 0);
+                PrepareFrontierStation();
                 captureNext = "18b-frontier-station";
                 break;
             case 289:
@@ -2949,6 +2900,11 @@ internal sealed partial class FarClaimGame
 
     private void DrawHullPlate()
     {
+        if (loadoutPlate)
+        {
+            DrawLoadoutPlate();
+            return;
+        }
         if (beamModPlate)
         {
             DrawBeamModPlate();
