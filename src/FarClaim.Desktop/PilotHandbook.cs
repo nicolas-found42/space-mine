@@ -126,7 +126,7 @@ internal sealed partial class FarClaimGame
         }
         if (handbookPage == HandbookPage.Controller)
         {
-            var bottom = CompactWorkspace ? canvasHeight - 58 : WideHandbook ? 645 : 838;
+            var bottom = Math.Min(canvasHeight - 58, 838);
             var area = new Rectangle(38, 260, 1364, bottom - 260);
             Surface(area, Cyan);
             DrawPadLayout(area);
