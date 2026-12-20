@@ -43,8 +43,24 @@ internal sealed class DirectionalRim(int size, byte[] opacity) : IDisposable
         });
     }
 
+    private Texture2D? shield;
+
+    // Follow the assembled silhouette, including any exchanged outriggers. A broad
+    // inner edge survives the mip levels used by small ships at flight scale.
+    public Texture2D Shield(GraphicsDevice device) => shield ??= Procedural.Texture(device, size, size, (x, y) =>
+    {
+        var alpha = opacity[y * size + x];
+        if (alpha == 0) return Color.Transparent;
+        var step = Math.Max(1, size / 32);
+        int Sample(int dx, int dy) => (uint)(x + dx) < size && (uint)(y + dy) < size
+            ? opacity[(y + dy) * size + x + dx] : 0;
+        var interior = Math.Min(Math.Min(Sample(step, 0), Sample(-step, 0)), Math.Min(Sample(0, step), Sample(0, -step)));
+        return new Color(255, 255, 255, alpha * (255 - interior) / 255);
+    });
+
     public void Dispose()
     {
+        shield?.Dispose();
         foreach (var mask in masks) mask?.Dispose();
     }
 }

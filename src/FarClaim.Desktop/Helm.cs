@@ -15,7 +15,7 @@ internal sealed partial class FarClaimGame
     private Flotsam? pickup;
     private Numerics inboundDrift;
     private int recoverTicks;
-    private readonly int[] holdRanges = [150, 150, 220, 180, 180, 240];
+    private readonly int[] holdRanges = [150, 150, 220, 180, 180, 240, 180, 150, 220];
     private bool showHelm;
     private int HoldRange => holdRanges[(int)campaign.Flagship.Hull];
     private Rectangle HelmBounds => new(391, CommandAlertBottom + 6, 658, reference == Reference.None ? 111 : 93);

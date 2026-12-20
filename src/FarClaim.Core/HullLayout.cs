@@ -57,8 +57,8 @@ public readonly record struct HullLayout(ushort Cells, byte ServiceCell, byte Br
 
     public int PanelLimit(Hull hull) => hull switch
     {
-        Hull.Rig => 4,
-        Hull.Miner or Hull.Escort => 6,
+        Hull.Rig or Hull.Surveyor => 4,
+        Hull.Miner or Hull.Dredger or Hull.Escort => 6,
         _ => 8
     };
 

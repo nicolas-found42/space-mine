@@ -2385,7 +2385,7 @@ public sealed partial class Campaign
         if (PhaseFourIsQuarantined(yard)) return "Yard is under industrial quarantine.";
         var license = PhaseFourLicenseStatus(buyer);
         if (!license.Licensed) return license.Blocker;
-        if ((int)hull > license.HullTier)
+        if (Catalog.HullTier(hull) > license.HullTier)
             return $"Licence covers hulls up to {(Hull)Math.Max(0, license.HullTier)}; {hull} is restricted.";
         if (hull is Hull.Frigate or Hull.Capital && !license.EquipmentRights)
             return $"Equipment rights for {hull} hulls were not granted to {Catalog.Faction(buyer).Name}.";

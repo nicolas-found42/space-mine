@@ -122,6 +122,8 @@ public sealed class Ledger
 
 public sealed class Faction
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FactionProfile? Profile { get; set; }
     public Banner Banner { get; set; }
     public int Credits { get; set; }
     public int Expansion { get; set; }

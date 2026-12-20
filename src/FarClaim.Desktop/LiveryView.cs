@@ -73,10 +73,10 @@ internal sealed partial class FarClaimGame
             DrawBadge(scheme.Badge, At(new(stern, 0)), forward, across, size * (modular ? .64f : .82f), accent);
     }
 
-    private static Vector2 LiveryRail(Ship ship, int side, float station)
+    private Vector2 LiveryRail(Ship ship, int side, float station)
     {
         var layout = ship.Fit.Frame.Layout;
-        if (!layout.Custom) return Procedural.StockFrameSocket(ship.Banner, ship.Hull, side, station);
+        if (!layout.Custom) return art.StockFrameSocket(ship.Banner, ship.Hull, side, station);
         var row = side < 0 ? 0 : HullLayout.Height - 1;
         var bestCell = HullLayout.Bridge;
         var nearest = float.PositiveInfinity;

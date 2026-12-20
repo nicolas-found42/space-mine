@@ -15,13 +15,13 @@ internal sealed partial class FarClaimGame
     private void DrawOccupiedClaimReview(Sector sector, Port port)
     {
         var at = sector.Id;
-        var owner = Catalog.Faction(port.Owner);
+        var owner = campaign.HouseName(port.Owner);
         var atWar = campaign.Between(Banner.Freehold, port.Owner) == Relation.War;
         var color = AtlasBoard.BannerColor(port.Owner);
         draw.Head("Claim options", 1035, 245, 34, Ink.Text);
         Glyph(port.Owner, new(1370, 267), 13, color);
         DrawTrimmed(campaign.Spec(at).Name.ToUpperInvariant(), 1036, 294, 346, 15, Ink.Text);
-        DrawTrimmed($"PORT HELD BY {owner.Name.ToUpperInvariant()}", 1036, 323, 346, 13, color);
+        DrawTrimmed($"PORT HELD BY {owner.ToUpperInvariant()}", 1036, 323, 346, 13, color);
         draw.Rect(1035, 350, 349, 1, Ink.Line);
 
         Section("TAKE THE PORT", 1036, 369, Ink.Amber, DutyMarks[(int)Duty.Assault]);

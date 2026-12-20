@@ -97,6 +97,18 @@ internal sealed partial class FarClaimGame
     {
         switch (++probeFrame)
         {
+            case 2:
+                captureLayer = CaptureLayer.Hulls;
+                draw.DrawnStrings = [];
+                beamModPlate = true;
+                captureNext = "00-data-pack-beam";
+                break;
+            case 3:
+                Expect("QUARTZ CUTTER  /  RELOADED", "The data-pack beam capture did not render.");
+                draw.DrawnStrings = null;
+                beamModPlate = false;
+                captureLayer = CaptureLayer.Scene;
+                break;
             case 4: captureNext = "01-cockpit"; break;
             case 5:
                 if (hotspots.Any(h => h.Label.StartsWith("RADIAL MODE ", StringComparison.Ordinal)))
@@ -219,12 +231,33 @@ internal sealed partial class FarClaimGame
                 if (deck != Deck.Atlas || routeDraft is not null || selectedSector != new SectorId(4))
                     throw new InvalidOperationException("Escape did not cancel the Atlas plot and restore the selected sector.");
                 break;
+            case 262:
+                captureLayer = CaptureLayer.Hulls;
+                art.VerifyPartConnections();
+                art.VerifyStationFrames();
+                assemblyPlate = true;
+                captureNext = "14a-modular-assembly";
+                break;
             case 263:
+                assemblyPlate = false;
                 VerifyHullSilhouettes();
                 captureLayer = CaptureLayer.Hulls;
                 captureNext = "15-faction-hulls";
                 break;
+            case 264:
+                campaign = Campaign.New(41702);
+                portPlate = true;
+                captureNext = "15a-port-frames";
+                break;
             case 265:
+                portPlate = false;
+                architecturePlate = true;
+                captureNext = "15b-station-architecture";
+                break;
+            case 266:
+                architecturePlate = false;
+                foreach (var tile in architecturePreviews) tile.Dispose();
+                architecturePreviews.Clear();
                 PrepareDriveProbe();
                 break;
             case 267:
@@ -245,8 +278,112 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The brake fixture did not receive applied braking.");
                 captureNext = "18-braking";
                 break;
+            case 272:
+            {
+                campaign = Campaign.Legacy();
+                var pilot = campaign.Flagship;
+                SelectShip(pilot);
+                effects.Clear();
+                toastSeconds = 0;
+                navCooldown = 0;
+                flightClock.Reset();
+                SetPlanningPause(false);
+                pilot.Hull = Hull.Dredger;
+                pilot.Fit = Catalog.DefaultFit(Hull.Dredger);
+                pilot.Crew = pilot.RequiredCrew;
+                pilot.HitPoints = pilot.MaximumHull;
+                pilot.Shield = pilot.MaximumShield;
+                UpdateRibbon(0);
+                pilot.Position = new(600, 0);
+                pilot.Heading = 0;
+                pilot.Heat = 78;
+                camera = X(pilot.Position);
+                zoom = desiredZoom = 1.4f;
+                cutMode = 0;
+                campaign.Local.Rocks.Clear();
+                campaign.Local.Rocks.Add(new Rock
+                {
+                    Id = new(1), Position = new(803, 0), Units = 44, Radius = 42, Grade = 3, Scanned = true
+                });
+                ReadInput(1d / Campaign.TicksPerSecond, new KeyboardState(Keys.R), default, true);
+                if (AssessMiningJob(pilot, campaign.Local)?.Job != MiningJob.Extracting ||
+                    campaign.CutterAim() is not { Aligned: 3, Total: 3 })
+                    throw new InvalidOperationException("Dredger sight failed to track three cutting lanes.");
+                draw.DrawnStrings = [];
+                captureNext = "18-mining-bank";
+                break;
+            }
             case 273:
+                Expect("EXTRACTING", "Dredger lock did not reach the flight readout.");
+                Expect("3/3 ON", "Target panel omitted the aligned heads.");
+                draw.DrawnStrings = null;
+                ReadInput(1d / Campaign.TicksPerSecond, default, default, true);
+                break;
+            case 274:
+            {
+                var pilot = campaign.Flagship;
+                campaign.Local.Rocks.Clear();
+                effects.Clear();
+                pilot.Hull = Hull.Capital;
+                pilot.Fit = Catalog.DefaultFit(pilot.Hull);
+                pilot.HitPoints = pilot.MaximumHull;
+                pilot.Crew = pilot.RequiredCrew;
+                pilot.Shield = pilot.MaximumShield * .4f;
+                pilot.ShieldDelay = 200;
+                pilot.Heat = 0;
+                RunTicks(5d / Campaign.TicksPerSecond, new() { Fire = true });
+                if (campaign.State.Shots.Count(shot => shot.Owner == pilot.Id) < 4)
+                    throw new InvalidOperationException("Capital battery capture did not fire a full volley.");
+                captureNext = "18-volley";
+                break;
+            }
+            case 275:
                 Console.WriteLine("Helm presentation distinguished heat-limited thrust, coasting and active braking.");
+                PrepareYardProbe();
+                break;
+            case 276: ProbeClick(868, 258); break;
+            case 278: ProbeClick(102, 471); break;
+            case 280:
+                if (yardPreview != Hull.Dredger || campaign.Local.Port!.Build != null)
+                    throw new InvalidOperationException("Inspecting the Osprey should leave the slipway empty.");
+                captureNext = "18a-specialist-yard";
+                break;
+            case 282: ProbeClick(880, 474); break;
+            case 284:
+                if (campaign.Local.Port?.Build?.Hull != Hull.Dredger)
+                    throw new InvalidOperationException("Specialist tab did not queue the displayed dredger.");
+                PrepareYardProbe();
+                break;
+            case 286: ProbeClick(685, 258); break;
+            case 287:
+                campaign = Campaign.New(41702);
+                captureLayer = CaptureLayer.Hulls;
+                equipmentPlate = true;
+                captureNext = "18a2-fitted-fleet";
+                break;
+            case 288:
+                equipmentPlate = false;
+                captureLayer = CaptureLayer.Scene;
+                var tender = campaign.State.Ships.First(s => s.Sector.Value >= 12 && s.Banner != Banner.Freehold);
+                campaign.Flagship.Sector = campaign.Flagship.Next = tender.Sector;
+                campaign.Flagship.Position = new(175, 55);
+                effects.Clear();
+                toastSeconds = 0;
+                tender.Position = new(256, -84);
+                tender.Heading = -.22f;
+                SelectShip(campaign.Flagship);
+                Navigate(Deck.Cockpit);
+                zoom = desiredZoom = 1.63f;
+                camera = new(79, 0);
+                captureNext = "18b-frontier-station";
+                break;
+            case 289:
+                selectedSector = campaign.Flagship.Sector;
+                service = ServicePage.Exchange;
+                Navigate(Deck.Station);
+                captureNext = "18c-generated-port";
+                break;
+            case 290:
                 PrepareYardProbe();
                 break;
             case 292: ProbeClick(880, 479); break;
@@ -1069,7 +1206,7 @@ internal sealed partial class FarClaimGame
                 var hull = campaign.Flagship;
                 foreach (var variant in new[] { Hull.Frigate, Hull.Capital })
                 {
-                    var plate = art.EngineeringHull(hull.Banner, variant);
+                    var plate = art.Ship(hull.Banner, variant);
                     if (plate.Width != Procedural.EngineeringTextureSize || plate.Height != Procedural.EngineeringTextureSize)
                         throw new InvalidOperationException("The engineering plate did not use the refit-resolution hull texture.");
                 }
@@ -1439,7 +1576,7 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Without a local escort, the home alert did not open the threatened port's defence facilities.");
                 campaign.State.Ships.Add(new()
                 {
-                    Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Escort, Name = "Relief Pike",
+                    Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Escort, Name = "Relief Pike", Fit = Catalog.DefaultFit(Hull.Escort),
                     Sector = Catalog.Home, Next = Catalog.Home, Crew = Catalog.Ship(Hull.Escort).Crew,
                     HitPoints = Catalog.Ship(Hull.Escort).HullPoints, Order = new(Duty.Standby, Catalog.Home, Catalog.Home)
                 });
@@ -1939,7 +2076,7 @@ internal sealed partial class FarClaimGame
                     Id = new(campaign.State.NextShip++), Banner = Banner.Freehold, Hull = Hull.Miner, Name = "Icebound Kestrel",
                     Sector = Catalog.Home, Next = Catalog.Home, Fit = Catalog.DefaultFit(Hull.Miner),
                     Crew = Catalog.Ship(Hull.Miner).Crew, Fuel = 23,
-                    HitPoints = Catalog.Ship(Hull.Miner).HullPoints, Cargo = new(Ice: 34),
+                    HitPoints = Catalog.Ship(Hull.Miner).HullPoints, Cargo = new(Ice: Catalog.Ship(Hull.Miner).Cargo),
                     Order = new(Duty.Mine, Catalog.Home, Catalog.Home, Material.Ice)
                 };
                 campaign.State.Ships.Add(iceMiner);
@@ -2808,14 +2945,41 @@ internal sealed partial class FarClaimGame
         Console.WriteLine($"Faction art has {signatures.Count} distinct alpha silhouettes within their texture bounds.");
     }
 
+    private bool portPlate, assemblyPlate, architecturePlate, equipmentPlate, beamModPlate;
+
     private void DrawHullPlate()
     {
+        if (beamModPlate)
+        {
+            DrawBeamModPlate();
+            return;
+        }
+        if (equipmentPlate)
+        {
+            DrawEquipmentPlate();
+            return;
+        }
+        if (architecturePlate)
+        {
+            DrawArchitecturePlate();
+            return;
+        }
+        if (assemblyPlate)
+        {
+            DrawAssemblyPlate();
+            return;
+        }
+        if (portPlate)
+        {
+            DrawPortPlate();
+            return;
+        }
         draw.Begin();
         draw.Head("Faction hulls", 64, 43, 44, Ink.Text);
         Label("FLIGHT ART · LARGE AND TACTICAL SIZES", 65, 99, Ink.Dim);
         foreach (var hull in Catalog.Hulls)
         {
-            var x = 254 + (int)hull * 205;
+            var x = 217 + (int)hull * 137;
             draw.Center(hull.ToString().ToUpperInvariant(), new(x, 154), 16, Ink.Dim);
         }
         foreach (var banner in Catalog.Banners)
@@ -2825,7 +2989,7 @@ internal sealed partial class FarClaimGame
             draw.Rect(64, y - 8, 1307, 1, Ink.Line);
             foreach (var hull in Catalog.Hulls)
             {
-                var x = 254 + (int)hull * 205;
+                var x = 217 + (int)hull * 137;
                 var texture = art.Ship(banner, hull);
                 draw.Sprite(texture, new(x, y + 48), 114, 114, 0, Color.White);
                 draw.Sprite(texture, new(x, y + 121), 24, 24, 0, Color.White);

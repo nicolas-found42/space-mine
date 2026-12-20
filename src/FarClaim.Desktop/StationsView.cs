@@ -42,11 +42,14 @@ internal sealed partial class FarClaimGame
         var local = ship.Sector == sector.Id;
         var accent = port is null ? Ink.Amber : Procedural.Banners[(int)port.Owner];
         var subtitle = port is null ? "Orbital construction site" :
-            $"{Catalog.Faction(port.Owner).Name} · LEVEL {port.Level}";
+            $"{campaign.HouseLabel(port.Owner)} · LEVEL {port.Level}";
         Heading(PortName(sector.Id), subtitle);
         if (port is not null)
         {
-            Glyph(port.Owner, new(586, 145), 17, accent);
+            var frame = Procedural.Frame(sector.Id, port);
+            draw.Sprite(art.Station(port.FrameOrigin ?? port.Owner, frame), new(499, 144), 66, 66, 0, Color.White);
+            Glyph(port.Owner, new(556, 144), 13, accent);
+            draw.Text(frame.ToString().ToUpperInvariant(), 581, 136, 12, accent);
             StatusTag(docked ? "BERTH SECURE" : "REMOTE RECORD",
                 new(468, 179, 199, 24), docked ? Ink.Mint : accent, Mark.Station);
         }
@@ -533,24 +536,36 @@ internal sealed partial class FarClaimGame
         else Label("The build uses its cells. Store extra cells in the new depot to power the relay.", 63, 780, Ink.Amber);
     }
 
+    private Hull yardPreview;
+
     private void DrawYard(Sector sector)
     {
         draw.Head("Order on slipway", 59, 245, 35, Ink.Text);
+        var specialists = yardPreview >= Hull.Surveyor;
+        Control(new(610, 243, 161, 42), "STANDARD", () => yardPreview = Hull.Rig,
+            selected: !specialists, style: ControlStyle.Tab);
+        Control(new(780, 243, 185, 42), "SPECIALISTS", () => yardPreview = Hull.Surveyor,
+            selected: specialists, style: ControlStyle.Tab);
         var y = 315;
         var port = sector.Port;
         var hosted = campaign.IsHostedYard(sector.Id);
         var yard = port is not null && port.Has(Facility.Shipyard);
         foreach (var hull in Catalog.Hulls)
         {
+            if ((hull >= Hull.Surveyor) != specialists) continue;
             var current = hull;
             var spec = Catalog.Ship(hull);
             CutFill(new(61, y - 8, 910, 63), 6, Ink.Mix(Instrument, Cyan, .09f));
+            if (yard && port!.Build == null)
+                Control(new(66, y - 7, 83, 61), $"PREVIEW {spec.Name.ToUpperInvariant()}", () => yardPreview = current,
+                    selected: hull == yardPreview, style: ControlStyle.Tab, visible: "");
             DrawGrid(new(66, y - 7, 83, 61), Cyan, 16);
             draw.Sprite(art.Ship(Banner.Freehold, hull), new(108, y + 23), 74, 74, 0, Color.White);
             draw.Head(spec.Name, 158, y - 1, 27, Ink.Text);
-            draw.Text(hull.ToString().ToUpperInvariant(), 159, y + 33, 12, Cyan);
+            var mounts = Catalog.Mounts(hull);
+            draw.Text($"{mounts.Guns} GUN · {mounts.Cutters} CUT · {mounts.Utilities} UTIL", 159, y + 33, 12, Cyan);
             DrawYardStat(365, y, "HULL", spec.HullPoints, 340, Ink.Mint);
-            DrawYardStat(448, y, "HOLD", spec.Cargo, 150, Cyan);
+            DrawYardStat(448, y, "HOLD", Catalog.CargoCapacity(hull, Catalog.DefaultFit(hull)), 150, Cyan);
             DrawYardStat(531, y, "CREW", spec.Crew, 8, Ink.Dim);
             if (yard) DrawYardCrewCost(sector.Id, spec.Crew, y);
             DrawMark(Mark.Alloy, new(622, y + 8), 6, Ink.Dim);
@@ -574,8 +589,20 @@ internal sealed partial class FarClaimGame
             }, canLayKeel, glyph: Mark.Yard,
                 style: canLayKeel ? ControlStyle.Primary : ControlStyle.Secondary,
                 disabledReason: canLayKeel ? null : lockMessage);
-            y += 69;
+            if (specialists)
+            {
+                var role = hull switch
+                {
+                    Hull.Surveyor => "Far-field array and a torch drive for fast surveys. Light hull and a small hold.",
+                    Hull.Dredger => "Bore resonator for hard seams. A flux spindle keeps the cutter cool.",
+                    _ => "Haul beam for loose cargo. Pannier racks carry heavy loads at the cost of agility."
+                };
+                DrawTrimmed(role, 80, y + 66, 861, 15, Ink.Dim);
+            }
+            y += specialists ? 133 : 69;
         }
+        if (yard && port!.Build == null)
+            Label("SELECT A HULL IMAGE TO INSPECT ITS STOCK FIT", 64, 726, Cyan);
         DrawTrimmed(hosted ? "Dock before ordering. Recruit the new crew in Fleet." :
             "Frigates need level II yards and capitals need level III. Recruit crew in Fleet.", 64, 761, 698, 14, Ink.Dim);
         if (yard) DrawYardCrewPool(sector.Id);
@@ -600,9 +627,19 @@ internal sealed partial class FarClaimGame
         {
             var berth = new Rectangle(1035, 306, 346, 333);
             Surface(berth, Cyan, grid: true);
-            DrawSlipway(new(1084, 333, 248, 167));
-            draw.Center("SLIPWAY STANDBY", new(1208, 537), 20, Ink.Mint);
-            draw.Center("BERTH AVAILABLE", new(1208, 572), 13, Ink.Dim);
+            var fit = Catalog.DefaultFit(yardPreview);
+            var spec = Catalog.Ship(yardPreview);
+            yardModel.Banner = Banner.Freehold;
+            yardModel.Hull = yardPreview;
+            yardModel.Fit = fit;
+            DrawShipAssembly(yardModel, new(1208, 425), 227, -.27f, true, engineering: true);
+            draw.Center(spec.Name.ToUpperInvariant(), new(1208, 542), 19, Ink.Mint);
+            var mounts = Catalog.Mounts(yardPreview);
+            draw.Center($"{mounts.Guns}× {Catalog.Part(fit.Gun).Name} · {mounts.Cutters}× {Catalog.Part(fit.Beam).Name}",
+                new(1208, 574), 13, Ink.Text);
+            draw.Center($"{mounts.Utilities} UTILITY MOUNTS", new(1208, 331), 13, Cyan);
+            draw.Center($"{Catalog.CargoCapacity(yardPreview, fit)} T HOLD  /  {spec.Mass} T MASS  /  {spec.Crew} CREW",
+                new(1208, 600), 13, Ink.Dim);
         }
         else
         {
@@ -620,7 +657,7 @@ internal sealed partial class FarClaimGame
                 Label($"{project.Price:N0} CR", 1048, 375, Ink.Amber);
             }
             else
-                draw.Sprite(art.EngineeringHull(project.Buyer, project.Hull), new(1263, 380), 118, 118, 0, Ink.Mix(Color.White, Cyan, .32f));
+                draw.Sprite(art.Ship(project.Buyer, project.Hull), new(1263, 380), 118, 118, 0, Ink.Mix(Color.White, Cyan, .32f));
             var waiting = project.Phase == YardPhase.AwaitingFunding;
             DrawYardAssemblyMask(work, new(1205, 339, 116, 81));
             DrawYardGantry(slipway, work);
@@ -1297,7 +1334,19 @@ internal sealed partial class FarClaimGame
             Slot.Plant => PlantSocket,
             _ => Vector2.Zero
         };
-        var hardpoint = center + locus * assembly;
+        var bank = Catalog.Mounts(ship.Hull);
+        var linked = slot switch { Slot.Gun => bank.Guns, Slot.Beam => bank.Cutters, _ => 1 };
+        Vector2 Socket(int index)
+        {
+            var offset = slot switch
+            {
+                Slot.Gun => bank.GunOffset(index) / 3.55f,
+                Slot.Beam => bank.CutterOffset(index) / FlagshipHullScale(ship),
+                _ => 0f
+            };
+            return center + (locus + new Vector2(0, offset)) * assembly;
+        }
+        var hardpoint = Socket(linked - 1);
         var supported = Catalog.Ship(ship.Hull).SupportsSlot(slot);
         var label = !supported ? "NO MOUNT ON THIS HULL" : current.At(slot) is { } installed
             ? $"{Catalog.Part(installed).Name.ToUpperInvariant()} · INSTALLED" : "EMPTY PLANT BAY";
@@ -1307,21 +1356,22 @@ internal sealed partial class FarClaimGame
             var guide = preview is null ? Cyan : Ink.Amber;
             draw.Line(hardpoint, elbow, guide, 1.3f);
             draw.Line(elbow, new(plate.Right - 21, elbow.Y), guide, 1.3f);
-            draw.Circle(hardpoint, preview is null ? 8 : 13, Ink.Background, 5f, 24);
-            draw.Circle(hardpoint, preview is null ? 8 : 13, guide, 2.5f, 24);
-            if (preview != null)
+            for (var i = 0; i < linked; i++)
             {
-                draw.CornerBrackets(Around(hardpoint, 20), guide, 7, 2);
-                DrawMark(SlotMarks[(int)slot], hardpoint, 8, guide);
+                var socket = Socket(i);
+                var frame = Around(socket, linked > 1 ? expanded ? 14 : 9 : 18);
+                draw.CornerBrackets(frame, Ink.Background, 7, 4);
+                draw.CornerBrackets(frame, guide, 7, 2);
             }
         }
         var shownFit = preview is null ? label : $"PROPOSED · {preview.Name.ToUpperInvariant()}";
+        if (linked > 1) shownFit = $"{linked}× LINKED · {shownFit}";
         DrawTrimmed(shownFit, plate.Left + 14, plate.Bottom - 27, plate.Width - 30, 13,
             supported && preview is null ? Cyan : Ink.Amber);
-        if (slot == Slot.Gun && current.At(Slot.Gun) is { } installedGun)
+        if (slot == Slot.Gun && offered.At(Slot.Gun) is { } shownGun)
         {
-            var gunType = Campaign.WeaponDamageType(installedGun);
-            DrawTrimmed($"DMG {Campaign.DamageTag(installedGun)} · SH ×{Campaign.DamageMultiplier(gunType, true):0.00} · HL ×{Campaign.DamageMultiplier(gunType, false):0.00}",
+            var gunType = Campaign.WeaponDamageType(shownGun);
+            DrawTrimmed($"DMG {Campaign.DamageTag(shownGun)} · SH ×{Campaign.DamageMultiplier(gunType, true):0.00} · HL ×{Campaign.DamageMultiplier(gunType, false):0.00}",
                 plate.Left + 14, plate.Bottom - 46, plate.Width - 30, 12, Ink.Amber);
         }
 

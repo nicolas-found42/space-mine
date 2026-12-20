@@ -33,6 +33,18 @@ internal static class CombatSimulationScenarios
         return ship;
     }
 
+    public static void SpecialistTargets()
+    {
+        foreach (var hull in new[] { Hull.Surveyor, Hull.Dredger, Hull.Lighter })
+        {
+            var game = Arena();
+            var hunter = Spawn(game, Banner.Cinder, Hull.Escort, new(-240, 600), Duty.Patrol);
+            var target = Spawn(game, Banner.Freehold, hull, new(0, 600), Duty.Standby, MathF.PI);
+            Check.Tick(game, 12);
+            Check.That(hunter.CachedTargetId == target.Id.Value, $"Scattergun failed to acquire {hull}.");
+        }
+    }
+
     public static void PursuitBoost()
     {
         // Pursuit: a Patrol escort far outside its scattergun reach of a Freehold frigate.

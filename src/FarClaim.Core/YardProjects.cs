@@ -115,7 +115,8 @@ public sealed partial class Campaign
     {
         var target = hull switch
         {
-            Hull.Rig => 18, Hull.Miner => 30, Hull.Hauler => 68, Hull.Escort => 84, Hull.Frigate => 138, _ => 240
+            Hull.Rig => 18, Hull.Miner => 30, Hull.Hauler => 68, Hull.Escort => 84, Hull.Frigate => 138,
+            Hull.Surveyor => 35, Hull.Dredger => 78, Hull.Lighter => 104, _ => 240
         };
         target += (design?.Frame.Layout.Panels ?? 0) * 2;
         return Math.Max(1, target * (100 - te * 2) / 100);
@@ -277,7 +278,7 @@ public sealed partial class Campaign
         foreach (var material in Catalog.Materials)
             RecordEconomy(EconomyEntryKind.YardFunding, sector, buyer, EconomyAccount.Depot, EconomyAccount.Industry,
                 material: material, units: materials[material]);
-        var hullScale = 1.0 + Math.Max(0, (int)hull) * 0.6;
+        var hullScale = 1.0 + Math.Max(0, Catalog.HullTier(hull)) * 0.6;
         PulseFlow(sector, Material.Alloy, Math.Min(0.45, 0.14 * hullScale));
         PulseFlow(sector, Material.Cells, Math.Min(0.35, 0.10 * hullScale));
         PulseFlow(sector, Material.Ore, Math.Min(0.25, 0.08 * hullScale));
@@ -292,7 +293,7 @@ public sealed partial class Campaign
         if (buyer == Banner.Freehold)
         {
             State.Progress.Commissioned++;
-            State.Progress.LargestHull = Math.Max(State.Progress.LargestHull, (int)hull);
+            State.Progress.LargestHull = Math.Max(State.Progress.LargestHull, Catalog.HullTier(hull));
         }
         return ship;
     }

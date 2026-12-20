@@ -43,7 +43,7 @@ internal sealed partial class FarClaimGame
                 disabledReason: cell is 5 or 9 ? "KEEP CLEAR FOR THE DRIVE AND CUTTER" : "FIXED KEEL MOUNT");
         }
 
-        var supportsGun = mockup.Hull is not (Hull.Rig or Hull.Miner);
+        var supportsGun = Catalog.Mounts(mockup.Hull).SupportsAuxiliary;
         var gunLabel = frame.AuxiliaryGun is { } gun ? Catalog.Part(gun).Name.ToUpperInvariant() : "AUXILIARY EMPTY";
         Button(new(632, 443, 333, 39), gunLabel, () =>
         {
@@ -151,7 +151,7 @@ internal sealed partial class FarClaimGame
                 cell == HullLayout.Stern ? DeckPart.Stern :
                 ship.Hull switch
                 {
-                    Hull.Hauler => DeckPart.Cargo,
+                    Hull.Hauler or Hull.Lighter => DeckPart.Cargo,
                     Hull.Escort or Hull.Frigate or Hull.Capital => DeckPart.Armor,
                     _ => DeckPart.Deck
                 };

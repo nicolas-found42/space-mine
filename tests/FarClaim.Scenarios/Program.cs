@@ -11,6 +11,13 @@ var runnerWatch = Stopwatch.StartNew();
 
 var scenarios = new Scenario[]
 {
+    new("rival-yards", "funded rival orders follow the house focus", FleetArchitectureScenarios.RivalYards, new[] { "expedition" }, "in-memory"),
+    new("generated-houses", "seeded focus, flags and rival fleet purchases", FleetArchitectureScenarios.Houses, new[] { "expedition" }, "in-memory"),
+    new("cutter-interlocks", "full hold, linked lock and first-contact haul", FractureScenarios.CutterInterlocks, new[] { "mining" }, "in-memory"),
+    new("linked-banks", "linked combat and extraction banks, storage and dorsal kit", FleetArchitectureScenarios.Banks, new[] { "combat-simulation" }, "in-memory"),
+    new("specialist-launch", "specialist hull construction, stock equipment and career tiers", SpecialistLaunch, new[] { "fleet-command" }, "in-memory"),
+    new("frontier-ports", "frontier ports and first-jump exclusion", GalaxyScenarios.FrontierPorts, new[] { "expedition" }, "in-memory"),
+    new("specialist-targets", "specialist targets in local combat", CombatSimulationScenarios.SpecialistTargets, new[] { "combat-simulation" }, "in-memory"),
     new("generated-galaxy", "generated galaxy geography, opening routes and persisted gates", GalaxyScenarios.Charts, new[] { "expedition" }, "in-memory"),
     new("generated-galaxy-migration", "generated galaxy migration of reduced v12 maps", GalaxyScenarios.Migration, new[] { "expedition" }, "in-memory"),
     new("generated-galaxy-history", "generated galaxy relief history stays saveable", GalaxyScenarios.ReliefHistory, new[] { "expedition" }, "in-memory"),
@@ -357,7 +364,7 @@ static void FlyOpening(Pilot pilot, bool useAward = false)
         for (var seconds = 0; seconds < 90 && pilot.Game.Local.Port!.LastLaunchedHull == prior; seconds++)
             pilot.Tick(Campaign.TicksPerSecond);
         var launched = pilot.Game.Local.Port!.LastLaunchedHull;
-        Check.That(launched is not null && launched != prior, "The opening miner failed to launch.");
+        Check.That(launched is not null && launched != prior, $"The opening miner failed to launch. {pilot.Game.State.Seed} {pilot.Game.AssessYard(Catalog.Home)} {pilot.Game.Local.Port!.Stock}");
         miner = pilot.Game.Find(launched!.Value)!;
     }
     else
@@ -2093,8 +2100,10 @@ static void Prospecting()
         "Prospecting failed to choose a physically reachable belt while preserving the standing order.");
     var restored = Campaign.Deserialize(game.Serialize());
     var start = miner.Deliveries;
-    Check.Tick(game, 23 * 60);
-    Check.Tick(restored, 23 * 60);
+    // Keep the transit budget fixed and allow enough work cycles for the loaded hold.
+    var seconds = 19 + (int)Math.Ceiling((double)Campaign.DispatchAt(miner) / Campaign.CrewCut(miner));
+    Check.Tick(game, seconds * Campaign.TicksPerSecond);
+    Check.Tick(restored, seconds * Campaign.TicksPerSecond);
     Check.That(miner.Deliveries > start && basePort.Stock.Ice > 0, "Alternative belt did not deliver physical cargo.");
     Check.That(game.Digest() == restored.Digest(), "Prospecting destination or cargo diverged after reopening.");
 }
@@ -2289,6 +2298,27 @@ static void SupplyAndBuyer()
     var unfunded = game.QuoteBuyer(home, Material.Relics, 5);
     Check.That(unfunded.Bid > 0 && unfunded.Intake > 0 && unfunded.ExecutableUnits == 0 && unfunded.Status == BuyerStatus.Unfunded,
         "Indicative bid was confused with a funded order.");
+}
+
+static void SpecialistLaunch()
+{
+    foreach (var (hull, tier) in new[] { (Hull.Surveyor, 0), (Hull.Dredger, 1), (Hull.Lighter, 2) })
+    {
+        var game = Campaign.New(41702);
+        Check.Park(game, Catalog.Home);
+        game.Of(Banner.Freehold).Credits = 4000;
+        Check.Give(game, new QueueHull(hull, Catalog.Home));
+        Check.Tick(game, Campaign.TicksPerSecond);
+        Check.That(game.Local.Port!.Build?.Phase == YardPhase.Building, $"Could not fund {hull}.");
+        game = Campaign.Deserialize(game.Serialize());
+        for (var i = 0; i < 120 && game.Local.Port!.Build != null; i++) Check.Tick(game, Campaign.TicksPerSecond);
+        var loaded = Campaign.Deserialize(game.Serialize());
+        Check.That(loaded.Local.Port!.LastLaunchedHull is { } id && loaded.Find(id) is { } ship &&
+            ship.Hull == hull && ship.Fit == Catalog.DefaultFit(hull) && ship.Crew == 0 &&
+            ship.Capacity == Catalog.CargoCapacity(hull, ship.Fit) && loaded.State.Progress.LargestHull == tier,
+            $"{hull} did not resume, launch or preserve its fit and career tier.");
+        Check.World(loaded);
+    }
 }
 
 static void FundedYard()

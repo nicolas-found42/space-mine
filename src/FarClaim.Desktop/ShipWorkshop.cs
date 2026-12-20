@@ -338,8 +338,9 @@ internal sealed partial class FarClaimGame
         Row("DRIVE HEAT/S", $"{before.ThrustHeatPerSecond:+0.0;-0.0;0}", $"{after.ThrustHeatPerSecond:+0.0;-0.0;0}");
         Row("SCAN U", $"{current.ScanRadius()}", $"{Draft.ScanRadius()}");
         Row("CUT REACH U", $"{current.Tune.Reach(current.Beam)}", $"{Draft.Tune.Reach(Draft.Beam)}");
-        Row("CUT RATE", $"{Catalog.Part(current.Beam).Rating * current.Cutting(false):0.0}",
-            $"{Catalog.Part(Draft.Beam).Rating * Draft.Cutting(false):0.0}");
+        var bank = Catalog.Mounts(hull);
+        Row("CUT RATE", $"{Catalog.Part(current.Beam).Rating * current.Cutting(false) * bank.CuttingScale:0.0}",
+            $"{Catalog.Part(Draft.Beam).Rating * Draft.Cutting(false) * bank.CuttingScale:0.0}");
         Row("SHIELD", $"{Catalog.Part(current.Shield).Rating}", $"{mockup.MaximumShield}");
     }
 }

@@ -6,7 +6,7 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private void DrawUtilityMount(RigKit kit, Vector2 center, Vector2 forward, Vector2 side, float size,
-        bool offline, bool hot, HullLayout layout, Hull hull, Banner banner)
+        bool offline, bool hot, HullLayout layout, Hull hull, Banner banner, bool dorsal = false)
     {
         if (kit == RigKit.Empty) return;
         var well = new Color(13, 19, 25);
@@ -17,7 +17,8 @@ internal sealed partial class FarClaimGame
         var across = new Vector2(-forward.Y, forward.X);
         var sign = Vector2.Dot(side, across) < 0 ? -1 : 1;
         Vector2 root;
-        if (layout.Custom)
+        if (dorsal) root = center - forward * .17f - side * .098f;
+        else if (layout.Custom)
         {
             var cell = UtilityFoot(layout, sign);
             var offset = HullFootprint.Offset(cell);
@@ -25,7 +26,7 @@ internal sealed partial class FarClaimGame
         }
         else
         {
-            var socket = Procedural.StockUtilitySocket(banner, hull, sign);
+            var socket = art.StockFrameSocket(banner, hull, sign, -.19f);
             root = center + forward * socket.X + across * socket.Y;
         }
 
@@ -127,6 +128,7 @@ internal sealed partial class FarClaimGame
     {
         var pair = Draft.Rigs;
         var limit = RigPair.Limit(mockup.Hull);
+        var dorsal = Catalog.Mounts(mockup.Hull).Utilities == 3;
         Label($"CALIBRATION {pair.Calibration()}/{limit}   ·   {pair.Mass()} T   ·   {pair.Draw()} POWER   ·   {pair.Price()} CR",
             62, 355, pair.Calibration() > limit ? Ink.Red : Ink.Amber);
         Label("Select a mount again to release it. One of each kit per ship.", 62, 387);
@@ -145,8 +147,12 @@ internal sealed partial class FarClaimGame
                 var next = mounted ? RigKit.Empty : kit;
                 Draft = Draft with { Rigs = pair.Mount(left, next) };
             }
-            Button(new(748, y, 96, 31), "PORT", () => Mount(true), true, pair.Port == kit);
-            Button(new(852, y, 113, 31), "STARBOARD", () => Mount(false), true, pair.Starboard == kit);
+            Button(new(748, y, dorsal ? 62 : 96, 31), "PORT", () => Mount(true), true, pair.Port == kit);
+            Button(new(dorsal ? 816 : 852, y, dorsal ? 67 : 113, 31), dorsal ? "STBD" : "STARBOARD", () => Mount(false), true, pair.Starboard == kit);
+            if (dorsal)
+                Button(new(889, y, 76, 31), "DORSAL", () =>
+                    Draft = Draft with { Rigs = pair.MountDorsal(pair.Dorsal == kit ? RigKit.Empty : kit) },
+                    true, pair.Dorsal == kit);
             y += 36;
         }
         Button(new(62, 673, 180, 35), pair.PortOffline ? "PORT OFFLINE" : "PORT ONLINE", () =>
@@ -155,6 +161,10 @@ internal sealed partial class FarClaimGame
         Button(new(253, 673, 200, 35), pair.StarboardOffline ? "STARBOARD OFFLINE" : "STARBOARD ONLINE", () =>
             Draft = Draft with { Rigs = pair with { StarboardOffline = !pair.StarboardOffline } }, pair.Starboard != RigKit.Empty, pair.StarboardOffline,
             disabledReason: "NO STARBOARD RIG MOUNTED");
-        Label("Offline saves power. Mass and calibration stay.", 470, 683);
+        if (dorsal)
+            Button(new(464, 673, 180, 35), pair.DorsalOffline ? "DORSAL OFFLINE" : "DORSAL ONLINE", () =>
+                Draft = Draft with { Rigs = pair with { DorsalOffline = !pair.DorsalOffline } },
+                pair.Dorsal != RigKit.Empty, pair.DorsalOffline, disabledReason: "NO DORSAL RIG MOUNTED");
+        Label(dorsal ? "Offline saves power." : "Offline saves power. Mass and calibration stay.", dorsal ? 660 : 470, 683);
     }
 }

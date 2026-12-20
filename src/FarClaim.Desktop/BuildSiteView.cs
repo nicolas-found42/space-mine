@@ -69,12 +69,12 @@ internal sealed partial class FarClaimGame
         {
             Hull.Capital => Campaign.MaximumShipRadius,
             Hull.Frigate => 33f,
-            Hull.Hauler => 27f,
+            Hull.Hauler or Hull.Lighter => 27f,
             _ => 20f,
         }) * 2.7f);
         var hullCenter = Slip(.47f);
         if (progress < 1)
-            draw.Sprite(art.EngineeringHull(project.Buyer, project.Hull), hullCenter, hullSize, hullSize, angle,
+            draw.Sprite(art.Ship(project.Buyer, project.Hull), hullCenter, hullSize, hullSize, angle,
                 Ink.Alpha(new Color(182, 199, 201), 116));
         if (progress > 0)
         {

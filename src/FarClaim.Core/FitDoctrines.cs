@@ -107,7 +107,7 @@ public sealed partial class Campaign
         if (fit.Frame.LayoutBlocker(hull, fit.HasPlant()) is { } layoutIssue) return layoutIssue;
         if (!fit.Frame.Valid()) return "Unknown frame material.";
         if (!fit.CargoGear.Valid()) return "Unknown cargo settings.";
-        if (!fit.Rigs.Valid()) return "Choose different kits for the two utility mounts.";
+        if (!fit.Rigs.Valid(hull)) return "Use distinct kits. Only mining hulls have a dorsal mount.";
         if (fit.Rigs.Calibration() > RigPair.Limit(hull)) return "Reduce rig calibration for this hull.";
         if (!fit.CrewPlan.Valid()) return "Unknown crew settings.";
         if (!fit.Paintwork.Valid()) return "Unknown hull finish.";

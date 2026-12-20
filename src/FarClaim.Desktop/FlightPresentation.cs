@@ -37,7 +37,7 @@ internal sealed partial class FarClaimGame
                 settings.AudioCaptions |= Environment.GetEnvironmentVariable("FAR_CLAIM_CAPTURE_CAPTIONS") == "1";
             }
         }
-        if (art.RefreshPalette()) ClearFragmentTextures();
+        if (art.RefreshPalette(campaign)) ClearFragmentTextures();
         captionLeft = Math.Max(0, captionLeft - dt);
         impactLeft = Math.Max(0, impactLeft - dt);
         combatAudioHold = Math.Max(0, combatAudioHold - dt);

@@ -244,6 +244,48 @@ internal static partial class FractureScenarios
         Check.That(!cap.Rows.SequenceEqual(fault.Rows), "A second entry point repeated the original cut.");
     }
 
+    public static void CutterInterlocks()
+    {
+        foreach (var input in new FlightInput[] { new() { Mine = true }, new() { Strip = true }, new() { Assay = true } })
+        {
+            var game = Belt();
+            var ship = game.Flagship;
+            ship.Cargo = new(Ore: ship.Capacity);
+            Check.That(game.AimedRock() != null, "Full cargo should not hide a target.");
+            game.Step(input);
+            Check.That(ship.Heat == 0 && game.Local.Rocks[0].Body == null &&
+                !game.Signals.Any(s => s.Kind == NoticeKind.Beam), "A full hold still powered the cutter.");
+            ship.Cargo = new(Ore: ship.Capacity - 1);
+            game.Step(input);
+            Check.That(game.Signals.Any(s => s.Kind == NoticeKind.Beam) && game.Local.Rocks[0].Fracture > 0,
+                "The cutter did not rearm with spare capacity.");
+        }
+
+        var bank = Belt(radius: 42);
+        var pilot = bank.Flagship;
+        pilot.Hull = Hull.Dredger;
+        pilot.Fit = Catalog.DefaultFit(pilot.Hull);
+        pilot.Crew = pilot.RequiredCrew;
+        var seam = bank.Local.Rocks[0];
+        Check.That(bank.CutterAim() == (seam, 3, 3) && bank.CutterAim(true) == (seam, 1, 1),
+            "Dredger lock failed to switch from parallel to centered.");
+        bank.Local.Flotsam.Add(new() { Position = new(520, 0), Units = 3, TicksLeft = 600 });
+        bank.Step(new() { Mine = true });
+        Check.That(bank.Signals.Count(s => s.Beam == BeamOutcome.RockCut) == 3,
+            "Returning chips masked a focused lane.");
+        pilot.Fit = pilot.Fit with { Beam = Module.HaulBeam };
+        bank.ClearSignals();
+        Check.That(bank.AimedRock() == null && bank.AimedRock(true) == seam,
+            "Haul did not distinguish loose cargo from an assay target.");
+        bank.Step(new() { Mine = true });
+        Check.That(bank.Signals.Single(s => s.Kind == NoticeKind.Beam).Beam == BeamOutcome.CargoPull,
+            "Haul contact disagreed with sight.");
+        bank.ClearSignals();
+        bank.Step(new() { Assay = true });
+        Check.That(bank.Signals.Single(s => s.Kind == NoticeKind.Beam).Beam == BeamOutcome.PrecisionCut,
+            "Centered assay did not reach the trace seam.");
+    }
+
     public static void Interception()
     {
         var game = Belt();

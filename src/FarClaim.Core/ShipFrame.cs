@@ -23,7 +23,7 @@ public readonly record struct ShipFrame(Framing Bow, Framing Spine, Framing Ster
         if (Layout.Panels > Layout.PanelLimit(hull)) return "Remove panels to fit this hull's frame rating.";
         if (AuxiliaryGun is not { } aux) return null;
         if (!Fitting.Fits(Slot.Gun, aux)) return "Choose a weapon for the auxiliary hardpoint.";
-        if (hull is Hull.Rig or Hull.Miner) return "This hull cannot support the recoil of an auxiliary weapon.";
+        if (!Catalog.Mounts(hull).SupportsAuxiliary) return "This hull cannot support the recoil of an auxiliary weapon.";
         if (hasPlant) return "The auxiliary hardpoint shares the processing plant's service trunk.";
         return !Layout.ServiceClear ? "Place the auxiliary hardpoint on a side panel with forward clearance." : null;
     }

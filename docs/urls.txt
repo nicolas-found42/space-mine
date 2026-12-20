@@ -20,8 +20,11 @@
 /controls/#keyboard-mouse
 /controls/#practice-drills
 /crew/
+/crew/#choose-a-specialist
 /crew/#give-a-crew-its-first-mining-order
 /crew/#if-the-ship-stops
+/crew/#read-the-shipyard
+/crew/#recognize-the-houses
 /far-claim-systems/
 /far-claim-systems/#player-facing-surfaces
 /far-claim-systems/#safety-of-existing-saves

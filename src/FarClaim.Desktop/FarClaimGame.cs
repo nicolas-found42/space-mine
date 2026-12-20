@@ -1531,7 +1531,7 @@ internal sealed partial class FarClaimGame : Game
         orderEnd = ship.Order.Destination;
         orderDuty = ship.Order.Duty != Duty.Standby ? ship.Order.Duty : ship.Hull switch
         {
-            Hull.Hauler => Duty.Haul,
+            Hull.Hauler or Hull.Lighter => Duty.Haul,
             Hull.Escort or Hull.Frigate or Hull.Capital => Duty.Patrol,
             _ => Duty.Mine
         };
@@ -1567,6 +1567,7 @@ internal sealed partial class FarClaimGame : Game
     {
         var began = Stopwatch.GetTimestamp();
         if (benchmarkProbe) OnBenchmarkDraw(began);
+        if (art.RefreshPalette(campaign)) ClearFragmentTextures();
         var capture = captureNext is not null;
         BeginTextContrastLog(capture);
         RetireFragments();

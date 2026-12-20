@@ -82,7 +82,7 @@ internal sealed partial class FarClaimGame
             1035, 245, 34, Ink.Text);
         var other = Procedural.Banners[(int)draft.Banner];
         Glyph(draft.Banner, new(1371, 267), 13, other);
-        draw.Text(Catalog.Faction(draft.Banner).Name.ToUpperInvariant(), 1036, 289, 15, other);
+        draw.Text(campaign.HouseName(draft.Banner).ToUpperInvariant(), 1036, 289, 15, other);
         Glyph(Banner.Freehold, new(1046, 326), 8, Ink.Amber);
         DrawTrimmed($"FREEHOLD  {campaign.Between(Banner.Freehold, draft.Banner)} → {draft.Target}".ToUpperInvariant(),
             1064, 317, 318, 14, closing ? Ink.Red : Ink.Text);
@@ -150,7 +150,7 @@ internal sealed partial class FarClaimGame
         }
 
         if (draft.Target == Relation.Trade)
-            DrawTrimmed($"{Catalog.Faction(draft.Banner).Name.ToUpperInvariant()} RETAINS ITS PORTS", 1036, 675, 346, 13, Ink.Dim);
+            DrawTrimmed($"{campaign.HouseName(draft.Banner).ToUpperInvariant()} RETAINS ITS PORTS", 1036, 675, 346, 13, Ink.Dim);
         if (closing && !showOperations)
         {
             if (berthReleases)
@@ -206,7 +206,7 @@ internal sealed partial class FarClaimGame
         draw.Head("Embassy", 1035, 245, 34, Ink.Text);
         Glyph(draft.Banner, new(1371, 267), 13, color);
         var standing = campaign.StandingWith(draft.Banner);
-        DrawTrimmed(Catalog.Faction(draft.Banner).Name.ToUpperInvariant(), 1036, 290, 210, 15, color);
+        DrawTrimmed(campaign.HouseName(draft.Banner).ToUpperInvariant(), 1036, 290, 210, 15, color);
         draw.Right(standing <= Campaign.StandingEmbargo ? $"STANDING {standing} · EMBARGO" : $"STANDING {standing:+0;-0;0}",
             1382, 291, 13, standing <= Campaign.StandingEmbargo ? Ink.Red : standing > 0 ? Ink.Mint : standing < 0 ? Ink.Amber : Ink.Dim);
         DrawTrimmed($"{relation.ToString().ToUpperInvariant()} · WAR EXHAUSTION {dossier.Exhaustion}%", 1036, 312, 346, 13, Ink.Text);
@@ -270,7 +270,7 @@ internal sealed partial class FarClaimGame
     {
         draw.Head("Border operations", 1035, 245, 31, Ink.Text);
         var color = AtlasBoard.BannerColor(draft.Banner);
-        DrawTrimmed(Catalog.Faction(draft.Banner).Name.ToUpperInvariant(), 1036, 290, 346, 15, color);
+        DrawTrimmed(campaign.HouseName(draft.Banner).ToUpperInvariant(), 1036, 290, 346, 15, color);
         var relation = campaign.Between(Banner.Freehold, draft.Banner);
         if (relation == Relation.War)
         {

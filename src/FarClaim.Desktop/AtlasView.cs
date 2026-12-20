@@ -731,7 +731,7 @@ internal sealed partial class FarClaimGame
         }
         else
         {
-            Label(port is null ? "UNCHARTERED ANCHOR" : Catalog.Faction(port.Owner).Name, 1036, 325);
+            DrawTrimmed(port is null ? "UNCHARTERED ANCHOR" : campaign.HouseLabel(port.Owner), 1036, 325, 265, 13, Ink.Dim);
             DrawPortAccessTag(id, port);
         }
 

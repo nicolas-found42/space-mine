@@ -285,7 +285,7 @@ internal sealed partial class FarClaimGame
         var order = Array.IndexOf(DraftDuties, ship.Order.Duty) >= 0
             ? NormalizeAtlasDraft(ship.Order, ship.Order.Duty)
             : new Order(ship.Hull is Hull.Escort or Hull.Frigate or Hull.Capital ? Duty.Patrol :
-                ship.Hull == Hull.Hauler ? Duty.Haul : Duty.Mine, ship.Sector, original, commodity);
+                ship.Hull is Hull.Hauler or Hull.Lighter ? Duty.Haul : Duty.Mine, ship.Sector, original, commodity);
         return new(ship.Id, order, original, RouteField.Origin);
     }
 

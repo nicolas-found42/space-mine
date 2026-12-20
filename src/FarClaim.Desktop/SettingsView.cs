@@ -24,7 +24,6 @@ internal sealed partial class FarClaimGame
     private Texture2D BlueprintHangarArt => art.BlueprintHangar;
     private Texture2D BlueprintMiningArt => art.BlueprintMining;
     private Texture2D BlueprintWakeArt => art.BlueprintWake;
-    private Texture2D HomeStationArt => art.HomeStation;
     private Texture2D NebulaArt => art.Nebula;
 
     private void ApplyUiScale(int percent)

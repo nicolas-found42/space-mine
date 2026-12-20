@@ -338,11 +338,14 @@ public static partial class Catalog
     private static readonly HullSpec[] HullList =
     [
         new("Wren rig", 360, new(Alloy: 2), 38, 105, 20, 7, 1, 7),
-        new("Kestrel miner", 570, new(Alloy: 4), 62, 140, 34, 8, 2, 9),
-        new("Tern hauler", 770, new(Alloy: 6), 96, 190, 60, 8, 2, 10),
+        new("Kestrel miner", 570, new(Alloy: 4), 62, 140, 70, 8, 2, 9),
+        new("Tern hauler", 770, new(Alloy: 6), 96, 190, 95, 8, 2, 10),
         new("Pike escort", 960, new(Alloy: 8, Cells: 2), 80, 225, 19, 8, 3, 21),
         new("Stave frigate", 1660, new(Alloy: 14, Cells: 5), 151, 365, 37, 8, 4, 35),
-        new("Keel capital", 2950, new(Alloy: 25, Cells: 10), 264, 620, 66, 8, 6, 61)
+        new("Keel capital", 2950, new(Alloy: 25, Cells: 10), 264, 620, 66, 8, 6, 61),
+        new("Kite surveyor", 680, new(Alloy: 4, Cells: 1), 31, 88, 14, 7, 1, 6),
+        new("Osprey dredger", 1080, new(Alloy: 9, Cells: 3), 98, 174, 82, 8, 3, 8),
+        new("Manta lighter", 1320, new(Alloy: 12, Cells: 3), 145, 210, 116, 8, 4, 7)
     ];
 
     private static readonly FacilitySpec[] FacilityList =
@@ -1073,8 +1076,21 @@ public static partial class Catalog
         return ModulesBySlot.AsSpan(start, count);
     }
 
+    // Save IDs are append-only. Licensing, career milestones and costs follow the
+    // equivalent industrial class, independent of the position in the catalogue.
+    internal static int HullTier(Hull hull) => hull switch
+    {
+        Hull.Surveyor => (int)Hull.Rig,
+        Hull.Dredger => (int)Hull.Miner,
+        Hull.Lighter => (int)Hull.Hauler,
+        _ => (int)hull
+    };
+
     public static Fitting DefaultFit(Hull hull) => hull switch
     {
+        Hull.Surveyor => Standard with { Drive = Module.Torch, Scanner = Module.SurveyArray, Core = Module.HotCore },
+        Hull.Dredger => Standard with { Beam = Module.DeepBeam, Core = Module.FluxCore },
+        Hull.Lighter => Standard with { Drive = Module.Torch, Beam = Module.HaulBeam, Hold = Module.ExpandedRack, Core = Module.HotCore },
         Hull.Miner => Standard with { Beam = Module.SplitBeam, Core = Module.HotCore },
         Hull.Hauler => Standard with { Drive = Module.Torch, Hold = Module.ExpandedRack, Core = Module.HotCore },
         Hull.Escort => Standard with { Drive = Module.Torch, Gun = Module.Scattergun, Core = Module.HotCore },
@@ -1327,7 +1343,7 @@ public static partial class Catalog
 
         drawLong += fit.AddedDraw();
         activeCoolingUnits += fit.AddedCooling();
-        if (!fit.Rigs.Valid() || fit.Rigs.Calibration() > RigPair.Limit(hull)) flags |= FitAuditFlags.SlotLimitExceeded;
+        if (!fit.Rigs.Valid(hull) || fit.Rigs.Calibration() > RigPair.Limit(hull)) flags |= FitAuditFlags.SlotLimitExceeded;
         if (installedCount > hullSpec.Slots)
             flags |= FitAuditFlags.SlotLimitExceeded;
         if (driveRating <= 0)
@@ -1437,7 +1453,7 @@ public static partial class Catalog
         // Shield, survey, extraction, and weapon duty-cycle performance.
         var effectiveShields = shieldRating * powerEfficiency / env.ShieldLoadFactor;
         var effectiveScanRange = (scanRating > 0 ? fit.ScanRadius() : 0) * env.SensorMultiplier * powerEfficiency;
-        var extractionRate = beamRating * fit.Cutting(false) * powerEfficiency * thermalThrottle / env.MiningDifficulty;
+        var extractionRate = beamRating * Mounts(hull).CuttingScale * fit.Cutting(false) * powerEfficiency * thermalThrottle / env.MiningDifficulty;
 
         var gunScaleFactor = hullSpec.GunScaleMultiplier();
         var burstDps = (gunRating * gunVolleyCount * gunScaleFactor + auxiliaryRating) * powerEfficiency * thermalThrottle;

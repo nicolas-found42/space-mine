@@ -5,7 +5,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Assets/Display.png;Assets/Mono.png;Assets/*.txt" LogicalName="FarClaim.Desktop.Assets.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets/*.png;Assets/ShipParts.json;Assets/*.txt" LogicalName="FarClaim.Desktop.Assets.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Condition="Exists('Effects/Bloom.mgfxo')">
     <EmbeddedResource Include="Effects/Bloom.mgfxo" LogicalName="FarClaim.Desktop.Effects.Bloom.mgfxo" />

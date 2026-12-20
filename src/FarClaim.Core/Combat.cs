@@ -381,12 +381,13 @@ public sealed partial class Campaign
     private readonly float[] scoreDistSq = new float[MaximumShips];
     private readonly float[] scoreVuln = new float[MaximumShips];
     private readonly float[] scoreMatchup = new float[MaximumShips];
-    private static readonly float[] WeaponMatchupTable =
-    [
-        1f, 1f, 1f, 1f, 1f, 1f,
-        0.80f, 0.80f, 1.0f, 0.80f, 1.10f, 1.22f,
-        1.14f, 1.14f, 1.14f, 1.14f, 1.0f, 0.88f
-    ];
+    // Both the vector and scalar scoring paths share the same roster as ScoreTarget.
+    private static readonly float[] StandardMatchups = Matchups(Module.Coilgun);
+    private static readonly float[] LanceMatchups = Matchups(Module.ArcLance);
+    private static readonly float[] ScatterMatchups = Matchups(Module.Scattergun);
+
+    private static float[] Matchups(Module gun) =>
+        Array.ConvertAll(Catalog.Hulls, hull => TacticalRuntime.WeaponHullMatchup(gun, hull));
 
     private bool Protects(Ship ship, SectorId sector) => ship.Withdrawal is null && ship.Order.IsCombat() &&
         (ship.Order.Ward is { } ward ? Find(ward) is { Alive: true, TransitSeconds: 0 } protectee && protectee.Sector == sector :
@@ -420,7 +421,7 @@ public sealed partial class Campaign
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal static float HullRadius(Hull hull) => hull switch
     {
-        Hull.Capital => MaximumShipRadius, Hull.Frigate => 33, Hull.Hauler => 27, _ => 20
+        Hull.Capital => MaximumShipRadius, Hull.Frigate => 33, Hull.Hauler or Hull.Lighter => 27, _ => 20
     };
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public static float ShipRadius(Ship ship) => HullRadius(ship.Hull);
@@ -581,7 +582,12 @@ public sealed partial class Campaign
                 var maxY = ShipGrid.CellAt(center.Y + sensorRange);
                 var scorePreferredRange = MathF.Max(120f, weapon.PreferredRange);
                 var scoreMaxFireRange = weapon.MaxFireRange;
-                var gunFamily = gun switch { Module.ArcLance => 1, Module.Scattergun => 2, _ => 0 };
+                var matchups = gun switch
+                {
+                    Module.ArcLance => LanceMatchups,
+                    Module.Scattergun => ScatterMatchups,
+                    _ => StandardMatchups
+                };
                 var nose = ship.Forward;
                 if (!gridReady)
                 {
@@ -604,7 +610,6 @@ public sealed partial class Campaign
                     var noseXVector = Vector128.Create(nose.X);
                     var noseYVector = Vector128.Create(nose.Y);
                     var rangeSqVector = Vector128.Create(rangeSq);
-                    var matchupBase = gunFamily * 6;
                     var selfId = ship.Id.Value;
                     var bestNum = 0f;
                     var bestDen = 1f;
@@ -637,10 +642,10 @@ public sealed partial class Campaign
                             Vector128.Multiply(boreScaleVector, Vector128.Max(zeroVector, qv)));
                         var rfv = Vector128.ConditionalSelect(Vector128.LessThanOrEqual(tv, maxRangeVector), inRangeVector, outRangeVector);
                         var vm = Vector128.Create(
-                            WeaponMatchupTable[matchupBase + grid.Hulls[k]],
-                            WeaponMatchupTable[matchupBase + grid.Hulls[k + 1]],
-                            WeaponMatchupTable[matchupBase + grid.Hulls[k + 2]],
-                            WeaponMatchupTable[matchupBase + grid.Hulls[k + 3]]);
+                            matchups[grid.Hulls[k]],
+                            matchups[grid.Hulls[k + 1]],
+                            matchups[grid.Hulls[k + 2]],
+                            matchups[grid.Hulls[k + 3]]);
                         var vv = Vector128.LoadUnsafe(ref grid.Vulnerability[k]);
                         var candNumVec = Vector128.Multiply(Vector128.Multiply(Vector128.Multiply(vv, vm), rfv), borev);
                         var candDenVec = Vector128.Multiply(tv, Vector128.Add(prefVector, tv));
@@ -681,7 +686,7 @@ public sealed partial class Campaign
                         var q = nose.X * delta.X + nose.Y * delta.Y;
                         var boreTimesDist = 0.78f * t + 0.34f * MathF.Max(0f, q);
                         var rangeFactor = t <= scoreMaxFireRange ? 1.22f : 0.85f;
-                        var candNum = grid.Vulnerability[k] * WeaponMatchupTable[matchupBase + grid.Hulls[k]] * rangeFactor * boreTimesDist;
+                        var candNum = grid.Vulnerability[k] * matchups[grid.Hulls[k]] * rangeFactor * boreTimesDist;
                         var candDen = t * (scorePreferredRange + t);
                         if (candNum * bestDen > bestNum * candDen)
                         {
@@ -770,7 +775,7 @@ public sealed partial class Campaign
                             if ((flags & 1) != 0 && !isNonCombatant) hostileCombatNearby++;
                             var hull = (Hull)grid.Hulls[k];
                             var duty = (Duty)grid.Duties[k];
-                            var matchup = WeaponMatchupTable[gunFamily * 6 + (int)hull];
+                            var matchup = matchups[(int)hull];
                             var targetDist = MathF.Sqrt(MathF.Max(1f, distSq));
                             var targetDir = delta / targetDist;
                             var distanceScore = 1f / (1f + targetDist / scorePreferredRange);
@@ -1067,6 +1072,11 @@ public sealed partial class Campaign
         var fired = 0;
         var gimbal = preparedGimbal ?? GimbalOffset(ship, target, fit.Gun, bearing);
 
+        // GunScale already budgets the whole battery. Split each pellet's
+        // integer damage exactly, including the remainder on low-power shots.
+        var bank = Catalog.Mounts(ship.Hull);
+        var lateral = new Vector2(-ship.Forward.Y, ship.Forward.X) * radius;
+        for (var mount = 0; mount < bank.Guns && mount < baseDamage; mount++)
         for (var i = 0; i < rounds && State.Shots.Count < ShotLimit; i++)
         {
             var baseSpread = rounds == 3 ? (i - 1) * 0.095f : 0f;
@@ -1080,7 +1090,7 @@ public sealed partial class Campaign
                 : 0f;
             var headingDelta = gimbal + baseSpread + bloom + jam;
             var heading = headingDelta == 0f ? ship.Forward : Unit(ship.Heading + headingDelta);
-            var spawn = ship.Position + heading * radius;
+            var spawn = ship.Position + heading * radius + lateral * bank.GunOffset(mount);
             State.Shots.Add(new()
             {
                 Owner = ship.Id,
@@ -1088,7 +1098,7 @@ public sealed partial class Campaign
                 Banner = ship.Banner,
                 Position = spawn,
                 Velocity = heading * (profile.Speed * pelletSpeedScale) + ship.Velocity * 0.4f,
-                Damage = baseDamage,
+                Damage = baseDamage / bank.Guns + (mount < baseDamage % bank.Guns ? 1 : 0),
                 TicksLeft = profile.Lifetime
             });
             Emit(NoticeKind.Shot, spawn, spawn + heading * 29, ship.Banner, source: ship.Id, emitter: fit.Gun);
@@ -1101,7 +1111,7 @@ public sealed partial class Campaign
             var impulse = fit.Gun switch
             {
                 Module.ArcLance => 1850f,
-                Module.Scattergun => 780f * fired,
+                Module.Scattergun => 780f * fired / bank.Guns,
                 _ => 920f
             };
             ship.Velocity -= ship.Forward * MathF.Min(TacticalRuntime.MaxRecoilDeltaV, impulse / mass);
@@ -1250,7 +1260,8 @@ public sealed partial class Campaign
                 StrikeSubsystem(hit, hullBefore - hit.HitPoints);
                 if (shot.Emitter == Module.ShieldLeech) Siphon(Find(shot.Owner), hit, shieldBefore);
                 sector.LastBattle = State.Tick;
-                if (State.Shots.Count - deferredShotRemovals == 0)
+                // A rescue can clear the entire volley while Damage is resolving.
+                if (State.Shots.Count <= deferredShotRemovals)
                 {
                     State.Shots.Clear();
                     deferredShotRemovals = 0;
@@ -1321,7 +1332,7 @@ public sealed partial class Campaign
             {
                 Hull.Capital => 0.24f,
                 Hull.Frigate => 0.15f,
-                Hull.Hauler => 0.10f,
+                Hull.Hauler or Hull.Lighter => 0.10f,
                 _ => 0.04f
             };
             var integrity = TacticalRuntime.HullRatio(ship);
@@ -1769,7 +1780,7 @@ public sealed partial class Campaign
             {
                 Hull.Capital => 2.15f,
                 Hull.Frigate => 3.55f,
-                Hull.Hauler => 2.85f,
+                Hull.Hauler or Hull.Lighter => 2.85f,
                 _ => 5.25f
             };
             var massFactor = Math.Clamp(185f / (mass + 85f), 0.72f, 1.25f);
@@ -1792,8 +1803,8 @@ public sealed partial class Campaign
 
         private static WeaponEnvelope[] BuildHullWeaponTable()
         {
-            var table = new WeaponEnvelope[6 * 32];
-            for (var hull = 0; hull < 6; hull++)
+            var table = new WeaponEnvelope[Catalog.Hulls.Length * 32];
+            for (var hull = 0; hull < Catalog.Hulls.Length; hull++)
             for (var gun = 0; gun < 32; gun++)
                 table[hull * 32 + gun] = GetWeaponEnvelope((Module)gun, StepTime, HullRadius((Hull)hull));
             return table;
@@ -1825,7 +1836,7 @@ public sealed partial class Campaign
 
         public static float WeaponHullMatchup(Module gun, Hull targetHull) => gun switch
         {
-            Module.ArcLance => targetHull switch { Hull.Capital => 1.22f, Hull.Frigate => 1.10f, Hull.Hauler => 1.0f, _ => 0.80f },
+            Module.ArcLance => targetHull switch { Hull.Capital => 1.22f, Hull.Frigate => 1.10f, Hull.Hauler or Hull.Lighter => 1.0f, _ => 0.80f },
             Module.Scattergun => targetHull switch { Hull.Capital => 0.88f, Hull.Frigate => 1.0f, _ => 1.14f },
             _ => 1f
         };
@@ -1918,7 +1929,7 @@ public sealed partial class Campaign
                 return Campaign.Unit(siegeAngle) * siegeRadius;
             }
 
-            var angle = (ship.Id.Value * 0.87f) + (ship.ActiveTicks % 60000) * (ship.Hull == Hull.Hauler ? 0.002f : 0.004f);
+            var angle = (ship.Id.Value * 0.87f) + (ship.ActiveTicks % 60000) * (ship.Hull is Hull.Hauler or Hull.Lighter ? 0.002f : 0.004f);
             var baseRadius = ship.Order.Duty switch { Duty.Mine => 550f, Duty.Haul => 240f, Duty.Assault => 340f, _ => 720f };
             var laneOffset = (Hash01(ship.Id.Value, 19, 3) - 0.5f) * 84f;
             return Campaign.Unit(angle) * MathF.Max(BerthRadius + 65f, baseRadius + laneOffset);
@@ -1931,7 +1942,7 @@ public sealed partial class Campaign
             {
                 Hull.Capital => 1.60f,
                 Hull.Frigate => 2.30f,
-                Hull.Hauler => 1.90f,
+                Hull.Hauler or Hull.Lighter => 1.90f,
                 _ => 3.10f
             };
             var mainAccel = maxSpeed * accelFactor * authority;
