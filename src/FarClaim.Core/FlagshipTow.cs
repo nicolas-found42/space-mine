@@ -76,6 +76,8 @@ public sealed partial class Campaign
         ship.TransitSeconds = 0;
         ship.TravelTicks = 0;
         ship.HitPoints = Math.Max(1, (int)MathF.Ceiling(ship.MaximumHull * FlagshipTowHull));
+        // The yard splints a broken keel to match the patched hull; torn-off sections wait for a full repair.
+        if (ship.Wear is { } wear) wear[(int)HullSection.Keel] = MathF.Min(wear[(int)HullSection.Keel], 1f - FlagshipTowHull);
         ship.Shield = 0;
         ship.ShieldDelay = 0;
         ship.Heat = 0;

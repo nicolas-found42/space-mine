@@ -1453,7 +1453,7 @@ public static partial class Catalog
         // Shield, survey, extraction, and weapon duty-cycle performance.
         var effectiveShields = shieldRating * powerEfficiency / env.ShieldLoadFactor;
         var effectiveScanRange = (scanRating > 0 ? fit.ScanRadius() : 0) * env.SensorMultiplier * powerEfficiency;
-        var extractionRate = beamRating * Mounts(hull).CuttingScale * fit.Cutting(false) * powerEfficiency * thermalThrottle / env.MiningDifficulty;
+        var extractionRate = beamRating * Mounts(hull, fit).CuttingScale * fit.Cutting(false) * powerEfficiency * thermalThrottle / env.MiningDifficulty;
 
         var gunScaleFactor = hullSpec.GunScaleMultiplier();
         var burstDps = (gunRating * gunVolleyCount * gunScaleFactor + auxiliaryRating) * powerEfficiency * thermalThrottle;

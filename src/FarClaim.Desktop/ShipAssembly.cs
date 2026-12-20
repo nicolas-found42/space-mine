@@ -11,7 +11,12 @@ internal readonly record struct ShipAssembly(Hull Keel, Hull Port, Hull Starboar
 {
     public static ShipAssembly Stock(Hull hull) => new(hull, hull, hull, hull, hull);
 
-    private sealed record Part(int Cell, float Aft, float Span, float Tool, float Gun);
+    public static ShipAssembly Resolve(Hull chassis, HullSections parts) => new(
+        parts.Keel ?? chassis, parts.Port ?? chassis, parts.Starboard ?? chassis,
+        parts.Engines ?? chassis, parts.Bridge ?? chassis);
+
+    // Guns and Tools are the across-keel offsets of the bank mounts cast into the keel, in the same units.
+    private sealed record Part(int Cell, float Aft, float Span, float Tool, float Gun, float[] Guns, float[] Tools);
     private static readonly Dictionary<Hull, Part> Parts = LoadParts();
 
     private static Dictionary<Hull, Part> LoadParts()
@@ -23,7 +28,9 @@ internal readonly record struct ShipAssembly(Hull Keel, Hull Port, Hull Starboar
         foreach (var hull in Catalog.Hulls)
             if (!parts.TryGetValue(hull, out var part) || part.Cell is < 0 or >= 9 || !cells.Add(part.Cell)
                 || part.Tool is <= 0 or >= 50 || Math.Abs(part.Gun) >= 50
-                || part.Aft is <= -50 or >= 0 || part.Span is <= 0 or >= 50)
+                || part.Aft is <= -50 or >= 0 || part.Span is <= 0 or >= 50
+                || part.Guns?.Length != Catalog.Mounts(hull).Guns || part.Tools?.Length != Catalog.Mounts(hull).Cutters
+                || part.Guns.Concat(part.Tools).Any(y => Math.Abs(y) >= 30))
                 throw new InvalidDataException($"Invalid ship part registration for {hull}.");
         return parts;
     }
@@ -33,6 +40,10 @@ internal readonly record struct ShipAssembly(Hull Keel, Hull Port, Hull Starboar
         var keel = Parts[Keel];
         return (new(keel.Tool * .01f, 0), new(keel.Gun * .01f, 0));
     }
+
+    // Across-keel offsets of the keel's gun and cutter wells, as fractions of the hull drawing.
+    public float GunSlot(int index) => Parts[Keel].Guns[index] * .01f;
+    public float ToolSlot(int index) => Parts[Keel].Tools[index] * .01f;
 
     public Vector2 Exhaust(int side)
     {

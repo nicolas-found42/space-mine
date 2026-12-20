@@ -1571,6 +1571,7 @@ internal sealed partial class FarClaimGame : Game
         var began = Stopwatch.GetTimestamp();
         if (benchmarkProbe) OnBenchmarkDraw(began);
         if (art.RefreshPalette(campaign)) ClearFragmentTextures();
+        art.BeginModels();
         var capture = captureNext is not null;
         BeginTextContrastLog(capture);
         RetireFragments();

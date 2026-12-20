@@ -68,7 +68,7 @@ internal sealed partial class FarClaimGame
             var index = Array.FindIndex(fleet, item => item.Id == ship.Id);
             freightCarrier = fleet[(index + 1) % fleet.Length].Id;
         }, fleet.Length > 1, disabledReason: "NO OTHER CARRIER AVAILABLE");
-        draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(414, 322), 36, 36, 0, Color.White);
+        draw.Sprite(art.Model(ship), new(414, 322), 36, 36, 0, Color.White);
         Label($"HOLD {ship.Cargo.Total}/{ship.Capacity} T", 444, 309);
         Segments(444, 331, 137, 6, ship.Cargo.Total / (float)ship.Capacity, Cyan, 10);
         if (ship.Id != campaign.Flagship.Id)

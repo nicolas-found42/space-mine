@@ -222,9 +222,11 @@ internal static class MiningOperationsScenarios
             return body.Cast(ship.Position - rock.Position, axis, Vector2.Distance(ship.Position, pocket), out _, out _);
         }
         Check.That(FacedPocket(), "The closed pocket already admitted a ray.");
-        for (var tick = 0; tick < 100 && game.State.Progress.HandMined == 0; tick++)
+        // A needle beam bores straight through the near wall. It opens the pocket
+        // without first having to free tons of the rim around the contact.
+        for (var tick = 0; tick < 100 && FacedPocket(); tick++)
             game.Step(new() { Mine = true, Brake = true });
-        Check.That(game.State.Progress.HandMined == 4 && !FacedPocket(),
+        Check.That(!FacedPocket() && game.Local.Rocks.Where(r => r.Body?.Source == rock.Id.Value).Sum(r => r.Units) >= 18,
             "A directed cut did not open the pocket's front face.");
     }
 

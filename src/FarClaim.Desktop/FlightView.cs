@@ -1076,7 +1076,7 @@ internal sealed partial class FarClaimGame
             DrawHullGlyph(ship, position, aim, tint);
             return;
         }
-        if (!ship.Docked && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.56f))
+        if (!ship.Docked && !ship.Lost(HullSection.Engines) && (!compressedContacts || player) && ClearFlightBounds(ship.Position, size * 1.56f))
             DrawDrive(ship, position, aim, size, Procedural.Pigment(ship.Fit.Paintwork.Trail, tint), player);
         DrawShipAssembly(ship, position, size, ship.Heading, player || !compressedContacts,
             sectorLight: player || !compressedContacts ? campaign.Spec(ship.Sector).Biome : null, live: true);
@@ -1090,7 +1090,7 @@ internal sealed partial class FarClaimGame
                 draw.Circle(position, size * .57f, energy, 2, 24);
             else
             {
-                var hull = art.PaintedHull(ship.Banner, ship.Hull, ship.Fit.Paintwork);
+                var hull = art.Model(ship);
                 draw.Sprite(art.HullRim(hull).Shield(GraphicsDevice), position, size * 1.09f, size * 1.09f, ship.Heading, energy);
             }
         }
@@ -1112,7 +1112,7 @@ internal sealed partial class FarClaimGame
             DrawModularHull(ship, center, size, heading);
         else
         {
-            var texture = art.PaintedHull(ship.Banner, ship.Hull, ship.Fit.Paintwork);
+            var texture = art.Model(ship);
             draw.Sprite(texture, center, size, size, heading, Color.White);
             if (sectorLight is { } biome && !engineering)
                 DrawSectorRim(art.HullRim(texture), center, size, heading, biome, 50);
@@ -1120,7 +1120,7 @@ internal sealed partial class FarClaimGame
         var axis = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
         var forward = axis * size;
         var across = new Vector2(-forward.Y, forward.X);
-        DrawDriveHardware(ship, center, axis, size);
+        if (!ship.Lost(HullSection.Engines)) DrawDriveHardware(ship, center, axis, size);
         var fit = proposedFit ?? ship.Fit;
         if (ship.Fit.Frame != default && !ship.Fit.Frame.Layout.Custom)
             DrawFramePlates(ship, center, forward, across, size);
@@ -1133,9 +1133,11 @@ internal sealed partial class FarClaimGame
         {
             if (fit.Rigs.Dorsal != RigKit.Empty)
                 DrawUtilityMount(fit.Rigs.Dorsal, center, forward, across, size, fit.Rigs.DorsalOffline,
-                    ship.Heat >= 60, ship.Fit.Frame.Layout, ship.Hull, ship.Banner, dorsal: true);
-            DrawUtilityMount(fit.Rigs.Port, center, forward, -across, size, fit.Rigs.PortOffline, ship.Heat >= 60, ship.Fit.Frame.Layout, ship.Hull, ship.Banner);
-            DrawUtilityMount(fit.Rigs.Starboard, center, forward, across, size, fit.Rigs.StarboardOffline, ship.Heat >= 60, ship.Fit.Frame.Layout, ship.Hull, ship.Banner);
+                    ship.Heat >= 60, ship, dorsal: true);
+            if (!ship.Lost(HullSection.Port))
+                DrawUtilityMount(fit.Rigs.Port, center, forward, -across, size, fit.Rigs.PortOffline, ship.Heat >= 60, ship);
+            if (!ship.Lost(HullSection.Starboard))
+                DrawUtilityMount(fit.Rigs.Starboard, center, forward, across, size, fit.Rigs.StarboardOffline, ship.Heat >= 60, ship);
         }
         DrawDeckEquipment(ship, fit, center, forward, across, size, heading, engineering);
         DrawShipWeapons(ship, fit, center, forward, across, size, detail, live);
@@ -1418,7 +1420,7 @@ internal sealed partial class FarClaimGame
                 DrawMark(CommodityMarks[(int)seam.Material], pt + new Vector2(-radius + 9, -radius + 8), 6, artColor);
                 if (seam.TraceRemaining > 0)
                     DrawMark(Mark.Relics, pt + new Vector2(radius - 9, -radius + 8), 5, Ink.Mint);
-                var sweep = Math.Clamp(seam.Fracture / Campaign.Hardness(seam), 0, 1) * MathHelper.PiOver2;
+                var sweep = Campaign.SpallProgress(seam) * MathHelper.PiOver2;
                 draw.Arc(pt, radius - 1, MathHelper.PiOver4, sweep, artColor, 2.3f, 14);
             }
             sortieTargetPresented = true;

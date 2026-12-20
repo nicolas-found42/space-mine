@@ -356,7 +356,9 @@ public sealed partial class Campaign
             body.Push(-impulse, arm, mass);
             if (speed <= FlightDynamics.ImpactThreshold) continue;
             var damage = FlightDynamics.ImpactDamage(shipMass, speed);
-            if (damage > 0) Damage(ship, damage, point, ship.Banner, contact: ImpactOutcome.Scrape);
+            if (damage > 0)
+                Damage(ship, damage, point, ship.Banner, contact: ImpactOutcome.Scrape, severity: MathF.Min(2.2f,
+                    speed * speed / (4f * FlightDynamics.ImpactThreshold * FlightDynamics.ImpactThreshold)), travel: -relative);
             else Emit(NoticeKind.Hit, point, ship.Position, ship.Banner, impact: ImpactOutcome.Scrape, subject: ship.Id);
             if (damage >= 4)
             {

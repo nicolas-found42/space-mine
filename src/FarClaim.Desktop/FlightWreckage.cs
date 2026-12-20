@@ -1,98 +1,108 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 
 namespace FarClaim.Desktop;
 
 internal sealed partial class FlightEffects
 {
-    // Hull fragments and smoke from a lost ship. Both start from the hull's own velocity, so a wreck keeps
-    // travelling the way the ship was flying instead of popping in place. They live outside the spark pool
-    // because they last seconds, coast with little drag, and smoke must be drawn with alpha, not added light.
-    private struct Shard
+    // Hull sections that broke away. A lost ship does not explode: each section it still carried separates
+    // and drifts on as a dark, unpowered piece of the same hull, and a section torn off a live ship leaves the
+    // same way. Every piece starts from the hull's own motion (v + ω × r) plus a gentle push away from the
+    // keel, spins slowly, glows briefly along the torn seam and fades out after it has drifted clear.
+    private struct Hulk
     {
-        public Vector2 Position, Velocity;
-        public float Angle, Spin, Length, Width, Life, Total;
-        public Color Color;
+        public Texture2D Image;
+        public Vector2 Position, Velocity, Center;
+        public float Angle, Spin, Size, Life, Total;
     }
 
-    private struct Puff
+    private struct Ember
     {
         public Vector2 Position, Velocity;
-        public float Radius, Grow, Life, Total;
+        public float Life, Total;
     }
 
-    private const int ShardLimit = 160;
-    private const int PuffLimit = 120;
-    private const float WreckDrag = .32f;           // 1/s: fragments keep most of the hull's momentum for seconds
-    private const float SmokeDrag = .9f;            // 1/s: smoke sheds the hull's momentum faster than metal
-    private static readonly Color Smoke = new(74, 78, 86);
-    private static readonly Color Scorch = new(46, 44, 46);
-    private readonly Shard[] shards = new Shard[ShardLimit];
-    private readonly Puff[] puffs = new Puff[PuffLimit];
-    private int shardCount;
-    private int puffCount;
+    private const int HulkLimit = 48;
+    private const int EmberLimit = 96;
+    private const float HulkDrag = .05f;            // 1/s: a torn section keeps nearly all of the hull's momentum
+    private const float HulkLife = 16f;             // s
+    private const float HulkFade = 3f;              // s at the end of its life
+    private const float SeparationSpeed = 11f;      // u/s pushed away from the keel
+    private readonly Hulk[] hulks = new Hulk[HulkLimit];
+    private readonly Ember[] embers = new Ember[EmberLimit];
+    private int hulkCount;
+    private int emberCount;
 
-    public int WreckShards => shardCount;
-    public int SmokePuffs => puffCount;
+    public int Hulks => hulkCount;
+    public int Embers => emberCount;
 
-    public Vector2 WreckCentroid()
+    public Vector2 HulkCentroid()
     {
-        if (shardCount == 0) return Vector2.Zero;
+        if (hulkCount == 0) return Vector2.Zero;
         var sum = Vector2.Zero;
-        for (var i = 0; i < shardCount; i++) sum += shards[i].Position;
-        return sum / shardCount;
+        for (var i = 0; i < hulkCount; i++) sum += hulks[i].Position;
+        return sum / hulkCount;
     }
 
-    public float MaxShardSpin()
+    public float MaxHulkSpin()
     {
         var spin = 0f;
-        for (var i = 0; i < shardCount; i++) spin = MathF.Max(spin, MathF.Abs(shards[i].Spin));
+        for (var i = 0; i < hulkCount; i++) spin = MathF.Max(spin, MathF.Abs(hulks[i].Spin));
         return spin;
+    }
+
+    // Widest gap between any two pieces, to prove they separate.
+    public float HulkSpread()
+    {
+        var spread = 0f;
+        for (var i = 0; i < hulkCount; i++)
+            for (var j = i + 1; j < hulkCount; j++)
+                spread = MathF.Max(spread, Vector2.Distance(hulks[i].Position, hulks[j].Position));
+        return spread;
     }
 
     private void ClearWreckage()
     {
-        shardCount = 0;
-        puffCount = 0;
+        hulkCount = 0;
+        emberCount = 0;
     }
 
-    public void ShipKill(Vector2 at, Vector2 hullVelocity, float radius, Color tint, bool reduced)
+    // One section leaving its hull. `center` is the section's centre of area in hull-size fractions (X toward
+    // the prow, Y toward starboard), `hull` the hull centre, `heading` and `turn` its pose and turn rate.
+    public void Separate(Texture2D image, Vector2 center, Vector2 hull, float heading, Vector2 hullVelocity, float turn,
+        float size, bool reduced)
     {
-        if (!float.IsFinite(at.X) || !float.IsFinite(at.Y) || !float.IsFinite(hullVelocity.X) || !float.IsFinite(hullVelocity.Y)) return;
-        radius = Math.Clamp(radius, 12f, 60f);
-        var plate = Ink.Mix(tint, Scorch, .55f);
-        var pieces = reduced ? 4 : 6 + (int)(radius / 5);
-        for (var i = 0; i < pieces && shardCount < ShardLimit; i++)
+        if (image is null || !float.IsFinite(hull.X) || !float.IsFinite(hull.Y) || !float.IsFinite(hullVelocity.X) ||
+            !float.IsFinite(hullVelocity.Y) || !float.IsFinite(heading) || !float.IsFinite(size)) return;
+        if (hulkCount == HulkLimit) Array.Copy(hulks, 1, hulks, 0, --hulkCount);
+        var forward = new Vector2(MathF.Cos(heading), MathF.Sin(heading));
+        var across = new Vector2(-forward.Y, forward.X);
+        var arm = (forward * center.X + across * center.Y) * size;
+        var outward = arm.LengthSquared() > 1e-3f ? Vector2.Normalize(arm) : forward;
+        turn = float.IsFinite(turn) ? turn : 0;
+        hulks[hulkCount++] = new()
         {
-            var angle = MathF.Tau * (i + random.NextSingle() * .8f) / pieces;
-            var out01 = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
-            var mass = .5f + random.NextSingle();
-            var total = 1.7f + random.NextSingle() * 1.3f;
-            shards[shardCount++] = new()
-            {
-                Position = at + out01 * radius * (.2f + .35f * random.NextSingle()),
-                // Light pieces leave fastest; every piece carries the hull's own drift.
-                Velocity = hullVelocity + out01 * ((reduced ? 22f : 38f) + 52f * random.NextSingle()) / MathF.Sqrt(mass),
-                Angle = random.NextSingle() * MathF.Tau,
-                Spin = (random.NextSingle() - .5f) * (reduced ? 0f : 7f) / mass,
-                Length = radius * (.22f + .3f * mass),
-                Width = 2.2f + 1.6f * mass,
-                Life = total,
-                Total = total,
-                Color = plate,
-            };
-        }
-        var clouds = reduced ? 3 : 7;
-        for (var i = 0; i < clouds && puffCount < PuffLimit; i++)
+            Image = image,
+            Center = center,
+            Position = hull + arm,
+            Velocity = hullVelocity + new Vector2(-arm.Y, arm.X) * turn + outward * (reduced ? SeparationSpeed * .5f : SeparationSpeed),
+            Angle = heading,
+            // Pieces keep the hull's turn; a light piece far from the keel picks up a little more.
+            Spin = turn + (reduced ? 0f : (random.NextSingle() - .5f) * .5f),
+            Size = size,
+            Life = HulkLife,
+            Total = HulkLife,
+        };
+        var seam = hull + arm * .45f;
+        var sparks = reduced ? 2 : 6;
+        for (var i = 0; i < sparks && emberCount < EmberLimit; i++)
         {
             var angle = random.NextSingle() * MathF.Tau;
-            var out01 = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
-            var total = 2.1f + random.NextSingle() * 1.2f;
-            puffs[puffCount++] = new()
+            var total = .5f + random.NextSingle() * .6f;
+            embers[emberCount++] = new()
             {
-                Position = at + out01 * radius * .3f * random.NextSingle(),
-                Velocity = hullVelocity * .7f + out01 * (8f + 22f * random.NextSingle()),
-                Radius = radius * (.5f + .3f * random.NextSingle()),
-                Grow = reduced ? 8f : 16f + 14f * random.NextSingle(),
+                Position = seam + across * ((random.NextSingle() - .5f) * size * .25f),
+                Velocity = hullVelocity + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (8f + 16f * random.NextSingle()),
                 Life = total,
                 Total = total,
             };
@@ -101,69 +111,56 @@ internal sealed partial class FlightEffects
 
     private void UpdateWreckage(float dt)
     {
-        var keep = MathF.Exp(-WreckDrag * dt);
-        var glide = (1f - keep) / WreckDrag;
-        for (var i = shardCount - 1; i >= 0; i--)
+        var keep = MathF.Exp(-HulkDrag * dt);
+        var glide = (1f - keep) / HulkDrag;
+        for (var i = hulkCount - 1; i >= 0; i--)
         {
-            ref var shard = ref shards[i];
-            shard.Life -= dt;
-            if (shard.Life <= 0)
+            ref var hulk = ref hulks[i];
+            hulk.Life -= dt;
+            if (hulk.Life <= 0)
             {
-                shard = shards[--shardCount];
+                hulk = hulks[--hulkCount];
                 continue;
             }
-            shard.Position += shard.Velocity * glide;
-            shard.Velocity *= keep;
-            shard.Angle += shard.Spin * dt;
+            hulk.Position += hulk.Velocity * glide;
+            hulk.Velocity *= keep;
+            hulk.Angle += hulk.Spin * dt;
         }
-        var smokeKeep = MathF.Exp(-SmokeDrag * dt);
-        var smokeGlide = (1f - smokeKeep) / SmokeDrag;
-        for (var i = puffCount - 1; i >= 0; i--)
+        for (var i = emberCount - 1; i >= 0; i--)
         {
-            ref var puff = ref puffs[i];
-            puff.Life -= dt;
-            if (puff.Life <= 0)
+            ref var ember = ref embers[i];
+            ember.Life -= dt;
+            if (ember.Life <= 0)
             {
-                puff = puffs[--puffCount];
+                ember = embers[--emberCount];
                 continue;
             }
-            puff.Position += puff.Velocity * smokeGlide;
-            puff.Velocity *= smokeKeep;
-            puff.Radius += puff.Grow * dt;
+            ember.Position += ember.Velocity * dt;
         }
     }
 
-    // Drawn in the alpha-blended world pass so smoke darkens what is behind it.
+    // Drawn in the alpha-blended world pass, under live hulls.
     public void DrawWreckage(Drawing draw, Matrix projection, Rectangle safe)
     {
-        if (shardCount == 0 && puffCount == 0) return;
+        if (hulkCount == 0 && emberCount == 0) return;
         var zoom = projection.M11;
-        for (var i = 0; i < puffCount; i++)
+        for (var i = 0; i < hulkCount; i++)
         {
-            ref readonly var puff = ref puffs[i];
-            var reveal = RevealProjected(puff.Position, projection, safe, puff.Radius, zoom);
+            ref readonly var hulk = ref hulks[i];
+            var reveal = RevealProjected(hulk.Position, projection, safe, hulk.Size, zoom);
             if (reveal <= 0f) continue;
-            var fraction = puff.Life / puff.Total;
-            // Thickens quickly, then thins out as it spreads.
-            var density = MathF.Min(1f, (1f - fraction) * 7f) * fraction;
-            draw.Glow(puff.Position, puff.Radius * 2.4f, Ink.Alpha(Smoke, (int)(150 * density * reveal)));
+            var fade = MathF.Min(1f, hulk.Life / HulkFade) * reveal;
+            var forward = new Vector2(MathF.Cos(hulk.Angle), MathF.Sin(hulk.Angle));
+            var across = new Vector2(-forward.Y, forward.X);
+            // The texture spans the whole hull; place its middle so the section sits on its own centre.
+            var middle = hulk.Position - (forward * hulk.Center.X + across * hulk.Center.Y) * hulk.Size;
+            draw.Sprite(hulk.Image, middle, hulk.Size, hulk.Size, hulk.Angle, Color.White * fade);
         }
-        for (var i = 0; i < shardCount; i++)
+        for (var i = 0; i < emberCount; i++)
         {
-            ref readonly var shard = ref shards[i];
-            var reveal = RevealProjected(shard.Position, projection, safe, shard.Length, zoom);
-            if (reveal <= 0f) continue;
-            var fraction = shard.Life / shard.Total;
-            var fade = MathF.Min(1f, fraction * 4f) * reveal;
-            var along = new Vector2(MathF.Cos(shard.Angle), MathF.Sin(shard.Angle)) * (shard.Length * .5f);
-            draw.Line(shard.Position - along, shard.Position + along, Ink.Alpha(shard.Color, (int)(235 * fade)), shard.Width);
-            // The torn edge glows while hot and cools over the first part of the flight.
-            var heat = MathF.Max(0f, fraction - .45f) / .55f;
-            if (heat > 0f)
-            {
-                var edge = Color.Lerp(Ink.Amber, Color.White, heat * .4f);
-                draw.AaLine(shard.Position - along * .8f, shard.Position + along * .8f, Ink.Alpha(edge, (int)(200 * heat * fade)), 1.2f);
-            }
+            ref readonly var ember = ref embers[i];
+            var heat = ember.Life / ember.Total;
+            draw.Glow(ember.Position, 3f + 3f * heat, Ink.Alpha(Color.Lerp(Ink.Amber, Color.White, heat * .3f), (int)(170 * heat)));
         }
     }
 }

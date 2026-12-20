@@ -231,6 +231,8 @@ internal static class CombatSimulationScenarios
             player.Position = new(0, 600);
             player.Velocity = default;
             player.HitPoints = Catalog.Ship(player.Hull).HullPoints;
+            player.Wear = null;
+            player.Severed = 0;
             var from = player.Position + new Vector2(-420, 30);
             game.State.Shots.Add(new()
             {
@@ -453,10 +455,14 @@ internal static class CombatSimulationScenarios
             Health(drifter) == drifterHealth && Health(neighbour) == neighbourHealth,
             "A slow overlap did not part softly.");
 
-        // One banner flies formation through itself, and a berthed hull is never shoved.
+        // The flagship's own traffic gives way to it without either hull taking damage, and a berthed hull is
+        // never shoved.
         var (wing, lead, wingmate) = Meet(Banner.Freehold, new(25, 0), default);
+        var wingmateHealth = Health(wingmate);
         Check.Tick(wing, 10);
         Check.That(lead.Velocity == Vector2.Zero, "A same-banner hull shoved the flagship.");
+        Check.That(Vector2.Distance(lead.Position, wingmate.Position) > 30 && Health(wingmate) == wingmateHealth,
+            "The flagship's own wingmate did not give way softly.");
         var (berth, docked, visitor) = Meet(Banner.Cinder, new(25, 0), default);
         docked.Docked = true;
         Check.Tick(berth, 10);

@@ -573,7 +573,7 @@ public sealed partial class Campaign
             {
                 var sensorRange = shipDuty is Duty.Assault or Duty.Patrol ? 860f : shipDuty == Duty.Escort ? 760f : 480f;
                 if (ship.Hull == Hull.Capital) sensorRange += 120f;
-                if (ship.Fault == Subsystem.Sensors) sensorRange *= MathF.Max(.5f, SubsystemOutput(ship, Subsystem.Sensors));
+                if (ship.Fault == Subsystem.Sensors || ship.Wear is not null) sensorRange *= MathF.Max(.5f, SubsystemOutput(ship, Subsystem.Sensors));
                 var rangeSq = sensorRange * sensorRange;
                 var enemies = warMasks[(int)shipBanner];
                 var minX = ShipGrid.CellAt(center.X - sensorRange);
@@ -1074,7 +1074,7 @@ public sealed partial class Campaign
 
         // GunScale already budgets the whole battery. Split each pellet's
         // integer damage exactly, including the remainder on low-power shots.
-        var bank = Catalog.Mounts(ship.Hull);
+        var bank = Catalog.Mounts(ship);
         var lateral = new Vector2(-ship.Forward.Y, ship.Forward.X) * radius;
         for (var mount = 0; mount < bank.Guns && mount < baseDamage; mount++)
         for (var i = 0; i < rounds && State.Shots.Count < ShotLimit; i++)
@@ -1256,8 +1256,9 @@ public sealed partial class Campaign
                 var shieldBefore = hit.Shield;
                 var hullBefore = hit.HitPoints;
                 Damage(hit, effectiveDamage, impactPoint, shot.Banner, IsPortFire(shot) ? null : shot.Owner,
-                    type: WeaponDamageType(shot.Emitter));
-                StrikeSubsystem(hit, hullBefore - hit.HitPoints);
+                    type: WeaponDamageType(shot.Emitter), severity: ImpactSeverity(hit, impactPoint, relVel, shotSpeed),
+                    travel: relVel);
+                StrikeSubsystem(hit, hullBefore - hit.HitPoints, impactPoint);
                 if (shot.Emitter == Module.ShieldLeech) Siphon(Find(shot.Owner), hit, shieldBefore);
                 sector.LastBattle = State.Tick;
                 // A rescue can clear the entire volley while Damage is resolving.
@@ -1294,7 +1295,8 @@ public sealed partial class Campaign
     }
 
     private void Damage(Ship ship, int amount, Vector2 impact, Banner attacker, ShipId? source = null,
-        ImpactOutcome contact = ImpactOutcome.None, bool allowEscort = true, DamageType type = DamageType.Kinetic)
+        ImpactOutcome contact = ImpactOutcome.None, bool allowEscort = true, DamageType type = DamageType.Kinetic,
+        float severity = 0, Vector2 travel = default)
     {
         if (!ship.Alive || amount <= 0) return;
         if (allowEscort && IsWard(ship) && Hostile(ship.Banner, attacker)) amount -= ShareWardHit(ship, amount, attacker, source);
@@ -1339,6 +1341,10 @@ public sealed partial class Campaign
             var effectiveArmor = baseArmor * (0.35f + 0.65f * integrity);
             hullDamage = Math.Max(1, (int)MathF.Round(spillover * hullMultiplier * (1f - effectiveArmor) * CompanyHullDamageFactor(ship)));
             ship.HitPoints = Math.Max(0, ship.HitPoints - hullDamage);
+            // Only blows with a known point of contact wear a section; area and system damage stay global.
+            if (severity > 0)
+                WearSection(ship, impact, hullDamage, type, severity,
+                    TacticalRuntime.NormalizeOrZero(travel) * MathF.Min(70f, 8f + hullDamage * 3f));
             if (ship.Withdrawal is { Phase: WithdrawalPhase.Spooling, Extended: false } escaping)
                 ship.Withdrawal = escaping with { ReadyAt = escaping.ReadyAt + TicksPerSecond, Extended = true };
         }
@@ -1368,8 +1374,10 @@ public sealed partial class Campaign
         if (ship.Freight is { } freight) ReleaseFreight(ship, freight, FreightOutcome.VesselLost);
         ClosePosting(ship, PostingOutcome.Lost);
         TrackProofDischarge(ship, ship.Sector, Material.Cells, ship.Cargo.Cells, intoDepot: false);
-        // The subject lets the client throw hull fragments with the lost ship's own drift.
-        if (ship.Sector == Flagship.Sector) Emit(NoticeKind.Break, ship.Position, default, ship.Banner, Material.Alloy, subject: ship.Id);
+        // No explosion: the sections still attached separate and drift on with the hull's own momentum.
+        if (ship.Sector == Flagship.Sector)
+            Emit(NoticeKind.Break, ship.Position, ship.Position + ship.Velocity, ship.Banner, Material.Alloy, subject: ship.Id,
+                sections: (byte)(AllSections & ~ship.Severed));
         var cargoDrift = ship.Velocity * 0.35f;
         foreach (var material in Catalog.Materials)
         {
@@ -1453,6 +1461,7 @@ public sealed partial class Campaign
         ship.ModuleWear = null;
         ship.OverheatMask = 0;
         ClearFault(ship);
+        RestoreSections(ship);
         ship.HitPoints = ship.MaximumHull;
         ship.Shield = ship.MaximumShield;
         State.Wing = default;

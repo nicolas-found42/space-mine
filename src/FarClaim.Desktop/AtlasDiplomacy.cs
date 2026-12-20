@@ -142,7 +142,7 @@ internal sealed partial class FarClaimGame
                 $"CORRIDOR {impact.Before.Transfer.Length} → {impact.After.Transfer.Length} HOPS";
             var ship = campaign.Find(impact.Ship);
             if (ship is null) continue;
-            draw.Sprite(art.Ship(ship.Banner, ship.Hull), new(1051, y + 15), 25, 25, 0, Color.White);
+            draw.Sprite(art.Model(ship), new(1051, y + 15), 25, 25, 0, Color.White);
             DrawTrimmed(ship.Name, 1070, y, impact.After.CommittedHop is null ? 310 : 212, 14, Ink.Text);
             if (impact.After.CommittedHop is { } hop)
                 draw.Right($"LOCKED {campaign.Spec(hop).Mark}", 1383, y + 1, 11, Ink.Dim);

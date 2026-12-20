@@ -352,11 +352,17 @@ internal sealed partial class Pilot(int seed, bool recordProof = false, Campaign
         }
         int Held() => material is { } kind ? Ship.Cargo[kind] : Ship.Cargo.Total;
         var initial = Held();
+        var source = rock.Shape.Source;
         var batches = 0;
         for (; batches < FlightLaw.MiningBatches && Held() - initial < quantity && Ship.Cargo.Total < Ship.Capacity; batches++)
         {
-            Tick(FlightLaw.MiningBatchTicks, new(0, 0, true, batches == 0, !assay, false, rock.Position, Assay: assay));
-            if (!Game.Local.Rocks.Contains(rock) && Game.Local.Flotsam.Count == 0) break;
+            // A bore channel lets the beam pass through the rock and can sever it.
+            // Re-aim at the nearest remaining piece each burst, as a pilot would.
+            var piece = Game.Local.Rocks.Where(r => r == rock || r.Body?.Source == source)
+                .OrderBy(r => Vector2.DistanceSquared(r.Position, Ship.Position)).FirstOrDefault();
+            if (piece == null && Game.Local.Flotsam.Count == 0) break;
+            var aim = piece?.Shape.AimPoint(piece.Position, Ship.Position) ?? rock.Position;
+            Tick(FlightLaw.MiningBatchTicks, new(0, 0, true, batches == 0, !assay, false, aim, Assay: assay));
         }
         if (material is not null) return;
         Check.That(Held() > initial,

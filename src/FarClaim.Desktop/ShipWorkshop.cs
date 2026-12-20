@@ -45,7 +45,7 @@ internal sealed partial class FarClaimGame
         if (workshopShip == ship) return;
         paletteOrder = null;
         workshopShip = ship;
-        detailing = cargoPage = framePage = handlingStats = layoutPage = ghostDoctrine = false;
+        detailing = cargoPage = framePage = handlingStats = layoutPage = sectionsPage = ghostDoctrine = false;
         if (portraitConsole) FitViewport();
         ResetLibrary();
         excluded.Clear();
@@ -128,7 +128,7 @@ internal sealed partial class FarClaimGame
     {
         paletteOrder = null;
         deleting = null;
-        cargoPage = framePage = layoutPage = false;
+        cargoPage = framePage = layoutPage = sectionsPage = false;
         ghostDoctrine = false;
         editing = null;
         sharing = blueprintLab = communityListings = false;
@@ -195,6 +195,7 @@ internal sealed partial class FarClaimGame
             case Bench.Parts:
                 if (cargoPage) DrawCargoGear(ship);
                 else if (layoutPage) DrawHullLayout();
+                else if (sectionsPage) DrawHullSections();
                 else if (framePage) DrawFrame();
                 else DrawDraftParts(current);
                 break;
@@ -338,9 +339,8 @@ internal sealed partial class FarClaimGame
         Row("DRIVE HEAT/S", $"{before.ThrustHeatPerSecond:+0.0;-0.0;0}", $"{after.ThrustHeatPerSecond:+0.0;-0.0;0}");
         Row("SCAN U", $"{current.ScanRadius()}", $"{Draft.ScanRadius()}");
         Row("CUT REACH U", $"{current.Tune.Reach(current.Beam)}", $"{Draft.Tune.Reach(Draft.Beam)}");
-        var bank = Catalog.Mounts(hull);
-        Row("CUT RATE", $"{Catalog.Part(current.Beam).Rating * current.Cutting(false) * bank.CuttingScale:0.0}",
-            $"{Catalog.Part(Draft.Beam).Rating * Draft.Cutting(false) * bank.CuttingScale:0.0}");
+        Row("CUT RATE", $"{Catalog.Part(current.Beam).Rating * current.Cutting(false) * Catalog.Mounts(hull, current).CuttingScale:0.0}",
+            $"{Catalog.Part(Draft.Beam).Rating * Draft.Cutting(false) * Catalog.Mounts(hull, Draft).CuttingScale:0.0}");
         Row("SHIELD", $"{Catalog.Part(current.Shield).Rating}", $"{mockup.MaximumShield}");
     }
 }

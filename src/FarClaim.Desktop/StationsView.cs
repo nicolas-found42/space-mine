@@ -1334,7 +1334,7 @@ internal sealed partial class FarClaimGame
             Slot.Plant => PlantSocket,
             _ => Vector2.Zero
         };
-        var bank = Catalog.Mounts(ship.Hull);
+        var bank = Catalog.Mounts(ship);
         var linked = slot switch { Slot.Gun => bank.Guns, Slot.Beam => bank.Cutters, _ => 1 };
         Vector2 Socket(int index)
         {

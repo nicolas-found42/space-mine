@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace FarClaim.Core;
 
 // Light subsystem damage (research note 39: hull hits that "knock out engines, weapons or shields"). A heavy
@@ -23,18 +25,20 @@ public sealed partial class Campaign
     // (emergency steerage) and 0 for the rest.
     public static float SubsystemOutput(Ship ship, Subsystem system)
     {
-        if (system == Subsystem.None || ship.Fault != system) return 1f;
-        if (ship.FaultTicks == 0) return ship.FaultLasting ? DegradedOutput : 1f;
-        return system == Subsystem.Drive ? OfflineDrive : 0f;
+        var sections = SectionOutput(ship, system);
+        if (system == Subsystem.None || ship.Fault != system) return sections;
+        if (ship.FaultTicks == 0) return sections * (ship.FaultLasting ? DegradedOutput : 1f);
+        return sections * (system == Subsystem.Drive ? OfflineDrive : 0f);
     }
 
     // A hull hit at least 6% of the hull (minimum 8) rolls for a fault, unless a subsystem is already offline.
-    private void StrikeSubsystem(Ship ship, float hullDamage)
+    private void StrikeSubsystem(Ship ship, float hullDamage, Vector2 impact)
     {
         if (!ship.Alive || ship.Docked || ship.FaultTicks > 0 || hullDamage < MathF.Max(8f, ship.MaximumHull * .06f)) return;
         var roll = TacticalRuntime.Hash01(ship.Id.Value, State.Tick, 4409);
         if (roll >= FaultChance) return;
-        var system = (Subsystem)(1 + (int)(roll / FaultChance * 4f) % 4);
+        // The struck section decides which system the shock reaches.
+        var system = SectionSystem(SectionAt(ship, impact));
         var lasting = ship.HitPoints < ship.MaximumHull * FaultLastingHull;
         ship.Fault = system;
         ship.FaultTicks = FaultMinimumTicks +

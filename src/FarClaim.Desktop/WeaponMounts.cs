@@ -14,7 +14,7 @@ internal sealed partial class FarClaimGame
     private static (Vector2 Tool, Vector2 Gun) WeaponSockets(Ship ship)
     {
         var layout = ship.Fit.Frame.Layout;
-        if (!layout.Custom) return ShipAssembly.Stock(ship.Hull).Hardpoints();
+        if (!layout.Custom) return ShipAssembly.Resolve(ship.Hull, ship.Fit.Frame.Sections).Hardpoints();
         // The bow keel cell is always occupied. The bridge may have moved off the center trunk.
         var bow = HullFootprint.Offset(HullLayout.Bow).X * .151f;
         var gun = layout.BridgeCell == HullLayout.Bridge ? -.058f : .015f;
@@ -51,14 +51,18 @@ internal sealed partial class FarClaimGame
         Vector2 At(Vector2 point) => center + forward * point.X + across * point.Y;
         var gunOffline = live && (Campaign.OverheatOutputMultiplier(ship, Slot.Gun) <= 0 ||
             Campaign.SubsystemOutput(ship, Subsystem.Gun) <= 0);
-        var bank = Catalog.Mounts(ship.Hull);
+        var bank = Catalog.Mounts(ship);
         var worldScale = live ? size : FlagshipHullScale(ship);
+        // A stock or sectioned hull has its gun barbettes and cutter cowlings cast into the keel, so only the
+        // moving receiver and emitter are drawn. A panel grid has no castings and keeps the bolted fittings.
+        var seated = !layout.Custom;
+        var keel = ShipAssembly.Resolve(ship.Hull, ship.Fit.Frame.Sections);
         for (var i = 0; i < bank.Guns; i++)
         {
-            var offset = bank.GunOffset(i) * Campaign.ShipRadius(ship) / worldScale;
+            var offset = seated ? keel.GunSlot(i) : bank.GunOffset(i) * Campaign.ShipRadius(ship) / worldScale;
             var foot = At(gun) + across * offset;
-            if (offset != 0) draw.Line(At(gun), foot, MountSteel, size * .048f);
-            DrawGunMount(ship, fit.Gun, foot, forward, size, armor, detail, live, false, gunOffline);
+            if (offset != 0 && !seated) draw.Line(At(gun), foot, MountSteel, size * .048f);
+            DrawGunMount(ship, fit.Gun, foot, forward, size, armor, detail, live, false, gunOffline, seated);
         }
 
         var toolOffline = live && Campaign.OverheatOutputMultiplier(ship, Slot.Beam) <= 0;
@@ -66,26 +70,27 @@ internal sealed partial class FarClaimGame
         var span = bank.Cutters == 1 ? 1f : .67f;
         for (var i = 0; i < bank.Cutters; i++)
         {
-            var foot = At(tool) + across * (bank.CutterOffset(i) / worldScale);
-            if (bank.Cutters > 1)
+            var foot = At(tool) + across * (seated ? keel.ToolSlot(i) : bank.CutterOffset(i) / worldScale);
+            if (bank.Cutters > 1 && !seated)
                 draw.Line(At(tool) - forward * .06f, foot - forward * .06f, MountSteel, size * .05f);
             var cutter = new MountPainter(draw, art.FittingPlate(MountPart.Strut), foot, forward, across * span, size * span, detail);
-            cutter.Strut(-.098f, 0, .016f, 0, .075f, MountShadow);
+            if (!seated) cutter.Strut(-.098f, 0, .016f, 0, .075f, MountShadow);
             var forkSpan = bank.Cutters == 1 ? 10f / worldScale : .055f;
             var idle = toolOffline && pulse <= 0;
             if (fit.Beam is Module.ForkCutter or Module.HaulBeam or Module.VeinSieve)
-                DrawCutterHead(cutter, fit.Beam, forkSpan, accent, pulse, idle);
+                DrawCutterHead(cutter, fit.Beam, forkSpan, accent, pulse, idle, seated ? armor : MountSteel);
             else
             {
                 // The outer edge of each emitter sits 42% of a cell ahead of its bearing.
                 var reach = CutterHeadReach(fit.Beam);
-                draw.Sprite(art.Hardpoint(fit.Beam), foot, size * reach / .42f, size * .35f * span,
+                draw.Sprite(art.Hardpoint(fit.Beam, ship.Banner, fit.Paintwork), foot, size * reach / .42f, size * .35f * span,
                     MathF.Atan2(forward.Y, forward.X), idle ? MountSteel : Color.White);
                 if (pulse > 0)
                     cutter.Stroke(reach - .022f, 0, reach, 0, .029f, MountLamp(fit.Beam, Ink.Amber, pulse, false));
             }
-            draw.Sprite(art.FittingPlate(MountPart.Cowling), foot - forward * .033f,
-                size * .155f, size * span * (layout.Custom ? .128f : .151f), MathF.Atan2(forward.Y, forward.X), armor);
+            if (!seated)
+                draw.Sprite(art.FittingPlate(MountPart.Cowling), foot - forward * .033f,
+                    size * .155f, size * span * .128f, MathF.Atan2(forward.Y, forward.X), armor);
         }
 
         if (fit.Frame.AuxiliaryGun is not { } auxiliary) return;
@@ -95,14 +100,15 @@ internal sealed partial class FarClaimGame
         var socket = new Vector2(root.X, MathF.CopySign(simulationOffset, root.Y));
         var sleeve = new MountPainter(draw, art.FittingPlate(MountPart.Strut), At(root), forward, across, size, detail);
         sleeve.Strut(-.028f, 0, 0, socket.Y - root.Y, .072f, accent);
-        DrawGunMount(ship, auxiliary, At(socket), forward, size, armor, detail, live, true, gunOffline);
+        DrawGunMount(ship, auxiliary, At(socket), forward, size, armor, detail, live, true, gunOffline, false);
     }
 
-    private void DrawCutterHead(MountPainter head, Module module, float forkHalfSpan, Color accent, float pulse, bool offline)
+    private void DrawCutterHead(MountPainter head, Module module, float forkHalfSpan, Color accent, float pulse, bool offline,
+        Color steel)
     {
         var lamp = MountLamp(module, Ink.Amber, pulse, offline);
         var reach = CutterHeadReach(module);
-        head.Plate(-.065f, .040f, 0, .083f, MountSteel);
+        head.Plate(-.065f, .040f, 0, .083f, steel);
         head.Stroke(-.048f, 0, .011f, 0, .035f, MountShadow);
         head.Stroke(-.040f, 0, .016f, 0, .012f, lamp);
         if (module == Module.ForkCutter)
@@ -111,19 +117,19 @@ internal sealed partial class FarClaimGame
             head.Strut(.012f, -.025f, .077f, -forkHalfSpan, .045f, accent);
             head.Strut(.012f, .025f, .077f, forkHalfSpan, .045f, accent);
             // The centered assay ray uses the small aperture inside the fork's saddle.
-            head.Plate(.016f, .058f, 0, .042f, MountSteel);
+            head.Plate(.016f, .058f, 0, .042f, steel);
             head.Stroke(.036f, 0, .061f, 0, .016f, offline ? MountShadow : MountCopper);
             for (var side = -1; side <= 1; side += 2)
             {
                 var y = side * forkHalfSpan;
-                head.Plate(.065f, reach - .005f, y, .042f, MountSteel);
+                head.Plate(.065f, reach - .005f, y, .042f, steel);
                 head.Stroke(.112f, y, .172f, y, .017f, MountShadow);
                 head.Stroke(.153f, y, reach, y, .018f, lamp);
             }
         }
         else if (module == Module.VeinSieve)
         {
-            head.Plate(.024f, reach, 0, .123f, MountSteel);
+            head.Plate(.024f, reach, 0, .123f, steel);
             head.Stroke(.082f, -.044f, .082f, .044f, .062f, MountShadow);
             for (var i = -1; i <= 1; i++)
             {
@@ -133,11 +139,11 @@ internal sealed partial class FarClaimGame
         }
         else if (module == Module.HaulBeam)
         {
-            head.Strut(.013f, -.025f, .083f, -.066f, .042f, MountSteel);
-            head.Strut(.013f, .025f, .083f, .066f, .042f, MountSteel);
+            head.Strut(.013f, -.025f, .083f, -.066f, .042f, steel);
+            head.Strut(.013f, .025f, .083f, .066f, .042f, steel);
             for (var side = -1; side <= 1; side += 2)
             {
-                head.Strut(.071f, side * .065f, reach, side * .044f, .036f, MountSteel);
+                head.Strut(.071f, side * .065f, reach, side * .044f, .036f, steel);
                 head.Stroke(.083f, side * .049f, .148f, side * .029f, .015f, lamp);
             }
         }
@@ -150,12 +156,13 @@ internal sealed partial class FarClaimGame
             .37f + pulse * (settings.LowFlash ? .22f : .60f));
 
     private void DrawGunMount(Ship ship, Module module, Vector2 pivot, Vector2 forward, float size,
-        Color armor, bool detail, bool live, bool auxiliary, bool offline)
+        Color armor, bool detail, bool live, bool auxiliary, bool offline, bool seated)
     {
         var heading = MathF.Atan2(forward.Y, forward.X);
-        var scale = auxiliary ? .63f : Catalog.Mounts(ship.Hull).Guns > 1 ? .57f : ship.Fit.Frame.Layout.Custom ? .66f : ship.Hull == Hull.Rig ? .71f : .78f;
+        var scale = auxiliary ? .63f : Catalog.Mounts(ship).Guns > 1 ? .57f : ship.Fit.Frame.Layout.Custom ? .66f : ship.Hull == Hull.Rig ? .71f : .78f;
         var diameter = size * scale * .190f;
-        draw.Sprite(art.FittingPlate(MountPart.Turntable), pivot, diameter, diameter, heading, armor);
+        // A seated receiver turns inside the keel's barbette ring; a bolted one needs its own turntable.
+        if (!seated) draw.Sprite(art.FittingPlate(MountPart.Turntable), pivot, diameter, diameter, heading, armor);
 
         var kick = 0f;
         var aim = forward;
@@ -168,7 +175,7 @@ internal sealed partial class FarClaimGame
         aim *= scale;
         var head = new MountPainter(draw, art.FittingPlate(MountPart.Strut), pivot - aim * recoil, aim, new(-aim.Y, aim.X), size * scale, detail);
         var lamp = MountLamp(module, Ink.Amber, kick, offline && kick <= 0);
-        draw.Sprite(art.Hardpoint(module), pivot - aim * recoil, size * scale * .42f, size * scale * .42f,
+        draw.Sprite(art.Hardpoint(module, ship.Banner, ship.Fit.Paintwork), pivot - aim * recoil, size * scale * .42f, size * scale * .42f,
             MathF.Atan2(aim.Y, aim.X), offline && kick <= 0 ? MountSteel : Color.White);
         var muzzle = module switch
         {

@@ -642,12 +642,12 @@ public sealed partial class Campaign
             if (heat > 75f) mobility *= 1f - (heat - 75f) * 0.006f;
             if (ship.EwarSlowRemaining > 0f) mobility *= EwarSlowSpeedMultiplier;
             var fault = ship.Fault;
-            if (fault == Subsystem.Drive) mobility *= SubsystemOutput(ship, Subsystem.Drive);
+            if (fault == Subsystem.Drive || ship.Wear is not null) mobility *= SubsystemOutput(ship, Subsystem.Drive);
             fineMaxSpeed[i] = baseSpeed * mobility;
             var radius = HullRadius(ship.Hull);
             fineRadius[i] = radius;
             fineAvoid[i] = radius * TacticalRuntime.SeparationFactor;
-            fineContactReach[i] = radius * 0.8f + 5f;
+            fineContactReach[i] = radius + 5f;
             fineBanner[i] = (byte)ship.Banner;
             fineId[i] = ship.Id.Value;
             fineWeapon[i] = TacticalRuntime.WeaponFor(ship.Hull, ship.FitRef.Gun);
@@ -701,7 +701,7 @@ public sealed partial class Campaign
                     var dy = fineY[ib] - ya;
                     var distSq = dx * dx + dy * dy;
                     var contactReach = fineContactReach[ia] + fineContactReach[ib];
-                    if (distSq < contactReach * contactReach && fineBanner[ia] != fineBanner[ib])
+                    if (distSq < contactReach * contactReach)
                         AddContactCandidate(ia, ib);
                     var avoidDist = fineAvoid[ia] + fineAvoid[ib];
                     if (distSq >= avoidDist * avoidDist) continue;
@@ -726,7 +726,7 @@ public sealed partial class Campaign
                         var dy = fineY[ib] - ya;
                         var distSq = dx * dx + dy * dy;
                         var contactReach = fineContactReach[ia] + fineContactReach[ib];
-                        if (distSq < contactReach * contactReach && fineBanner[ia] != fineBanner[ib])
+                        if (distSq < contactReach * contactReach)
                             AddContactCandidate(ia, ib);
                         var avoidDist = fineAvoid[ia] + fineAvoid[ib];
                         if (distSq >= avoidDist * avoidDist) continue;

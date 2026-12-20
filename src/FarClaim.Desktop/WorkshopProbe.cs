@@ -181,11 +181,38 @@ internal sealed partial class FarClaimGame
                 Expect($"FOOTPRINT  ·  ENTRANCE CLEARANCE {Campaign.PilotClearance(mockup):0} U", "The layout page did not show the footprint.");
                 if (Campaign.PilotClearance(mockup) >= Campaign.RockCircle(mockup))
                     throw new InvalidOperationException("A keel-only layout kept the full circular clearance.");
-                (bench, mockup.Fit) = footprintProbe;
+                mockup.Fit = footprintProbe.Fit;
                 layoutPage = false;
-                draw.DrawnStrings = null;
+            {
+                // Bolt a sister keel and a paired set of flanks on, then show the sections page without touching history.
+                var hull = mockup.Hull;
+                sectionProbe = mockup.Fit;
+                pairedFlanks = true;
+                var hybrid = NextSection(default, HullSection.Keel, hull, hull);
+                hybrid = NextSection(hybrid, HullSection.Port, hull, hull);
+                if (hybrid.Keel is null || hybrid.Port is null || hybrid.Port != hybrid.Starboard || hybrid.Blocker(hull) is not null)
+                    throw new InvalidOperationException($"Section cycling did not pair the flanks on a {hull}: {hybrid}.");
+                if (Enum.GetValues<Hull>().Where(h => !HullSections.Fits(hull, h)).Select(h => (Hull?)h).FirstOrDefault() is { } far &&
+                    Campaign.DesignBlocker(hull, mockup.Fit with { Frame = mockup.Fit.Frame with { Sections = new(Keel: far) } }) is null)
+                    throw new InvalidOperationException($"The yard accepted a {far} keel on a {hull}.");
+                var fitted = mockup.Fit with { Frame = mockup.Fit.Frame with { Sections = hybrid } };
+                if (art.Model(mockup.Banner, hull, fitted) == art.Model(mockup.Banner, hull, mockup.Fit with { Frame = mockup.Fit.Frame with { Sections = default } }))
+                    throw new InvalidOperationException("Fitted sections drew the factory hull.");
+                mockup.Fit = fitted;
+                framePage = sectionsPage = true;
+                draw.DrawnStrings = [];
+                captureNext = "85c-hull-sections";
                 break;
-            case 200: ProbeClick(705, 260); break;
+            }
+            case 200:
+                Expect("SECTIONS   /", "The sections page did not total the fitted sections.");
+                Expect(Catalog.Ship(mockup.Fit.Frame.Sections.Keel!.Value).Name.ToUpperInvariant(), "The keel row did not name its donor.");
+                Expect("PAIRED FLANKS", "The flank pairing toggle was missing.");
+                (bench, mockup.Fit) = (footprintProbe.Bench, sectionProbe);
+                framePage = sectionsPage = false;
+                draw.DrawnStrings = null;
+                ProbeClick(705, 260);
+                break;
             case 202: ProbeClick(165, 409); break;
             case 204: ProbeClick(165, 461); break;
             case 206:

@@ -74,7 +74,7 @@ var draft = ShipAssembly.Stock(Hull.Frigate) with
 var texture = art.Preview(Banner.Freehold, draft);
 ```
 
-The preview texture is borrowed until the next different draft or palette change. Store stable donor names and resolve them through the ship part manifest. The keel owns the tool and gun roots. The engine donor owns exhaust placement. Use the hull's mount budget and the existing design validator for fittings. The new visual donor recipe has no player-facing editing or persistence yet. The current panel editor still owns custom-frame gameplay.
+The preview texture is borrowed until the next different draft or palette change. Store stable donor names and resolve them through the ship part manifest. The keel owns the tool and gun roots. The engine donor owns exhaust placement. Use the hull's mount budget and the existing design validator for fittings. Hull Sections now edits and saves this recipe (see [ship building](44-ship-building-and-damage.md)). The panel editor still owns custom-frame gameplay.
 
 The capture probe checks 1,296 individual section-to-keel connections across the four builders. It also checks distinct alpha silhouettes, exercises the specialist order and fits three separate utility kits. The connection test does not cover every multi-part combination, collision or firing arc. Compare the [baseline](media/fleet-before.png), [fleet](media/fleet-after.png), [assembled draft](media/fleet-draft.png), [equipment](media/fleet-equipment.png), [architecture](media/port-architecture.png) and [generated houses](media/port-houses.png).
 

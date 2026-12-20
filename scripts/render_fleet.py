@@ -1,5 +1,6 @@
 """Bake the Far Claim fleet. Run with blender -b -t 8 -P scripts/render_fleet.py
-Append -- Freehold to bake one fleet or -- Ports for station frames and facilities. Geometry uses 100 units per cell.
+Append -- Freehold to bake one fleet, -- Keels for every fleet's keel layer, -- Hardware for guns and
+cutters, or -- Ports for station frames and facilities. Geometry uses 100 units per cell.
 """
 
 import json
@@ -373,9 +374,73 @@ def engines(h, faction):
         beam(aft + 1, s * (span + 2.7), aft + 7, s * (span + 2.7), 5.94, 0.68, 0.5, ICE)
 
 
+def roof(h, x):
+    """Beam radius and ridge height of keel h at x, from its authored profile."""
+    path = KEELS[h]
+    for (x0, _, r0, h0), (x1, _, r1, h1) in zip(path, path[1:]):
+        if x0 <= x <= x1:
+            t = (x - x0) / (x1 - x0)
+            return r0 + (r1 - r0) * t, 3 + h0 + (h1 - h0) * t
+    return path[-1][2], 3 + path[-1][3]
+
+
+def disc(x, y, z, radius, depth, color, n=16):
+    casting(
+        [(x + radius * cos(2 * pi * k / n), y + radius * sin(2 * pi * k / n)) for k in range(n)],
+        z,
+        depth,
+        color,
+        min(0.6, depth * 0.4),
+    )
+
+
+def barbettes(h, coat):
+    """Gun wells cast into the keel at the slots in ShipParts.json. The receiver turns inside the collar."""
+    x, slots = PARTS[h]["Gun"], PARTS[h]["Guns"]
+    spacing = min((abs(a - b) for a, b in zip(slots, slots[1:])), default=12)
+    radius = min(5.4, spacing * 0.46)
+    r, top = roof(h, x)
+    if len(slots) > 1:
+        # A transverse gun deck carries the outer wells past the keel's own beam.
+        reach = max(abs(y) for y in slots) + radius + 0.8
+        block(x, 0, top - 2.6, radius * 2 + 1.6, reach * 2, 2.9, coat, cut=0.1)
+        for s in SIDES:
+            beam(x - radius - 0.6, s * reach * 0.94, x + radius + 0.6, s * reach * 0.94, top - 0.1, 0.9, 0.5, IRON)
+    for y in slots:
+        disc(x, y, top - 2.2, radius, 3.0, coat)
+        disc(x, y, top + 0.55, radius * 0.86, 0.35, IRON)
+        disc(x, y, top + 0.75, radius * 0.7, 0.25, INK)
+        for k in range(6):
+            a = pi / 6 + k * pi / 3
+            block(x + cos(a) * radius * 0.93, y + sin(a) * radius * 0.93, top + 0.6, 0.9, 0.9, 0.45, BRASS)
+
+
+def cowlings(h, coat):
+    """Faired cutter housings at the prow slots. The emitter projects from the dark mouth at x = Tool."""
+    x, slots = PARTS[h]["Tool"], PARTS[h]["Tools"]
+    spacing = min((abs(a - b) for a, b in zip(slots, slots[1:])), default=12)
+    width = min(4.4, spacing * 0.42)
+    r, top = roof(h, x - 7)
+    base = top - 2.0
+    if len(slots) > 1:
+        span = max(slots) - min(slots)
+        block(x - 11, (max(slots) + min(slots)) / 2, base, 5, span + width * 2.2, 2.6, coat, cut=0.12)
+    for y in slots:
+        shell(
+            [(x - 17, y, width * 0.35, 0.5), (x - 11, y, width, 2.4), (x - 3, y, width * 0.94, 2.2), (x + 0.4, y, width * 0.72, 1.6)],
+            base,
+            coat,
+            stripe=IRON,
+        )
+        block(x - 0.1, y, base + 0.9, 1.8, width * 1.3, 1.6, INK)
+        grille(x - 8.5, y, base + 2.45, 5, width * 0.9, 4)
+
+
 def keel(h, faction):
     coat = [PEARL, STEEL, IRON, PEARL][faction]
     shell(KEELS[h], 3, coat, stripe=PAINT, style=2 if faction != 3 else 3)
+    barbettes(h, coat)
+    cowlings(h, coat)
     if h in (2, 5, 8):
         shell(
             [(13, 0, 0.2, 0.3), (26, 0, 4, 3), (36, 0, 3, 2), (42, 0, 0.3, 0.35)],
@@ -389,20 +454,25 @@ def keel(h, faction):
 def hardware(i):
     """Six guns followed by three production cutters. x=0 is the recoil bearing."""
     color = [GOLD, ICE, RED, GOLD, ICE, RED, GOLD, ICE, RED][i]
-    # Guns share the gimbal footprint but have their own receiver, bore and brake.
-    block(-2, 0, 0, 34, 29, 4, INK)
-    block(-3, 0, 4, 29, 25, 4, STEEL)
-    for s in SIDES:
-        shell(
-            [(-16, 10, 1, 1), (-11, 10, 4, 4), (6, 10, 3, 4), (16, 9, 1, 1)],
-            7,
-            PEARL,
-            s,
-            BRASS,
-        )
-        block(-6, 11 * s, 11, 7, 2.2, 1, PAINT)
-    block(0, 0, 8, 22, 13, 3, IRON)
-    grille(-6, 0, 11, 7, 9, 4)
+    if i < 6:
+        # Guns share a round trunnion that seats in the keel's barbette, then carry their own
+        # receiver, bore and brake. There is no deck plate: the hull provides the mount.
+        disc(-1, 0, 0, 13, 4, IRON, 20)
+        disc(-1, 0, 4, 11.5, 3, STEEL, 20)
+        for s in SIDES:
+            shell(
+                [(-14, 9, 1, 1), (-10, 9, 3.6, 4), (6, 9, 3, 4), (15, 8, 1, 1)],
+                6,
+                PEARL,
+                s,
+                BRASS,
+            )
+            block(-6, 10 * s, 10, 7, 2.2, 1, PAINT)
+        block(0, 0, 7, 20, 12, 3, IRON)
+        grille(-6, 0, 10, 7, 9, 4)
+    else:
+        # Cutters slide out of the keel cowling's mouth; only the emitter itself is hardware.
+        block(1, 0, 3, 5, 12, 4, INK)
     if i == 0:  # single magnetic accelerator with a square muzzle brake
         block(22, 0, 7, 37, 10, 4, STEEL)
         block(22, 0, 11, 30, 4, 1, INK)
@@ -1304,6 +1374,9 @@ requested = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else FLEETS
 for name in requested:
     if name == "Hardware":
         bake(scene, "Hardware", 192, hardware)
+    elif name == "Keels":
+        for fleet in FLEETS[:4]:
+            bake(scene, fleet + "Keel", 384, partial(keel, faction=FLEETS.index(fleet)))
     elif name == "Ports":
         bake(scene, "Ports", 640, port, 5)
         bake(scene, "Facilities", 192, facility, 6)

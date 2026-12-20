@@ -17,7 +17,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawExtractionDial(Rock rock)
     {
-        var work = Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1);
+        var work = Campaign.SpallProgress(rock);
         var center = new Vector2(1072, 802);
         draw.Circle(center, 48, Ink.Line, 9);
         draw.Arc(center, 48, -MathHelper.PiOver2, MathF.Tau * work, Ink.Mint, 9);
@@ -51,15 +51,15 @@ internal sealed partial class FarClaimGame
         {
             var tool = ToolLabel;
             var label = ActiveTool == 4 ? "Find a fuel ice cloud" : campaign.Flagship.Heat >= 80 && cutterHeld ? $"Release {HeldToolKey} to cool" :
-                mining?.Job == MiningJob.Extracting ? $"{tool}   {rock.Fracture / Campaign.Hardness(rock):0%} fractured" :
+                mining?.Job == MiningJob.Extracting ? $"{tool}   {Campaign.SpallProgress(rock):0%} to next ton" :
                 $"Hold {CutKey} · {tool}";
             if (mining?.Job == MiningJob.Extracting && campaign.Flagship.Heat < 80)
             {
-                var work = $"Hold {HeldToolKey}   /   {rock.Fracture / Campaign.Hardness(rock):0%} fractured";
+                var work = $"Hold {HeldToolKey}   /   {Campaign.SpallProgress(rock):0%} to next ton";
                 draw.Head(work, 1015, 769, TextSizeInside(draw.Display, work, 30, 365, 33), Ink.Mint);
             }
             else DrawTrimmed(label, 1015, 775, 365, 21, Ink.Text);
-            var fraction = Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1);
+            var fraction = Campaign.SpallProgress(rock);
             Segments(1015, 805, 366, 8, fraction, Ink.Mint, 24);
             var toolHint = controllerActive
                 ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} tool · {BrakeKey} brake"
