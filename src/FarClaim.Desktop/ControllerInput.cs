@@ -11,7 +11,7 @@ internal sealed partial class FarClaimGame
     private double cockpitPointerHold;
     private bool cockpitPointerActive;
 
-    // Tap the map button for Atlas, hold it to reach cockpit controls without leaving flight.
+    // Tap for Atlas. A longer press opens the command grid and consumes the release.
     private bool ReadCockpitPointer(GamePadState pad, GamePadState previous, double elapsed)
     {
         if (deck != Deck.Cockpit || !pad.IsConnected || !controllerActive || whatsNewOpen)
@@ -20,11 +20,27 @@ internal sealed partial class FarClaimGame
             cockpitPointerActive = false;
             return false;
         }
+        if (cockpitPointerActive && practice == null)
+        {
+            if (GamepadPressed(pad, previous, Buttons.B) || GamepadPressed(pad, previous, Buttons.Back))
+            {
+                cockpitPointerActive = false;
+                menuPointer = null;
+                cockpitPointerHold = 0;
+            }
+            else ReadMenuPointer(pad, previous, elapsed);
+            return true;
+        }
         if (pad.IsButtonDown(Buttons.Back))
         {
             cockpitPointerHold += Math.Clamp(elapsed, 0, .1);
             if (cockpitPointerHold >= .24)
             {
+                if (practice == null)
+                {
+                    SetControllerPanel(destinations: true);
+                    return true;
+                }
                 cockpitPointerActive = true;
                 menuPointer ??= viewport.Center.ToVector2();
                 ReadMenuPointer(pad, previous, elapsed);
@@ -32,7 +48,7 @@ internal sealed partial class FarClaimGame
             return true;
         }
         if (!previous.IsButtonDown(Buttons.Back)) return false;
-        if (!cockpitPointerActive && practice == null) Navigate(Deck.Atlas);
+        if (cockpitPointerHold > 0 && !cockpitPointerActive && practice == null) Navigate(Deck.Atlas);
         menuPointer = null;
         cockpitPointerActive = false;
         cockpitPointerHold = 0;
@@ -141,10 +157,12 @@ internal sealed partial class FarClaimGame
     // letterboxing, stacked charts and multi-column console layouts.
     private bool ReadMenuPointer(GamePadState pad, GamePadState previous, double elapsed)
     {
-        if (!controllerActive || deck == Deck.Cockpit && !cockpitPointerActive && !whatsNewOpen || naming != null ||
+        if (controllerActive && pad.DPad != default && PointerTarget() is { Focusable: true } originTarget)
+            focus = hotspots.IndexOf(originTarget);
+        if (!controllerActive || deck == Deck.Cockpit && !ControllerPanelOpen && !cockpitPointerActive && !whatsNewOpen || naming != null ||
             rebindingAction != null || pendingPadSwap != null ||
             pad.DPad != default || pad.IsButtonDown(Buttons.LeftShoulder) || pad.IsButtonDown(Buttons.RightShoulder) ||
-            pad.IsButtonDown(Buttons.B) || pad.IsButtonDown(Buttons.Start) || pad.IsButtonDown(Buttons.Back) && !cockpitPointerActive)
+            pad.IsButtonDown(Buttons.B) || pad.IsButtonDown(Buttons.Start) || pad.IsButtonDown(Buttons.Back) && !cockpitPointerActive && !ControllerPanelOpen)
         {
             menuPointer = null;
             return false;
@@ -156,9 +174,16 @@ internal sealed partial class FarClaimGame
             ? new Rectangle(0, 0, screen.BackBufferWidth, screen.BackBufferHeight) : viewport;
         if (bounds.IsEmpty || (menuPointer == null && strength == 0)) return false;
         var position = menuPointer ?? bounds.Center.ToVector2();
+        if (menuPointer == null && focus >= 0 && focus < hotspots.Count)
+        {
+            var center = hotspots[focus].Rect.Center.ToVector2();
+            if (stackedAtlas || AdaptiveConsole) position = FocusPosition(center);
+            else if (MapPointBetween(center, new(0, 0, Width, canvasHeight), viewport, out var origin)) position = origin;
+        }
         if (strength > 0)
         {
             var speed = bounds.Height * (.14f * strength + 1.1f * strength * strength);
+            if (strength < .8f && PointerTarget() != null) speed *= .7f;
             position += Vector2.Normalize(new Vector2(stick.X, -stick.Y)) * speed * Math.Clamp((float)elapsed, 0, .05f);
         }
         menuPointer = Vector2.Clamp(position, new(bounds.Left, bounds.Top), new(bounds.Right - 1, bounds.Bottom - 1));
@@ -168,14 +193,28 @@ internal sealed partial class FarClaimGame
         return true;
     }
 
+    private Hotspot? PointerTarget()
+    {
+        if (menuPointer is not { } p || !TryMapPointer(p, out var location)) return null;
+        for (var i = hotspots.Count - 1; i >= 0; i--)
+            if (hotspots[i].Rect.Contains(location.ToPoint())) return hotspots[i];
+        return null;
+    }
+
     private void DrawMenuPointer()
     {
-        if (menuPointer is not { } p || deck == Deck.Cockpit && !cockpitPointerActive && !whatsNewOpen) return;
-        var color = lastGamepad.IsButtonDown(Buttons.A) ? Ink.Amber : Ink.Text;
+        if (menuPointer is not { } p || deck == Deck.Cockpit && !ControllerPanelOpen && !cockpitPointerActive && !whatsNewOpen) return;
+        var target = PointerTarget();
+        var pressed = lastGamepad.IsButtonDown(Buttons.A);
+        var color = target == null ? Ink.Text : target.Enabled ? Ink.Amber : Ink.Red;
+        var radius = Math.Clamp(viewport.Height / 58f, 12, 32) * (pressed ? .75f : 1);
         draw.Begin();
-        draw.Circle(p, 9, Ink.Background, 5, 24);
-        draw.Circle(p, 9, color, 2, 24);
-        draw.Rect((int)p.X - 2, (int)p.Y - 2, 4, 4, Ink.Amber);
+        draw.Circle(p, radius, Ink.Background, 6, 36);
+        draw.Circle(p, radius, color, 3, 36);
+        draw.Circle(p, 3, Ink.Background, 4);
+        draw.Circle(p, 2, color, 3);
+        if (target is { Enabled: false })
+            draw.Line(p + new Vector2(-8, 8), p + new Vector2(8, -8), color, 3);
         draw.End();
     }
 
@@ -230,6 +269,7 @@ internal sealed partial class FarClaimGame
         }
         if (Press(Buttons.B))
         {
+            if (deck == Deck.Station && BackFromStationTools()) return true;
             if (deck == Deck.Settings) CloseSettings();
             else if (deck == Deck.Atlas && postureDraft is not null) postureDraft = null;
             else if (deck == Deck.Atlas && routeDraft is not null) CancelRouteDraft();

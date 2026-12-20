@@ -131,7 +131,7 @@ internal sealed partial class FarClaimGame
         var keyedHit = HasKeyboardFocus(hit, label);
         var hover = enabled && hovered;
         var keyed = enabled && keyedHit;
-        var pressed = hover && lastMouse.LeftButton == ButtonState.Pressed;
+        var pressed = hover && (menuPointer != null ? lastGamepad.IsButtonDown(Buttons.A) : lastMouse.LeftButton == ButtonState.Pressed);
         var accent = style == ControlStyle.Hazard ? Ink.Red : tint ?? (style == ControlStyle.Primary || selected ? Ink.Amber : Cyan);
         var tab = style == ControlStyle.Tab;
         var lit = enabled && (style == ControlStyle.Primary || selected && !tab && style != ControlStyle.Toggle && visible != "");

@@ -28,6 +28,28 @@ internal sealed partial class FarClaimGame
     private bool orderToolsOpen;
     private bool shipToolsOpen;
 
+    private bool BackFromStationTools()
+    {
+        if (service == ServicePage.Exchange)
+        {
+            if (freightBoard) freightBoard = false;
+            else if (limitOrdersOpen) limitOrdersOpen = false;
+            else if (exchangeLedgerOpen) exchangeLedgerOpen = false;
+            else if (orderToolsOpen) CloseOrderTools();
+            else return false;
+        }
+        else if (service == ServicePage.Fittings && workshopShip == null)
+        {
+            if (powerPriorityOpen) powerPriorityOpen = false;
+            else if (fittingKitsOpen) fittingKitsOpen = false;
+            else if (shipToolsOpen) shipToolsOpen = false;
+            else return false;
+        }
+        else return false;
+        focus = hotspots.FindIndex(h => h.Label == (service == ServicePage.Exchange ? "ORDER TOOLS" : "MANAGE SHIP"));
+        return true;
+    }
+
     private void CloseOrderTools()
     {
         orderToolsOpen = exchangeLedgerOpen = limitOrdersOpen = false;
@@ -760,13 +782,21 @@ internal sealed partial class FarClaimGame
             if (ship.Fit.At(group) is not null) draw.Rect(frame.Right - 12, frame.Y + 6, 4, 4, Ink.Mint);
             x += 113;
         }
-        var drawRating = Catalog.Draw(ship.Fit);
-        var power = Catalog.Part(ship.Fit.Core).Rating;
         var cargo = ship.Payload;
-        var fitted = Campaign.DescribeFlight(ship.Hull, ship.Fit, cargo);
-        Label($"CURRENT  ·  LOADED {fitted.LoadedMass:0.#} T  ·  POWER {drawRating}/{power}  ·  SLOTS {Catalog.Ship(ship.Hull).Slots}", 62, 375, Ink.Amber);
-        Label($"ACCEL {fitted.ColdAcceleration:0} U/S^2   TURN {fitted.TurnRate * 180 / MathF.PI:0} DEG/S   " +
-            $"BRAKE {fitted.BrakeSeconds:0.00} S   COOL NET HEAT {fitted.ThrustHeatPerSecond:+0;-0;0}%/S", 62, 399);
+        if (controllerActive)
+        {
+            Label("Choose Compare to see what changes.", 62, 373, Ink.Amber);
+            Label("You only pay when you select Install part.", 62, 397);
+        }
+        else
+        {
+            var drawRating = Catalog.Draw(ship.Fit);
+            var power = Catalog.Part(ship.Fit.Core).Rating;
+            var fitted = Campaign.DescribeFlight(ship.Hull, ship.Fit, cargo);
+            Label($"CURRENT  ·  LOADED {fitted.LoadedMass:0.#} T  ·  POWER {drawRating}/{power}  ·  SLOTS {Catalog.Ship(ship.Hull).Slots}", 62, 375, Ink.Amber);
+            Label($"ACCEL {fitted.ColdAcceleration:0} U/S^2   TURN {fitted.TurnRate * 180 / MathF.PI:0} DEG/S   " +
+                $"BRAKE {fitted.BrakeSeconds:0.00} S   COOL NET HEAT {fitted.ThrustHeatPerSecond:+0;-0;0}%/S", 62, 399);
+        }
         if (slot == Slot.Plant && !Catalog.Ship(ship.Hull).SupportsSlot(slot))
             StatusTag("NO PLANT MOUNT", new(790, 369, 173, 27), Ink.Amber, Mark.Lock);
         else
@@ -778,20 +808,20 @@ internal sealed partial class FarClaimGame
         ScrollBar(new(973, 426, 6, FittingRows * 102 - 6), start, FittingRows, modules.Length,
             value => fittingPage = (value + FittingRows - 1) / FittingRows, "SCROLL MODULES");
         var page = modules.Slice(start, Math.Min(FittingRows, modules.Length - start));
-        // Pin a real alternative until the pilot points at a row or navigates to one.
+        // Keep the installed fit visible on controller until a row is targeted.
         // This is only a comparison. Installation still runs through the command handler below.
         for (var i = 0; i < page.Length; i++)
         {
             var installed = ship.Fit.At(slot) == page[i];
             var label = installed ? "INSTALLED" : fullTradeIn ? "FULL-CREDIT FIT" : "INSTALL";
             if (HasKeyboardFocus(new(801, y + i * 102 + 7, 159, 44), label) ||
-                (!controllerActive || menuPointer != null) && focus < 0 &&
+                (menuPointer != null || !controllerActive && focus < 0) &&
                 new Rectangle(60, y + i * 102 - 8, 906, 96).Contains(cursor.ToPoint()))
             {
                 fittingPreview = page[i];
                 break;
             }
-            if (!installed && Catalog.Ship(ship.Hull).SupportsSlot(slot)) fittingPreview ??= page[i];
+            if (!controllerActive && !installed && Catalog.Ship(ship.Hull).SupportsSlot(slot)) fittingPreview ??= page[i];
         }
         foreach (var module in page)
         {
@@ -855,12 +885,13 @@ internal sealed partial class FarClaimGame
             }
             Control(control, label, () =>
             {
-                if (fullTradeIn) Apply(exchange);
+                if (controllerActive) SetControllerPanel(review: new(ship, current, fullTradeIn));
+                else if (fullTradeIn) Apply(exchange);
                 else Apply(new Equip(ship.Id, current));
             }, atYard && !installed && refitBlocker is null,
                 installed, inspecting ? ControlStyle.Primary : ControlStyle.Secondary, installed ? Mark.Check : SlotMarks[(int)slot],
-                visible: inspecting && atYard && refitBlocker == null && !fullTradeIn ? "CONFIRM FIT" : label,
-                accessibleText: installed ? $"Installed {spec.Name}" : $"{label} {spec.Name}. {price:N0} credits.",
+                visible: controllerActive && !installed ? "COMPARE" : inspecting && atYard && refitBlocker == null && !fullTradeIn ? "CONFIRM FIT" : label,
+                accessibleText: installed ? $"Installed {spec.Name}" : $"{(controllerActive ? "Compare" : label)} {spec.Name}. {price:N0} credits.",
                 disabledReason: installed ? "MODULE ALREADY INSTALLED" : atYard ? refitBlocker : "DOCK AT AN AVAILABLE SHIPYARD");
             y += 102;
         }

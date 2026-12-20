@@ -476,9 +476,11 @@ internal sealed partial class FarClaimGame
                 if (deck != Deck.Cockpit || !settings.GuidedCampaign) throw new InvalidOperationException("Cannot resume after practice.");
                 var heldView = new GamePadState(default, default, 0, 0, Buttons.Back);
                 for (var i = 0; i < 18; i++) ReadInput(Campaign.StepTime, default, default, true, heldView);
-                if (menuPointer == null || deck != Deck.Cockpit) throw new InvalidOperationException("Hold did not expose the cockpit cursor.");
+                if (!destinationsOpen || menuPointer == null) throw new InvalidOperationException("Hold did not open Command.");
                 ReadInput(0, default, default, true, new GamePadState(default, default, 0, 0, (Buttons)0));
-                if (menuPointer != null || deck != Deck.Cockpit) throw new InvalidOperationException("Hold opened the Atlas.");
+                if (!destinationsOpen) throw new InvalidOperationException("Release closed Command.");
+                Pad(Buttons.B);
+                if (destinationsOpen || deck != Deck.Cockpit) throw new InvalidOperationException("Back did not return to flight.");
                 Pad(Buttons.Back);
                 if (deck != Deck.Atlas) throw new InvalidOperationException("Tap did not open the Atlas.");
                 captureNext = "39-pad-atlas";

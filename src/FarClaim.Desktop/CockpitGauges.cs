@@ -82,7 +82,12 @@ internal sealed partial class FarClaimGame
     {
         // Leave the lane below the counters clear for concurrent fault and thermal warnings.
         var at = FlightScope;
-        draw.HorizGradRect(new(0, 719, 785, 181), Ink.Alpha(Ink.Background, 220), Color.Transparent);
+        if (controllerActive)
+        {
+            CutFill(new(22, 720, 704, 160), 14, Instrument);
+            draw.Rect(213, 734, 489, 1, Ink.Border);
+        }
+        else draw.HorizGradRect(new(0, 719, 785, 181), Ink.Alpha(Ink.Background, 220), Color.Transparent);
         DrawRadar(at, sector, ship);
         var speed = ship.Velocity.Length();
         var heading = CompassDegrees((int)MathF.Round(MathHelper.ToDegrees(ship.Heading)));
@@ -97,8 +102,16 @@ internal sealed partial class FarClaimGame
         for (var i = 0; i <= 10; i++)
             draw.Rect(214 + i * 11.6f, 795, 1, i % 5 == 0 ? 8 : 4, Ink.Dim);
         draw.Rect(213 + 116 * dial, 793, 3, 10, Ink.Text);
-        draw.Text($"HDG {heading:000}", 214, 810, 16, Ink.Text);
-        DrawTrimmed(DriveMode(ship), 214, 834, 124, 14, Ink.Dim);
+        if (controllerActive)
+        {
+            var mode = DriveMode(ship);
+            DrawTrimmed(mode == "COAST" ? "SPEED" : mode, 214, 819, 124, 17, Ink.Text);
+        }
+        else
+        {
+            draw.Text($"HDG {heading:000}", 214, 810, 16, Ink.Text);
+            DrawTrimmed(DriveMode(ship), 214, 834, 124, 14, Ink.Dim);
+        }
 
         var hull = ship.HitPoints / ship.MaximumHull;
         var shield = ship.MaximumShield == 0 ? 0 : ship.Shield / ship.MaximumShield;

@@ -421,6 +421,20 @@ internal sealed partial class FarClaimGame : Game
             lastMouse = mouse;
             return;
         }
+        if (!ControllerPanelOpen && CanOpenDestinations && PadPressed(Buttons.RightStick))
+        {
+            SetControllerPanel(destinations: true);
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
+        if (ControllerPanelOpen)
+        {
+            ReadControllerPanel(pad, previousPad, elapsed, keyboard, mouse, onCanvas);
+            lastKeyboard = keyboard;
+            lastMouse = mouse;
+            return;
+        }
         if (modMenu && (PressBind(Bind.Back) || PadPressed(Buttons.B)))
         {
             modMenu = false;
@@ -1028,7 +1042,7 @@ internal sealed partial class FarClaimGame : Game
         return AdaptiveConsole && MapConsolePointer(center, toCanvas: false, out var mapped) ? mapped : center;
     }
 
-    private bool HasKeyboardFocus(Rectangle bounds, string label) => menuPointer == null && deck != Deck.Cockpit && focus >= 0 && focus < hotspots.Count &&
+    private bool HasKeyboardFocus(Rectangle bounds, string label) => menuPointer == null && (deck != Deck.Cockpit || ControllerPanelOpen) && focus >= 0 && focus < hotspots.Count &&
         hotspots[focus].Rect == bounds && hotspots[focus].Label == label;
 
     private void RunTicks(double elapsed, FlightInput input, int maxSteps = int.MaxValue)
@@ -1170,6 +1184,8 @@ internal sealed partial class FarClaimGame : Game
         }
         if (deck == Deck.Fleet) showCrewPostings = false;
         pendingSurvey = false;
+        cockpitPointerActive = false;
+        cockpitPointerHold = 0;
         if (next == Deck.Cockpit) menuPointer = null;
         deck = next;
         if (next == Deck.Help && controllerActive && handbookPage == HandbookPage.Controls) handbookPage = HandbookPage.Controller;
@@ -1199,6 +1215,13 @@ internal sealed partial class FarClaimGame : Game
         var w = Math.Max(1, settings.BackBufferWidth);
         var h = Math.Max(1, settings.BackBufferHeight);
         var aspect = w / (float)h;
+        if (ControllerPanelOpen)
+        {
+            stackedAtlas = portraitConsole = landscapeConsole = splitHeader = false;
+            canvasHeight = Height;
+            viewport = FitRegion(new(0, 0, w, h), Width, Height);
+            return;
+        }
         stackedAtlas = deck == Deck.Atlas && aspect < 1.4f && w >= 540 && h >= 540;
         canvasHeight = deck switch
         {
@@ -1584,7 +1607,13 @@ internal sealed partial class FarClaimGame : Game
         GraphicsDevice.Clear(Ink.Background);
         if (captureLayer == CaptureLayer.Hulls) DrawHullPlate();
         else DrawSky();
-        if (captureLayer == CaptureLayer.Scene)
+        if (ControllerPanelOpen)
+        {
+            draw.Begin();
+            DrawControllerPanel();
+            draw.End();
+        }
+        else if (captureLayer == CaptureLayer.Scene)
         {
             if (deck == Deck.Cockpit)
             {
@@ -1651,6 +1680,7 @@ internal sealed partial class FarClaimGame : Game
         if (focus < 0 && previous != null && deck == Deck.Station && service == ServicePage.Fittings &&
             workshopShip != null && previous.Rect.Y >= 359)
             focus = nextHotspots.FindIndex(item => item.Enabled && item.Rect == previous.Rect);
+        if (ControllerPanelOpen && focus < 0) focus = nextHotspots.FindIndex(item => item.Enabled);
         if (focus < 0 && deck is Deck.FirstRun or Deck.Setup && !drillMenu && !modMenu)
             focus = nextHotspots.FindIndex(item => item.Enabled && item.PrimaryFocus);
         if (focusFuelChoice)
