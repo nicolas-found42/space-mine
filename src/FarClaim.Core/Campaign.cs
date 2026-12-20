@@ -219,6 +219,7 @@ public sealed partial class Campaign
         game.State.Progress.RequiresCorridorProof = true;
         foreach (var banner in Catalog.Banners)
             game.State.Factions.Add(new() { Banner = banner, Credits = banner == Banner.Freehold ? 265 : 3500 });
+        if (State.Config != null) FactionProfile.Deal(State.Factions, State.Seed);
         for (var a = 0; a < Catalog.Banners.Length; a++)
         for (var b = a + 1; b < Catalog.Banners.Length; b++)
         {
@@ -244,6 +245,7 @@ public sealed partial class Campaign
             new(Ore: 27, Silica: 30, Ice: 55, Alloy: 59, Cells: 55, Relics: 25), 5000);
         game.Establish(new(4), Banner.Meridian, Facilities.Exchange | Facilities.Depot | Facilities.Relay,
             new(Ore: 18, Silica: 52, Ice: 20, Alloy: 17, Cells: 26, Relics: 11), 4700);
+        game.EstablishFrontierPorts();
         var flagship = game.NewShip(Banner.Freehold, Hull.Rig, Catalog.Home, "Tin Finch");
         game.State.Flagship = flagship.Id;
         flagship.Position = FlagshipSpawnPosition;
@@ -341,8 +343,42 @@ public sealed partial class Campaign
         hauler.Order = new(Duty.Haul, home, home, Material.Cells);
         var escort = NewShip(banner, Hull.Escort, home);
         escort.Order = new(Duty.Patrol, patrolTarget, home);
-        var spare = NewShip(banner, Hull.Rig, home);
-        spare.Order = new(Duty.Mine, home, home);
+        // Assign the fourth crew to its outer port without increasing the starting fleet.
+        var outpost = State.Sectors.Skip(12).FirstOrDefault(s => s.Port?.Owner == banner);
+        var station = outpost?.Id ?? home;
+        var utility = Of(banner).Profile?.Tender ?? Hull.Rig;
+        var spare = NewShip(banner, utility, station);
+        spare.Order = utility switch
+        {
+            Hull.Escort => new(Duty.Patrol, station, station),
+            Hull.Lighter => new(Duty.Haul, home, station, Material.Cells),
+            Hull.Surveyor => new(Duty.Patrol, station, station),
+            _ => new(Duty.Mine, station, station)
+        };
+    }
+
+    private void EstablishFrontierPorts()
+    {
+        if (State.Config is not { } chart ||
+            Catalog.SectorCount - chart.Uncharted.Count - chart.DeadspaceSectors.Count < 24) return;
+
+        // Leave the scripted sectors and the first two jumps clear. Recompute spacing
+        // after each port so even irregular charts get separate commercial districts.
+        var sites = State.Sectors.Skip(12).Where(s => Charted(s.Id) &&
+            !chart.DeadspaceSectors.Contains(s.Id.Value) && Network.HopDistance(Catalog.Home, s.Id) > 2).ToList();
+        Place(Banner.Meridian);
+        Place(Banner.Cinder);
+        Place(Banner.Vesper);
+
+        void Place(Banner owner)
+        {
+            var ports = State.Sectors.Where(s => s.Port != null).ToArray();
+            var site = sites.MaxBy(s => ports.Min(p => Network.HopDistance(p.Id, s.Id)));
+            if (site == null) return;
+            sites.Remove(site);
+            Establish(site.Id, owner, Facilities.Exchange | Facilities.Relay | Of(owner).Profile!.Outpost,
+                new(Ore: 24, Silica: 12, Ice: 18, Alloy: 12, Cells: 32), 3200);
+        }
     }
 
     private void Establish(SectorId id, Banner banner, Facilities facilities, Load stock, int funds)

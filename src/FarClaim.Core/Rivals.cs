@@ -24,10 +24,18 @@ public sealed partial class Campaign
             var miners = 0;
             var guards = 0;
             var transport = 0;
+            var (drills, holds, guns, scouts) = (0, 0, 0, 0);
             foreach (var ship in State.Ships)
             {
                 if (!ship.Alive || ship.Banner != banner) continue;
                 owned++;
+                switch (ship.Hull)
+                {
+                    case Hull.Hauler or Hull.Lighter: holds++; break;
+                    case Hull.Escort or Hull.Frigate or Hull.Capital: guns++; break;
+                    case Hull.Surveyor: scouts++; break;
+                    default: drills++; break;
+                }
                 if (ship.Order.Duty == Duty.Mine) miners++;
                 if (ship.Order.Duty is Duty.Assault or Duty.Patrol or Duty.Escort) guards++;
                 if (ship.Order.Duty == Duty.Haul) transport++;
@@ -39,7 +47,7 @@ public sealed partial class Campaign
             if (clock > 180 && faction.Credits >= 1300)
             {
                 var carrier = State.Ships.Find(ship => AvailableRivalShip(ship, banner) &&
-                    ship.Hull == Hull.Hauler && ship.Voyage == Voyage.Waiting && ship.Sector == home &&
+                    ship.Hull is Hull.Hauler or Hull.Lighter && ship.Voyage == Voyage.Waiting && ship.Sector == home &&
                     ship.Cargo.Total == 0 && ship.Order.Duty != Duty.Found);
                 if (carrier is not null && ListFreight(banner, home).FirstOrDefault(offer => offer.Receiver == banner &&
                     (offer.Material == Material.Alloy || At(offer.Destination).Port?.SupplySeconds <= 2)) is { Units: > 0 } offer)
@@ -49,14 +57,28 @@ public sealed partial class Campaign
 
             if (owned < 13 && available > 760 - (int)Math.Min(180f, friction * 12f) && port.Build is null && At(home).HostileSeconds == 0)
             {
-                var type = miners < 2 ? Hull.Miner : transport < 2 ? Hull.Hauler :
-                    guards < 3 ? Hull.Escort : faction.Credits > 2400 && port.Level >= 2 ? Hull.Frigate : Hull.Miner;
+                var type = faction.Profile?.Purchase(drills, holds, guns, scouts, port.Level) ??
+                    (miners < 2 ? Hull.Miner : transport < 2 ? Hull.Hauler :
+                    guards < 3 ? Hull.Escort : faction.Credits > 2400 && port.Level >= 2 ? Hull.Frigate : Hull.Miner);
+                var preferred = Catalog.Ship(type);
+                if (available < preferred.Price || !port.Stock.Covers(preferred.Materials))
+                    type = type switch
+                    {
+                        Hull.Lighter => Hull.Hauler,
+                        Hull.Frigate or Hull.Capital => Hull.Escort,
+                        Hull.Dredger => Hull.Miner,
+                        Hull.Miner when faction.Profile != null => Hull.Rig,
+                        _ => type
+                    };
                 var spec = Catalog.Ship(type);
                 if (available >= spec.Price && port.Stock.Covers(spec.Materials)) QueueYardHull(banner, type, home);
             }
 
             available = faction.Credits;
-            if (port.Level < 2 && available >= 1800 && port.Stock.Covers(new(Alloy: 23, Cells: 16)))
+            if (port.Level < 2 && available >= 1800 && port.Stock.Covers(new(Alloy: 23, Cells: 16)) ||
+                port.Level == 2 && faction.Profile != null && guns >= 4 &&
+                available >= UpgradePrice(2) + Catalog.Ship(Hull.Capital).Price &&
+                port.Stock.Covers(UpgradeCost(2) + Catalog.Ship(Hull.Capital).Materials))
                 ExpandPort(home, port);
             available = faction.Credits;
             if (!port.Has(Facility.Battery) && available >= 1600 && port.Stock.Covers(new(Alloy: 16, Cells: 10)))
@@ -70,8 +92,10 @@ public sealed partial class Campaign
                     port.Stock = port.Stock.Add(Material.Cells, -1);
                     ship.Fuel = 12;
                 }
-                if (ship.Hull == Hull.Hauler && SellRoute(banner, home) is { } trade) SetStandingOrder(ship, trade);
-                else if (ship.Hull is Hull.Escort or Hull.Frigate && (ship.Order.Source == ship.Sector || ship.Voyage == Voyage.Waiting))
+                if (ship.Hull is Hull.Hauler or Hull.Lighter && SellRoute(banner, home) is { } trade) SetStandingOrder(ship, trade);
+                else if (ship.Hull is Hull.Escort or Hull.Frigate or Hull.Capital &&
+                    (ship.Order.Duty != Duty.Assault || !Hostile(banner, At(ship.Order.Source).Port?.Owner ?? banner)) &&
+                    (ship.Order.Source == ship.Sector || ship.Voyage == Voyage.Waiting))
                     SetStandingOrder(ship, RivalGuard(ship, home));
                 else if (ship.Order.Duty == Duty.Mine && ship.Sector == home)
                     SetStandingOrder(ship, ExtractRoute(banner, home, port));
@@ -99,8 +123,9 @@ public sealed partial class Campaign
 
     private Order RivalHullOrder(Ship ship, SectorId home, Port port) => ship.Hull switch
     {
-        Hull.Hauler => SellRoute(ship.Banner, home) ?? new(Duty.Mine, home, home, Material.Ice),
-        Hull.Escort or Hull.Frigate => RivalGuard(ship, home),
+        Hull.Hauler or Hull.Lighter => SellRoute(ship.Banner, home) ?? new(Duty.Mine, home, home, Material.Ice),
+        Hull.Escort or Hull.Frigate or Hull.Capital => RivalGuard(ship, home),
+        Hull.Surveyor => new(Duty.Patrol, home, home),
         _ => ExtractRoute(ship.Banner, home, port)
     };
 
@@ -127,7 +152,7 @@ public sealed partial class Campaign
         }
         var founder = State.Ships.Where(ship => AvailableRivalShip(ship, banner) && ship.Sector == home &&
             ship.Cargo.Total == 0 && ship.Fuel > 0 && ship.Posting is null && ship.Crew >= ship.RequiredCrew &&
-            ship.Capacity >= kit.Total && ship.Hull is Hull.Hauler or Hull.Miner)
+            ship.Capacity >= kit.Total && ship.Hull is Hull.Hauler or Hull.Miner or Hull.Lighter or Hull.Dredger)
             .OrderByDescending(ship => ship.Fuel).ThenBy(ship => ship.Id.Value).FirstOrDefault();
         if (founder is null)
         {
@@ -257,7 +282,7 @@ public sealed partial class Campaign
         var armed = 0;
         foreach (var ship in State.Ships)
         {
-            if (!ship.Alive || ship.Banner != banner || ship.Hull is not (Hull.Escort or Hull.Frigate)) continue;
+            if (!ship.Alive || ship.Banner != banner || ship.Hull is not (Hull.Escort or Hull.Frigate or Hull.Capital)) continue;
             armed++;
             if (ship.Id.Value < first.Value) first = ship.Id;
         }

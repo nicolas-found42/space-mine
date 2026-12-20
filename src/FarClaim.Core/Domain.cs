@@ -20,7 +20,7 @@ public readonly record struct RockId(int Value)
 public enum Banner { Freehold, Meridian, Cinder, Vesper }
 public enum Material { Ore, Silica, Ice, Alloy, Cells, Relics }
 public enum Biome { Cinders, Veil, Shards, Gas, Dark }
-public enum Hull { Rig, Miner, Hauler, Escort, Frigate, Capital }
+public enum Hull { Rig, Miner, Hauler, Escort, Frigate, Capital, Surveyor, Dredger, Lighter }
 public enum Slot { Drive, Beam, Hold, Core, Scanner, Shield, Gun, Plant }
 public enum Module
 {
@@ -418,7 +418,8 @@ public readonly record struct Fitting(Module Drive, Module Beam, Module Hold, Mo
         (Drive != other.Drive ? 1 : 0) + (Beam != other.Beam ? 1 : 0) + (Hold != other.Hold ? 1 : 0) +
         (Core != other.Core ? 1 : 0) + (Scanner != other.Scanner ? 1 : 0) + (Shield != other.Shield ? 1 : 0) +
         (Gun != other.Gun ? 1 : 0) + (Plant != other.Plant ? 1 : 0) +
-        (Rigs.Port != other.Rigs.Port ? 1 : 0) + (Rigs.Starboard != other.Rigs.Starboard ? 1 : 0);
+        (Rigs.Port != other.Rigs.Port ? 1 : 0) + (Rigs.Starboard != other.Rigs.Starboard ? 1 : 0) +
+        (Rigs.Dorsal != other.Rigs.Dorsal ? 1 : 0);
 }
 
 public readonly record struct Radio(string Text, NoticeKind Kind, long Tick)
@@ -1167,7 +1168,7 @@ public static class DomainGuard
     public static bool IsDefined(Banner value) => unchecked((uint)value) <= (uint)Banner.Vesper;
     public static bool IsDefined(Material value) => unchecked((uint)value) <= (uint)Material.Relics;
     public static bool IsDefined(Biome value) => unchecked((uint)value) <= (uint)Biome.Dark;
-    public static bool IsDefined(Hull value) => unchecked((uint)value) <= (uint)Hull.Capital;
+    public static bool IsDefined(Hull value) => unchecked((uint)value) <= (uint)Hull.Lighter;
     public static bool IsDefined(Slot value) => unchecked((uint)value) <= (uint)Slot.Plant;
     public static bool IsDefined(Module value) => Catalog.TryPart(value, out _);
     public static bool IsDefined(Facility value) => unchecked((uint)value) <= (uint)Facility.Relay;

@@ -45,7 +45,7 @@ internal sealed partial class FarClaimGame
             if (section == Framing.Alloy) return;
             for (var side = -1; side <= 1; side += 2)
             {
-                var socket = Procedural.StockFrameSocket(ship.Banner, ship.Hull, side, station);
+                var socket = art.StockFrameSocket(ship.Banner, ship.Hull, side, station);
                 var midpoint = center + forward * socket.X + across * socket.Y;
                 draw.Sprite(art.ModularDeck, midpoint, size * .124f, size * .054f, heading,
                     FramePlateTint(section), Procedural.DeckRegion(DeckPart.FramePlate));

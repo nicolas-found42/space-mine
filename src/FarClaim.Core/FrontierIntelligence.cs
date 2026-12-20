@@ -77,7 +77,13 @@ public sealed partial class Campaign
         var aggression = Math.Clamp(State.Config?.RivalAggression ?? 1f, 0f, 2f) * Catalog.DoctrineProfile(banner).CombatAggression;
         var strategy = Strategic;
         var pair = FindFreeholdRelation(banner);
-        var pressure = BorderFriction(banner) * aggression;
+        var pressure = BorderFriction(banner) * aggression * (Of(banner).Profile?.Focus switch
+        {
+            FactionFocus.Military => 1.35f,
+            FactionFocus.Diplomacy => .55f,
+            FactionFocus.Trading => .8f,
+            _ => 1f
+        });
         var armed = State.Ships.Any(ship => ship is { Alive: true, CrewUnpaid: false, Withdrawal: null } &&
             ship.Banner == banner && ship.Hull is Hull.Escort or Hull.Frigate or Hull.Capital);
         var intrusion = State.Ships.Any(ship => ship.Alive && ship.Banner == Banner.Freehold && ship.TransitSeconds == 0 &&

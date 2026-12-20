@@ -61,8 +61,7 @@ public sealed partial class Campaign
             if (conditions.Launch && tick == 2 * TicksPerSecond) sim.DispatchTender();
             // A through-cut leaves empty space. Follow the nearest remaining face
             // on the test stand rather than measuring several seconds of empty beam.
-            var aimed = conditions.Cut == TrialCut.Bulk && fit.Beam == Module.ForkCutter
-                ? sim.AimedRock() : sim.CutterContact()?.Rock;
+            var aimed = sim.AimedRock(centerOnly: conditions.Cut != TrialCut.Bulk);
             if (aimed == null && belt.Rocks.FirstOrDefault() is { Body: { } body } remnant)
             {
                 var id = RockBody.Cells(body.Rows).MinBy(i =>

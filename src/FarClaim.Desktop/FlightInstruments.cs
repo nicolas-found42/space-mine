@@ -133,13 +133,22 @@ internal sealed partial class FarClaimGame
         var label = CutterBlocked ? CutterLabel : $"{rock.Units} T {ShortMaterial(rock.Material)}";
         var ship = campaign.Flagship;
         var mode = ToolLabel == "BULK" ? "BULK CUT" : ToolLabel;
-        var detail = $"{mode}  ·  {Math.Max(0, ship.Capacity - ship.Cargo.Total)} T FREE";
+        var aim = campaign.CutterAim(ActiveTool is 1 or 2 or 3);
+        var intake = ship.Fit.CargoGear.Intake(ship, rock.Material);
+        var room = intake == 0 && ship.Capacity > ship.Cargo.Total ? "RESERVED" : $"{intake} T FREE";
+        var heads = aim.Total > 1 ? $"  {aim.Aligned}/{aim.Total} ON" : "";
+        var detail = CutterBlocked ? CutterAdvice : $"{mode}{heads}  ·  {room}";
+        var hot = ship.Heat >= Campaign.CutterHeatLimit * .8f;
+        if (hot && !CutterBlocked) label += $"  /  {ship.Heat:0}% HEAT";
         var width = (int)MathF.Ceiling(Math.Max(draw.Mono.Measure(label, 20) + 56, draw.Mono.Measure(detail, 15) + 32));
         if (mining?.Job == MiningJob.Extracting)
         {
             var work = Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1);
-            draw.Circle(center, radius, Ink.Alpha(Ink.Background, 170), 6);
-            draw.Arc(center, radius, -MathHelper.PiOver2, MathF.Tau * work, tint, 5);
+            // Keep the approach side open so the gauge never cuts through the beams.
+            var start = ship.Heading + MathF.PI + .58f;
+            const float sweep = MathF.Tau - 1.16f;
+            draw.Arc(center, radius, start, sweep, Ink.Alpha(Ink.Background, 170), 6);
+            draw.Arc(center, radius, start, sweep * work, tint, 5);
         }
         var offset = radius + 58;
         ReadOnlySpan<Vector2> anchors = [new(0, offset), new(0, -offset),
@@ -154,7 +163,12 @@ internal sealed partial class FarClaimGame
             CutFill(box, 6, Instrument);
             CutOutline(box, 6, tint, 1.5f);
             DrawMark(CutterBlocked ? Mark.Lock : CommodityMarks[(int)rock.Material], new(box.Left + 18, at - 12), 9, tint);
-            draw.Text(label, box.Left + 37, at - 24, 20, tint);
+            draw.Text(label, box.Left + 37, at - 24, 20, hot ? Ink.Amber : tint);
+            // The upper slivers show thermal headroom. The lower line tracks fracture.
+            var step = (width - 16) / 12f;
+            for (var i = 0; i < 12; i++)
+                draw.Rect(box.Left + 8 + i * step, box.Top + 1, step - 2, 3,
+                    ship.Heat > Campaign.CutterHeatLimit * i / 12f ? hot ? Ink.Amber : Cyan : Ink.BorderBright);
             draw.Text(detail, box.Left + 15, at + 5, 15, Ink.Text);
             if (!CutterBlocked && ActiveTool != 3)
                 draw.Rect(box.Left + 6, box.Bottom - 4, (width - 12) * Math.Clamp(rock.Fracture / Campaign.Hardness(rock), 0, 1), 4, tint);

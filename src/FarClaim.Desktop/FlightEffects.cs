@@ -34,6 +34,9 @@ internal sealed partial class FlightEffects
 
     public static Color ToolColor(Module? emitter, Color fallback) => emitter switch
     {
+        Module.Coilgun => Ink.Mix(Ink.Amber, fallback, .28f),
+        Module.ArcLance => Ink.Cyan,
+        Module.Scattergun => Ink.Mix(Ink.Red, Ink.Amber, .35f),
         Module.ForkCutter or Module.PrismDriver => Ink.Amber,
         Module.VeinSieve => Ink.Mint,
         Module.HaulBeam or Module.StasisOrb => Ink.ColorblindMode == 0 ? new(90, 190, 255) : Ink.Cyan,

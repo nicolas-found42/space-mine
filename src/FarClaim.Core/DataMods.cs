@@ -33,7 +33,7 @@ internal sealed record DataPack(int Version, string Id, ModuleSpec[] Modules, Hu
         DataPack? pack;
         try { pack = JsonSerializer.Deserialize<DataPack>(bytes, Options); }
         catch (JsonException error) { throw new InvalidDataException("Invalid data mod JSON.", error); }
-        if (pack is not { Version: 1, Id.Length: > 0 and <= 24, Modules.Length: <= 16, Hulls.Length: <= 6, Prices: not null } ||
+        if (pack is not { Version: 1, Id.Length: > 0 and <= 24, Modules.Length: <= 16, Hulls.Length: <= (int)Hull.Lighter + 1, Prices: not null } ||
             !pack.Id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-') ||
             pack.Modules.Length + pack.Hulls.Length + pack.Prices.Count == 0)
             throw new InvalidDataException("Invalid mod version, ID or item count.");

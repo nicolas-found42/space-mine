@@ -210,6 +210,17 @@ internal sealed partial class FarClaimGame
             case 222: ProbeClick(141, 688); break;
             case 223:
                 if (!Draft.Rigs.PortOffline || Draft.Rigs.Draw() != 3) throw new InvalidOperationException("Rig breaker failed.");
+                ChangeDraft(Hull.Dredger, Catalog.DefaultFit(Hull.Dredger));
+                break;
+            case 225: ProbeClick(778, 436); break;
+            case 227: ProbeClick(849, 478); break;
+            case 229: ProbeClick(921, 508); break;
+            case 231:
+                if (Draft.Rigs is not { Port: RigKit.Radiator, Starboard: RigKit.Brake, Dorsal: RigKit.Aperture })
+                    throw new InvalidOperationException("The Osprey lost a utility mount.");
+                captureNext = "87a-dorsal-mount";
+                break;
+            case 233:
                 PrepareHandlingView();
                 campaign.Of(Banner.Freehold).Credits = 3000;
                 if (!ProbeCommission(Hull.Miner, Catalog.Home).Ok)

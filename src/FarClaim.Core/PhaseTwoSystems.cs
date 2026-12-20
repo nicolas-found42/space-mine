@@ -1884,7 +1884,7 @@ public sealed partial class Campaign
         {
             if (sector.Port is not { Owner: Banner.Freehold, Build: { } project } port) continue;
             var isMilitary = project.Hull is Hull.Escort or Hull.Frigate or Hull.Capital;
-            var isCivilian = project.Hull is Hull.Rig or Hull.Miner or Hull.Hauler;
+            var isCivilian = project.Hull is Hull.Rig or Hull.Miner or Hull.Hauler or Hull.Surveyor or Hull.Dredger or Hull.Lighter;
             if (isMilitary && project.Phase == YardPhase.Building)
             {
                 if (P2HasForeignCommission(sector.Id)) refused.Add(sector.Id.Value);
@@ -1930,7 +1930,7 @@ public sealed partial class Campaign
         foreach (var sector in State.Sectors)
         {
             if (sector.Port is not { Owner: Banner.Freehold, Build: { } project } port) continue;
-            if (project.Hull is not (Hull.Rig or Hull.Miner or Hull.Hauler) || project.Phase != YardPhase.Building ||
+            if (project.Hull is not (Hull.Rig or Hull.Miner or Hull.Hauler or Hull.Surveyor or Hull.Dredger or Hull.Lighter) || project.Phase != YardPhase.Building ||
                 P2HasForeignCommission(sector.Id)) continue;
             // Displace civilian work by holding its project aside; restore the exact work state when priorities restore.
             displaced.Add(new P2SavedBuild

@@ -1,0 +1,11 @@
+{
+  "Rig": {"Cell": 0, "Aft": -36, "Span": 10, "Tool": 26.2, "Gun": 3.1},
+  "Miner": {"Cell": 1, "Aft": -35, "Span": 12, "Tool": 23.8, "Gun": -0.6},
+  "Hauler": {"Cell": 2, "Aft": -44, "Span": 7, "Tool": 34.4, "Gun": 3.1},
+  "Escort": {"Cell": 3, "Aft": -36, "Span": 6, "Tool": 28.5, "Gun": 3.1},
+  "Frigate": {"Cell": 4, "Aft": -43, "Span": 10, "Tool": 32.9, "Gun": 3.1},
+  "Capital": {"Cell": 5, "Aft": -45, "Span": 12, "Tool": 32.9, "Gun": 3.1},
+  "Surveyor": {"Cell": 6, "Aft": -34, "Span": 5, "Tool": 32.9, "Gun": 3.1},
+  "Dredger": {"Cell": 7, "Aft": -39, "Span": 9, "Tool": 29.0, "Gun": 3.1},
+  "Lighter": {"Cell": 8, "Aft": -45, "Span": 8, "Tool": 34.4, "Gun": 3.1}
+}

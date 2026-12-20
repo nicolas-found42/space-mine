@@ -36,7 +36,7 @@ internal sealed partial class FarClaimGame
 
     private void StageDistantHulls()
     {
-        campaign = Campaign.New();
+        campaign = Campaign.New(41702);
         effects.Clear();
         toastSeconds = 0;
         SelectShip(campaign.Flagship);

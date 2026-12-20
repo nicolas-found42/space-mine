@@ -6,6 +6,32 @@ namespace FarClaim.Scenarios;
 
 internal static class GalaxyScenarios
 {
+    public static void FrontierPorts()
+    {
+        foreach (var count in new[] { 12, 24, 50, 100 })
+        {
+            var config = Campaign.GenerateChart(41702, count, 0);
+            var game = Campaign.NewConfigured(config);
+            var loaded = Campaign.Deserialize(game.Serialize());
+            var sites = loaded.State.Sectors.Skip(12).Where(s => s.Port != null).ToList();
+            Check.That(sites.Count == (count < 24 ? 0 : 3), $"Unexpected frontier count on {count}-sector chart.");
+            foreach (var site in sites)
+            {
+                var port = site.Port!;
+                var worker = loaded.State.Ships.Single(ship => ship.Sector == site.Id && ship.Banner == port.Owner);
+                var profile = loaded.Of(port.Owner).Profile!;
+                Check.That(worker.Hull == profile.Tender, "Frontier crew changed on reload.");
+                Check.That(loaded.Charted(site.Id) && !config.DeadspaceSectors.Contains(site.Id.Value) &&
+                    loaded.Network.HopDistance(Catalog.Home, site.Id) > 2 && port.Has(Facility.Exchange) &&
+                    port.Has(Facility.Relay) && port.Facilities == (Facilities.Exchange | Facilities.Relay | profile.Outpost), "Frontier port changed on reload.");
+            }
+            if (sites.Count > 0) Check.That(sites.Select(s => s.Port!.Owner).Distinct().Count() == 3,
+                "A rival lost its frontier port.");
+            Check.World(loaded);
+        }
+        Check.That(Campaign.Legacy(41702).State.Sectors.Skip(12).All(s => s.Port == null), "Legacy map changed.");
+    }
+
     public static void Charts()
     {
         var first = Campaign.New(0);

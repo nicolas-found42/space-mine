@@ -725,7 +725,7 @@ public sealed partial class Campaign
             existing.Licensor == licensor && existing.Asset == asset && existing.Hull == hull && existing.Module == module &&
             existing.RunsRemaining > 0 && State.Tick < existing.EndTick) == true)
             return new(0, 0, 0, 0, 0, licensor, emphasis.Doctrine, "An active license already covers that scope.");
-        var listFee = asset == LicenseAsset.Hull ? 150 + (int)hull * 45 : 90 + Catalog.Part(module).Price / 4;
+        var listFee = asset == LicenseAsset.Hull ? 150 + Catalog.HullTier(hull) * 45 : 90 + Catalog.Part(module).Price / 4;
         var discount = EmphasisMatches(emphasis, asset, hull, module) ? emphasis.LicenseDiscountPercent : 0;
         var fee = Math.Max(1, listFee * (100 - discount) / 100);
         string? blocker = Credits < fee ? $"Technology license needs {fee} cr." : null;
@@ -1004,7 +1004,7 @@ public sealed partial class Campaign
         if (State.RecoveredSamples?.Any(existing => existing.Provenance == provenance &&
             existing.Asset == command.Asset && existing.Hull == command.Hull && existing.Module == command.Module) == true)
             return ActionResult.Reject("That recovered sample has already been registered; duplicate salvage is refused.");
-        var value = command.Asset == LicenseAsset.Hull ? 120 + (int)command.Hull * 25 :
+        var value = command.Asset == LicenseAsset.Hull ? 120 + Catalog.HullTier(command.Hull) * 25 :
             50 + Catalog.Part(command.Module).Price / 2;
         var sample = new RecoveredTechnologySample
         {
@@ -1281,7 +1281,7 @@ public sealed partial class Campaign
     private static bool HullRecoveryTerminal(HullRecoveryStatus status) =>
         status is HullRecoveryStatus.Completed or HullRecoveryStatus.Cancelled or HullRecoveryStatus.Lost;
 
-    private static Load HullRecoveryParts(Hull hull) => new(Alloy: 6 + (int)hull * 3, Cells: 2 + (int)hull);
+    private static Load HullRecoveryParts(Hull hull) => new(Alloy: 6 + Catalog.HullTier(hull) * 3, Cells: 2 + Catalog.HullTier(hull));
 
     private Ship? FindRecoveryTowShip(ShipId hull, SectorId slipway, ShipId? requested, out int hops, out string? blocker)
     {
@@ -1339,7 +1339,7 @@ public sealed partial class Campaign
         if (!port.Stock.Covers(parts))
             return new(hullId, slipway, default, parts, HullRecoveryCrew, 0, 0, 0, 0, 0, false, 0,
                 $"Hull recovery needs {parts.Describe()} at the slipway.");
-        var fee = 60 + (int)hull.Hull * 15;
+        var fee = 60 + Catalog.HullTier(hull.Hull) * 15;
         if (Credits < fee)
             return new(hullId, slipway, default, parts, HullRecoveryCrew, fee, 0, 0, 0, 0, false, 0,
                 $"Hull recovery tow fee needs {fee} cr.");
@@ -1347,12 +1347,12 @@ public sealed partial class Campaign
             return new(hullId, slipway, default, parts, HullRecoveryCrew, fee, 0, 0, 0, 0, false, 0, blocker);
         var policy = State.InsurancePolicies?.LastOrDefault(p => p.Ship == hull.Id && p.Claimed);
         var insured = policy is not null;
-        var baseValue = 150 + (int)hull.Hull * 45;
+        var baseValue = 150 + Catalog.HullTier(hull.Hull) * 45;
         var insuredReduction = policy is null ? 0 : Math.Max(1, policy.Paid / 3);
         var strippedReduction = stripped ? 35 : 0;
         var value = Math.Max(10, baseValue - insuredReduction - strippedReduction);
         var travel = Math.Max(1, hops) * RouteHopSeconds;
-        var repair = 12 + (int)hull.Hull * 3;
+        var repair = 12 + Catalog.HullTier(hull.Hull) * 3;
         return new(hullId, slipway, tow.Id, parts, HullRecoveryCrew, fee, baseValue, value, travel, repair,
             insured, stripped ? 1 : 0, null);
     }

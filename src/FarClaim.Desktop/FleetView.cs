@@ -26,7 +26,7 @@ internal sealed partial class FarClaimGame
     {
         FleetFilter.Alerts => FleetAlert(ship),
         FleetFilter.Combat => ship.Order.Duty is Duty.Patrol or Duty.Assault or Duty.Escort || ship.Hull is Hull.Escort or Hull.Frigate or Hull.Capital,
-        FleetFilter.Industry => ship.Order.Duty is Duty.Mine or Duty.Haul or Duty.Salvage || ship.Hull is Hull.Miner or Hull.Hauler,
+        FleetFilter.Industry => ship.Order.Duty is Duty.Mine or Duty.Haul or Duty.Salvage || ship.Hull is Hull.Miner or Hull.Hauler or Hull.Dredger or Hull.Lighter or Hull.Surveyor,
         _ => true
     };
 
@@ -231,7 +231,7 @@ internal sealed partial class FarClaimGame
         var orderPending = ship.Voyage == Voyage.Departing;
         var depotOrigin = haulOrigin?.Owner == ship.Banner;
         var status = ship.Withdrawal is not null ? ship.Status :
-            peaceBlocker is { } atPeace ? $"Staged for assault · {Catalog.Faction(atPeace).Name} is at peace" :
+            peaceBlocker is { } atPeace ? $"Staged for assault · {campaign.HouseName(atPeace)} is at peace" :
             routeBlocker is { } blockedAt ? DescribeBlockedHaulPort(blockedAt) :
             stockBlocked ? $"{campaign.Spec(ship.Order.Source).Name} {(depotOrigin ? "depot" : "Exchange")} stock {ship.Status[OriginStockStatus.Length..]}" +
                 InboundSuffix(ship.Order.Source, ship.Order.Material, depotOrigin ? StockPool.Depot : StockPool.Exchange, true) :
@@ -580,7 +580,7 @@ internal sealed partial class FarClaimGame
             return;
         }
         var hostile = campaign.Between(ship.Banner, target.Owner) == Relation.War;
-        Section(Catalog.Faction(target.Owner).Name.ToUpperInvariant(), 489, 584, hostile ? Ink.Red : Ink.Amber, Mark.Station);
+        Section(campaign.HouseName(target.Owner).ToUpperInvariant(), 489, 584, hostile ? Ink.Red : Ink.Amber, Mark.Station);
         DrawTrimmed(hostile ? "Engages in siege range." : "Stages on arrival.", 489, 620, 282, 14, Ink.Text);
         if (!hostile) DrawTrimmed("Requires war to engage.", 489, 639, 282, 13, Ink.Dim);
     }
@@ -791,8 +791,8 @@ internal sealed partial class FarClaimGame
         foreach (var candidate in campaign.State.Ships)
         {
             if (!candidate.Alive || candidate.Banner != Banner.Freehold || candidate.Id == ship.Id) continue;
-            var score = candidate.Hull == Hull.Hauler && candidate.Order.Duty == Duty.Haul ? 0 :
-                candidate.Hull == Hull.Hauler ? 1 :
+            var score = candidate.Hull is Hull.Hauler or Hull.Lighter && candidate.Order.Duty == Duty.Haul ? 0 :
+                candidate.Hull is Hull.Hauler or Hull.Lighter ? 1 :
                 candidate.Order.Duty == Duty.Haul ? 2 : 3;
             if (score >= bestScore || !campaign.CanEscortWard(ship, candidate)) continue;
             bestScore = score;

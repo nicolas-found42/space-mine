@@ -670,6 +670,7 @@ public sealed partial class Campaign
         for (var i = 0; i < state.Factions.Count; i++)
             if (state.Factions[i] is not { Credits: >= 0 } faction || faction.Banner != (Banner)i)
                 throw new InvalidDataException("Save has invalid balances.");
+        if (!FactionProfile.Valid(state.Factions)) throw new InvalidDataException("Invalid house profile or repeated flag color.");
         var relations = new HashSet<(Banner, Banner)>();
         foreach (var pair in state.Diplomacy)
             if (pair is null || !Enum.IsDefined(pair.A) || !Enum.IsDefined(pair.B) || pair.A >= pair.B ||

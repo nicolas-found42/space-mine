@@ -72,7 +72,7 @@ public sealed partial class Campaign
             yield break;
         var launch = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
         if (duty == PostingDuty.AssayTender && ship.Fit.Scanner != Module.SurveyArray ||
-            duty == PostingDuty.PacketCarrier && ship.Hull != Hull.Hauler || duty == PostingDuty.Escort && !CanEscort(ship)) yield break;
+            duty == PostingDuty.PacketCarrier && ship.Hull is not (Hull.Hauler or Hull.Lighter) || duty == PostingDuty.Escort && !CanEscort(ship)) yield break;
         if (duty == PostingDuty.Escort)
         {
             foreach (var candidate in EscortPostingCandidates(ship, launch)) yield return candidate;

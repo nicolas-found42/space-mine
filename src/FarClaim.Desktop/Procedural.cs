@@ -7,15 +7,14 @@ namespace FarClaim.Desktop;
 internal sealed partial class Procedural : IDisposable
 {
     public const int EngineeringTextureSize = 384;
-    private const int HullTextureSize = 320;
     internal const int RockTextureSize = 320;
     private const int HomeStationSize = 640;
     private const int BlueprintWidth = 800;
     private const int BlueprintHeight = 450;
-    private const int NebulaWidth = 640;
-    private const int NebulaHeight = 320;
+    private const int NebulaWidth = 1024;
+    private const int NebulaHeight = 512;
     private const int BannerSlots = 4;
-    private const int HullSlots = 6;
+    private const int HullSlots = (int)Hull.Lighter + 1;
     private const int FacilitySlots = 6;
     private const int BiomeSlots = 5;
     private const int RockVariants = 12;
@@ -29,24 +28,20 @@ internal sealed partial class Procedural : IDisposable
     private const float NoiseBound = 100000f;
 
     private readonly Texture2D[,] ships = new Texture2D[BannerSlots, HullSlots];
-    private readonly Texture2D?[,] engineeringHulls = new Texture2D[BannerSlots, HullSlots];
     private readonly GraphicsDevice device;
     private readonly Texture2D[] stations = new Texture2D[BannerSlots];
-    private Texture2D? colonyBerth;
-    private Texture2D? homeStation;
+    private readonly Dictionary<(Banner, PortFrame), Texture2D> outposts = [];
     private Texture2D? blueprintHangar;
     private Texture2D? blueprintMining;
     private Texture2D? blueprintWake;
     private Texture2D? nebula;
 
-    // Legacy illustration names now resolve to the generated procedural plates so no deck falls back to a PNG.
     public Texture2D Hangar => BlueprintHangar;
     public Texture2D Mining => BlueprintMining;
     public Texture2D Wake => BlueprintWake;
     public Texture2D Exchange => HomeStation;
 
-    /// <summary>Tier-III Freehold home station: concentric rings, docking clamps, slipway gantries and furnace windows.</summary>
-    public Texture2D HomeStation => homeStation ??= HomeStationTile(device);
+    public Texture2D HomeStation => stations[(int)Banner.Freehold] ??= StationTile(Banner.Freehold);
     public Texture2D BlueprintHangar => blueprintHangar ??= BlueprintHangarPlate(device);
     public Texture2D BlueprintMining => blueprintMining ??= BlueprintMiningPlate(device);
     public Texture2D BlueprintWake => blueprintWake ??= BlueprintWakePlate(device);
@@ -65,33 +60,8 @@ internal sealed partial class Procedural : IDisposable
         device = graphics;
         try
         {
-            // `??=` keeps aliased or repeated catalog entries from orphaning an already-built GPU texture.
-            foreach (var banner in Catalog.Banners)
-            {
-                var b = (int)banner;
-                if ((uint)b >= BannerSlots) continue;
-                foreach (var hull in Catalog.Hulls)
-                {
-                    var h = (int)hull;
-                    if ((uint)h < HullSlots) ships[b, h] ??= ShipTile(graphics, banner, hull);
-                }
-                stations[b] ??= StationTile(graphics, banner);
-            }
-            foreach (var biome in Enum.GetValues<Biome>())
-            {
-                var slot = (int)biome;
-                if ((uint)slot < BiomeSlots) BuildBiome(graphics, biome, slot);
-            }
-            // Back-fill any slot the catalogs skipped so lookups never hand a null texture to the renderer.
-            for (var b = 0; b < BannerSlots; b++)
-            {
-                for (var h = 0; h < HullSlots; h++) ships[b, h] ??= ShipTile(graphics, (Banner)b, (Hull)h);
-                stations[b] ??= StationTile(graphics, (Banner)b);
-                for (var i = 0; i < FacilitySlots; i++)
-                    facilities[b, i] = FacilityTile(graphics, (Banner)b, (Facility)i);
-            }
+            // Ship, port and service textures are lazy. Their palette depends on the active save.
             for (var slot = 0; slot < BiomeSlots; slot++) BuildBiome(graphics, (Biome)slot, slot);
-            colonyBerth = BuildColonyBerth();
         }
         catch
         {
@@ -112,35 +82,36 @@ internal sealed partial class Procedural : IDisposable
     {
         var b = Wrap((int)banner, BannerSlots);
         var h = Wrap((int)hull, HullSlots);
-        return ships[b, h] ??= ShipTile(device, (Banner)b, (Hull)h);
-    }
-    public Texture2D EngineeringHull(Banner banner, Hull hull)
-    {
-        var b = Wrap((int)banner, BannerSlots);
-        var h = Wrap((int)hull, HullSlots);
-        return engineeringHulls[b, h] ??= ShipTile(device, (Banner)b, (Hull)h, engineering: true);
+        return ships[b, h] ??= ShipTile((Banner)b, (Hull)h);
     }
 
-    private Texture2D BuildColonyBerth()
+    internal enum PortFrame { Exchange, Shipyard, Quay, Foundry, Array, Worksite }
+
+    internal static PortFrame Frame(SectorId id, Port port)
     {
-        var colony = new Tile(384, 217, surfaceSheen: .31f, weathering: .64f);
-        ColonyBerth(colony, Banners[(int)Banner.Freehold]);
-        return colony.Upload(device);
+        if (id == Catalog.Home && (port.FrameOrigin ?? port.Owner) == Banner.Freehold) return PortFrame.Exchange;
+        if (port.Has(Facility.Shipyard)) return PortFrame.Shipyard;
+        if (port.Has(Facility.Refinery)) return PortFrame.Foundry;
+        if (port.Has(Facility.Depot)) return PortFrame.Quay;
+        return port.Has(Facility.Exchange) ? PortFrame.Array : PortFrame.Worksite;
     }
 
-    public Texture2D Station(Banner banner, bool home)
+    public Texture2D Station(Banner builder, PortFrame frame)
     {
-        if (banner == Banner.Freehold && !home)
-            return colonyBerth ??= BuildColonyBerth();
-        var b = Wrap((int)banner, BannerSlots);
-        return stations[b] ??= StationTile(device, (Banner)b);
+        if (frame == PortFrame.Exchange) return HomeStation;
+        var b = Wrap((int)builder, BannerSlots);
+        if (frame == PortFrame.Shipyard) return stations[b] ??= StationTile((Banner)b);
+        var key = ((Banner)b, frame);
+        if (!outposts.TryGetValue(key, out var texture))
+            outposts[key] = texture = OutpostTile((Banner)b, frame);
+        return texture;
     }
 
     public Texture2D PortModule(Banner banner, Facility facility)
     {
         var b = Wrap((int)banner, BannerSlots);
         var f = Wrap((int)facility, FacilitySlots);
-        return facilities[b, f] ??= FacilityTile(device, (Banner)b, (Facility)f);
+        return facilities[b, f] ??= FacilityTile((Banner)b, (Facility)f);
     }
     public Texture2D Rock(Biome biome, int serial)
     {
@@ -314,7 +285,7 @@ internal sealed partial class Procedural : IDisposable
         return Math.Clamp((int)MathF.Floor(s * 255f + .5f + dither), 0, 255);
     }
 
-    // Layered signed-distance compositor: analytic edge coverage, bevel relief, contact shadows and light spill
+    // Layered signed-distance compositor: analytic edge coverage, bevel relief and contact shadows
     // accumulated in premultiplied linear light.
     private sealed class Tile(int size, int seed, float surfaceSheen = .07f, float weathering = .09f)
     {
@@ -379,37 +350,6 @@ internal sealed partial class Procedural : IDisposable
             }
         }
 
-        public void Ring(float radius, float thick, Color tint, float x0 = 0, float y0 = 0)
-        {
-            if (!float.IsFinite(radius) || !float.IsFinite(thick) || !float.IsFinite(x0) || !float.IsFinite(y0)) return;
-            if (radius <= 0f || thick <= 0f) return;
-            if (!Window(x0 - radius, y0 - radius, x0 + radius, y0 + radius,
-                    out var left, out var top, out var right, out var bottom)) return;
-            var inner = radius - thick; // <= 0 collapses the annulus into a disc
-            var ink = Lin.From(tint);
-            var tone = MathF.Sqrt(ink.Luma);
-            var opacity = tint.A / 255f;
-            var bevel = Bevel(inner > 0f ? thick : radius * 2f);
-            for (var y = top; y <= bottom; y++)
-            {
-                var py = (y + .5f) * texel - 1f;
-                var dy = py - y0;
-                for (var x = left; x <= right; x++)
-                {
-                    var px = (x + .5f) * texel - 1f;
-                    var dx = px - x0;
-                    var length = MathF.Sqrt(dx * dx + dy * dy);
-                    var inv = length > 1e-6f ? 1f / length : 0f;
-                    var rim = length - radius;
-                    var bore = inner - length;
-                    if (inner <= 0f || rim >= bore)
-                        Stamp(y * size + x, px, py, rim, dx * inv, dy * inv, ink, tone, opacity, bevel);
-                    else
-                        Stamp(y * size + x, px, py, bore, -dx * inv, -dy * inv, ink, tone, opacity, bevel);
-                }
-            }
-        }
-
         public void Plate(float x, float y, float w, float h, Color tint)
         {
             if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(w) || !float.IsFinite(h)) return;
@@ -448,49 +388,6 @@ internal sealed partial class Procedural : IDisposable
                     Stamp(row * size + col, px, py, sd, nx, ny, ink, tone, opacity, bevel);
                 }
             }
-        }
-
-        // Emissive bounce: adds light to surfaces already present without ever widening the silhouette.
-        public void Spill(float x0, float y0, float radius, Color tint, float strength)
-        {
-            if (!float.IsFinite(x0) || !float.IsFinite(y0) || !float.IsFinite(radius)) return;
-            if (radius <= 0f || !(strength > 0f)) return;
-            if (!Window(x0 - radius, y0 - radius, x0 + radius, y0 + radius,
-                    out var left, out var top, out var right, out var bottom)) return;
-            var ink = Lin.From(tint);
-            var rr = radius * radius;
-            for (var y = top; y <= bottom; y++)
-            {
-                var dy = (y + .5f) * texel - 1f - y0;
-                for (var x = left; x <= right; x++)
-                {
-                    var dx = (x + .5f) * texel - 1f - x0;
-                    var dd = dx * dx + dy * dy;
-                    if (dd >= rr) continue;
-                    var i = y * size + x;
-                    var under = alpha[i];
-                    if (under <= 0f) continue;
-                    var fall = 1f - dd / rr;
-                    fall = fall * fall * strength * under; // premultiplied add
-                    red[i] += ink.R * fall;
-                    green[i] += ink.G * fall;
-                    blue[i] += ink.B * fall;
-                }
-            }
-        }
-
-        public DirectionalRim Rim()
-        {
-            const int outputSize = 96;
-            var coverage = new byte[outputSize * outputSize];
-            for (var y = 0; y < outputSize; y++)
-            for (var x = 0; x < outputSize; x++)
-            {
-                var sourceX = (2 * x + 1) * size / (2 * outputSize);
-                var sourceY = (2 * y + 1) * size / (2 * outputSize);
-                coverage[y * outputSize + x] = (byte)(255 * Math.Clamp(alpha[sourceY * size + sourceX], 0f, 1f));
-            }
-            return new(outputSize, coverage);
         }
 
         public Texture2D Upload(GraphicsDevice device)
@@ -579,172 +476,23 @@ internal sealed partial class Procedural : IDisposable
         }
     }
 
-    private readonly Dictionary<(Hull, Paint, Finish, bool), Texture2D> painted = [];
+    private readonly Dictionary<(Hull, Paint, Finish), Texture2D> painted = [];
 
     public static Color Pigment(Paint paint, Color fallback) => paint switch
     {
         Paint.Amber => Ink.Amber, Paint.Glacier => Materials[(int)Material.Ice], Paint.Mint => Ink.Mint,
-        Paint.Ember => Banners[(int)Banner.Cinder], Paint.Violet => Banners[(int)Banner.Vesper],
+        Paint.Ember => BannerPalettes[Ink.ColorblindMode][(int)Banner.Cinder], Paint.Violet => BannerPalettes[Ink.ColorblindMode][(int)Banner.Vesper],
         Paint.Ivory => Ink.Text, Paint.Graphite => Ink.Faint, _ => fallback
     };
 
-    public Texture2D PaintedHull(Banner banner, Hull hull, Livery scheme, bool engineering = false)
+    public Texture2D PaintedHull(Banner banner, Hull hull, Livery scheme)
     {
-        var stock = engineering ? EngineeringHull(banner, hull) : Ship(banner, hull);
+        var stock = Ship(banner, hull);
         if (banner != Banner.Freehold || scheme.Hull == Paint.Factory && scheme.Finish == Finish.Satin) return stock;
-        var key = (hull, scheme.Hull, scheme.Finish, engineering);
+        var key = (hull, scheme.Hull, scheme.Finish);
         if (!painted.TryGetValue(key, out var tile))
-            painted[key] = tile = ShipTile(stock.GraphicsDevice, banner, hull, scheme, engineering);
+            painted[key] = tile = ShipTile(banner, hull, scheme);
         return tile;
-    }
-
-    private static Texture2D FacilityTile(GraphicsDevice device, Banner frame, Facility facility)
-    {
-        var tile = new Tile(128, 900 + (int)frame * 17 + (int)facility, surfaceSheen: .29f, weathering: .32f);
-        var tint = Banners[(int)frame];
-        var voidMetal = new Color(15, 21, 29);
-        var girder = new Color(42, 52, 62);
-        var steel = Ink.Mix(new Color(91, 102, 109), tint, .15f);
-        var alloy = Ink.Mix(new Color(169, 174, 164), tint, .14f);
-        var livery = Ink.Mix(new Color(81, 85, 83), tint, .58f);
-        var hazard = new Color(171, 124, 73);
-        var lamp = new Color(207, 180, 117);
-
-        // The end at negative X seats under the parent frame. Keep the builder's
-        // load-bearing joint and paint scheme with the hardware after capture.
-        tile.Plate(-.97f, -.16f, .84f, .32f, voidMetal);
-        switch (frame)
-        {
-            case Banner.Meridian:
-                tile.Plate(-.94f, -.20f, .68f, .38f, girder);
-                tile.Plate(-.92f, -.15f, .67f, .12f, alloy);
-                tile.Plate(-.67f, -.18f, .12f, .36f, steel);
-                break;
-            case Banner.Cinder:
-                tile.Polygon(girder,(-.95f,-.34f),(-.46f,-.26f),(-.09f,-.13f),(-.09f,.15f),(-.52f,.25f),(-.95f,.34f));
-                tile.Polygon(livery,(-.93f,-.29f),(-.51f,-.26f),(-.17f,-.11f),(-.32f,-.04f),(-.88f,-.14f));
-                break;
-            case Banner.Vesper:
-                for (var side = -1; side <= 1; side += 2)
-                    tile.Polygon(steel,(-.95f,side*.34f),(-.62f,side*.25f),(-.11f,side*.12f),
-                        (-.13f,side*.06f),(-.68f,side*.15f),(-.95f,side*.24f));
-                break;
-            default:
-                tile.Plate(-.96f,-.22f,.71f,.13f,alloy);
-                tile.Plate(-.96f,.09f,.71f,.13f,steel);
-                tile.Plate(-.65f,-.21f,.14f,.42f,girder);
-                break;
-        }
-
-        void Housing(float x, float y, float width, float height, Color face)
-        {
-            var edge = Math.Min(.11f, height * .23f);
-            tile.Polygon(voidMetal,(x,y+edge),(x+edge,y-.02f),(x+width-edge,y-.02f),(x+width+.04f,y+edge),
-                (x+width+.04f,y+height-edge),(x+width-edge,y+height+.055f),(x+edge,y+height+.055f),(x,y+height-edge));
-            tile.Polygon(face,(x+.035f,y+edge),(x+edge,y),(x+width-edge,y),(x+width,y+edge),
-                (x+width,y+height-edge),(x+width-edge,y+height),(x+edge,y+height),(x+.035f,y+height-edge));
-            tile.Plate(x+edge,y+.025f,width-edge*2,.033f,alloy);
-            tile.Plate(x+edge,y+height-.060f,width-edge*2,.033f,girder);
-        }
-
-        switch (facility)
-        {
-            case Facility.Exchange:
-                // A dock transfer gantry with outboard rams and a recessed belt of cargo rollers.
-                Housing(-.41f,-.66f,.50f,1.32f,steel);
-                tile.Plate(-.23f,-.48f,.22f,.96f,voidMetal);
-                for (var i = 0; i < 7; i++)
-                    tile.Plate(-.19f,-.433f+i*.126f,.127f,.048f,i % 3 == 0 ? alloy : girder);
-                for (var side = -1; side <= 1; side += 2)
-                {
-                    var y = side * .44f;
-                    Housing(-.03f,y-.15f,.79f,.30f,girder);
-                    tile.Plate(.11f,y-.063f,.43f,.126f,voidMetal);
-                    tile.Plate(.18f,y-.048f,.36f,.067f,alloy);
-                    Housing(.53f,y-.19f,.27f,.38f,livery);
-                    tile.Plate(.70f,y-.084f,.054f,.168f,lamp);
-                }
-                break;
-
-            case Facility.Refinery:
-                // Wide ore intake in the centre, with a separately housed outlet on each shoulder.
-                Housing(-.40f,-.62f,1.11f,1.24f,steel);
-                tile.Polygon(girder,(-.30f,-.27f),(.66f,-.29f),(.88f,-.23f),(.88f,.23f),(.66f,.29f),(-.30f,.27f));
-                tile.Polygon(voidMetal,(-.16f,-.12f),(.67f,-.19f),(.82f,-.16f),(.82f,.16f),(.67f,.19f),(-.16f,.12f));
-                for (var i = 0; i < 4; i++)
-                    tile.Plate(.02f+i*.17f,-.108f-i*.013f,.039f,.216f+i*.026f,girder);
-                tile.Plate(.69f,-.25f,.14f,.046f,alloy);
-                tile.Plate(.69f,.208f,.14f,.046f,alloy);
-                for (var side = -1; side <= 1; side += 2)
-                {
-                    var y = side * .465f;
-                    Housing(.02f,y-.13f,.64f,.26f,livery);
-                    tile.Plate(.22f,y-.062f,.44f,.125f,girder);
-                    tile.Ring(.150f,.150f,alloy,.67f,y);
-                    tile.Ring(.101f,.101f,voidMetal,.67f,y);
-                    tile.Plate(.609f,y+.022f,.122f,.039f,hazard);
-                }
-                break;
-
-            case Facility.Depot:
-                // Raised, replaceable containers across the fixed stack frame.
-                Housing(-.42f,-.66f,.50f,1.32f,girder);
-                for (var row = -1; row <= 1; row++)
-                {
-                    var y = row * .43f - .167f;
-                    var length = row == 0 ? 1.14f : .97f;
-                    Housing(-.33f,y,length,.335f,row == 0 ? livery : steel);
-                    tile.Plate(-.23f,y+.089f,length-.23f,.139f,girder);
-                    for (var rib = 0; rib < 4; rib++)
-                        tile.Plate(-.20f+rib*.158f,y+.068f,.052f,.190f,steel);
-                    tile.Plate(length-.48f,y+.116f,.073f,.082f,hazard);
-                }
-                break;
-
-            case Facility.Shipyard:
-                Housing(-.42f,-.74f,.35f,1.48f,steel);
-                for (var side = -1; side <= 1; side += 2)
-                {
-                    var y = side * .53f;
-                    Housing(-.32f,y-.13f,1.11f,.26f,girder);
-                    tile.Plate(-.23f,y-.061f,.89f,.122f,steel);
-                    for (var cleat = 0; cleat < 4; cleat++)
-                        tile.Plate(-.17f+cleat*.219f,y-.089f,.079f,.179f,girder);
-                    Housing(.55f,y-.21f,.29f,.42f,livery);
-                    tile.Plate(.68f,y-.131f,.079f,.068f,hazard);
-                    tile.Plate(.68f,y+.052f,.079f,.068f,hazard);
-                }
-                break;
-
-            case Facility.Battery:
-                Housing(-.45f,-.46f,.80f,.92f,girder);
-                tile.Ring(.36f,.36f,voidMetal,.13f,0);
-                tile.Ring(.30f,.084f,alloy,.13f,0);
-                for (var side = -1; side <= 1; side += 2)
-                {
-                    var y = side * .14f;
-                    tile.Plate(.18f,y-.067f,.68f,.134f,voidMetal);
-                    tile.Plate(.22f,y-.056f,.59f,.085f,alloy);
-                    tile.Plate(.75f,y-.068f,.101f,.137f,girder);
-                }
-                Housing(-.19f,-.28f,.55f,.56f,livery);
-                tile.Plate(-.03f,-.11f,.25f,.22f,girder);
-                tile.Plate(.09f,-.076f,.080f,.152f,hazard);
-                break;
-
-            case Facility.Relay:
-                Housing(-.49f,-.49f,.59f,.98f,steel);
-                tile.Ring(.365f,.33f,girder,.435f,0);
-                tile.Ring(.386f,.068f,alloy,.429f,-.025f);
-                tile.Ring(.245f,.063f,steel,.429f,-.025f);
-                tile.Plate(-.21f,-.07f,.86f,.14f,voidMetal);
-                tile.Plate(-.15f,-.047f,.75f,.078f,steel);
-                tile.Ring(.108f,.108f,livery,.429f,-.025f);
-                tile.Ring(.038f,.038f,lamp,.429f,-.025f);
-                tile.Plate(-.39f,-.26f,.110f,.49f,girder);
-                break;
-        }
-        return tile.Upload(device);
     }
 
     // Research note 12: shard rocks cleave, veil rocks form shelves and cinders break into
@@ -905,7 +653,7 @@ internal sealed partial class Procedural : IDisposable
     {
         const int Width = 768;
         const int Height = 476;
-        const int StarCell = 14;
+        const int StarCell = 11;
         var slot = (int)biome;
         var bias = slot * 1727 + 199;
         var tone = Biomes[Wrap(slot, Biomes.Length)];
@@ -986,7 +734,7 @@ internal sealed partial class Procedural : IDisposable
                 var cx = gx + ox;
                 var cy = gy + oy;
                 var bits = Bits(cx, cy, bias + 733);
-                if ((bits & 0xFF) > 19) continue; // roughly 8% of cells host a star
+                if ((bits & 0xFF) > 60) continue;
                 var sx = (cx + ((bits >> 8) & 0xFF) * (1f / 255f)) * StarCell;
                 var sy = (cy + ((bits >> 16) & 0xFF) * (1f / 255f)) * StarCell;
                 var dx = x - sx;
@@ -997,7 +745,7 @@ internal sealed partial class Procedural : IDisposable
                 magnitude *= magnitude;
                 magnitude *= magnitude;
                 magnitude *= magnitude; // ^8: many faint, few bright
-                var glow = MathF.Exp(-dd * (1.9f - magnitude)) * (.015f + .22f * magnitude) * extinction;
+                var glow = MathF.Exp(-dd * (1.9f - magnitude)) * (.011f + .31f * magnitude) * extinction;
                 color += Lin.Mix(cool, amber, Hash(cx, cy, bias + 734)) * glow;
             }
             return Encode(color, 1f, x, y);
@@ -2031,26 +1779,23 @@ internal sealed partial class Procedural : IDisposable
             var ay = ey * .775f;
             var wx = Fractal(ax * 1.7f + 4.1f, ay * 1.7f - 2.3f, Seed + 11, 3) - .5f;
             var wy = Fractal(ax * 1.7f - 7.7f, ay * 1.7f + 5.9f, Seed + 29, 3) - .5f;
-            var dust = Fractal(ax * 2.7f + wx * 1.35f, ay * 2.7f + wy * 1.35f, Seed, 5);
-            var wisp = MathF.Exp(-MathF.Pow((Fractal(ax * 3.0f + wx * 1.8f + 5f, ay * 3.0f + wy * 1.8f - 3f, Seed + 131, 4) - .48f) / .20f, 2f));
-            var lane = Smooth((Fractal(ax * 3.4f - wy * 1.6f + 13.1f, ay * 3.4f + wx * 1.6f, Seed + 97, 4) - .53f) / .16f);
-            var ridgeA = 1f - MathF.Abs(2f * Fractal(ax * 4.6f + wx * 2.2f + 17f, ay * 4.6f + wy * 2.2f - 3f, Seed + 53, 4) - 1f);
-            ridgeA = ridgeA * ridgeA * ridgeA;
-            var ridgeB = 1f - MathF.Abs(2f * Fractal(ax * 6.4f - wy * 2.4f - 9f, ay * 6.4f + wx * 2.4f + 4f, Seed + 71, 3) - 1f);
-            ridgeB = ridgeB * ridgeB * ridgeB * ridgeB;
-            var density = (dust * dust * .72f + wisp * .46f + ridgeA * .46f + ridgeB * .24f) * (1f - .58f * lane) * mask;
-            if (!(density > .012f)) return Color.Transparent;
-            var a = Math.Clamp(density * .82f, 0f, .68f);
-            var hue = Fractal(ax * 1.4f + 2f, ay * 1.4f + 6f, Seed + 201, 2);
-            var warm = Smooth((hue - .36f) / .28f);
-            var r = .90f + .06f * warm;
-            var g = .92f + .05f * warm;
-            var b = 1f - .06f * warm;
-            return new Color(
-                (byte)Math.Clamp((int)MathF.Floor(Math.Clamp(r, 0f, 1f) * 255f + .5f), 0, 255),
-                (byte)Math.Clamp((int)MathF.Floor(Math.Clamp(g, 0f, 1f) * 255f + .5f), 0, 255),
-                (byte)Math.Clamp((int)MathF.Floor(Math.Clamp(b, 0f, 1f) * 255f + .5f), 0, 255),
-                (byte)Math.Clamp((int)MathF.Floor(a * 255f + .5f), 0, 255));
+            // Fold two turbulent sheets around a dust rift. Keep narrow shock fronts
+            // bright without turning the entire plate opaque behind the flight plane.
+            var xw = ax + .52f * wx;
+            var yw = ay + .45f * wy + ax * .23f;
+            var dust = Fractal(xw * 3.7f, yw * 5.8f, Seed, 7);
+            var knot = Fractal(xw * 6 + dust, yw * 8 - dust, Seed + 131, 6);
+            var cloud = yw + (dust - .5f) * .74f + (knot - .5f) * .16f;
+            var fold = MathF.Abs(cloud) - .11f;
+            var band = MathF.Exp(-fold * fold * 18);
+            var filament = MathF.Exp(-MathF.Abs(fold + (knot - .5f) * .22f) * 52);
+            var gas = Smooth((dust + knot * .45f - .49f) * 2.3f);
+            var density = band * (.18f + gas * .62f) + filament * (.23f + gas * .48f);
+            var light = density * Smooth((fold + .075f) / .10f);
+            var warm = Smooth((cloud + .2f + (knot - .5f) * .65f) * 2.7f);
+            var hue = Vector3.Lerp(new(.22f, .48f, 1f), new(1f, .52f, .25f), warm);
+            var rgb = Vector3.Lerp(hue, Vector3.One, filament * .38f);
+            return new Color(new Vector4(rgb, Math.Clamp(light * mask, 0f, .90f)));
         });
     }
 
@@ -2220,38 +1965,47 @@ internal sealed partial class Procedural : IDisposable
     {
         if (disposed) return; // idempotent, and safe on a partially built instance
         disposed = true;
+        sheets.Clear();
         ClearTextures();
+    }
+
+    private void ClearModels()
+    {
+        foreach (var rim in shipRims.Values) rim.Dispose();
+        shipRims.Clear();
+        preview?.Model.Dispose();
+        preview = null;
+        foreach (var texture in painted.Values) texture.Dispose();
+        painted.Clear();
+        foreach (var texture in ships) texture?.Dispose();
+        foreach (var texture in stations) texture?.Dispose();
+        foreach (var texture in outposts.Values) texture.Dispose();
+        outposts.Clear();
+        foreach (var texture in facilities) texture?.Dispose();
+        Array.Clear(ships);
+        Array.Clear(stations);
+        Array.Clear(facilities);
     }
 
     private void ClearTextures()
     {
-        foreach (var rim in shipRims.Values) rim.Dispose();
-        shipRims.Clear();
-        foreach (var texture in painted.Values) texture.Dispose();
-        painted.Clear();
-        foreach (var texture in ships) texture?.Dispose();
-        foreach (var texture in engineeringHulls) texture?.Dispose();
-        foreach (var texture in stations) texture?.Dispose();
-        colonyBerth?.Dispose();
-        homeStation?.Dispose();
+        ClearModels();
         blueprintHangar?.Dispose();
         blueprintMining?.Dispose();
         blueprintWake?.Dispose();
         nebula?.Dispose();
         modularDeck?.Dispose();
         foreach (var fitting in fittings) fitting?.Dispose();
+        foreach (var model in hardware) model?.Dispose();
+        Array.Clear(hardware);
+        Array.Clear(fittings);
         modularDeck = null;
-        foreach (var texture in facilities) texture?.Dispose();
         foreach (var texture in rocks) texture?.Dispose();
         foreach (var texture in worlds) texture?.Dispose();
         foreach (var texture in skies) texture?.Dispose();
-        Array.Clear(ships);
-        Array.Clear(engineeringHulls);
-        Array.Clear(stations);
-        Array.Clear(facilities);
         Array.Clear(rocks);
         Array.Clear(worlds);
         Array.Clear(skies);
-        colonyBerth = homeStation = blueprintHangar = blueprintMining = blueprintWake = nebula = null;
+        blueprintHangar = blueprintMining = blueprintWake = nebula = null;
     }
 }

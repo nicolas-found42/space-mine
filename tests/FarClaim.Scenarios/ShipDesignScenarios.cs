@@ -226,7 +226,7 @@ internal static class ShipDesignScenarios
         Check.Give(game, new Commission(Hull.Miner, Catalog.Home));
         var miner = game.State.Ships[^1];
         Check.Give(game, new Equip(miner.Id, Module.ExpandedRack));
-        miner.Cargo = new(Ore: 35);
+        miner.Cargo = new(Ore: Catalog.Ship(miner.Hull).Cargo + 1);
         var request = new SwapParts(ship.Id, miner.Id, Slot.Hold);
         Check.That(!game.Execute(request).Ok && miner.Fit.Hold == Module.ExpandedRack &&
             ship.Fit.Hold == Module.Rack && game.CanUndoRefit(miner.Id), "Swap stranded cargo or removed undo.");
@@ -315,10 +315,19 @@ internal static class ShipDesignScenarios
         Check.Give(game, order with { Fit = cold });
         Check.That(Campaign.Deserialize(game.Serialize()).Flagship.Fit == cold, "Lost offline mount.");
         var normal = Test(stock);
+        // At 100 u both cutters fill the Wren. Measure throughput outside tractor range
+        // so a shared capacity cap cannot hide a broken resonator.
+        TrialResult Outboard(Fitting fit) => Campaign.Trial(Hull.Rig, fit, new(200, false, false, false));
+        var resonant = Kit(RigKit.Resonator);
+        var far = Outboard(stock);
+        var amplified = Outboard(resonant);
+        Console.WriteLine($"  Near intake {normal.Collected} t, far cut {far.Mined}/{amplified.Mined} t.");
+        Check.That(normal.Collected == ship.Capacity && Test(resonant).Collected == ship.Capacity,
+            "Close-range mining did not fill the hold.");
         Check.That(Test(Kit(RigKit.Radiator)).PeakHeat < normal.PeakHeat &&
             Test(Kit(RigKit.Brake)).StopDistance < normal.StopDistance &&
             Test(Kit(RigKit.Charger)).Shield > normal.Shield &&
-            Test(Kit(RigKit.Resonator)).Mined > normal.Mined &&
+            amplified.Mined > far.Mined &&
             Kit(RigKit.Aperture).ScanRadius() == stock.ScanRadius() + 170 &&
             Kit(RigKit.Winch).TractorRadius() == stock.TractorRadius() + 55, "Rig effects failed.");
     }

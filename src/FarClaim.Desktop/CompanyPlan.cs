@@ -23,7 +23,7 @@ internal sealed partial class FarClaimGame
 
     private (Ship Ship, Order Order)? MineDraft(Material material, bool sell)
     {
-        var miners = campaign.State.Ships.Where(s => CanSuggestWorker(s) && s.Hull is Hull.Rig or Hull.Miner).ToArray();
+        var miners = campaign.State.Ships.Where(s => CanSuggestWorker(s) && s.Hull is Hull.Rig or Hull.Miner or Hull.Dredger).ToArray();
         var miner = miners.MinBy(s =>
         {
             if (s.Order.Duty == Duty.Mine && s.Order.Material == material && s.Order.SettleAtExchange == sell &&

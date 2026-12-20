@@ -771,7 +771,7 @@ internal static class FleetOrdersScenarios
             "A new campaign wrote route records.");
         var (game, hauler, home, depot, at) = RefineFixture();
         depot.Facilities = Facilities.Depot;
-        home.Stock = new(Ore: 60, Alloy: 40, Cells: 90);
+        home.Stock = new(Ore: 60, Alloy: 40, Cells: hauler.Capacity + 32);
         Check.Give(game, new Assign(hauler.Id, new(Duty.Haul, Catalog.Home, at, Material.Cells)));
         for (var second = 0; second < 600 && hauler.Deliveries < 2; second++) Check.Tick(game, Campaign.TicksPerSecond);
         Check.That(game.RouteRecordOf(Catalog.Home, at) is { Deliveries: 2, Losses: 0, Margin: 0 } record &&

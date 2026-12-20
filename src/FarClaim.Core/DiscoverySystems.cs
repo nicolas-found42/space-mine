@@ -312,7 +312,7 @@ public sealed partial class Campaign
 
     private bool ApplyStudy(DiscoverySite site)
     {
-        var hull = (Hull)(site.Id % 6);
+        var hull = Catalog.Hulls[site.Id % Catalog.Hulls.Length];
         var bp = HullBlueprint(hull);
         if (bp is { IsOriginal: true }) return true;
         if (bp is null) Exploration.Blueprints.Add(new BlueprintRecord { Hull = hull, IsOriginal = false, RunsRemaining = 1 });
@@ -377,8 +377,8 @@ public sealed partial class Campaign
             return new(0, 0, 0, "Technology work needs a supplied owned laboratory port.");
         if (State.TechnologyProjects?.Any(p => p.Active) == true)
             return new(0, 0, 0, "One technology project is already active.");
-        var cost = 120 + (int)hull * 30;
-        var data = 30 + (int)hull * 5;
+        var cost = 120 + Catalog.HullTier(hull) * 30;
+        var data = 30 + Catalog.HullTier(hull) * 5;
         if (Credits < cost) return new(cost, data, TechnologySeconds, $"Technology project needs {cost} cr.");
         if (Governance.OperationalData < data)
             return new(cost, data, TechnologySeconds, $"Technology project needs {data} Operational Data.");

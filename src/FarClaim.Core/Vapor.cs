@@ -40,17 +40,14 @@ public sealed partial class Campaign
         if (cloud == null) return null;
         var ship = Flagship;
         var forward = Unit(ship.Heading);
-        bool HasTarget(float across)
+        var pattern = Pattern(ship, false);
+        for (var i = 0; i < pattern.Count; i++)
         {
-            var origin = ship.Position + forward * 13 + RockBody.Perp(forward) * across;
-            var reach = (float)ship.Fit.Tune.Reach(ship.Fit.Beam);
-            return CastRocks(Local, origin, forward, reach) != null ||
-                CutterBlocker(ship, origin, forward, ref reach) != null ||
-                CastCargo(Local, origin, forward, ref reach) != null;
+            var origin = ship.Position + forward * 13 + RockBody.Perp(forward) * pattern.Offset(i);
+            var hit = TraceCutter(ship, Local, origin, forward, ship.Fit.Beam == Module.HaulBeam);
+            if (hit.Face != null || hit.Hull != null || hit.Cargo != null) return null;
         }
-        var aimed = ship.Fit.Beam == Module.ForkCutter
-            ? HasTarget(-ForkOffset) || HasTarget(ForkOffset) : HasTarget(0);
-        return aimed ? null : cloud;
+        return cloud;
     }
 
     public static string? ScoopBlocker(Ship ship) =>

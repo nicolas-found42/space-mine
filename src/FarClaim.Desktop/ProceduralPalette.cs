@@ -1,3 +1,4 @@
+using FarClaim.Core;
 using Microsoft.Xna.Framework;
 
 namespace FarClaim.Desktop;
@@ -36,16 +37,33 @@ internal sealed partial class Procedural
         [new(158, 88, 69), new(54, 117, 102), new(131, 70, 113), new(78, 113, 150), new(70, 74, 108)]
     ];
 
-    public static ReadOnlySpan<Color> Banners => BannerPalettes[Ink.ColorblindMode];
+    // Like Ink, the UI and the map share the active game's palette.
+    private static readonly Color[] activeBanners = [.. BannerPalettes[0]];
+    private readonly FactionProfile?[] profiles = new FactionProfile?[BannerSlots];
+    public static ReadOnlySpan<Color> Banners => activeBanners;
     public static ReadOnlySpan<Color> Materials => MaterialPalettes[Ink.ColorblindMode];
     public static ReadOnlySpan<Color> Biomes => BiomePalettes[Ink.ColorblindMode];
 
     // Called between frames. Each generated tile comes back on first use in the new palette.
-    public bool RefreshPalette()
+    public bool RefreshPalette(Campaign campaign)
     {
-        if (texturePalette == Ink.ColorblindMode) return false;
-        texturePalette = Ink.ColorblindMode;
-        ClearTextures();
+        var changed = false;
+        var palette = BannerPalettes[Ink.ColorblindMode];
+        for (var i = 0; i < profiles.Length; i++)
+        {
+            var profile = campaign.Of((Banner)i).Profile;
+            var pigment = palette[profile?.Color ?? i];
+            changed |= profiles[i] != profile || activeBanners[i] != pigment;
+            profiles[i] = profile;
+            activeBanners[i] = pigment;
+        }
+        if (texturePalette != Ink.ColorblindMode)
+        {
+            texturePalette = Ink.ColorblindMode;
+            ClearTextures();
+        }
+        else if (changed) ClearModels();
+        else return false;
         return true;
     }
 }

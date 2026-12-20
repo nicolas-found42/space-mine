@@ -54,7 +54,7 @@ internal sealed partial class FlightEffects
             var mark = beams[i];
             if (mark.Source != signal.Source) continue;
             // The same tool can switch between a centered assay and the two independent fork rays.
-            if ((mark.Lane == BeamLane.Center) != centered) beams.RemoveAt(i);
+            if (signal.Emitter == Module.ForkCutter && (mark.Lane == BeamLane.Center) != centered) beams.RemoveAt(i);
         }
         for (var i = 0; i < beams.Count; i++)
         {
@@ -175,15 +175,23 @@ internal sealed partial class FlightEffects
             DrawContactRay(draw, beam, axis, side, length, light, sparse);
             if (toolShip.HasValue && mark.Source == toolShip && WorkingFace(beam.Outcome) && !sparse)
             {
-                // Pin the contact to the simulated ray, including both fork lanes.
-                var radius = 13 / Math.Max(.1f, projection.M11);
-                var rim = Ink.Alpha(Ink.Mint, (int)(225 * light));
-                draw.Circle(beam.To, radius, Ink.Alpha(Ink.Background, (int)(205 * light)), radius * .45f, 24);
-                draw.Circle(beam.To, radius, rim, radius * .23f, 24);
-                draw.Line(beam.From, beam.To, Ink.Alpha(beam.Tint, (int)(184 * light)), radius * .25f);
-                draw.Circle(beam.To, radius * .22f, Ink.Alpha(Ink.Text, (int)(250 * light)), radius * .25f, 16);
-                draw.Line(beam.To + side * radius, beam.To + side * (radius * 1.65f), rim, radius * .24f);
-                draw.Line(beam.To - side * radius, beam.To - side * (radius * 1.65f), rim, radius * .24f);
+                // The inward chevrons sit behind the hot point, leaving the face visible.
+                var pixel = 1 / Math.Max(.1f, projection.M11);
+                var rim = Ink.Alpha(Ink.Mint, (int)(226 * light));
+                var tip = beam.To + axis * (3 * pixel);
+                for (var sign = -1; sign <= 1; sign += 2)
+                {
+                    var wing = beam.To + side * (sign * 5 * pixel) - axis * (2 * pixel);
+                    draw.Line(wing, tip, Ink.Alpha(Ink.Background, (int)(188 * light)), 3 * pixel);
+                    draw.Line(wing, tip, rim, 1.4f * pixel);
+                }
+                draw.Line(beam.To - axis * (4 * pixel), beam.To, Ink.Alpha(Ink.Text, (int)(245 * light)), 2.4f * pixel);
+                if (!beam.Soft && length > 30)
+                {
+                    var progress = haulPhase * 2 % 1;
+                    var from = beam.From + axis * ((length - 12) * progress);
+                    draw.Line(from, from + axis * 10, Ink.Alpha(Ink.Text, (int)(220 * light)), 1.6f * pixel);
+                }
             }
         }
         foreach (var intake in intakes)
@@ -234,7 +242,10 @@ internal sealed partial class FlightEffects
         };
         var end = beam.To - axis * Math.Min(distance * .25f, 5);
         if (working && !beam.Soft && !sparse)
-            draw.Line(beam.From, end, Ink.Alpha(beam.Tint, (int)(39 * light)), width * 2.1f);
+        {
+            draw.Line(beam.From, end, Ink.Alpha(beam.Tint, (int)(20 * light)), width * 4.8f);
+            draw.Line(beam.From, end, Ink.Alpha(beam.Tint, (int)(62 * light)), width * 2.1f);
+        }
         draw.Line(beam.From, end, Ink.Alpha(beam.Tint, (int)((working ? 197 : 145) * light)), width);
 
         if (distance < 9) return;
