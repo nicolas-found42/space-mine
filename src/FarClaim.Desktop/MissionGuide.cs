@@ -55,7 +55,7 @@ internal sealed partial class FarClaimGame
         if (deck == Deck.Cockpit && ship.Docked && index is 13 or 16 or 17)
             return $"Release clamps with {DockKey} to fly.";
         if (deck == Deck.Cockpit && controllerActive && (index is 9 or 10 or 21 || index == 20 && UncrewedShip() != null))
-            return $"Hold {PadLabel(Buttons.Back)}. Point LS at Fleet. Press {PadLabel(Buttons.A)}.";
+            return $"Hold {PadLabel(Buttons.Back)}. Point at Fleet. Press {PadLabel(Buttons.A)}.";
         return index switch
         {
             0 => $"Return to Pilot. Press {ScanKey} to survey the belt.",

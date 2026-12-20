@@ -100,7 +100,7 @@ internal sealed partial class FarClaimGame
             ([PadLabel(Buttons.Start)], "Open or close Settings")]),
         ("OPERATE A DECK", [
             (["DPAD", "LS"], "Step through controls / point the cursor"),
-            ([PadLabel(Buttons.Back)], "Hold for the cockpit cursor. Tap for Atlas."),
+            ([PadLabel(Buttons.Back)], "Hold for Command. Tap for Atlas."),
             ([PadLabel(Buttons.A), PadLabel(Buttons.B)], "Activate / go back"),
             ([PadLabel(Buttons.LeftShoulder), PadLabel(Buttons.RightShoulder)], "Workspace / focus primary action"),
             (["LEFT", "RIGHT"], "Adjust a focused mixer slider"),

@@ -42,6 +42,8 @@ internal sealed partial class FarClaimGame
         var ship = campaign.Flagship;
         var sector = campaign.Spec(ship.Sector);
         var cockpit = deck == Deck.Cockpit;
+        var linkAlert = ribbonClaimLossSeconds > 0 || ribbonClaims == 0 &&
+            campaign.Local.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay) && !campaign.Supplied(ship.Sector);
         if (!cockpit)
         {
             draw.Rect(0, 0, Width, 84, Ink.Background);
@@ -51,16 +53,32 @@ internal sealed partial class FarClaimGame
         {
             draw.Rect(CommandToggle.Right, 26, 1, 30, Ink.BorderBright);
         }
-        DrawCommandToggle();
+        if (controllerActive && CanOpenDestinations)
+            Control(CommandToggle, "COMMAND MENU", () => SetControllerPanel(destinations: true),
+                visible: "COMMAND", shortcut: PadLabel(Buttons.RightStick), style: ControlStyle.Tab,
+                accessibleText: "Command. Choose a destination.");
+        else DrawCommandToggle();
         if (cockpit)
         {
+            if (controllerActive && !linkAlert)
+            {
+                var help = cockpitPointerActive
+                    ? $"{PadLabel(Buttons.A)} select    {PadLabel(Buttons.B)} fly"
+                    : $"Tap {PadLabel(Buttons.Back)} for Atlas    Hold for Command";
+                DrawTrimmed(help, 493, 32, 446, 17, Ink.Text);
+            }
             var atlas = new Rectangle(201, 16, 268, 50);
             Control(atlas, "ATLAS TAB", () => Navigate(Deck.Atlas), style: ControlStyle.Tab, glyph: Mark.Atlas,
-                visible: sector.Name, shortcut: controllerActive ? PadLabel(Buttons.Back) : Shortcut(Bind.Atlas),
+                visible: sector.Name, shortcut: controllerActive ? null : Shortcut(Bind.Atlas),
                 accessibleText: $"Atlas · {sector.Name}");
         }
         else
         {
+            if (controllerActive && !linkAlert)
+            {
+                PadIcon(PadLabel(Buttons.B), 212, 31);
+                Label("BACK", 248, 34, Ink.Text);
+            }
             var x = 330;
             foreach (var item in CommandTabs)
             {
@@ -78,7 +96,7 @@ internal sealed partial class FarClaimGame
                 }
                 if (keyed) draw.AaRect(box.X, box.Y, box.Width, box.Height, Ink.Text, 2);
                 var at = box.Center.ToVector2();
-                var text = hover || keyed ? controllerActive ? PadLabel(Buttons.A) : Shortcut(item.Binding) : item.Label;
+                var text = !controllerActive && (hover || keyed) ? Shortcut(item.Binding) : item.Label;
                 var size = TextSizeInside(draw.Display, text, 22, box.Width - 39, 35);
                 var left = at.X - (draw.Display.Measure(text, size) + 30) / 2;
                 DrawMark(item.Icon, new(left + 10, at.Y), 10, tone);
@@ -103,6 +121,14 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(fast ? "TIME ×4" : $"HOLD {WaitKey} ×4", 1006, 34, 196, 15, fast ? Ink.Amber : Ink.Dim);
         }
 
+        else if (controllerActive && !cockpit)
+        {
+            PadIcon("LS", 993, 30);
+            Label("POINT", 1029, 34, Ink.Text);
+            PadIcon(PadLabel(Buttons.A), 1103, 30);
+            Label("SELECT", 1136, 34, Ink.Text);
+        }
+
         if (!cockpit || creditDeltaSeconds > 0)
         {
             var left = cockpit ? 955 : 1230;
@@ -112,8 +138,7 @@ internal sealed partial class FarClaimGame
             if (creditDeltaSeconds > 0)
                 DrawRibbonCredits(creditDelta, left, right, 46, 15, creditDelta > 0 ? Ink.Mint : Ink.Red, showSign: true);
         }
-        if (ribbonClaimLossSeconds > 0 || ribbonClaims == 0 &&
-            campaign.Local.Port is { Owner: Banner.Freehold } port && port.Has(Facility.Relay) && !campaign.Supplied(ship.Sector))
+        if (linkAlert)
         {
             var left = cockpit ? 640 : 193;
             CutFill(new(left, 22, 130, 39), 6, Instrument);

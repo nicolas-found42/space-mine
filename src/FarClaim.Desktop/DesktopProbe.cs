@@ -56,6 +56,7 @@ internal sealed partial class FarClaimGame
             else if (Environment.GetEnvironmentVariable("FAR_CLAIM_GALAXY_CAPTURE") == "1") GalaxyProbe(++probeFrame);
             else if (promoProbe) RunPromoFrame();
             else if (driveProbe) PlayProbe();
+            else if (Environment.GetEnvironmentVariable("FAR_CLAIM_CONTROLLER_CAPTURE") == "1") ControllerProbe(++probeFrame);
             else if (expeditionCapture) ExpeditionProbe(++probeFrame);
             else if (helmCapture) HelmProbe(++probeFrame);
             else CaptureProbe();

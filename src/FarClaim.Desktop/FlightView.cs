@@ -1483,6 +1483,11 @@ internal sealed partial class FarClaimGame
     private static readonly float ThermalRedline = (Enumerable.Range(0, 101)
         .First(heat => FlightPerformance.ThrustOutput(heat) < 1f) - 1) / 100f;
 
+    private bool ControllerApproach(SortieTask task, Ship ship) =>
+        controllerActive && settings.OnboardingEnabled && !FirstSaleComplete && practice == null &&
+        task == SortieTask.Cut && mining?.Job == MiningJob.WaitingForRange && !CutterBlocked &&
+        !CombatInterrupt(ship) && ActiveTool == 0 && !ExpandedCommands && !showHelm;
+
     private void DrawCockpit()
     {
         var ship = campaign.Flagship;
@@ -1535,9 +1540,20 @@ internal sealed partial class FarClaimGame
             var topic = !CombatInterrupt(ship) && (task is SortieTask.Survey or SortieTask.Cut or SortieTask.Collect)
                 ? $"FIRST SORTIE · {TonsToLoad} T TO LOAD"
                 : instruction.Topic;
-            Section(topic, 1015, 750, Ink.Amber, Mark.Charter);
-            draw.Head(instruction.Action, 1015, 777, 30, Ink.Text);
-            DrawFlightHint(instruction.Hint);
+            if (ControllerApproach(task, ship))
+            {
+                Section($"LOAD {TonsToLoad} T MORE", 1015, 748, Ink.Amber, Mark.Mine);
+                draw.Head(instruction.Action, 1015, 773, 32, Ink.Text);
+                draw.Center(MovementHint, new(1201, 821), TextSizeInside(draw.Mono, MovementHint, 17, 376, 20), Ink.Text);
+                var cutting = $"Follow gold arrow · Hold {CutKey} to cut";
+                draw.Center(cutting, new(1201, 848), TextSizeInside(draw.Mono, cutting, 17, 376, 20), Cyan);
+            }
+            else
+            {
+                Section(topic, 1015, 750, Ink.Amber, Mark.Charter);
+                draw.Head(instruction.Action, 1015, 777, 30, Ink.Text);
+                DrawFlightHint(instruction.Hint);
+            }
         }
         DrawRadioAlert(sector);
     }
@@ -2039,6 +2055,8 @@ internal sealed partial class FarClaimGame
             return;
         }
         if (step > 5) return;
+        // The controller shows the approach and the next input together on the work card.
+        if (ControllerApproach(sortie, ship)) return;
         if (step <= 3 && (sortie == SortieTask.Survey || sortie == SortieTask.Cut &&
             CutterTarget is { Scanned: true } && ActiveTool != 4)) return;
         var box = new Rectangle(420, 152, 616, settings.UiScalePercent == 100 ? 86 : 101);

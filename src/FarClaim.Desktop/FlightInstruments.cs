@@ -30,6 +30,10 @@ internal sealed partial class FarClaimGame
             turn ? $"TURN TO SEAM  {bearing:000} DEG" :
             rock == null ? $"SURVEY {mode}   /   {reach:0} U" :
             $"{mode}   BRG {bearing:000}   {delta.Length():0} / {reach:0} U";
+        if (controllerActive && !detailed && ready && !outside && !turn && rock != null)
+            label = settings.OnboardingEnabled && !FirstSaleComplete
+                ? $"FIRST JOB   /   BRING HOME {Campaign.FirstSaleTons} T"
+                : $"ROCK IN RANGE   /   {delta.Length():0} U";
         draw.Center(label, new(1201, 740), TextSizeInside(draw.Mono, label, 18, 370, 22), Ink.Text);
         if (rock != null && reach > 0)
         {
@@ -43,8 +47,8 @@ internal sealed partial class FarClaimGame
         }
         Control(new(1016, 777, 370, 45), "SURVEY SCAN", () => pendingSurvey = true,
             ready && !ship.Docked && !campaign.State.TacticalPaused && !planningPaused && !RadialOpen,
-            style: ControlStyle.Tab, selected: ready, glyph: Mark.Scanner, shortcut: ready ? ScanKey : null,
-            visible: prompt, accessibleText: ready ? $"Press {ScanKey} to scan" : prompt, yHitOffset: FlightHudOffset,
+            style: ControlStyle.Tab, selected: ready, glyph: Mark.Scanner, shortcut: ready && !controllerActive ? ScanKey : null,
+            visible: controllerActive && ready ? $"Press {ScanKey} · {prompt}" : prompt, accessibleText: ready ? $"Press {ScanKey} to scan" : prompt, yHitOffset: FlightHudOffset,
             disabledReason: ready ? "Return to flight" : prompt);
         draw.Center(MovementHint, new(1201, 832), TextSizeInside(draw.Mono, MovementHint, 15, 370, 20), Ink.Text);
         // The scanner and radar share one world scale and orientation.

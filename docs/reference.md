@@ -190,6 +190,10 @@ Run the bloom [diagnostic](learn.md#rendering-and-diagnostics) and exit during a
 
 Choose a [capture or benchmark](learn.md#rendering-and-diagnostics) size. The default is `1440x900`. Supported overrides are `1280x720`, `1440x810`, `1920x1080`, `1280x560`, `820x700`, `1920x1200`, `1920x900` and `1600x1320`.
 
+### FAR_CLAIM_CONTROLLER_CAPTURE
+
+Set to `1` with [capture mode](learn.md#rendering-and-diagnostics) to exercise the [controller route](research/45-controller-interface.md) with simulated gamepad states and save rendered frames. Includes a funded station fixture.
+
 ### FAR_CLAIM_WIDE_CAPTURE
 
 Use the wide [probe](learn.md#rendering-and-diagnostics) layout at 1280×720 unless an explicit size overrides it.

@@ -62,7 +62,11 @@ To board a disabled hostile ship, bring at least two crew within 240 units. Sele
 
 With Standard, the left stick moves the ship relative to the screen. The right stick aims guns within their mount limits. The reticle turns amber at the limit. Release the stick for automatic lead. For nose-relative thrust and right-stick turning, switch **Ship** to **RS turns** in **Settings → Input Options**. Use **X** (Xbox) or **Square** (PlayStation) to survey, the left shoulder to brake and the bottom face button to berth. In menus, point with the left stick and click with **A** or **Cross**. The D-pad returns to focus navigation. The right face button goes back. Labels follow the selected glyph family.
 
-Tap **Create** (DualSense) or **View** (Xbox) for Atlas. Hold it to point at cockpit controls with the left stick. Select with **Cross** or **A**. The right stick has no effect on the fixed cutter. In a menu, the left stick remains the pointer even with swapped flight sticks.
+Tap **Create** (DualSense) or **View** (Xbox) for Atlas. Hold it in campaign flight to open **Command**, then let go. The game pauses while you choose. **Field guide** shows your next task. To point at flight controls, select **Cockpit cursor**. Press **Circle** or **B** to fly again. On management screens, press the right stick to open Command. Choose **More commands** for the expanded bar.
+
+Tilt the left stick slightly for fine control. The ring turns amber over a control and shows a slash over an unavailable choice. The D-pad moves from the choice under the ring. Swapping the flight sticks leaves the menu cursor on the left stick. The right stick has no effect on the fixed cutter.
+
+At **Station → Fittings**, choose **Compare** to check the new part and the credits you would have left. **Keep current** is selected first. Only **Install part** completes the purchase. Back closes the comparison or the current station tool before leaving the station.
 
 On DualSense, press **Options** then **Triangle** for the [campaign guide](learn.md#guided-campaign). On Xbox, press **Menu** then **Y**. With a keyboard, open **Settings → Tutorial**.
 
