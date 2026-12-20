@@ -2,7 +2,7 @@ namespace FarClaim.Core;
 
 public readonly record struct FreightId(int Value);
 public enum FreightPhase { AwaitingPickup, Loaded }
-public enum FreightOutcome { Delivered, Cancelled, Expired, AccessLost, VesselLost }
+public enum FreightOutcome { Delivered, Cancelled, Expired, AccessLost, VesselLost, CargoLost }
 public readonly record struct FreightTerms(SectorId Supplier, SectorId Destination, Banner OriginOwner, Banner Receiver,
     Material Material, int Units, int Purchase, int Payout, int Seconds, int Collateral = 0, ShipId? RelievesShip = null,
     CaptainCertificate? RequiredCertificate = null, int StandingBasis = 0, int PreferenceBasis = 0, int BondBasis = 0);
@@ -293,7 +293,7 @@ public sealed partial class Campaign
         var source = At(terms.Supplier).Port;
         var receiver = At(terms.Destination).Port;
         var forfeited = job.Phase == FreightPhase.Loaded && reason is
-            (FreightOutcome.Cancelled or FreightOutcome.Expired or FreightOutcome.VesselLost) ? terms.Collateral : 0;
+            (FreightOutcome.Cancelled or FreightOutcome.Expired or FreightOutcome.VesselLost or FreightOutcome.CargoLost) ? terms.Collateral : 0;
         var carrierRefund = terms.Collateral - forfeited;
         if (job.Phase == FreightPhase.AwaitingPickup)
         {

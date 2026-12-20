@@ -193,6 +193,64 @@ internal static class SectionDamageScenarios
             "The separating sections did not carry the hull's drift.");
     }
 
+    public static void SectionSpill()
+    {
+        // A torn flank sheds loose cargo before contracted freight; losing the contracted load closes the job.
+        var game = Arena();
+        var player = game.Flagship;
+        player.Docked = false;
+        var at = new Vector2(0, 600);
+        Hold(player, at);
+        player.Heading = 0;
+        var capacity = player.Capacity;
+        player.Cargo = new(Ore: capacity - 12, Cells: 12);
+        var drop = game.State.Sectors.First(sector => sector.Id != Catalog.Home && sector.Port is { Owner: not Banner.Cinder });
+        player.Freight = new FreightContract(new(1), new FreightTerms(Catalog.Home, drop.Id, Banner.Freehold, drop.Port!.Owner,
+            Material.Cells, 12, 10, 60, 60, Collateral: 30), game.State.Tick + 600 * 60, FreightPhase.Loaded);
+        game.State.LatestFreightId = Math.Max(game.State.LatestFreightId, 1);
+        void Tear(HullSection section, Vector2 local, Vector2 from)
+        {
+            for (var volley = 0; volley < 120 && !player.Lost(section); volley++)
+            {
+                Hold(player, at);
+                player.Heading = 0;
+                Bolt(game, player, local, at + from);
+                Check.Tick(game, 30);
+            }
+            Check.That(player.Lost(section) && player.Alive, $"Flank bolts never tore the {section} section away.");
+        }
+        Tear(HullSection.Port, new(0, -.8f), new(0, -400));
+        var firstFlank = (player.Capacity, player.Cargo.Ore, player.Cargo.Cells);
+        Check.That(player.Payload <= player.Capacity && player.Cargo.Cells == 12 && player.Freight is { Phase: FreightPhase.Loaded },
+            $"A torn flank spilled contracted cells before loose ore: {firstFlank}, freight {player.LastFreight?.Outcome}.");
+        Check.That(Campaign.Deserialize(game.Serialize()).Flagship.Freight == player.Freight, "A save lost the surviving freight.");
+        Tear(HullSection.Starboard, new(0, .8f), new(0, 400));
+        Console.WriteLine($"  section spill: hold {capacity} -> {firstFlank.Capacity} (ore {firstFlank.Ore}, cells {firstFlank.Cells}) -> " +
+            $"{player.Capacity} (cells {player.Cargo.Cells}); freight {player.LastFreight?.Outcome}");
+        Check.That(player.Payload <= player.Capacity && player.Cargo.Cells < 12 && player.Freight is null &&
+            player.LastFreight is { Outcome: FreightOutcome.CargoLost }, "Spilling contracted cells left the freight job open.");
+        Check.That(Campaign.Deserialize(game.Serialize()).Flagship.LastFreight?.Outcome == FreightOutcome.CargoLost,
+            "A save after the spill did not load.");
+
+        // A section's salvage leaves with it, so the final wreck pays only what is left of the half-bill.
+        var wreckGame = Arena();
+        var target = Spawn(wreckGame, Banner.Cinder, Hull.Frigate, new(0, 600));
+        target.ConstructionBill = new Load(Alloy: 60, Cells: 20);
+        var cap = Campaign.WreckRecovery(target);
+        var spot = target.Position;
+        for (var volley = 0; volley < 300 && target.Alive; volley++)
+        {
+            Hold(target, spot, patch: false);
+            Bolt(wreckGame, target, volley < 30 ? new(0, .8f) : new(.2f, 0), spot + (volley < 30 ? new Vector2(0, 400) : new(400, 0)));
+            Check.Tick(wreckGame, 30);
+        }
+        var alloy = wreckGame.Local.Flotsam.Where(item => item.Material == Material.Alloy).Sum(item => item.Units);
+        var cells = wreckGame.Local.Flotsam.Where(item => item.Material == Material.Cells).Sum(item => item.Units);
+        Console.WriteLine($"  wreck salvage: severed {target.Severed}, alloy {alloy}/{cap.Alloy}, cells {cells}/{cap.Cells}");
+        Check.That(!target.Alive && target.Severed != 0 && alloy == cap.Alloy && cells == cap.Cells,
+            $"Section and wreck salvage paid {alloy} alloy and {cells} cells against a {cap.Alloy}/{cap.Cells} cap.");
+    }
+
     public static void Collision()
     {
         // An off-centre ram into a stationary frigate's starboard bow sets both hulls turning and wears the struck section.

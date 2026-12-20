@@ -150,17 +150,18 @@ public sealed partial class Campaign
     private void SpillSection(Ship ship, Sector sector, HullSection section, Vector2 at, Vector2 drift)
     {
         var salvage = WreckRecovery(ship);
-        var share = SectionStrength(section) / 2.6f;
         foreach (var material in Catalog.Materials)
         {
-            var units = (int)(salvage[material] * share);
+            var units = SectionSalvage(salvage[material], section);
             if (units <= 0) continue;
             AddDebris(sector, at, drift, material, units);
             RecordEconomy(EconomyEntryKind.WreckRecovery, sector.Id, ship.Banner, EconomyAccount.Industry,
                 EconomyAccount.Debris, material: material, units: units, ship: ship.Id);
         }
+        // Loose cargo goes first; contracted freight only once nothing else is left to lose.
         var excess = ship.Payload - ship.Capacity;
-        foreach (var material in Catalog.Materials)
+        var contracted = ship.Freight is { Phase: FreightPhase.Loaded } held ? held.Terms.Material : (Material?)null;
+        foreach (var material in Catalog.Materials.OrderBy(m => m == contracted))
         {
             if (excess <= 0) break;
             var units = Math.Min(excess, ship.Cargo[material]);
@@ -170,7 +171,28 @@ public sealed partial class Campaign
             AddDebris(sector, at, drift, material, units);
             RecordEconomy(EconomyEntryKind.Destruction, sector.Id, ship.Banner, EconomyAccount.Vessel,
                 EconomyAccount.Debris, material: material, units: units, ship: ship.Id);
+            TrackProofDischarge(ship, ship.Sector, material, units, intoDepot: false);
         }
+        if (ship.Freight is { Phase: FreightPhase.Loaded } job && ship.Cargo[job.Terms.Material] < job.Terms.Units)
+            ReleaseFreight(ship, job, FreightOutcome.CargoLost);
+    }
+
+    // Whole units of one material a torn-away section carries off. The final wreck pays only what remains.
+    private static int SectionSalvage(int salvage, HullSection section) => (int)(salvage * (SectionStrength(section) / 2.6f));
+
+    public static Load RemainingWreckRecovery(Ship ship)
+    {
+        var salvage = WreckRecovery(ship);
+        if (ship.Severed == 0) return salvage;
+        var remaining = salvage;
+        foreach (var material in Catalog.Materials)
+        {
+            var left = salvage[material];
+            foreach (var section in HullSections.Slots)
+                if (ship.Lost(section)) left -= SectionSalvage(salvage[material], section);
+            remaining = remaining.WithAmount(material, Math.Max(0, left));
+        }
+        return remaining;
     }
 
     // Output left in a subsystem by the sections that carry it.

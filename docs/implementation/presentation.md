@@ -42,7 +42,7 @@ Ships no longer explode when their hull runs out. Every hull hit lands on one of
 - A lost bridge halves the sensors.
 - Each lost flank removes 30% of gun output and a quarter of the hold.
 
-When the keel fails, or the hull itself runs out, the remaining sections drift apart. `Signal.Sections` names the sections that were still attached. Wear and severed sections are saved with the ship (`ValidSections`).
+When the keel fails, or the hull itself runs out, the remaining sections drift apart. `Signal.Sections` names the sections that were still attached. Wear and severed sections are saved with the ship (`ValidSections`). A torn section carries off its share of the hull's salvage, and the final wreck pays only the remainder (`RemainingWreckRecovery`). Cargo that no longer fits spills loose cargo first. If contracted freight has to go, the job closes as `CargoLost` and the collateral is forfeited.
 
 Hulls collide as capsules laid along their keels (`HullContact.cs`). Each touching pair is pushed apart through its velocities: a soft spring for slow overlap, and a mass-weighted bounce at the contact point for a closing impact, which also sets both hulls turning. Above 70 u/s closing speed, both hulls take damage and the section struck wears. Within one banner only the flagship touches its own traffic, which gives way to it without damage.
 
