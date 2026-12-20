@@ -54,3 +54,17 @@ FAR_CLAIM_CONTROLLER_CAPTURE=1 FAR_CLAIM_CAPTURE_SIZE=1440x900 \
 ```
 
 The [probe](../../src/FarClaim.Desktop/ControllerProbe.cs) drives the input handler, checks the destination, exercises disabled choices, and injects a docked ship with 50,000 credits. It cancels Vector lattice, installs Spindle torch with a held Cross and checks the quoted balance of 49,778. It also tests nested Back, disconnect and a second press on the default full trade-in choice. Physical controller feel and first-time player understanding still need a playtest.
+
+## Find a button by its position
+
+The earlier handbook grouped symbols and actions into three lists. To find the Atlas button, you first had to know the symbol for Create.
+
+![Previous handbook with flight and menu actions in three lists](media/layout-before.png)
+
+Hold Create or View in flight to open Command. Press Square or X to see the layout. Follow the line from a button to its flight action. A second line describes its menu use. The left stick frees the cursor from the highlighted choice, and the D-pad snaps it back onto a choice.
+
+![DualSense layout with the sticks together below the touchpad and Create on the left](media/layout-ps5.png)
+
+With icons on Auto, pressing a button on a second controller switches the prompts and the diagram. The Xbox left stick sits above its D-pad. The PlayStation 4 layout uses Share in place of Create. A device that reports only a generic name and no recognized vendor defaults to Xbox. Change the icons in Settings if the driver hides the model.
+
+![Xbox layout with offset sticks and the View button between them](media/layout-xbox.png)

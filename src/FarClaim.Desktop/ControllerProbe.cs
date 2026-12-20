@@ -308,6 +308,27 @@ internal sealed partial class FarClaimGame
                 if (deck != Deck.Cockpit || claimCourse?.Destination != selectedSector)
                     throw new InvalidOperationException("L3 did not plot the selected course.");
                 Console.WriteLine("Atlas showed gamepad commands. Square added and cleared a stop. L3 plotted the route.");
+                SetControllerPanel(destinations: true);
+                break;
+            case 42:
+                PointTo("BUTTON LAYOUT");
+                Tap(Buttons.A);
+                if (ControllerPanelOpen || deck != Deck.Help || handbookPage != HandbookPage.Controller)
+                    throw new InvalidOperationException("Pointing at Button layout did not open the diagram.");
+                Navigate(Deck.Atlas);
+                layer = ChartLayer.Claims;
+                selectedSector = AdjacentSite()!.Id;
+                break;
+            case 43:
+                PointTo("PLOT CLAIM COURSE");
+                Tap(Buttons.A);
+                if (deck != Deck.Cockpit || claimCourse is not { Anchor: true } course ||
+                    !toast.Contains($"Course set for {campaign.Spec(course.Destination).Name}."))
+                    throw new InvalidOperationException($"Missing confirmation of the claim route: {toast}");
+                Console.WriteLine("Cross opened Button layout and confirmed a claim route with its destination.");
+                captureNext = "course-set";
+                break;
+            case 44:
                 Exit();
                 break;
         }

@@ -48,9 +48,7 @@ internal sealed partial class FarClaimGame
         }
         if (destinationsOpen && GamepadPressed(pad, previous, Buttons.X))
         {
-            SetControllerPanel();
-            handbookPage = HandbookPage.Controller;
-            Navigate(Deck.Help);
+            OpenControllerLayout();
             return;
         }
         if (ReadMenuPointer(pad, previous, elapsed)) return;
@@ -92,14 +90,16 @@ internal sealed partial class FarClaimGame
         else Label("Arrow keys to move   ·   Enter to select   ·   Esc to go back", 155, 768, Ink.Text);
     }
 
+    private void OpenControllerLayout()
+    {
+        SetControllerPanel();
+        handbookPage = HandbookPage.Controller;
+        Navigate(Deck.Help);
+    }
+
     private void DrawDestinations()
     {
         draw.Head("Where do you want to go?", 151, 154, 47, Ink.Text);
-        if (controllerActive)
-        {
-            PadIcon(PadLabel(Buttons.X), 1060, 173);
-            DrawTrimmed("Button layout", 1096, 174, 196, 18, Ink.Text);
-        }
         var ship = campaign.Flagship;
         DrawTrimmed($"{ship.Name}   /   {campaign.Spec(ship.Sector).Name}   /   {(ship.Docked ? "Docked" : "In flight")}   /   {ship.Cargo.Total} of {ship.Capacity} t aboard",
             156, 219, 1120, 18, Ink.Dim);
@@ -141,6 +141,9 @@ internal sealed partial class FarClaimGame
             menuPointer = viewport.Center.ToVector2();
         });
         Tile(8, "Settings", "Controls, audio and display", Mark.Menu, OpenSettings);
+        if (controllerActive)
+            Control(new(1030, 160, 254, 48), "BUTTON LAYOUT", OpenControllerLayout,
+                glyph: Mark.Menu, shortcut: PadLabel(Buttons.X), visible: "Button layout");
     }
 
     private void DrawFitReview(FitReview review)
