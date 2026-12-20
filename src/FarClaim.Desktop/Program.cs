@@ -34,7 +34,7 @@ internal static class Program
     private const string PromoSwitch = "--promo";
     private const string AudioSwitch = "--audio-probe";
     private const string SaveSwitch = "--save-file";
-    private const string Usage = "Usage: FarClaim.Desktop [--demo | --save-file path | --capture directory | --benchmark directory | --playtest directory | --opening-ui directory | --promo directory | --audio-probe]";
+    private const string Usage = "Usage: FarClaim.Desktop [--demo | --save-file path | --capture directory [--only fleet|stations|hardpoints|mining|combat|smoke] | --benchmark directory | --playtest directory | --opening-ui directory | --promo directory | --audio-probe]";
     private const int UsageExitCode = 2;
     private const int FaultExitCode = 70;
     private const int PosixStatusMask = 0xFF;
@@ -49,6 +49,14 @@ internal static class Program
         demo = true;
 #endif
         if (args is [AudioSwitch]) return FlightAudio.Probe();
+        string? group = null;
+        if (args is [CaptureSwitch, _, "--only", var requested])
+        {
+            if (!FarClaimGame.CaptureGroups.ContainsKey(requested))
+                return RejectUsage($"Unknown capture group '{requested}'.");
+            group = requested;
+            args = args[..2];
+        }
         if (args.Length != 0 && args.Length != 2)
             return RejectUsage($"Expected a switch and its path, or no arguments. Got {args.Length} arguments.");
         var mode = args.Length == 2 ? args[0] : "";
@@ -74,7 +82,7 @@ internal static class Program
         try
         {
             int status;
-            using (var game = new FarClaimGame(probe ? target : null, probeMode, mode == SaveSwitch ? target : null, demo && !probe))
+            using (var game = new FarClaimGame(probe ? target : null, probeMode, mode == SaveSwitch ? target : null, demo && !probe, group))
             {
                 try
                 {
@@ -107,7 +115,7 @@ internal static class Program
             problem = $"{mode} needs a {kind}. The argument was empty ({operand.Length} characters).";
             return false;
         }
-        if (operand is CaptureSwitch or BenchmarkSwitch or PlaytestSwitch or OpeningSwitch or PromoSwitch or AudioSwitch or SaveSwitch)
+        if (operand is "--only" or CaptureSwitch or BenchmarkSwitch or PlaytestSwitch or OpeningSwitch or PromoSwitch or AudioSwitch or SaveSwitch)
         {
             problem = $"{mode} needs a {kind}. Got the switch '{operand}'.";
             return false;

@@ -151,8 +151,9 @@ internal sealed partial class FarClaimGame : Game
     private long lastSavedTick = long.MinValue;
     private bool campaignDirty;
 
-    public FarClaimGame(string? directory, ProbeMode mode, string? campaignSave = null, bool demo = false)
+    public FarClaimGame(string? directory, ProbeMode mode, string? campaignSave = null, bool demo = false, string? group = null)
     {
+        captureGroup = group;
         demoMode = demo;
         saveFile = directory is not null ? Path.Combine(directory, mode == ProbeMode.Benchmark ? "benchmark.save.json" : "probe.save.json") :
             campaignSave ?? Path.Combine(GameSettings.Folder, demo ? "demo.save.json" : "campaign.save.json");
@@ -1509,6 +1510,8 @@ internal sealed partial class FarClaimGame : Game
         voiceOverSink = null;
         accessibilityTree?.Dispose();
         accessibilityTree = null;
+        reviewSheet?.Dispose();
+        foreach (var tile in architecturePreviews) tile.Dispose();
         audio.Dispose();
         effects.Clear();
         draw.Dispose();
@@ -1693,6 +1696,7 @@ internal sealed partial class FarClaimGame : Game
         draw.RasterScale = 1;
         if (captureNext is { } name && probeDirectory is not null)
         {
+            if (captureGroup != null) VerifyReviewFrame(name);
             GateTextContrast(name);
             using var output = File.Create(Path.Combine(probeDirectory, name + ".png"));
             var size = GraphicsDevice.PresentationParameters;
@@ -1708,6 +1712,7 @@ internal sealed partial class FarClaimGame : Game
             DrawMenuPointer();
             GraphicsDevice.SetRenderTarget(null);
             scaled.SaveAsPng(output, scaled.Width, scaled.Height);
+            if (captureGroup != null) AddReviewFrame(scaled);
             if (name is "05-tactical-battle" or "15-faction-hulls" && !compactProbe) SaveGrayDiagnostic(name);
             captureNext = null;
         }

@@ -28,6 +28,34 @@ dotnet run --project src/FarClaim.Desktop -c Release -- --opening-ui "$run"
 
 Compare **First sortie replay** with **Opening UI matched**. The final digests should agree. Inspect the cockpit, Exchange, refit and fleet images in the scratch directory if a step fails.
 
+## Review flight art
+
+Run a short DesktopGL capture from the repository root. Each group starts from fixed fixtures, checks the scene after drawing and writes full-size PNGs, a contact sheet and a text contrast report. Use fresh directories so a previous run cannot supply stale images.
+
+```sh
+run=$(mktemp -d)
+dotnet run --project src/FarClaim.Desktop -c Release -- --capture "$run" --only fleet
+```
+
+| Group | Inspect |
+| --- | --- |
+| `fleet` | Faction silhouettes at two scales, mixed sections, bare and fitted ships, mount counts |
+| `stations` | Yards, outposts, five specializations and a live approach |
+| `hardpoints` | Data-pack cutter in preview and after reload, equipment and loadouts |
+| `mining` | Three aligned cutters and the extraction readout |
+| `combat` | Capital ship firing a four-shot volley |
+| `smoke` | Nine representative scenes including connection and equipment checks |
+
+Open `fleet-sheet.png` first, then inspect the individual images at 100%. To compare a candidate with an accepted run, capture the same group at the same viewport into a second directory. Use Python 3.11+ with Pillow 10.1+ in a virtual environment.
+
+```sh
+python3 scripts/art_review.py compare "$before" "$after" "$after/changes-sheet.png"
+python3 scripts/check_fleet_assets.py
+python3 -m unittest discover -s scripts -p 'test_review_tools.py'
+```
+
+The [art guide](https://github.com/nicolas-found42/space-mine/blob/main/docs/research/43-fleet-and-ports.md#review-before-expanding-a-family) covers private references and the optional Blender rebuild. For release evidence, omit [`--only`](reference.md#desktop-only) for the full capture sequence. Run `scripts/verify_research.sh` for the campaign matrix, replays and multiple desktop sizes.
+
 ## Compare simulation performance
 
 Run `scripts/compare_simulation.sh origin/main` from the repository root to compare a local Git revision with your working tree. Replace `origin/main` with a commit to repeat a comparison later. The script builds the same headless benchmark against both versions of the core and exits with an error if their final save digests differ.

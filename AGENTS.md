@@ -12,3 +12,5 @@ Follow the [moderator and background input procedure](docs/playtesting.md) for a
 For background play, scope actions to the verified game PID and window. Observe the game after every action and re-establish the target when focus, PID, or window changes. Keep shared input and the foreground app with the user.
 
 Use Keenable and TinyFish for external research, including research agents. Verify material source claims with Jev.
+
+For ship, station, fitting or flight graphics, start with [focused captures](docs/checks.md#review-flight-art) and [art direction](docs/research/43-fleet-and-ports.md#review-before-expanding-a-family). Before a research wave, use the [child preflight and evidence ledger](docs/research/agent-checks.md).

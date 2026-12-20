@@ -8,6 +8,7 @@
 /checks/#check-a-longer-route
 /checks/#compare-simulation-performance
 /checks/#record-and-replay-a-sortie
+/checks/#review-flight-art
 /controls/
 /controls/#campaign-settings
 /controls/#classic-keyboard-default
@@ -183,6 +184,7 @@
 /reference/#FarClaimPlaytest
 /reference/#desktop
 /reference/#desktop-diagnostics
+/reference/#desktop-only
 /reference/#environment-variables
 /reference/#launch-options
 /reference/#runner-regression-checks
