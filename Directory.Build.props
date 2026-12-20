@@ -6,4 +6,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
+  <!-- Start optimizing hot paths during the first battle, even on short runs. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release' and ('$(MSBuildProjectName)' == 'FarClaim.Desktop' or '$(MSBuildProjectName)' == 'FarClaim.Performance')">
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+  </ItemGroup>
 </Project>

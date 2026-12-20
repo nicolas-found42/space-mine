@@ -32,12 +32,14 @@ Compare **First sortie replay** with **Opening UI matched**. The final digests s
 
 Run `scripts/compare_simulation.sh origin/main` from the repository root to compare a local Git revision with your working tree. Replace `origin/main` with a commit to repeat a comparison later. The script builds the same headless benchmark against both versions of the core and exits with an error if their final save digests differ.
 
-Each workload runs for 1,320 ticks with the brake held. The combined load starts with 250 local and 70 remote ships. A new campaign starts with just the flagship nearby. The benchmark discards ten warm-ups and reports the median of nine runs, plus tick timings for ordinary ticks and those that run the economy. Repeat small comparisons on an idle machine. These numbers measure simulation work and exclude rendering.
+Each workload runs for 1,320 ticks with the brake held. The combined load starts with 250 local and 70 remote ships. A new campaign starts with just the flagship nearby. The benchmark reports the first run, nine early samples starting after ten runs and nine steady samples after 45 runs. Only the first combined load starts in a fresh process. Timings include all ticks and exclude campaign setup, hashing and rendering. Repeat small comparisons on an idle machine.
+
+Run `python3 scripts/compare_one_sector.py --cold` to test just the first 1,320 ticks of each process against the [historical one-sector control](implementation/verification.md#100-sector-expansion). This requires commit `878fa75` in your local history. Omit `--cold` to check all three windows. Each build uses its own Release runtime settings.
 
 For timings and repeatability within one checkout, run `dotnet run --project tests/FarClaim.Performance -c Release`. The same harness also runs a batch of headless campaigns five at a time:
 
 ```sh
-dotnet run --project tests/FarClaim.Performance -c Release -- --batch --games 100 --workers 5 --ticks 1320
+dotnet run --project tests/FarClaim.Performance -c Release -- --batch --games 100 --workers 5 --ticks 1320 --warmups 0
 ```
 
 ## Check a longer route

@@ -88,9 +88,11 @@
 /implementation/verification/#100-sector-expansion
 /implementation/verification/#automated-checks
 /implementation/verification/#far-claim-verification
+/implementation/verification/#fresh-process-simulation
 /implementation/verification/#latest-full-verification
 /implementation/verification/#scope-of-verification
 /implementation/verification/#stress-measurements
+/implementation/verification/#what-changed-the-first-run
 /implementation/workshop/
 /implementation/workshop/#baseline-at-3e03059
 /implementation/workshop/#implemented
