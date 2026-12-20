@@ -54,7 +54,7 @@ internal sealed partial class FarClaimGame
                 Pad(Buttons.A);
                 break;
             case 6:
-                Expect("Press X", "The opening lost the controller survey.");
+                Expect("Scan for seams", "The opening lost the controller survey.");
                 Expect("LS steer · RS guns", "The opening lost independent movement and aim.");
                 Expect("LB brake", "The opening lost braking.");
                 if (Shown("Q SCAN") || Shown("Q ·")) throw new InvalidOperationException("Keyboard hint leaked onto pad.");

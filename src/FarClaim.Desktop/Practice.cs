@@ -16,6 +16,13 @@ internal sealed partial class FarClaimGame
         long Revision)
     {
         public int GatesPassed { get; set; }
+        public int Jumps { get; set; }
+        public int MaxCourseHops { get; set; }
+        public bool ShieldBurstUsed { get; set; }
+        public bool Vented { get; set; }
+        public bool DriftingNow { get; set; }
+        public int StartCells { get; init; }
+        public int StartStockCells { get; init; }
 
         public bool Allows(Deck next) => next switch
         {
@@ -86,7 +93,19 @@ internal sealed partial class FarClaimGame
         campaign = Campaign.New();
         var target = SetupDrill(drill, campaign);
         var ship = campaign.Flagship;
-        practice = new(saved, drill, ship.Position, ship.Sector, campaign.State.Tick, target, campaignDirty, saveRevision);
+        ReleaseHelm();
+        claimCourse = null;
+        laneLocked = false;
+        radialPinned = false;
+        radialHeld = false;
+        cursorAimLatched = false;
+        mouseMovedInCockpit = false;
+        lastKeyboard = default;
+        practice = new(saved, drill, ship.Position, ship.Sector, campaign.State.Tick, target, campaignDirty, saveRevision)
+        {
+            StartCells = ship.Cargo.Cells,
+            StartStockCells = campaign.Local.Port?.Stock.Cells ?? 0
+        };
         drillMenu = false;
         flightClock.Reset();
         camera = X(ship.Position);

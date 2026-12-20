@@ -1113,7 +1113,19 @@ internal sealed partial class FarClaimGame : Game
             if (!benchmarkProbe)
             {
                 RecordPoses(poseBefore);
+                var activeDrill = practice;
+                var previousSector = campaign.Flagship.Sector;
+                if (activeDrill is not null && claimCourse is { Hops: > 0 } course &&
+                    course.Hops > activeDrill.MaxCourseHops)
+                    activeDrill.MaxCourseHops = course.Hops;
                 campaign.Step(HelmInput(input));
+                if (activeDrill is not null)
+                {
+                    if (campaign.Flagship.Sector != previousSector) activeDrill.Jumps++;
+                    activeDrill.DriftingNow = input.Drift;
+                    if (campaign.Flagship.DriveOutput.Boosting) activeDrill.ShieldBurstUsed = true;
+                    if (input.Vent && campaign.Flagship.VentTicks > 0) activeDrill.Vented = true;
+                }
                 if (campaign.State.Progress.LastRecovery is { Acknowledged: false } || demoMode && campaign.DemoComplete) break;
             }
             else
@@ -1462,6 +1474,7 @@ internal sealed partial class FarClaimGame : Game
         var probeLesson = ProbeLessonNow();
         var result = campaign.Execute(command);
         ProbeCommand(command, result, probeCredits, probeLesson);
+        if (practice is { } activeDrill && command is Jump && result.Ok) activeDrill.Jumps++;
         if (openingProbe) lastOpeningResult = result;
         var message = result.Ok ? command switch
         {
