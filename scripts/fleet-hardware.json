@@ -1,38 +1,38 @@
 [
   {
     "module": "Coilgun",
-    "sha256": "e08490d3627b6baefce90d39243f3cfaa3a16a9a721ee9601c2c7397fd4dcfc5"
+    "sha256": "9d538b353794b482fe9c028d45319ddbcb54490aebef0a0ec74ac42505684f4a"
   },
   {
     "module": "ArcLance",
-    "sha256": "8345a2037bcd77338aebbd462fcf9ac41005c261752fa88c9a705b7925790178"
+    "sha256": "f07dcec7642e1b8db8b1aa932b666fbea8a1879629693f732cc160274605e735"
   },
   {
     "module": "Scattergun",
-    "sha256": "fdba87779afd471a70a6e38c845f7b65c9840831f6c0ca2c25df9b45c35e0296"
+    "sha256": "e7aff36271c141a6e70e1d454b4416d98fd8510fd6d4fc0f6074b45797c9a12a"
   },
   {
     "module": "PrismDriver",
-    "sha256": "6b3ac6198a602cbcda087c34856191e0c2ec9c9e389ed593ddea33feaf0b93d0"
+    "sha256": "517f14ee1546623b51e1d8a9575478c4fa8922c38863a5b9758ba0bcc98676b0"
   },
   {
     "module": "StasisOrb",
-    "sha256": "ffb4531b15ee334866e7b60ecf1646612dea7ae94b9dcff2e462e92cac24a548"
+    "sha256": "a42a2694eeecada571fbd97564f63b3c49f91edd13f58d5ab283fa00d458e9de"
   },
   {
     "module": "ShieldLeech",
-    "sha256": "22c361e3252a0a1614a199aa4428ba901a251933001e094078dfb4c993294316"
+    "sha256": "21cfe735bacd29421ad6fb3cfbac2968f9d7585a37f664ed52b3ef1d3f1ad6bf"
   },
   {
     "module": "StarterBeam",
-    "sha256": "8d5281e139f6d04637769fcc6ef0d9d3dd547091ae3ff8afc4244c0dc415906c"
+    "sha256": "917dda4d3b364ac57814e311a743d48adcfdcafab3ad28a5b9239461c2a998d3"
   },
   {
     "module": "SplitBeam",
-    "sha256": "05bf12b633c9634449d67bd402414418d8c060c6602bfddec6db9b33a0d7a009"
+    "sha256": "c1cf8308b2c1328959a92e64d1f1f670bdb60a46c01853690f1e6b576ea787f7"
   },
   {
     "module": "DeepBeam",
-    "sha256": "46156ecb11147a524215da950aa775e28a55501d83e55cb887dea46a98fdf4d0"
+    "sha256": "fcf8ce9d3f1a0247edcaa09e5c7541d1d3a64c5e0c93662cd071d8e56e8f2fa7"
   }
 ]
