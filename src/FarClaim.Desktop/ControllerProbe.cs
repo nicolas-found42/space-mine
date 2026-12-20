@@ -152,6 +152,11 @@ internal sealed partial class FarClaimGame
                 captureNext = "pointer";
                 break;
             case 21:
+                Tap(Buttons.DPadDown);
+                if (menuPointer != null || !PadCursorShown || SnappedPointer() == null)
+                    throw new InvalidOperationException("D-pad lost the cockpit cursor.");
+                Input(stick: Vector2.UnitX);
+                if (menuPointer == null) throw new InvalidOperationException("Cockpit cursor did not unlock.");
                 Tap(Buttons.B);
                 if (cockpitPointerActive || deck != Deck.Cockpit) throw new InvalidOperationException("Cursor exit leaked into flight.");
                 for (var i = 0; i < 19; i++) Input(Buttons.Back);
@@ -227,11 +232,15 @@ internal sealed partial class FarClaimGame
             case 34:
                 ProbeControllerDetection();
                 ProbeVirtualPad();
-                Navigate(Deck.Help);
-                handbookPage = HandbookPage.Controller;
+                SetControllerPanel(destinations: true);
+                Tap(Buttons.X);
+                if (ControllerPanelOpen || deck != Deck.Help || handbookPage != HandbookPage.Controller)
+                    throw new InvalidOperationException("Command did not open the controller layout.");
                 captureNext = "layout-ps5";
                 break;
             case 35:
+                if (focus < 0 || hotspots[focus].Label != "CONTROLLER GUIDE" || menuPointer != null)
+                    throw new InvalidOperationException("Controller layout opened on the wrong tab.");
                 Expect("PS5 DUALSENSE · BUTTON LAYOUT", "Missing PS5 layout title.");
                 Expect("Detected: DualSense Wireless Controller", "Missing detected controller.");
                 Expect("Survey", "Layout lost the survey action.");
@@ -281,6 +290,24 @@ internal sealed partial class FarClaimGame
                 break;
             case 40:
                 Console.WriteLine($"Controller cursor rested on a choice at {cursorRest}, snapped with the D-pad and moved freely with the left stick.");
+                Navigate(Deck.Atlas);
+                layer = ChartLayer.Claims;
+                selectedSector = AdjacentSite()?.Id ?? throw new InvalidOperationException("Missing nearby claim site.");
+                Input();
+                captureNext = "atlas-pad";
+                break;
+            case 41:
+                var caption = FlightPlanCaption();
+                if (!caption.Contains("L3 plot course") || !caption.Contains("SQUARE add stop"))
+                    throw new InvalidOperationException($"Unexpected Atlas controls: {caption}");
+                Tap(Buttons.X);
+                if (waypoint != selectedSector) throw new InvalidOperationException("Square did not add a stop.");
+                Tap(Buttons.X);
+                if (waypoint != null) throw new InvalidOperationException("Square did not clear the stop.");
+                Tap(Buttons.LeftStick);
+                if (deck != Deck.Cockpit || claimCourse?.Destination != selectedSector)
+                    throw new InvalidOperationException("L3 did not plot the selected course.");
+                Console.WriteLine("Atlas showed gamepad commands. Square added and cleared a stop. L3 plotted the route.");
                 Exit();
                 break;
         }
@@ -312,7 +339,10 @@ internal sealed partial class FarClaimGame
         padSlot = -1;
         Array.Clear(padSeen);
         Follow(Idle(), Idle(), "Idle controllers did not start on the first one.", 0, "xbox");
-        Follow(Idle(), Press(Buttons.A), "Cross on a second controller did not take over.", 1, "playstation");
+        Follow(Press(Buttons.A), Idle(), "Xbox press lost.", 0, "xbox");
+        Follow(Press(Buttons.A), Press(Buttons.A), "Cross on a second controller did not take over.", 1, "playstation");
+        if (!GamepadPressed(reads[1], previousSlotState, Buttons.A))
+            throw new InvalidOperationException("Xbox A swallowed a new Cross press.");
         if (PadLabel(Buttons.A) != "CROSS" || PadLabel(Buttons.Back) != "CREATE" || controllerName != names[1].Name)
             throw new InvalidOperationException("DualSense prompts did not use PS5 names.");
         Follow(Idle(new Vector2(.35f, 0)), Idle(), "Stick drift on the idle Xbox controller took over.", 1, "playstation");
@@ -358,13 +388,17 @@ internal sealed partial class FarClaimGame
         File.WriteAllText(Path.Combine(folder, "inbox", "000002.json"), """{"steps":[{"buttons":["turbo"]}]}""");
         if (scripted.Advance(1 / 60.0) || !File.ReadAllText(Path.Combine(scripted.Outbox, "000002.json")).Contains("Unknown button"))
             throw new InvalidOperationException("Virtual controller accepted an unknown button.");
+        File.WriteAllText(Path.Combine(folder, "inbox", "short.json"), """{"steps":[{"left":[0]}]}""");
+        if (scripted.Advance(1 / 60.0) || !File.ReadAllText(Path.Combine(scripted.Outbox, "short.json")).Contains("two coordinates"))
+            throw new InvalidOperationException("Virtual controller accepted an incomplete stick.");
+        File.WriteAllText(Path.Combine(folder, "inbox", "look.json"), """{"settle_ms":0}""");
+        if (scripted.Advance(1 / 60.0) || scripted.CaptureName != "look")
+            throw new InvalidOperationException("Looking at a paused session advanced the game.");
+        scripted.Captured();
         virtualPad = scripted;
         File.WriteAllText(Path.Combine(folder, "inbox", "000003.json"), """{"steps":[{"buttons":["options"],"ms":20}]}""");
         scripted.Advance(1 / 60.0);
-        var reads = new GamePadState[VirtualSlot + 1];
-        reads[0] = new(default, default, 0, 0, (Buttons)0);
-        reads[VirtualSlot] = scripted.State;
-        FollowController(reads);
+        ReadControllers();
         if (padSlot != VirtualSlot || controllerName != scripted.Name || PadLabel(Buttons.Start) != "OPTIONS")
             throw new InvalidOperationException("The virtual DualSense was not detected like a real controller.");
         virtualPad = null;

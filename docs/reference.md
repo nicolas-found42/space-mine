@@ -204,7 +204,7 @@ Name the controller a [virtual pad](learn.md#simulation-and-replay) reports. The
 
 ### FAR_CLAIM_VIRTUAL_PAD_ID
 
-Set the SDL identifier a [virtual pad](learn.md#simulation-and-replay) reports. The default is a DualSense identifier.
+Set the SDL identifier a [virtual pad](learn.md#simulation-and-replay) reports. With neither override set, the default is a DualSense identifier. Set only the name or only the identifier to test detection from one field.
 
 ### FAR_CLAIM_WIDE_CAPTURE
 

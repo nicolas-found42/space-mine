@@ -43,9 +43,10 @@ internal sealed class VirtualPad
 #if FAR_CLAIM_PLAYTEST
         var folder = Environment.GetEnvironmentVariable("FAR_CLAIM_VIRTUAL_PAD");
         if (string.IsNullOrWhiteSpace(folder)) return null;
-        return new VirtualPad(Path.GetFullPath(folder),
-            Environment.GetEnvironmentVariable("FAR_CLAIM_VIRTUAL_PAD_NAME") ?? "DualSense Wireless Controller",
-            Environment.GetEnvironmentVariable("FAR_CLAIM_VIRTUAL_PAD_ID") ?? "030000004c050000e60c000000010000");
+        var name = Environment.GetEnvironmentVariable("FAR_CLAIM_VIRTUAL_PAD_NAME");
+        var identifier = Environment.GetEnvironmentVariable("FAR_CLAIM_VIRTUAL_PAD_ID");
+        return new VirtualPad(Path.GetFullPath(folder), name ?? (identifier is null ? "DualSense Wireless Controller" : ""),
+            identifier ?? (name is null ? "030000004c050000e60c000000010000" : ""));
 #else
         return null;
 #endif
@@ -74,9 +75,10 @@ internal sealed class VirtualPad
             return true;
         }
         State = Released;
+        var advanceTime = settleLeft > 0;
         settleLeft -= seconds;
         if (settleLeft <= 0) CaptureName = command;
-        return true;
+        return advanceTime;
     }
 
     private const Buttons DPad = Buttons.DPadUp | Buttons.DPadDown | Buttons.DPadLeft | Buttons.DPadRight;
@@ -128,8 +130,12 @@ internal sealed class VirtualPad
         if (item.TryGetProperty("buttons", out var names))
             foreach (var name in names.EnumerateArray())
                 held |= ButtonNamed(name.GetString() ?? "");
-        Vector2 Stick(string key) => item.TryGetProperty(key, out var pair)
-            ? Clamp(new Vector2(pair[0].GetSingle(), pair[1].GetSingle())) : Vector2.Zero;
+        Vector2 Stick(string key)
+        {
+            if (!item.TryGetProperty(key, out var pair)) return Vector2.Zero;
+            if (pair.GetArrayLength() != 2) throw new FormatException($"Expected two coordinates for {key}.");
+            return Clamp(new Vector2(pair[0].GetSingle(), pair[1].GetSingle()));
+        }
         float Trigger(string key) => item.TryGetProperty(key, out var value) ? Math.Clamp(value.GetSingle(), 0, 1) : 0;
         var seconds = item.TryGetProperty("ms", out var ms) ? Math.Clamp(ms.GetDouble(), 0, 30_000) / 1000 : .1;
         return new Step(held, Stick("left"), Stick("right"), Trigger("lt"), Trigger("rt"), seconds);

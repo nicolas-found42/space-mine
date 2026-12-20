@@ -883,7 +883,7 @@ internal sealed partial class FarClaimGame
                 ? "LOCK PAIRED JUMP GATE"
                 : atlasBoard.GetJumpButtonLabel(connected, here, laneLocked && id == selectedJump, hops);
             if (!connected && !here && campaign.PlotFlight(id, waypoint) is { } route)
-                Control(routeAction, $"FLY COURSE · {route.Hops} HOPS", PlotFlight, shortcut: "G", glyph: Mark.Transit);
+                Control(routeAction, $"FLY COURSE · {route.Hops} HOPS", PlotFlight, shortcut: PlotKey, glyph: Mark.Transit);
             else Button(routeAction, jumpLabel, () =>
             {
                 LockLane(id);

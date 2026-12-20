@@ -1,4 +1,5 @@
 using FarClaim.Core;
+using Microsoft.Xna.Framework.Input;
 
 namespace FarClaim.Desktop;
 
@@ -46,18 +47,21 @@ internal sealed partial class FarClaimGame
 
     private SectorId? waypoint;
 
+    private string PlotKey => controllerActive ? PadLabel(Buttons.LeftStick) : Shortcut(Bind.AtlasPlot);
+    private string WaypointKey => controllerActive ? PadLabel(Buttons.X) : Shortcut(Bind.AtlasWaypoint);
+
     private string FlightPlanCaption()
     {
         var here = selectedSector == campaign.Flagship.Sector;
-        var tip = here ? "G clear course" : "G plot course";
-        var stop = waypoint is { } via ? $"R clear {campaign.Spec(via).Mark}" : "R add stop";
+        var tip = here ? $"{PlotKey} clear course" : $"{PlotKey} plot course";
+        var stop = waypoint is { } via ? $"{WaypointKey} clear {campaign.Spec(via).Mark}" : $"{WaypointKey} add stop";
         if (campaign.PlotFlight(selectedSector, waypoint) is not { } route)
             return $"No safe course   ·   {stop}";
         var fuel = route.WingFuel is { } tank ? $"   ·   Wing {tank} fuel / {route.ToStop} needed" : "";
         var duty = campaign.Flagship.Payload > 0 && route.Hops > 0
             ? campaign.MeridianTransitDuty(campaign.Flagship.Sector, route.Next) : 0;
         var customs = duty > 0 ? $"   ·   Next crossing customs {duty} CR" : "";
-        return $"{tip} · {route.Hops} hops   ·   {stop}{fuel}{customs}";
+        return $"{tip} · {route.Hops} {(route.Hops == 1 ? "hop" : "hops")}   ·   {stop}{fuel}{customs}";
     }
 
     private void MarkWaypoint()
@@ -76,7 +80,7 @@ internal sealed partial class FarClaimGame
         waypoint = selectedSector;
         var sector = campaign.At(selectedSector);
         var stock = sector.Port is { Owner: Banner.Freehold } port ? $"{port.Stock.Cells} depot cells" : "no Freehold depot";
-        Toast($"Via {campaign.Spec(selectedSector).Name} · {route.Hops} hops · {stock}. Select destination and press G.", true);
+        Toast($"Via {campaign.Spec(selectedSector).Name} · {route.Hops} hops · {stock}. Select destination and press {PlotKey}.", true);
     }
 
     private void PlotFlight()
@@ -93,7 +97,8 @@ internal sealed partial class FarClaimGame
         var via = waypoint == selectedSector ? null : waypoint;
         if (!RefreshCourse(new(selectedSector, 0, false, via))) return;
         Navigate(Deck.Cockpit);
-        Toast($"Course to {campaign.Spec(selectedSector).Name}. Use 2 then 8 to approach each gate. J jumps.", true);
+        var hint = controllerActive ? $"Fly to each gate. {FlightKey(Buttons.B)} jumps." : "Use 2 then 8 to approach each gate. J jumps.";
+        Toast($"Course to {campaign.Spec(selectedSector).Name}. {hint}", true);
     }
 
     private bool RefreshCourse(ClaimCourse course)

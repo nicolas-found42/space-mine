@@ -95,6 +95,7 @@ internal sealed partial class FarClaimGame
         Control(new(314, 210, 260, 37), "CHECKOUT GUIDE", () => handbookPage = HandbookPage.Checkout,
             selected: handbookPage == HandbookPage.Checkout, glyph: Mark.Check, visible: "WAKE CHECK-OUT");
         Control(new(590, 210, 260, 37), "CONTROLLER GUIDE", () => handbookPage = HandbookPage.Controller,
+            primaryFocus: handbookPage == HandbookPage.Controller,
             selected: handbookPage == HandbookPage.Controller, glyph: Mark.Menu, visible: "CONTROLLER");
         Control(new(866, 210, 260, 37), "PHYSICS GUIDE", () => handbookPage = HandbookPage.Physics,
             selected: handbookPage == HandbookPage.Physics, glyph: Mark.Drive, visible: "SHIP PHYSICS");

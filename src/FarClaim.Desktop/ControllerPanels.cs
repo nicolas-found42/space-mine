@@ -46,6 +46,13 @@ internal sealed partial class FarClaimGame
             SetControllerPanel();
             return;
         }
+        if (destinationsOpen && GamepadPressed(pad, previous, Buttons.X))
+        {
+            SetControllerPanel();
+            handbookPage = HandbookPage.Controller;
+            Navigate(Deck.Help);
+            return;
+        }
         if (ReadMenuPointer(pad, previous, elapsed)) return;
         if (onCanvas && mouse.LeftButton == ButtonState.Pressed && lastMouse.LeftButton == ButtonState.Released)
         {
@@ -88,6 +95,11 @@ internal sealed partial class FarClaimGame
     private void DrawDestinations()
     {
         draw.Head("Where do you want to go?", 151, 154, 47, Ink.Text);
+        if (controllerActive)
+        {
+            PadIcon(PadLabel(Buttons.X), 1060, 173);
+            DrawTrimmed("Button layout", 1096, 174, 196, 18, Ink.Text);
+        }
         var ship = campaign.Flagship;
         DrawTrimmed($"{ship.Name}   /   {campaign.Spec(ship.Sector).Name}   /   {(ship.Docked ? "Docked" : "In flight")}   /   {ship.Cargo.Total} of {ship.Capacity} t aboard",
             156, 219, 1120, 18, Ink.Dim);

@@ -45,19 +45,19 @@ internal sealed partial class FarClaimGame
         string Click(Buttons stick, string menu) => $"{PadLabel(stick)}: {FlightActionOn(stick)} · {menu}";
         return (
         [
-            new(PadLabel(Buttons.LeftTrigger), at["L2"], FlightActionOn(Buttons.LeftTrigger), "Hold with brake to steady a pulse"),
+            new(PadLabel(Buttons.LeftTrigger), at["L2"], FlightActionOn(Buttons.LeftTrigger), "Hold with brake for pulse"),
             new(PadLabel(Buttons.LeftShoulder), at["L1"], FlightActionOn(Buttons.LeftShoulder), "Menus: switch workspace"),
-            new(PadLabel(Buttons.DPadUp), dpad - down, FlightActionOn(Buttons.DPadUp), "Menus: step between choices"),
+            new(PadLabel(Buttons.DPadUp), dpad - down, FlightActionOn(Buttons.DPadUp), "Menus: move cursor"),
             new(PadLabel(Buttons.DPadLeft), dpad - across, FlightActionOn(Buttons.DPadLeft), ""),
             new(PadLabel(Buttons.DPadRight), dpad + across, FlightActionOn(Buttons.DPadRight), ""),
             new(PadLabel(Buttons.DPadDown), dpad + down, FlightActionOn(Buttons.DPadDown), ""),
             new("LS", at["LS"], swapped ? aim : move, Click(Buttons.LeftStick, "Menus: cursor"))
         ],
         [
-            new(PadLabel(Buttons.RightTrigger), at["R2"], FlightActionOn(Buttons.RightTrigger), "Command: hold to wait faster"),
-            new(PadLabel(Buttons.RightShoulder), at["R1"], FlightActionOn(Buttons.RightShoulder), "Menus: main action on the page"),
-            new(PadLabel(Buttons.Y), at["Y"], FlightActionOn(Buttons.Y), "Naming: erase a letter"),
-            new(PadLabel(Buttons.X), at["X"], FlightActionOn(Buttons.X), "Naming: add a letter"),
+            new(PadLabel(Buttons.RightTrigger), at["R2"], FlightActionOn(Buttons.RightTrigger), "Command: fast forward"),
+            new(PadLabel(Buttons.RightShoulder), at["R1"], FlightActionOn(Buttons.RightShoulder), "Menus: focus main action"),
+            new(PadLabel(Buttons.Y), at["Y"], FlightActionOn(Buttons.Y), "Menus: current lesson"),
+            new(PadLabel(Buttons.X), at["X"], FlightActionOn(Buttons.X), "Atlas: add stop"),
             new(PadLabel(Buttons.B), at["B"], FlightActionOn(Buttons.B), "Menus: go back"),
             new(PadLabel(Buttons.A), at["A"], FlightActionOn(Buttons.A), "Menus: select"),
             new("RS", at["RS"], swapped ? move : aim, Click(Buttons.RightStick, "Menus: Command"))
@@ -127,8 +127,8 @@ internal sealed partial class FarClaimGame
                     else draw.Right(shown, x + textWidth, y + dy, size, tint);
                     draw.DrawnStrings?.Add(shown);
                 }
-                Words(row.Flight, 2, 15, Ink.Text);
-                if (twoLines && row.Menu.Length > 0) Words(row.Menu, 22, 12, Ink.Dim);
+                Words(row.Flight, 1, 17, Ink.Text);
+                if (twoLines && row.Menu.Length > 0) Words(row.Menu, 22, 14, Ink.Dim);
             }
         }
         Column(left, area.X + 20, rightSide: false);
@@ -152,8 +152,8 @@ internal sealed partial class FarClaimGame
             draw.DrawnStrings?.Add(shown);
         }
         DrawPadButtons(center, half, left.Concat(right).Concat(middle));
-        var pulse = $"Pulse cut: hold {PadLabel(bindings.FlightButtons[Buttons.LeftTrigger])} and {PadLabel(bindings.FlightButtons[Buttons.LeftShoulder])} together.";
-        var menus = $"In menus, point with the left stick and select with {PadLabel(Buttons.A)}. {PadLabel(Buttons.B)} goes back.";
+        var pulse = $"Pulse cut: hold {PadLabel(bindings.FlightButtons[Buttons.LeftTrigger])} and {PadLabel(bindings.FlightButtons[Buttons.LeftShoulder])}.";
+        var menus = $"Left stick or D-pad to point. {PadLabel(Buttons.A)} selects. {PadLabel(Buttons.B)} goes back. Click the left stick to plot in Atlas.";
         DrawTrimmed(menus + "  " + pulse, area.X + 20, area.Bottom - footer + 6, area.Width - 40, 14, Ink.Amber);
     }
 
@@ -169,7 +169,7 @@ internal sealed partial class FarClaimGame
         if (padOutlineTexture is not { IsDisposed: false } || padOutlineSize != (outline, width, height))
         {
             padOutlineTexture?.Dispose();
-            var alpha = PadOutlineRaster.Render(outline, width, height, 2f * scale, 30);
+            var alpha = PadOutlineRaster.Render(outline, width, height, 2f * scale, 44);
             // The UI batch blends straight alpha, so white at each alpha tints to the line colour.
             var pixels = new Color[alpha.Length];
             for (var i = 0; i < pixels.Length; i++) pixels[i] = new Color((byte)255, (byte)255, (byte)255, alpha[i]);
@@ -177,7 +177,7 @@ internal sealed partial class FarClaimGame
             padOutlineTexture.SetData(pixels);
             padOutlineSize = (outline, width, height);
         }
-        draw.Sprite(padOutlineTexture, new Vector2(MathF.Round(center.X), MathF.Round(center.Y)), (float)width / scale, (float)height / scale, 0, Ink.BorderBright);
+        draw.Sprite(padOutlineTexture, new Vector2(MathF.Round(center.X), MathF.Round(center.Y)), (float)width / scale, (float)height / scale, 0, Ink.Mix(Ink.BorderBright, Cyan, .38f));
     }
 
     // Where a row's button sits on the drawing, and how far its callout stops short of the centre.

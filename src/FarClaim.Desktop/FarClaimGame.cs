@@ -302,12 +302,20 @@ internal sealed partial class FarClaimGame : Game
                     ObjC.SendVoid(window, ObjC.Sel("setIgnoresMouseEvents:"), true);
                     ObjC.SendVoid(window, ObjC.Sel("orderOut:"), 0);
                 }
+                // A first "look" must show the pad before either input or simulation advances.
+                lastGamepad = ReadControllers();
+                controllerActive = true;
                 virtualWindowHidden = true;
             }
             var running = scripted.Advance(elapsed);
             if (scripted.CaptureName is { } shot) captureNext ??= shot;
             if (!running)
             {
+                if (scripted.Idle)
+                {
+                    SuppressDraw();
+                    System.Threading.Thread.Sleep(16);
+                }
                 base.Update(gameTime);
                 return;
             }
@@ -412,8 +420,8 @@ internal sealed partial class FarClaimGame : Game
         manualGunBearing = null;
         var startedInCockpit = deck == Deck.Cockpit;
         var pad = gamepad ?? (probeDirectory is null ? ReadFlightPad() : default);
-        var previousPad = lastGamepad;
-        if (probeDirectory is null && pad.IsConnected != previousPad.IsConnected && deck == Deck.FirstRun) focus = -1;
+        var previousPad = gamepad is null && probeDirectory is null ? previousSlotState : lastGamepad;
+        if (probeDirectory is null && pad.IsConnected != lastGamepad.IsConnected && deck == Deck.FirstRun) focus = -1;
         lastGamepad = pad;
         if (active) ObserveController(pad, previousPad, keyboard, mouse);
         else controllerDirection = Point.Zero;
@@ -1067,7 +1075,7 @@ internal sealed partial class FarClaimGame : Game
         return AdaptiveConsole && MapConsolePointer(center, toCanvas: false, out var mapped) ? mapped : center;
     }
 
-    private bool HasKeyboardFocus(Rectangle bounds, string label) => menuPointer == null && (deck != Deck.Cockpit || ControllerPanelOpen) && focus >= 0 && focus < hotspots.Count &&
+    private bool HasKeyboardFocus(Rectangle bounds, string label) => menuPointer == null && (deck != Deck.Cockpit || ControllerPanelOpen || cockpitPointerActive) && focus >= 0 && focus < hotspots.Count &&
         hotspots[focus].Rect == bounds && hotspots[focus].Label == label;
 
     private void RunTicks(double elapsed, FlightInput input, int maxSteps = int.MaxValue)
@@ -1764,7 +1772,6 @@ internal sealed partial class FarClaimGame : Game
                 if (captureGroup != null) VerifyReviewFrame(name);
                 GateTextContrast(name);
             }
-            using var output = File.Create(Path.Combine(captureFolder, name + ".png"));
             var size = GraphicsDevice.PresentationParameters;
             using var scaled = new RenderTarget2D(GraphicsDevice, size.BackBufferWidth, size.BackBufferHeight);
             GraphicsDevice.SetRenderTarget(scaled);
@@ -1777,7 +1784,8 @@ internal sealed partial class FarClaimGame : Game
             PresentDisabledReason(size.BackBufferWidth, size.BackBufferHeight);
             DrawMenuPointer();
             GraphicsDevice.SetRenderTarget(null);
-            scaled.SaveAsPng(output, scaled.Width, scaled.Height);
+            using (var output = File.Create(Path.Combine(captureFolder, name + ".png")))
+                scaled.SaveAsPng(output, scaled.Width, scaled.Height);
             if (captureGroup != null) AddReviewFrame(scaled);
             if (name is "05-tactical-battle" or "15-faction-hulls" && !compactProbe) SaveGrayDiagnostic(name);
             captureNext = null;

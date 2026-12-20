@@ -28,7 +28,13 @@ internal sealed partial class FarClaimGame
                 menuPointer = null;
                 cockpitPointerHold = 0;
             }
-            else ReadMenuPointer(pad, previous, elapsed);
+            else if (!ReadMenuPointer(pad, previous, elapsed))
+            {
+                var direction = RepeatControllerDirection(pad, elapsed);
+                if (direction.Y != 0) MoveFocusVertically(direction.Y);
+                else if (direction.X != 0) MoveFocusAcross(direction.X);
+                else if (GamepadPressed(pad, previous, Buttons.A)) ActivateFocused();
+            }
             return true;
         }
         if (pad.IsButtonDown(Buttons.Back))
@@ -140,6 +146,11 @@ internal sealed partial class FarClaimGame
 
     private void ObserveController(GamePadState pad, GamePadState previous, KeyboardState keyboard, MouseState mouse)
     {
+        if (virtualPad is not null)
+        {
+            controllerActive = true;
+            return;
+        }
         if (!pad.IsConnected || keyboard.GetPressedKeyCount() > 0 || mouse.Position != lastMouse.Position ||
             mouse.ScrollWheelValue != lastMouse.ScrollWheelValue || mouse.LeftButton != lastMouse.LeftButton ||
             mouse.RightButton != lastMouse.RightButton || mouse.MiddleButton != lastMouse.MiddleButton)
@@ -202,7 +213,10 @@ internal sealed partial class FarClaimGame
     private Vector2? SnappedPointer()
     {
         if (focus < 0 || focus >= hotspots.Count) return null;
-        var center = hotspots[focus].Rect.Center.ToVector2();
+        var box = hotspots[focus].Rect;
+        var center = box.Center.ToVector2();
+        // Rest over the leading icon on wide controls, leaving the action name readable.
+        if (box.Width >= 150 && hotspots[focus].ChartSector is null) center.X = box.Left + 24;
         if (stackedAtlas || AdaptiveConsole) return FocusPosition(center);
         return MapPointBetween(center, new(0, 0, Width, canvasHeight), viewport, out var origin) ? origin : null;
     }
@@ -284,6 +298,11 @@ internal sealed partial class FarClaimGame
             else if (deck == Deck.Atlas && occupiedClaimReview is not null) occupiedClaimReview = null;
             else Navigate(Deck.Cockpit);
             return true;
+        }
+        if (deck == Deck.Atlas && !ExpandedCommands && routeDraft is null && postureDraft is null && occupiedClaimReview is null)
+        {
+            if (Press(Buttons.X)) { MarkWaypoint(); return true; }
+            if (Press(Buttons.LeftStick)) { PlotFlight(); return true; }
         }
         var direction = RepeatControllerDirection(pad, elapsed);
         if (direction.Y != 0)

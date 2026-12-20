@@ -17,6 +17,7 @@ internal sealed partial class FarClaimGame
     private readonly GamePadState[] padReads = new GamePadState[VirtualSlot + 1];
     private readonly GamePadState[] padSeen = new GamePadState[VirtualSlot + 1];
     private int padSlot = -1;
+    private GamePadState previousSlotState;
     private VirtualPad? virtualPad;
     private Func<int, (string Name, string Identifier)>? probePadIdentity;
 
@@ -28,16 +29,20 @@ internal sealed partial class FarClaimGame
     ];
 
     // A press, a firm trigger or a deliberate stick push. Small stick drift on an idle pad does not count.
-    private static bool Intent(GamePadState now, GamePadState before) =>
-        now.IsConnected && (Array.Exists(IntentButtons, button => now.IsButtonDown(button) && !before.IsButtonDown(button)) ||
-            now.Triggers.Left > .5f && before.Triggers.Left <= .5f || now.Triggers.Right > .5f && before.Triggers.Right <= .5f ||
+    private static bool Intent(GamePadState now, GamePadState before)
+    {
+        if (!now.IsConnected) return false;
+        foreach (var button in IntentButtons)
+            if (GamepadPressed(now, before, button)) return true;
+        return now.Triggers.Left > .5f && before.Triggers.Left <= .5f || now.Triggers.Right > .5f && before.Triggers.Right <= .5f ||
             now.ThumbSticks.Left.Length() > .5f && before.ThumbSticks.Left.Length() <= .5f ||
-            now.ThumbSticks.Right.Length() > .5f && before.ThumbSticks.Right.Length() <= .5f);
+            now.ThumbSticks.Right.Length() > .5f && before.ThumbSticks.Right.Length() <= .5f;
+    }
 
     private GamePadState ReadControllers()
     {
         for (var slot = 0; slot < VirtualSlot; slot++)
-            padReads[slot] = GamePad.GetState((PlayerIndex)slot, GamePadDeadZone.None, GamePadDeadZone.None);
+            padReads[slot] = virtualPad is not null ? default : GamePad.GetState((PlayerIndex)slot, GamePadDeadZone.None, GamePadDeadZone.None);
         padReads[VirtualSlot] = virtualPad?.State ?? default;
         return FollowController(padReads);
     }
@@ -54,6 +59,7 @@ internal sealed partial class FarClaimGame
                     break;
                 }
         if (chosen < 0) chosen = Array.FindIndex(reads, state => state.IsConnected);
+        previousSlotState = chosen >= 0 ? padSeen[chosen] : default;
         Array.Copy(reads, padSeen, reads.Length);
         if (chosen != padSlot || reconnected)
         {
