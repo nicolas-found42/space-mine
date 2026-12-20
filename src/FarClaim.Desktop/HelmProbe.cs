@@ -356,7 +356,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 39:
                 Navigate(Deck.Help);
-                handbookPage = HandbookPage.Controller;
+                handbookPage = HandbookPage.Controls;
                 break;
             case 40:
                 Click("HANDBOOK SECTION 3");

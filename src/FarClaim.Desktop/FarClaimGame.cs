@@ -163,6 +163,7 @@ internal sealed partial class FarClaimGame : Game
             saveFile += "." + pack.Id;
         }
         probeDirectory = directory;
+        virtualPad = directory is null ? VirtualPad.FromEnvironment() : null;
         captureScreens = mode == ProbeMode.Capture;
         benchmarkProbe = mode == ProbeMode.Benchmark;
         interpolateRender = directory is null;
@@ -287,6 +288,17 @@ internal sealed partial class FarClaimGame : Game
         ApplyAccessibilityPress();
         PumpSavePublisher();
         var elapsed = gameTime.ElapsedGameTime.TotalSeconds;
+        // A scripted playtest controller holds the campaign still between its commands.
+        if (probeDirectory is null && virtualPad is { } scripted)
+        {
+            var running = scripted.Advance(elapsed);
+            if (scripted.CaptureName is { } shot) captureNext ??= shot;
+            if (!running)
+            {
+                base.Update(gameTime);
+                return;
+            }
+        }
         var dt = Math.Clamp((float)elapsed, 0, 0.1f);
         if (probeDirectory is not null && !benchmarkProbe) dt = 1f / 60;
         var hitStop = hitStopLeft > 0;
@@ -375,7 +387,11 @@ internal sealed partial class FarClaimGame : Game
 
     private void ReadInput(double elapsed)
     {
-        ReadInput(elapsed, Keyboard.GetState(), Mouse.GetState(), IsActive);
+        // A moderated agent plays with the scripted controller only. The desktop keyboard and mouse stay with the user.
+        if (virtualPad is not null)
+            ReadInput(elapsed, default, new MouseState(-10_000, -10_000, 0, ButtonState.Released, ButtonState.Released,
+                ButtonState.Released, ButtonState.Released, ButtonState.Released), true);
+        else ReadInput(elapsed, Keyboard.GetState(), Mouse.GetState(), IsActive);
     }
 
     private void ReadInput(double elapsed, KeyboardState keyboard, MouseState mouse, bool active, GamePadState? gamepad = null)
@@ -384,11 +400,7 @@ internal sealed partial class FarClaimGame : Game
         var startedInCockpit = deck == Deck.Cockpit;
         var pad = gamepad ?? (probeDirectory is null ? ReadFlightPad() : default);
         var previousPad = lastGamepad;
-        if (probeDirectory is null && pad.IsConnected != previousPad.IsConnected)
-        {
-            UpdatePadIdentity(pad.IsConnected);
-            if (deck == Deck.FirstRun) focus = -1;
-        }
+        if (probeDirectory is null && pad.IsConnected != previousPad.IsConnected && deck == Deck.FirstRun) focus = -1;
         lastGamepad = pad;
         if (active) ObserveController(pad, previousPad, keyboard, mouse);
         else controllerDirection = Point.Zero;
@@ -1725,11 +1737,14 @@ internal sealed partial class FarClaimGame : Game
         RefreshAccessibilityTree();
         GraphicsDevice.SetRenderTarget(null);
         draw.RasterScale = 1;
-        if (captureNext is { } name && probeDirectory is not null)
+        if (captureNext is { } name && (probeDirectory ?? virtualPad?.Outbox) is { } captureFolder)
         {
-            if (captureGroup != null) VerifyReviewFrame(name);
-            GateTextContrast(name);
-            using var output = File.Create(Path.Combine(probeDirectory, name + ".png"));
+            if (probeDirectory is not null)
+            {
+                if (captureGroup != null) VerifyReviewFrame(name);
+                GateTextContrast(name);
+            }
+            using var output = File.Create(Path.Combine(captureFolder, name + ".png"));
             var size = GraphicsDevice.PresentationParameters;
             using var scaled = new RenderTarget2D(GraphicsDevice, size.BackBufferWidth, size.BackBufferHeight);
             GraphicsDevice.SetRenderTarget(scaled);
@@ -1746,6 +1761,7 @@ internal sealed partial class FarClaimGame : Game
             if (captureGroup != null) AddReviewFrame(scaled);
             if (name is "05-tactical-battle" or "15-faction-hulls" && !compactProbe) SaveGrayDiagnostic(name);
             captureNext = null;
+            if (probeDirectory is null) virtualPad?.Captured();
         }
         BeginNativePresentation();
         GraphicsDevice.Clear(Ink.Background);

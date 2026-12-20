@@ -91,7 +91,6 @@ internal sealed partial class FarClaimGame
         if (UsingPadIcons && IsPadKey(key))
         {
             PadIcon(key, x, y);
-            draw.DrawnStrings?.Add(key);
             return;
         }
         var width = KeyWidth(key);

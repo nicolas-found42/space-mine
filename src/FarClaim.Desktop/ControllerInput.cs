@@ -128,14 +128,13 @@ internal sealed partial class FarClaimGame
         presentedRumble = (low, high);
         if (probeDirectory is not null || !IsActive && low + high > 0) return;
         if (low + high <= 0 && !rumbleSent) return;
-        GamePad.SetVibration(PlayerIndex.One, low, high);
+        if (padSlot is >= 0 and < VirtualSlot) GamePad.SetVibration((PlayerIndex)padSlot, low, high);
         rumbleSent = low + high > 0;
     }
 
     // Read both sticks without axis clipping. The configured radial dead zone also
     // applies to shallow steering angles and slow pointer movement.
-    private static GamePadState ReadFlightPad() =>
-        GamePad.GetState(PlayerIndex.One, GamePadDeadZone.None, GamePadDeadZone.None);
+    private GamePadState ReadFlightPad() => ReadControllers();
 
     private float? manualGunBearing;
 

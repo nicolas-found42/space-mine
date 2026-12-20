@@ -76,7 +76,12 @@ internal static class Program
         string? target = null;
         if (args.Length == 2 && !TryResolvePath(mode, args[1], probe, out target, out var problem))
             return RejectUsage(problem);
-        if (probe && OperatingSystem.IsMacOS())
+        var scriptedPad = false;
+#if FAR_CLAIM_PLAYTEST
+        scriptedPad = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("FAR_CLAIM_VIRTUAL_PAD"));
+#endif
+        // Probes and scripted playtests leave the user's foreground app and keyboard focus alone.
+        if ((probe || scriptedPad) && OperatingSystem.IsMacOS())
             Environment.SetEnvironmentVariable("SDL_MAC_BACKGROUND_APP", "1");
         var phase = "startup";
         try

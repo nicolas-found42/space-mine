@@ -223,9 +223,122 @@ internal sealed partial class FarClaimGame
                 if (fitReview != null || campaign.Credits != originalCredits || campaign.Flagship.Fit != originalFit)
                     throw new InvalidOperationException("Immediate second press spent credits.");
                 Console.WriteLine("Full trade-in defaulted to Keep current and a second press spent nothing.");
+                break;
+            case 34:
+                ProbeControllerDetection();
+                ProbeVirtualPad();
+                Navigate(Deck.Help);
+                handbookPage = HandbookPage.Controller;
+                captureNext = "layout-ps5";
+                break;
+            case 35:
+                Expect("PS5 DUALSENSE · BUTTON LAYOUT", "Missing PS5 layout title.");
+                Expect("Detected: DualSense Wireless Controller", "Missing detected controller.");
+                Expect("Survey", "Layout lost the survey action.");
+                Expect("Menus: select", "Layout lost the menu action.");
+                if (!draw.DrawnStrings!.Contains("CROSS") || !draw.DrawnStrings.Contains("CREATE") || draw.DrawnStrings.Contains("VIEW"))
+                    throw new InvalidOperationException("PS5 layout drew the wrong button icons.");
+                settings.GlyphFamily = "xbox";
+                captureNext = "layout-xbox";
+                break;
+            case 36:
+                Expect("XBOX CONTROLLER · BUTTON LAYOUT", "Missing Xbox layout title.");
+                Expect("Icons chosen in Settings", "Manual icons were reported as detected.");
+                if (!draw.DrawnStrings!.Contains("VIEW") || draw.DrawnStrings.Contains("CROSS"))
+                    throw new InvalidOperationException("Xbox layout drew PlayStation icons.");
+                settings.GlyphFamily = "auto";
+                Navigate(Deck.FirstRun);
+                captureNext = "picker-ps5";
+                break;
+            case 37:
+                Expect("DualSense Wireless Controller", "First run did not name the detected controller.");
+                if (!draw.DrawnStrings!.Contains("CROSS")) throw new InvalidOperationException("First run kept Xbox icons for a DualSense.");
+                Console.WriteLine("Button layout pages drew PS5 and Xbox controllers, and first run named the DualSense.");
                 Exit();
                 break;
         }
         draw.DrawnStrings?.Clear();
+    }
+
+    private void ProbeControllerDetection()
+    {
+        settings.GlyphFamily = "auto";
+        var names = new (string Name, string Identifier)[]
+        {
+            ("Xbox Wireless Controller", "030000005e040000130b000005050000"),
+            ("DualSense Wireless Controller", "030000004c050000e60c000000010000"), ("", ""), ("", "")
+        };
+        probePadIdentity = slot => names[slot];
+        var reads = new GamePadState[VirtualSlot + 1];
+        static GamePadState Idle(Vector2 drift = default) => new(drift, default, 0, 0, (Buttons)0);
+        static GamePadState Press(Buttons button) => new(default, default, 0, 0, button);
+        void Follow(GamePadState first, GamePadState second, string failure, int slot, string family)
+        {
+            Array.Clear(reads);
+            reads[0] = first;
+            reads[1] = second;
+            FollowController(reads);
+            if (padSlot != slot || PadFamily != family) throw new InvalidOperationException($"{failure} Slot {padSlot}, {PadFamily}.");
+        }
+        padSlot = -1;
+        Array.Clear(padSeen);
+        Follow(Idle(), Idle(), "Idle controllers did not start on the first one.", 0, "xbox");
+        Follow(Idle(), Press(Buttons.A), "Cross on a second controller did not take over.", 1, "playstation");
+        if (PadLabel(Buttons.A) != "CROSS" || PadLabel(Buttons.Back) != "CREATE" || controllerName != names[1].Name)
+            throw new InvalidOperationException("DualSense prompts did not use PS5 names.");
+        Follow(Idle(new Vector2(.35f, 0)), Idle(), "Stick drift on the idle Xbox controller took over.", 1, "playstation");
+        Follow(Press(Buttons.A), Idle(), "A on the Xbox controller did not take back the prompts.", 0, "xbox");
+        if (PadLabel(Buttons.A) != "A" || PadLabel(Buttons.Back) != "VIEW") throw new InvalidOperationException("Xbox names did not return.");
+        Follow(Idle(), new GamePadState(new Vector2(0, .9f), default, 0, 0, (Buttons)0), "A firm left-stick push did not take over.", 1, "playstation");
+        Follow(Idle(), default, "Unplugging the active DualSense did not fall back.", 0, "xbox");
+        names[1] = ("PS4 Controller", "030000004c050000cc09000000010000");
+        Follow(Idle(), Press(Buttons.Y), "DualShock 4 did not take over.", 1, "playstation");
+        if (PadLabel(Buttons.Back) != "SHARE" || PadLayoutTitle != "PS4 DUALSHOCK 4")
+            throw new InvalidOperationException("DualShock 4 did not show SHARE.");
+        settings.GlyphFamily = "playstation";
+        if (PadLabel(Buttons.Back) != "CREATE") throw new InvalidOperationException("Manual PlayStation icons should follow the PS5 layout.");
+        settings.GlyphFamily = "auto";
+        names[1] = ("DualSense Wireless Controller", "030000004c050000e60c000000010000");
+        Follow(Idle(), Idle(), "Reconnect setup failed.", 1, "playstation");
+        Follow(default, default, "No controller should clear the identity.", -1, "xbox");
+        Follow(Idle(), Press(Buttons.A), "Returning DualSense was not detected.", 1, "playstation");
+        if (controllerName != names[1].Name) throw new InvalidOperationException("Stale controller name after reconnecting.");
+        Console.WriteLine("Detection followed the controller in use: Xbox, DualSense, drift ignored, unplug fallback, DualShock 4 SHARE.");
+    }
+
+    private void ProbeVirtualPad()
+    {
+        var folder = Path.Combine(probeDirectory!, "virtual-pad");
+        var scripted = VirtualPad.ForProbe(folder, "DualSense Wireless Controller", "030000004c050000e60c000000010000");
+        File.WriteAllText(Path.Combine(folder, "inbox", "000001.json"),
+            """{"steps":[{"buttons":["cross","up"],"left":[0.6,0.8],"lt":1,"ms":50},{"ms":50}],"settle_ms":100}""");
+        if (!scripted.Advance(1 / 60.0) || !scripted.State.IsButtonDown(Buttons.A) || scripted.State.DPad.Up != ButtonState.Pressed ||
+            scripted.State.Triggers.Left < 1 || scripted.State.ThumbSticks.Left.X < .59f)
+            throw new InvalidOperationException("Virtual controller did not hold the first step.");
+        var frames = 1;
+        while (scripted.CaptureName is null && frames < 120)
+        {
+            scripted.Advance(1 / 60.0);
+            frames++;
+        }
+        if (scripted.CaptureName != "000001" || frames is < 10 or > 16 || scripted.State.IsButtonDown(Buttons.A) || scripted.Advance(1 / 60.0))
+            throw new InvalidOperationException($"Virtual controller did not release, settle and stop after {frames} frames.");
+        scripted.Captured();
+        if (!scripted.Idle || !File.Exists(Path.Combine(scripted.Outbox, "000001.json")) || scripted.Advance(1 / 60.0))
+            throw new InvalidOperationException("Virtual controller did not report and wait for the next command.");
+        File.WriteAllText(Path.Combine(folder, "inbox", "000002.json"), """{"steps":[{"buttons":["turbo"]}]}""");
+        if (scripted.Advance(1 / 60.0) || !File.ReadAllText(Path.Combine(scripted.Outbox, "000002.json")).Contains("Unknown button"))
+            throw new InvalidOperationException("Virtual controller accepted an unknown button.");
+        virtualPad = scripted;
+        File.WriteAllText(Path.Combine(folder, "inbox", "000003.json"), """{"steps":[{"buttons":["options"],"ms":20}]}""");
+        scripted.Advance(1 / 60.0);
+        var reads = new GamePadState[VirtualSlot + 1];
+        reads[0] = new(default, default, 0, 0, (Buttons)0);
+        reads[VirtualSlot] = scripted.State;
+        FollowController(reads);
+        if (padSlot != VirtualSlot || controllerName != scripted.Name || PadLabel(Buttons.Start) != "OPTIONS")
+            throw new InvalidOperationException("The virtual DualSense was not detected like a real controller.");
+        virtualPad = null;
+        Console.WriteLine($"Virtual controller held, released and settled over {frames} frames, rejected an unknown button and was detected as a DualSense.");
     }
 }
