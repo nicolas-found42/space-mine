@@ -10,16 +10,15 @@ if (args.Length > 0 && args[0] == "--batch")
 }
 
 const int ticks = 22 * Campaign.TicksPerSecond;
-const int warmups = 45;
-const int runs = 9;
+var coldOnly = args.Contains("--cold");
 var localOnly = args.Contains("--local-only");
 Measure("Combined load", () =>
 {
     var game = SimulationLoad.Create();
     if (localOnly) game.State.Ships.RemoveAll(s => s.Sector != Catalog.Home);
     return game;
-});
-if (!args.Contains("--combined")) Measure("New campaign", () => Campaign.New(41702));
+}, coldOnly);
+if (!coldOnly && !args.Contains("--combined")) Measure("New campaign", () => Campaign.New(41702));
 
 static void RunBatch(string[] args)
 {
@@ -96,8 +95,10 @@ static void RunBatch(string[] args)
         });
 }
 
-static void Measure(string name, Func<Campaign> create)
+static void Measure(string name, Func<Campaign> create, bool coldOnly = false)
 {
+    var warmups = coldOnly ? 0 : 45;
+    var runs = coldOnly ? 1 : 9;
     Console.WriteLine(name);
     var brake = new FlightInput(0, 0, true, false, false, false);
     var times = new double[runs];
@@ -125,6 +126,7 @@ static void Measure(string name, Func<Campaign> create)
             throw new InvalidOperationException($"{name} diverged at tick {game.State.Tick}. Expected {expected}, got {digest}.");
         // Retain the original measurement window to show the cost of tiered compilation.
         if (run + warmups is >= 10 and < 19) Console.WriteLine($"Early {run + warmups - 9} {total:F3} ms");
+        if (run == -warmups) Console.WriteLine($"First {total:F3} ms");
         if (run < 0) continue;
         times[run] = total;
         elapsed.CopyTo(samples, run * ticks);

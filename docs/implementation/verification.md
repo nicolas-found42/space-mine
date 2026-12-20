@@ -60,7 +60,7 @@ The generated build creates 100 new sectors by default. The six old-format fixtu
 
 Run `python3 scripts/compare_one_sector.py` with commit `878fa75` available locally. The script builds a **synthetic** one-sector version from that archive. It keeps the original simulation steps, restricts the catalog to home and omits remote ports and fleets. It uses the same Release harness in all three cases. Each measurement covers 1,320 ticks with the brake held at seed 41702. Setup, hashing, rendering and loading are outside the timer. Each configuration must reproduce its digest.
 
-The six process groups cover all six launch orders. Each process contributes nine early samples after ten warmups and nine steady samples after 45 total warmups. The gate requires both the pooled speedup and the median paired speedup to reach 4× in each warmed workload. The early samples show the sensitivity to runtime warmup.
+The six process groups cover all six launch orders. The original comparison at `42d43b3` gated steady performance and reported the early samples separately.
 
 | Sectors | Initial ships | Early median | Warm median | Warm speedup | Paired range |
 | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -71,6 +71,30 @@ The six process groups cover all six launch orders. Each process contributes nin
 The full-load early ratio was 3.27×. One of six matched-ship pairs fell slightly below 4×. The result describes sustained headless simulation on this machine. It does not predict frame rate or the cost of generating a chart.
 
 A separate `--batch --games 100 --workers 5 --ticks 1320` run covered seeds 41702–41801. It produced 100 distinct digests in 1.611 s wall time, with median 54.11 ms and p95 62.49 ms per game under concurrency. The Release scenarios passed 171/171. The 32-seed soak passed at 28,800 ticks each. Both scripted routes passed at seeds 41702, 41703 and 41704 with their original win, outage, recovery and combat checks.
+
+### Fresh-process simulation
+
+The Release desktop and performance executables now set `System.Runtime.TieredCompilation.CallCountingDelayMs` to zero. This lets .NET identify frequently called methods immediately. The archived game retains its original runtime defaults. No preliminary ticks run before the first measurement.
+
+Run `python3 scripts/compare_one_sector.py --cold` for six fresh processes per workload. Without that flag the same first runs count, followed by nine samples starting after 10 runs and nine starting after 45. Each window must clear 4× for both ship counts using both the ratio of pooled medians and the median of paired ratios. A single pair can still fall below 4×.
+
+| Warmups | One sector, 250 ships | 100 sectors, 250 ships | 100 sectors, 320 ships | Full-load speedup |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 710.99 ms | 141.12 ms | 152.69 ms | 4.66× |
+| 10 | 132.25 ms | 30.35 ms | 32.16 ms | 4.11× |
+| 45 | 131.99 ms | 29.52 ms | 30.90 ms | 4.27× |
+
+On Apple Silicon with .NET 10.0.15, all six full-load pairs cleared 4× in each window. A separate cold-only run measured 963.57 ms and 236.80 ms (4.07× pooled, 4.27× paired). Two full-load pairs in that repeat fell below 4×. Both runs reproduced all three digests.
+
+#### What changed the first run
+
+A separate six-launch experiment alternated the control, the previous 100-sector build (`42d43b3`) and the candidate. The same full-load game fell from 400.34 ms to 257.45 ms. Giving the previous build the new runtime configuration alone brought it to 260.87 ms. Most of the gain came from earlier optimization. The combat changes also remove redundant projectile copies and preserve the order of all 2,304 ship-grid neighborhoods.
+
+Giving the old one-sector control the new setting reduced its median from 1,106.82 ms to 388.03 ms. That changes the comparison to **1.51×** for the ordinary JIT build. To reproduce this diagnostic, run the archived DLL with `dotnet exec --runtimeconfig <candidate.runtimeconfig.json> <archive.dll> --cold`. The historical 4× target compares the original and current Release defaults.
+
+The Apple Silicon playtest package now uses ReadyToRun. In a separate precompiled comparison, publish both performance projects with `dotnet publish -c Release -r osx-arm64 --self-contained false -p:PublishReadyToRun=true`. Over six alternating launches, the one-sector control took 596.93 ms and the full simulation took 125.09 ms (4.77×). Using the original runtime configuration for both precompiled DLLs gave 596.93 ms and 108.09 ms (5.52×). These times cover the first 1,320 ticks, excluding startup, map creation and rendering. Compare timings within each experiment because machine load varied between runs.
+
+The 100-game batch with five workers and `--warmups 0` produced 100 distinct digests in 2.042 s, compared with 3.530 s at `42d43b3` in the same session. A batch shares one process, so it measures throughput rather than 100 cold launches.
 
 ## Scope of verification
 

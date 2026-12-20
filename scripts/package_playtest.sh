@@ -9,7 +9,7 @@ trap 'rm -rf "$stage"' EXIT
 folder="$stage/Far Claim"
 runtime="$folder/Game"
 dotnet publish src/FarClaim.Desktop -c Release -r osx-arm64 --self-contained true \
-    -p:FarClaimPlaytest=true -p:DebugType=None -o "$runtime"
+    -p:FarClaimPlaytest=true -p:PublishReadyToRun=true -p:DebugType=None -o "$runtime"
 # Both the window and accessibility bridges load SDL from this relative path.
 mkdir -p "$runtime/runtimes/osx/native"
 ln -s ../../../libSDL2-2.0.0.dylib "$runtime/runtimes/osx/native/libSDL2-2.0.0.dylib"

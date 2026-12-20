@@ -457,7 +457,7 @@ public sealed partial class Campaign
         for (var y = minY; y <= maxY; y++)
         for (var x = minX; x <= maxX; x++)
         {
-            ref readonly var data = ref fineCells[y * FineGridSide + x];
+            ref readonly var data = ref fineCells[y * FineStride + x];
             if (data.Stamp != generation) continue;
             var finish = data.End;
             for (var k = data.Start; k < finish; k++)
@@ -1271,6 +1271,8 @@ public sealed partial class Campaign
                 if (shot.Emitter == Module.PrismDriver) SplitPrism(shot);
             }
         }
+        // With no gaps, even newly split projectiles are already in order.
+        if (deferredShotRemovals == 0) return;
         var live = 0;
         for (var i = 0; i < initialCount; i++)
             if (deferredShotLive[i]) State.Shots[live++] = State.Shots[i];

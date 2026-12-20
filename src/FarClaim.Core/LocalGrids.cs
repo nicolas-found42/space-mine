@@ -554,7 +554,10 @@ public sealed partial class Campaign
     private const float FineGridCell = 96f;
     private const float FineGridOrigin = -FineGridSide * FineGridCell * 0.5f;
     private const float FineGridInverse = 1f / FineGridCell;
-    private const int FineGridCells = FineGridSide * FineGridSide;
+    // An empty column separates rows. The extra bottom row and corner make
+    // right, lower-left, down and lower-right safe even at the last live cell.
+    private const int FineStride = FineGridSide + 1;
+    private const int FineGridCells = FineStride * FineStride;
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static int MaskCellAt(float coordinate)
@@ -583,10 +586,7 @@ public sealed partial class Campaign
     private int[] contactPairA = new int[1024];
     private int[] contactPairB = new int[1024];
     private int contactPairCount;
-    private static readonly (int Dx, int Dy)[] FineNeighborOffsets =
-    [
-        (1, 0), (-1, 1), (0, 1), (1, 1)
-    ];
+    private static readonly int[] FineNeighborOffsets = [1, FineStride - 1, FineStride, FineStride + 1];
     private void AddContactCandidate(int ia, int ib)
     {
         if (contactPairCount == contactPairA.Length)
@@ -654,7 +654,7 @@ public sealed partial class Campaign
             var pos = ship.Position;
             fineX[i] = pos.X;
             fineY[i] = pos.Y;
-            var cell = FineCellAt(pos.Y) * FineGridSide + FineCellAt(pos.X);
+            var cell = FineCellAt(pos.Y) * FineStride + FineCellAt(pos.X);
             fineCellIndex[i] = cell;
             ref var data = ref fineCells[cell];
             if (data.Stamp != generation)
@@ -687,8 +687,6 @@ public sealed partial class Campaign
         {
             var cell = fineUsed[u];
             ref readonly var data = ref fineCells[cell];
-            var cx = cell % FineGridSide;
-            var cy = cell / FineGridSide;
             var start = data.Start;
             var end = data.End;
             for (var p = start; p < end; p++)
@@ -712,10 +710,7 @@ public sealed partial class Campaign
             }
             for (var o = 0; o < FineNeighborOffsets.Length; o++)
             {
-                var nx = cx + FineNeighborOffsets[o].Dx;
-                var ny = cy + FineNeighborOffsets[o].Dy;
-                if ((uint)nx >= FineGridSide || (uint)ny >= FineGridSide) continue;
-                var neighbor = ny * FineGridSide + nx;
+                var neighbor = cell + FineNeighborOffsets[o];
                 ref readonly var ndata = ref fineCells[neighbor];
                 if (ndata.Stamp != generation) continue;
                 var nend = ndata.End;
