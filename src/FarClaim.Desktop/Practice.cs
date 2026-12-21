@@ -16,8 +16,11 @@ internal sealed partial class FarClaimGame
         long Revision)
     {
         public int GatesPassed { get; set; }
-        public int Jumps { get; set; }
-        public int MaxCourseHops { get; set; }
+        public int CourseJumps { get; set; }
+        public int HoldTicks { get; set; }
+        public ClaimCourse? SavedCourse { get; init; }
+        public SectorId SavedJump { get; init; }
+        public bool SavedLaneLock { get; init; }
         public bool ShieldBurstUsed { get; set; }
         public bool Vented { get; set; }
         public bool DriftingNow { get; set; }
@@ -27,6 +30,7 @@ internal sealed partial class FarClaimGame
         public bool Allows(Deck next) => next switch
         {
             Deck.Cockpit => true,
+            Deck.Atlas => Drill.Id == 16,
             Deck.Station => Drill.Category == DrillCategory.Station,
             Deck.Fleet => Drill.Id == 19,
             _ => false
@@ -94,8 +98,6 @@ internal sealed partial class FarClaimGame
         var target = SetupDrill(drill, campaign);
         var ship = campaign.Flagship;
         ReleaseHelm();
-        claimCourse = null;
-        laneLocked = false;
         radialPinned = false;
         radialHeld = false;
         cursorAimLatched = false;
@@ -103,9 +105,14 @@ internal sealed partial class FarClaimGame
         lastKeyboard = default;
         practice = new(saved, drill, ship.Position, ship.Sector, campaign.State.Tick, target, campaignDirty, saveRevision)
         {
+            SavedCourse = claimCourse,
+            SavedJump = selectedJump,
+            SavedLaneLock = laneLocked,
             StartCells = ship.Cargo.Cells,
             StartStockCells = campaign.Local.Port?.Stock.Cells ?? 0
         };
+        claimCourse = null;
+        laneLocked = false;
         drillMenu = false;
         flightClock.Reset();
         camera = X(ship.Position);
@@ -173,7 +180,9 @@ internal sealed partial class FarClaimGame
         camera = X(campaign.Flagship.Position);
         selectedShip = campaign.Flagship.Id;
         selectedSector = campaign.Flagship.Sector;
-        selectedJump = FirstLane(selectedSector);
+        selectedJump = run.SavedJump;
+        claimCourse = run.SavedCourse;
+        laneLocked = run.SavedLaneLock;
         effects.Clear();
         flightClock.Reset();
         toastSeconds = 0;

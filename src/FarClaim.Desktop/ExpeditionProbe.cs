@@ -285,7 +285,13 @@ internal sealed partial class FarClaimGame
                 EndDrill();
                 Console.WriteLine("Bulk cut earned gold without changing the campaign or save history. Combat and flight drills started and exited.");
                 break;
+            case 124:
+                OpenDrillAtlas();
+                break;
             case 125:
+                ProbeDrillAtlas();
+                break;
+            case 126:
                 ProbeDrillCatalog();
                 Select("LEAVE RANGE");
                 probeModRoot = Directory.CreateTempSubdirectory("farclaim-mod-probe-").FullName;

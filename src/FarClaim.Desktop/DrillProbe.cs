@@ -6,6 +6,49 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private void TapDrillPad(Buttons button)
+    {
+        navCooldown = 0;
+        ReadInput(Campaign.StepTime, default, default, true, new GamePadState(default, default, 0, 0, button));
+        ReadInput(0, default, default, true, new GamePadState(default, default, 0, 0, (Buttons)0));
+    }
+
+    // Run across frames so the selection uses an enabled marker from the rendered chart.
+    private void OpenDrillAtlas()
+    {
+        BeginDrill(DrillCatalog.Single(drill => drill.Id == 16));
+        TapDrillPad(Buttons.Back);
+        if (deck != Deck.Atlas) throw new InvalidOperationException("Atlas plot blocked the controller Atlas shortcut.");
+    }
+
+    private void ProbeDrillAtlas()
+    {
+        focus = hotspots.FindIndex(item => item.Enabled && item.ChartSector is { } id &&
+            campaign.PlotFlight(id) is { Hops: 3 });
+        if (focus < 0) throw new InvalidOperationException("Atlas plot has no selectable three-hop destination.");
+        var destination = hotspots[focus].ChartSector;
+        TapDrillPad(Buttons.A);
+        TapDrillPad(Buttons.LeftStick);
+        if (deck != Deck.Cockpit || claimCourse is not { Hops: 3 } course || course.Destination != destination)
+            throw new InvalidOperationException("Atlas plot could not select and plot a three-hop course.");
+
+        for (var hop = 0; hop < 3; hop++)
+        {
+            for (var wait = 0; wait < 400 && campaign.Flagship.JumpCooldown > 0; wait++)
+                RunTicks(Campaign.StepTime, default);
+            var ship = campaign.Flagship;
+            var next = selectedJump;
+            ship.Position = campaign.GatePosition(ship.Sector, next);
+            ship.Velocity = default;
+            TapDrillPad(bindings.FlightButtons[Buttons.B]);
+            if (ship.Sector != next || (hop < 2 && practice == null))
+                throw new InvalidOperationException($"Atlas plot failed at jump {hop + 1}.");
+        }
+        if (practice != null || drillProgress.Get(16) is null)
+            throw new InvalidOperationException("Atlas plot did not record the completed course.");
+        Console.WriteLine("Atlas plot passed with controller input for Atlas, destination, plot and three jumps.");
+    }
+
     // Exercises every drill from its catalog setup and checks the real objective predicate,
     // including the negative cases that used to award a medal on the first command or pulse.
     private void ProbeDrillCatalog()
@@ -192,47 +235,20 @@ internal sealed partial class FarClaimGame
             Completed(14, "Cargo recovery");
         });
 
-        WithDrill(15, (_, _) =>
+        WithDrill(15, (_, run) =>
         {
+            TapDrillPad(Buttons.Back);
+            if (deck != Deck.Cockpit) throw new InvalidOperationException("Orbit hold allowed Atlas outside drill 16.");
+            Advance(2 * Campaign.TicksPerSecond, default);
             Press(bindings.Get(Bind.TrackSeam));
             Press(bindings.Get(Bind.HoldStation));
             if (reference != Reference.Seam || helmRock is null)
                 throw new InvalidOperationException("Orbit hold did not track the moving rock.");
-            Advance(1200, default);
+            Advance(9 * Campaign.TicksPerSecond, default);
+            if (practice == null || run.HoldTicks == 0)
+                throw new InvalidOperationException("Orbit hold counted idle time or failed to track the hold.");
+            Advance(2 * Campaign.TicksPerSecond, default);
             Completed(15, "Orbit hold");
-        });
-
-        WithDrill(16, (_, _) =>
-        {
-            var destination = default(SectorId);
-            var found = false;
-            for (var value = 0; value < Catalog.SectorCount && !found; value++)
-            {
-                var id = new SectorId(value);
-                if (id == Catalog.Home) continue;
-                if (campaign.FindLane(Catalog.Home, id, Banner.Freehold, false, out _, out var hops) && hops == 3)
-                {
-                    destination = id;
-                    found = true;
-                }
-            }
-            if (!found) throw new InvalidOperationException("Atlas plot found no three-hop destination.");
-            waypoint = null;
-            selectedSector = destination;
-            PlotFlight();
-            if (claimCourse is not { Hops: 3 })
-                throw new InvalidOperationException($"Atlas plot did not set a three-hop course: {claimCourse}.");
-            RunTicks(Campaign.StepTime, default);
-            for (var hop = 0; hop < 3 && practice != null; hop++)
-            {
-                for (var wait = 0; wait < 400 && campaign.Flagship.JumpCooldown > 0 && practice != null; wait++)
-                    RunTicks(Campaign.StepTime, default);
-                campaign.Flagship.Position = campaign.GatePosition(campaign.Flagship.Sector, selectedJump);
-                campaign.Flagship.Velocity = default;
-                JumpFromHelm();
-                if (practice != null) RunTicks(Campaign.StepTime, default);
-            }
-            Completed(16, "Atlas plot");
         });
 
         WithDrill(17, (_, _) =>

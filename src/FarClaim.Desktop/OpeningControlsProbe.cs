@@ -147,8 +147,10 @@ internal sealed partial class FarClaimGame
                 Pad(Buttons.A);
                 break;
             case 27:
-                if (focus >= 0 || campaign.State.Progress.Settled != 1)
-                    throw new InvalidOperationException("New award inherited the previous grant focus.");
+                // The controller cursor now snaps to the next primary action after a grant.
+                RequireFocus($"REVIEW WAKE AWARD · {Campaign.Charters[Campaign.WakeAward].Name}");
+                if (campaign.State.Progress.Settled != 1)
+                    throw new InvalidOperationException("Claiming the first grant also spent the Wake award.");
                 Pad(Buttons.DPadRight);
                 RequireFocus("TAKE CASH");
                 Pad(Buttons.RightShoulder);

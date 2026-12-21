@@ -231,6 +231,11 @@ internal sealed partial class FarClaimGame
         return null;
     }
 
+    private bool HoldingDrillRock() =>
+        reference == Reference.Seam && helmRock is { } rock &&
+        maneuver is Maneuver.Hold or Maneuver.Clockwise or Maneuver.Counterclockwise &&
+        Numerics.Distance(campaign.Flagship.Position, rock.Position) <= HoldRange + rock.Bounds + 160;
+
     private bool DrillObjectiveMet(PracticeSession run)
     {
         var ship = campaign.Flagship;
@@ -255,11 +260,8 @@ internal sealed partial class FarClaimGame
                 LockedGate(ship) is { } gate && Numerics.Distance(ship.Position, gate) <= Campaign.JumpRadius,
             14 => reference == Reference.Cargo && maneuver == Maneuver.Match &&
                 pickup is { } cargo && Numerics.Distance(ship.Velocity, cargo.Velocity) <= 12,
-            15 => reference == Reference.Seam && helmRock is { } rock &&
-                maneuver is Maneuver.Hold or Maneuver.Clockwise or Maneuver.Counterclockwise &&
-                campaign.State.Tick - run.StartTick >= 10 * Campaign.TicksPerSecond &&
-                Numerics.Distance(ship.Position, rock.Position) <= HoldRange + rock.Bounds + 160,
-            16 => run.Jumps >= 3 && run.MaxCourseHops >= 3,
+            15 => run.HoldTicks >= 10 * Campaign.TicksPerSecond,
+            16 => run.CourseJumps >= 3,
             17 => progress.Sold > 0 && !ship.Docked && ship.Cargo.Total == 0,
             18 => progress.Refit > 0,
             19 => campaign.State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold &&
