@@ -18,7 +18,6 @@ namespace FarClaim.Desktop;
 internal sealed class DeepProbe
 {
     public const string Schema = "far-claim-deep-probe/1";
-    public const string EnvironmentVariable = "FAR_CLAIM_DEEP_PROBE";
     // The launcher redirects the game's stdout and stderr here before the game starts, so it may already exist.
     public const string LauncherLog = "launcher.log";
     public const int ScreenWidth = 640;

@@ -134,6 +134,7 @@
 /reference/#--audio-probe
 /reference/#--benchmark
 /reference/#--capture
+/reference/#--choose-playtest-seed
 /reference/#--demo
 /reference/#--dry-run
 /reference/#--exclude
@@ -157,6 +158,7 @@
 /reference/#--rerun-failed
 /reference/#--route
 /reference/#--save-file
+/reference/#--seal-probe
 /reference/#--seed
 /reference/#--slow
 /reference/#--soak
@@ -177,11 +179,15 @@
 /reference/#FAR_CLAIM_CAPTURE_STANDARD_RASTER
 /reference/#FAR_CLAIM_COMPACT_CAPTURE
 /reference/#FAR_CLAIM_CONTROLLER_CAPTURE
+/reference/#FAR_CLAIM_DEEP_PROBE
 /reference/#FAR_CLAIM_EXPEDITION_CAPTURE
 /reference/#FAR_CLAIM_GALAXY_CAPTURE
 /reference/#FAR_CLAIM_HELM_CAPTURE
+/reference/#FAR_CLAIM_PLAYTEST_BASELINE
 /reference/#FAR_CLAIM_PLAYTEST_EVERY_TICK
+/reference/#FAR_CLAIM_PLAYTEST_LAUNCHER
 /reference/#FAR_CLAIM_REDUCED_CAPTURE
+/reference/#FAR_CLAIM_SEED_PLAYTEST
 /reference/#FAR_CLAIM_STANDARD_DPI
 /reference/#FAR_CLAIM_VIRTUAL_PAD
 /reference/#FAR_CLAIM_VIRTUAL_PAD_ID

@@ -52,6 +52,11 @@ Write a scripted sequence of [rendered frames](learn.md#rendering-and-diagnostic
 
 Exercise [audio cues](learn.md#rendering-and-diagnostics) through OpenAL. Takes no path. Set the OpenAL driver to null for a silent run on a host with OpenAL Soft.
 
+
+### --seal-probe
+
+Seal a [deep probe](learn.md#rendering-and-diagnostics) session whose game ended without sealing it. Takes the session directory and the game's exit status. Trims partial records, counts what remains and marks the session `interrupted`. The playtest launcher runs it after every exit; a session the game already sealed is left unchanged.
+
 ## Scenario runner
 
 ### --only
@@ -150,6 +155,11 @@ Extend a soak run to 180 phases of 40 simulated seconds each (7,200 seconds) and
 
 Supply a copy of a [save](learn.md#save-slots) to read its digest, progress and ratification status. See the [moderator procedure](playtesting.md#review-the-evidence).
 
+
+### --choose-playtest-seed
+
+Rank chart seeds for a [seeded playtest start](learn.md#simulation-and-replay). Takes the first seed and a count, and optionally an output file. Each chart is generated as the Setup screen would generate it and runs for 90 seconds without input. A seed qualifies when a peaceful foreign ship visits the home sector and no hostile one arrives. Qualifying seeds are ordered by a trading visitor first, then the earliest arrival, then the nearest ore.
+
 ### --interrupt-save
 
 Internal fault test. **Use only a disposable copy** of a [slot](learn.md#save-slots). Takes a filename and a save boundary (`PendingPrimaryFlushed`, `PendingBackupFlushed`, `BackupPublished` or `PrimaryPublished`). Advances the campaign and pauses during a write so the test can interrupt the process.
@@ -205,6 +215,23 @@ Name the controller a [virtual pad](learn.md#simulation-and-replay) reports. The
 ### FAR_CLAIM_VIRTUAL_PAD_ID
 
 Set the SDL identifier a [virtual pad](learn.md#simulation-and-replay) reports. With neither override set, the default is a DualSense identifier. Set only the name or only the identifier to test detection from one field.
+
+
+### FAR_CLAIM_DEEP_PROBE
+
+Point a [playtest build](#FarClaimPlaytest) at a new or empty session directory to [record](learn.md#rendering-and-diagnostics) controller, keyboard and mouse input, 5 Hz screen frames, interface changes, gameplay events, and state and timing once a second, all on one clock. The probe only reads; it does not change input, timing or what is drawn. Build a self-contained folder with `scripts/package_deep_probe_playtest.sh`; its `PROBE_SCHEMA.md` describes every file. Other builds ignore it.
+
+### FAR_CLAIM_SEED_PLAYTEST
+
+Set to a chart seed in a [playtest build](#FarClaimPlaytest) to [start a campaign](learn.md#simulation-and-replay) in Playtest Progress through the normal first-run path, save it and exit. The packaging script uses this for its starting save.
+
+### FAR_CLAIM_PLAYTEST_BASELINE
+
+Name the read-only starting save of a [deep probe](learn.md#rendering-and-diagnostics) playtest folder. The probe records its hash and whether the session started from it. The playtest launcher sets it.
+
+### FAR_CLAIM_PLAYTEST_LAUNCHER
+
+Name the launcher that started a [deep probe](learn.md#rendering-and-diagnostics) session, for its manifest. The playtest launcher sets it.
 
 ### FAR_CLAIM_WIDE_CAPTURE
 

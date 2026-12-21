@@ -78,7 +78,7 @@ internal sealed partial class FarClaimGame
     private void StartDeepProbe()
     {
         if (probeDirectory is not null) return;
-        var folder = Environment.GetEnvironmentVariable(DeepProbe.EnvironmentVariable);
+        var folder = Environment.GetEnvironmentVariable("FAR_CLAIM_DEEP_PROBE");
         if (string.IsNullOrWhiteSpace(folder)) return;
         var saveHash = DeepProbe.HashFile(saveFile);
         deepProbe = DeepProbe.TryStart(folder, manifest =>

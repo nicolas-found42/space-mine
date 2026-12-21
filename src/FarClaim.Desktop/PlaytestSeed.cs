@@ -13,7 +13,7 @@ internal sealed partial class FarClaimGame
     private bool SeedPlaytestTeam()
     {
 #if FAR_CLAIM_PLAYTEST
-        var requested = Environment.GetEnvironmentVariable(SeedPlaytestVariable);
+        var requested = Environment.GetEnvironmentVariable("FAR_CLAIM_SEED_PLAYTEST");
         if (string.IsNullOrWhiteSpace(requested) || probeDirectory is not null || virtualPad is not null) return false;
         if (!int.TryParse(requested, out var seed))
         {
