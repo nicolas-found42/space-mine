@@ -340,7 +340,8 @@ internal sealed class DeepProbe
         foreach (var path in System.IO.Directory.EnumerateFiles(directory).Order(StringComparer.Ordinal))
         {
             var name = Path.GetFileName(path);
-            if (name is "manifest.json" or "manifest.json.tmp") continue;
+            // The launcher keeps appending to its log after the game seals, so a hash of it would go stale.
+            if (name is "manifest.json" or "manifest.json.tmp" or LauncherLog) continue;
             hashes[name] = new JsonObject { ["bytes"] = new FileInfo(path).Length, ["sha256"] = HashFile(path) };
         }
         return hashes;
