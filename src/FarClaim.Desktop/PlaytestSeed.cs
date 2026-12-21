@@ -6,6 +6,12 @@ internal sealed partial class FarClaimGame
 {
     public const string SeedPlaytestVariable = "FAR_CLAIM_SEED_PLAYTEST";
 
+    // Set once the seeded campaign is ready. Update then stops, so the save written on exit is the tick-0 start
+    // however many updates run before the exit lands.
+#if FAR_CLAIM_PLAYTEST
+    private bool playtestSeeded;
+#endif
+
     // Prepares the fresh team in a packaged playtest folder. It takes the same steps a controller player takes on
     // a first launch, through the same code: FIRST RUN CONTROLLER on the picker, the Setup screen's campaign seed,
     // then START GUIDED CAMPAIGN on the First shift briefing. The campaign is saved and the game quits. Only a
@@ -30,6 +36,7 @@ internal sealed partial class FarClaimGame
             ChooseFirstRun(null);
             setup.Seed = seed;
             LeaveTraining(skip: false);
+            playtestSeeded = true;
             Console.WriteLine($"Seeded playtest team: seed {seed}, tick {campaign.State.Tick}, digest {campaign.Digest()}, save {saveFile}");
         }
         Exit();

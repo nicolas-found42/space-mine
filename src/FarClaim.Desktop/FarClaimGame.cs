@@ -287,6 +287,9 @@ internal sealed partial class FarClaimGame : Game
 
     protected override void Update(GameTime gameTime)
     {
+#if FAR_CLAIM_PLAYTEST
+        if (playtestSeeded) return;
+#endif
         var updateBegan = Stopwatch.GetTimestamp();
         FitViewport();
         TrackBackingScale();
