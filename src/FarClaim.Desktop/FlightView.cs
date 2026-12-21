@@ -1407,6 +1407,7 @@ internal sealed partial class FarClaimGame
     private bool DrawWaypointMarker(Ship ship, Numerics target, string label, float targetRadius, bool markVisible,
         float arrivalRadius = 0, Rock? seam = null, bool showRangeAtTarget = false, bool rangeBeforeLabel = false)
     {
+        ProbeWaypoint(label, target, markVisible || showRangeAtTarget);
         var pt = Project(target);
         // At close range the whole survey bracket may not fit. Keep the
         // centre unobscured so the pilot can see the fracture propagation.

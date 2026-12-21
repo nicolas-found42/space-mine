@@ -127,6 +127,7 @@ internal sealed partial class FarClaimGame
         if (press.Index >= hotspots.Count || hotspots[press.Index] is not { Enabled: true } hotspot || hotspot.Label != press.Label)
             return;
         focus = press.Index;
+        ProbeActivation(hotspot, "accessibility");
         hotspot.Activate();
     }
 }

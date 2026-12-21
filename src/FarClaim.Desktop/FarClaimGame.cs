@@ -281,10 +281,13 @@ internal sealed partial class FarClaimGame : Game
         OpenPendingRecovery();
         OpenPendingEnding();
         CheckDemoEnd();
+        if (SeedPlaytestTeam()) return;
+        StartDeepProbe();
     }
 
     protected override void Update(GameTime gameTime)
     {
+        var updateBegan = Stopwatch.GetTimestamp();
         FitViewport();
         TrackBackingScale();
         ApplyAccessibilityPress();
@@ -316,6 +319,7 @@ internal sealed partial class FarClaimGame : Game
                     SuppressDraw();
                     System.Threading.Thread.Sleep(16);
                 }
+                ProbeUpdate(updateBegan, elapsed);
                 base.Update(gameTime);
                 return;
             }
@@ -374,6 +378,7 @@ internal sealed partial class FarClaimGame : Game
                 if (campaignDirty || campaign.State.Tick != lastSavedTick) Save(announce: false);
             }
         }
+        ProbeUpdate(updateBegan, elapsed);
         base.Update(gameTime);
     }
 
@@ -412,7 +417,13 @@ internal sealed partial class FarClaimGame : Game
         if (virtualPad is not null)
             ReadInput(elapsed, default, new MouseState(-10_000, -10_000, 0, ButtonState.Released, ButtonState.Released,
                 ButtonState.Released, ButtonState.Released, ButtonState.Released), true);
-        else ReadInput(elapsed, Keyboard.GetState(), Mouse.GetState(), IsActive);
+        else
+        {
+            var keyboard = Keyboard.GetState();
+            var mouse = Mouse.GetState();
+            ProbeKeyboardMouse(keyboard, mouse, IsActive);
+            ReadInput(elapsed, keyboard, mouse, IsActive);
+        }
     }
 
     private void ReadInput(double elapsed, KeyboardState keyboard, MouseState mouse, bool active, GamePadState? gamepad = null)
@@ -968,6 +979,7 @@ internal sealed partial class FarClaimGame : Game
             {
                 focus = i;
                 pointerActivation = true;
+                ProbeActivation(hotspots[i], controllerActive ? "controller_pointer" : "mouse");
                 try { hotspots[i].Activate(); }
                 finally { pointerActivation = false; }
             }
@@ -1086,6 +1098,7 @@ internal sealed partial class FarClaimGame : Game
         heldCutMode = input.Skim ? 4 : input.Pulse ? 3 : input.Assay ? 1 : input.Strip ? 2 : input.Mine ? 0 : null;
         var previousIce = campaign.Flagship.Cargo.Ice;
         var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
+        ProbeHelm(input, steps);
         if (steps > 0 || !cutterHeld) observedCut = null;
         if (steps > 0 && pendingSurvey)
         {
@@ -1168,6 +1181,7 @@ internal sealed partial class FarClaimGame : Game
                 signal.Beam is BeamOutcome.RockCut or BeamOutcome.PrecisionCut or BeamOutcome.StripCut)
                 observedCut = signal.Beam;
             var playerHit = signal.Subject == campaign.Flagship.Id;
+            ProbeSignal(signal, playerHit);
             ObservePresentationSignal(signal, playerHit);
             if (CanAnnounce) QueueVoiceOverSignal(signal, playerHit);
             if (deck == Deck.Cockpit || signal.Kind is NoticeKind.Trade or NoticeKind.Claim or NoticeKind.Dock or NoticeKind.Undock)
@@ -1441,7 +1455,10 @@ internal sealed partial class FarClaimGame : Game
     private ActionResult Apply(Command command)
     {
         var jumpOriginVelocity = command is Jump ? campaign.Flagship.Velocity : default;
+        var probeCredits = deepProbe is null ? 0 : campaign.Credits;
+        var probeLesson = ProbeLessonNow();
         var result = campaign.Execute(command);
+        ProbeCommand(command, result, probeCredits, probeLesson);
         if (openingProbe) lastOpeningResult = result;
         var message = result.Ok ? command switch
         {
@@ -1485,6 +1502,7 @@ internal sealed partial class FarClaimGame : Game
         toastGood = good;
         toastTrade = trade;
         toastSeconds = lifetime;
+        ProbeToast(message, good, trade);
         QueueVoiceOverStatus(message, urgent: !good);
     }
 
@@ -1556,6 +1574,7 @@ internal sealed partial class FarClaimGame : Game
         SaveGameSettings();
         if (campaign is not null && CanAutosave) Save(announce: false);
         if (publishingSave is not null) DrainSavePublisher();
+        SealDeepProbe("clean", 0);
         base.OnExiting(sender, args);
     }
 
@@ -1580,6 +1599,7 @@ internal sealed partial class FarClaimGame : Game
         emissiveBloom?.Dispose();
         displayFilter?.Dispose();
         dossierFrame?.Dispose();
+        DisposeDeepProbeTargets();
         base.UnloadContent();
     }
 
@@ -1626,6 +1646,7 @@ internal sealed partial class FarClaimGame : Game
     protected override void Draw(GameTime gameTime)
     {
         var began = Stopwatch.GetTimestamp();
+        ProbeBeginDraw();
         if (benchmarkProbe) OnBenchmarkDraw(began);
         if (art.RefreshPalette(campaign)) ClearFragmentTextures();
         art.BeginModels();
@@ -1774,16 +1795,7 @@ internal sealed partial class FarClaimGame : Game
             }
             var size = GraphicsDevice.PresentationParameters;
             using var scaled = new RenderTarget2D(GraphicsDevice, size.BackBufferWidth, size.BackBufferHeight);
-            GraphicsDevice.SetRenderTarget(scaled);
-            GraphicsDevice.Clear(Ink.Background);
-            draw.Begin(blend: BlendState.Opaque, effect: PresentationFilter());
-            PresentCanvas();
-            draw.End();
-            DrawPresentationNotice(size.BackBufferWidth, size.BackBufferHeight);
-            DrawAudioCaption(size.BackBufferWidth, size.BackBufferHeight);
-            PresentDisabledReason(size.BackBufferWidth, size.BackBufferHeight);
-            DrawMenuPointer();
-            GraphicsDevice.SetRenderTarget(null);
+            RenderPresentationTo(scaled);
             using (var output = File.Create(Path.Combine(captureFolder, name + ".png")))
                 scaled.SaveAsPng(output, scaled.Width, scaled.Height);
             if (captureGroup != null) AddReviewFrame(scaled);
@@ -1791,6 +1803,7 @@ internal sealed partial class FarClaimGame : Game
             captureNext = null;
             if (probeDirectory is null) virtualPad?.Captured();
         }
+        ProbeCaptureFrame();
         BeginNativePresentation();
         GraphicsDevice.Clear(Ink.Background);
         draw.Begin(blend: BlendState.Opaque, effect: PresentationFilter());
@@ -1809,5 +1822,21 @@ internal sealed partial class FarClaimGame : Game
             SampleRender(began);
             if (benchmarkProbe) RecordPresentationMetrics();
         }
+        ProbeEndDraw(began);
+    }
+
+    // What the window shows, composed into a target the size of the back buffer: the canvas and its overlays.
+    private void RenderPresentationTo(RenderTarget2D target)
+    {
+        GraphicsDevice.SetRenderTarget(target);
+        GraphicsDevice.Clear(Ink.Background);
+        draw.Begin(blend: BlendState.Opaque, effect: PresentationFilter());
+        PresentCanvas();
+        draw.End();
+        DrawPresentationNotice(target.Width, target.Height);
+        DrawAudioCaption(target.Width, target.Height);
+        PresentDisabledReason(target.Width, target.Height);
+        DrawMenuPointer();
+        GraphicsDevice.SetRenderTarget(null);
     }
 }

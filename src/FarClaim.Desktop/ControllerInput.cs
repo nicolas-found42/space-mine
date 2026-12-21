@@ -132,6 +132,7 @@ internal sealed partial class FarClaimGame
         if (low < .01f) low = 0;
         if (high < .01f) high = 0;
         presentedRumble = (low, high);
+        ProbeRumble(low, high);
         if (probeDirectory is not null || !IsActive && low + high > 0) return;
         if (low + high <= 0 && !rumbleSent) return;
         if (padSlot is >= 0 and < VirtualSlot) GamePad.SetVibration((PlayerIndex)padSlot, low, high);
@@ -362,7 +363,10 @@ internal sealed partial class FarClaimGame
     private void ActivateFocused()
     {
         if (focus >= 0 && focus < hotspots.Count && hotspots[focus].Enabled)
+        {
+            ProbeActivation(hotspots[focus], controllerActive ? "controller_focus" : "keyboard_focus");
             hotspots[focus].Activate();
+        }
     }
 
     private void ToggleFlightAssist() => flightAssist = flightAssist switch

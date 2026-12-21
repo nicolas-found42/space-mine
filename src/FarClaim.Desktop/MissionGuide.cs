@@ -379,6 +379,7 @@ internal sealed partial class FarClaimGame
         {
             var keys = controllerActive ? $"{PadLabel(Buttons.Start)} then {PadLabel(Buttons.Y)}" : $"{Shortcut(Bind.Back)} then Tutorial";
             DrawTrimmed($"{keys} for details", 1054, 88, 355, 14, Cyan);
+            ProbeStrip(CurrentLessonTitle(index), step, $"{keys} for details");
             return;
         }
         var canFocus = PrimaryActionIndex() >= 0;
@@ -386,5 +387,6 @@ internal sealed partial class FarClaimGame
             ? $"{PadLabel(Buttons.Y)} lesson · {PadLabel(Buttons.RightShoulder)} focus · {PadLabel(Buttons.A)} confirm"
             : $"{PadLabel(Buttons.Y)} lesson · LS cursor · {PadLabel(Buttons.A)} select";
         DrawTrimmed(hint, 1054, 88, 355, RibbonTextSize(hint, 355, 14), Cyan);
+        ProbeStrip(CurrentLessonTitle(index), step, hint);
     }
 }

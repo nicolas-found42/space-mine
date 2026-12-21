@@ -22,6 +22,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Security;
+using System.Text.Json;
 
 namespace FarClaim.Desktop;
 
@@ -33,8 +34,9 @@ internal static class Program
     private const string OpeningSwitch = "--opening-ui";
     private const string PromoSwitch = "--promo";
     private const string AudioSwitch = "--audio-probe";
+    private const string SealProbeSwitch = "--seal-probe";
     private const string SaveSwitch = "--save-file";
-    private const string Usage = "Usage: FarClaim.Desktop [--demo | --save-file path | --capture directory [--only fleet|stations|hardpoints|mining|combat|smoke] | --benchmark directory | --playtest directory | --opening-ui directory | --promo directory | --audio-probe]";
+    private const string Usage = "Usage: FarClaim.Desktop [--demo | --save-file path | --capture directory [--only fleet|stations|hardpoints|mining|combat|smoke] | --benchmark directory | --playtest directory | --opening-ui directory | --promo directory | --audio-probe | --seal-probe session-directory exit-code]";
     private const int UsageExitCode = 2;
     private const int FaultExitCode = 70;
     private const int PosixStatusMask = 0xFF;
@@ -49,6 +51,8 @@ internal static class Program
         demo = true;
 #endif
         if (args is [AudioSwitch]) return FlightAudio.Probe();
+        if (args is [SealProbeSwitch, var sessionDirectory, var exitText])
+            return SealProbe(sessionDirectory, exitText);
         string? group = null;
         if (args is [CaptureSwitch, _, "--only", var requested])
         {
@@ -158,6 +162,31 @@ internal static class Program
 
     private static int PortableStatus(int status) =>
         !OperatingSystem.IsWindows() && status != 0 && (status & PosixStatusMask) == 0 ? PosixStatusCeiling : status;
+
+    // Run by the playtest launcher after the game exits. Seals a deep-probe session the game could not seal itself
+    // (killed, native crash). A session the game already sealed is left untouched.
+    private static int SealProbe(string sessionDirectory, string exitText)
+    {
+        if (!int.TryParse(exitText, out var exitCode)) return RejectUsage($"Exit code '{exitText}' is not a number.");
+        var manifest = Path.Combine(sessionDirectory, "manifest.json");
+        if (!File.Exists(manifest))
+        {
+            WriteError($"No deep-probe manifest at {manifest}.");
+            return 1;
+        }
+        try
+        {
+            Console.WriteLine(DeepProbe.SealInterrupted(sessionDirectory, exitCode)
+                ? $"Sealed interrupted session {sessionDirectory} (exit {exitCode})."
+                : $"Session {sessionDirectory} was already sealed by the game.");
+            return 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException)
+        {
+            WriteError($"Could not seal {sessionDirectory}: {exception.Message}");
+            return 1;
+        }
+    }
 
     private static int RejectUsage(string problem)
     {
