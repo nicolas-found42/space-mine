@@ -163,7 +163,8 @@ internal sealed class DeepProbe
         };
     }
 
-    public long Now() => (Stopwatch.GetTimestamp() - origin) * 1_000_000 / Stopwatch.Frequency;
+    // Int128 keeps the product exact: with a 1 GHz Stopwatch a long overflows after about 2.5 hours.
+    public long Now() => (long)((Int128)(Stopwatch.GetTimestamp() - origin) * 1_000_000 / Stopwatch.Frequency);
 
     // Serialize on the calling thread; fill writes the record's remaining properties.
     // A record either reaches the queue before Seal sets stopping, and is then drained, or is refused after it.

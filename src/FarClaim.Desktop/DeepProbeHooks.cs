@@ -33,7 +33,8 @@ internal sealed partial class FarClaimGame
     // Keyboard and mouse.
     private Keys[] probeKeys = [];
     private MouseState probeMouse;
-    private long probeMouseMovedAt = long.MinValue;
+    // Far enough in the past that the first movement is recorded, and safe to subtract from.
+    private long probeMouseMovedAt = -1_000_000;
 
     // UI transitions polled once per update or per draw.
     private Deck? probeDeck;
