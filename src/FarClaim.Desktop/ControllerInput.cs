@@ -54,7 +54,7 @@ internal sealed partial class FarClaimGame
             return true;
         }
         if (!previous.IsButtonDown(Buttons.Back)) return false;
-        if (cockpitPointerHold > 0 && !cockpitPointerActive && practice == null) Navigate(Deck.Atlas);
+        if (cockpitPointerHold > 0 && !cockpitPointerActive) Navigate(Deck.Atlas);
         menuPointer = null;
         cockpitPointerActive = false;
         cockpitPointerHold = 0;

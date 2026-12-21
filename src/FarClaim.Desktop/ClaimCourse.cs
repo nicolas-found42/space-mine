@@ -96,6 +96,7 @@ internal sealed partial class FarClaimGame
         }
         var via = waypoint == selectedSector ? null : waypoint;
         if (!RefreshCourse(new(selectedSector, 0, false, via))) return;
+        if (practice is { Drill.Id: 16 } run) run.CourseJumps = 0;
         Navigate(Deck.Cockpit);
         var hint = controllerActive ? $"Fly to each gate. {FlightKey(Buttons.B)} jumps." : "Use 2 then 8 to approach each gate. J jumps.";
         Toast($"Course to {campaign.Spec(selectedSector).Name}. {hint}", true);

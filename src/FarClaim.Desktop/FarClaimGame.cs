@@ -496,7 +496,9 @@ internal sealed partial class FarClaimGame : Game
             lastMouse = mouse;
             return;
         }
-        if (practice != null && (PressBind(Bind.Back) || PadPressed(Buttons.B)))
+        // On a plotted practice course the flight binding owns Jump. Back still exits from Atlas.
+        var flyingDrillCourse = practice is { Drill.Id: 16 } && deck == Deck.Cockpit && claimCourse != null;
+        if (practice != null && (PressBind(Bind.Back) || !flyingDrillCourse && PadPressed(Buttons.B)))
         {
             EndDrill();
             lastKeyboard = keyboard;
@@ -966,6 +968,7 @@ internal sealed partial class FarClaimGame : Game
         if (laneLocked || claimCourse is not null || FirstSaleComplete || !settings.OnboardingEnabled)
             laneLocked = campaign.CanPilotJump(origin, selectedJump);
         if (!Apply(new Jump(selectedJump, departure)).Ok) return;
+        if (practice is { Drill.Id: 16 } run && claimCourse is { Anchor: false }) run.CourseJumps++;
         ReleaseHelm();
         laneLocked = false;
         selectedSector = campaign.Flagship.Sector;
@@ -1114,6 +1117,14 @@ internal sealed partial class FarClaimGame : Game
             {
                 RecordPoses(poseBefore);
                 campaign.Step(HelmInput(input));
+                if (practice is { } activeDrill)
+                {
+                    if (activeDrill.Drill.Id == 15)
+                        activeDrill.HoldTicks = HoldingDrillRock() ? activeDrill.HoldTicks + 1 : 0;
+                    activeDrill.DriftingNow = input.Drift;
+                    if (campaign.Flagship.DriveOutput.Boosting) activeDrill.ShieldBurstUsed = true;
+                    if (input.Vent && campaign.Flagship.VentTicks > 0) activeDrill.Vented = true;
+                }
                 if (campaign.State.Progress.LastRecovery is { Acknowledged: false } || demoMode && campaign.DemoComplete) break;
             }
             else

@@ -23,30 +23,38 @@ internal sealed record DrillProgress(float BestTime, MedalTier Medal);
 internal sealed class DrillProgressFile
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private readonly string filePath;
+
+    public DrillProgressFile() : this(Path.Combine(GameSettings.Folder, "drill-progress.json"))
+    {
+    }
+
+    public DrillProgressFile(string filePath) => this.filePath = filePath;
 
     public Dictionary<int, DrillProgress> Drills { get; set; } = new();
 
-    private static string FilePath => Path.Combine(GameSettings.Folder, "drill-progress.json");
+    public static DrillProgressFile Load() => Load(Path.Combine(GameSettings.Folder, "drill-progress.json"));
 
-    public static DrillProgressFile Load()
+    public static DrillProgressFile Load(string path)
     {
         try
         {
-            if (File.Exists(FilePath) && JsonSerializer.Deserialize<DrillProgressFile>(File.ReadAllText(FilePath), JsonOptions) is { } loaded)
-                return loaded;
+            if (File.Exists(path) && JsonSerializer.Deserialize<DrillProgressFile>(File.ReadAllText(path), JsonOptions) is { } loaded)
+                return new DrillProgressFile(path) { Drills = loaded.Drills ?? new() };
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
         }
-        return new DrillProgressFile();
+        return new DrillProgressFile(path);
     }
 
     public void Save()
     {
         try
         {
-            Directory.CreateDirectory(GameSettings.Folder);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+            var directory = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            File.WriteAllText(filePath, JsonSerializer.Serialize(this, JsonOptions));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -117,7 +125,7 @@ internal sealed partial class FarClaimGame
         _ => "—"
     };
 
-    private static Ship? SetupDrill(DrillDefinition drill, Campaign campaign)
+    private Ship? SetupDrill(DrillDefinition drill, Campaign campaign)
     {
         var ship = campaign.Flagship;
         ship.Position = new(0, 460);
@@ -126,17 +134,21 @@ internal sealed partial class FarClaimGame
         ship.Docked = false;
         if (drill.Id != 19) campaign.Local.Rocks.Clear();
 
-        void AddRock(int id, int x, int y, int radius, int units = 0, int grade = 1, bool scanned = true) =>
-            campaign.Local.Rocks.Add(new Rock
+        Rock AddRock(int id, int x, int y, int radius, int units = 0, int grade = 1, bool scanned = true, int trace = 0)
+        {
+            var rock = new Rock
             {
                 Id = new(id), Position = ship.Position + new Numerics(x, y), Radius = radius,
-                Units = units, Grade = grade, Material = Material.Ore, Scanned = scanned
-            });
+                Units = units, Grade = grade, Material = Material.Ore, Scanned = scanned, TraceRemaining = trace
+            };
+            campaign.Local.Rocks.Add(rock);
+            return rock;
+        }
 
         switch (drill.Id)
         {
             case 1:
-                ship.Velocity = new(120, 0);
+                ship.Velocity = new(220, 0);
                 break;
             case 2:
                 for (var i = 0; i < 5; i++)
@@ -162,29 +174,46 @@ internal sealed partial class FarClaimGame
                     AddRock(10 + i, 120 + i * 80, (i - 1) * 60, 20, 40, 2, scanned: false);
                 break;
             case 7:
-                AddRock(1, 115, 0, 24, 60, 3);
+                AddRock(1, 115, 0, 24, 60, 3, trace: 12);
                 break;
             case 8:
                 AddRock(1, 115, 0, 28, 100, 3);
                 break;
             case >= 9 and <= 12:
                 campaign.Execute(new SetRelation(Banner.Cinder, Relation.War));
-                var target = campaign.State.Ships.First(s => s.Banner == Banner.Cinder && s.Hull == Hull.Rig);
-                target.Sector = ship.Sector;
-                target.Position = ship.Position + new Numerics(190, 0);
-                target.Order = Order.StandbyAt(ship.Sector);
+                var target = new Ship
+                {
+                    Id = new(campaign.State.NextShip++), Banner = Banner.Cinder, Name = "Cinder Rig",
+                    Hull = Hull.Rig, Fit = Catalog.DefaultFit(Hull.Rig), Sector = ship.Sector, Next = ship.Sector,
+                    Order = Order.StandbyAt(ship.Sector), Position = ship.Position + new Numerics(190, 0)
+                };
+                target.HitPoints = target.MaximumHull;
+                target.Crew = target.RequiredCrew;
+                campaign.State.Ships.Add(target);
                 target.Shield = 0;
                 target.ShieldDelay = 3600;
                 if (drill.Id == 12) ship.Crew = 3;
                 return target;
             case 13:
-                ship.Position = new(-300, 460);
+                var destination = FirstLane(ship.Sector);
+                var gate = campaign.GatePosition(ship.Sector, destination);
+                var inward = gate.LengthSquared() > 1 ? Numerics.Normalize(gate) : new Numerics(-1, 0);
+                ship.Position = gate - inward * (Campaign.JumpRadius + 220);
+                ship.Heading = MathF.Atan2(gate.Y - ship.Position.Y, gate.X - ship.Position.X);
                 break;
             case 14:
                 ship.Position = new(-100, 460);
+                campaign.Local.Flotsam.Clear();
+                campaign.Local.Flotsam.Add(new Flotsam
+                {
+                    Position = ship.Position + new Numerics(220, 80), Velocity = new Numerics(35, -18),
+                    Units = 4, Material = Material.Ore, TicksLeft = 3600
+                });
                 break;
             case 15:
-                AddRock(1, 200, 0, 30);
+                var moving = AddRock(1, 200, 0, 30);
+                moving.Body = RockBody.Whole(moving);
+                moving.Body.Velocity = new Numerics(18, 0);
                 break;
             case 17 or 18 or 19:
                 ship.Docked = true;
@@ -202,35 +231,44 @@ internal sealed partial class FarClaimGame
         return null;
     }
 
+    private bool HoldingDrillRock() =>
+        reference == Reference.Seam && helmRock is { } rock &&
+        maneuver is Maneuver.Hold or Maneuver.Clockwise or Maneuver.Counterclockwise &&
+        Numerics.Distance(campaign.Flagship.Position, rock.Position) <= HoldRange + rock.Bounds + 160;
+
     private bool DrillObjectiveMet(PracticeSession run)
     {
         var ship = campaign.Flagship;
         var progress = campaign.State.Progress;
         return run.Drill.Id switch
         {
-            1 => ship.Velocity.Length() < 30 && !ship.Docked && Numerics.Distance(run.Start, ship.Position) > 50,
+            1 => ship.Velocity.Length() < 30 && !ship.Docked &&
+                Numerics.Distance(run.Start, ship.Position) is > 50 and < 130,
             2 => AdvanceSlalom(run, ship),
-            3 => ship.Velocity.Length() > 40 && MathF.Abs(ship.Position.Y - run.Start.Y) < 50 &&
+            3 => run.DriftingNow && ship.Velocity.Length() > 40 && MathF.Abs(ship.Position.Y - run.Start.Y) < 50 &&
                 ship.Position.X - run.Start.X > 400,
             4 => ship.Docked,
             5 => progress.HandMined >= 20,
             6 => progress.HandMined > 0 && campaign.Local.Rocks.Count(r => r.Id.Value is >= 10 and < 20 && r.Scanned) >= 3,
-            7 => progress.HandMined > 0,
-            8 => campaign.State.PulseEnergy > 0,
-            9 or 10 => run.Target is { Alive: false },
-            11 => run.Target is { Alive: false } && ship.VentTicks == 0,
+            7 => progress.Assayed > 0,
+            8 => progress.CoresSplit > 0,
+            9 => run.Target is { Alive: false },
+            10 => run.Target is { Alive: false } && run.ShieldBurstUsed,
+            11 => run.Target is { Alive: false } && !run.Vented,
             12 => campaign.State.Boarding is not null,
-            13 => reference == Reference.Gate && maneuver == Maneuver.Approach,
-            14 => reference == Reference.Cargo && maneuver == Maneuver.Match,
-            15 => reference != Reference.None &&
-                maneuver is Maneuver.Hold or Maneuver.Clockwise or Maneuver.Counterclockwise &&
-                campaign.State.Tick - run.StartTick >= 10 * Campaign.TicksPerSecond,
-            16 => ship.Sector != run.StartSector,
-            17 => progress.Sold > 0 && !ship.Docked,
+            13 => reference == Reference.Gate && maneuver == Maneuver.Approach &&
+                LockedGate(ship) is { } gate && Numerics.Distance(ship.Position, gate) <= Campaign.JumpRadius,
+            14 => reference == Reference.Cargo && maneuver == Maneuver.Match &&
+                pickup is { } cargo && Numerics.Distance(ship.Velocity, cargo.Velocity) <= 12,
+            15 => run.HoldTicks >= 10 * Campaign.TicksPerSecond,
+            16 => run.CourseJumps >= 3,
+            17 => progress.Sold > 0 && !ship.Docked && ship.Cargo.Total == 0,
             18 => progress.Refit > 0,
             19 => campaign.State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold &&
                 s.Hull == Hull.Miner && s.Order.Duty == Duty.Mine),
-            20 => progress.Delivered > 0,
+            20 => ship.Cargo.Cells < run.StartCells &&
+                campaign.Local.Port is { Owner: Banner.Freehold } port &&
+                port.Stock.Cells >= run.StartStockCells + run.StartCells,
             _ => false
         };
     }

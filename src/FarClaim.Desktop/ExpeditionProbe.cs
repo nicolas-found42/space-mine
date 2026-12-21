@@ -258,10 +258,10 @@ internal sealed partial class FarClaimGame
                 var history = Campaign.ListSaveGenerations(saveFile).Count;
                 Save(true);
                 DrainSavePublisher();
-                for (var stepIndex = 0; stepIndex < 180 && practice != null; stepIndex++)
-                    RunTicks(Campaign.StepTime, new FlightInput { Mine = true, Brake = true });
+                for (var stepIndex = 0; stepIndex < 1800 && practice != null; stepIndex++)
+                    RunTicks(Campaign.StepTime, new FlightInput { Mine = true, Thrust = .6f });
                 if (practice != null || drillProgress.Get(5)?.Medal != MedalTier.Gold)
-                    throw new InvalidDataException("Bulk cut did not finish with a gold medal.");
+                    throw new InvalidDataException($"Bulk cut did not finish with a gold medal (active={practice != null}, mined={campaign.State.Progress.HandMined}, progress={drillProgress.Get(5)}).");
                 if (campaign != real || campaign.Digest() != digest || Campaign.ListSaveGenerations(saveFile).Count != history)
                     throw new InvalidDataException("Practice changed the campaign or its save history.");
                 captureNext = "19-drill-scores";
@@ -285,7 +285,14 @@ internal sealed partial class FarClaimGame
                 EndDrill();
                 Console.WriteLine("Bulk cut earned gold without changing the campaign or save history. Combat and flight drills started and exited.");
                 break;
+            case 124:
+                OpenDrillAtlas();
+                break;
             case 125:
+                ProbeDrillAtlas();
+                break;
+            case 126:
+                ProbeDrillCatalog();
                 Select("LEAVE RANGE");
                 probeModRoot = Directory.CreateTempSubdirectory("farclaim-mod-probe-").FullName;
                 Directory.CreateDirectory(ModsFolder);

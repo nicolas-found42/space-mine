@@ -54,7 +54,7 @@ internal sealed partial class FarClaimGame
                 Pad(Buttons.A);
                 break;
             case 6:
-                Expect("Press X", "The opening lost the controller survey.");
+                Expect("Scan for seams", "The opening lost the controller survey.");
                 Expect("LS steer · RS guns", "The opening lost independent movement and aim.");
                 Expect("LB brake", "The opening lost braking.");
                 if (Shown("Q SCAN") || Shown("Q ·")) throw new InvalidOperationException("Keyboard hint leaked onto pad.");
@@ -147,8 +147,10 @@ internal sealed partial class FarClaimGame
                 Pad(Buttons.A);
                 break;
             case 27:
-                if (focus >= 0 || campaign.State.Progress.Settled != 1)
-                    throw new InvalidOperationException("New award inherited the previous grant focus.");
+                // The controller cursor now snaps to the next primary action after a grant.
+                RequireFocus($"REVIEW WAKE AWARD · {Campaign.Charters[Campaign.WakeAward].Name}");
+                if (campaign.State.Progress.Settled != 1)
+                    throw new InvalidOperationException("Claiming the first grant also spent the Wake award.");
                 Pad(Buttons.DPadRight);
                 RequireFocus("TAKE CASH");
                 Pad(Buttons.RightShoulder);
