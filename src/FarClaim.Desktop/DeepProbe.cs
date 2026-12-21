@@ -404,6 +404,13 @@ internal sealed class DeepProbe
         manifest["note"] = "The game did not seal this session. In-memory records from the last flush interval (up to 0.5 s) " +
             "were lost and drop counters are unknown (null).";
         if (manifest["screen"] is JsonObject screen) { screen["frames_written"] = frameCount; screen["bytes"] = videoEnd; }
+        // The campaign keeps its last autosave; record which one, without reading the simulation.
+        if ((string?)manifest["save"]?["path"] is { } save && File.Exists(save))
+            manifest["save_at_end"] = new JsonObject
+            {
+                ["when"] = "end", ["path"] = save, ["bytes"] = new FileInfo(save).Length, ["sha256"] = HashFile(save),
+                ["written_utc"] = File.GetLastWriteTimeUtc(save).ToString("O")
+            };
         manifest["files"] = HashSession(directory);
         WriteManifest(directory, manifest);
         return true;

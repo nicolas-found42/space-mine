@@ -49,7 +49,7 @@ A line in an NDJSON file is one complete JSON object. A clean session ends every
 | `session` | `launcher`, `pid`, `virtual_pad` (true only for scripted test runs, never for a human session) and `virtual_pad_note`. |
 | `save` | The campaign save at start: `when`, `path`, `bytes`, `sha256`, `campaign_digest` (hash of the simulation state), `tick`, `seed`. |
 | `baseline` | The read-only starting save: `path`, `sha256`, and `start_save_matches_baseline` (true on the first launch; false when resuming). |
-| `save_at_end` | The same fields as `save`, read after the game's final save. Compare it with `save` to see what the session changed. |
+| `save_at_end` | The same fields as `save`, read after the game's final save. Compare it with `save` to see what the session changed. In an `interrupted` session it describes the last autosave on disk instead: `path`, `bytes`, `sha256`, `written_utc`. |
 | `settings_at_start`, `settings_at_end` | The player's game settings (display, audio, controller dead zone, guided campaign and onboarding, and so on). |
 | `display` | At start: `backbuffer_w`, `backbuffer_h` (pixels rendered), `window_w`, `window_h` (window points), `backing_scale` (Retina factor), `display_w`, `display_h` (desktop mode), `fullscreen`, `vsync`, `canvas_w`, `canvas_h` (the game's layout canvas). |
 | `controllers_at_start` | Pads connected at launch: `slot`, `source`, `connected`, `name`, `identifier` (SDL GUID), `type`, `has_left_vibration`, `has_right_vibration`. |
