@@ -219,7 +219,7 @@ Set the SDL identifier a [virtual pad](learn.md#simulation-and-replay) reports. 
 
 ### FAR_CLAIM_DEEP_PROBE
 
-Point a [playtest build](#FarClaimPlaytest) at a new or empty session directory to [record](learn.md#rendering-and-diagnostics) controller, keyboard and mouse input, 5 Hz screen frames, interface changes, gameplay events, and state and timing once a second, all on one clock. The probe only reads; it does not change input, timing or what is drawn. Build a self-contained folder with `scripts/package_deep_probe_playtest.sh`; its `PROBE_SCHEMA.md` describes every file. Other builds ignore it.
+Point a [playtest build](#FarClaimPlaytest) at a new or empty session directory to [record](learn.md#rendering-and-diagnostics) controller, keyboard and mouse input, 5 Hz screen frames, interface changes, gameplay events, and state and timing once a second, all on one clock. The probe only reads; it does not change input, timing or what is drawn. Build a self-contained folder with `scripts/package_deep_probe_playtest.sh`; its `PROBE_SCHEMA.md` describes every file, and the [research note](research/46-playtest-deep-probe.md) explains the design. Other builds ignore it.
 
 ### FAR_CLAIM_SEED_PLAYTEST
 
