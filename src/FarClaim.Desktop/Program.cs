@@ -181,7 +181,7 @@ internal static class Program
                 : $"Session {sessionDirectory} was already sealed by the game.");
             return 0;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException)
+        catch (Exception exception)
         {
             WriteError($"Could not seal {sessionDirectory}: {exception.Message}");
             return 1;

@@ -43,25 +43,25 @@ A line in an NDJSON file is one complete JSON object. A clean session ends every
 | `status` | `running` while the game is open. At the end: `clean` (normal quit; the game saved first), `crash` (unhandled exception; see `error`), `signal_SIGHUP`, `signal_SIGINT` or `signal_SIGTERM` (closed from outside, for example the Terminal window was closed), `process_exit` (the runtime shut down without a normal quit), or `interrupted` (the game could not seal; the launcher sealed afterwards). |
 | `exit_code` | The game's exit status. `128+n` means it ended on signal *n*. `-1` means the launcher sealed a stale session it found on a later launch. |
 | `sealed_by` | `game` or `launcher`. |
-| `session_id`, `started_utc`, `ended_utc`, `duration_s` | Session identity and length. `duration_s` is measured on the monotonic clock. |
+| `session_id`, `started_utc`, `ended_utc`, `duration_s` | Session identity and length. `duration_s` is measured on the monotonic clock: the seal time when the game sealed, the last record's `t` when the launcher sealed. |
 | `clock` | `domain`, `unit`, `stopwatch_frequency_hz`, `origin_stopwatch_ticks` (raw `Stopwatch` value at `t = 0`), `origin_utc`, `anchors` (the anchor file). |
 | `build` | `informational_version` (version plus the git commit), `git_revision`, `playtest_build`, `configuration`, `framework`, `os`, `architecture`, and `binaries`: the SHA-256 of `FarClaim.Desktop.dll` and `FarClaim.Core.dll`. |
 | `session` | `launcher`, `pid`, `virtual_pad` (true only for scripted test runs, never for a human session) and `virtual_pad_note`. |
 | `save` | The campaign save at start: `when`, `path`, `bytes`, `sha256`, `campaign_digest` (hash of the simulation state), `tick`, `seed`. |
 | `baseline` | The read-only starting save: `path`, `sha256`, and `start_save_matches_baseline` (true on the first launch; false when resuming). |
-| `save_at_end` | The same fields as `save`, read after the game's final save. Compare it with `save` to see what the session changed. In an `interrupted` session it describes the last autosave on disk instead: `path`, `bytes`, `sha256`, `written_utc`. |
-| `settings_at_start`, `settings_at_end` | The player's game settings (display, audio, controller dead zone, guided campaign and onboarding, and so on). |
+| `save_at_end` | After a `clean` quit: the same fields as `save`, read after the game's final save. Compare it with `save` to see what the session changed. After any other ending it describes the last autosave on disk without reading the simulation: `when`, `path`, `bytes`, `sha256`, `written_utc`. |
+| `settings_at_start`, `settings_at_end` | The player's game settings (display, audio, controller dead zone, guided campaign and onboarding, and so on). `settings_at_end` is present only after a `clean` quit. |
 | `display` | At start: `backbuffer_w`, `backbuffer_h` (pixels rendered), `window_w`, `window_h` (window points), `backing_scale` (Retina factor), `display_w`, `display_h` (desktop mode), `fullscreen`, `vsync`, `canvas_w`, `canvas_h` (the game's layout canvas). |
 | `controllers_at_start` | Pads connected at launch: `slot`, `source`, `connected`, `name`, `identifier` (SDL GUID), `type`, `has_left_vibration`, `has_right_vibration`. |
 | `screen` | Capture settings (`file`, `index`, `codec`, `target_hz`, `max_width`, `jpeg_quality`) and counters: `frames_captured`, `frames_written`, `frames_dropped_queue_full`, `bytes`. |
 | `streams` | For each NDJSON file: `records` and `dropped_queue_full`. |
 | `events_dropped_total` | Total records dropped across every stream. `0` means nothing was lost. |
 | `frames_updated` | Game updates in the session. |
-| `writer_errors` | I/O errors hit by the writer thread, if any. |
-| `writer_timeout`, `seal_describe_error` | Present only if sealing could not finish cleanly: the writer did not drain within 10 s, or the end-of-session description failed. |
+| `writer_errors` | Errors hit by the writer thread or while closing files, if any (up to 20, each `Type: message`). |
+| `writer_timeout`, `seal_requested`, `seal_describe_error` | Present only if sealing could not finish cleanly. `writer_timeout`: the writer did not drain within 10 s, so the game left the session `running` and the launcher sealed it as `interrupted`; `seal_requested` is the status the game had asked for. `seal_describe_error`: the end-of-session description failed. |
 | `files` | `bytes` and `sha256` of every stream file at seal time. Use it to detect later edits or truncation. |
 | `error` | `crash` only: exception type and message. |
-| `last_record_t`, `trimmed_partial_bytes`, `note` | `interrupted` only: the last complete record, the bytes cut from partial lines or frames, and why drop counts are unknown (`null`). |
+| `last_record_t`, `trimmed_partial_bytes`, `note` | `interrupted` only: the last complete record, the bytes cut from partial lines, from frame index lines whose image is not wholly in `screen.mjpeg`, and from images with no index line, and why drop counts are unknown (`null`). A stream with lines that do not parse also gets `streams[file].unparsable_lines`; those lines are kept and counted in `records`. |
 
 ## controller.ndjson
 
@@ -70,7 +70,7 @@ A line in an NDJSON file is one complete JSON object. A clean session ends every
 | `connect` / `disconnect` | `slot`, `source` (`sdl`; `virtual` marks a scripted test pad), `device` (the same fields as `controllers_at_start`) | Hot-plug and which pad the player used. |
 | `raw` | `slot`, `source`, `connected`, `packet`, `buttons` (array of held buttons, MonoGame names: A = Cross, B = Circle, X = Square, Y = Triangle, Back = Create/View, Start = Options/Menu, LeftShoulder = L1, and so on), `lx`, `ly`, `rx`, `ry` (−1 to 1, read with **no** dead zone, y up), `lt`, `rt` (0 to 1) | Every change of the physical pad, before any game processing. Gives the exact press and release times. |
 | `active_pad` | `slot`, `source`, `name`, `family` (`playstation`, `xbox`, `nintendo` and so on) | The pad the game follows and whose button glyphs it shows. |
-| `mapped_sticks` | `slot`, `dead_zone` (fraction), `lx`, `ly`, `rx`, `ry` | Stick values after the game's radial dead zone: what steering actually received. |
+| `mapped_sticks` | `slot`, `dead_zone` (fraction), `lx`, `ly`, `rx`, `ry` | The active pad's physical left and right sticks after the radial dead zone: each stick's length is rescaled from the dead zone to 1 and its direction kept. Values are before stick swap and inversion. Use `helm` for what flight actually received. |
 | `helm` | `device`, `turn`, `thrust`, `strafe`, `aim_x`, `aim_y` (when aiming), `assist` (flight assist mode), `held` (flight actions held: `cut`, `brake`, `scan`, `fire` and so on) | The flight input the simulation acted on, after bindings. Compare with `raw` to find mapping problems. |
 | `rumble` | `slot`, `low`, `high` (0 to 1), `enabled` (setting), `to_device` (true when sent to the pad) | Haptics the player felt. |
 | `focus_gained` / `focus_lost` | — | The game window gained or lost focus. While it is unfocused, input is not the game's. Also written to `keyboard_mouse` and `ui`. |
@@ -162,7 +162,7 @@ To extract frame *n*: `dd if=screen.mjpeg bs=1 skip=<offset> count=<bytes> > n.j
 ## Exit status and integrity
 
 - **Normal quit (⌘Q or closing the game window).** The game saves the campaign, then seals the session (`status: "clean"`). Every queued record is flushed, files are synced to disk, and the manifest is replaced atomically.
-- **Crash or signal.** The game seals with the matching status before exiting. The campaign keeps its most recent autosave (written every 90 s of flight).
-- **Force quit or power loss.** Nothing can run inside the game. After the game exits, or on the next launch, the launcher runs `FarClaim.Desktop --seal-probe`. It cuts every file back to its last complete record or frame, counts what remains and marks the session `interrupted`. At most the last half second of records is lost.
+- **Crash or signal.** The game seals with the matching status before exiting. If its writer cannot drain within 10 s, it leaves the session `running` with `seal_requested` and the launcher seals it as `interrupted`. The campaign keeps its most recent autosave (written every 90 s of flight).
+- **Force quit or power loss.** Nothing can run inside the game. After the game exits, or on the next launch for any session whose game (`session.pid`) is no longer running, the launcher runs `FarClaim.Desktop --seal-probe`. It cuts every file back to its last complete record or frame, counts what remains and marks the session `interrupted`. At most the last half second of records is lost.
 
 Check `status`, `events_dropped_total` and `screen.frames_dropped_queue_full` before trusting a session. Then compare `files[*].sha256` with the files on disk.

@@ -197,23 +197,35 @@ internal sealed partial class FarClaimGame
         };
     }
 
-    // Seal once from whichever path ends the session first. Safe from any thread.
+    // Seal once from whichever path ends the session first. Safe from any thread: only a clean quit runs on the
+    // game thread, so every other path (signal, process exit, crash) records the save file as it is on disk and
+    // never reads the campaign or settings, which the game thread may be changing.
     private void SealDeepProbe(string status, int? exitCode, string? error = null)
     {
         var probe = deepProbe;
         if (probe is null) return;
-        // Only a clean quit runs on the game thread, where reading the campaign is safe.
-        if (status == "clean")
+        var onGameThread = status == "clean";
+        if (onGameThread)
         {
             ProbeBeamEnded();
             WriteStateSnapshot("end");
         }
         probe.Seal(status, exitCode, manifest =>
         {
-            manifest["save_at_end"] = DescribeSave("end", DeepProbe.HashFile(saveFile));
-            manifest["frames_updated"] = deepFrame;
-            manifest["settings_at_end"] = JsonSerializer.SerializeToNode(settings);
+            if (onGameThread)
+            {
+                manifest["save_at_end"] = DescribeSave("end", DeepProbe.HashFile(saveFile));
+                manifest["settings_at_end"] = JsonSerializer.SerializeToNode(settings);
+            }
+            else if (File.Exists(saveFile)) manifest["save_at_end"] = DeepProbe.DescribeSaveFile(saveFile);
+            manifest["frames_updated"] = Volatile.Read(ref deepFrame);
         }, error);
+    }
+
+    private static Vector2 RadialStick(Vector2 stick)
+    {
+        var strength = ControllerAxis(stick.Length());
+        return strength == 0 ? Vector2.Zero : Vector2.Normalize(stick) * strength;
     }
 
     private static void WritePad(Utf8JsonWriter w, GamePadState pad)
@@ -278,10 +290,12 @@ internal sealed partial class FarClaimGame
                 w.WriteString("family", detectedFamily);
             });
         }
-        // The values the game acts on after its radial dead zone.
+        // The active pad's physical sticks after the radial dead zone (each stick's length rescaled from the dead
+        // zone to 1, direction kept), before stick swap and inversion. The helm record holds what flight used.
         var active = padSlot >= 0 ? reads[padSlot] : default;
-        var mapped = (ControllerAxis(active.ThumbSticks.Left.X), ControllerAxis(active.ThumbSticks.Left.Y),
-            ControllerAxis(active.ThumbSticks.Right.X), ControllerAxis(active.ThumbSticks.Right.Y));
+        var left = RadialStick(active.ThumbSticks.Left);
+        var right = RadialStick(active.ThumbSticks.Right);
+        var mapped = (left.X, left.Y, right.X, right.Y);
         if (mapped != probeMappedSticks)
         {
             probeMappedSticks = mapped;

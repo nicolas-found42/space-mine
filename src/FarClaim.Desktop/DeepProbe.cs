@@ -84,6 +84,7 @@ internal sealed class DeepProbe
     // Returns null and reports to stderr when the session folder cannot be created; play continues unrecorded.
     public static DeepProbe? TryStart(string directory, Action<JsonObject> describe)
     {
+        DeepProbe? probe = null;
         try
         {
             directory = Path.GetFullPath(directory);
@@ -91,7 +92,7 @@ internal sealed class DeepProbe
                 throw new IOException($"Probe session folder is not empty: {directory}");
             System.IO.Directory.CreateDirectory(directory);
             var manifest = new JsonObject { ["schema"] = Schema, ["status"] = "running" };
-            var probe = new DeepProbe(directory, manifest);
+            probe = new DeepProbe(directory, manifest);
             manifest["session_id"] = Path.GetFileName(directory);
             manifest["started_utc"] = probe.originUtc.ToString("O");
             manifest["clock"] = new JsonObject
@@ -115,8 +116,10 @@ internal sealed class DeepProbe
             probe.Anchor(0, 0, "start");
             return probe;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        // Any failure here leaves the game running unrecorded rather than stopping play.
+        catch (Exception error)
         {
+            if (probe is not null && !probe.writer.IsAlive) probe.CloseFiles();
             Console.Error.WriteLine($"FarClaim deep probe disabled: {error.Message}");
             return null;
         }
@@ -155,10 +158,14 @@ internal sealed class DeepProbe
     public long Now() => (Stopwatch.GetTimestamp() - origin) * 1_000_000 / Stopwatch.Frequency;
 
     // Serialize on the calling thread; fill writes the record's remaining properties.
+    // A record either reaches the queue before Seal sets stopping, and is then drained, or is refused after it.
     public void Write(Stream stream, string kind, long frame, long tick, Action<Utf8JsonWriter>? fill = null)
     {
-        if (stopping) return;
-        lock (writeLock) WriteLocked(stream, kind, frame, tick, fill);
+        lock (writeLock)
+        {
+            if (stopping) return;
+            WriteLocked(stream, kind, frame, tick, fill);
+        }
     }
 
     private void WriteLocked(Stream stream, string kind, long frame, long tick, Action<Utf8JsonWriter>? fill)
@@ -216,10 +223,13 @@ internal sealed class DeepProbe
     public void SubmitFrame(long t, long gameFrame, long tick, int width, int height, int sourceWidth, int sourceHeight,
         string deck, double readbackMilliseconds, byte[] rgba)
     {
-        if (stopping) return;
-        Interlocked.Increment(ref queuedFrames);
-        Interlocked.Increment(ref framesCaptured);
-        frames.Enqueue(new(t, frameSequence++, gameFrame, tick, width, height, sourceWidth, sourceHeight, deck, readbackMilliseconds, rgba));
+        lock (writeLock)
+        {
+            if (stopping) return;
+            Interlocked.Increment(ref queuedFrames);
+            Interlocked.Increment(ref framesCaptured);
+            frames.Enqueue(new(t, frameSequence++, gameFrame, tick, width, height, sourceWidth, sourceHeight, deck, readbackMilliseconds, rgba));
+        }
         wake.Set();
     }
 
@@ -249,10 +259,12 @@ internal sealed class DeepProbe
                     if (pixelPool.Count < FrameQueueLimit + 2) pixelPool.Add(frame.Pixels);
                     var offset = videoBytes;
                     video.Write(jpeg.GetBuffer(), 0, (int)jpeg.Length);
+                    // The JPEG reaches the file before its index line can, so a killed process never leaves an
+                    // index entry pointing past the end of screen.mjpeg.
+                    video.Flush();
                     videoBytes += jpeg.Length;
                     framesWritten++;
                     var encode = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
-                    // The index line is written after its JPEG, so a reader never indexes a partial frame.
                     var line = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
                     {
                         t = frame.T, f = frame.GameFrame, k = frame.Tick, e = "frame", seq = frame.Sequence, offset,
@@ -264,58 +276,82 @@ internal sealed class DeepProbe
                 }
                 if (finishing || Stopwatch.GetElapsedTime(lastFlush) >= FlushInterval)
                 {
-                    foreach (var file in files) file.Flush();
                     video.Flush();
+                    foreach (var file in files) file.Flush();
                     lastFlush = Stopwatch.GetTimestamp();
                 }
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            // The writer never throws: an exception on this thread would reach the crash handler and end play.
+            catch (Exception error)
             {
-                lock (writerErrors) if (writerErrors.Count < 20) writerErrors.Add(error.Message);
+                lock (writerErrors) if (writerErrors.Count < 20) writerErrors.Add($"{error.GetType().Name}: {error.Message}");
+                if (error is ObjectDisposedException) return;
             }
             if (finishing && records.IsEmpty && frames.IsEmpty) return;
         }
     }
 
     // Stop recording, drain everything to disk, hash the files and replace the manifest. Safe to call from
-    // the game thread, an exit handler or a crash handler; only the first call has an effect.
+    // the game thread, an exit handler or a crash handler; only the first call has an effect, and it never throws.
+    // If the writer cannot drain in time, the manifest stays "running" with the requested status, so the
+    // launcher seals the session from disk after the process ends.
     public void Seal(string status, int? exitCode, Action<JsonObject>? describe = null, string? error = null)
     {
         lock (sealLock)
         {
             if (sealedSession) return;
             sealedSession = true;
-            try { describe?.Invoke(manifest); }
-            catch (Exception failure) { manifest["seal_describe_error"] = failure.Message; }
-            Anchor(-1, -1, "seal");
-            stopping = true;
-            wake.Set();
-            if (!writer.Join(TimeSpan.FromSeconds(10))) manifest["writer_timeout"] = true;
-            foreach (var file in files.Append(video))
-            {
-                try { file.Flush(flushToDisk: true); file.Dispose(); }
-                catch (Exception failure) when (failure is IOException or ObjectDisposedException) { writerErrors.Add(failure.Message); }
-            }
-            manifest["status"] = status;
+            try { SealLocked(status, exitCode, describe, error); }
+            catch (Exception failure) { Console.Error.WriteLine($"FarClaim deep probe could not seal {directory}: {failure.Message}"); }
+        }
+    }
+
+    private void SealLocked(string status, int? exitCode, Action<JsonObject>? describe, string? error)
+    {
+        try { describe?.Invoke(manifest); }
+        catch (Exception failure) { manifest["seal_describe_error"] = failure.Message; }
+        Anchor(-1, -1, "seal");
+        lock (writeLock) stopping = true;
+        wake.Set();
+        if (error != null) manifest["error"] = error;
+        var drained = Thread.CurrentThread != writer && writer.Join(TimeSpan.FromSeconds(10));
+        if (!drained)
+        {
+            manifest["writer_timeout"] = true;
+            manifest["seal_requested"] = status;
             manifest["exit_code"] = exitCode;
-            if (error != null) manifest["error"] = error;
-            var ended = DateTime.UtcNow;
-            manifest["ended_utc"] = ended.ToString("O");
-            manifest["duration_s"] = Math.Round((ended - originUtc).TotalSeconds, 3);
-            manifest["sealed_by"] = "game";
-            var screen = (JsonObject)manifest["screen"]!;
-            screen["frames_captured"] = Interlocked.Read(ref framesCaptured);
-            screen["frames_written"] = framesWritten;
-            screen["frames_dropped_queue_full"] = Interlocked.Read(ref framesDropped);
-            screen["bytes"] = videoBytes;
-            var streams = new JsonObject();
-            for (var i = 0; i < StreamFiles.Length; i++)
-                streams[StreamFiles[i]] = new JsonObject { ["records"] = written[i], ["dropped_queue_full"] = Interlocked.Read(ref dropped[i]) };
-            manifest["streams"] = streams;
-            manifest["events_dropped_total"] = dropped.Sum();
-            if (writerErrors.Count > 0) manifest["writer_errors"] = new JsonArray(writerErrors.Select(e => (JsonNode)e!).ToArray());
-            manifest["files"] = HashSession(directory);
             WriteManifest();
+            return;
+        }
+        CloseFiles();
+        manifest["status"] = status;
+        manifest["exit_code"] = exitCode;
+        manifest["ended_utc"] = DateTime.UtcNow.ToString("O");
+        manifest["duration_s"] = Math.Round(Now() / 1e6, 3);
+        manifest["sealed_by"] = "game";
+        var screen = (JsonObject)manifest["screen"]!;
+        screen["frames_captured"] = Interlocked.Read(ref framesCaptured);
+        screen["frames_written"] = framesWritten;
+        screen["frames_dropped_queue_full"] = Interlocked.Read(ref framesDropped);
+        screen["bytes"] = videoBytes;
+        var streams = new JsonObject();
+        for (var i = 0; i < StreamFiles.Length; i++)
+            streams[StreamFiles[i]] = new JsonObject { ["records"] = written[i], ["dropped_queue_full"] = Interlocked.Read(ref dropped[i]) };
+        manifest["streams"] = streams;
+        manifest["events_dropped_total"] = dropped.Sum();
+        lock (writerErrors)
+            if (writerErrors.Count > 0) manifest["writer_errors"] = new JsonArray(writerErrors.Select(e => (JsonNode)e!).ToArray());
+        manifest["files"] = HashSession(directory);
+        WriteManifest();
+    }
+
+    private void CloseFiles()
+    {
+        foreach (var file in files.Append(video))
+        {
+            if (file is null) continue;
+            try { file.Flush(flushToDisk: true); file.Dispose(); }
+            catch (Exception failure) { lock (writerErrors) writerErrors.Add(failure.Message); }
         }
     }
 
@@ -346,16 +382,22 @@ internal sealed class DeepProbe
         return hashes;
     }
 
+    // Null when the file is missing or cannot be read.
     public static string? HashFile(string path)
     {
         if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-        using var stream = File.OpenRead(path);
-        return Convert.ToHexStringLower(SHA256.HashData(stream));
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
     // Seal a session whose process ended without sealing (killed, native crash, power loss). Drops a trailing
-    // partial line from each NDJSON stream, cuts screen.mjpeg back to the last indexed frame, counts what is
-    // left and records the launcher's exit status. Returns false when the manifest is already sealed.
+    // partial line from each NDJSON stream, cuts screen.ndjson back to frames wholly inside screen.mjpeg and
+    // screen.mjpeg back to the last indexed frame, counts what is left and records the launcher's exit status.
+    // Lines that do not parse are kept and counted. Returns false when the manifest is already sealed.
     public static bool SealInterrupted(string directory, int exitCode)
     {
         directory = Path.GetFullPath(directory);
@@ -364,31 +406,51 @@ internal sealed class DeepProbe
         if ((string?)manifest["status"] != "running") return false;
         var streams = new JsonObject();
         var trimmed = new JsonObject();
+        var mjpeg = Path.Combine(directory, "screen.mjpeg");
+        var mjpegLength = File.Exists(mjpeg) ? new FileInfo(mjpeg).Length : 0;
         long lastT = 0, videoEnd = 0, frameCount = 0;
         foreach (var name in StreamFiles)
         {
             var file = Path.Combine(directory, name);
             if (!File.Exists(file)) continue;
             var cut = TrimPartialLine(file);
-            if (cut > 0) trimmed[name] = cut;
-            long count = 0;
+            long count = 0, unparsable = 0, position = 0, keepBytes = -1;
             foreach (var line in File.ReadLines(file))
             {
-                count++;
-                using var record = JsonDocument.Parse(line);
-                if (record.RootElement.TryGetProperty("t", out var t)) lastT = Math.Max(lastT, t.GetInt64());
-                if (name == "screen.ndjson")
+                var lineStart = position;
+                position += Encoding.UTF8.GetByteCount(line) + 1;
+                JsonDocument record;
+                try { record = JsonDocument.Parse(line); }
+                catch (JsonException) { count++; unparsable++; continue; }
+                using (record)
                 {
-                    frameCount++;
-                    videoEnd = record.RootElement.GetProperty("offset").GetInt64() + record.RootElement.GetProperty("bytes").GetInt64();
+                    var root = record.RootElement;
+                    if (name == "screen.ndjson")
+                    {
+                        var end = root.TryGetProperty("offset", out var offset) && root.TryGetProperty("bytes", out var bytes)
+                            ? offset.GetInt64() + bytes.GetInt64() : long.MaxValue;
+                        // Offsets only grow, so the first frame past the end of the video starts the cut.
+                        if (end > mjpegLength) { keepBytes = lineStart; break; }
+                        frameCount++;
+                        videoEnd = end;
+                    }
+                    count++;
+                    if (root.TryGetProperty("t", out var t) && t.TryGetInt64(out var value)) lastT = Math.Max(lastT, value);
                 }
             }
+            if (keepBytes >= 0)
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Write);
+                cut += stream.Length - keepBytes;
+                stream.SetLength(keepBytes);
+            }
+            if (cut > 0) trimmed[name] = cut;
             streams[name] = new JsonObject { ["records"] = count, ["dropped_queue_full"] = null };
+            if (unparsable > 0) ((JsonObject)streams[name]!)["unparsable_lines"] = unparsable;
         }
-        var mjpeg = Path.Combine(directory, "screen.mjpeg");
-        if (File.Exists(mjpeg) && new FileInfo(mjpeg).Length > videoEnd)
+        if (mjpegLength > videoEnd)
         {
-            trimmed["screen.mjpeg"] = new FileInfo(mjpeg).Length - videoEnd;
+            trimmed["screen.mjpeg"] = mjpegLength - videoEnd;
             using var stream = new FileStream(mjpeg, FileMode.Open, FileAccess.Write);
             stream.SetLength(videoEnd);
         }
@@ -405,15 +467,18 @@ internal sealed class DeepProbe
         if (manifest["screen"] is JsonObject screen) { screen["frames_written"] = frameCount; screen["bytes"] = videoEnd; }
         // The campaign keeps its last autosave; record which one, without reading the simulation.
         if ((string?)manifest["save"]?["path"] is { } save && File.Exists(save))
-            manifest["save_at_end"] = new JsonObject
-            {
-                ["when"] = "end", ["path"] = save, ["bytes"] = new FileInfo(save).Length, ["sha256"] = HashFile(save),
-                ["written_utc"] = File.GetLastWriteTimeUtc(save).ToString("O")
-            };
+            manifest["save_at_end"] = DescribeSaveFile(save);
         manifest["files"] = HashSession(directory);
         WriteManifest(directory, manifest);
         return true;
     }
+
+    // The save file as it is on disk, read without touching the simulation.
+    public static JsonObject DescribeSaveFile(string save) => new()
+    {
+        ["when"] = "end", ["path"] = save, ["bytes"] = new FileInfo(save).Length, ["sha256"] = HashFile(save),
+        ["written_utc"] = File.GetLastWriteTimeUtc(save).ToString("O")
+    };
 
     private static long TrimPartialLine(string path)
     {

@@ -7,14 +7,14 @@ game="$root/Game/FarClaim.Desktop"
 mkdir -p "$root/probe-logs"
 
 # A session whose game was force-quit or lost power is still marked "running". Seal it now,
-# unless a game from this folder is still open.
-if ! pgrep -f "$game" > /dev/null; then
-    for manifest in "$root"/probe-logs/*/manifest.json; do
-        [[ -f $manifest ]] && grep -q '"status": "running"' "$manifest" || continue
-        stale=$(dirname "$manifest")
-        "$game" --seal-probe "$stale" -1 >> "$stale/launcher.log" 2>&1
-    done
-fi
+# unless the game that recorded it (the process id in its manifest) is still open.
+for manifest in "$root"/probe-logs/*/manifest.json; do
+    [[ -f $manifest ]] && grep -q '"status": "running"' "$manifest" || continue
+    pid=$(sed -n 's/^ *"pid": \([0-9][0-9]*\).*/\1/p' "$manifest" | head -n 1)
+    [[ -n $pid && $(ps -p "$pid" -o comm= 2> /dev/null) == "$game" ]] && continue
+    stale=$(dirname "$manifest")
+    "$game" --seal-probe "$stale" -1 >> "$stale/launcher.log" 2>&1
+done
 
 session="$(date -u +%Y-%m-%dT%H-%M-%SZ)-$$"
 dir="$root/probe-logs/$session"
