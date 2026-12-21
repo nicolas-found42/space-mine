@@ -6,13 +6,15 @@ root=$(pwd -P)
 game="$root/Game/FarClaim.Desktop"
 mkdir -p "$root/probe-logs"
 
-# A session whose game was force-quit or lost power is still marked "running". Seal it now,
-# unless the game that recorded it (the process id in its manifest) is still open.
+# A session whose game was force-quit or lost power is still marked "running". Seal it now, unless
+# the game that recorded it (the process id in its manifest) is still open, or the launcher that
+# started it (the number after the last "-" in the session name) is still running and will seal it.
 for manifest in "$root"/probe-logs/*/manifest.json; do
     [[ -f $manifest ]] && grep -q '"status": "running"' "$manifest" || continue
-    pid=$(sed -n 's/^ *"pid": \([0-9][0-9]*\).*/\1/p' "$manifest" | head -n 1)
-    [[ -n $pid && $(ps -p "$pid" -o comm= 2> /dev/null) == "$game" ]] && continue
     stale=$(dirname "$manifest")
+    pid=$(sed -n 's/^ *"pid": \([0-9][0-9]*\).*/\1/p' "$manifest" | head -n 1)
+    [[ -n $pid && $(ps -p "$pid" -o comm= 2> /dev/null) == */Game/FarClaim.Desktop ]] && continue
+    [[ $(ps -p "${stale##*-}" -o args= 2> /dev/null) == *"Play Far Claim.command"* ]] && continue
     "$game" --seal-probe "$stale" -1 >> "$stale/launcher.log" 2>&1
 done
 

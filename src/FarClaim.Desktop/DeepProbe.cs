@@ -75,9 +75,17 @@ internal sealed class DeepProbe
         this.directory = directory;
         this.manifest = manifest;
         json = new Utf8JsonWriter(buffer, new JsonWriterOptions { SkipValidation = true });
-        for (var i = 0; i < StreamFiles.Length; i++)
-            files[i] = new FileStream(Path.Combine(directory, StreamFiles[i]), FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1 << 16);
-        video = new FileStream(Path.Combine(directory, "screen.mjpeg"), FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1 << 18);
+        try
+        {
+            for (var i = 0; i < StreamFiles.Length; i++)
+                files[i] = new FileStream(Path.Combine(directory, StreamFiles[i]), FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1 << 16);
+            video = new FileStream(Path.Combine(directory, "screen.mjpeg"), FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1 << 18);
+        }
+        catch
+        {
+            foreach (var file in files) file?.Dispose();
+            throw;
+        }
         writer = new Thread(WriteLoop) { IsBackground = true, Name = "Far Claim deep probe writer", Priority = ThreadPriority.BelowNormal };
     }
 
@@ -192,13 +200,14 @@ internal sealed class DeepProbe
         records.Enqueue(new(stream, bytes));
     }
 
-    public void Anchor(long frame, long tick, string reason) =>
-        Write(Stream.Clock, "anchor", frame, tick, w =>
-        {
-            w.WriteNumber("stopwatch_ticks", Stopwatch.GetTimestamp());
-            w.WriteString("utc", DateTime.UtcNow.ToString("O"));
-            w.WriteString("reason", reason);
-        });
+    public void Anchor(long frame, long tick, string reason) => Write(Stream.Clock, "anchor", frame, tick, AnchorFields(reason));
+
+    private static Action<Utf8JsonWriter> AnchorFields(string reason) => w =>
+    {
+        w.WriteNumber("stopwatch_ticks", Stopwatch.GetTimestamp());
+        w.WriteString("utc", DateTime.UtcNow.ToString("O"));
+        w.WriteString("reason", reason);
+    };
 
     // True when a frame is due. A due frame that cannot be queued is counted as dropped, before any GPU work.
     public bool FrameDue(long now)
@@ -257,13 +266,14 @@ internal sealed class DeepProbe
                     jpeg.SetLength(0);
                     encoder.WriteJpg(frame.Pixels, frame.Width, frame.Height, ColorComponents.RedGreenBlueAlpha, jpeg, ScreenQuality);
                     if (pixelPool.Count < FrameQueueLimit + 2) pixelPool.Add(frame.Pixels);
-                    var offset = videoBytes;
+                    // The file position, not a running total, locates the frame: after a failed write the stream's
+                    // position still says where the next image will land.
+                    var offset = video.Position;
                     video.Write(jpeg.GetBuffer(), 0, (int)jpeg.Length);
                     // The JPEG reaches the file before its index line can, so a killed process never leaves an
                     // index entry pointing past the end of screen.mjpeg.
                     video.Flush();
-                    videoBytes += jpeg.Length;
-                    framesWritten++;
+                    videoBytes = video.Position;
                     var encode = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
                     var line = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
                     {
@@ -273,6 +283,7 @@ internal sealed class DeepProbe
                     }) + "\n");
                     files[(int)Stream.Screen].Write(line);
                     written[(int)Stream.Screen]++;
+                    framesWritten++;
                 }
                 if (finishing || Stopwatch.GetElapsedTime(lastFlush) >= FlushInterval)
                 {
@@ -284,7 +295,7 @@ internal sealed class DeepProbe
             // The writer never throws: an exception on this thread would reach the crash handler and end play.
             catch (Exception error)
             {
-                lock (writerErrors) if (writerErrors.Count < 20) writerErrors.Add($"{error.GetType().Name}: {error.Message}");
+                AddWriterError(error);
                 if (error is ObjectDisposedException) return;
             }
             if (finishing && records.IsEmpty && frames.IsEmpty) return;
@@ -310,8 +321,17 @@ internal sealed class DeepProbe
     {
         try { describe?.Invoke(manifest); }
         catch (Exception failure) { manifest["seal_describe_error"] = failure.Message; }
-        Anchor(-1, -1, "seal");
-        lock (writeLock) stopping = true;
+        // A crash handler runs while the crashing thread still holds the locks it held at the throw, which can
+        // include writeLock. Wait for it only briefly; stopping is volatile, so setting it unlocked still stops
+        // new records, at the cost of possibly losing one that was being queued.
+        var locked = Monitor.TryEnter(writeLock, TimeSpan.FromSeconds(2));
+        try
+        {
+            if (locked) WriteLocked(Stream.Clock, "anchor", -1, -1, AnchorFields("seal"));
+            else manifest["write_lock_timeout"] = true;
+            stopping = true;
+        }
+        finally { if (locked) Monitor.Exit(writeLock); }
         wake.Set();
         if (error != null) manifest["error"] = error;
         var drained = Thread.CurrentThread != writer && writer.Join(TimeSpan.FromSeconds(10));
@@ -351,8 +371,13 @@ internal sealed class DeepProbe
         {
             if (file is null) continue;
             try { file.Flush(flushToDisk: true); file.Dispose(); }
-            catch (Exception failure) { lock (writerErrors) writerErrors.Add(failure.Message); }
+            catch (Exception failure) { AddWriterError(failure); }
         }
+    }
+
+    private void AddWriterError(Exception error)
+    {
+        lock (writerErrors) if (writerErrors.Count < 20) writerErrors.Add($"{error.GetType().Name}: {error.Message}");
     }
 
     private void WriteManifest() => WriteManifest(directory, manifest);
@@ -409,11 +434,13 @@ internal sealed class DeepProbe
         var mjpeg = Path.Combine(directory, "screen.mjpeg");
         var mjpegLength = File.Exists(mjpeg) ? new FileInfo(mjpeg).Length : 0;
         long lastT = 0, videoEnd = 0, frameCount = 0;
+        var indexed = false;
         foreach (var name in StreamFiles)
         {
             var file = Path.Combine(directory, name);
             if (!File.Exists(file)) continue;
             var cut = TrimPartialLine(file);
+            if (name == "screen.ndjson") indexed = true;
             long count = 0, unparsable = 0, position = 0, keepBytes = -1;
             foreach (var line in File.ReadLines(file))
             {
@@ -425,10 +452,13 @@ internal sealed class DeepProbe
                 using (record)
                 {
                     var root = record.RootElement;
+                    if (root.ValueKind != JsonValueKind.Object) { count++; unparsable++; continue; }
                     if (name == "screen.ndjson")
                     {
-                        var end = root.TryGetProperty("offset", out var offset) && root.TryGetProperty("bytes", out var bytes)
-                            ? offset.GetInt64() + bytes.GetInt64() : long.MaxValue;
+                        // A frame whose location cannot be read cannot be trusted, nor can any after it.
+                        var end = root.TryGetProperty("offset", out var offset) && offset.TryGetInt64(out var start) &&
+                            root.TryGetProperty("bytes", out var bytes) && bytes.TryGetInt64(out var size) && start >= 0 && size >= 0
+                            ? start + size : long.MaxValue;
                         // Offsets only grow, so the first frame past the end of the video starts the cut.
                         if (end > mjpegLength) { keepBytes = lineStart; break; }
                         frameCount++;
@@ -448,7 +478,8 @@ internal sealed class DeepProbe
             streams[name] = new JsonObject { ["records"] = count, ["dropped_queue_full"] = null };
             if (unparsable > 0) ((JsonObject)streams[name]!)["unparsable_lines"] = unparsable;
         }
-        if (mjpegLength > videoEnd)
+        // Without its index the video cannot be checked, so it is kept whole.
+        if (indexed && mjpegLength > videoEnd)
         {
             trimmed["screen.mjpeg"] = mjpegLength - videoEnd;
             using var stream = new FileStream(mjpeg, FileMode.Open, FileAccess.Write);
@@ -462,9 +493,12 @@ internal sealed class DeepProbe
         manifest["duration_s"] = Math.Round(lastT / 1e6, 3);
         manifest["streams"] = streams;
         manifest["trimmed_partial_bytes"] = trimmed;
-        manifest["note"] = "The game did not seal this session. In-memory records from the last flush interval (up to 0.5 s) " +
-            "were lost and drop counters are unknown (null).";
-        if (manifest["screen"] is JsonObject screen) { screen["frames_written"] = frameCount; screen["bytes"] = videoEnd; }
+        manifest["note"] = manifest["writer_timeout"] is not null
+            ? "The game asked to seal this session but its writer did not drain within 10 s. Records still queued then were " +
+              "lost, possibly more than the last 0.5 s, and drop counters are unknown (null)."
+            : "The game did not seal this session. In-memory records from the last flush interval (up to 0.5 s) " +
+              "were lost and drop counters are unknown (null).";
+        if (manifest["screen"] is JsonObject screen) { screen["frames_written"] = frameCount; screen["bytes"] = indexed ? videoEnd : mjpegLength; }
         // The campaign keeps its last autosave; record which one, without reading the simulation.
         if ((string?)manifest["save"]?["path"] is { } save && File.Exists(save))
             manifest["save_at_end"] = DescribeSaveFile(save);

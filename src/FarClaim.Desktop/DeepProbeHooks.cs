@@ -111,7 +111,8 @@ internal sealed partial class FarClaimGame
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             var error = e.ExceptionObject?.ToString() ?? "unknown";
-            deepProbe?.Write(DeepProbe.Stream.Events, "error", deepFrame, ProbeTick, w =>
+            // Tick -1: the crashing thread may be any thread, so the campaign is not read here.
+            deepProbe?.Write(DeepProbe.Stream.Events, "error", Volatile.Read(ref deepFrame), -1, w =>
             {
                 w.WriteString("level", "fatal");
                 w.WriteString("message", error);

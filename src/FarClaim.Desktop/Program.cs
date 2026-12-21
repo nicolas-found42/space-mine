@@ -178,7 +178,7 @@ internal static class Program
         {
             Console.WriteLine(DeepProbe.SealInterrupted(sessionDirectory, exitCode)
                 ? $"Sealed interrupted session {sessionDirectory} (exit {exitCode})."
-                : $"Session {sessionDirectory} was already sealed by the game.");
+                : $"Session {sessionDirectory} is already sealed.");
             return 0;
         }
         catch (Exception exception)
