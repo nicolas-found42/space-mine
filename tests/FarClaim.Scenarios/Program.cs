@@ -201,6 +201,8 @@ try
     // The full seed soak (32 seeds by default) runs on request only; the default list runs one sample seed.
     if (args is ["--soak", .. var soakArgs])
         return SeedSoak.Run(soakArgs);
+    if (args is ["--choose-playtest-seed", var firstSeed, var seedCount, .. var chooseRest] && chooseRest.Length <= 1)
+        return PlaytestStart.Run(int.Parse(firstSeed), int.Parse(seedCount), chooseRest.Length == 1 ? chooseRest[0] : null);
     if (args is ["--inspect-playtest-save", var playtestSave])
     {
         InspectPlaytestSave(playtestSave);

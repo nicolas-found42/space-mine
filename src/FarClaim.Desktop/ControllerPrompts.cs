@@ -44,7 +44,9 @@ internal sealed partial class FarClaimGame
         for (var slot = 0; slot < VirtualSlot; slot++)
             padReads[slot] = virtualPad is not null ? default : GamePad.GetState((PlayerIndex)slot, GamePadDeadZone.None, GamePadDeadZone.None);
         padReads[VirtualSlot] = virtualPad?.State ?? default;
-        return FollowController(padReads);
+        var followed = FollowController(padReads);
+        ProbePads(padReads);
+        return followed;
     }
 
     private GamePadState FollowController(GamePadState[] reads)
