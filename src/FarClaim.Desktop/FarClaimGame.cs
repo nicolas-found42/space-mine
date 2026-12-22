@@ -1398,13 +1398,12 @@ internal sealed partial class FarClaimGame : Game
         }
         if (toastSeconds <= 0) return;
         var tone = ToastTint;
-        var fit = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(toast, 14)) + 49, 220, width - 32);
+        var fit = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(toast, 14)) + 26, 120, width - 32);
         var box = new Rectangle((width - fit) / 2, height - 28, fit, 24);
         draw.Begin();
-        CutFill(box, 5, Instrument);
-        CutOutline(box, 5, tone);
-        DrawMark(toastGood ? Mark.Radio : Mark.Warning, new(box.X + 14, box.Center.Y), 6, tone);
-        DrawTrimmed(toast, box.X + 30, box.Y + 3, box.Width - 40, 14, Ink.Text);
+        Fill(box, Instrument);
+        Frame(box, tone);
+        DrawTrimmed(toast, box.X + 12, box.Y + 3, box.Width - 22, 14, Ink.Text);
         draw.End();
     }
 
@@ -1661,6 +1660,7 @@ internal sealed partial class FarClaimGame : Game
     {
         var began = Stopwatch.GetTimestamp();
         ProbeBeginDraw();
+        LearnNames();
         if (benchmarkProbe) OnBenchmarkDraw(began);
         if (art.RefreshPalette(campaign)) ClearFragmentTextures();
         art.BeginModels();

@@ -9,7 +9,7 @@ internal sealed partial class FarClaimGame
     {
         var quote = campaign.QuoteCrewHire(at, crew);
         if (quote.Count == 0) return;
-        draw.Text($"HIRE {quote.Cost} CR", 531, y + 44, 11, crew > quote.Rested ? Ink.Amber : Ink.Dim);
+        draw.Right($"HIRE {quote.Cost} CR", 582, y + 33, 13, crew > quote.Rested ? Ink.Amber : Ink.Dim);
     }
 
     private void DrawYardCrewPool(SectorId at)
@@ -17,6 +17,6 @@ internal sealed partial class FarClaimGame
         var quote = campaign.QuoteCrewHire(at, 1);
         if (quote.Count == 0) return;
         DrawTrimmed($"CREW POOL {quote.Rested}/{quote.Pool} RESTED HANDS · NEXT HIRE {quote.Cost} CR · WAGES RISE AS THE POOL DRAINS",
-            64, 785, 698, 12, quote.Rested == 0 ? Ink.Amber : Ink.Dim);
+            64, 785, 698, 14, quote.Rested == 0 ? Ink.Amber : Ink.Dim);
     }
 }

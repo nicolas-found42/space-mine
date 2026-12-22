@@ -54,7 +54,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawDrillMenu()
     {
-        Surface(new(216, 123, 1008, 655), Cyan);
+        Surface(new(216, 123, 1008, 655));
         draw.Head("Practice range", 273, 168, 52, Ink.Text);
         Label("TIME-MEDALED DRILLS    /    CAMPAIGN PROGRESS IS UNCHANGED", 275, 251, Cyan);
 

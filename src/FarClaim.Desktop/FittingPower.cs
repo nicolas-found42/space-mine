@@ -11,11 +11,11 @@ internal sealed partial class FarClaimGame
 
     private void DrawPowerPriorityToggle()
     {
-        Control(new(640, 369, 142, 27), "POWER ORDER", () =>
+        Control(new(652, 368, 140, 34), "POWER ORDER", () =>
         {
             powerPriorityOpen = !powerPriorityOpen;
             fittingKitsOpen = false;
-        }, selected: powerPriorityOpen, style: ControlStyle.Tab, glyph: Mark.Core);
+        }, selected: powerPriorityOpen);
     }
 
     private void DrawPowerPriority(Ship ship)
@@ -37,13 +37,12 @@ internal sealed partial class FarClaimGame
             var shed = Campaign.PowerShed(ship, slot);
             var demand = Campaign.PowerDemand(ship, slot);
             var row = new Rectangle(1035, y, 346, 44);
-            CutFill(row, 5, Ink.Mix(Instrument, shed ? Ink.Red : Cyan, shed ? .2f : .06f));
+            Fill(row, shed ? Ink.Mix(Ink.Raised, Ink.Red, .08f) : Ink.Raised);
             draw.Head($"{rank + 1}", 1045, y + 7, 25, shed ? Ink.Red : Ink.Text);
-            DrawMark(SlotMarks[(int)slot], new(1080, y + 22), 8, shed ? Ink.Red : Cyan);
-            draw.Text(slot.ToString().ToUpperInvariant(), 1095, y + 5, 14, Ink.Text);
+            draw.Text(slot.ToString().ToUpperInvariant(), 1074, y + 4, 14, Ink.Text);
             var module = slot == Slot.Gun && ship.Fit.Frame.AuxiliaryGun is not null ? "MAIN + AUXILIARY"
                 : ship.Fit.At(slot) is { } part ? Catalog.Part(part).Name.ToUpperInvariant() : "NOT FITTED";
-            DrawTrimmed(shed ? "SHUT DOWN · BROWNOUT" : $"{demand} P · {module}", 1095, y + 25, 136, 11, shed ? Ink.Red : Ink.Dim);
+            DrawTrimmed(shed ? "SHUT DOWN · BROWNOUT" : $"{demand} P · {module}", 1074, y + 23, 158, 13, shed ? Ink.Red : Ink.Dim);
             var current = slot;
             var place = rank + 1;
             Control(new(1239, y + 4, 66, 36), $"RAISE {slot.ToString().ToUpperInvariant()}",
@@ -63,19 +62,14 @@ internal sealed partial class FarClaimGame
     private bool DrawPowerWarning(Ship ship)
     {
         if (ship.Docked) return false;
-        var warning = new Rectangle(503, 841, 209, 23);
         if (ship.Brownout != 0)
         {
-            CutFill(warning, 5, Ink.Red);
-            DrawMark(Mark.Warning, new(517, 852), 7, Ink.Background);
-            draw.Text(Trim($"BROWNOUT  {Campaign.ShedNames(ship.Brownout).ToUpperInvariant()}", 172, 14), 534, 845, 14, Ink.Background);
+            DrawWarning($"BROWNOUT  {Campaign.ShedNames(ship.Brownout).ToUpperInvariant()}", Ink.Red);
             return true;
         }
-        else if (ship.CapacitorDrain > 0f && Campaign.AssessPower(ship).Deficit > 0)
+        if (ship.CapacitorDrain > 0f && Campaign.AssessPower(ship).Deficit > 0)
         {
-            CutFill(warning, 5, Ink.Amber);
-            DrawMark(Mark.Core, new(517, 852), 7, Ink.Background);
-            draw.Text($"CAPACITOR  {1f - ship.CapacitorDrain:0%}", 534, 845, 14, Ink.Background);
+            DrawWarning($"CAPACITOR  {1f - ship.CapacitorDrain:0%}", Ink.Amber);
             return true;
         }
         return false;

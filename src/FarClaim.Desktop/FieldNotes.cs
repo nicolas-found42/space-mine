@@ -313,7 +313,7 @@ internal sealed partial class FarClaimGame
     private void DrawFieldNotes()
     {
         var page = FieldNote(lessonIndex);
-        Surface(new(104, 72, 1232, 750), Cyan);
+        Surface(new(104, 72, 1232, 750));
         Section($"FIELD NOTES    /    {lessonIndex + 1:00} OF {Lessons.Length}", 152, 116, Cyan, Mark.Pilot);
         draw.Head(Lessons[lessonIndex], 150, 154, 42, Ink.Text);
         DrawLessonLink(new(823, 137, 453, 56));

@@ -47,7 +47,7 @@ internal sealed partial class FarClaimGame
         // Text under the scrim is covered, so the contrast gate judges only the panel.
         draw.TextLog?.Clear();
         var panel = new Rectangle(300, 170, 840, 92 + (WhatsNewText.Length - 1) * 44 + 70);
-        Surface(panel, Cyan);
+        Surface(panel);
         Section("WHAT'S NEW", panel.X + 26, panel.Y + 22, Ink.Amber, Mark.Charter);
         DrawTrimmed(WhatsNewRelease, panel.X + 26, panel.Y + 50, panel.Width - 52, 15, Ink.Dim);
         DrawWhatsNewLines(panel.X + 26, panel.Y + 84, panel.Width - 52);
@@ -64,7 +64,7 @@ internal sealed partial class FarClaimGame
         {
             DrawMark(Mark.Check, new(x + 7, y + 9), 6, Ink.Mint);
             var line = WhatsNewText[i];
-            var fit = draw.Mono.Fit(line, 15, width - 24);
+            var fit = draw.Body.Fit(line, 15, width - 24);
             if (fit < line.Length && line.AsSpan(0, fit).LastIndexOf(' ') is var space and > 0) fit = space;
             draw.Text(line.AsSpan(0, fit), x + 24, y, 15, Ink.Text);
             if (fit < line.Length) DrawTrimmed(line.AsSpan(fit).TrimStart(), x + 24, y + 19, width - 24, 15, Ink.Text);
@@ -75,7 +75,7 @@ internal sealed partial class FarClaimGame
     private void DrawWhatsNewPage()
     {
         var area = new Rectangle(38, 260, 1364, 92 + (WhatsNewText.Length - 1) * 44);
-        Surface(area, Cyan);
+        Surface(area);
         Section("WHAT'S NEW", area.X + 22, area.Y + 20, Ink.Amber, Mark.Charter);
         DrawTrimmed(WhatsNewRelease, area.X + 22, area.Y + 48, area.Width - 44, 15, Ink.Dim);
         DrawWhatsNewLines(area.X + 22, area.Y + 80, area.Width - 44);

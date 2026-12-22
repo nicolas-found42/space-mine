@@ -61,7 +61,7 @@ internal sealed partial class FarClaimGame
         var ports = campaign.State.Sectors.Where(s => s.Port is { Owner: Banner.Freehold } p && p.Has(Facility.Relay))
             .OrderBy(s => s.Id.Value).ToArray();
         var fleet = campaign.State.Ships.Where(s => s.Alive && s.Banner == Banner.Freehold).ToArray();
-        Surface(new(104, 72, 1232, 750), Cyan);
+        Surface(new(104, 72, 1232, 750));
         Section($"COMPANY PLAN    /    {ribbonClaims} OF 7 LINKED    /    {campaign.AssessCorridor().Crewed}/5 CREWED    /    {progress.Delivered} T    /    {campaign.Credits} CR",
             152, 110, Cyan, Mark.Fleet);
         if (home is { Owner: Banner.Freehold, Level: < 3 } && home.Has(Facility.Refinery))

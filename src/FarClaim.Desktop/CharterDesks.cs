@@ -25,7 +25,7 @@ internal sealed partial class FarClaimGame
     private void CharterDeskLink(int charter, int y)
     {
         if (DeskForCharter(charter) is not { } desk) return;
-        Control(new(812, y - 4, 230, 24), $"OPEN DESK · {Campaign.Charters[charter].Name}", () =>
+        Control(new(1188, y + 24, 176, 28), $"OPEN DESK · {Campaign.Charters[charter].Name}", () =>
         {
             if (desk.Page is { } page)
             {
@@ -35,6 +35,6 @@ internal sealed partial class FarClaimGame
             }
             if (desk.Layer is { } layer) ChooseAtlasLayer(layer);
             Navigate(desk.Deck);
-        }, style: ControlStyle.Tab, glyph: Mark.Transit, visible: $"OPEN {desk.Name}");
+        }, visible: $"OPEN {desk.Name}");
     }
 }

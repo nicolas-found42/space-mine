@@ -25,49 +25,21 @@ internal sealed partial class FarClaimGame
             DrawQuietHeader();
             return;
         }
-        draw.GradRect(0, 0, Width, 84, Ink.PanelTop, Ink.Background);
-        draw.Rect(0, 83, Width, 1, Ink.BorderBright);
+        draw.Rect(0, 0, Width, 84, Ink.Background);
+        draw.Rect(0, 83, Width, 1, Ink.Line);
         DrawCommandToggle();
-        Control(new(210, 12, 112, 37), "SETTINGS ESC", OpenSettings, selected: deck == Deck.Settings,
-            style: ControlStyle.Tab, glyph: Mark.None,
-            shortcut: controllerActive ? PadLabel(Buttons.Start) : Shortcut(Bind.Back), visible: controllerActive ? "MENU" : "SETTINGS");
-        var here = campaign.Spec(campaign.Flagship.Sector);
-        DrawTrimmed(here.Name, 206, 54, 115, 13, Ink.Dim);
-        var x = 330;
-        foreach (var item in CommandTabs)
-        {
-            var current = item.Deck;
-            var lockedReason = DeckLock(current);
-            var locked = lockedReason is not null;
-            var tab = new Rectangle(x, 22, item.Width, 39);
-            var label = $"{item.Label} {item.Key}";
-            var shortcut = controllerActive
-                ? current == Deck.Atlas ? PadLabel(Buttons.Back) : HasKeyboardFocus(tab, label) && !locked ? PadLabel(Buttons.A) : null
-                : Shortcut(item.Binding);
-            Control(tab, label, () => SwitchDeck(current), !locked, deck == current, ControlStyle.Tab, controllerActive && shortcut != null ? Mark.None : item.Icon, shortcut: shortcut, visible: item.Label,
-                disabledReason: lockedReason);
-            if (!locked && current == Deck.Charter && charterPulseLeft > 0 && settings.OnboardingEnabled)
-            {
-                var pulse = reducedMotion || settings.LowFlash ? .35f : (MathF.Sin(worldTime * 7.4f) + 1f) * .5f;
-                var pulseBox = new Rectangle(x, 22, item.Width, 39);
-                draw.Glow(new Vector2(pulseBox.Center.X, pulseBox.Center.Y), 96 + pulse * 42,
-                    Ink.Alpha(Ink.Amber, (int)(34 + pulse * 88)));
-                CutOutline(pulseBox, 7, Ink.Alpha(Ink.Amber, (int)(70 + pulse * 150)), 1.4f + pulse * .8f);
-            }
-            var signal = DeckSignal(current);
-            if (signal.A != 0) draw.Circle(new(x + item.Width - 9, 22), 3.5f, signal, 3, 12);
-            x += item.Width + 8;
-        }
+        Control(new(controllerActive ? 178 : 134, 17, 104, 50), "SETTINGS ESC", OpenSettings, selected: deck == Deck.Settings,
+            style: ControlStyle.Tab, shortcut: controllerActive ? PadLabel(Buttons.Start) : null, visible: controllerActive ? "MENU" : "SETTINGS",
+            accessibleText: $"Settings · {Shortcut(Bind.Back)}");
+        DrawDeckTabs();
         var claims = ribbonClaims;
         var localRelayOffline = campaign.Local.Port is { Owner: Banner.Freehold } localPort &&
             localPort.Has(Facility.Relay) && !campaign.Supplied(campaign.Flagship.Sector);
         var linkAlert = ribbonClaimLossSeconds > 0 || claims == 0 && localRelayOffline;
         var corridorStatus = linkAlert ? localRelayOffline ? "RELAY OFFLINE" : "GROUP SHRANK" : "SUPPLIED GROUP";
-        draw.Rect(960, 18, 1, 47, Ink.Line);
-        draw.Text(corridorStatus, 975, 19, 12, linkAlert ? Ink.Amber : Ink.Dim);
-        draw.Text($"{claims}/{CorridorClaimGoal}", 975, 37, 15, linkAlert ? Ink.Amber : Ink.Text);
-        Segments(1018, 43, 55, 6, claims / (float)CorridorClaimGoal, Ink.Amber, CorridorClaimGoal);
-        draw.Rect(1088, 18, 1, 47, Ink.Line);
+        draw.Text(corridorStatus, 975, 22, 13, linkAlert ? Ink.Amber : Ink.Dim);
+        draw.Text($"{claims}/{CorridorClaimGoal}", 975, 40, 16, linkAlert ? Ink.Amber : Ink.Text);
+        Meter(1010, 48, 70, 4, claims / (float)CorridorClaimGoal, Ink.Amber);
         const int cycleLeft = 1102;
         const int creditLeft = 1231;
         var cycle = $"CYC {campaign.State.Tick / Campaign.TicksPerSecond:0000}";
@@ -84,28 +56,26 @@ internal sealed partial class FarClaimGame
             {
                 var fast = controllerActive ? lastGamepad.Triggers.Right > .8f : lastKeyboard.IsKeyDown(Keys.RightShift);
                 var wait = fast ? "TIME ×4" : $"HOLD {WaitKey} ×4";
-                draw.Text(wait, cycleLeft, 17, RibbonTextSize(wait, creditLeft - cycleLeft - 7, 12), fast ? Ink.Amber : Cyan);
+                draw.Text(wait, cycleLeft, 17, RibbonTextSize(wait, creditLeft - cycleLeft - 7, 12), fast ? Ink.Amber : Ink.Dim);
             }
-            draw.Text(cycle, cycleLeft, 38, RibbonTextSize(cycle, creditLeft - cycleLeft - 7, 14), Ink.Dim);
+            draw.Text(cycle, cycleLeft, 40, RibbonTextSize(cycle, creditLeft - cycleLeft - 7, 14), Ink.Dim);
         }
-        DrawMark(Mark.Credits, new(1322, 29), 8, Ink.Amber);
-        DrawRibbonCredits(campaign.Credits, creditLeft, 1308, 17, 22, Ink.Amber);
+        DrawRibbonCredits(campaign.Credits, creditLeft, 1336, 28, 21, Ink.Text);
         if (creditDeltaSeconds > 0)
-            DrawRibbonCredits(creditDelta, creditLeft, 1329, 47, 13, creditDelta > 0 ? Ink.Mint : Ink.Red, showSign: true);
-        Control(new(1350, 22, 58, 40), "F10", () => Navigate(Deck.Help), true, deck == Deck.Help,
-            ControlStyle.Tab, shortcut: controllerActive ? "?" : Shortcut(Bind.Handbook), visible: "");
-        draw.Center("HELP", new(1379, 65), 12, Ink.Dim);
+            DrawRibbonCredits(creditDelta, creditLeft, 1336, 54, 14, creditDelta > 0 ? Ink.Mint : Ink.Red, showSign: true);
+        Control(new(1346, 12, 66, 60), "F10", () => Navigate(Deck.Help), true, deck == Deck.Help,
+            ControlStyle.Tab, visible: "HELP", accessibleText: $"Help · {Shortcut(Bind.Handbook)}");
         DrawCommandAlert();
     }
 
     private float RibbonTextSize(string text, int width, float preferred) =>
-        Math.Min(preferred, preferred * width / Math.Max(1, draw.Mono.Measure(text, preferred)));
+        Math.Min(preferred, preferred * width / Math.Max(1, draw.Body.Measure(text, preferred)));
 
     private void DrawRibbonCredits(long credits, int left, int right, int y, float size, Color tone, bool showSign = false)
     {
         var label = showSign ? $"{credits:+#,0;-#,0;0} CR" : $"{credits:N0} CR";
         var width = right - left;
-        if (draw.Mono.Measure(label, 13) > width)
+        if (draw.Body.Measure(label, 13) > width)
         {
             var magnitude = Math.Abs(credits);
             var (scale, suffix) = magnitude >= 1_000_000_000 ? (1_000_000_000d, "B") :
@@ -143,7 +113,7 @@ internal sealed partial class FarClaimGame
         var textY = portraitConsole ? 87 : 89;
         if (homeAlert is { } alert)
         {
-            var titleWidth = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(alert.Heading, textSize)) + 18, 303, 473);
+            var titleWidth = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(alert.Heading, textSize)) + 18, 303, 473);
             var homeAction = new Rectangle(61 + titleWidth, 84, 210, CommandAlertRow.Height);
             DrawTrimmed(alert.Heading, 61, textY, titleWidth - 8, textSize, Ink.Red);
             Control(homeAction, alert.Defence is null ? "OPEN HOME IN ATLAS" : "REVIEW HOME DEFENCE", OpenHomeDefence,
@@ -160,7 +130,7 @@ internal sealed partial class FarClaimGame
             var age = radio.Age(campaign.State.Tick) / Campaign.TicksPerSecond;
             var stamp = age == 0 ? "RADIO" : $"RADIO / {age}S AGO";
             draw.Text(stamp, messageStart, 89, 13, Ink.Dim);
-            var body = messageStart + (int)draw.Mono.Measure(stamp, 13) + 12;
+            var body = messageStart + (int)draw.Body.Measure(stamp, 13) + 12;
             DrawTrimmed(NamedRadioText(radio), body, 89, alertRight - body, 13, Ink.Text);
         }
     }
@@ -255,17 +225,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawDeck()
     {
-        var scene = deck switch
-        {
-            Deck.Fleet or Deck.Station => BlueprintHangarArt,
-            Deck.Charter => BlueprintMiningArt,
-            Deck.Command when commandTab == CommandTab.Mining => BlueprintMiningArt,
-            _ => BlueprintWakeArt
-        };
-        var area = new Rectangle(0, 84, Width, canvasHeight - 84);
-        Illustration(scene, area, reducedMotion ? 164 : (int)MathHelper.SmoothStep(110, 164, deckBlend));
-        draw.HorizGradRect(area, Ink.Alpha(Ink.Background, 237), Ink.Alpha(Ink.Background, 52));
-        draw.GradRect(0, 84, Width, 137, Ink.Alpha(Ink.Background, 130), Ink.Alpha(Ink.Background, 44));
+        draw.Rect(0, 84, Width, canvasHeight - 84, Ink.Background);
         switch (deck)
         {
             case Deck.Atlas: DrawAtlas(); break;
@@ -286,20 +246,13 @@ internal sealed partial class FarClaimGame
         var loss = campaign.Spec(recovery.LostAt).Name;
         var refuge = campaign.Spec(recovery.Refuge).Name;
         Surface(new(359, 235, 722, 458), Ink.Red);
-        CutFill(new(386, 257, 668, 149), 8, Ink.Mix(Instrument, Ink.Red, .15f));
-        for (var stripe = 0; stripe < 11; stripe++)
-        {
-            var x = 401 + stripe * 9;
-            draw.Line(new(x, 270), new(x + 7, 259), Ink.Alpha(Ink.Red, 135), 2);
-        }
+        Fill(new(386, 257, 668, 149), Ink.Mix(Instrument, Ink.Red, .15f));
         Section("DISTRESS TUG DISPATCHED", 403, 276, Ink.Red, Mark.Warning);
         var shipSize = Math.Min(48, 48 * 393 / Math.Max(1, draw.Display.Measure(recovery.LostShip, 48)));
         draw.Head(recovery.LostShip, 402, 311, shipSize, Ink.Text);
-        StatusTag("VESSEL LOST", new(403, 377, 164, 29), Ink.Red, Mark.Warning);
+        StatusTag("VESSEL LOST", new(403, 377, 164, 29), Ink.Red);
         var loaner = campaign.Flagship;
         var center = new Vector2(942, 327);
-        draw.Circle(center, 45, Ink.Alpha(Cyan, 131), 1.2f);
-        draw.Line(center - new Vector2(63, 0), center + new Vector2(63, 0), Ink.Alpha(Cyan, 84));
         DrawShipAssembly(loaner, center, 117, 0, detail: true);
         draw.Center("LOANER · " + Catalog.Ship(loaner.Hull).Name.ToUpperInvariant(), new(942, 383), 13, Ink.Mint);
         Metric(new(403, 432, 296, 60), "LOSS SECTOR", loss, Ink.Text);
@@ -322,18 +275,17 @@ internal sealed partial class FarClaimGame
         var tint = ToastTint;
         var opacity = reducedMotion ? 1 : Math.Clamp(toastSeconds / .24f, 0, 1);
         // Keep the text and backing readable through the last frame of the notification.
-        CutFill(box, 8, Instrument);
-        CutOutline(box, 8, Ink.Fade(tint, opacity));
-        DrawMark(toastGood ? Mark.Radio : Mark.Warning, new(box.X + 15, box.Center.Y), 7, Ink.Fade(tint, opacity));
-        var line = Trim(toast, box.Width - 48, 17);
-        draw.Center(line, new(box.Center.X + 10, box.Center.Y - 8), 17, Ink.Text);
+        Fill(box, Instrument);
+        Frame(box, toastGood ? Ink.Fade(Ink.Border, opacity) : Ink.Fade(tint, opacity));
+        var line = Trim(toast, box.Width - 24, 16);
+        draw.Center(line, new(box.Center.X, box.Center.Y - 16 * draw.UiScale * .6f), 16, Ink.Text);
     }
 
     private Rectangle ToastBounds()
     {
-        var width = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(toast, 17)) + 54, 282, Width - 76);
+        var width = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(toast, 16)) + 32, 200, Width - 76);
         return deck == Deck.Cockpit
-            ? new((Width - width) / 2, 705 + FlightHudOffset, width, 25)
+            ? new((Width - width) / 2, 703 + FlightHudOffset, width, 30)
             : new((Width - width) / 2, canvasHeight - 48, width, 36);
     }
 
@@ -349,16 +301,16 @@ internal sealed partial class FarClaimGame
 
     private void Heading(string title, string caption)
     {
-        draw.Head(title, 38, 116, TextSizeInside(draw.Display, title, 45, 1030, 51), Ink.Text);
-        DrawTrimmed(caption, 41, 176, 1339, 16, Ink.Dim);
+        draw.Head(title, 38, 116, TextSizeInside(draw.Display, title, 38, 1030, 51), Ink.Text);
+        DrawTrimmed(caption, 38, 172, 1339, 16, Ink.Dim);
     }
 
     private void Label(string text, float x, float y, Color? color = null) => draw.Text(text, x, y, 15, color ?? Ink.Dim);
 
     private string Trim(string text, float width, float size)
     {
-        if (draw.Mono.Measure(text, size) <= width) return text;
-        var length = Math.Max(1, draw.Mono.Fit(text, size, width - draw.Mono.Measure("…", size)));
+        if (draw.Body.Measure(text, size) <= width) return text;
+        var length = Math.Max(1, draw.Body.Fit(text, size, width - draw.Body.Measure("…", size)));
         return text[..Math.Min(length, text.Length)] + "…";
     }
 

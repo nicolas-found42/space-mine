@@ -17,7 +17,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawDemoEnd()
     {
-        Surface(new(256, 174, 928, 528), Ink.Amber);
+        Surface(new(256, 174, 928, 528));
         Section("FAR CLAIM   /   END OF DEMO", 308, 225, Ink.Amber, Mark.Charter);
         draw.Head(campaign.DemoPassageDone ? "Passage complete" : "Your watch is over", 306, 279, 54, Ink.Text);
         Label($"{campaign.DemoChartersEarned} / {Campaign.DemoCharterCount} PASSAGE CHARTERS    ·    {ElapsedLabel(campaign.State.Tick)}", 310, 367, Cyan);

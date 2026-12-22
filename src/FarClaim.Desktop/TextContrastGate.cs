@@ -17,6 +17,7 @@ internal sealed partial class FarClaimGame
     private int textContrastSamples;
     private float textContrastLowest = float.MaxValue;
     private string textContrastLowestAt = "";
+    private readonly List<string> textContrastFailures = [];
 
     private void BeginTextContrastLog(bool capture)
     {
@@ -71,13 +72,14 @@ internal sealed partial class FarClaimGame
                     $"{background.R},{background.G},{background.B}, under {floor:0.0}:1"));
         }
         File.WriteAllText(Path.Combine(probeDirectory!, "text-contrast.tsv"), textContrastReport.ToString());
-        if (failures.Count > 0)
-            throw new InvalidOperationException($"Text contrast in {capture}: " + string.Join("; ", failures));
+        if (failures.Count > 0) textContrastFailures.Add($"{capture}: " + string.Join("; ", failures));
     }
 
     private void ReportTextContrast()
     {
         if (probeDirectory is null || textContrastSamples == 0) return;
+        if (textContrastFailures.Count > 0)
+            throw new InvalidOperationException("Text contrast failed in " + string.Join("\n", textContrastFailures));
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"Text contrast: {textContrastSamples} labels across the captures met 4.5:1 body / 3:1 large; lowest {textContrastLowest:0.00}:1 ({textContrastLowestAt})."));
     }

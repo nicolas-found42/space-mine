@@ -55,7 +55,7 @@ internal sealed partial class FarClaimGame
     private void DrawRevocation(CharterRevocation revoked)
     {
         Surface(new(299, 170, 842, 590), Ink.Red);
-        CutFill(new(326, 192, 788, 176), 8, Ink.Mix(Instrument, Ink.Red, .15f));
+        Fill(new(326, 192, 788, 176), Ink.Mix(Instrument, Ink.Red, .15f));
         for (var stripe = 0; stripe < 11; stripe++)
         {
             var x = 341 + stripe * 9;
@@ -96,8 +96,8 @@ internal sealed partial class FarClaimGame
         }
         if (campaign.State.RatificationRecord is not { } record) return;
         var terms = campaign.QuoteRatification(record.Path);
-        Surface(new(299, 170, 842, 590), Ink.Mint);
-        CutFill(new(326, 192, 788, 176), 8, Ink.Mix(Instrument, Ink.Mint, .14f));
+        Surface(new(299, 170, 842, 590));
+        Fill(new(326, 192, 788, 176), Ink.Mix(Instrument, Ink.Mint, .14f));
         for (var stripe = 0; stripe < 11; stripe++)
         {
             var x = 341 + stripe * 9;
@@ -108,7 +108,7 @@ internal sealed partial class FarClaimGame
         if (record.Grade is { } grade)
         {
             var tint = grade is "S" or "A" ? Ink.Mint : grade == "B" ? Cyan : Ink.Amber;
-            CutOutline(new(906, 207, 190, 144), 6, Ink.Alpha(tint, 170));
+            Frame(new(906, 207, 190, 144), Ink.Alpha(tint, 170));
             draw.Center("GRADE", new(1001, 217), 17, tint);
             draw.Center(grade, new(1001, 239), 64, tint);
             draw.Center($"{record.Score:N0} / 1,000", new(1001, 309), 23, Ink.Text);

@@ -17,10 +17,10 @@ internal sealed partial class FarClaimGame
                 var ship = campaign.Flagship;
                 ship.Docked = false;
                 ship.Velocity = default;
-                ProbeHeatAndHold(ship);
+                ProbeHeatBands();
                 ship.Heat = 93;
                 ship.Cargo = new(Ore: ship.Capacity / 4, Ice: ship.Capacity / 6, Alloy: 2);
-                captureNext = "155-heat-critical-hold-bays";
+                captureNext = "155-heat-critical";
                 break;
             case 74:
                 if (campaign.Flagship.Heat < HeatCritical - 2)
@@ -40,7 +40,7 @@ internal sealed partial class FarClaimGame
         }
     }
 
-    private void ProbeHeatAndHold(Ship ship)
+    private void ProbeHeatBands()
     {
         if (HeatBand(69.9f) != 0 || HeatBand(70) != 1 || HeatBand(89.9f) != 1 || HeatBand(90) != 2 || HeatBand(100) != 2)
             throw new InvalidOperationException("Heat bands are not split at 70% and 90%.");
@@ -64,15 +64,7 @@ internal sealed partial class FarClaimGame
         {
             (reducedMotion, settings.LowFlash) = saved;
         }
-        var cargo = ship.Cargo;
-        foreach (var (load, bays) in new[] { (0, 0), (ship.Capacity / 2, HoldBays / 2), (ship.Capacity, HoldBays), (ship.Capacity + 3, HoldBays + 1) })
-        {
-            ship.Cargo = new(Ore: load);
-            if (Math.Min(FullBays(ship), HoldBays + 1) != Math.Min(bays, HoldBays + 1) && !(load > ship.Capacity && FullBays(ship) > HoldBays))
-                throw new InvalidOperationException($"{load} t of {ship.Capacity} filled {FullBays(ship)} bays, expected {bays}.");
-        }
-        ship.Cargo = cargo;
-        Console.WriteLine($"Heat bands at 70% and 90% with a {HeatRimHz} Hz rim (steady when reduced); hold reads in {HoldBays} bays.");
+        Console.WriteLine($"Heat bands at 70% and 90% with a {HeatRimHz} Hz rim (steady when reduced).");
     }
 
     private void ProbeIncomingHits()

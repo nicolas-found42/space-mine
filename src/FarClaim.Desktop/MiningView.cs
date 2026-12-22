@@ -18,11 +18,11 @@ internal sealed partial class FarClaimGame
     private void DrawExtractionDial(Rock rock)
     {
         var work = Campaign.SpallProgress(rock);
-        var center = new Vector2(1072, 802);
-        draw.Circle(center, 48, Ink.Line, 9);
-        draw.Arc(center, 48, -MathHelper.PiOver2, MathF.Tau * work, Ink.Mint, 9);
+        var center = new Vector2(1073, 802);
+        draw.Circle(center, 46, Ink.Line, 8);
+        draw.Arc(center, 46, -MathHelper.PiOver2, MathF.Tau * work, Ink.Amber, 8);
         draw.Center($"{work:0%}", center - new Vector2(0, 13), 22, Ink.Text);
-        Section("EXTRACTING", 1150, 750, Ink.Mint, Mark.Mine);
+        Topic("EXTRACTING", 1150, 754, width: 231);
         var hold = $"Hold {HeldToolKey}";
         draw.Head(hold, 1150, 774, TextSizeInside(draw.Display, hold, 36, 230, 44), Ink.Text);
         DrawTrimmed($"G{rock.Grade}   ·   {rock.Units} T {ShortMaterial(rock.Material)}", 1150, 828, 231, 16, Ink.Dim);
@@ -36,8 +36,8 @@ internal sealed partial class FarClaimGame
         var active = energy > 0;
         var inBand = energy >= low && energy <= high;
         var tint = energy > high ? Ink.Red : inBand ? Ink.Mint : Ink.Amber;
-        Section($"G{rock.Grade} · {rock.Units} T {ShortMaterial(rock.Material)}", 1015, 749, Cyan, Mark.Prospect);
-        draw.Right($"CORE {Campaign.CoreYield(rock)} T · {Math.Min(rock.Units, rock.TraceRemaining)} TRACE", 1382, 749, 14, Ink.Text);
+        Topic($"G{rock.Grade} · {rock.Units} T {ShortMaterial(rock.Material)}", 1015, 747, width: 190);
+        draw.Right($"CORE {Campaign.CoreYield(rock)} T · {Math.Min(rock.Units, rock.TraceRemaining)} TRACE", 1381, 747, 14, Ink.Dim);
         if (CutterBlocked)
         {
             DrawTrimmed(CutterAdvice, 1015, 779, 370, 21, Ink.Amber);
@@ -60,11 +60,11 @@ internal sealed partial class FarClaimGame
             }
             else DrawTrimmed(label, 1015, 775, 365, 21, Ink.Text);
             var fraction = Campaign.SpallProgress(rock);
-            Segments(1015, 805, 366, 8, fraction, Ink.Mint, 24);
+            Meter(1015, 805, 366, 8, fraction, Ink.Amber);
             var toolHint = controllerActive
                 ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} tool · {BrakeKey} brake"
                 : $"{BrakeKey} brake · Fly close to collect cargo";
-            DrawTrimmed(toolHint, 1015, 820, 365, 15, Cyan);
+            DrawTrimmed(toolHint, 1015, 820, 365, 14, Ink.Dim);
             return;
         }
         var pulseKey = controllerActive || cutMode == 3 ? CutKey : Shortcut(Bind.Pulse);
@@ -125,7 +125,7 @@ internal sealed partial class FarClaimGame
                 break;
             }
         }
-        Surface(new(41, 254, 434, 578), Cyan);
+        Surface(new(41, 254, 434, 578));
         Button(new(62, 275, 52, 34), "<", () => Browse(-1));
         Button(new(402, 275, 52, 34), ">", () => Browse(1));
         draw.Center(spec.Name.ToUpperInvariant(), new(258, 284), 17, Ink.Text);
@@ -150,11 +150,10 @@ internal sealed partial class FarClaimGame
         draw.Center($"{seamPage + 1} / {pages}", new(258, 773), 15, Ink.Text);
         Button(new(356, 765, 98, 35), "NEXT", () => seamPage++, seamPage + 1 < pages, disabledReason: "NO MORE SEAMS");
 
-        Surface(new(495, 254, 448, 578), Ink.Amber);
+        Surface(new(495, 254, 448, 578));
         Section("MOON DRILL", 516, 280, Ink.Amber, Mark.Mine);
         var installed = campaign.HasDrill(sector.Id);
-        StatusTag(!home ? "NO RELAY" : !installed ? "OFFLINE" : sector.Lift == null ? "PASSIVE" : "LIFT",
-            new(790, 274, 131, 27), installed && home ? Ink.Mint : Ink.Dim);
+        StatusTag(!home ? "NO RELAY" : !installed ? "OFFLINE" : sector.Lift == null ? "PASSIVE" : "LIFT", new(790, 274, 131, 27), installed && home ? Ink.Mint : Ink.Dim);
         draw.Head(MaterialLabel(spec.Ore), 516, 320, 36, Ink.Text);
         Label($"Trace · {MaterialLabel(spec.Trace)}", 516, 364, Cyan);
         if (home)
@@ -179,7 +178,7 @@ internal sealed partial class FarClaimGame
         else Button(new(516, 463, 405, 38), $"INSTALL DRILL   {Campaign.MoonDrillCost} CR",
             () => Apply(new InstallMoonDrill(sector.Id)), home && campaign.Credits >= Campaign.MoonDrillCost,
             disabledReason: !home ? "NEEDS A FREEHOLD RELAY IN THIS SECTOR" : $"NEED {Campaign.MoonDrillCost - campaign.Credits:N0} CR MORE");
-        draw.SectionRule(516, 532, 405, "LUNAR LIFT", Ink.Amber);
+        draw.SectionRule(516, 532, 405, "LUNAR LIFT");
         if (sector.Lift is { } lift)
         {
             var tick = campaign.State.Tick;
@@ -218,7 +217,7 @@ internal sealed partial class FarClaimGame
             LiftButton(true, 732);
         }
 
-        Surface(new(963, 254, 438, 578), Ink.Mint);
+        Surface(new(963, 254, 438, 578));
         if (marked is not null)
         {
             var header = new Rectangle(974, 264, 415, 154);
@@ -244,13 +243,13 @@ internal sealed partial class FarClaimGame
             return;
         }
         var ledger = campaign.State.Progress;
-        draw.SectionRule(984, 480, 392, "PILOT LOG", Ink.Mint);
+        draw.SectionRule(984, 480, 392, "PILOT LOG");
         Label($"Hand cut    {ledger.HandMined} t", 984, 506);
         draw.Right($"VAPOR {ledger.Condensed} T", 1376, 506, 15, Cyan);
         draw.Right($"DRONE {ledger.DroneMined} T", 1376, 532, 15, Cyan);
         Label($"Cores split {ledger.CoresSplit}", 984, 532);
         Label($"Residue     {ledger.Residue} t", 984, 558, Ink.Amber);
-        draw.SectionRule(984, 598, 392, "CUTTING GUIDE", Cyan);
+        draw.SectionRule(984, 598, 392, "CUTTING GUIDE");
         Label($"{CutKey} · Bulk cuts rock or skims vapor", 984, 632);
         Label("Aim away from rock to skim fuel ice.", 984, 662);
         Label(controllerActive ? $"{FlightKey(Buttons.DPadLeft)} / {FlightKey(Buttons.DPadRight)} · Change tool" :
@@ -266,7 +265,6 @@ internal sealed partial class FarClaimGame
         var scope = new Rectangle(62, 363, 392, 166);
         draw.Box(scope, Ink.Inset);
         Illustration(art.Wake, scope, 112);
-        DrawGrid(scope, Cyan, 21);
         draw.Glow(center, 196, Ink.Alpha(Cyan, 48));
         for (var step = 0; step < 48; step++)
         {
@@ -378,7 +376,7 @@ internal sealed partial class FarClaimGame
                 disabledReason: sealedTons == 0 ? "NOTHING SEALED TO UNPACK" : $"FREE {sealedTons - room} T OF HOLD FIRST");
             row += 39;
         }
-        draw.SectionRule(984, 687, 392, $"FUEL ICE · {ship.Cargo.Ice} T LOOSE · TANK {ship.Fuel}/24", Cyan);
+        draw.SectionRule(984, 687, 392, $"FUEL ICE · {ship.Cargo.Ice} T LOOSE · TANK {ship.Fuel}/24");
         var blocker = campaign.IceFuelBlocker();
         if (ship.Shipment != null) blocker = "Finish your shipment before converting.";
         else if (blocker != null && ship.Cargo.Ice < 2) blocker = "Collect or unpack 2 t of fuel ice.";
@@ -412,19 +410,19 @@ internal sealed partial class FarClaimGame
         if (offset.LengthSquared() < 1) return;
         var lip = center + Vector2.Normalize(offset) * radius;
         var badge = new Rectangle((int)lip.X - 13, (int)lip.Y - 13, 26, 26);
-        CutFill(badge, 7, Instrument);
-        CutOutline(badge, 7, tint);
+        Fill(badge, Instrument);
+        Frame(badge, tint);
         DrawMark(Mark.Ice, lip, 9, tint);
     }
 
     private void DrawScoop(Ship ship, Rock cloud)
     {
         var issue = Campaign.ScoopBlocker(ship);
-        Section($"FUEL ICE · {cloud.Units} T LEFT", 1015, 749, Cyan, Mark.Ice);
+        Topic($"FUEL ICE · {cloud.Units} T LEFT", 1015, 747);
         DrawTrimmed(issue ?? $"Hold {SkimKey} to skim", 1015, 773, 365, 24, issue == null ? Ink.Mint : Ink.Amber);
         draw.Rect(1015, 810, 366, 9, Ink.Line);
-        draw.Rect(1015, 810, 366f * cloud.CondenseTicks / Campaign.TicksPerSecond, 9, Cyan);
+        draw.Rect(1015, 810, 366f * cloud.CondenseTicks / Campaign.TicksPerSecond, 9, Ink.Amber);
         var fuel = $"1 T/S · {ship.Cargo.Ice} T · {OperationsKey} FUEL OPTIONS";
-        draw.Text(fuel, 1015, 832, TextSizeInside(draw.Mono, fuel, 15, 365, 20), Ink.Text);
+        draw.Text(fuel, 1015, 832, TextSizeInside(draw.Body, fuel, 15, 365, 20), Ink.Text);
     }
 }

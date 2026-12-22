@@ -46,7 +46,7 @@ internal sealed partial class FarClaimGame
         var routes = tenderDraftRoutes.OrderBy(id => id.Value).ToArray();
         var routeNames = string.Join(", ", routes.Select(id => campaign.Spec(id).Mark));
         DrawTrimmed(routes.Length == 0 ? "Add an owned depot within three legal hops." : $"Permitted: {routeNames}",
-            489, 678, 430, 12, Ink.Dim);
+            489, 678, 430, 13, Ink.Dim);
         var creationBlocker = routes.Length == 0 ? "ADD A PERMITTED ROUTE" : groups is { Count: >= 8 } ? "REGISTER FULL" : null;
         Control(new(489, 705, 430, 34), "ESTABLISH GROUP", () =>
         {
@@ -58,8 +58,8 @@ internal sealed partial class FarClaimGame
                 tenderDraftRoutes.Clear();
             }
         }, creationBlocker is null, glyph: Mark.Fleet, disabledReason: creationBlocker);
-        DrawTrimmed("Load return fuel before departure. Each hop costs 1 cell.", 489, 751, 430, 12, Ink.Dim);
-        DrawTrimmed("Groups keep separate loads and return to their depots.", 489, 772, 430, 12, Ink.Dim);
+        DrawTrimmed("Load return fuel before departure. Each hop costs 1 cell.", 489, 751, 430, 13, Ink.Dim);
+        DrawTrimmed("Groups keep separate loads and return to their depots.", 489, 772, 430, 13, Ink.Dim);
 
         if (group is null || groups is null)
         {
@@ -92,18 +92,18 @@ internal sealed partial class FarClaimGame
         else
         {
             DrawTrimmed(blocker ?? $"{fuel} CELLS ROUND TRIP · {group.ReserveCells} T CELL RESERVE · {group.ReserveGoods} T CARGO RESERVE",
-                940, 637, 429, 12, blocker is null ? Cyan : Ink.Amber);
+                940, 637, 429, 13, blocker is null ? Cyan : Ink.Amber);
             Control(new(940, 660, 429, 32), "DISPATCH DEPOT TENDER", () =>
                 Apply(new OrderTenderDelivery(group.Id, destination, tenderMaterial, tenderUnits)), blocker is null, glyph: Mark.Transit,
                 disabledReason: blocker);
         }
 
-        DrawTrimmed("ORDER HISTORY", 940, 706, 429, 12, Ink.Dim);
+        DrawTrimmed("ORDER HISTORY", 940, 706, 429, 13, Ink.Dim);
         var y = 726;
         foreach (var receipt in group.History.TakeLast(4).Reverse())
         {
             DrawTrimmed($"#{receipt.Order} · {receipt.Event} · {receipt.Units} T {receipt.Material} · {campaign.Spec(receipt.Destination).Mark}",
-                940, y, 429, 12, Ink.Text);
+                940, y, 429, 13, Ink.Text);
             y += 19;
         }
     }

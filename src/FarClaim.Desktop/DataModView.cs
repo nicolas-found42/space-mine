@@ -62,7 +62,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawMods()
     {
-        Surface(new(92, 111, 1256, 677), Cyan);
+        Surface(new(92, 111, 1256, 677));
         draw.Head("Data mods", 140, 151, 48, Ink.Text);
         Label($"ACTIVE    /    {Catalog.ActivePack?.Id ?? "STANDARD"}", 143, 220, Cyan);
         Label("Place JSON files in Mods beside your save. Restart to switch slots.", 143, 256, Ink.Text);

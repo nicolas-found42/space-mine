@@ -14,7 +14,7 @@ internal sealed partial class FarClaimGame
                 campaign.TollSecondsLeft > 0 ? $"TOLL BATCH · {batch.Alloy} T ALLOY IN {campaign.TollSecondsLeft}s" :
                 ship.Capacity - ship.Payload < batch.Alloy ? $"CLEAR {batch.Alloy} T HOLD TO COLLECT" :
                 $"DOCK TO COLLECT {batch.Alloy} T ALLOY";
-            DrawTrimmed(text, x, y + 5, 240, 12, Ink.Amber);
+            DrawTrimmed(text, x, y + 5, 240, 13, Ink.Amber);
             return;
         }
         var quote = campaign.QuoteTollRefining(at);

@@ -165,7 +165,7 @@ internal sealed partial class FarClaimGame
                 var written = 0;
                 if (total > 1 && total.TryFormat(digits, out written))
                 {
-                    var width = draw.Mono.Measure(digits[..written], 12);
+                    var width = draw.Body.Measure(digits[..written], 12);
                     min = Vector2.Min(min, label - new Vector2(width / 2, 0));
                     max = Vector2.Max(max, label + new Vector2(width / 2, 14));
                 }
@@ -182,7 +182,7 @@ internal sealed partial class FarClaimGame
                 }
                 draw.Line(tip - away * size + side * size * .6f, tip, tint, 2);
                 draw.Line(tip - away * size - side * size * .6f, tip, tint, 2);
-                if (written > 0) draw.Center(digits[..written], label, 12, tint);
+                if (written > 0) draw.Center(digits[..written], label, 13, tint);
             }
         }
     }
@@ -336,7 +336,7 @@ internal sealed partial class FarClaimGame
         {
             if (!view.Hostile(ship.Banner)) continue;
             priorityTarget ??= ship.Id;
-            var namedWidth = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(ship.Name, 16)) + 48, 194, 256);
+            var namedWidth = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(ship.Name, 16)) + 48, 194, 256);
             if (PlacePriorityReadout(hit, namedWidth, 52) || namedWidth > 160 && PlacePriorityReadout(hit, 160, 42) ||
                 PlacePriorityReadout(hit, 123, 26))
             {
@@ -451,38 +451,36 @@ internal sealed partial class FarClaimGame
                 // A backplate keeps the ring label legible over bright nebula (it measured 1.5:1 without one).
                 var ringLabel = $"{range} u";
                 draw.Box(new((int)(center.X + radius + 1), (int)(center.Y - 19),
-                    (int)MathF.Ceiling(draw.Mono.Measure(ringLabel, 12)) + 6, 17), Ink.Alpha(Ink.Background, 205));
-                draw.Text(ringLabel, center.X + radius + 4, center.Y - 17, 12, Ink.Faint);
+                    (int)MathF.Ceiling(draw.Body.Measure(ringLabel, 12)) + 6, 17), Ink.Alpha(Ink.Background, 205));
+                draw.Text(ringLabel, center.X + radius + 4, center.Y - 17, 13, Ink.Dim);
             }
         }
         Span<char> line = stackalloc char[64];
         if (summaryShown)
         {
-            Surface(ContactSummary, view.Hostiles > 0 ? Ink.Red : Cyan);
-            DrawMark(Mark.Scanner, new(68, 132), 7, Cyan);
-            if (line.TryWrite($"{sectorContactCount} CONTACTS  /  {groupedContacts} GROUPED", out var used))
-                draw.Text(line[..used], 84, 125, 15, Ink.Text);
-            var x = 68;
+            Surface(ContactSummary);
+            if (line.TryWrite($"{sectorContactCount} CONTACTS · {groupedContacts} GROUPED", out var used))
+                draw.Text(line[..used], 60, 124, 15, Ink.Text);
+            var x = 67f;
             foreach (var banner in Catalog.Banners)
             {
                 var count = sectorCounts[(int)banner];
                 if (count == 0) continue;
                 var tint = Procedural.Banners[(int)banner];
                 Glyph(banner, new(x, 158), 7, tint);
-                if (line.TryWrite($"{Catalog.Faction(banner).ShortName[..2].ToUpperInvariant()} {count}", out used))
-                    draw.Text(line[..used], x + 13, 150, 13, tint);
-                x += 70;
+                if (line.TryWrite($"{Catalog.Faction(banner).ShortName} {count}", out used))
+                {
+                    draw.Text(line[..used], x + 12, 149, 14, Ink.Text);
+                    x += draw.Body.Measure(line[..used], 14) + 28;
+                }
             }
             if (view.Hostiles == 0)
-                DrawTrimmed($"NO HOSTILES · {coveredContacts} OUTSIDE DETAIL", 60, 174, 289, 13, Ink.Dim);
+                DrawTrimmed($"NO HOSTILES · {coveredContacts} OUTSIDE DETAIL", 60, 172, 289, 13, Ink.Dim);
             if (nearestHostile is { } nearest)
             {
                 var bearing = CompassDegrees((int)MathF.Round(MathHelper.ToDegrees(MathF.Atan2(nearest.Bearing.Y, nearest.Bearing.X))));
-                if (line.TryWrite($"{view.Hostiles} HOSTILE  /  NEAREST {MathF.Sqrt(nearest.RangeSquared):0} U · BRG {bearing:000}", out used))
-                {
-                    draw.Rect(60, 170, 289, 19, Ink.Mix(Ink.Background, Ink.Red, .17f));
-                    draw.Text(line[..used], 60, 173, 12, Ink.Red);
-                }
+                if (line.TryWrite($"{view.Hostiles} HOSTILE · NEAREST {MathF.Sqrt(nearest.RangeSquared):0} U AT {bearing:000}°", out used))
+                    draw.Text(line[..used], 60, 172, 14, Ink.Red);
             }
         }
         if (nearestHostileTip is { } tip && nearestHostile is { } local)
@@ -501,8 +499,8 @@ internal sealed partial class FarClaimGame
             if (!box.Contains(centroid.ToPoint()))
                 draw.Circle(centroid, 3, groupInk, 1.2f, 10);
             draw.Circle(centroid, 10, groupInk, 1.6f, 6);
-            CutFill(box, 5, Ink.Alpha(Ink.Background, 239));
-            CutOutline(box, 5, groupInk, 1.4f);
+            Fill(box, Ink.Alpha(Ink.Background, 239));
+            Frame(box, groupInk, 1.4f);
             var x = box.Left + 10;
             foreach (var banner in Catalog.Banners)
             {
@@ -552,8 +550,8 @@ internal sealed partial class FarClaimGame
                 closing <= -TacticalView.ClosingFloor ? line.TryWrite($"{range:0} u  OPENING {-closing:0} u/s", out written) :
                 line.TryWrite($"{range:0} u", out written);
             var detail = built ? line[..written] : default;
-            var nameWidth = (int)MathF.Ceiling(draw.Mono.Measure(ship.Name, titleSize)) + 23;
-            var fullWidth = Math.Max(nameWidth, (int)MathF.Ceiling(draw.Mono.Measure(detail, rangeSize)) + 23);
+            var nameWidth = (int)MathF.Ceiling(draw.Body.Measure(ship.Name, titleSize)) + 23;
+            var fullWidth = Math.Max(nameWidth, (int)MathF.Ceiling(draw.Body.Measure(detail, rangeSize)) + 23);
             // The two-line label is preferred; when it cannot be placed the name alone keeps its old footprint.
             // Labels sit clear of the contact's own reservation (hit + 13) plus their 5 px padding; flush
             // against the hull they always collided with it and no friendly label was ever drawn.
@@ -588,8 +586,8 @@ internal sealed partial class FarClaimGame
         TacticalView.Motion(ship, own, out var range, out var closing);
         var anchor = Vector2.Clamp(box.Center.ToVector2(), new(hit.Left, hit.Top), new(hit.Right, hit.Bottom));
         DrawContactLeader(anchor, box, Ink.Red);
-        CutFill(box, 6, Ink.Mix(Instrument, Ink.Red, .13f));
-        CutOutline(box, 6, Ink.Red, 1.45f);
+        Fill(box, Ink.Mix(Instrument, Ink.Red, .13f));
+        Frame(box, Ink.Red, 1.45f);
         if (box.Height < 42)
         {
             DrawMark(Mark.Assault, new(box.Left + 14, box.Center.Y), 6, Ink.Red);
@@ -607,12 +605,12 @@ internal sealed partial class FarClaimGame
             return;
         }
         DrawMark(Mark.Assault, new(box.Left + 13, box.Top + 11), 6, Ink.Red);
-        var name = draw.Mono.Measure(ship.Name, 14) <= box.Width - 33 ? ship.Name : $"CONTACT #{ship.Id.Value}";
+        var name = draw.Body.Measure(ship.Name, 14) <= box.Width - 33 ? ship.Name : $"CONTACT #{ship.Id.Value}";
         draw.Text(name, box.Left + 25, box.Top + 4, 14, Ink.Text);
         draw.Text($"{range:0} U", box.Left + 10, box.Top + 23, 15, Ink.Text);
         var motion = Math.Abs(closing) < TacticalView.ClosingFloor ? "HOLDING" :
             closing > 0 ? $"CLOSING {closing:0}" : $"OPENING {-closing:0}";
-        draw.Right(motion, box.Right - 8, box.Top + 25, 11, Ink.Red);
+        draw.Right(motion, box.Right - 8, box.Top + 25, 13, Ink.Red);
     }
 
     private void VerifyTacticalLayout()

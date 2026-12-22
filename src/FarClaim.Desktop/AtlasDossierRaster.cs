@@ -41,8 +41,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawDossierSurface(Sector sector)
     {
-        var banner = sector.Port?.Owner ?? sector.Controller;
-        Surface(AtlasDossierSource, banner is { } government ? AtlasBoard.BannerColor(government) : null);
+        Surface(AtlasDossierSource);
     }
 
     private void RenderDossierFrame()

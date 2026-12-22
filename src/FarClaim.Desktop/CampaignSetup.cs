@@ -68,8 +68,8 @@ internal sealed partial class FarClaimGame
         var chart = PreviewConfig();
         draw.Head(demoMode ? "Far Claim demo" : "Chart a new campaign", 76, 53, 59, Ink.Text);
         draw.Text("FREEHOLD SURVEY OFFICE", 80, 126, 17, Cyan);
-        Surface(new(76, 186, 612, 550), Cyan);
-        Surface(new(714, 186, 650, 550), Ink.Amber);
+        Surface(new(76, 186, 612, 550));
+        Surface(new(714, 186, 650, 550));
         Section("EXPEDITION SETTINGS", 106, 213, Cyan, Mark.Menu);
         void Range(int row, string label, string value, Action<int> change)
         {
@@ -121,7 +121,7 @@ internal sealed partial class FarClaimGame
             draw.Circle(point, 7, color, 2, 16);
             if (drift) draw.Line(point - new Vector2(7), point + new Vector2(7), color, 2);
             draw.Rect(point.X - 10, point.Y + 8, 20, 15, Ink.Background);
-            draw.Center(chart.Geography![sector.Id.Value].Mark, point + new Vector2(0, 9), 12, Ink.Text);
+            draw.Center(chart.Geography![sector.Id.Value].Mark, point + new Vector2(0, 9), 13, Ink.Text);
         }
         DrawTrimmed("Mint is home. Red marks rivals. Slashes mark transit only.", 746, 593, 584, 15, Ink.Dim);
         Label(setup.Ironman ? "Ironman autosaves. In-flight restore is disabled." :

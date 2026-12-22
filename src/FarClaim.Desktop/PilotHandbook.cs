@@ -128,7 +128,7 @@ internal sealed partial class FarClaimGame
         {
             var bottom = Math.Min(canvasHeight - 58, 838);
             var area = new Rectangle(38, 260, 1364, bottom - 260);
-            Surface(area, Cyan);
+            Surface(area);
             DrawPadLayout(area);
             return;
         }
@@ -146,14 +146,14 @@ internal sealed partial class FarClaimGame
                     () => handbookGroup = group, selected: handbookGroup == index, visible: sections[index].Heading);
             }
             var area = new Rectangle(38, 309, 1364, canvasHeight - 367);
-            Surface(area, Cyan);
+            Surface(area);
             DrawHandbookGroup(sections[handbookGroup], area.X + 22, area.Y + 10, area.Width - 44, spacious: true);
             return;
         }
         for (var index = 0; index < sections.Length; index++)
         {
             var box = new Rectangle(38 + 456 * index, 260, 452, (WideHandbook ? 645 : 838) - 260);
-            Surface(box, Cyan);
+            Surface(box);
             DrawHandbookGroup(sections[index], box.X + 17, box.Y + 16, box.Width - 34);
         }
     }
@@ -199,11 +199,11 @@ internal sealed partial class FarClaimGame
     private int DrawGuideParagraph(string text, int x, int y, int width, int size, Color tone)
     {
         var remaining = text.AsSpan();
-        var line = (int)MathF.Ceiling(draw.Mono.LineHeight(size));
+        var line = (int)MathF.Ceiling(draw.Body.LineHeight(size));
         var rows = 0;
         while (!remaining.IsEmpty)
         {
-            var fit = Math.Max(1, draw.Mono.Fit(remaining, size, width));
+            var fit = Math.Max(1, draw.Body.Fit(remaining, size, width));
             if (fit < remaining.Length && remaining[..fit].LastIndexOf(' ') is var space && space > 0) fit = space;
             draw.Text(remaining[..fit], x, y + rows * line, size, tone);
             remaining = remaining[fit..].TrimStart();
@@ -216,8 +216,8 @@ internal sealed partial class FarClaimGame
     {
         var current = CheckoutStep;
         const int left = 55;
-        Surface(new(38, 260, 756, 383), Cyan);
-        Surface(new(808, 260, 594, 383), Ink.Amber);
+        Surface(new(38, 260, 756, 383));
+        Surface(new(808, 260, 594, 383));
         Section("FIRST SORTIE", left, 278, Cyan, Mark.Pilot);
         Section("NEXT INVESTMENT", 828, 278, Ink.Amber, Mark.Station);
         var rows = new (string Title, string Detail)[]
@@ -250,7 +250,7 @@ internal sealed partial class FarClaimGame
     private void DrawFirstOrderGuide()
     {
         var box = new Rectangle(38, 260, 1364, 380);
-        Surface(box, Cyan);
+        Surface(box);
         Section("AFTER THE FIRST SALE", 60, 282, Cyan, Mark.Fleet);
         const int left = 60;
         var width = box.Width - 44;

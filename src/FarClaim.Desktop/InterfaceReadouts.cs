@@ -96,41 +96,18 @@ internal sealed partial class FarClaimGame
     private void DrawMiningJobStrip(Ship ship)
     {
         if (mining == null) return;
-        var strip = new Rectangle(997, 696, 411, 34);
-        var tint = CutterBlocked ? Ink.Amber : mining.Value.Job == MiningJob.Extracting ? Ink.Mint : Cyan;
-        CutFill(strip, 6, Instrument);
-        DrawMark(CutterBlocked ? Mark.Lock : Mark.Mine, new(1019, 713), 9, tint);
-        DrawTrimmed(CutterLabel, 1040, 703, 230, 18, tint);
+        var strip = new Rectangle(996, 694, 412, 32);
+        Fill(strip, Instrument);
+        DrawTrimmed(CutterLabel, 1015, 703, 250, 16, CutterBlocked ? Ink.Amber : Ink.Text);
         var meter = mining.Value.Job is MiningJob.Cooling or MiningJob.Suspended ? $"{ship.Heat:0}% HEAT" :
             $"{Math.Max(0, ship.Capacity - ship.Cargo.Total)} T FREE";
-        draw.Right(meter, 1388, 705, 15, Ink.Text);
+        draw.Right(meter, 1381, 704, 14, Ink.Dim);
     }
 
-    // A queued edit that has not reached the ship yet: a dashed amber rim and a corner tag, so a
+    // A queued edit that has not reached the ship yet: an amber rim and a corner tag, so a
     // selected tab or an armed button is not mistaken for the order the ship is flying.
-    private void DrawPendingMark(Rectangle box)
-    {
-        var inner = box;
-        inner.Inflate(-3, -3);
-        const int dash = 6;
-        for (var x = inner.Left; x < inner.Right; x += dash * 2)
-        {
-            var length = Math.Min(dash, inner.Right - x);
-            draw.Rect(x, inner.Top, length, 1, Ink.Amber);
-            draw.Rect(x, inner.Bottom - 1, length, 1, Ink.Amber);
-        }
-        for (var y = inner.Top; y < inner.Bottom; y += dash * 2)
-        {
-            var length = Math.Min(dash, inner.Bottom - y);
-            draw.Rect(inner.Left, y, 1, length, Ink.Amber);
-            draw.Rect(inner.Right - 1, y, 1, length, Ink.Amber);
-        }
-        const string tag = "PENDING";
-        var width = (int)MathF.Ceiling(draw.Mono.Measure(tag, 9)) + 8;
-        var chip = new Rectangle(box.Right - width - 8, box.Y - 6, width, 12);
-        draw.Rect(chip.X, chip.Y, chip.Width, chip.Height, Ink.Amber);
-        draw.Text(tag, chip.X + 4, chip.Y + 1, 9, Ink.Background);
-    }
+    // An edited order that the ship has not received yet.
+    private void DrawPendingMark(Rectangle box) => Dot(new(box.Right - 9, box.Y + 9), 4, Ink.Amber);
 
     // The refinery spends only depot stock that the port's supply priority leaves to industry, two
     // tons per batch. Showing the reserved share and inbound freight beside the batch size explains
@@ -157,7 +134,7 @@ internal sealed partial class FarClaimGame
             draw.Right($"{spendable} T", 621, row, 11, shortfall ? Ink.Amber : Ink.Mint);
             draw.Right(reserved > 0 ? $"{reserved} T" : "—", 664, row, 11, reserved > 0 ? Ink.Amber : Ink.Dim);
             draw.Right(forecast.Inbound > 0 ? $"+{forecast.Inbound} T" : "—", 712, row, 11, forecast.Inbound > 0 ? Cyan : Ink.Dim);
-            draw.Right($"{RefineryBatch} T", 772, row, 11, Ink.Text);
+            draw.Right($"{RefineryBatch} T", 772, row, 13, Ink.Text);
             status.Add(shortfall ? $"NEED {ShortMaterial(input)}" : $"{output} {work:P0}");
             row += 14;
         }

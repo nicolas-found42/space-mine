@@ -209,8 +209,8 @@ internal sealed partial class FarClaimGame
             var box = new Rectangle(Math.Clamp((int)at.X, FlightSafe.Left, FlightSafe.Right - width),
                 Math.Clamp((int)at.Y, FlightSafe.Top, FlightSafe.Bottom - height), width, height);
             if (box.Intersects(bracket) || !Reserve(box, 5)) continue;
-            CutFill(box, 4, Instrument);
-            CutOutline(box, 4, Ink.Amber);
+            Fill(box, Instrument);
+            Frame(box, Ink.Amber);
             DrawTrimmed($"{fix.Label} · {offset.Length():0} U", box.X + 8, box.Y + 5, box.Width - 16, 14, Ink.Text);
             break;
         }

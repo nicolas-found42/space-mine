@@ -22,7 +22,7 @@ internal sealed partial class FarClaimGame
         if (records.Count == 0)
         {
             Label("No completed or lost runs yet.", 1036, 428);
-            DrawTrimmed("Deliveries, losses and margin appear here.", 1036, 450, 347, 12, Ink.Faint);
+            DrawTrimmed("Deliveries, losses and margin appear here.", 1036, 450, 347, 13, Ink.Dim);
             return;
         }
         var y = 422;
@@ -34,11 +34,11 @@ internal sealed partial class FarClaimGame
             draw.Right(record.Deliveries == 1 ? "1 RUN" : $"{record.Deliveries} RUNS", 1383, y + 1, 13, Ink.Mint);
             var margin = record.Margin switch { > 0 => $"+{record.Margin:N0}", < 0 => $"{record.Margin:N0}", _ => "0" };
             DrawTrimmed($"{record.Tons:N0} T · {record.Losses} LOST ({record.LossPercent}%)", 1036, y + 15, 220, 12,
-                record.Losses > 0 ? Ink.Red : Ink.Faint);
-            draw.Right($"MARGIN {margin} CR", 1383, y + 15, 12, record.Margin < 0 ? Ink.Amber : Ink.Faint);
+                record.Losses > 0 ? Ink.Red : Ink.Dim);
+            draw.Right($"MARGIN {margin} CR", 1383, y + 15, 13, record.Margin < 0 ? Ink.Amber : Ink.Dim);
             y += 30;
         }
         if (records.Count > MaxRouteRecordRows)
-            draw.Text($"+{records.Count - MaxRouteRecordRows} more routes through this sector", 1036, 603, 12, Ink.Dim);
+            draw.Text($"+{records.Count - MaxRouteRecordRows} more routes through this sector", 1036, 603, 13, Ink.Dim);
     }
 }

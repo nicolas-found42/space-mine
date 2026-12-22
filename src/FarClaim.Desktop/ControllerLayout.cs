@@ -142,7 +142,7 @@ internal sealed partial class FarClaimGame
             var iconWidth = PadKeyWidth(row.Key);
             var y = top;
             var shown = Trim(row.Flight, (int)(half.X + columnWidth / 2f) - iconWidth - 30, 15);
-            var textWidth = draw.Mono.Measure(shown, 15);
+            var textWidth = draw.Body.Measure(shown, 15);
             var labelX = rightSide ? (int)center.X + 14 : (int)(center.X - 14 - iconWidth - 8 - textWidth);
             var drop = new Vector2(Math.Clamp(target.X, labelX + 4, labelX + iconWidth + 8 + textWidth - 4), y + 28);
             draw.AaLine(drop, new Vector2(drop.X, target.Y - reach), Ink.Border, 1.25f);
@@ -211,7 +211,7 @@ internal sealed partial class FarClaimGame
             var (point, reach) = PadButtonPoint(row, center, half);
             var x = (int)(point.X - width / 2f);
             var y = (int)point.Y - 11;
-            if (reach > 13) CutFill(new Rectangle(x - 2, y - 2, width + 4, 26), 5, Ink.Background);
+            if (reach > 13) Fill(new Rectangle(x - 2, y - 2, width + 4, 26), Ink.Background);
             else draw.Circle(point, 6.5f, Ink.Background, 13, 28);
             PadIcon(row.Key, x, y);
         }

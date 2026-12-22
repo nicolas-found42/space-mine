@@ -155,15 +155,14 @@ internal sealed partial class FarClaimGame
         var impact = impactLeft > 0 && currentImpact != ImpactOutcome.None;
         if (!settings.AudioCaptions && !(deck == Deck.Cockpit && impact)) return;
         var message = settings.AudioCaptions ? soundCaption : ImpactCaption(currentImpact);
-        var captionWidth = (int)MathF.Ceiling(draw.Mono.Measure(message, 14)) + 44;
+        var captionWidth = (int)MathF.Ceiling(draw.Body.Measure(message, 14)) + 24;
         var bottom = deck == Deck.Cockpit ? Math.Min(height, viewport.Bottom) : height - 30;
         var box = new Rectangle((width - captionWidth) / 2, bottom - 29, captionWidth, 25);
         var tint = impact ? Ink.Amber : Ink.Cyan;
         draw.Begin();
-        CutFill(box, 4, Ink.Background);
-        CutOutline(box, 4, tint);
-        DrawMark(impact ? Mark.Warning : Mark.Radio, new(box.X + 16, box.Center.Y), 7, tint);
-        draw.Text(message, box.X + 30, box.Y + 4, 14, Ink.Text);
+        Fill(box, Ink.Background);
+        Frame(box, tint);
+        draw.Text(message, box.X + 12, box.Y + 4, 14, Ink.Text);
         draw.End();
     }
 }

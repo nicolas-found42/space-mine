@@ -36,11 +36,14 @@ internal sealed partial class FarClaimGame
         var name = ship.Fault.ToString().ToUpperInvariant();
         var text = offline ? OfflineLabel(ship)
             : $"{name} DEGRADED · PORT";
-        var strip = new Rectangle(503, 841, 209, 23);
-        CutFill(strip, 5, offline ? Ink.Red : Ink.Amber);
-        DrawMark(Mark.Warning, new(517, 852), 7, Ink.Background);
-        draw.Text(text, 534, 845, 14, Ink.Background);
+        DrawWarning(text, offline ? Ink.Red : Ink.Amber);
         presentedFault = text;
+    }
+
+    private void DrawWarning(string text, Color tint)
+    {
+        Fill(WarningLane, tint);
+        draw.Center(Trim(text, WarningLane.Width - 10, 14), new(WarningLane.Center.X, WarningLane.Y + 11 - 14 * draw.UiScale * .6f), 14, Ink.Background);
     }
 
     // Point-defence bursts from the last fifth of a second: a bright tracer to the bolt and a starburst where it

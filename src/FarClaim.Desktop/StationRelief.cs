@@ -16,7 +16,7 @@ internal sealed partial class FarClaimGame
         var refuge = campaign.Spec(relief.Refuge);
         var destination = campaign.Spec(relief.Destination);
         var loaded = relief.Phase == ReliefPhase.Loaded;
-        Surface(new(63, 378, 895, 270), Ink.Mint);
+        Surface(new(63, 378, 895, 270));
         Section(loaded ? "RELIEF CRATES ABOARD" : "REGISTRY RELIEF HAUL", 85, 402, Ink.Mint, Mark.Charter);
         draw.Head(loaded ? $"Deliver to {destination.Name}" : "One paid run to get flying", 84, 432, 32, Ink.Text);
         DrawTrimmed($"{refuge.Name.ToUpperInvariant()} → {destination.Name.ToUpperInvariant()} · {relief.Units} T SEALED CRATES",

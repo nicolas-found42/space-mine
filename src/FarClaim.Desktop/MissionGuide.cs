@@ -8,7 +8,7 @@ internal sealed partial class FarClaimGame
 {
     private void DrawFirstMission()
     {
-        Surface(new(186, 128, 1068, 644), Cyan);
+        Surface(new(186, 128, 1068, 644));
         Section($"GUIDED CAMPAIGN    /    {campaign.Spec(Catalog.Home).Name.ToUpperInvariant()}", 248, 182, Cyan, Mark.Pilot);
         draw.Head("First shift at Wake Exchange", 244, 225, 46, Ink.Text);
         DrawGuideParagraph("Bring 12 tonnes of cargo home. The Exchange pays for the ore you sell. Use those credits to put your first crew to work.",
@@ -371,14 +371,14 @@ internal sealed partial class FarClaimGame
         if (!CanShowLesson && !helm) return;
         var index = CurrentLesson();
         draw.Rect(0, 84, Width, 25, Instrument);
-        if (helm) DrawTrimmed(CurrentLessonTitle(index), 40, 88, 300, 15, Ink.Amber);
+        if (helm) DrawTrimmed(CurrentLessonTitle(index), 40, 88, 300, 15, Ink.Text);
         else DrawGuideButton(36, 306, index);
         var step = MissionStep(index);
         DrawTrimmed(step, 350, 88, 700, RibbonTextSize(step, 700, 15), Ink.Text);
         if (helm)
         {
             var keys = controllerActive ? $"{PadLabel(Buttons.Start)} then {PadLabel(Buttons.Y)}" : $"{Shortcut(Bind.Back)} then Tutorial";
-            DrawTrimmed($"{keys} for details", 1054, 88, 355, 14, Cyan);
+            DrawTrimmed($"{keys} for details", 1054, 88, 355, 14, Ink.Dim);
             ProbeStrip(CurrentLessonTitle(index), step, $"{keys} for details");
             return;
         }
@@ -386,7 +386,7 @@ internal sealed partial class FarClaimGame
         var hint = !controllerActive ? MissionProgress(index) : canFocus
             ? $"{PadLabel(Buttons.Y)} lesson · {PadLabel(Buttons.RightShoulder)} focus · {PadLabel(Buttons.A)} confirm"
             : $"{PadLabel(Buttons.Y)} lesson · LS cursor · {PadLabel(Buttons.A)} select";
-        DrawTrimmed(hint, 1054, 88, 355, RibbonTextSize(hint, 355, 14), Cyan);
+        DrawTrimmed(hint, 1054, 88, 355, RibbonTextSize(hint, 355, 14), Ink.Dim);
         ProbeStrip(CurrentLessonTitle(index), step, hint);
     }
 }

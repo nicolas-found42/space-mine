@@ -69,7 +69,7 @@ internal sealed partial class FarClaimGame
     private void DrawControllerPanel()
     {
         draw.Rect(0, 0, Width, Height, Ink.Alpha(Ink.Background, 194));
-        Surface(new(96, 68, 1248, 764), Cyan);
+        Surface(new(96, 68, 1248, 764));
         Section(fitReview == null ? "COMMAND   /   PAUSED" : "STATION   /   FITTINGS   /   PAUSED", 155, 119, Cyan, Mark.Menu);
         DrawRibbonCredits(campaign.Credits, 977, 1282, 115, 24, Ink.Text);
         if (fitReview is { } review) DrawFitReview(review);

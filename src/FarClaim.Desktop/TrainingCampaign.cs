@@ -250,7 +250,7 @@ internal sealed partial class FarClaimGame
         var chapter = lessonIndex / LessonsPerChapter;
         var first = chapter * LessonsPerChapter;
         var lesson = Briefing(lessonIndex);
-        Surface(new(104, 72, 1232, 750), Cyan);
+        Surface(new(104, 72, 1232, 750));
         Section("FAR CLAIM    /    TRAINING CAMPAIGN", 152, 113, Ink.Amber, Mark.Pilot);
         draw.Head(Chapters[chapter], 149, 152, 46, Ink.Text);
         var finished = lessonIndex == 23 && campaign.State.RatificationRecord != null && CurrentLesson() == 23;

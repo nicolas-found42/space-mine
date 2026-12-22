@@ -165,7 +165,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "04a-company-operations";
                 break;
             case 63:
-                ProbeClick(176, 803);
+                ProbeClick(1254, 128);
                 if (operationsOpen) throw new InvalidOperationException("Back to Charters did not close Company Operations.");
                 PrintRenderSamples();
                 renderSamples.Clear();
@@ -199,10 +199,10 @@ internal sealed partial class FarClaimGame
             case 223: CaptureVista(new(0), "13-needles-wake-pan", new(1430, 380)); break;
             case 225: PrepareAtlasDraft(); break;
             case 242: ProbeClick(1200, 731); break;
-            case 244: ProbeClick(1102, 364); break;
+            case 244: ProbeClick(1102, 346); break;
             case 245:
                 // The duty button cycles Mine, Salvage, Haul; the second press reaches freight.
-                ProbeClick(1102, 364);
+                ProbeClick(1102, 346);
                 if (routeDraft is not { Order.Duty: Duty.Haul })
                     throw new InvalidOperationException("The duty control did not reach Haul in two presses.");
                 break;
@@ -466,7 +466,7 @@ internal sealed partial class FarClaimGame
                 PrepareEscortProbe();
                 break;
             case 445: ProbeClick(1167, 544); break;
-            case 447: ProbeClick(1208, 633); break;
+            case 447: ProbeClick(1208, 607); break;
             case 449: ProbeClick(604, 697); break;
             case 451:
                 if (campaign.Find(selectedShip) is not { Order: { Duty: Duty.Escort, Ward: { } guarded } } protecting ||
@@ -585,7 +585,7 @@ internal sealed partial class FarClaimGame
                 ProbeClick(1050, 261);
                 break;
             case 633: captureNext = "42-regional-posting-terms"; break;
-            case 635: ProbeClick(1212, 429); break;
+            case 635: ProbeClick(1212, 402); break;
             case 637:
                 if (campaign.Find(selectedShip) is not { Posting.Offer.Duty: PostingDuty.PacketCarrier })
                     throw new InvalidOperationException("Fleet did not commit the selected packet posting.");
@@ -913,7 +913,7 @@ internal sealed partial class FarClaimGame
             case 1138:
                 if (campaign.Find(selectedShip) is not { Assault: null } peaceShip || campaign.AssaultAwaitingWar(peaceShip) != Banner.Vesper)
                     throw new InvalidOperationException("The staged assault did not identify the peace-time restriction.");
-                var targetControls = hotspots.Where(h => h.Enabled && h.Rect.Top == 615).ToArray();
+                var targetControls = hotspots.Where(h => h.Enabled && OrderFields.Contains(h.Rect)).ToArray();
                 if (targetControls is not [{ Label: "<" }, { Label: ">" }])
                     throw new InvalidOperationException("The assault draft did not isolate the selectable target sector.");
                 captureNext = "59-assault-staged-at-peace";

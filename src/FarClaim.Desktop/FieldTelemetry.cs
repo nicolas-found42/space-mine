@@ -40,7 +40,7 @@ internal sealed partial class FarClaimGame
                 if (rows[index]?.Contact == selected) { overviewPage = index / OverviewPageSize; break; }
             revealOverviewSelection = false;
         }
-        Surface(new(41, 254, 780, 580), Cyan);
+        Surface(new(41, 254, 780, 580));
         Section(campaign.Spec(sector).Name.ToUpperInvariant(), 66, 280, Cyan, Mark.Scanner);
         draw.Right($"{Words(campaign.GetSecurityTier(sector).ToString())}    /    {live.Count} CONTACTS", 795, 280, 15, Ink.Dim);
         foreach (var page in Enum.GetValues<OverviewTab>())
@@ -58,7 +58,7 @@ internal sealed partial class FarClaimGame
             var position = overviewPage * OverviewPageSize + i;
             if (rows[position] is not { } row)
             {
-                DrawTrimmed("CONTACT LEFT VIEW", 77, y, 310, 13, Ink.Faint);
+                DrawTrimmed("CONTACT LEFT VIEW", 77, y, 310, 13, Ink.Dim);
                 continue;
             }
             var selectedRow = row.Contact == selectedOverviewContact;
@@ -78,7 +78,7 @@ internal sealed partial class FarClaimGame
         draw.Center($"{overviewPage + 1} / {pages}", new(657, 775), 15, Ink.Text);
         Button(new(720, 766, 75, 40), "NEXT", () => overviewPage++, overviewPage < pages - 1, disabledReason: "NO MORE CONTACTS");
 
-        Surface(new(841, 254, 560, 580), Ink.Amber);
+        Surface(new(841, 254, 560, 580));
         Control(new(1125, 264, 250, 37), "TOGGLE OVERVIEW TOOLS", () => overviewTools = !overviewTools,
             visible: overviewTools ? "CONTACT MAP" : "FLIGHT TOOLS", glyph: overviewTools ? Mark.Atlas : Mark.Drive);
         if (!overviewTools)

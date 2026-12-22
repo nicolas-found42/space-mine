@@ -598,7 +598,7 @@ internal sealed partial class FarClaimGame
             }
             case 112:
                 Expect("SCREEN FROM · ", "An escort draft did not name its first pick as the screen start.");
-                Expect("CHOOSE SCREEN FROM ON THE MAP", "An escort draft did not name the pick it is waiting for.");
+                Expect("PICK ON THE MAP · SCREEN FROM", "An escort draft did not name the pick it is waiting for.");
                 click("WARD · NONE · LANE SCREEN");
                 break;
             case 114:

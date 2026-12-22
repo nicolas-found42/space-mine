@@ -18,6 +18,6 @@ internal sealed partial class FarClaimGame
         var names = spares.Count == 0 ? "EMPTY · REMOVED UPGRADES ARE KEPT HERE" :
             string.Join(" · ", spares.GroupBy(module => module).Select(group =>
                 group.Count() > 1 ? $"{Catalog.Part(group.Key).Name.ToUpperInvariant()} ×{group.Count()}" : Catalog.Part(group.Key).Name.ToUpperInvariant()));
-        DrawTrimmed($"YARD SPARES {spares.Count}/{Campaign.SparePartsCap}  ·  {names}", 62, 734, 898, 12, Ink.Dim);
+        DrawTrimmed($"YARD SPARES {spares.Count}/{Campaign.SparePartsCap}  ·  {names}", 62, 738, 898, 13, Ink.Dim);
     }
 }

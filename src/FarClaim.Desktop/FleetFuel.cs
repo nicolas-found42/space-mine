@@ -62,12 +62,12 @@ internal sealed partial class FarClaimGame
         var tripReadout = trip is { } hops ? $"{hops} HOPS ROUND TRIP" : "ROUND TRIP UNAVAILABLE";
         var reserve = campaign.RefuelAt(ship);
         var cellYield = cells >= 0 ? campaign.FuelHopsPerCell(ship, depot) : HopsPerFuelCell;
-        DrawTrimmed($"{heading} · {tripReadout} · {ship.Fuel} IN TANK · AUTO <={reserve} · +{cellYield}/CELL",
-            489, 819, 565, 13, cells == 0 || trip is null || trip > ship.Fuel ? Ink.Amber : Cyan);
+        DrawTrimmed($"{heading} · {tripReadout} · {ship.Fuel} IN TANK · REFUELS AT {reserve} · +{cellYield} PER CELL",
+            489, 813, 640, 14, cells == 0 || trip is null || trip > ship.Fuel ? Ink.Amber : Ink.Dim);
         if (cells >= 0)
-            DrawFuelDepotAction(new(1065, 813, 268, 26), depot, cells);
+            DrawFuelDepotAction(new(1158, 804, 211, 30), depot, cells);
         else
-            draw.Right("REFUEL AT AN ACCESSIBLE EXCHANGE", 1333, 821, 12, Ink.Dim);
+            draw.Right("REFUEL AT AN ACCESSIBLE EXCHANGE", 1369, 813, 14, Ink.Dim);
     }
 
     private void DrawFuelDepotAction(Rectangle bounds, SectorId depot, int cells)

@@ -7,7 +7,7 @@ internal sealed partial class FarClaimGame
 {
     private void DrawFirstRunPicker()
     {
-        Surface(new(190, 78, 1060, 744), Cyan);
+        Surface(new(190, 78, 1060, 744));
         Section("FAR CLAIM   /   PILOT INDUCTION", 250, 117, Cyan, Mark.Pilot);
         draw.Head("How do you want to fly?", 248, 149, 48, Ink.Text);
         var connected = lastGamepad.IsConnected;

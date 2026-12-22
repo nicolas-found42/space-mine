@@ -80,7 +80,7 @@ internal sealed partial class FarClaimGame
                 SelectShip(ship);
                 fleetOutlinerExpanded = false;
             }, FleetLockReason is null, glyph: Mark.Fleet, tint: attention, disabledReason: FleetLockReason);
-            DrawTrimmed(entry.Status, x + 14, y + 28, width - 24, 11, attention);
+            DrawTrimmed(entry.Status, x + 14, y + 28, width - 24, 13, attention);
             y += 43;
         }
         foreach (var relay in snap.Relays.OrderByDescending(relay => relay.Critical).Take(2))
@@ -111,7 +111,7 @@ internal sealed partial class FarClaimGame
         }
         foreach (var alert in snap.Alerts.Take(2))
         {
-            DrawTrimmed(alert, x, y, width, 12, Ink.Amber);
+            DrawTrimmed(alert, x, y, width, 13, Ink.Amber);
             y += 21;
         }
     }
@@ -208,7 +208,7 @@ internal sealed partial class FarClaimGame
             Control(new(x, 547, 213, 38), $"{branchNames[i]} {rank}/{Campaign.MaxDoctrineRank}",
                 () => Apply(new UnlockDoctrineRank(branch)), blocker is null, glyph: Mark.Charter,
                 disabledReason: blocker, visible: blocker is null ? $"{branchNames[i]} +1 · {cost} DATA" : null);
-            DrawTrimmed(effects[i], x, 591, 213, 11, Ink.Dim);
+            DrawTrimmed(effects[i], x, 591, 213, 13, Ink.Dim);
         }
         Control(new(489, 616, 435, 33), confirmDoctrineReset ? "CONFIRM RESET · HALF COST BECOMES DEBT" : "RESPEC DOCTRINES",
             () =>

@@ -16,7 +16,7 @@ internal sealed partial class FarClaimGame
         var blocker = refineReturn ? null : campaign.RefineRouteBlocker(Banner.Freehold,
             new(Duty.Haul, orderStart, orderEnd, orderMaterial, Refine: true));
         var product = Campaign.RefineProduct(orderMaterial) is { } made ? MaterialLabel(made).ToUpperInvariant() : "PRODUCT";
-        Control(new(1201, 729, 132, 28), refineReturn ? "REFINE / RETURN PRODUCT" : "REFINE / ONE WAY",
+        Control(new(1223, 628, 130, 32), refineReturn ? "REFINE / RETURN PRODUCT" : "REFINE / ONE WAY",
             () =>
             {
                 refineReturn = !refineReturn;

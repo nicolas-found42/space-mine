@@ -342,8 +342,8 @@ internal sealed partial class FarClaimGame
         var top = 206;
         var leftBox = new Rectangle(38, top, 660, 300);
         var audioBox = new Rectangle(714, top, 688, 300);
-        Surface(leftBox, Cyan);
-        Surface(audioBox, Ink.Amber);
+        Surface(leftBox);
+        Surface(audioBox);
         DrawDisplayAndComfort(leftBox);
         DrawAudioMixer(audioBox);
         DrawBindingsTable(new Rectangle(38, top + 314, 1364, 320));
@@ -363,11 +363,11 @@ internal sealed partial class FarClaimGame
         switch (settingsPage)
         {
             case SettingsPage.Comfort:
-                Surface(box, Cyan);
+                Surface(box);
                 DrawDisplayAndComfort(box, spacious: true);
                 break;
             case SettingsPage.Mixer:
-                Surface(box, Ink.Amber);
+                Surface(box);
                 DrawAudioMixer(box, spacious: true);
                 break;
             case SettingsPage.Keyboard:
@@ -476,7 +476,7 @@ internal sealed partial class FarClaimGame
                 selected: settings.VoiceOverAnnouncements, style: ControlStyle.Toggle,
                 visible: settings.VoiceOverAnnouncements ? "VOICEOVER ON" : "VOICEOVER OFF");
         DrawTrimmed(controllerActive ? "Left / Right adjusts the focused slider." : "Shift + Left / Right adjusts the focused slider.",
-            left, box.Bottom - 47, width - 268, 12, Ink.Dim);
+            left, box.Bottom - 47, width - 268, 13, Ink.Dim);
     }
 
     private void DrawSettingSlider(Rectangle box, string label)
@@ -497,13 +497,12 @@ internal sealed partial class FarClaimGame
         var y = box.Y + (spacious ? 13 : 6);
         draw.Text(label, box.X + 12, y, size, Ink.Dim);
         draw.Right($"{SettingSliderLevel(label):P0}", box.Right - 12, y, size, Cyan);
-        Segments(box.X + 12, box.Bottom - (spacious ? 25 : 14), box.Width - 22, spacious ? 11 : 6,
-            SettingSliderLevel(label), Cyan, 20);
+        Meter(box.X + 12, box.Bottom - (spacious ? 25 : 14), box.Width - 22, spacious ? 11 : 6, SettingSliderLevel(label), Cyan);
     }
 
     private void DrawBindingsTable(Rectangle box, bool spacious = false)
     {
-        Surface(box, Ink.Amber);
+        Surface(box);
         var left = box.X + 18;
         var width = box.Width - 36;
         Control(new(box.Right - 422, box.Y + 7, 201, 32), "SWITCH BINDING DEVICE", () =>
@@ -545,7 +544,7 @@ internal sealed partial class FarClaimGame
             Control(new(box.Right - 211, box.Y + 7, 189, 32), "KEY BINDING PAGE",
                 () => bindingPage = (bindingPage + 1) % pages, visible: $"PAGE {bindingPage + 1}/{pages} · NEXT");
         DrawTrimmed("Select a row, then press the new key · Esc cancels.",
-            left + 200, box.Y + 18, width - 840, 12, Ink.Dim);
+            left + 200, box.Y + 18, width - 840, 13, Ink.Dim);
         DrawTrimmed(bindingNotice.Length > 0 ? bindingNotice : controllerActive ? ControllerFlightHint :
                 "Changes apply at once. Flight and deck keys may share a key; Delete clears an alternate.",
             left, box.Y + 43, width, 12, bindingNotice.StartsWith("CONFLICT", StringComparison.Ordinal) ? Ink.Red : Ink.Amber);
