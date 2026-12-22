@@ -39,7 +39,7 @@ def inspect(root):
             if type(part[field]) not in (float, int) or not low < part[field] < high:
                 raise ValueError(f"{name}: invalid {field} socket")
 
-    names = {p.stem for p in root.glob("*.png")} - {"Display", "Mono"}
+    names = {p.stem for p in root.glob("*.png")} - {"Display", "Text"}
     if names != SHEETS.keys():
         raise ValueError(f"Missing or unreferenced sheets: {names ^ SHEETS.keys()}")
     hardware = json.loads(HARDWARE.read_text())
