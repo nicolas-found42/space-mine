@@ -17,7 +17,7 @@ internal sealed partial class FarClaimGame
         var destination = campaign.Spec(relief.Destination);
         var loaded = relief.Phase == ReliefPhase.Loaded;
         Surface(new(63, 378, 895, 270));
-        Section(loaded ? "RELIEF CRATES ABOARD" : "REGISTRY RELIEF HAUL", 85, 402, Ink.Mint, Mark.Charter);
+        Section(loaded ? "RELIEF CRATES ABOARD" : "REGISTRY RELIEF HAUL", 85, 402);
         draw.Head(loaded ? $"Deliver to {destination.Name}" : "One paid run to get flying", 84, 432, 32, Ink.Text);
         DrawTrimmed($"{refuge.Name.ToUpperInvariant()} → {destination.Name.ToUpperInvariant()} · {relief.Units} T SEALED CRATES",
             85, 492, 850, 16, Ink.Text);
@@ -27,13 +27,13 @@ internal sealed partial class FarClaimGame
         if (loaded)
         {
             Control(new(64, 671, 338, 42), "LOCATE RELIEF BERTH", () => { selectedSector = relief.Destination; Navigate(Deck.Atlas); },
-                style: ControlStyle.Primary, glyph: Mark.Transit, primaryFocus: true);
+                style: ControlStyle.Primary, primaryFocus: true);
             return true;
         }
         var blocker = !docked ? $"DOCK AT {refuge.Name.ToUpperInvariant()} TO LOAD" :
             campaign.Flagship.Sector != relief.Refuge ? "FLAGSHIP IS NOT AT THIS BERTH" : null;
         Control(new(64, 671, 338, 42), "ACCEPT RELIEF HAUL", () => Apply(new AcceptRelief(relief.Posted)),
-            blocker is null && campaign.CanAcceptRelief, style: ControlStyle.Primary, glyph: Mark.Charter,
+            blocker is null && campaign.CanAcceptRelief, style: ControlStyle.Primary,
             primaryFocus: true, disabledReason: blocker);
         return true;
     }

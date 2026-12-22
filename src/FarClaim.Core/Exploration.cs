@@ -134,7 +134,7 @@ public sealed partial class Campaign
         EmitFact(SettlementFactKind.SurveyObserved, $"anomaly:{anomaly.Id}", $"anomaly:{anomaly.Id}:lead",
             actor: "probe", receiver: cmd.Sector.Value.ToString(), quantity: 1, origin: cmd.Sector,
             destination: cmd.Sector, detail: $"kind={kind};stages={stages}");
-        return ActionResult.Accept($"Scan probe triangulated {kind} ({stages}-stage site) in {Spec(cmd.Sector).Name}.{supplied}");
+        return ActionResult.Accept($"Scan probe found a {Words(kind).ToLowerInvariant()} in {Spec(cmd.Sector).Name}, {stages} stage{(stages == 1 ? "" : "s")} to work.{supplied}");
     }
 
     private ActionResult WorkAnomaly(ResolveAnomaly cmd)

@@ -15,7 +15,7 @@ internal sealed partial class FarClaimGame
         {
             var offer = posting.Offer;
             var remaining = Math.Max(0, (posting.Until - campaign.State.Tick + Campaign.TicksPerSecond - 1) / Campaign.TicksPerSecond);
-            Section($"{PostingName(offer.Duty)} · {campaign.Spec(offer.Source).Name} → {campaign.Spec(offer.Depot).Name}", 489, 306, Ink.Text);
+            Section($"{PostingName(offer.Duty)} · {campaign.Spec(offer.Source).Name} → {campaign.Spec(offer.Depot).Name}", 489, 306);
             draw.Right($"{remaining}s left in term", 1369, 307, 15, Ink.Dim);
             DrawTrimmed(DisplayStatus(ship.Status), 489, 350, 880, 15, ship.Voyage == Voyage.Waiting ? Ink.Amber : Ink.Dim);
             Meter(489, 337, 880, 4, remaining / (float)Math.Max(1, offer.Seconds), Ink.Amber);
@@ -73,20 +73,6 @@ internal sealed partial class FarClaimGame
         PostingDuty.AssayTender => "Assay tender",
         PostingDuty.Escort => "Escort",
         _ => "Packet carrier"
-    };
-
-    private static Color PostingTint(PostingDuty duty) => duty switch
-    {
-        PostingDuty.AssayTender => Cyan,
-        PostingDuty.Escort => Ink.Red,
-        _ => Ink.Amber
-    };
-
-    private static Mark PostingMark(PostingDuty duty) => duty switch
-    {
-        PostingDuty.AssayTender => Mark.Prospect,
-        PostingDuty.Escort => Mark.Escort,
-        _ => Mark.Haul
     };
 
     private string PostingWardName(PostingOffer offer) =>

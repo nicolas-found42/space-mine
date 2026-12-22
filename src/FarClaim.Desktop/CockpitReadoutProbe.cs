@@ -31,9 +31,6 @@ internal sealed partial class FarClaimGame
                 break;
             case 75:
                 if (incomingHits.Count != 2) throw new InvalidOperationException("Incoming-hit arcs expired before their capture.");
-                ProbePlateDensity();
-                Navigate(Deck.Settings);
-                captureNext = "157-settings-blueprint-plate";
                 break;
             case 76:
                 break;

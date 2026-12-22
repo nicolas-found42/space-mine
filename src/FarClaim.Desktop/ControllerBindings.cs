@@ -109,12 +109,11 @@ internal sealed partial class FarClaimGame
     private void DrawControllerBindings(Rectangle box, bool spacious)
     {
         var left = box.X + 18;
-        Section("FLIGHT BUTTONS", left, box.Y + 16, Ink.Amber, Mark.Drive);
         var preset = PadPresetInfo.FromId(settings.PadPreset);
-        Control(new(box.Right - 668, box.Y + 7, 235, 32), "PAD PRESET", CyclePadPreset,
-            style: ControlStyle.Secondary,
+        Control(new(box.Right - 474, box.Y + 5, 254, 32), "PAD PRESET", CyclePadPreset,
+            style: ControlStyle.Cycle,
             visible: $"PRESET · {preset.Name.ToUpperInvariant()}");
-        Control(new(box.Right - 211, box.Y + 7, 189, 32), "RESET FLIGHT BUTTONS", () =>
+        Control(new(box.Right - 211, box.Y + 5, 193, 32), "RESET FLIGHT BUTTONS", () =>
         {
             bindings.ResetFlightButtons();
             ApplyPadPreset(PadPresetInfo.Standard);
@@ -126,16 +125,18 @@ internal sealed partial class FarClaimGame
             ? $"Press a controller button for {FlightLabel(action)} (Start cancels), or select another row to swap with {FlightKey(action)}."
             : padBindingNotice.Length > 0 ? padBindingNotice
             : "Select an action, then press any button; its old action takes the freed one. Start and View stay with the menus.";
-        DrawTrimmed(instruction, left, box.Y + 44, box.Width - 36, 13, Ink.Amber);
+        DrawTrimmed(instruction, left, box.Y + 47, box.Width - 36, 13, pendingPadSwap is not null || padBindingNotice.Length > 0 ? Ink.Amber : Ink.Dim);
         var height = spacious ? 63 : 34;
         var width = (box.Width - 46) / 2;
         for (var i = 0; i < InputBindings.FlightActions.Length; i++)
         {
             var (key, label) = InputBindings.FlightActions[i];
-            var bounds = new Rectangle(left + i / 7 * (width + 10), box.Y + 68 + i % 7 * height, width, height - 4);
+            var bounds = new Rectangle(left + i / 7 * (width + 10), box.Y + 70 + i % 7 * height, width, height - 4);
             Control(bounds, $"FLIGHT BUTTON {label}", () => ChooseFlightButton(key),
-                selected: pendingPadSwap == key, visible: label, shortcut: FlightKey(key),
+                selected: pendingPadSwap == key, style: ControlStyle.Item, visible: label, shortcut: FlightKey(key),
                 accessibleText: $"{label}, {FlightKey(key)}" + (pendingPadSwap == key ? ", selected for swap" : ""));
+            if (pendingPadSwap == key) Frame(bounds, Ink.Amber);
+            else draw.Rect(bounds.X, bounds.Bottom + 1, bounds.Width, 1, Ink.Line);
         }
     }
 

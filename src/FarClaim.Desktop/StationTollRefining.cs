@@ -20,7 +20,7 @@ internal sealed partial class FarClaimGame
         var quote = campaign.QuoteTollRefining(at);
         var label = quote.Ore >= 2 ? $"TOLL {quote.Ore} T · {quote.Toll} CR" : "TOLL REFINE ORE";
         Control(new(x, y, 236, 27), label, () => Apply(new TollRefine(at)), quote.Blocker is null,
-            style: ControlStyle.Secondary, glyph: Mark.Refinery, disabledReason: quote.Blocker,
+            style: ControlStyle.Secondary, disabledReason: quote.Blocker,
             accessibleText: quote.Ore >= 2
                 ? $"Toll refine {quote.Ore} tonnes of ore into {quote.Alloy} tonnes of alloy for {quote.Toll} credits"
                 : "Toll refine ore");

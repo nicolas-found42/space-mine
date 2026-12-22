@@ -77,7 +77,7 @@ internal sealed partial class FarClaimGame
             selectedSector = depot;
             SelectFluxCellTicket();
             Navigate(Deck.Station);
-        }, glyph: Mark.Cells, tint: cells == 0 ? Ink.Amber : Cyan,
+        },
             visible: $"VIEW {campaign.Spec(depot).Mark} FUEL DEPOT · {cells} T");
     }
 }

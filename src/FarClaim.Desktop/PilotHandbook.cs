@@ -90,25 +90,20 @@ internal sealed partial class FarClaimGame
         var hint = controllerActive ? ControllerDeckHint :
             $"Campaign paused. {Shortcut(Bind.Back)} returns to flight · {Shortcut(Bind.HelpGuide)} switches flight guides.";
         Heading("Pilot handbook", hint);
-        Control(new(38, 210, 260, 37), "CONTROL GUIDE", () => handbookPage = HandbookPage.Controls,
-            selected: handbookPage == HandbookPage.Controls, glyph: Mark.Pilot, visible: "FLIGHT CONTROLS");
-        Control(new(314, 210, 260, 37), "CHECKOUT GUIDE", () => handbookPage = HandbookPage.Checkout,
-            selected: handbookPage == HandbookPage.Checkout, glyph: Mark.Check, visible: "WAKE CHECK-OUT");
-        Control(new(590, 210, 260, 37), "CONTROLLER GUIDE", () => handbookPage = HandbookPage.Controller,
-            primaryFocus: handbookPage == HandbookPage.Controller,
-            selected: handbookPage == HandbookPage.Controller, glyph: Mark.Menu, visible: "CONTROLLER");
-        Control(new(866, 210, 260, 37), "PHYSICS GUIDE", () => handbookPage = HandbookPage.Physics,
-            selected: handbookPage == HandbookPage.Physics, glyph: Mark.Drive, visible: "SHIP PHYSICS");
+        void Tab(int index, string label, string caption, HandbookPage page) =>
+            Control(new(38 + index * 184, 208, 176, 38), label, () => handbookPage = page, selected: handbookPage == page,
+                primaryFocus: page == HandbookPage.Controller && handbookPage == page, style: ControlStyle.Tab, visible: caption);
+        Tab(0, "CONTROL GUIDE", "FLIGHT CONTROLS", HandbookPage.Controls);
+        Tab(1, "CHECKOUT GUIDE", "WAKE CHECK-OUT", HandbookPage.Checkout);
+        Tab(2, "FIRST ORDER GUIDE", "FIRST ORDER", HandbookPage.FirstOrder);
+        Tab(3, "CONTROLLER GUIDE", "CONTROLLER", HandbookPage.Controller);
+        Tab(4, "PHYSICS GUIDE", "SHIP PHYSICS", HandbookPage.Physics);
+        Tab(5, "WHAT'S NEW GUIDE", "WHAT'S NEW", HandbookPage.WhatsNew);
+        draw.Rect(38, 246, 1364, 1, Ink.Line);
         if (handbookPage == HandbookPage.Controls)
-            Control(new(1142, 210, 260, 37), "TOGGLE FLIGHT GUIDE", ToggleFlightGuide,
-                style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: controllerActive ? null : Shortcut(Bind.HelpGuide),
+            Control(new(1162, 206, 240, 36), "TOGGLE FLIGHT GUIDE", ToggleFlightGuide,
+                shortcut: controllerActive ? null : Shortcut(Bind.HelpGuide),
                 visible: advancedHelm ? "BASIC FLIGHT" : "ADVANCED FLIGHT");
-
-        if (handbookPage is HandbookPage.Checkout or HandbookPage.FirstOrder)
-            Control(new(1142, 210, 260, 37), "FIRST ORDER GUIDE", () => handbookPage = HandbookPage.FirstOrder,
-                selected: handbookPage == HandbookPage.FirstOrder, glyph: Mark.Fleet, visible: "OUTFIT & FIRST ORDER");
-        Control(new(1180, 118, 222, 40), "WHAT'S NEW GUIDE", () => handbookPage = HandbookPage.WhatsNew,
-            selected: handbookPage == HandbookPage.WhatsNew, glyph: Mark.Charter, visible: "WHAT'S NEW");
         if (handbookPage == HandbookPage.WhatsNew)
         {
             DrawWhatsNewPage();
@@ -169,18 +164,18 @@ internal sealed partial class FarClaimGame
     {
         if (!spacious)
         {
-            draw.Text(section.Heading, left, row, 15, Cyan);
-            draw.Rect(left, row + 22, width, 1, Ink.Line);
-            row += 30;
+            draw.Head(section.Heading, left, row - 4, 20, Ink.Text);
+            draw.Rect(left, row + 26, width, 1, Ink.Line);
+            row += 38;
         }
-        var keyColumn = spacious ? 285 : 186;
-        var keySize = spacious ? 18 : 13;
-        var bodySize = spacious ? 19 : 14;
+        var keyColumn = spacious ? 285 : 160;
+        var keySize = spacious ? 18 : 15;
+        var bodySize = spacious ? 19 : 15;
         foreach (var (keys, description) in section.Rows)
         {
             var tags = keys.Where(key => !bindings.Map.TryGetValue(key, out var value) || value != Keys.None)
                 .Select(key => bindings.Map.ContainsKey(key) ? Shortcut(key) : key);
-            var caption = string.Join(" / ", tags);
+            var caption = string.Join(" · ", tags);
             if (handbookPage == HandbookPage.Controller)
             {
                 var at = left;
@@ -190,9 +185,9 @@ internal sealed partial class FarClaimGame
                     at += KeyWidth(key) + 12;
                 }
             }
-            else DrawTrimmed(caption, left, row, keyColumn - 12, keySize, Ink.Amber);
-            row += Math.Max(spacious ? WideHandbook ? 32 : 47 : 33,
-                DrawGuideParagraph(description, left + keyColumn, row, width - keyColumn, bodySize, Ink.Text) + 5);
+            else DrawTrimmed(caption, left, row, keyColumn - 12, keySize, Ink.Text);
+            row += Math.Max(spacious ? WideHandbook ? 32 : 47 : WideHandbook ? 33 : 48,
+                DrawGuideParagraph(description, left + keyColumn, row, width - keyColumn, bodySize, Ink.Dim) + 5);
         }
     }
 
@@ -218,8 +213,8 @@ internal sealed partial class FarClaimGame
         const int left = 55;
         Surface(new(38, 260, 756, 383));
         Surface(new(808, 260, 594, 383));
-        Section("FIRST SORTIE", left, 278, Cyan, Mark.Pilot);
-        Section("NEXT INVESTMENT", 828, 278, Ink.Amber, Mark.Station);
+        Section("FIRST SORTIE", left, 278);
+        Section("NEXT INVESTMENT", 828, 278);
         var rows = new (string Title, string Detail)[]
         {
             ("Survey the starter belt", "Use Survey to reveal nearby seams. One pulse can scan several rocks."),
@@ -233,7 +228,7 @@ internal sealed partial class FarClaimGame
             var y = 311 + i * 62;
             var done = CheckoutDone(i + 1);
             var status = done ? "DONE" : i + 1 == current ? "NOW" : "LATER";
-            draw.Text(status, left, y, 12, done ? Ink.Mint : i + 1 == current ? Ink.Amber : Ink.Dim);
+            draw.Text(status, left, y + 1, 14, done ? Ink.Mint : i + 1 == current ? Ink.Amber : Ink.Dim);
             draw.Text(rows[i].Title, left + 88, y, 16, Ink.Text);
             DrawTrimmed(rows[i].Detail, left + 88, y + 23, 621, 13, Ink.Dim);
         }
@@ -243,7 +238,7 @@ internal sealed partial class FarClaimGame
         var currentNeeds = campaign.EvaluateSideObjectives();
         if (currentNeeds.Count > 0)
         {
-            draw.Text(currentNeeds[0].Title.ToUpperInvariant(), 828, 520, 15, Ink.Amber);
+            draw.Text(currentNeeds[0].Title.ToUpperInvariant(), 828, 520, 15, Ink.Text);
             DrawGuideParagraph(currentNeeds[0].Hint, 828, 550, 549, 14, Ink.Dim);
         }
     }
@@ -251,12 +246,12 @@ internal sealed partial class FarClaimGame
     {
         var box = new Rectangle(38, 260, 1364, 380);
         Surface(box);
-        Section("AFTER THE FIRST SALE", 60, 282, Cyan, Mark.Fleet);
+        Section("AFTER THE FIRST SALE", 60, 282);
         const int left = 60;
         var width = box.Width - 44;
         if (campaign.State.CareerMilestones?.FirstAutonomousDelivery is { } delivery)
         {
-            draw.Head("First crew delivery received", left, 323, 35, Ink.Mint);
+            draw.Head("First crew delivery received", left, 323, 35, Ink.Text);
             var port = campaign.Spec(delivery.Sector).Name;
             DrawGuideParagraph(FirstOrderReceipt(delivery, port), left, 386, width, 19, Ink.Text);
             DrawGuideParagraph("A crew transfer completes when cargo is unloaded into a depot or Exchange. " +
@@ -283,7 +278,7 @@ internal sealed partial class FarClaimGame
                     SelectShip(campaign.Flagship);
                     service = ServicePage.Fittings;
                     OpenLocalStation();
-                }, campaign.Flagship.Docked, glyph: Mark.Yard,
+                }, campaign.Flagship.Docked,
                     disabledReason: campaign.Flagship.Docked ? null : "Dock to compare fittings.");
             actionLabel = "OPEN SHIPYARD";
             next = () =>
@@ -312,7 +307,7 @@ internal sealed partial class FarClaimGame
         draw.Head(title, left, 323, TextSizeInside(draw.Display, title, 35, width, 52), Ink.Text);
         DrawGuideParagraph(explanation, left, 386, width, 19, Ink.Dim);
         Control(new(left, 543, 480, 52), "FOLLOW FIRST ORDER STEP", next, disabled is null,
-            style: ControlStyle.Primary, glyph: Mark.Fleet, visible: actionLabel, primaryFocus: true, disabledReason: disabled);
+            style: ControlStyle.Primary, visible: actionLabel, primaryFocus: true, disabledReason: disabled);
     }
 
     private string FirstOrderReceipt(CareerLandmark delivery, string port)

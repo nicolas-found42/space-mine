@@ -177,7 +177,7 @@ internal sealed partial class FarClaimGame
             else
             {
                 draw.Rect(60, 586, 358, 1, Ink.Line);
-                Section("FLEET READINESS", 60, 602, Ink.Text);
+                Section("FLEET READINESS", 60, 602);
                 var idle = fleet.Count(h => h != campaign.Flagship && h.Order.Duty == Duty.Standby);
                 var wing = campaign.WingReadiness();
                 var local = fleet.Count(h => h.Sector == campaign.Flagship.Sector && h.TransitSeconds == 0);
@@ -341,8 +341,7 @@ internal sealed partial class FarClaimGame
                 selectedSector = routeAt;
                 ChooseAtlasLayer(ChartLayer.Routes);
                 Navigate(Deck.Atlas);
-            }, style: unchangedBlockedDraft ? ControlStyle.Primary : ControlStyle.Secondary,
-                glyph: Mark.Atlas, primaryFocus: unchangedBlockedDraft);
+            }, style: unchangedBlockedDraft ? ControlStyle.Primary : ControlStyle.Secondary, primaryFocus: unchangedBlockedDraft);
         else if (stockView is { } stockAt && ship.Withdrawal is null && ship.Freight is null)
             Control(new(1108, 330, 261, 34), stockBlocked ? "VIEW ORIGIN STOCK" : "VIEW DELIVERY DEPOT", () =>
             {
@@ -350,14 +349,14 @@ internal sealed partial class FarClaimGame
                 commodity = stockBlocked ? ship.Order.Material : ship.Shipment?.Material ?? ship.Order.Material;
                 service = ServicePage.Exchange;
                 Navigate(Deck.Station);
-            }, glyph: Mark.Depot);
+            });
         draw.Rect(489, 467, 880, 1, Ink.Line);
         if (fleetAux != FleetAux.None)
         {
             DrawFleetAuxPanel(ship, owner);
             return;
         }
-        Section(owner ? "Under your command" : "STANDING ORDERS", 489, 484, Ink.Text);
+        Section(owner ? "Under your command" : "STANDING ORDERS", 489, 484);
         var orderDraft = FleetOrderDraft();
         var pending = orderDraft != ship.Order;
         var orderLabel = pending ? "DRAFT" : "LIVE";
@@ -417,7 +416,7 @@ internal sealed partial class FarClaimGame
             {
                 var pick = item;
                 Control(new(x, 516, 118, 36), item.ToString().ToUpperInvariant(), () => orderDuty = pick, true, orderDuty == item,
-                    ControlStyle.Tab, DutyMarks[(int)item], pending: orderDuty == item && item != ship.Order.Duty);
+                    ControlStyle.Tab, pending: orderDuty == item && item != ship.Order.Duty);
                 x += 127;
             }
             Fill(OrderFields, Ink.Raised);
@@ -472,7 +471,7 @@ internal sealed partial class FarClaimGame
                 if (Apply(new Recruit(captured, ship.RequiredCrew)).Ok && !pointerActivation && ship.Crew >= ship.RequiredCrew)
                     focusOrderAfterRecruit = true;
             },
-                needsCrew, glyph: Mark.Fleet, visible: hire.Count > 0 ? $"HIRE {hire.Count} CREW · {hire.Cost:N0} CR" : null,
+                needsCrew, visible: hire.Count > 0 ? $"HIRE {hire.Count} CREW · {hire.Cost:N0} CR" : null,
                 primaryFocus: needsCrew, disabledReason: needsCrew ? null : "CREW COMPLEMENT FULL");
             var helmBlocker = HelmBlocker(ship);
             Control(new(1086, 678, 283, 42), "TAKE HELM", () => Apply(new SwitchFlagship(captured)),
@@ -486,7 +485,7 @@ internal sealed partial class FarClaimGame
         {
             var fuelBlocker = FuelTransferBlocker(ship);
             Control(new(935, 758, 211, 38), "DELIVER ONE FUEL CELL", () => Apply(new DeliverFuel(id)),
-                fuelBlocker is null, glyph: Mark.Cells, visible: fuelBlocker ?? $"TRANSFER CELL · +{HopsPerFuelCell} HOPS",
+                fuelBlocker is null, visible: fuelBlocker ?? $"TRANSFER CELL · +{HopsPerFuelCell} HOPS",
                 disabledReason: fuelBlocker);
             var canEditSettlement = IsCargoDuty(orderDuty) && mode is not (OrderMode.SellAboveReserve or OrderMode.MineUntilFull);
             var settlementBlocker =
@@ -494,10 +493,10 @@ internal sealed partial class FarClaimGame
             if (IsCargoDuty(orderDuty))
             {
             Control(new(797, 628, 130, 32), "DEPOT SETTLEMENT", () => sellFleetCargo = false,
-                canEditSettlement && !exchangeRequired, !willSell, ControlStyle.Tab, Mark.Depot, visible: "DEPOT",
+                canEditSettlement && !exchangeRequired, !willSell, ControlStyle.Tab, visible: "DEPOT",
                 disabledReason: exchangeRequired ? "FOREIGN BUYER NEEDS EXCHANGE SETTLEMENT" : settlementBlocker);
             Control(new(931, 628, 130, 32), "EXCHANGE SETTLEMENT", () => { sellFleetCargo = true; refineReturn = false; },
-                canEditSettlement, willSell, ControlStyle.Tab, Mark.Exchange, visible: "EXCHANGE",
+                canEditSettlement, willSell, ControlStyle.Tab, visible: "EXCHANGE",
                 disabledReason: settlementBlocker);
             }
             if (orderDuty == Duty.Mine)
@@ -532,9 +531,8 @@ internal sealed partial class FarClaimGame
         }
         var repairLabel = repair.Alloy > 0 ? $"REPAIR {repair.Price:N0} CR / {repair.Alloy} T ALLOY" :
             repair.Price > 0 ? $"REPAIR HULL / {repair.Price:N0} CR" : "REPAIR HULL";
-        Control(new(489, 758, 211, 38), repairLabel, () => Apply(new Repair(id, repair.Price, repair.Alloy)), repair.Blocker is null,
-            glyph: Mark.Yard, disabledReason: repair.Blocker);
-        Control(new(712, 758, 211, 38), "REFIT SHIP", () => { selectedSector = ship.Sector; service = ServicePage.Fittings; Navigate(Deck.Station); }, glyph: Mark.Core);
+        Control(new(489, 758, 211, 38), repairLabel, () => Apply(new Repair(id, repair.Price, repair.Alloy)), repair.Blocker is null, disabledReason: repair.Blocker);
+        Control(new(712, 758, 211, 38), "REFIT SHIP", () => { selectedSector = ship.Sector; service = ServicePage.Fittings; Navigate(Deck.Station); });
         Control(new(1158, 758, 211, 38), peaceBlocker is null ? "LOCATE ON ATLAS" : "REVIEW DIPLOMACY", () =>
         {
             selectedSector = ship.Sector;
@@ -542,8 +540,7 @@ internal sealed partial class FarClaimGame
             if (campaign.AssaultAwaitingWar(ship) is not { } banner) return;
             ChooseAtlasLayer(ChartLayer.Markets);
             OpenPostureReview(ship.Sector, banner, Relation.War);
-        }, style: peaceBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary,
-            glyph: peaceBlocker is null ? Mark.Atlas : Mark.Diplomacy);
+        }, style: peaceBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary);
         if (!owner) DrawHaulFuelPlan(ship);
     }
 
@@ -665,8 +662,8 @@ internal sealed partial class FarClaimGame
     private void DrawRouteTemplates(Ship ship)
     {
         draw.Rect(60, 586, 358, 1, Ink.Line);
-        Section("ROUTE TEMPLATES", 60, 602, Ink.Text);
-        draw.Right("One press sends the order", 418, 604, 13, Ink.Dim);
+        Section("ROUTE TEMPLATES", 60, 602);
+        if (settings.UiScalePercent <= 110) draw.Right("One press sends the order", 418, 604, 13, Ink.Dim);
         var production = EstimatedCellsPerMinute();
         var baseline = ship.Withdrawal is not null ? "FINISH WITHDRAWAL" :
             ship.Posting is not null ? "FINISH POSTING" :
@@ -881,7 +878,7 @@ internal sealed partial class FarClaimGame
         {
             var (tab, title, glyph) = tabs[i];
             Control(new(489 + i * 126, 478, 120, 34), title, () => fleetAux = tab,
-                true, fleetAux == tab, ControlStyle.Tab, glyph);
+                true, fleetAux == tab, ControlStyle.Tab);
         }
         switch (fleetAux)
         {
@@ -899,23 +896,23 @@ internal sealed partial class FarClaimGame
         var gov = campaign.State.Governance ?? new CompanyGovernance();
         var hireBlocker = campaign.Credits < Campaign.OfficerRecruitCost
             ? $"NEED {Campaign.OfficerRecruitCost} CR" : null;
-        Control(new(489, 526, 227, 36), $"CAPTAIN · {Campaign.OfficerRecruitCost} CR", () =>
+        Control(new(489, 526, 227, 36), $"HIRE CAPTAIN · {Campaign.OfficerRecruitCost} CR", () =>
             Apply(new RecruitOfficer($"Capt. {gov.NextOfficerId + 1}", OfficerRole.Captain, draftCaptainTrait)),
-            hireBlocker is null, glyph: Mark.Charter, disabledReason: hireBlocker);
-        Control(new(724, 526, 196, 36), HumanName(draftCaptainTrait), () => draftCaptainTrait = draftCaptainTrait switch
+            hireBlocker is null, disabledReason: hireBlocker);
+        Cycler(new(724, 526, 196, 36), HumanName(draftCaptainTrait), () => draftCaptainTrait = draftCaptainTrait switch
         {
             OfficerTrait.PrecisionCutter => OfficerTrait.ConvoyRunner,
             OfficerTrait.ConvoyRunner => OfficerTrait.GunneryChief,
             OfficerTrait.GunneryChief => OfficerTrait.SiegeBreaker,
             _ => OfficerTrait.PrecisionCutter
         });
-        Control(new(929, 526, 228, 36), $"STATION CHIEF · {Campaign.OfficerRecruitCost} CR", () =>
+        Control(new(929, 526, 228, 36), $"HIRE CHIEF · {Campaign.OfficerRecruitCost} CR", () =>
             Apply(new RecruitOfficer($"Chief {gov.NextOfficerId + 1}", OfficerRole.StationChief, draftChiefTrait)),
-            hireBlocker is null, glyph: Mark.Industry, disabledReason: hireBlocker);
-        Control(new(1165, 526, 204, 36), HumanName(draftChiefTrait), () =>
+            hireBlocker is null, disabledReason: hireBlocker);
+        Cycler(new(1165, 526, 204, 36), HumanName(draftChiefTrait), () =>
             draftChiefTrait = draftChiefTrait == OfficerTrait.ChiefMetallurgist ? OfficerTrait.Quartermaster : OfficerTrait.ChiefMetallurgist);
-        DrawTrimmed($"DATA {gov.OperationalData} · RESPEC DEBT {gov.RespecDebt} · AUTHORITY {gov.CharterAuthority} · POLICY {gov.Policy}",
-            489, 574, 880, 13, Ink.Dim);
+        DrawTrimmed("A captain runs one ship and a chief runs one station. The menus set the trait you hire for.",
+            489, 574, 630, 13, Ink.Dim);
         var oy = 602;
         if (gov.Officers.Count > 5)
         {
@@ -938,13 +935,13 @@ internal sealed partial class FarClaimGame
             draw.Card(new(489, oy - 3, 278, 36), Ink.Raised);
             var posting = o.AssignedShip is { } hull ? campaign.Find(hull)?.Name : o.AssignedSector is { } station
                 ? campaign.Spec(station).Name : null;
-            DrawTrimmed($"{o.Name} L{o.Level} · {o.Loyalty}% loyalty · {o.Trait}", 500, oy + 1, 256, 12,
+            DrawTrimmed($"{o.Name} · level {o.Level} · {o.Loyalty}% loyal", 500, oy + 1, 256, 13,
                 o.Loyalty < 30 ? Ink.Red : Ink.Text);
             var qualified = o.QualifyingDeliveries;
             var detail = o.Role == OfficerRole.Captain
-                ? $"{posting ?? "Available"} · M {qualified.Mining} / F {qualified.Freight} / S {qualified.Salvage}"
+                ? $"{posting ?? "Available"} · Mine {qualified.Mining}, haul {qualified.Freight}, salvage {qualified.Salvage}"
                 : $"{posting ?? "Available"} · {o.Xp} XP";
-            DrawTrimmed(detail, 500, oy + 16, 256, 13, loyaltyTint);
+            DrawTrimmed(detail, 500, oy + 16, 256, 13, Ink.Dim);
             var assignBlocker = o.Role == OfficerRole.StationChief && campaign.At(selectedSector).Port is not { Owner: Banner.Freehold }
                 ? "SELECT AN OWNED PORT" : null;
             var pendingTransfer = reviewingCaptain == o.Id && reviewingCaptainShip == ship.Id;
@@ -964,11 +961,11 @@ internal sealed partial class FarClaimGame
                     reviewingCaptain = o.Id;
                     reviewingCaptainShip = ship.Id;
                 }
-            }, assignBlocker is null, pendingTransfer, glyph: Mark.Fleet, disabledReason: assignBlocker);
+            }, assignBlocker is null, pendingTransfer, disabledReason: assignBlocker);
             var bonusBlocker = campaign.Credits < 100 ? "NEED 100 CR" : null;
             Control(new(1037, oy, 155, 30), "BONUS 100 CR", () => Apply(new RewardOfficer(o.Id, 100)),
-                bonusBlocker is null, glyph: Mark.Credits, disabledReason: bonusBlocker);
-            Control(new(1200, oy, 169, 30), "RETURN TO ROSTER", () => Apply(new AssignOfficer(o.Id)), posting is not null, glyph: Mark.Fleet,
+                bonusBlocker is null, disabledReason: bonusBlocker);
+            Control(new(1200, oy, 169, 30), "RETURN TO ROSTER", () => Apply(new AssignOfficer(o.Id)), posting is not null,
                 disabledReason: "NO ACTIVE ASSIGNMENT TO END");
             oy += 40;
         }
@@ -987,7 +984,7 @@ internal sealed partial class FarClaimGame
         }
         else
         {
-            DrawTrimmed("M/F/S: mining, freight, salvage deliveries", 842, 802, 526, 13, Ink.Dim);
+            DrawTrimmed("Deliveries count toward a mining, freight or salvage certificate.", 842, 802, 526, 13, Ink.Dim);
             DrawTrimmed($"{Campaign.CaptainCertificationDeliveries} deliveries of {Campaign.CaptainCertificationMinimumTons} t each to qualify.",
                 842, 819, 526, 13, Ink.Dim);
         }
@@ -1005,13 +1002,13 @@ internal sealed partial class FarClaimGame
         var hasYard = campaign.At(homeYard).Port is { Owner: Banner.Freehold, Integrity: > 0 } yp && yp.Has(Facility.Shipyard);
         var yardBlocker = hasYard ? null : "NEED AN OWNED SHIPYARD";
         var order = ship.Order.Duty == Duty.Standby ? new Order(Duty.Patrol, homeYard, homeYard) : ship.Order;
-        Control(new(929, 526, 222, 34), $"HULL · {Catalog.Ship(squadronDraftHull).Name}", () =>
-            squadronDraftHull = NextEnum(squadronDraftHull), true, glyph: Mark.Fleet);
-        Control(new(1159, 526, 210, 34), $"TARGET · {squadronDraftCount} HULLS", () =>
+        Cycler(new(929, 526, 222, 34), $"HULL · {Catalog.Ship(squadronDraftHull).Name}", () =>
+            squadronDraftHull = NextEnum(squadronDraftHull));
+        Cycler(new(1159, 526, 210, 34), $"TARGET · {squadronDraftCount} HULL{(squadronDraftCount == 1 ? "" : "S")}", () =>
             squadronDraftCount = squadronDraftCount % 12 + 1, true);
         Control(new(489, 567, 432, 34), $"CREATE {order.Duty} SQUADRON · {campaign.Spec(homeYard).Mark}", () =>
             Apply(new CreateSquadron($"Wing {campaign.State.NextSquadronId + 1}", homeYard,
-                order, squadronDraftHull, squadronDraftCount)), yardBlocker is null, glyph: Mark.Fleet, disabledReason: yardBlocker);
+                order, squadronDraftHull, squadronDraftCount)), yardBlocker is null, disabledReason: yardBlocker);
         DrawTrimmed($"{campaign.Spec(order.Source).Name} → {campaign.Spec(order.Destination).Name}",
             933, 578, 435, 13, Ink.Dim);
         var y = 615;
@@ -1039,10 +1036,10 @@ internal sealed partial class FarClaimGame
                 500, y + 4, 314, 13, Ink.Text);
             var assignBlocker = ship.Id == campaign.State.Flagship ? "FLAGSHIP IS MANUAL" : null;
             Control(new(835, y, 244, 30), "ASSIGN SHIP", () => Apply(new AssignToSquadron(squad.Id, ship.Id)),
-                assignBlocker is null, glyph: Mark.Fleet, disabledReason: assignBlocker);
+                assignBlocker is null, disabledReason: assignBlocker);
             Control(new(1089, y, 176, 30), "REINFORCE", () => Apply(new ReinforceSquadron(squad.Id)),
-                true, glyph: Mark.Yard);
-            Control(new(1273, y, 96, 30), "CLONE", () => Apply(new CloneSquadron(squad.Id)), true, glyph: Mark.Fleet,
+                true);
+            Control(new(1273, y, 96, 30), "CLONE", () => Apply(new CloneSquadron(squad.Id)), true,
                 accessibleText: $"Clone {squad.Name} and queue its hulls");
             y += 42;
         }
@@ -1051,8 +1048,9 @@ internal sealed partial class FarClaimGame
     private void DrawFleetOverheat(Ship ship)
     {
         var gunType = Campaign.WeaponDamageType(ship.Fit.Gun);
-        DrawTrimmed($"SHIP {ship.Name} · PASTE {ship.RepairPaste} · GUN {Catalog.Part(ship.Fit.Gun).Name} DMG {Campaign.DamageTag(ship.Fit.Gun)} · SHIELD ×{Campaign.DamageMultiplier(gunType, true):0.00} · HULL ×{Campaign.DamageMultiplier(gunType, false):0.00}",
-            489, 528, 880, 13, Ink.Amber);
+        DrawTrimmed($"{Catalog.Part(ship.Fit.Gun).Name} · {Campaign.DamageTag(ship.Fit.Gun)} damage · ×{Campaign.DamageMultiplier(gunType, true):0.00} to shields, ×{Campaign.DamageMultiplier(gunType, false):0.00} to hull",
+            489, 526, 640, 15, Ink.Text);
+        Fact(1139, 526, 230, "Repair paste", $"{ship.RepairPaste}");
         var slots = new[] { Slot.Drive, Slot.Beam, Slot.Shield, Slot.Gun };
         var oy = 562;
         var phase = reducedMotion ? 0f : worldTime * 24f;
@@ -1062,24 +1060,24 @@ internal sealed partial class FarClaimGame
             var ovh = Campaign.IsOverheated(ship, s);
             var wear = Campaign.GetModuleWear(ship, s);
             var burned = Campaign.IsModuleBurnedOut(ship, s);
-            var stateColor = burned ? Ink.Red : ovh ? Ink.Amber : Ink.Mint;
             draw.Card(new(489, oy - 3, 640, 38), Ink.Raised);
-            draw.Text($"{s.ToString().ToUpperInvariant()}  WEAR {wear:0}%", 502, oy + 2, 13, burned ? Ink.Red : ovh ? Ink.Amber : Ink.Text);
-            draw.Bar(502, oy + 22, 606, 6, wear / 100f, burned ? Ink.Red : wear > 60f ? Ink.Amber : Ink.Mint, Ink.Line);
-            var toggleLabel = burned ? "BURNED OUT" : ovh ? "OVERHEATING (+45%)" : "ENABLE OVERHEAT";
-            Control(new(1139, oy, 230, 34), toggleLabel, () => Apply(new ToggleOverheat(ship.Id, s)), !burned, ovh,
-                glyph: Mark.Core, disabledReason: burned ? "BURNED OUT · REPAIR AT YARD OR PASTE" : null);
+            draw.Text(s.ToString(), 502, oy, 15, Ink.Text);
+            draw.Right($"{wear:0}% worn", 1108, oy, 15, burned ? Ink.Red : wear > 60f ? Ink.Amber : Ink.Dim);
+            draw.Bar(502, oy + 24, 606, 4, wear / 100f, burned ? Ink.Red : wear > 60f ? Ink.Amber : Ink.Dim, Ink.Line);
+            var toggleLabel = burned ? "BURNED OUT" : "OVERHEAT";
+            Control(new(1139, oy, 230, 34), toggleLabel, () => Apply(new ToggleOverheat(ship.Id, s)), !burned, ovh, ControlStyle.Toggle,
+                accessibleText: $"Overheat {s} {(ovh ? "on" : "off")}", disabledReason: burned ? "BURNED OUT · REPAIR AT YARD OR PASTE" : null);
             oy += 44;
         }
         var pasteBlocker = !campaign.CanServiceAtYard(ship) ? "DOCK AT A SERVICE YARD" :
             campaign.Credits < Campaign.RepairPastePrice ? $"NEED {Campaign.RepairPastePrice} CR" : null;
-        Control(new(489, 742, 424, 38), $"BUY PASTE ({Campaign.RepairPastePrice} CR)",
-            () => Apply(new BuyRepairPaste(ship.Id, 1)), pasteBlocker is null, glyph: Mark.Cells, disabledReason: pasteBlocker);
+        Control(new(489, 742, 424, 38), $"BUY PASTE · {Campaign.RepairPastePrice} CR",
+            () => Apply(new BuyRepairPaste(ship.Id, 1)), pasteBlocker is null, disabledReason: pasteBlocker);
         var applyBlocker = ship.RepairPaste <= 0 ? "NO REPAIR PASTE" :
             (ship.ModuleWear?.Max() ?? 0f) <= 0 ? "NO MODULE WEAR" : null;
-        Control(new(929, 742, 440, 38), "APPLY PASTE (-50%)",
-            () => Apply(new ApplyRepairPaste(ship.Id)), applyBlocker is null, glyph: Mark.Yard, disabledReason: applyBlocker);
-        DrawTrimmed("OVERHEAT +45% OUTPUT · +14 WEAR/S · +6 HEAT/S · BURNED OUT AT 100%", 489, 792, 880, 13, Ink.Dim);
+        Control(new(929, 742, 440, 38), "APPLY PASTE · HALVES WEAR",
+            () => Apply(new ApplyRepairPaste(ship.Id)), applyBlocker is null, disabledReason: applyBlocker);
+        DrawTrimmed("Overheat adds 45% output, 14 wear and 6 heat a second. A module burns out at 100% wear.", 489, 792, 880, 13, Ink.Dim);
     }
 
     private void DrawCorridorCrisisPanel(CorridorCrisisSummary crisis)
@@ -1089,7 +1087,7 @@ internal sealed partial class FarClaimGame
         var leverageBlocker = cost > campaign.Credits ? $"NEED {cost - campaign.Credits:N0} CR" : null;
         var tacticalSector = campaign.QuoteTacticalCrisisSector();
         var tacticalBlocker = tacticalSector is not null ? null : "NEED ESCORT, BATTERY, OR PRISM/STASIS HULL";
-        Section("CORRIDOR CRISIS", 60, 602, Ink.Red, Mark.Warning);
+        Section("CORRIDOR CRISIS", 60, 602, Ink.Red);
         draw.Card(new(60, 628, 360, 68), Ink.Raised);
         var warning = crisis.Kind switch
         {
@@ -1109,7 +1107,7 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(payment, 72, 661, 336, 14, Ink.Text);
         Control(new(60, 702, 360, 32), "TACTICAL STEEL", () =>
             Apply(new RespondToCrisis(CorridorCrisisResponse.TacticalSteel, tacticalSector, 0)),
-            tacticalBlocker is null, glyph: Mark.Battery, disabledReason: tacticalBlocker);
+            tacticalBlocker is null, disabledReason: tacticalBlocker);
         var price = cost > 0 ? $"{cost:N0} CR" : terms is { Cells: > 0 } ? "QUOTA" : "TREATY";
         Control(new(60, 740, 360, 32), "INDUSTRIAL LEVERAGE", () =>
         {
@@ -1119,8 +1117,7 @@ internal sealed partial class FarClaimGame
                 return;
             }
             Apply(new RespondToCrisis(CorridorCrisisResponse.IndustrialLeverage, selectedSector, cost));
-        }, leverageBlocker is null && terms != null, visible: $"INDUSTRIAL LEVERAGE · {price}",
-            glyph: Mark.Exchange, disabledReason: leverageBlocker);
+        }, leverageBlocker is null && terms != null, visible: $"INDUSTRIAL LEVERAGE · {price}", disabledReason: leverageBlocker);
     }
 
 }

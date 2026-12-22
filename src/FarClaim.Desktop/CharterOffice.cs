@@ -102,7 +102,7 @@ internal sealed partial class FarClaimGame
                 }
                 else RedeemDisplayedCommission(next);
             }, canFile || next is not null,
-            style: log.Won && !canFile ? ControlStyle.Secondary : ControlStyle.Primary, glyph: Mark.Charter,
+            style: log.Won && !canFile ? ControlStyle.Secondary : ControlStyle.Primary,
             visible: action, primaryFocus: canFile || next is not null,
             disabledReason: campaign.State.Revocation is not null ? "CHARTER REVOKED"
                 : !canRedeem ? "NO AWARD EARNED YET · DELIVER A CHARTER GOAL"
@@ -129,12 +129,12 @@ internal sealed partial class FarClaimGame
             {
                 if (campaign.Find(run.Ship) is { Alive: true } carrier) SelectShip(carrier);
                 Navigate(Deck.Fleet);
-            }, true, glyph: Mark.Fleet);
+            }, true);
         }
         if (branch == Branch.Passage && campaign.CouncilUnlocked && !log.Won)
         {
             Control(new(1003, 240, 367, 35), charterCouncilOpen ? "BACK TO PASSAGE CHARTERS" : "FLAGSHIP COUNCIL",
-                () => charterCouncilOpen = !charterCouncilOpen, true, glyph: Mark.Charter);
+                () => charterCouncilOpen = !charterCouncilOpen, true);
             if (charterCouncilOpen)
             {
                 DrawFlagshipCouncil();
@@ -149,8 +149,7 @@ internal sealed partial class FarClaimGame
             {
                 var nextPath = NextEnum(campaign.State.RatificationPath);
                 Control(new(965, 239, 405, 38), $"VICTORY PATH · {ratification.Name.ToUpperInvariant()}",
-                    () => Apply(new SelectRatificationPath(nextPath)), log.CampaignHolds == 0,
-                    glyph: Mark.Charter, disabledReason: log.CampaignHolds > 0 ? "PATH LOCKED DURING HOLD" : null);
+                    () => Apply(new SelectRatificationPath(nextPath)), log.CampaignHolds == 0, disabledReason: log.CampaignHolds > 0 ? "PATH LOCKED DURING HOLD" : null);
             }
         }
         if (titleClear) draw.Right($"{remaining} UNFILED · {rewards:N0} CR BASE REWARDS LEFT", 1370, 254, 15, Ink.Dim);
@@ -336,7 +335,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed($"PLEDGED · {ProofEndpoints(proof.Offer)} · {description}", 398, 816, 746, 13, tint);
         }
         Control(new(1150, 807, 222, 31), "CHOOSE RELAYS",
-            () => charterProofDraft = progress.CorridorProof?.Offer ?? lot, true, glyph: Mark.Relay);
+            () => charterProofDraft = progress.CorridorProof?.Offer ?? lot, true);
     }
 
     private void DrawCustomCorridorProof(CorridorOffer draft, CorridorOffer fallback)
@@ -351,7 +350,7 @@ internal sealed partial class FarClaimGame
         }
         var mode = draft.Mode == CorridorEvidence.FrontierDelivery ? "FRONTIER DELIVERY" : "RESERVE ENDURANCE";
         Control(new(398, 733, 260, 34), mode,
-            () => charterProofDraft = draft with { Mode = NextEnum(draft.Mode) }, true, glyph: Mark.Relay);
+            () => charterProofDraft = draft with { Mode = NextEnum(draft.Mode) }, true);
         Control(new(670, 733, 340, 34), $"FIRST · {campaign.Spec(draft.First).Name.ToUpperInvariant()}",
             () => charterProofDraft = draft with { First = NextRelay(relays, draft.First, draft.Second) }, true);
         Control(new(1022, 733, 348, 34), $"SECOND · {campaign.Spec(draft.Second).Name.ToUpperInvariant()}",
@@ -362,7 +361,7 @@ internal sealed partial class FarClaimGame
             {
                 Apply(new PledgeCorridor(draft.Mode, draft.First, draft.Second));
                 charterProofDraft = null;
-            }, true, glyph: Mark.Charter, style: ControlStyle.Primary);
+            }, true, style: ControlStyle.Primary);
         Control(new(898, 788, 210, 35), "BACK TO SUGGESTIONS", () => charterProofDraft = null, true);
     }
 
@@ -389,16 +388,6 @@ internal sealed partial class FarClaimGame
         return (canReplace ? "RESTORE RELAYS OR PLEDGE AGAIN" : "RESTORE PLEDGED RELAYS", Ink.Amber);
     }
 
-    private static Mark CharterRewardMark(CharterRewardKind kind) => kind switch
-    {
-        CharterRewardKind.Cash => Mark.Credits,
-        CharterRewardKind.Blueprint => Mark.Yard,
-        CharterRewardKind.Officer => Mark.Fleet,
-        CharterRewardKind.Probes => Mark.Scanner,
-        CharterRewardKind.HubLicense => Mark.Station,
-        _ => Mark.Charter
-    };
-
     private void DrawCharterRewardTray(int award)
     {
         if (award < 0 || award >= Campaign.Charters.Count) return;
@@ -423,8 +412,7 @@ internal sealed partial class FarClaimGame
             var selected = offer;
             Control(new(x, 747, width - 12, 34), offer.Label, () =>
                     Apply(new ChooseCharterReward(award, selected.Kind, selected.Cash)),
-                offer.Blocker is null, style: i == 0 ? ControlStyle.Primary : ControlStyle.Secondary,
-                glyph: CharterRewardMark(offer.Kind), rewardChoice: true, disabledReason: offer.Blocker);
+                offer.Blocker is null, style: i == 0 ? ControlStyle.Primary : ControlStyle.Secondary, rewardChoice: true, disabledReason: offer.Blocker);
             var detail = offer.Blocker ?? (offer.Cash > 0
                 ? $"{offer.Cash:N0} CR · PAID ON FILING"
                 : $"{offer.Kind.ToString().ToUpperInvariant()} · GRANTED ON FILING");
@@ -445,7 +433,7 @@ internal sealed partial class FarClaimGame
             var x = 398 + 247 * index;
             Control(new(x, 746, 238, 34), index == 0 ? "TAKE CASH" : "TAKE HUB LICENSE",
                 () => Apply(new ChooseCharterReward(Campaign.WakeAward, grant.Kind, grant.Cash)),
-                grant.Blocker is null, glyph: CharterRewardMark(grant.Kind), rewardChoice: true,
+                grant.Blocker is null, rewardChoice: true,
                 disabledReason: grant.Blocker);
             DrawGuideParagraph(grant.Blocker ?? grant.Label, x, 786, 237, 13,
                 grant.Blocker is null ? Ink.Dim : Ink.Amber);
@@ -458,7 +446,7 @@ internal sealed partial class FarClaimGame
             var x = 892 + 247 * index;
             Control(new(x, 746, 238, 34), index == 0 ? "FIT FAR-FIELD ARRAY" : "TAKE SPOT FREIGHT",
                 () => Apply(new FileCharter(Campaign.WakeAward, use, offer.Terms)),
-                offer.Blocker is null, glyph: index == 0 ? Mark.Scanner : Mark.Haul, rewardChoice: true,
+                offer.Blocker is null, rewardChoice: true,
                 disabledReason: offer.Blocker);
             var balance = offer.Payout - offer.Cost;
             var detail = offer.Blocker ?? (offer.Buyer is { } buyer
@@ -484,7 +472,6 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(offer.Benefit, x + 18, 426, 434, 15, Ink.Dim);
             Control(new(x + 18, 459, 434, 38), offer.Issued ? "LICENSE ISSUED" : "ISSUE LICENSE",
                 () => Apply(new ChooseCouncilLicense(license)), !offer.Issued && offer.Blocker is null,
-                glyph: license == CouncilLicense.SurveyAuthority ? Mark.Scanner : Mark.Haul,
                 disabledReason: offer.Issued ? "LICENSE ALREADY ISSUED" : offer.Blocker);
             if (offer.Blocker is { } blocker)
                 DrawTrimmed(blocker, x + 18, 513, 434, 14, Ink.Amber);

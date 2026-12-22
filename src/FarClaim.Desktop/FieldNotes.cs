@@ -306,7 +306,7 @@ internal sealed partial class FarClaimGame
             if (showPlan) { ToggleCompanyPlan(); return; }
             LeaveTraining(false);
             destination.Visit();
-        }, glyph: Mark.Pilot, tint: Cyan, visible: showPlan ? "OPEN COMPANY PLAN" : $"OPEN {destination.Label}",
+        }, visible: showPlan ? "OPEN COMPANY PLAN" : $"OPEN {destination.Label}",
             shortcut: controllerActive ? PadLabel(Buttons.RightShoulder) : null);
     }
 
@@ -314,15 +314,15 @@ internal sealed partial class FarClaimGame
     {
         var page = FieldNote(lessonIndex);
         Surface(new(104, 72, 1232, 750));
-        Section($"FIELD NOTES    /    {lessonIndex + 1:00} OF {Lessons.Length}", 152, 116, Cyan, Mark.Pilot);
+        Label($"FIELD NOTE {lessonIndex + 1} OF {Lessons.Length}", 152, 119);
         draw.Head(Lessons[lessonIndex], 150, 154, 42, Ink.Text);
         DrawLessonLink(new(823, 137, 453, 56));
-        Section("WHAT IT MEANS", 152, 238, Ink.Amber, Mark.Pilot);
-        DrawGuideParagraph(page.Concept, 154, 275, 1115, 18, Ink.Text);
-        Section("TRY IT IN YOUR CAMPAIGN", 152, 389, Cyan, Mark.Pilot);
-        DrawGuideParagraph(page.Try, 154, 426, 1115, 18, Ink.Text);
-        Section("CHECK YOUR RESULT", 152, 563, Ink.Mint, Mark.Check);
-        DrawGuideParagraph(page.Check, 154, 601, 1115, 17, Ink.Text);
+        Section("WHAT IT MEANS", 152, 238);
+        DrawGuideParagraph(page.Concept, 152, 275, 1115, 18, Ink.Dim);
+        Section("TRY IT IN YOUR CAMPAIGN", 152, 389);
+        DrawGuideParagraph(page.Try, 152, 426, 1115, 18, Ink.Dim);
+        Section("CHECK YOUR RESULT", 152, 563);
+        DrawGuideParagraph(page.Check, 152, 600, 1115, 18, Ink.Dim);
         Control(new(151, 730, 265, 53), "PREVIOUS NOTE", () => lessonIndex--, lessonIndex > 0,
             disabledReason: lessonIndex > 0 ? null : "ALREADY AT THE FIRST NOTE");
         Control(new(438, 730, 265, 53), "NEXT NOTE", () => lessonIndex++, lessonIndex + 1 < Lessons.Length,

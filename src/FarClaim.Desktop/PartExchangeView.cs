@@ -26,7 +26,7 @@ internal sealed partial class FarClaimGame
         var request = new SwapParts(ship.Id, other.Id, slot);
         var offer = campaign.PreviewSwap(request);
         if (pendingSwap != request || offer.Blocker != null) pendingSwap = null;
-        Button(new(1035, 583, 346, 36), $"FC-{other.Id.Value:000}  /  {other.Name}", () =>
+        Cycler(new(1035, 583, 346, 36), $"FC-{other.Id.Value:000} · {other.Name}", () =>
             partnerIndex = (partnerIndex + 1) % partners.Length, partners.Length > 1,
             disabledReason: "ONLY ONE SHIP TO SWAP WITH");
         var part = other.Fit.At(slot);

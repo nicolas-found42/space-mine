@@ -58,19 +58,19 @@ internal sealed partial class FarClaimGame
     {
         var id = design.Id;
         Label(Trim(design.Name, 312, 15), 62, 371, Ink.Text);
-        Button(new(393, 359, 210, 37), $"TAG · {design.Tag.ToString().ToUpperInvariant()}", () =>
+        Cycler(new(393, 359, 210, 37), $"TAG · {design.Tag.ToString().ToUpperInvariant()}", () =>
             Apply(new CatalogDesign(id, design.Name, NextEnum(design.Tag))));
         Button(new(615, 359, 169, 37), "RENAME", () => BeginName(Naming.Rename));
         Button(new(796, 359, 169, 37), "BACK", () => ShowBench(Bench.Library));
-        Label("SELECT SOCKETS   /   SAVED PARTS AND THEIR TUNING REPLACE ONLY THE SELECTED SLOTS", 62, 412, Ink.Amber);
+        Label("Selected sockets take the saved parts and their tuning. Others stay as they are.", 62, 412);
         var i = 0;
         foreach (var slot in Catalog.Slots)
         {
             var module = design.Fit.At(slot);
             var text = module is { } m ? Catalog.Part(m).Name : "Remove plant";
             var selected = selection.Includes(slot);
-            Button(new(62 + i % 2 * 455, 442 + i / 2 * 42, 445, 36),
-                $"{(selected ? "+" : "-")} {slot}   /   {text}", () => selection = selection.Toggle(slot), true, selected);
+            Control(new(62 + i % 2 * 455, 442 + i / 2 * 42, 445, 36), $"{slot} · {text}",
+                () => selection = selection.Toggle(slot), selected: selected, style: ControlStyle.Toggle);
             i++;
         }
         var candidate = selection.Overlay(Draft, design.Fit);
@@ -106,6 +106,6 @@ internal sealed partial class FarClaimGame
         {
             if (deleting != id) { deleting = id; return; }
             if (Apply(new DeleteDesign(id)).Ok) ShowBench(Bench.Library);
-        }, true, deleting == id, style: ControlStyle.Hazard, glyph: Mark.Warning);
+        }, true, deleting == id, style: ControlStyle.Hazard);
     }
 }

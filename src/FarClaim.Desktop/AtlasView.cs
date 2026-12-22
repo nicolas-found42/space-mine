@@ -86,7 +86,7 @@ internal sealed partial class FarClaimGame
         if (!stackedAtlas && !WideAtlas && layerShortcuts) DrawMapFocusHint(794, 150);
         if (stackedAtlas)
             Control(new(764, 142, 237, 39), atlasDossier ? "ENLARGE CHART" : "INSPECT SECTOR",
-                () => SetAtlasDossier(!atlasDossier), style: ControlStyle.Primary, glyph: atlasDossier ? Mark.Atlas : Mark.Scanner);
+                () => SetAtlasDossier(!atlasDossier), style: ControlStyle.Primary);
         var selected = campaign.At(selectedSector);
         Surface(new(38, 218, 960, 625));
         if (!directDossier) DrawDossierSurface(selected);
@@ -715,9 +715,8 @@ internal sealed partial class FarClaimGame
                     {
                         SelectChartSector(Catalog.Home);
                         ChooseAtlasLayer(ChartLayer.Routes);
-                    }, glyph: Mark.Relay);
-                Control(new(1035, 658, 349, 36), "VIEW SUPPLY ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes),
-                    glyph: Mark.Haul, primaryFocus: true);
+                    });
+                Control(new(1035, 658, 349, 36), "VIEW SUPPLY ROUTES", () => ChooseAtlasLayer(ChartLayer.Routes), primaryFocus: true);
             }
             else DrawInspectorCorridorBlock(sector, idx, validIdx, port);
         }
@@ -730,16 +729,15 @@ internal sealed partial class FarClaimGame
         else if (claimFrontierFull && !here)
         {
             Control(new(1035, 709, 220, 42), "REVIEW CLAIM OPTIONS", () => OpenOccupiedClaimReview(id),
-                style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true, visible: "CLAIM OPTIONS");
+                style: ControlStyle.Primary, primaryFocus: true, visible: "CLAIM OPTIONS");
             Control(new(1264, 709, 120, 42), "OPEN STATION RECORD",
                 () => { service = ServicePage.Exchange; Navigate(Deck.Station); }, visible: "PORT RECORD");
         }
         else if (port?.Build is { Buyer: Banner.Freehold } && campaign.GetYardWorkStatus(id) is { ShortUnits: > 0 } shortage)
         {
             Control(new(1035, 709, 173, 42), "OPEN STATION RECORD",
-                () => { service = ServicePage.Exchange; Navigate(Deck.Station); }, glyph: Mark.Station, visible: "STATION RECORD");
-            Control(new(1215, 709, 169, 42), "PLAN YARD SUPPLY", () => OpenYardSupplyFromAtlas(id, shortage),
-                glyph: Mark.Haul, visible: "YARD SUPPLY");
+                () => { service = ServicePage.Exchange; Navigate(Deck.Station); }, visible: "STATION RECORD");
+            Control(new(1215, 709, 169, 42), "PLAN YARD SUPPLY", () => OpenYardSupplyFromAtlas(id, shortage), visible: "YARD SUPPLY");
         }
         else
             Button(new(1035, 709, 349, 42), port is null ? "ANCHOR / CONSTRUCTION" : "OPEN STATION RECORD",
@@ -755,16 +753,16 @@ internal sealed partial class FarClaimGame
             if (AlternateClaimAnchor() is { } alternate)
             {
                 var name = campaign.Spec(alternate.Destination).Name.ToUpperInvariant();
-                DrawTrimmed($"ANCHOR OCCUPIED · ALTERNATE {alternate.Hops} {(alternate.Hops == 1 ? "HOP" : "HOPS")}",
+                DrawTrimmed($"ANCHOR OCCUPIED · ALTERNATE {HopCount(alternate.Hops)}",
                     1037, 752, 344, 13, Ink.Amber);
                 Control(routeAction, $"REVIEW {name}", () => SelectChartSector(alternate.Destination),
-                    style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true);
+                    style: ControlStyle.Primary, primaryFocus: true);
             }
             else if (claimFrontierFull)
             {
                 Label("NO UNCHARTERED ANCHORS", 1037, 752, Ink.Amber);
                 Control(routeAction, "REVIEW CLAIM OPTIONS", () => OpenOccupiedClaimReview(id),
-                    style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true);
+                    style: ControlStyle.Primary, primaryFocus: true);
             }
             else
                 Control(routeAction, "NO SAFE COURSE TO AN ANCHOR", () => { }, enabled: false,
@@ -782,7 +780,7 @@ internal sealed partial class FarClaimGame
                     var next = shortfall > 0 ? $"Relay still needs {shortfall:N0} cr." : "Build the relay on arrival.";
                     Toast($"Course set for {campaign.Spec(id).Name}. {next}", true);
                 }
-            }, hops > 0, style: ControlStyle.Primary, glyph: Mark.Passage, primaryFocus: hops > 0,
+            }, hops > 0, style: ControlStyle.Primary, primaryFocus: hops > 0,
                 disabledReason: hops > 0 ? null : "NO SAFE COURSE TO THAT ANCHOR");
         }
         else
@@ -797,7 +795,7 @@ internal sealed partial class FarClaimGame
                 ? "LOCK PAIRED JUMP GATE"
                 : atlasBoard.GetJumpButtonLabel(connected, here, laneLocked && id == selectedJump, hops);
             if (!connected && !here && campaign.PlotFlight(id, waypoint) is { } route)
-                Control(routeAction, $"FLY COURSE · {route.Hops} HOPS", PlotFlight, shortcut: PlotKey, glyph: Mark.Transit);
+                Control(routeAction, $"FLY COURSE · {HopCount(route.Hops)}", PlotFlight, shortcut: PlotKey);
             else Button(routeAction, jumpLabel, () =>
             {
                 LockLane(id);
@@ -821,7 +819,7 @@ internal sealed partial class FarClaimGame
 
     private void DrawInspectorProduction(Sector sector, int idx, bool validIdx)
     {
-        Section($"PRODUCTION · {ShortMaterial(commodity)}", 1036, 398, Cyan, Mark.Industry);
+        Section($"PRODUCTION · {ShortMaterial(commodity)}", 1036, 398);
         var overlay = atlasProduction;
         var row = overlay?.Sectors.FirstOrDefault(item => item.Sector == sector.Id);
         if (row is null)
@@ -1480,8 +1478,6 @@ internal sealed partial class FarClaimGame
         Toast($"{ship.Name} · {StandingOrderStatus(ship)}", !IsStalled(ship), trade: false);
     }
 
-    private static string AtlasPlayerStatus(Ship ship) => DisplayStatus(ship.Status);
-
     private void DrawInspectorRoutes(Sector sector, int idx, bool validIdx)
     {
         Label("TRAFFIC", 1036, 396, Ink.Dim);
@@ -1594,7 +1590,7 @@ internal sealed partial class FarClaimGame
             var destination = atlasDepartures[departurePage * 2 + i];
             var name = campaign.Spec(destination).Name;
             Control(new(1035 + i * (size + 8), 572, size, 40), $"INSPECT {name}",
-                atlasBoard.GetSectorAction(this, destination), glyph: Mark.Scanner, tint: Cyan,
+                atlasBoard.GetSectorAction(this, destination),
                 visible: name, accessibleText: $"Inspect {name}, one jump away");
         }
         if (pages > 1)
@@ -2063,7 +2059,7 @@ internal sealed partial class FarClaimGame
                 if (cachedHopsLabel != hops)
                 {
                     cachedHopsLabel = hops;
-                    cachedHopsText = $"ADJACENT ONLY ({hops} HOPS AWAY)";
+                    cachedHopsText = $"ADJACENT ONLY ({HopCount(hops)} AWAY)";
                 }
                 return cachedHopsText;
             }

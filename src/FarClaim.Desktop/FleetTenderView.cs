@@ -21,16 +21,16 @@ internal sealed partial class FarClaimGame
         var depots = campaign.State.Sectors.Where(sector => sector.Port is { Owner: Banner.Freehold, Integrity: > 0 } port &&
             port.Has(Facility.Depot)).Select(sector => sector.Id).ToArray();
         DrawTrimmed("CREATE DEPOT TENDER GROUP", 489, 526, 430, 15, Ink.Text);
-        Control(new(489, 551, 430, 34), $"HOME · {campaign.Spec(tenderDraftHome).Name}", () =>
+        Cycler(new(489, 551, 430, 34), $"HOME · {campaign.Spec(tenderDraftHome).Name}", () =>
         {
             tenderDraftHome = NextTenderDepot(depots, tenderDraftHome);
             tenderDraftRoutes.Clear();
-        }, depots.Length > 0, glyph: Mark.Depot,
+        }, depots.Length > 0,
             disabledReason: depots.Length > 0 ? null : "NO OWNED DEPOT TO HOST A TENDER");
         var allowed = depots.Where(at => campaign.TenderRouteHops(tenderDraftHome, at) is not null).ToArray();
         var candidate = allowed.Contains(tenderDraftDestination) ? tenderDraftDestination : allowed.FirstOrDefault(tenderDraftHome);
-        Control(new(489, 592, 274, 34), $"ROUTE · {campaign.Spec(candidate).Name}", () =>
-            tenderDraftDestination = NextTenderDepot(allowed, candidate), allowed.Length > 0, glyph: Mark.Transit,
+        Cycler(new(489, 592, 274, 34), $"ROUTE · {campaign.Spec(candidate).Name}", () =>
+            tenderDraftDestination = NextTenderDepot(allowed, candidate), allowed.Length > 0,
             disabledReason: allowed.Length > 0 ? null : "NO REACHABLE ROUTE FROM HOME DEPOT");
         var included = tenderDraftRoutes.Contains(candidate);
         Control(new(771, 592, 148, 34), included ? "REMOVE" : "ADD ROUTE", () =>
@@ -39,10 +39,10 @@ internal sealed partial class FarClaimGame
         }, allowed.Length > 0 && (included || tenderDraftRoutes.Count < 6), included, ControlStyle.Tab,
             disabledReason: allowed.Length == 0 ? "NO REACHABLE ROUTE FROM HOME DEPOT" :
                 !included && tenderDraftRoutes.Count >= 6 ? "SIX ROUTE LIMIT REACHED" : null);
-        Control(new(489, 635, 208, 34), $"CELL RESERVE · {tenderCellReserve} T",
-            () => tenderCellReserve = (tenderCellReserve + 4) % 52, glyph: Mark.Cells);
-        Control(new(705, 635, 214, 34), $"CARGO RESERVE · {tenderGoodsReserve} T",
-            () => tenderGoodsReserve = (tenderGoodsReserve + 4) % 52, glyph: Mark.Depot);
+        Cycler(new(489, 635, 208, 34), $"CELL RESERVE · {tenderCellReserve} T",
+            () => tenderCellReserve = (tenderCellReserve + 4) % 52);
+        Cycler(new(705, 635, 214, 34), $"CARGO RESERVE · {tenderGoodsReserve} T",
+            () => tenderGoodsReserve = (tenderGoodsReserve + 4) % 52);
         var routes = tenderDraftRoutes.OrderBy(id => id.Value).ToArray();
         var routeNames = string.Join(", ", routes.Select(id => campaign.Spec(id).Mark));
         DrawTrimmed(routes.Length == 0 ? "Add an owned depot within three legal hops." : $"Permitted: {routeNames}",
@@ -57,7 +57,7 @@ internal sealed partial class FarClaimGame
                 tenderRouteIndex = 0;
                 tenderDraftRoutes.Clear();
             }
-        }, creationBlocker is null, glyph: Mark.Fleet, disabledReason: creationBlocker);
+        }, creationBlocker is null, disabledReason: creationBlocker);
         DrawTrimmed("Load return fuel before departure. Each hop costs 1 cell.", 489, 751, 430, 13, Ink.Dim);
         DrawTrimmed("Groups keep separate loads and return to their depots.", 489, 772, 430, 13, Ink.Dim);
 
@@ -74,11 +74,11 @@ internal sealed partial class FarClaimGame
             tenderRouteIndex = 0;
         }, groups.Count > 1, disabledReason: groups.Count > 1 ? null : "ONLY ONE TENDER GROUP");
         var destination = group.Destinations[Math.Clamp(tenderRouteIndex, 0, group.Destinations.Length - 1)];
-        Control(new(940, 550, 295, 34), $"TO · {campaign.Spec(destination).Name}", () =>
-            tenderRouteIndex = (tenderRouteIndex + 1) % group.Destinations.Length, group.Destinations.Length > 1, glyph: Mark.Transit,
+        Cycler(new(940, 550, 295, 34), $"TO · {campaign.Spec(destination).Name}", () =>
+            tenderRouteIndex = (tenderRouteIndex + 1) % group.Destinations.Length, group.Destinations.Length > 1,
             disabledReason: group.Destinations.Length > 1 ? null : "ONLY ONE ROUTE FOR THIS GROUP");
-        Control(new(940, 592, 224, 34), $"LOAD · {tenderMaterial}", () => tenderMaterial = NextEnum(tenderMaterial), glyph: Mark.Depot);
-        Control(new(1172, 592, 197, 34), $"CARGO · {tenderUnits} T", () => tenderUnits = tenderUnits % Campaign.TenderHold + 1);
+        Cycler(new(940, 592, 224, 34), $"LOAD · {tenderMaterial}", () => tenderMaterial = NextEnum(tenderMaterial));
+        Cycler(new(1172, 592, 197, 34), $"CARGO · {tenderUnits} T", () => tenderUnits = tenderUnits % Campaign.TenderHold + 1);
         var blocker = campaign.TenderDeliveryBlocker(group, destination, tenderMaterial, tenderUnits, out var fuel);
         if (group.Voyage is { } trip)
         {
@@ -86,7 +86,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed($"#{trip.Order} · {trip.Phase} · {position} · {trip.Units} T {trip.Material} · {trip.Fuel} FUEL",
                 940, 637, 429, 13, trip.Next == trip.Current ? Ink.Amber : Cyan);
             Control(new(940, 660, 429, 32), "RECALL TO HOME", () => Apply(new RecallTenderGroup(group.Id)),
-                trip.Phase == DepotTenderPhase.Outbound, glyph: Mark.Depot,
+                trip.Phase == DepotTenderPhase.Outbound,
                 disabledReason: trip.Phase == DepotTenderPhase.Outbound ? null : "TENDER IS NOT OUTBOUND");
         }
         else
@@ -94,7 +94,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(blocker ?? $"{fuel} CELLS ROUND TRIP · {group.ReserveCells} T CELL RESERVE · {group.ReserveGoods} T CARGO RESERVE",
                 940, 637, 429, 13, blocker is null ? Cyan : Ink.Amber);
             Control(new(940, 660, 429, 32), "DISPATCH DEPOT TENDER", () =>
-                Apply(new OrderTenderDelivery(group.Id, destination, tenderMaterial, tenderUnits)), blocker is null, glyph: Mark.Transit,
+                Apply(new OrderTenderDelivery(group.Id, destination, tenderMaterial, tenderUnits)), blocker is null,
                 disabledReason: blocker);
         }
 

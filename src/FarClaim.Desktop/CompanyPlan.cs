@@ -62,14 +62,14 @@ internal sealed partial class FarClaimGame
             .OrderBy(s => s.Id.Value).ToArray();
         var fleet = campaign.State.Ships.Where(s => s.Alive && s.Banner == Banner.Freehold).ToArray();
         Surface(new(104, 72, 1232, 750));
-        Section($"COMPANY PLAN    /    {ribbonClaims} OF 7 LINKED    /    {campaign.AssessCorridor().Crewed}/5 CREWED    /    {progress.Delivered} T    /    {campaign.Credits} CR",
-            152, 110, Cyan, Mark.Fleet);
+        draw.Head("Company plan", 152, 98, 30, Ink.Text);
+        draw.Right($"{ribbonClaims} of 7 linked · {campaign.AssessCorridor().Crewed}/5 crewed · {progress.Delivered} t delivered · {campaign.Credits:N0} cr", 1280, 107, 16, Ink.Dim);
         if (home is { Owner: Banner.Freehold, Level: < 3 } && home.Has(Facility.Refinery))
         {
             var cost = Campaign.UpgradeCost(home.Level);
             DrawTrimmed($"Expand Wake for faster refining · {cost.Alloy} alloy + {cost.Cells} cells + {Campaign.UpgradePrice(home.Level)} cr",
                 152, 151, 867, 16, Ink.Text);
-            Control(new(1055, 136, 225, 39), "WAKE FACILITIES", () => Visit(11), tint: Cyan);
+            Control(new(1055, 136, 225, 39), "WAKE FACILITIES", () => Visit(11));
         }
         else DrawTrimmed("Keep one miner selling ore to cover wages. Check your refinery supplies before building.",
             152, 151, 1134, 16, Ink.Text);
@@ -86,14 +86,15 @@ internal sealed partial class FarClaimGame
             Control(new(152, y, 215, 39), label, () =>
             {
                 if (draft is { } offer) ReviewWork(offer.Ship, offer.Order);
-            }, draft != null, tint: Cyan, disabledReason: "NEED AVAILABLE MINER AND BELT");
+            }, draft != null, disabledReason: "NEED AVAILABLE MINER AND BELT");
             DrawTrimmed(working != null ? $"{working.Name} · {working.Status}" :
                 draft is { } d ? $"{d.Ship.Name} · replaces {d.Ship.Order.Duty}" : "No free miner or route",
-                386, y + 9, 364, 15, working == null ? Ink.Amber : Ink.Mint);
-            DrawTrimmed(purpose, 758, y + 9, 524, 15, Ink.Text);
+                386, y + 9, 364, 15, working == null ? Ink.Dim : Ink.Text);
+            DrawTrimmed(purpose, 758, y + 9, 524, 15, Ink.Dim);
             y += 48;
         }
-        Section($"RELAY DEPOTS    /    HAULS LEAVE {DepotHaulReserve} CELLS AT SOURCE", 152, 354, Ink.Amber, Mark.Relay);
+        Section("RELAY DEPOTS", 152, 354);
+        Label($"Hauls leave {DepotHaulReserve} cells at the source.", 290, 356);
         const int rows = 5;
         planOffset = Math.Clamp(planOffset, 0, Math.Max(0, ports.Length - 1));
         for (var i = planOffset; i < Math.Min(ports.Length, planOffset + rows); i++)
@@ -112,7 +113,7 @@ internal sealed partial class FarClaimGame
                 ChooseAtlasLayer(ChartLayer.Routes);
                 Navigate(Deck.Atlas);
                 SelectChartSector(sector.Id);
-            }, tint: on ? Ink.Mint : Ink.Amber);
+            });
             DrawTrimmed($"{status} · {port.Stock.Cells} cells · {port.SupplySeconds:0}s", 400, y + 10, 270, 15, Ink.Text);
             var reason = hauler != null ? $"{hauler.Name} · {hauler.Status}" : supply.Plan is { } h
                 ? $"{h.Ship.Name} from {campaign.Spec(h.Order.Source).Mark} · " +
@@ -126,7 +127,7 @@ internal sealed partial class FarClaimGame
                 if (hauler != null) ReviewWork(hauler, hauler.Order);
                 else if (supply.Plan is { } offer) ReviewWork(offer.Ship, offer.Order);
             }, hauler != null || supply.Plan != null, visible: hauler != null ? "CHECK HAUL" : "DRAFT CELL HAUL",
-                disabledReason: reason, tint: Cyan);
+                disabledReason: reason);
         }
         if (ports.Length <= 3)
         {
@@ -166,7 +167,7 @@ internal sealed partial class FarClaimGame
             {
                 if (draft is { } offer) ReviewWork(offer.Ship, offer.Order);
             }, draft != null, visible: draft is { } silica ? $"SILICA · {silica.Ship.Name}" : "MINE SILICA",
-                disabledReason: "NEED A MINER AND SILICA BELT", tint: Cyan);
+                disabledReason: "NEED A MINER AND SILICA BELT");
         }
         else DrawTrimmed($"Transmit replaces the job in amber. Use an empty hold. Aim for 15 cells per relay. Hauls · {progress.HaulDeliveries}",
             152, 686, 1130, 15, Ink.Dim);

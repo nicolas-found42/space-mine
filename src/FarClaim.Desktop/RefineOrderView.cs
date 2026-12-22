@@ -23,7 +23,7 @@ internal sealed partial class FarClaimGame
                 if (!refineReturn) return;
                 sellFleetCargo = false;
                 deliveryStockTarget = 0;
-            }, blocker is null, refineReturn, glyph: Mark.Refinery,
+            }, blocker is null, refineReturn,
             visible: refineReturn ? "REFINE RETURN" : "ONE WAY",
             disabledReason: blocker?.TrimEnd('.').ToUpperInvariant(),
             accessibleText: refineReturn

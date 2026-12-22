@@ -20,7 +20,7 @@ internal sealed partial class FarClaimGame
         else DrawDeck();
         if (deck is not (Deck.Recovery or Deck.Ending) && !promoProbe) DrawTop();
         if (!hideCockpit) DrawToast();
-        if (clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
+        if (clampLeft > 0 && deck == Deck.Cockpit && !clamping) DrawBerthClamps();
         if (promoProbe) DrawPromoOverlay();
     }
 

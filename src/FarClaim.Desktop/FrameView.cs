@@ -12,8 +12,8 @@ internal sealed partial class FarClaimGame
         Label("Effects relative to factory alloy. Select a section to change material.", 62, 395);
         void Section(string name, int y, Framing material, ShipFrame next)
         {
-            Label(name, 62, y + 12);
-            Button(new(218, y, 195, 39), material.ToString().ToUpperInvariant(), () => Draft = Draft with { Frame = next });
+            Label(name, 62, y + 12, Ink.Text);
+            Cycler(new(218, y, 195, 39), material.ToString().ToUpperInvariant(), () => Draft = Draft with { Frame = next });
             var effect = ShipFrame.Section(material);
             Label($"{effect.Mass:+0;-0;0} t   /   {effect.Cooling:+0;-0;0} cooling   /   {effect.Draw} power   /   {effect.Price} cr", 440, y + 12, Ink.Text);
         }
@@ -21,7 +21,7 @@ internal sealed partial class FarClaimGame
         Section("SPINE", 480, frame.Spine, frame with { Spine = NextEnum(frame.Spine) });
         Section("STERN", 537, frame.Stern, frame with { Stern = NextEnum(frame.Stern) });
         var total = frame.Total();
-        Label($"FRAME   /   {total.Mass:+0;-0;0} T   ·   {total.Cooling:+0;-0;0} COOLING   ·   {total.Draw} POWER   ·   {total.Price} CR", 62, 604, Ink.Amber);
+        Label($"TOTAL   ·   {total.Mass:+0;-0;0} T   ·   {total.Cooling:+0;-0;0} COOLING   ·   {total.Draw} POWER   ·   {total.Price} CR", 62, 604, Ink.Text);
         Button(new(62, 654, 183, 39), "MATCH BOW", () => Draft = Draft with { Frame = frame with { Spine = frame.Bow, Stern = frame.Bow } });
         Button(new(254, 654, 213, 39), "RESET MATERIALS", () => Draft = Draft with { Frame = frame with { Bow = default, Spine = default, Stern = default } });
         Button(new(476, 654, 158, 39), "HULL SECTIONS", () => sectionsPage = true);

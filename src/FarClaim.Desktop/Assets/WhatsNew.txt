@@ -1,4 +1,7 @@
-FAR CLAIM · DECEMBER 2026 READOUTS
+FAR CLAIM · INTERFACE OVERHAUL
+One typeface, palette and set of controls now run through every screen and the flight HUD.
+A solid amber button is the next step on a screen. An amber outline marks what you selected.
+Fleet, shipyard and exchange lists read as tables. Settings has tabs for keyboard, controller and input options.
 Flight gains drift, dash and heat vent verbs, and the right mouse button keeps firing while held.
 Exchange previews show your balance after each trade; refineries list reserved stock and needs per batch.
 The cockpit labels each mining job: waiting for range, ready, extracting or hold full.

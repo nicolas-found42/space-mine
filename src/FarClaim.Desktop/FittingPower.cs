@@ -21,7 +21,7 @@ internal sealed partial class FarClaimGame
     private void DrawPowerPriority(Ship ship)
     {
         draw.Head("Power priority", 1034, 245, 34, Ink.Text);
-        Control(new(1035, 288, 346, 32), "BACK TO HULL PLATE", () => powerPriorityOpen = false, glyph: Mark.Core);
+        Control(new(1035, 288, 346, 32), "BACK TO HULL PLATE", () => powerPriorityOpen = false);
         var balance = Campaign.AssessPower(ship);
         var tint = balance.Browned ? Ink.Red : balance.Demand > balance.Supply ? Ink.Amber : Cyan;
         Metric(new(1035, 334, 164, 52), "DEMAND / SUPPLY", $"{balance.Demand}/{balance.Supply}", tint,

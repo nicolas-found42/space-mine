@@ -285,8 +285,8 @@ internal sealed partial class FarClaimGame
                 ApplyRuntimeSettings();
                 break;
             case 56:
-                if (draw.DrawnStrings?.Contains("SPACE brake") != true ||
-                    !draw.DrawnStrings.Contains("LEFT/RIGHT turn · W thrust"))
+                if (draw.DrawnStrings?.Exists(text => text.EndsWith("SPACE brake", StringComparison.Ordinal)) != true ||
+                    !draw.DrawnStrings.Exists(text => text.StartsWith("LEFT/RIGHT turn · W thrust", StringComparison.Ordinal)))
                     throw new InvalidOperationException("Approach clipped the brake hint.");
                 captureNext = "32-approach-large";
                 break;

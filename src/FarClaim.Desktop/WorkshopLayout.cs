@@ -22,8 +22,8 @@ internal sealed partial class FarClaimGame
             return;
         }
 
-        Label("STERN", 64, 412, Ink.Amber);
-        Label("PROW", 548, 412, Ink.Amber);
+        Label("STERN", 64, 412);
+        Label("PROW", 548, 412);
         for (var i = 0; i < HullLayout.CellCount; i++)
         {
             var cell = i;
@@ -81,11 +81,11 @@ internal sealed partial class FarClaimGame
         Button(new(632, 580, 333, 39), "RESET TO FACTORY OUTLINE",
             () => Draft = Draft with { Frame = frame with { Layout = default, AuxiliaryGun = null } });
         Label($"PANELS {layout.Panels}/{layout.PanelLimit(mockup.Hull)}  ·  EXTRA BUILD INPUTS {frame.ConstructionExtras().Alloy} T ALLOY / {frame.ConstructionExtras().Cells} T CELLS",
-            62, 608, Ink.Amber);
+            62, 608, Ink.Text);
         // The same footprint the campaign collides with and judges cut entrances by (HullFootprint).
         var footprintShip = new Ship { Hull = mockup.Hull, Fit = Draft };
         Label($"FOOTPRINT  ·  ENTRANCE CLEARANCE {Campaign.PilotClearance(footprintShip):0} U  ·  REACH {Campaign.PilotReach(footprintShip):0} U",
-            62, 628, Ink.Text);
+            62, 628);
         DrawFootprint(layout, new(850, 668), 15f);
         DrawTrimmed(frame.LayoutBlocker(mockup.Hull, Draft.HasPlant()) ??
             (supportsGun ? "The side hardpoint shares its service trunk with the processing plant." :

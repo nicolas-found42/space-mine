@@ -500,8 +500,6 @@ internal sealed partial class Drawing : IDisposable
             new Vector2(size / region.Width, size / region.Height), SpriteEffects.None, 0f);
     }
 
-    public void SurfaceSheen(Rectangle box, Color tint) => Batch.Draw(atlas.Texture, box, atlas.SurfaceLight, tint);
-
     /// <summary>
     /// Sub-pixel softened line: a crisp core plus one low-alpha shoulder quad either side so rotated
     /// brackets, radar ticks and vector glyphs do not stair-step at high window scales.
@@ -552,21 +550,6 @@ internal sealed partial class Drawing : IDisposable
 
     public void AaRect(Rectangle rect, Color color, float thickness = 1f) =>
         AaRect(rect.X, rect.Y, rect.Width, rect.Height, color, thickness);
-
-    /// <summary>Crisp sub-pixel registration brackets around <paramref name="rect"/>.</summary>
-    public void AaBrackets(Rectangle rect, Color color, float arm = 9f, float thickness = 1.5f)
-    {
-        if (rect.Width <= 0 || rect.Height <= 0 || !(arm > 0f) || !(thickness > 0f)) return;
-        var a = MathF.Min(arm, MathF.Min(rect.Width * 0.5f, rect.Height * 0.5f));
-        AaLine(new(rect.Left, rect.Top), new(rect.Left + a, rect.Top), color, thickness);
-        AaLine(new(rect.Left, rect.Top), new(rect.Left, rect.Top + a), color, thickness);
-        AaLine(new(rect.Right, rect.Top), new(rect.Right - a, rect.Top), color, thickness);
-        AaLine(new(rect.Right, rect.Top), new(rect.Right, rect.Top + a), color, thickness);
-        AaLine(new(rect.Left, rect.Bottom), new(rect.Left + a, rect.Bottom), color, thickness);
-        AaLine(new(rect.Left, rect.Bottom), new(rect.Left, rect.Bottom - a), color, thickness);
-        AaLine(new(rect.Right, rect.Bottom), new(rect.Right - a, rect.Bottom), color, thickness);
-        AaLine(new(rect.Right, rect.Bottom), new(rect.Right, rect.Bottom - a), color, thickness);
-    }
 
     /// <summary>
     /// Selective emitter bloom: three additive-style radial glow layers local to the emitter. UI text is never
@@ -655,34 +638,6 @@ internal sealed partial class Drawing : IDisposable
     public void GradRect(Rectangle rect, Color top, Color bottom) =>
         GradRect(rect.X, rect.Y, rect.Width, rect.Height, top, bottom);
 
-    /// <summary>Horizontal linear gradient from <paramref name="left"/> to <paramref name="right"/>.</summary>
-    public void HorizGradRect(Rectangle rect, Color left, Color right)
-    {
-        if (rect.Width <= 0 || rect.Height <= 0) return;
-        Batch.Draw(PrimitiveTexture, rect, SolidPixel, right);
-        Batch.Draw(atlas.Texture, new Vector2(rect.X, rect.Y), atlas.HorizontalGradient, left, 0f, Vector2.Zero,
-            new Vector2((float)rect.Width / atlas.HorizontalGradient.Width, rect.Height), SpriteEffects.None, 0f);
-    }
-
-    /// <summary>Corner registration L-brackets around <paramref name="rect"/>.</summary>
-    public void CornerBrackets(Rectangle rect, Color color, int arm = 9, int thickness = 2)
-    {
-        if (rect.Width <= 0 || rect.Height <= 0 || arm <= 0 || thickness <= 0) return;
-        var a = Math.Min(arm, Math.Min(rect.Width / 2, rect.Height / 2));
-        // Top-left
-        Rect(rect.Left, rect.Top, a, thickness, color);
-        Rect(rect.Left, rect.Top, thickness, a, color);
-        // Top-right
-        Rect(rect.Right - a, rect.Top, a, thickness, color);
-        Rect(rect.Right - thickness, rect.Top, thickness, a, color);
-        // Bottom-left
-        Rect(rect.Left, rect.Bottom - thickness, a, thickness, color);
-        Rect(rect.Left, rect.Bottom - a, thickness, a, color);
-        // Bottom-right
-        Rect(rect.Right - a, rect.Bottom - thickness, a, thickness, color);
-        Rect(rect.Right - thickness, rect.Bottom - a, thickness, a, color);
-    }
-
     /// <summary>Flat rounded card: one surface step above the panel it sits on.</summary>
     public void Card(Rectangle rect, Color fill, float radius = 4f) => Round(rect, radius, fill);
 
@@ -718,14 +673,6 @@ internal sealed partial class Drawing : IDisposable
         Arc(new(rect.Right - radius, rect.Y + radius), turn, -MathF.PI / 2, MathF.PI / 2, color, thickness, segments);
         Arc(new(rect.Right - radius, rect.Bottom - radius), turn, 0, MathF.PI / 2, color, thickness, segments);
         Arc(new(rect.X + radius, rect.Bottom - radius), turn, MathF.PI / 2, MathF.PI / 2, color, thickness, segments);
-    }
-
-    /// <summary>Section title over a hairline, with an optional count or note at the right.</summary>
-    public void SectionRule(float x, float y, float width, string title, string? note = null)
-    {
-        Text(title, x, y, 14f, Ink.Dim);
-        if (note is not null) Right(note, x + width, y, 14f, Ink.Dim);
-        Rect(x, y + 21, width, 1, Ink.Line);
     }
 
     public void Vignette(int width, int height, Color tint) =>
@@ -793,7 +740,6 @@ internal static class Ink
     public static readonly Color Line = new(43, 48, 55);
     public static readonly Color Border = new(61, 68, 76);
     public static readonly Color BorderBright = new(96, 105, 115);
-    public static readonly Color Shadow = new(4, 5, 6, 155);
     public static readonly Color Text = new(238, 236, 230);
     public static readonly Color Dim = new(172, 178, 184);
     public static readonly Color Faint = new(134, 142, 150);

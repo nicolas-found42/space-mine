@@ -71,7 +71,7 @@ internal sealed partial class FarClaimGame
             {
                 SelectFluxCellTicket();
                 Navigate(Deck.Station);
-            }, style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
+            }, style: ControlStyle.Primary, primaryFocus: true);
         }
         else if (cellsAboard > 0)
         {
@@ -80,7 +80,7 @@ internal sealed partial class FarClaimGame
         else
         {
             Control(new(1035, 665, 349, 32), "FIND FLUX CELLS", OpenFluxCellMarkets,
-                style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
+                style: ControlStyle.Primary, primaryFocus: true);
         }
     }
 
@@ -147,7 +147,7 @@ internal sealed partial class FarClaimGame
                 return;
             }
             routeDraft = new(offer.Ship.Id, offer.Order, destination.Id, RouteField.Origin, RelaySupply: true);
-        }, style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
+        }, style: ControlStyle.Primary, primaryFocus: true);
         return y + 93;
     }
 
@@ -162,9 +162,9 @@ internal sealed partial class FarClaimGame
         InspectorFact(284, "Carrier", ship?.Name ?? "CARRIER UNAVAILABLE", Ink.Text);
         InspectorFact(308, "Active order", ship is null ? "Select another supply plan." : ship.Order.Duty.ToString(), Ink.Text);
         draw.Rect(1035, 338, 349, 1, Ink.Line);
-        Section("PICKUP DEPOT", 1036, 350, Ink.Text);
+        Section("PICKUP DEPOT", 1036, 350);
         InspectorFact(378, campaign.Spec(order.Source).Name, $"{Math.Max(0, (source?.Stock.Cells ?? 0) - DepotHaulReserve)} T AVAILABLE", Ink.Text);
-        Section("DELIVER FLUX CELLS", 1036, 418, Ink.Text);
+        Section("DELIVER FLUX CELLS", 1036, 418);
         InspectorFact(446, campaign.Spec(order.Destination).Name, $"{order.StockTarget} T STOCK TARGET", Ink.Text);
         InspectorFact(470, "In depot now", $"{inbound.Private} T · {inbound.PrivateInbound} T BOOKED", Ink.Text);
         draw.Rect(1035, 500, 349, 1, Ink.Line);

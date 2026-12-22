@@ -62,7 +62,7 @@ internal sealed partial class FarClaimGame
         var carrier = campaign.Find(freightCarrier ?? campaign.Flagship.Id);
         if (carrier is not { Alive: true, Banner: Banner.Freehold }) carrier = campaign.Flagship;
         var ship = carrier;
-        Section("CARRIER", 62, 316, Ink.Amber, Mark.Haul);
+        Section("CARRIER", 62, 316);
         Button(new(153, 304, 242, 38), ship.Name, () =>
         {
             var index = Array.FindIndex(fleet, item => item.Id == ship.Id);
@@ -132,16 +132,15 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(blocker, 101, 641, 836, 14, Ink.Amber);
         }
         Control(new(64, 671, 338, 42), "SIGN FREIGHT CONTRACT", () => Apply(new SignFreight(ship.Id, first)),
-            blocker is null, style: ControlStyle.Primary, glyph: Mark.Charter, disabledReason: blocker);
+            blocker is null, style: ControlStyle.Primary, disabledReason: blocker);
         if (blocker is not null && ship.Id == campaign.Flagship.Id && supplier != first.Supplier)
             Control(new(421, 671, 286, 42), "LOCATE SUPPLIER", () =>
             {
                 selectedSector = first.Supplier;
                 Navigate(Deck.Atlas);
-            }, glyph: Mark.Transit);
+            });
         else if (blocker is not null && ship.Id != campaign.Flagship.Id)
             Control(new(421, 671, 286, 42), "OPEN CARRIER IN FLEET", () => { SelectShip(ship); Navigate(Deck.Fleet); },
-                glyph: blocker.Contains("fuel", StringComparison.OrdinalIgnoreCase) ? Mark.Cells : Mark.Fleet,
                 visible: blocker.Contains("fuel", StringComparison.OrdinalIgnoreCase) ? "OPEN FLEET TO REFUEL" : null);
         if (receipt is { } last)
             DrawTrimmed(last.Outcome == FreightOutcome.Delivered
@@ -184,7 +183,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed($"{terms.Collateral} CR BOND HELD · " + (loaded ? "FORFEITED ON CANCEL OR DEFAULT" : "REFUNDED IF RELEASED BEFORE PICKUP"),
                 64, 639, 890, 13, Ink.Amber);
         Control(new(425, 671, 238, 42), "RELEASE CONTRACT", () => Apply(new CancelFreight(ship.Id, contract.Id)),
-            style: ControlStyle.Hazard, glyph: Mark.Warning);
+            style: ControlStyle.Hazard);
     }
 
     private void DrawManifestRoute(FreightTerms terms, int y)

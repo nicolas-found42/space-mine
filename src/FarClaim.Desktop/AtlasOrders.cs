@@ -81,9 +81,9 @@ internal sealed partial class FarClaimGame
         {
             atlasDeskOrders = false;
             SyncAtlasDeskSector(sector.Id);
-        }, true, !atlasDeskOrders, ControlStyle.Tab, Mark.Scanner);
+        }, true, !atlasDeskOrders, ControlStyle.Tab);
         Control(new(1212, 390, 172, 28), "LIMIT ORDERS", ResetAtlasLimitTicket,
-            true, atlasDeskOrders, ControlStyle.Tab, Mark.Exchange);
+            true, atlasDeskOrders, ControlStyle.Tab);
         if (atlasDeskOrders)
             DrawAtlasLimitOrderTicket(sector);
         else
@@ -93,15 +93,14 @@ internal sealed partial class FarClaimGame
     private void DrawAtlasIntelPanel(Sector sector, int idx, bool validIdx, Port? port)
     {
         var exp = campaign.State.Exploration;
-        Section("PROBES & INTEL", 1036, 422, Cyan, Mark.Scanner);
+        Section("PROBES & INTEL", 1036, 422);
         var foreign = port?.Owner ?? sector.Controller;
         if (foreign is { } owner && owner != Banner.Freehold)
             draw.Right($"INTEL {campaign.GetIntelTier(owner)} · {campaign.GetBannerIntel(owner)}",
                 1383, 423, 12, AtlasBoard.BannerColor(owner));
 
         Control(new(1036, 444, 347, 30), $"LAUNCH SCAN PROBE · {ProbeCost()}",
-            () => Apply(new LaunchScanProbe(sector.Id)), true, style: ControlStyle.Primary,
-            glyph: Mark.Scanner, tint: campaign.CanLaunchScanProbe ? null : Ink.Amber);
+            () => Apply(new LaunchScanProbe(sector.Id)), true, style: ControlStyle.Primary);
 
         var anomaly = exp?.Anomalies.Find(a => !a.Resolved && a.Sector == sector.Id);
         var y = 478;
@@ -125,7 +124,7 @@ internal sealed partial class FarClaimGame
         }
 
         var deepY = Math.Max(y + 4, 496);
-        Section("DEEP SURVEY", 1036, deepY, Cyan, Mark.Found);
+        Section("DEEP SURVEY", 1036, deepY);
         var homeRelay = port is { Owner: Banner.Freehold } home && home.Has(Facility.Relay);
         var tap = sector.Deposit;
         if (tap is not null)
@@ -135,11 +134,9 @@ internal sealed partial class FarClaimGame
             if (tap.Nest)
             {
                 Control(new(1036, deepY + 40, 170, 28), "PROTECT NEST",
-                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Preserve)), homeRelay,
-                    glyph: Mark.None, disabledReason: "Requires a Freehold relay in this sector.");
+                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Preserve)), homeRelay, disabledReason: "Requires a Freehold relay in this sector.");
                 Control(new(1212, deepY + 40, 171, 28), "CLEAR NEST",
-                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Clear)), homeRelay,
-                    glyph: Mark.None, disabledReason: "Requires a Freehold relay in this sector.");
+                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Clear)), homeRelay, disabledReason: "Requires a Freehold relay in this sector.");
             }
             else
             {
@@ -173,7 +170,7 @@ internal sealed partial class FarClaimGame
             var boreBlock = !homeRelay ? "Requires a Freehold relay in this sector." : "Mark a scanned seam in Mining (V).";
             Control(new(1036, deepY + 58, 347, 28), "BORE MARKED SEAM",
                 () => Apply(new WorkDeposit(sector.Id, marked?.Id ?? default, TapAction.Survey)),
-                homeRelay && marked is not null, glyph: Mark.Found, disabledReason: boreBlock);
+                homeRelay && marked is not null, disabledReason: boreBlock);
         }
     }
 
@@ -202,7 +199,7 @@ internal sealed partial class FarClaimGame
         {
             atlasLimitMaterial = nextMaterial;
             SyncAtlasLimitPrice();
-        }, glyph: CommodityMarks[(int)atlasLimitMaterial], tint: Procedural.Materials[(int)atlasLimitMaterial]);
+        });
 
         Control(new(1036, 472, 170, 26), "BUY", () =>
         {
@@ -231,7 +228,7 @@ internal sealed partial class FarClaimGame
         var side = atlasLimitBuy ? "BUY" : "SELL";
         Control(new(1036, 562, 347, 30), $"PLACE {side} LIMIT · {atlasLimitUnits} T @ {atlasLimitPrice} CR",
             () => Apply(new PlaceLimitOrder(sector.Id, atlasLimitMaterial, atlasLimitBuy, atlasLimitPrice, atlasLimitUnits)),
-            exchange, style: ControlStyle.Primary, glyph: Mark.Exchange,
+            exchange, style: ControlStyle.Primary,
             disabledReason: "Requires a working Freehold exchange and depot.");
 
         var status = !exchange ? "REQUIRES A WORKING FREEHOLD EXCHANGE" :
@@ -395,14 +392,14 @@ internal sealed partial class FarClaimGame
         var ship = campaign.Find(draft.Ship);
         var order = draft.Order;
         draw.Head("Plot fleet order", 1035, 238, 32, Ink.Text);
-        Button(new(1035, 284, 349, 36), ship is null ? "CHOOSE SHIP" : $"SHIP · {ship.Name}", () => CycleDraftShip(draft));
-        Button(new(1035, 328, 170, 36), order.Duty.ToString().ToUpperInvariant(), () =>
+        Cycler(new(1035, 284, 349, 36), ship is null ? "CHOOSE SHIP" : $"SHIP · {ship.Name}", () => CycleDraftShip(draft));
+        Cycler(new(1035, 328, order.Duty is Duty.Haul or Duty.Mine ? 170 : 349, 36), $"DUTY · {order.Duty.ToString().ToUpperInvariant()}", () =>
         {
             var next = DraftDuties[(Array.IndexOf(DraftDuties, order.Duty) + 1) % DraftDuties.Length];
             routeDraft = draft with { Order = NormalizeAtlasDraft(order with { Duty = next }, next) };
         });
         if (order.Duty is Duty.Haul or Duty.Mine)
-            Button(new(1214, 328, 170, 36), ShortMaterial(order.Material),
+            Cycler(new(1214, 328, 170, 36), $"CARGO · {ShortMaterial(order.Material)}",
                 () => routeDraft = draft with { Order = order with { Material = Catalog.Materials[((int)order.Material + 1) % Catalog.Materials.Length] } });
         var (originName, destinationName) = DraftFieldNames(order);
         var retainsAtBelt = order.Autonomy.Mode == OrderMode.MineUntilFull;
@@ -444,7 +441,7 @@ internal sealed partial class FarClaimGame
         var condition = routePreview.Condition switch
         {
             RouteCondition.Ready => routePreview.NextHops == 0 ? $"ON STATION · {routePreview.Fuel} FUEL ABOARD" :
-                $"{routePreview.NextHops} HOPS · USE {routePreview.NextHops}/{routePreview.Fuel} FUEL",
+                $"{HopCount(routePreview.NextHops)} · USE {routePreview.NextHops}/{routePreview.Fuel} FUEL",
             RouteCondition.WaitingForFuel => $"NEEDS {routePreview.NextHops} FUEL · CARRIES {routePreview.Fuel}",
             RouteCondition.WaitingForLane => "ROUTE WAITS FOR A SAFE LANE",
             RouteCondition.MissingPort => "ROUTE WAITS FOR ACCESSIBLE PORTS",
@@ -468,7 +465,7 @@ internal sealed partial class FarClaimGame
                 ? $"ETA {routePreview.MinArrivalSeconds}s" : $"ETA {routePreview.MinArrivalSeconds}-{routePreview.MaxArrivalSeconds}s");
         else details.Add("ETA OPEN");
         if (routePreview.FuelShortfall > 0)
-            details.Add($"NEED {routePreview.ReplacementCells} CELL(S) · {routePreview.FuelShortfall} HOPS SHORT");
+            details.Add($"NEED {routePreview.ReplacementCells} CELL{(routePreview.ReplacementCells == 1 ? "" : "S")} · {HopCount(routePreview.FuelShortfall)} SHORT");
         var temporary = ship is not null && order.Autonomy.Mode == OrderMode.DeliverOnce &&
             (ship.SuspendedOrder is not null || ship.Order.Duty != Duty.Standby && ship.Order != order);
         var detailText = (temporary ? "TEMPORARY · RESTORES STANDING ORDER · " : "") +
@@ -547,13 +544,13 @@ internal sealed partial class FarClaimGame
             {
                 var wardName = order.Ward is { } ward ? campaign.Find(ward)?.Name ?? "WARD LOST" : "NONE · LANE SCREEN";
                 var canWard = ship is not null && OwnedFleet().Any(candidate => campaign.CanEscortWard(ship, candidate));
-                Control(new(1035, 504, 349, 34), $"WARD · {wardName}", () =>
+                Cycler(new(1035, 504, 349, 34), $"WARD · {wardName}", () =>
                 {
                     if (ship is null) return;
                     var candidates = OwnedFleet().Where(candidate => campaign.CanEscortWard(ship, candidate)).ToArray();
                     var index = Array.FindIndex(candidates, candidate => candidate.Id == order.Ward) + 1;
                     routeDraft = draft with { Order = order with { Ward = index < candidates.Length ? candidates[index].Id : null } };
-                }, canWard || order.Ward is not null, order.Ward is not null, glyph: Mark.Fleet,
+                }, canWard || order.Ward is not null,
                     disabledReason: "NO LIVING FREIGHTER OR FLAGSHIP TO ESCORT");
                 break;
             }

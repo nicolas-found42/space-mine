@@ -23,10 +23,10 @@ internal sealed partial class FarClaimGame
             return;
         }
 
-        Label("PERFORMANCE", 62, 409, Ink.Amber);
-        draw.Right(same ? "INSTALLED" : "FACTORY", 627, 409, 15, Ink.Amber);
-        draw.Right("DRAFT", 787, 409, 15, Ink.Amber);
-        draw.Right("CHANGE", 963, 409, 15, Ink.Amber);
+        Label("PERFORMANCE", 62, 409);
+        draw.Right(same ? "INSTALLED" : "FACTORY", 627, 409, 15, Ink.Dim);
+        draw.Right("DRAFT", 787, 409, 15, Ink.Dim);
+        draw.Right("CHANGE", 963, 409, 15, Ink.Dim);
         var y = 441;
         void Row(string metric, float a, float b)
         {
@@ -47,7 +47,7 @@ internal sealed partial class FarClaimGame
         var quote = same ? $"{preview.ChangedSlots} changes · refit {PriceLabel(preview.NetCost)}"
             : $"Construction {Campaign.DesignPrice(hull, Draft):N0} cr";
         DrawTrimmed(preview.Blocker is { } issue ? $"{quote} · {issue}" : quote,
-            62, 673, 690, 15, preview.Blocker is null ? Ink.Mint : Ink.Amber);
+            62, 673, 690, 15, preview.Blocker is null ? Ink.Text : Ink.Amber);
         Button(new(759, 659, 206, 40), "ISOLATED TRIAL", () => ShowBench(Bench.Trial));
     }
 
@@ -57,13 +57,13 @@ internal sealed partial class FarClaimGame
             i > 0 && char.IsUpper(c) ? $" {char.ToUpperInvariant(c)}" : char.ToUpperInvariant(c).ToString()));
         void Set(TargetingDoctrine doctrine, FleetRole role, DroneMode drones) =>
             Apply(new SetShipDoctrine(ship.Id, doctrine, role, drones));
-        Label($"ACTIVE ORDERS FOR FC-{ship.Id.Value:000} / {ship.Name}", 62, 410, Ink.Amber);
+        Label($"Active orders for FC-{ship.Id.Value:000} · {ship.Name}", 62, 410);
         Label("TARGETING", 62, 462);
-        Button(new(225, 448, 300, 39), Words(ship.Doctrine), () => Set(NextEnum(ship.Doctrine), ship.Role, ship.Drones));
+        Cycler(new(225, 448, 300, 39), Words(ship.Doctrine), () => Set(NextEnum(ship.Doctrine), ship.Role, ship.Drones));
         Label("SUPPORT ROLE", 62, 517);
-        Button(new(225, 503, 300, 39), Words(ship.Role), () => Set(ship.Doctrine, NextEnum(ship.Role), ship.Drones));
+        Cycler(new(225, 503, 300, 39), Words(ship.Role), () => Set(ship.Doctrine, NextEnum(ship.Role), ship.Drones));
         Label("DRONE MISSION", 62, 572);
-        Button(new(225, 558, 300, 39), Words(ship.Drones), () => Set(ship.Doctrine, ship.Role, NextEnum(ship.Drones)));
+        Cycler(new(225, 558, 300, 39), Words(ship.Drones), () => Set(ship.Doctrine, ship.Role, NextEnum(ship.Drones)));
         DrawTrimmed(ship.Role switch
         {
             FleetRole.EwarWebber => "Webber slows nearby hostile ships.",
@@ -72,6 +72,6 @@ internal sealed partial class FarClaimGame
             FleetRole.DroneCarrier => "Carrier operates the selected drone mission with its wing.",
             _ => "Standard flight role uses no specialist support system."
         }, 62, 635, 900, 15, Ink.Text);
-        Label("These orders apply directly to the selected ship.", 62, 673, Ink.Amber);
+        Label("These orders apply directly to the selected ship.", 62, 673);
     }
 }

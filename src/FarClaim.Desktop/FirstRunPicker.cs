@@ -8,19 +8,18 @@ internal sealed partial class FarClaimGame
     private void DrawFirstRunPicker()
     {
         Surface(new(190, 78, 1060, 744));
-        Section("FAR CLAIM   /   PILOT INDUCTION", 250, 117, Cyan, Mark.Pilot);
-        draw.Head("How do you want to fly?", 248, 149, 48, Ink.Text);
+        draw.Head("How do you want to fly?", 249, 138, 46, Ink.Text);
         var connected = lastGamepad.IsConnected;
         var device = !connected ? "Connect a controller to begin" :
             controllerName.Length > 0 ? controllerName : $"{PadFamily.ToUpperInvariant()} controller";
         DrawTrimmed(device, 250, 227, 545, 16, connected ? Ink.Mint : Ink.Dim);
         Control(new(826, 215, 364, 40), "FIRST RUN GLYPH FAMILY", CycleGlyphFamily,
-            visible: GlyphCaption, accessibleText: $"Button icons, {GlyphCaption}. Change family.");
+            style: ControlStyle.Cycle, visible: $"BUTTON ICONS · {GlyphCaption}", accessibleText: $"Button icons, {GlyphCaption}. Change family.");
         var panel = new Rectangle(250, 274, 940, 250);
         Control(panel, "FIRST RUN CONTROLLER", () => ChooseFirstRun(null), primaryFocus: connected,
             visible: "", accessibleText: "Controller recommended. Left stick points in menus and steers in flight. Right stick aims guns.");
         draw.Head("Controller", 282, 295, 34, Ink.Text);
-        Label("RECOMMENDED", 550, 310, Ink.Amber);
+        Label("RECOMMENDED", 440, 308);
         if (connected)
         {
             PadIcon(PadLabel(Buttons.A), 1005, 306);
@@ -33,8 +32,8 @@ internal sealed partial class FarClaimGame
         }
         if (connected)
         {
-            Section("IN MENUS", 283, 355, Cyan, Mark.Menu);
-            Section("IN FLIGHT", 731, 355, Cyan, Mark.Pilot);
+            Label("IN MENUS", 284, 355);
+            Label("IN FLIGHT", 731, 355);
             Guide(284, 391, "LS", "Move the cursor");
             Guide(284, 434, PadLabel(Buttons.A), "Select");
             Guide(284, 477, PadLabel(Buttons.B), "Go back");
@@ -53,7 +52,7 @@ internal sealed partial class FarClaimGame
         }
         DrawTrimmed(connected ? "Prefer buttons? Use the D-pad to move between choices."
             : "Use a keyboard now or connect a controller. You can switch during play.", 252, 543, 940, 16, Ink.Text);
-        Section("KEYBOARD OPTIONS", 250, 592, Cyan, Mark.Menu);
+        Section("KEYBOARD OPTIONS", 250, 592);
         Control(new(250, 626, 455, 55), "FIRST RUN CLASSIC KEYBOARD", () => ChooseFirstRun(ControlScheme.Classic),
             primaryFocus: !connected, visible: "CLASSIC KEYBOARD");
         Control(new(735, 626, 455, 55), "FIRST RUN KEYBOARD + MOUSE", () => ChooseFirstRun(ControlScheme.KeyboardMouse),

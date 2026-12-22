@@ -317,7 +317,7 @@ internal sealed partial class FarClaimGame
         {
             OpeningKind.Passage => (Ink.Mint, "FLY-THROUGH"),
             OpeningKind.Recess => (Ink.Amber, "RECESS · HULL FITS"),
-            OpeningKind.Tight => (Ink.Red, "HULL WON'T FIT"),
+            OpeningKind.Tight => (Ink.Mix(Ink.Red, Ink.Text, .2f), "HULL WON'T FIT"),
             _ => (Ink.Faint, "SEALED"),
         };
         if (opening.Kind == OpeningKind.Passage && opening.Mouths.Length >= 2)

@@ -337,7 +337,7 @@ internal sealed partial class FarClaimGame
         // at different angles. Wider plates keep the transparent edges off screen.
         var tilt = (id.Value * 73 % 113 - 56) * .012f;
         var scale = 1f + .32f * MathF.Abs(tilt);
-        draw.Sprite(NebulaArt, center, field * scale, field * scale / 2f, id.Value % 2 * MathF.PI + tilt, nebula);
+        draw.Sprite(art.Nebula, center, field * scale, field * scale / 2f, id.Value % 2 * MathF.PI + tilt, nebula);
         // Separate the playable plane from the nebula without dimming stars, ships or debris.
         if (deck == Deck.Cockpit)
             draw.Rect(0, 0, Width, canvasHeight, Ink.Alpha(Ink.Background, settings.FieldLegibility ? 152 : 80));
@@ -417,28 +417,17 @@ internal sealed partial class FarClaimGame
 
     private static float Loop(float point, float cycle) => point - MathF.Floor(point / cycle) * cycle;
 
+    // Clamps spring open around the hull as it leaves a berth.
     private void DrawBerthClamps()
     {
         var remaining = Math.Clamp(clampLeft / ClampSeconds, 0, 1);
-        float distance;
-        if (reducedMotion) distance = clamping ? 0 : 1;
-        else if (clamping)
-        {
-            var t = 1 - remaining;
-            var close = t * t * (3 - 2 * t);
-            var snap = t > .72f ? MathF.Sin((t - .72f) / .28f * MathF.PI * 2f) * .07f * (1 - (t - .72f) / .28f) : 0;
-            distance = Math.Clamp(1 - close + snap, -.12f, 1.25f);
-        }
-        else distance = 1 - remaining;
-        var latch = reducedMotion ? clamping ? 1f : 0f : clamping ? MathHelper.SmoothStep(0, 1, 1 - remaining) : 1 - remaining;
+        var open = reducedMotion ? 1 : 1 - remaining;
         var pilot = campaign.Flagship;
-        var center = clamping ? new Vector2(Width / 2, 115) : Project(pilot.Position);
-        var span = clamping ? (Math.Clamp((int)draw.Body.Measure(toast, 17) + 54, 282, 1240) / 2f) + 3 :
-            Campaign.ShipRadius(pilot) * FlightZoom + 13;
-        var depth = clamping ? 19 : span * .74f;
-        var edges = new Vector2(span + distance * 17, depth);
-        if (!clamping && (!FlightSafe.Contains((center - edges).ToPoint()) || !FlightSafe.Contains((center + edges).ToPoint()))) return;
-        var ink = Ink.Alpha(clamping ? Ink.Mint : Ink.Amber, reducedMotion ? 216 : (int)(216 * Math.Min(1, remaining * 4)));
+        var center = Project(pilot.Position);
+        var span = Campaign.ShipRadius(pilot) * FlightZoom + 13;
+        var edges = new Vector2(span + open * 17, span * .74f);
+        if (!FlightSafe.Contains((center - edges).ToPoint()) || !FlightSafe.Contains((center + edges).ToPoint())) return;
+        var ink = Ink.Alpha(Ink.Amber, reducedMotion ? 216 : (int)(216 * Math.Min(1, remaining * 4)));
         for (var side = -1; side <= 1; side += 2)
         {
             var rail = center + new Vector2(side * edges.X, 0);
@@ -447,21 +436,6 @@ internal sealed partial class FarClaimGame
             draw.Line(upper, lower, ink, 2.4f);
             draw.Line(upper, upper - new Vector2(side * 12, 0), ink, 2.4f);
             draw.Line(lower, lower - new Vector2(side * 12, 0), ink, 2.4f);
-        }
-        if (latch > .02f)
-        {
-            var latchInk = Ink.Alpha(clamping ? Ink.Mint : Ink.Amber, reducedMotion ? 190 : (int)(190 * latch));
-            var tooth = 5 + latch * 12;
-            for (var side = -1; side <= 1; side += 2)
-            {
-                var railX = center.X + side * edges.X;
-                var top = center.Y - edges.Y + 2;
-                var bottom = center.Y + edges.Y - 2;
-                draw.Line(new Vector2(railX, top), new Vector2(railX - side * tooth, top), latchInk, 2.2f);
-                draw.Line(new Vector2(railX, bottom), new Vector2(railX - side * tooth, bottom), latchInk, 2.2f);
-                if (!clamping && latch > .7f)
-                    draw.Circle(new Vector2(railX - side * tooth, center.Y), 2.4f, latchInk, 1.4f, 8);
-            }
         }
     }
 
@@ -1500,9 +1474,6 @@ internal sealed partial class FarClaimGame
         return false;
     }
 
-    private static readonly float ThermalRedline = (Enumerable.Range(0, 101)
-        .First(heat => FlightPerformance.ThrustOutput(heat) < 1f) - 1) / 100f;
-
     private bool ControllerApproach(SortieTask task, Ship ship) =>
         controllerActive && settings.OnboardingEnabled && !FirstSaleComplete && practice == null &&
         task == SortieTask.Cut && mining?.Job == MiningJob.WaitingForRange && !CutterBlocked &&
@@ -1550,13 +1521,13 @@ internal sealed partial class FarClaimGame
                 var aimStick = settings.ShipRelativeMovement ? AimStick : MoveStick;
                 var advice = missed ? $"{aimStick} turn until brackets go green" : MovementHint;
                 draw.Head(missed ? "Line up the dashed sight" : instruction.Action, 1015, 773, 32, Ink.Text);
-                draw.Center(advice, new(1201, 821), TextSizeInside(draw.Body, advice, 17, 376, 20), Ink.Text);
+                draw.Text(advice, 1015, 812, TextSizeInside(draw.Body, advice, 17, 366, 20), Ink.Text);
                 var cutting = missed ? $"{BrakeKey} brake · Hold {CutKey} when ready" : $"Follow gold arrow · Hold {CutKey} to cut";
-                draw.Center(cutting, new(1201, 848), TextSizeInside(draw.Body, cutting, 17, 376, 20), Cyan);
+                draw.Text(cutting, 1015, 838, TextSizeInside(draw.Body, cutting, 17, 366, 20), Ink.Dim);
             }
             else
             {
-                Topic(topic, 1015, 747, CombatInterrupt(ship) || CutterBlocked ? Ink.Red : null);
+                Topic(topic, 1015, 747, CombatInterrupt(ship) ? Ink.Red : null);
                 draw.Head(instruction.Action, 1015, 777, 30, Ink.Text);
                 DrawFlightHint(instruction.Hint);
             }
@@ -1604,8 +1575,7 @@ internal sealed partial class FarClaimGame
         draw.Right($"DRIFT {anchor.Speed}/{Campaign.AnchorSpeed} U/S MAX", 1380, 802, 13,
             anchor.BelowSpeedLimit ? Ink.Mint : Ink.Amber);
         var label = anchor.Ready ? "OPEN FACILITIES" : !anchor.InRange ? "APPROACH ANCHOR" : "BRAKE AT ANCHOR";
-        Control(new(1015, 824, 366, 34), label, OpenLocalStation, anchor.Ready, style: ControlStyle.Primary,
-            glyph: Mark.Found, shortcut: anchor.Ready ? StationKey : null, yHitOffset: FlightHudOffset,
+        Control(new(1015, 824, 366, 34), label, OpenLocalStation, anchor.Ready, style: ControlStyle.Primary, shortcut: anchor.Ready ? StationKey : null, yHitOffset: FlightHudOffset,
             disabledReason: anchor.Ready ? null : !anchor.InRange
                 ? $"Approach within {Campaign.AnchorRange} u of the anchor."
                 : $"Brake below {Campaign.AnchorSpeed} u/s to open local facilities.");
@@ -1622,7 +1592,7 @@ internal sealed partial class FarClaimGame
                 : "ANCHOR NO LONGER AVAILABLE";
             DrawTrimmed(reason, 1015, 800, 365, 13, Ink.Amber);
             Control(DockControl, "REVIEW CLAIM", () => UpdateClaimCourse(blocked.Destination),
-                style: ControlStyle.Primary, glyph: Mark.Atlas, shortcut: "P", yHitOffset: FlightHudOffset);
+                style: ControlStyle.Primary, shortcut: "P", yHitOffset: FlightHudOffset);
             return;
         }
         var target = campaign.Spec(selectedJump);
@@ -1651,7 +1621,7 @@ internal sealed partial class FarClaimGame
             Control(new(DockControl.Right - 144, DockControl.Y, 144, DockControl.Height), "LOCAL DOCK", ToggleHelmBerth,
                 shortcut: controllerActive ? FlightKey(Buttons.A) : Shortcut(Bind.Dock), yHitOffset: FlightHudOffset);
         }
-        Control(gateAction, label, () => JumpFromHelm(), ready, style: ControlStyle.Primary, glyph: Mark.Transit, tint: Cyan,
+        Control(gateAction, label, () => JumpFromHelm(), ready, style: ControlStyle.Primary,
             visible: ready ? "JUMP READY" : canDock && remaining > 0 ? $"{remaining:0} U TO JUMP" : null,
             shortcut: ready ? controllerActive ? FlightKey(Buttons.B) : Shortcut(Bind.Jump) : null, yHitOffset: FlightHudOffset,
             disabledReason: ready ? null : remaining > 0 ? $"{remaining:0} u to the jump envelope." : $"Jump drive ready in {ship.JumpCooldown * Campaign.StepTime:0.0} s.");
@@ -1686,7 +1656,7 @@ internal sealed partial class FarClaimGame
         {
             draw.Right($"{DockKey} · DEPART", 1380, 795, 13, Ink.Text);
             Control(DockControl, "OPEN STATION SERVICES", OpenLocalStation,
-                style: ControlStyle.Primary, glyph: Mark.Station, tint: tint, yHitOffset: FlightHudOffset,
+                style: ControlStyle.Primary, yHitOffset: FlightHudOffset,
                 shortcut: StationKey);
         }
         else
@@ -1701,68 +1671,8 @@ internal sealed partial class FarClaimGame
             var dockReason = !accessible ? "Dock access denied for your banner." :
                 !inRing ? $"Close within {Campaign.BerthRadius} u of the berth ring." :
                 !slowEnough ? $"Brake below {Campaign.MaximumDockSpeed:0} u/s to dock." : null;
-            Control(box, label, ToggleHelmBerth, canDock, style: ControlStyle.Primary, glyph: Mark.Station,
-                tint: tint, shortcut: canDock ? DockKey : null, yHitOffset: FlightHudOffset, disabledReason: dockReason);
+            Control(box, label, ToggleHelmBerth, canDock, style: ControlStyle.Primary, shortcut: canDock ? DockKey : null, yHitOffset: FlightHudOffset, disabledReason: dockReason);
             if (accessible && !canDock) DrawTrimmed(MovementHint, 1015, 847, 365, 13, Ink.Text);
-        }
-    }
-
-    private bool outlinerOpen = true;
-
-    private void DrawOutliner()
-    {
-        var snap = campaign.GetOutlinerSnapshot();
-        if (snap.Squadrons.Count == 0 && snap.Ships.Count == 0 && snap.Relays.Count <= 1) return;
-        var x = 1144;
-        var y = CommandAlertBottom;
-        var w = 264;
-        if (!outlinerOpen)
-        {
-            Button(new(x + w - 122, y, 122, 26), "OUTLINER [+]", () => outlinerOpen = true, true, false);
-            return;
-        }
-        var rows = Math.Min(snap.Squadrons.Count, 3) + Math.Min(snap.Ships.Count, 4) + Math.Min(snap.Relays.Count, 3);
-        var h = 44 + rows * 20 + (snap.Squadrons.Count > 0 ? 28 : 0) + (snap.Ships.Count > 0 ? 28 : 0) + (snap.Relays.Count > 0 ? 28 : 0);
-        RectPanel(new(x, y, w, h));
-        draw.Text("OUTLINER", x + 12, y + 8, 13, Ink.Amber);
-        Button(new(x + w - 42, y + 4, 34, 22), "[-]", () => outlinerOpen = false, true, false);
-        var cy = y + 32;
-        if (snap.Squadrons.Count > 0)
-        {
-            draw.SectionRule(x + 12, cy, w - 24, "SQUADRONS");
-            cy += 26;
-            for (var i = 0; i < Math.Min(snap.Squadrons.Count, 3); i++)
-            {
-                var sq = snap.Squadrons[i];
-                var q = sq.Queued > 0 ? $" +{sq.Queued}" : "";
-                draw.Text($"{sq.Name}", x + 12, cy, 13, Ink.Text);
-                draw.Right($"{sq.ActiveMembers}/{sq.TargetCount}{q}", x + w - 12, cy, 12, sq.ActiveMembers < sq.TargetCount ? Ink.Amber : Ink.Mint);
-                cy += 20;
-            }
-        }
-        if (snap.Ships.Count > 0)
-        {
-            draw.SectionRule(x + 12, cy, w - 24, "FLEET");
-            cy += 26;
-            for (var i = 0; i < Math.Min(snap.Ships.Count, 4); i++)
-            {
-                var sh = snap.Ships[i];
-                draw.Text($"{sh.Name}", x + 12, cy, 12, sh.NeedsAttention ? Ink.Red : Ink.Text);
-                draw.Right(sh.Duty.ToString().ToUpperInvariant(), x + w - 12, cy, 13, Ink.Dim);
-                cy += 20;
-            }
-        }
-        if (snap.Relays.Count > 0)
-        {
-            draw.SectionRule(x + 12, cy, w - 24, "RELAYS");
-            cy += 26;
-            for (var i = 0; i < Math.Min(snap.Relays.Count, 3); i++)
-            {
-                var r = snap.Relays[i];
-                draw.Text(r.Name, x + 12, cy, 12, r.Critical ? Ink.Red : Ink.Text);
-                draw.Right($"{r.SupplySeconds}s", x + w - 12, cy, 12, r.Critical ? Ink.Red : Ink.Mint);
-                cy += 20;
-            }
         }
     }
 
@@ -1913,8 +1823,8 @@ internal sealed partial class FarClaimGame
         if (!ExpandedCommands && practice == null)
         {
             Control(ToolMenuButton, "QUICK-CUT RADIAL", () => radialPinned = !radialPinned,
-                selected: RadialOpen, style: ControlStyle.Tab, glyph: Mark.Mine,
-                visible: RadialOpen ? "CLOSE TOOLS" : $"{ToolLabel}  /  TOOLS",
+                selected: RadialOpen, style: ControlStyle.Tab,
+                visible: RadialOpen ? "CLOSE TOOLS" : $"TOOL · {ToolLabel}",
                 accessibleText: $"Cutter tools · {CutModeNames[ActiveTool].Label} · {(RadialOpen ? "close" : "open")}");
         }
         DrawSeismograph();
@@ -1929,7 +1839,7 @@ internal sealed partial class FarClaimGame
             if (Reserve(tip, 6))
             {
                 Fill(tip, Instrument);
-                Section("FUEL ICE COLLECTED", 436, 163, Ink.Text);
+                Section("FUEL ICE COLLECTED", 436, 163);
                 DrawTrimmed($"Keep it to sell, or convert 2 t into {campaign.IceFuelYield} fuel.", 434, 188, 588, 16, Ink.Text);
                 DrawTrimmed($"{OperationsKey} · Fuel options    Keep flying to keep your cargo", 434, 211, 588, 14, Ink.Dim);
                 return;
@@ -1950,7 +1860,7 @@ internal sealed partial class FarClaimGame
             {
                 showHelmLessonStrip = false;
                 Fill(card, Instrument);
-                Section((index == 23 ? CurrentLessonTitle(index) : Lessons[index]).ToUpperInvariant(), 436, 162, Ink.Text);
+                Section((index == 23 ? CurrentLessonTitle(index) : Lessons[index]).ToUpperInvariant(), 436, 162);
                 DrawTrimmed(MissionStep(index), 434, 186, 588, 15, Ink.Text);
                 var hint = controllerActive ? $"{PadLabel(Buttons.Start)} then {PadLabel(Buttons.Y)}" : $"{Shortcut(Bind.Back)} then Tutorial";
                 DrawTrimmed($"{MissionProgress(index)}   ·   {hint} for details", 434, 214, 588, 14, Ink.Dim);
@@ -2045,7 +1955,7 @@ internal sealed partial class FarClaimGame
         draw.Right($"STEP {step} OF 5", box.Right - (promptKey.Length > 0 ? keyWidth + 26 : 16), box.Y + 14, 14, Ink.Dim);
         if (sortie == SortieTask.FindExchange && saleLead is { Hops: > 0 } track)
             Control(new(box.Right - 262, box.Y + 9, 160, 28), "TRACK FIRST BUYER",
-                () => RefreshCourse(new(track.Buyer, 0, false)), true, glyph: Mark.Atlas);
+                () => RefreshCourse(new(track.Buyer, 0, false)), true);
         else if (promptKey.Length > 0)
             Keycap(promptKey, box.Right - keyWidth - 16, box.Y + 11, Ink.Text);
         DrawTrimmed(action, box.X + 16, box.Y + 40, box.Width - 32, 16, step == 2 && ship.Heat >= 80 ? Ink.Amber : Ink.Text);
@@ -2056,16 +1966,13 @@ internal sealed partial class FarClaimGame
     {
         if (promoProbe || deck != Deck.Cockpit || !RadialOpen) return;
         var center = RadialCenter;
-        var wheel = new Rectangle((int)center.X - 229, (int)center.Y - 175, 458, 350);
-        nextHotspots.RemoveAll(h => wheel.Intersects(h.Rect));
-        draw.CoverText(wheel);
-        Fill(wheel, Ink.Background);
-        Frame(wheel, Ink.BorderBright);
+        var wheel = new Rectangle((int)center.X - 232, (int)center.Y - 178, 464, 330);
+        Popover(wheel);
         draw.Center(CutModeNames[cutMode].Label.ToUpperInvariant(), new Vector2(center.X, center.Y - 16), 18, Ink.Text);
         var wheelKeys = Bind.CutModes.Select(bindings.Get).ToArray();
         var digits = wheelKeys.Select((key, i) => key == Keys.D1 + i).All(match => match) ? "1-5" :
             string.Join(" ", wheelKeys.Select(InputBindings.KeyLabel));
-        draw.Center($"WHEEL / {digits} / CLICK", new Vector2(center.X, center.Y + 8), 13, Ink.Dim);
+        draw.Center($"Scroll, click or press {digits}", new Vector2(center.X, center.Y + 8), 13, Ink.Dim);
         for (var i = 0; i < CutModeNames.Length; i++)
         {
             var index = i;
@@ -2074,8 +1981,7 @@ internal sealed partial class FarClaimGame
             var at = center + dir * 139f;
             var rect = new Rectangle((int)MathF.Round(at.X - 76), (int)MathF.Round(at.Y - 21), 152, 42);
             Control(rect, $"RADIAL MODE {CutModeNames[i].Name}", () => SelectCutMode(index), true, cutMode == i,
-                cutMode == i ? ControlStyle.Primary : ControlStyle.Secondary, visible: CutModeNames[i].Label.ToUpperInvariant(),
-                tint: Cyan);
+                visible: CutModeNames[i].Label.ToUpperInvariant());
         }
     }
 

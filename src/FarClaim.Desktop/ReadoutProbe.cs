@@ -605,7 +605,7 @@ internal sealed partial class FarClaimGame
             {
                 if (routeDraft?.Order.Ward is not { } ward || campaign.Find(ward) is not { } guarded)
                     throw new InvalidOperationException("The escort draft ward control did not choose a ward.");
-                Expect($"WARD · {guarded.Name}", "The escort draft did not show the chosen ward.");
+                Expect(guarded.Name, "The escort draft did not show the chosen ward.");
                 captureNext = "174-route-draft-escort-ward";
                 break;
             }

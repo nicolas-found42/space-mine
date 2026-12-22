@@ -24,7 +24,7 @@ internal sealed partial class FarClaimGame
         DrawTrimmed($"PORT HELD BY {owner.ToUpperInvariant()}", 1036, 323, 346, 13, color);
         draw.Rect(1035, 350, 349, 1, Ink.Line);
 
-        Section("TAKE THE PORT", 1036, 369, Ink.Amber, DutyMarks[(int)Duty.Assault]);
+        Section("TAKE THE PORT", 1036, 369);
         DrawTrimmed(atWar ? "Fleet assault can capture this port." : "Fleet assault requires war with its owner.",
             1036, 394, 346, 13, Ink.Text);
         DrawTrimmed($"Integrity {port.Integrity:0}/{port.MaximumIntegrity} · {BatteryStatus(port)}",
@@ -37,7 +37,7 @@ internal sealed partial class FarClaimGame
         var influence = campaign.GetCommercialInfluence(at);
         DrawTrimmed($"Commercial acquisition · influence {influence}/100", 1036, 436, 346, 13, Ink.Dim);
 
-        Section("AFTER CAPTURE", 1036, 474, Cyan, Mark.Relay);
+        Section("AFTER CAPTURE", 1036, 474);
         DrawTrimmed(port.Has(Facility.Relay) ? "Supply the relay with Flux cells." : "Install a relay and supply it with Flux cells.",
             1036, 499, 346, 13, Ink.Text);
         DrawTrimmed("Hold the supplied sector clear of hostiles.", 1036, 520, 346, 13, Ink.Text);
@@ -55,7 +55,7 @@ internal sealed partial class FarClaimGame
                 hops == 0 ? "ON STATION" : $"{hops} {(hops == 1 ? "HOP" : "HOPS")} TO TARGET";
             DrawTrimmed($"{ship.Name.ToUpperInvariant()} · {route}", 1036, 593, 346, 13, Ink.Dim);
             Control(new(1035, 615, 349, 42), "DRAFT FLEET ASSAULT", () => DraftClaimAssault(at, ship.Id),
-                style: ControlStyle.Primary, glyph: DutyMarks[(int)Duty.Assault], primaryFocus: true);
+                style: ControlStyle.Primary, primaryFocus: true);
         }
         else
         {
@@ -67,20 +67,20 @@ internal sealed partial class FarClaimGame
                 selectedSector = portAt;
                 service = ServicePage.Shipyard;
                 Navigate(Deck.Station);
-            }, enabled: yard is not null, style: ControlStyle.Primary, glyph: Mark.Yard, primaryFocus: yard is not null,
+            }, enabled: yard is not null, style: ControlStyle.Primary, primaryFocus: yard is not null,
                 visible: yard is null ? "NO REACHABLE OWNED SHIPYARD" : $"VIEW {campaign.Spec(yard.Value).Mark} SHIPYARD",
                 disabledReason: "NO OWNED SHIPYARD IS REACHABLE FROM THE FLAGSHIP");
         }
 
         if (!atWar)
             Control(new(1035, 670, 349, 39), "REVIEW WAR TERMS", () => OpenPostureReview(at, port.Owner, Relation.War),
-                style: ControlStyle.Secondary, glyph: Mark.Diplomacy);
-        Control(new(1035, 713, 171, 35), "OPEN EMBASSY", () => OpenEmbassy(at, port.Owner), glyph: Mark.Diplomacy);
+                style: ControlStyle.Secondary);
+        Control(new(1035, 713, 171, 35), "OPEN EMBASSY", () => OpenEmbassy(at, port.Owner));
         Control(new(1213, 713, 171, 35), "REVIEW WARRANT", () =>
         {
             OpenPostureReview(at, port.Owner, campaign.Between(Banner.Freehold, port.Owner));
             postureDraft = postureDraft! with { Warrant = true };
-        }, glyph: Mark.Found);
+        });
         Control(new(1035, 758, 349, 36), "BACK TO SECTOR", () => occupiedClaimReview = null, shortcut: "ESC");
     }
 
@@ -97,7 +97,7 @@ internal sealed partial class FarClaimGame
         InspectorFact(392, "Assault window", $"{terms.WindowSeconds}s", Ink.Text);
         InspectorFact(416, "Damage to this port at war", $"+{terms.SiegeBonusPercent}%", Ink.Text);
         draw.Rect(1035, 446, 349, 1, Ink.Line);
-        DrawWrapped("The defender receives the fee and can dispatch a patrol. Capture the port and hold a supplied relay to keep it.",
+        DrawGuideParagraph("The defender receives the fee and can dispatch a patrol. Capture the port and hold a supplied relay to keep it.",
             1036, 458, 346, 15, Ink.Dim);
         if (campaign.GetClaimBreach(sector.Id) is { } breach)
         {

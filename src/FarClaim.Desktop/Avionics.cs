@@ -7,7 +7,7 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     // Item is a row in a vertical list: its label starts at the left and it has no box until it is picked.
-    private enum ControlStyle { Secondary, Tab, Item, Primary, Hazard, Toggle }
+    private enum ControlStyle { Secondary, Tab, Item, Primary, Hazard, Toggle, Cycle }
 
     private enum Mark
     {
@@ -21,9 +21,6 @@ internal sealed partial class FarClaimGame
     private static Color Cyan => Ink.Cyan;
     private static readonly Mark[] CommodityMarks = [Mark.Ore, Mark.Silica, Mark.Ice, Mark.Alloy, Mark.Cells, Mark.Relics];
     private static readonly Mark[] FacilityMarks = [Mark.Exchange, Mark.Refinery, Mark.Depot, Mark.Yard, Mark.Battery, Mark.Relay];
-    private static readonly Mark[] DutyMarks = [Mark.Standby, Mark.Mine, Mark.Haul, Mark.Patrol, Mark.Assault, Mark.Escort, Mark.Salvage, Mark.Found];
-    private static readonly Mark[] BranchMarks = [Mark.Passage, Mark.Prospect, Mark.Transit, Mark.Industry, Mark.Security, Mark.Diplomacy];
-    private static readonly Mark[] SlotMarks = [Mark.Drive, Mark.Mine, Mark.Depot, Mark.Core, Mark.Scanner, Mark.Patrol, Mark.Gun, Mark.Plant];
 
     // Every surface and control shares one corner.
     private const float Corner = 4;
@@ -38,9 +35,18 @@ internal sealed partial class FarClaimGame
         if (tint is { } warning) Frame(box, warning);
     }
 
+    // Opens over a live screen, so it hides what is beneath it and takes its clicks.
+    private void Popover(Rectangle box)
+    {
+        nextHotspots.RemoveAll(hotspot => box.Intersects(hotspot.Rect));
+        draw.CoverText(box);
+        Fill(box, new Color(Ink.Panel, 255));
+        Frame(box, Ink.Border);
+    }
+
     // Titles stay neutral; only a warning colours its heading.
-    private void Section(string title, int x, int y, Color tint, Mark mark = Mark.None) =>
-        draw.Head(title, x, y - 2, 20, mark == Mark.Warning || tint == Ink.Red ? tint : Ink.Text);
+    private void Section(string title, int x, int y, Color? warning = null) =>
+        draw.Head(title, x, y - 2, 20, warning ?? Ink.Text);
 
     private void StatusTag(string label, Rectangle box, Color tint)
     {
@@ -86,7 +92,7 @@ internal sealed partial class FarClaimGame
     private (Rectangle Box, string Reason)? disabledHint;
 
     private void Control(Rectangle box, string label, Action action, bool enabled = true, bool selected = false,
-        ControlStyle style = ControlStyle.Secondary, Mark glyph = Mark.None, string? shortcut = null, Color? tint = null,
+        ControlStyle style = ControlStyle.Secondary, string? shortcut = null,
         string? visible = null, int yHitOffset = 0, bool primaryFocus = false, string? disabledReason = null, string? accessibleText = null,
         bool pending = false, bool rewardChoice = false)
     {
@@ -102,7 +108,6 @@ internal sealed partial class FarClaimGame
         var toggle = style == ControlStyle.Toggle;
         var item = style == ControlStyle.Item;
         var primary = style == ControlStyle.Primary;
-        var row = visible == "";
         var solid = enabled && primary;
         Color fill;
         if (solid) fill = Ink.Mix(accent, pressed ? Ink.Background : Ink.Text, pressed ? .18f : hover ? .28f : 0);
@@ -136,7 +141,9 @@ internal sealed partial class FarClaimGame
         if (enabled && primaryFocus && label != "FIRST RUN CONTROLLER")
         {
             // The shoulder selects a control. Only show a confirm glyph on the focused button.
+            // A caption that names its own key keeps it, and the focus key only matters to someone already on the keyboard.
             shortcut = controllerActive ? (keyed ? PadLabel(Buttons.A) : null)
+                : text.EndsWith(']') || !keyed && focus < 0 ? null
                 : InputBindings.KeyLabel(bindings.Get(keyed ? Bind.Activate : Bind.PrimaryFocus));
         }
         if (shortcut is null && text.EndsWith(']') && text.LastIndexOf(" [", StringComparison.Ordinal) is var start && start >= 0)
@@ -151,6 +158,14 @@ internal sealed partial class FarClaimGame
             if (enabled && deck != Deck.Cockpit && (keyed || hover) && shortcut is null && text.Length > 0)
                 shortcut = PadLabel(Buttons.A);
         }
+        if (text.EndsWith("  >", StringComparison.Ordinal))
+        {
+            text = drawn = text[..^3];
+            style = ControlStyle.Cycle;
+        }
+        // The switch already shows which way it is set.
+        if (toggle && (text.EndsWith(" ON", StringComparison.Ordinal) || text.EndsWith(" OFF", StringComparison.Ordinal)))
+            text = drawn = text[..text.LastIndexOf(' ')].TrimEnd(' ', '·', ':');
         const int pad = 12;
         var left = box.X + Math.Min(pad, box.Width / 8);
         var right = box.Right - Math.Min(pad, box.Width / 8);
@@ -163,8 +178,8 @@ internal sealed partial class FarClaimGame
             var at = tab ? Math.Min(right - key, (int)((left + right + Math.Min(right - left, draw.Display.Measure(text, 20)) + 8 - key) / 2))
                 : right - key;
             Keycap(shortcut, at, box.Center.Y - 11, foreground);
-            if (tab) left = Math.Max(left, 2 * at - right - key);
             right = at - 8;
+            if (tab) left = Math.Max(left, right - (int)MathF.Ceiling(draw.Display.Measure(text, 20)) - 1);
         }
         if (toggle)
         {
@@ -172,12 +187,23 @@ internal sealed partial class FarClaimGame
             ZoneToggle(new(right, box.Center.Y - 9, 34, 18), selected, enabled);
             right -= 8;
         }
-        // An icon stands in for a caption; it never decorates one.
-        if (text.Length == 0)
+        if (style == ControlStyle.Cycle)
         {
-            if (glyph != Mark.None && !row) DrawMark(glyph, box.Center.ToVector2(), 9, foreground);
+            // The chevron says a press moves on to the next value.
+            var tip = new Vector2(right, box.Center.Y);
+            draw.Line(tip - new Vector2(5, 5), tip, foreground, 1.5f);
+            draw.Line(tip - new Vector2(5, -5), tip, foreground, 1.5f);
+            right -= 14;
         }
-        else
+        if (style == ControlStyle.Cycle && text.IndexOf(" · ", StringComparison.Ordinal) is > 0 and var divide &&
+            draw.Body.Measure(text, 16) + 12 <= right - left)
+        {
+            // "UI SCALE · 100%" reads as a name on the left and its value on the right.
+            var y = box.Center.Y - 16 * draw.UiScale * .6f;
+            draw.Text(text[..divide], left, y, 16, enabled ? Ink.Dim : foreground);
+            draw.Right(text[(divide + 3)..], right, y, 16, foreground);
+        }
+        else if (text.Length > 0)
         {
             var area = Math.Max(1, right - left);
             var font = tab ? draw.Display : draw.Body;
@@ -191,7 +217,7 @@ internal sealed partial class FarClaimGame
                 if (font.Measure(text, size) > area + 1)
                     caption = drawn = text[..Math.Max(0, font.Fit(text, size, area - font.Measure("…", size)))].TrimEnd() + "…";
             }
-            var x = toggle || item ? left : (left + right - font.Measure(caption, size)) / 2;
+            var x = toggle || item || style == ControlStyle.Cycle ? left : (left + right - font.Measure(caption, size)) / 2;
             var y = box.Center.Y - size * draw.UiScale * .6f;
             if (font == draw.Body) draw.Text(caption, x, y, size, foreground);
             else draw.Head(caption, x, y, size, foreground);

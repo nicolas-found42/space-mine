@@ -15,36 +15,30 @@ internal sealed partial class FarClaimGame
 
     private void DrawFleetCommandOverlay()
     {
-        var paused = campaign.State.TacticalPaused;
-        if (deck == Deck.Cockpit || paused)
-        {
-            var label = paused ? "RESUME TACTICS" : "TACTICS";
-            Control(new(686, 63, 126, 20), label, () =>
+        if (deck == Deck.Cockpit)
+            Control(new(1096, 17, 122, 50), "TACTICS", () =>
             {
-                if (paused) Apply(new SetTacticalPause(false));
-                else flightTacticsExpanded = !flightTacticsExpanded;
+                flightTacticsExpanded = !flightTacticsExpanded;
                 fleetOutlinerExpanded = false;
-            }, true, paused || flightTacticsExpanded, ControlStyle.Tab, Mark.Battery);
-        }
-        Control(new(820, 63, 124, 20), "OUTLINER", () =>
+            }, true, flightTacticsExpanded, ControlStyle.Tab);
+        // A practice drill has no deck tabs, so the outliner sits beside tactics.
+        Control(practice is null ? new(CommandToggle.Right + 94, 17, 328 - CommandToggle.Right - 94, 50) : new(1226, 17, 122, 50), "OUTLINER", () =>
         {
             fleetOutlinerExpanded = !fleetOutlinerExpanded;
             flightTacticsExpanded = false;
-        }, true, fleetOutlinerExpanded, ControlStyle.Tab, Mark.Fleet);
+        }, true, fleetOutlinerExpanded, ControlStyle.Tab);
 
         if (flightTacticsExpanded && deck == Deck.Cockpit)
         {
-            var panel = new Rectangle(959, CommandAlertBottom, 443, 228);
-            nextHotspots.RemoveAll(hotspot => panel.Intersects(hotspot.Rect));
-            draw.CoverText(panel);
-            RectPanel(panel);
-            DrawTacticalFocus(campaign.Flagship.Sector, 971, panel.Y + 12, 419);
-            Control(new(971, panel.Bottom - 46, 419, 34), "OPEN FLEET TACTICS", () =>
+            var panel = new Rectangle(1056, CommandAlertBottom, 352, 188);
+            Popover(panel);
+            DrawTacticalFocus(campaign.Flagship.Sector, 1072, panel.Y + 14, 320);
+            Control(new(1072, panel.Bottom - 50, 320, 34), "OPEN FLEET TACTICS", () =>
             {
                 flightTacticsExpanded = false;
                 fleetAux = FleetAux.Tactics;
                 Navigate(Deck.Fleet);
-            }, FleetLockReason is null, glyph: Mark.Fleet, disabledReason: FleetLockReason);
+            }, FleetLockReason is null, disabledReason: FleetLockReason);
         }
         else if (fleetOutlinerExpanded) DrawFleetCommandOutliner();
     }
@@ -52,11 +46,12 @@ internal sealed partial class FarClaimGame
     private void DrawFleetCommandOutliner()
     {
         var snap = campaign.GetOutlinerSnapshot();
-        var panel = new Rectangle(1010, CommandAlertBottom, 392, 474);
-        nextHotspots.RemoveAll(hotspot => panel.Intersects(hotspot.Rect));
-        draw.CoverText(panel);
-        RectPanel(panel);
-        Section("FLEET OUTLINER", panel.X + 12, panel.Y + 12, Ink.Text, Mark.Fleet);
+        var rows = 31 * (Math.Min(snap.Squadrons.Count, 2) + Math.Min(snap.Relays.Count, 2)) +
+            43 * Math.Min(snap.Ships.Count, 4) + 21 * Math.Min(snap.Alerts.Count, 2) +
+            (campaign.State.TenderGroups?.Exists(group => group.Voyage is not null) == true ? 31 : 0);
+        var panel = new Rectangle(1010, CommandAlertBottom, 398, 54 + rows);
+        Popover(panel);
+        Section("FLEET OUTLINER", panel.X + 12, panel.Y + 12);
         var y = panel.Y + 42;
         const int x = 1022;
         const int width = 368;
@@ -64,7 +59,7 @@ internal sealed partial class FarClaimGame
         {
             Control(new(x, y, width, 27), $"{wing.Name} · {wing.ActiveMembers}/{wing.TargetCount} (+{wing.Queued} queued)",
                 () => { fleetAux = FleetAux.Squadrons; Navigate(Deck.Fleet); fleetOutlinerExpanded = false; },
-                FleetLockReason is null, glyph: Mark.Fleet, disabledReason: FleetLockReason);
+                FleetLockReason is null, disabledReason: FleetLockReason);
             y += 31;
         }
         foreach (var entry in snap.Ships.OrderByDescending(ship => ship.NeedsAttention)
@@ -79,7 +74,7 @@ internal sealed partial class FarClaimGame
                 fleetOffset = Math.Max(0, Array.IndexOf(OwnedFleet(), ship));
                 SelectShip(ship);
                 fleetOutlinerExpanded = false;
-            }, FleetLockReason is null, glyph: Mark.Fleet, tint: attention, disabledReason: FleetLockReason);
+            }, FleetLockReason is null, disabledReason: FleetLockReason);
             DrawTrimmed(entry.Status, x + 14, y + 28, width - 24, 13, attention);
             y += 43;
         }
@@ -92,7 +87,7 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Atlas);
                 if (stackedAtlas && !atlasDossier) SetAtlasDossier(true);
                 fleetOutlinerExpanded = false;
-            }, true, glyph: Mark.Relay, tint: relay.Critical ? Ink.Amber : Ink.Mint);
+            }, true);
             y += 31;
         }
         if (campaign.State.TenderGroups?.FindIndex(group => group.Voyage is not null) is >= 0 and var movingIndex)
@@ -106,7 +101,7 @@ internal sealed partial class FarClaimGame
                 fleetAux = FleetAux.Tenders;
                 Navigate(Deck.Fleet);
                 fleetOutlinerExpanded = false;
-            }, FleetLockReason is null, glyph: Mark.Depot, disabledReason: FleetLockReason);
+            }, FleetLockReason is null, disabledReason: FleetLockReason);
             y += 31;
         }
         foreach (var alert in snap.Alerts.Take(2))
@@ -119,13 +114,13 @@ internal sealed partial class FarClaimGame
     private void DrawFleetTactics(Ship ship)
     {
         var sector = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
-        DrawTrimmed($"{ship.Name} · {campaign.Spec(sector).Name}", 489, 527, 880, 16, Ink.Text);
-        Control(new(489, 552, 282, 36), $"STANCE · {HumanName(ship.Doctrine)}", () =>
-            Apply(new SetShipDoctrine(ship.Id, NextEnum(ship.Doctrine), ship.Role, ship.Drones)), glyph: Mark.Patrol);
-        Control(new(783, 552, 282, 36), $"ROLE · {HumanName(ship.Role)}", () =>
-            Apply(new SetShipDoctrine(ship.Id, ship.Doctrine, NextEnum(ship.Role), ship.Drones)), glyph: Mark.Fleet);
-        Control(new(1077, 552, 292, 36), $"DRONES · {HumanName(ship.Drones)}", () =>
-            Apply(new SetShipDoctrine(ship.Id, ship.Doctrine, ship.Role, NextEnum(ship.Drones))), glyph: Mark.Core);
+        DrawTrimmed("Standing combat orders for this ship.", 489, 526, 880, 15, Ink.Dim);
+        Cycler(new(489, 552, 282, 36), $"STANCE · {HumanName(ship.Doctrine)}", () =>
+            Apply(new SetShipDoctrine(ship.Id, NextEnum(ship.Doctrine), ship.Role, ship.Drones)));
+        Cycler(new(783, 552, 282, 36), $"ROLE · {HumanName(ship.Role)}", () =>
+            Apply(new SetShipDoctrine(ship.Id, ship.Doctrine, NextEnum(ship.Role), ship.Drones)));
+        Cycler(new(1077, 552, 292, 36), $"DRONES · {HumanName(ship.Drones)}", () =>
+            Apply(new SetShipDoctrine(ship.Id, ship.Doctrine, ship.Role, NextEnum(ship.Drones))));
         var roleEffect = ship.Role switch
         {
             FleetRole.EwarWebber => "Webber slows nearby hostiles to 60% speed.",
@@ -146,15 +141,15 @@ internal sealed partial class FarClaimGame
                 {
                     if (ship.Docked) OpenLocalStation();
                     else Navigate(Deck.Cockpit);
-                }, glyph: Mark.Yard);
+                });
             }
             else if (campaign.FindLane(sector, yard, ship.Banner, false, out var first, out var hops))
             {
-                Control(new(489, 755, 540, 32), $"PLOT REPAIR YARD · {campaign.Spec(yard).Mark} · {hops} HOPS", () =>
+                Control(new(489, 755, 540, 32), $"PLOT REPAIR YARD · {campaign.Spec(yard).Mark} · {HopCount(hops)}", () =>
                 {
                     Navigate(Deck.Cockpit);
                     LockLane(first);
-                }, true, glyph: Mark.Yard);
+                }, true);
             }
         }
     }
@@ -168,9 +163,10 @@ internal sealed partial class FarClaimGame
         var paused = campaign.State.TacticalPaused;
         var focusName = focus is { } target ? campaign.Find(target)?.Name : null;
         DrawTrimmed($"{campaign.Spec(sector).Name} · Focus fire: {focusName ?? "none"}",
-            x, y, width, 14, focusName is null ? Ink.Dim : Ink.Amber);
-        Control(new(x, y + 25, width / 2 - 4, 34), paused ? "RESUME SIMULATION" : "PAUSE FOR ORDERS",
-            () => Apply(new SetTacticalPause(!paused)), true, paused, ControlStyle.Toggle);
+            x, y, width, 14, focusName is null ? Ink.Dim : Ink.Text);
+        Control(new(x, y + 25, width / 2 - 4, 34), "PAUSE FOR ORDERS",
+            () => Apply(new SetTacticalPause(!paused)), true, paused, ControlStyle.Toggle,
+            visible: width < 400 ? "PAUSE" : null, accessibleText: paused ? "Resume the simulation" : "Pause the simulation to give orders");
         Control(new(x + width / 2 + 4, y + 25, width / 2 - 4, 34), "CLEAR FOCUS",
             () => Apply(new SetFocusTarget(sector, null)), focus is not null,
             disabledReason: focus is null ? "NO FOCUS TARGET SET" : null);
@@ -182,7 +178,7 @@ internal sealed partial class FarClaimGame
 
         var candidate = enemies[Math.Clamp(focusCandidateOffset, 0, enemies.Length - 1)];
         Control(new(x, y + 66, width - 102, 34), $"FOCUS · {candidate.Name}",
-            () => Apply(new SetFocusTarget(sector, candidate.Id)), true, focus == candidate.Id, glyph: Mark.Battery);
+            () => Apply(new SetFocusTarget(sector, candidate.Id)), true, focus == candidate.Id);
         Control(new(x + width - 94, y + 66, 94, 34), "NEXT", () =>
             focusCandidateOffset = (Array.IndexOf(enemies, candidate) + 1) % enemies.Length, enemies.Length > 1,
             disabledReason: enemies.Length <= 1 ? "ONLY ONE TARGET IN RANGE" : null);
@@ -193,36 +189,37 @@ internal sealed partial class FarClaimGame
         var gov = campaign.State.Governance ?? new CompanyGovernance();
         var branchNames = new[] { "EXTRACTION", "LOGISTICS", "SECURITY", "DIPLOMACY" };
         var effects = new[] { "+10% crew cut per rank", "−8% lane travel per rank", "+6% weapon damage per rank",
-            "−4% envoy fee per rank · +1 authority/5s" };
-        DrawTrimmed($"{gov.OperationalData} DATA · {gov.RespecDebt} DEBT · {gov.CharterAuthority} AUTHORITY",
-            489, 521, 880, 15, Ink.Text);
+            "−4% envoy fee, +1 authority/5 s" };
+        Fact(489, 521, 280, "Operational data", $"{gov.OperationalData}");
+        Fact(789, 521, 280, "Reset debt", $"{gov.RespecDebt}", gov.RespecDebt > 0 ? Ink.Amber : null);
+        Fact(1089, 521, 280, "Charter authority", $"{gov.CharterAuthority}");
         for (var i = 0; i < branchNames.Length; i++)
         {
             var branch = (DoctrineBranch)i;
             var rank = campaign.GetDoctrineRank(branch);
             var cost = 100 * (rank + 1);
             var blocker = rank == Campaign.MaxDoctrineRank ? "MAXIMUM RANK" :
-                gov.RespecDebt > 0 ? "CLEAR RESPEC DEBT" :
+                gov.RespecDebt > 0 ? "CLEAR RESET DEBT" :
                 gov.OperationalData < cost ? $"NEED {cost} DATA" : null;
             var x = 489 + i * 222;
             Control(new(x, 547, 213, 38), $"{branchNames[i]} {rank}/{Campaign.MaxDoctrineRank}",
-                () => Apply(new UnlockDoctrineRank(branch)), blocker is null, glyph: Mark.Charter,
+                () => Apply(new UnlockDoctrineRank(branch)), blocker is null,
                 disabledReason: blocker, visible: blocker is null ? $"{branchNames[i]} +1 · {cost} DATA" : null);
             DrawTrimmed(effects[i], x, 591, 213, 13, Ink.Dim);
         }
-        Control(new(489, 616, 435, 33), confirmDoctrineReset ? "CONFIRM RESET · HALF COST BECOMES DEBT" : "RESPEC DOCTRINES",
+        Control(new(489, 616, 435, 33), confirmDoctrineReset ? "CONFIRM RESET · HALF COST BECOMES DEBT" : "RESET DOCTRINES",
             () =>
             {
                 if (confirmDoctrineReset) Apply(new RespecDoctrines());
                 confirmDoctrineReset = !confirmDoctrineReset;
-            }, gov.DoctrineRanks.Any(rank => rank > 0), confirmDoctrineReset, ControlStyle.Tab, Mark.Charter,
-            disabledReason: gov.DoctrineRanks.Any(rank => rank > 0) ? null : "NO DOCTRINE RANKS TO RESPEC");
+            }, gov.DoctrineRanks.Any(rank => rank > 0), confirmDoctrineReset,
+            disabledReason: gov.DoctrineRanks.Any(rank => rank > 0) ? null : "NO DOCTRINE RANKS TO RESET");
         var autoRepair = gov.FlagshipAutoRepair;
         Control(new(932, 616, 437, 33), autoRepair ? "PAID FLAGSHIP YARD REPAIR · ON" : "PAID FLAGSHIP YARD REPAIR · OFF",
-            () => Apply(new SetFlagshipAutoRepair(!autoRepair)), true, autoRepair, ControlStyle.Toggle, Mark.Yard);
-        Control(new(489, 662, 410, 32), $"DRAFT POLICY · {HumanName(draftPolicy)}", () => draftPolicy = NextEnum(draftPolicy));
+            () => Apply(new SetFlagshipAutoRepair(!autoRepair)), true, autoRepair, ControlStyle.Toggle);
+        Cycler(new(489, 662, 410, 32), $"DRAFT POLICY · {HumanName(draftPolicy)}", () => draftPolicy = NextEnum(draftPolicy));
         Control(new(909, 662, 460, 32), $"ADOPT POLICY · CURRENT {HumanName(gov.Policy)}",
-            () => Apply(new SetOperatingPolicy(draftPolicy)), gov.Policy != draftPolicy, glyph: Mark.Charter,
+            () => Apply(new SetOperatingPolicy(draftPolicy)), gov.Policy != draftPolicy,
             disabledReason: gov.Policy == draftPolicy ? "THAT POLICY IS ALREADY ACTIVE" : null);
         var policyEffect = draftPolicy switch
         {
@@ -243,9 +240,9 @@ internal sealed partial class FarClaimGame
             ExecutiveDirective.RequisitionConvoy when port is not { Owner: Banner.Freehold } => "NEED A FREEHOLD PORT",
             _ => null
         };
-        Control(new(489, 725, 410, 32), $"DIRECTIVE · {HumanName(draftDirective)}", () => draftDirective = NextEnum(draftDirective));
+        Cycler(new(489, 725, 410, 32), $"DIRECTIVE · {HumanName(draftDirective)}", () => draftDirective = NextEnum(draftDirective));
         Control(new(909, 725, 460, 32), $"ISSUE TO {campaign.Spec(sector).Mark} · {Campaign.DirectiveAuthorityCost} AUTHORITY",
-            () => Apply(new IssueDirective(draftDirective, sector)), directiveBlocker is null, glyph: Mark.Charter, disabledReason: directiveBlocker);
+            () => Apply(new IssueDirective(draftDirective, sector)), directiveBlocker is null, disabledReason: directiveBlocker);
         var directiveEffect = draftDirective switch
         {
             ExecutiveDirective.EmergencyOverclock => "+40 shipyard work. Station chief loses 5 loyalty.",
@@ -254,6 +251,8 @@ internal sealed partial class FarClaimGame
         };
         DrawTrimmed(directiveEffect, 489, 768, 880, 13, Ink.Dim);
     }
+
+    private static string HopCount(int hops) => hops == 1 ? "1 HOP" : $"{hops} HOPS";
 
     private static string HumanName<T>(T value) where T : Enum
     {

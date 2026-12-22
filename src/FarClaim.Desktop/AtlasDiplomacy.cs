@@ -161,11 +161,7 @@ internal sealed partial class FarClaimGame
     }
 
     // One label and one value per line across the atlas inspector.
-    private void InspectorFact(int y, string label, string value, Color tone)
-    {
-        draw.Text(label, 1036, y, 15, Ink.Dim);
-        draw.Right(Trim(value, (int)(336 - draw.Body.Measure(label, 15)), 15), 1383, y, 15, tone);
-    }
+    private void InspectorFact(int y, string label, string value, Color tone) => Fact(1036, y, 347, label, value, tone);
 
     private CeasefireTerms DrawCeasefireControl(Rectangle box, Banner banner)
     {
@@ -177,7 +173,7 @@ internal sealed partial class FarClaimGame
         Control(box, label, () =>
         {
             if (Apply(new Ceasefire(banner, terms.Fee)).Ok) postureDraft = null;
-        }, terms.Blocker is null, style: ControlStyle.Secondary, glyph: Mark.Diplomacy, visible: visible,
+        }, terms.Blocker is null, style: ControlStyle.Secondary, visible: visible,
             disabledReason: terms.Blocker);
         return terms;
     }
@@ -186,7 +182,7 @@ internal sealed partial class FarClaimGame
     {
         var dossier = campaign.RivalIntelligence(banner);
         Control(new(1035, 817, 349, 24), "OPEN EMBASSY", () => OpenEmbassy(selectedSector, banner),
-            style: ControlStyle.Secondary, glyph: Mark.Diplomacy,
+            style: ControlStyle.Secondary,
             visible: dossier.WarWarningSeconds is { } warning ? $"BORDER ULTIMATUM · {warning}S" : "EMBASSY · TREATIES AND INTEL");
     }
 
@@ -214,7 +210,7 @@ internal sealed partial class FarClaimGame
             : $"{terms.PreviousIncident.TrimEnd('.')} · raider heat {risk.Heat:0}/100";
         DrawTrimmed(pressure, 1036, 406, 346, 14, alarmed ? Ink.Red : Ink.Dim);
         draw.Rect(1035, 430, 349, 1, Ink.Line);
-        Section("RIVAL INTEL", 1036, 440, Ink.Text);
+        Section("RIVAL INTEL", 1036, 440);
         draw.Right($"{dossier.Intel}/100 · {dossier.Tier}", 1383, 441, 15, Ink.Dim);
         var fleet = dossier.ActiveHulls is { } count ? $"ACTIVE HULLS {count}" : "HULL COUNT UNVERIFIED";
         var funds = dossier.Treasury is { } treasury ? $"{treasury:N0} CR IN TREASURY" : "TREASURY UNVERIFIED";
@@ -242,20 +238,17 @@ internal sealed partial class FarClaimGame
             DrawTrimmed($"SUBCONTRACTOR PACT · {dossier.TributePercent}% TRIBUTE", 1036, 616, 346, 14, Ink.Mint);
         else
             Control(new(1035, 608, 349, 34), "OFFER SUBCONTRACTOR PACT · 15%",
-                () => Apply(new OfferVassalage(draft.Banner, 15)), relation == Relation.Trade || dossier.Exhaustion >= 80,
-                glyph: Mark.Diplomacy, disabledReason: "Requires Trade or 80% rival war exhaustion.");
+                () => Apply(new OfferVassalage(draft.Banner, 15)), relation == Relation.Trade || dossier.Exhaustion >= 80, disabledReason: "Requires Trade or 80% rival war exhaustion.");
 
         var port = campaign.At(draft.Market);
         var canAcquire = relation != Relation.War && port.HostileSeconds == 0 && influence >= 100 && !campaign.IsDeadspace(draft.Market);
         Control(new(1035, 648, 349, 34), $"ACQUIRE PORT · INFLUENCE {influence}/100", () =>
         {
             if (Apply(new TriggerCommercialFlip(draft.Market)).Ok) postureDraft = null;
-        }, canAcquire, glyph: Mark.Station, disabledReason: "Requires 100 influence and a clear, non-hostile anchor.");
+        }, canAcquire, disabledReason: "Requires 100 influence and a clear, non-hostile anchor.");
         Control(new(1035, 709, 111, 42), "BACK TO SECTOR", () => postureDraft = null, shortcut: "ESC", visible: "BACK");
-        Control(new(1154, 709, 111, 42), "BORDER OPERATIONS", () => postureDraft = draft with { Operations = true },
-            glyph: Mark.Passage, visible: "BORDER OPS");
-        Control(new(1273, 709, 111, 42), "REVIEW WARRANT", () => postureDraft = draft with { Warrant = true },
-            glyph: Mark.Found, visible: "WARRANT");
+        Control(new(1154, 709, 111, 42), "BORDER OPERATIONS", () => postureDraft = draft with { Operations = true }, visible: "BORDER OPS");
+        Control(new(1273, 709, 111, 42), "REVIEW WARRANT", () => postureDraft = draft with { Warrant = true }, visible: "WARRANT");
         DrawWrapped(terms.NextOpportunity, 1036, 761, 346, 14, Ink.Dim);
         DrawWrapped(campaign.StandingRecoveryAction(draft.Banner), 1036, 799, 346, 14, Ink.Dim);
     }
@@ -267,7 +260,7 @@ internal sealed partial class FarClaimGame
         var relation = campaign.Between(Banner.Freehold, draft.Banner);
         if (relation == Relation.War)
         {
-            Section("LIMITED WAR OBJECTIVE", 1036, 333, Ink.Amber, Mark.Assault);
+            Section("LIMITED WAR OBJECTIVE", 1036, 333);
             DrawTrimmed($"{BorderAim.WindowSeconds}s to earn a truce · expiry -{BorderAim.FailurePenalty} standing", 1036, 366, 346, 15, Ink.Dim);
             if (campaign.GetBorderAim(draft.Banner) is { } aim)
             {
@@ -276,9 +269,8 @@ internal sealed partial class FarClaimGame
                 var remaining = aim.Complete ? "TRUCE READY · 180s" : $"{aim.SecondsLeft(campaign.State.Tick)}s left";
                 DrawTrimmed($"{campaign.Spec(aim.Port).Name} · {remaining}", 1036, 437, 346, 15, Ink.Dim);
                 Control(new(1035, 473, 349, 35), "SETTLE OBJECTIVE", () => Apply(new SettleBorderAim(draft.Banner)),
-                    aim.Complete, glyph: Mark.Diplomacy, disabledReason: "The objective remains open.");
-                Control(new(1035, 517, 349, 35), $"WITHDRAW · -{BorderAim.WithdrawalPenalty} STANDING", () => Apply(new WithdrawBorderAim(draft.Banner)),
-                    glyph: Mark.Check);
+                    aim.Complete, disabledReason: "The objective remains open.");
+                Control(new(1035, 517, 349, 35), $"WITHDRAW · -{BorderAim.WithdrawalPenalty} STANDING", () => Apply(new WithdrawBorderAim(draft.Banner)));
             }
             else
             {
@@ -286,16 +278,16 @@ internal sealed partial class FarClaimGame
                 var relay = campaign.At(draft.Market).Port?.Has(Facility.Relay) == true;
                 Control(new(1035, 425, 349, 36), "KEEP THIS RIVAL RELAY OFFLINE FOR 20S",
                     () => Apply(new SetBorderAim(draft.Banner, draft.Market, BorderAimKind.RelayOffline)),
-                    relay, glyph: Mark.Relay, disabledReason: "Select a rival port with an installed relay.");
+                    relay, disabledReason: "Select a rival port with an installed relay.");
                 Control(new(1035, 479, 349, 36), "SCREEN TWO LOADED CONVOY ARRIVALS",
                     () => { if (screen is { } at) Apply(new SetBorderAim(draft.Banner, at, BorderAimKind.ScreenedPassages)); },
-                    screen is not null, glyph: Mark.Escort, disabledReason: "Requires an adjacent Freehold port.",
+                    screen is not null, disabledReason: "Requires an adjacent Freehold port.",
                     visible: screen is { } site ? $"SCREEN TWO ARRIVALS · {campaign.Spec(site).Mark}" : null);
             }
         }
         else
         {
-            Section("BONDED PASSAGE", 1036, 333, Cyan, Mark.Passage);
+            Section("BONDED PASSAGE", 1036, 333);
             DrawTrimmed($"Neutral passage protects the approach from raiders.", 1036, 366, 346, 15, Ink.Dim);
             DrawTrimmed($"Arrive within 90s · {Campaign.PassageServiceFee} cr fee · balance returned.", 1036, 393, 346, 15, Ink.Dim);
             DrawTrimmed("Loss, diversion or missing cargo forfeits the bond.", 1036, 420, 346, 15, Ink.Dim);
@@ -312,8 +304,7 @@ internal sealed partial class FarClaimGame
                 DrawTrimmed(ship.Name, 1036, 456, 225, 15, Ink.Text);
                 var terms = campaign.QuoteBondedPassage(ship.Id, draft.Market);
                 Control(new(1035, 494, 349, 36), $"POST PASSAGE BOND · {terms.Bond} CR",
-                    () => Apply(new CharterBondedPassage(ship.Id, draft.Market)), terms.Blocker is null,
-                    glyph: Mark.Credits, disabledReason: terms.Blocker);
+                    () => Apply(new CharterBondedPassage(ship.Id, draft.Market)), terms.Blocker is null, disabledReason: terms.Blocker);
                 if (terms.Blocker is { } blocker) DrawTrimmed(blocker, 1036, 546, 346, 14, Ink.Amber);
             }
             else
@@ -328,7 +319,7 @@ internal sealed partial class FarClaimGame
         var count = (stagedShip is null ? 0 : 1) + (berthReleases ? 1 : 0) + (beltClosure is null ? 0 : 1);
         var panel = new Rectangle(1035, 479, 349, 40 + count * 56);
         Fill(panel, Ink.Raised);
-        Section("EFFECTS ON CONFIRMATION", 1047, 492, Ink.Text);
+        Section("EFFECTS ON CONFIRMATION", 1047, 492);
         var y = 519;
         if (stagedShip is not null)
         {

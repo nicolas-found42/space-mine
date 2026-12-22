@@ -135,7 +135,7 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Setup);
                 break;
             case 80:
-                if (hotspots.Find(item => item.Rect.Y == 255 + 8 * 52 && item.Label == "OFF") is not { } relaxed)
+                if (hotspots.Find(item => item.Label == "RELAXED DEADLINES") is not { } relaxed)
                     throw new InvalidOperationException("The setup chart did not offer relaxed deadlines.");
                 relaxed.Activate();
                 if (!setup.RelaxedDeadlines || !PreviewConfig().RelaxedDeadlines)

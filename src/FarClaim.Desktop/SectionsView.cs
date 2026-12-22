@@ -25,9 +25,9 @@ internal sealed partial class FarClaimGame
         }
 
         Label("Donor sections must come from a frame within one size class.", 62, 395);
-        Label("SECTION", 62, 422, Ink.Amber);
-        Label("DONOR · CYCLE", 192, 422, Ink.Amber);
-        Label("MASS · COOLING · POWER · PRICE", 444, 422, Ink.Amber);
+        Label("SECTION", 62, 422);
+        Label("DONOR", 192, 422);
+        Label("MASS · COOLING · POWER · PRICE", 444, 422);
         var y = 444;
         foreach (var slot in HullSections.Slots)
         {
@@ -37,8 +37,8 @@ internal sealed partial class FarClaimGame
             var next = Draft with { Frame = frame with { Sections = candidate } };
             var name = Catalog.Ship(donor).Name.ToUpperInvariant() + (donor == hull ? " · FACTORY" : "");
             var button = new Rectangle(190, y, 236, 35);
-            Label(slot.ToString().ToUpperInvariant(), 62, y + 10);
-            Button(button, name, () => Draft = next, selected: donor != hull);
+            Label(slot.ToString().ToUpperInvariant(), 62, y + 10, Ink.Text);
+            Cycler(button, name, () => Draft = next, selected: donor != hull);
             var spec = HullSections.Spec(slot, sections.At(slot));
             Label(donor == hull ? "FACTORY PART" :
                 $"{spec.Mass:+0;-0;0} T   ·   {spec.Cooling:+0;-0;0}   ·   {spec.Draw} PWR   ·   {spec.Price} CR",
@@ -57,14 +57,14 @@ internal sealed partial class FarClaimGame
 
         var total = sections.Total();
         Label(sections == default ? "FACTORY SECTIONS" :
-            $"SECTIONS   /   {total.Mass:+0;-0;0} T   ·   {total.Cooling:+0;-0;0} COOLING   ·   {total.Draw} POWER   ·   {total.Price} CR",
-            62, 652, Ink.Amber);
-        Button(new(590, 672, 180, 35), pairedFlanks ? "PAIRED FLANKS" : "FREE FLANKS", () =>
+            $"SECTIONS   ·   {total.Mass:+0;-0;0} T   ·   {total.Cooling:+0;-0;0} COOLING   ·   {total.Draw} POWER   ·   {total.Price} CR",
+            62, 652, Ink.Text);
+        Control(new(590, 672, 180, 35), "PAIRED FLANKS", () =>
         {
             pairedFlanks = !pairedFlanks;
             if (pairedFlanks && sections.Port != sections.Starboard)
                 Draft = Draft with { Frame = frame with { Sections = sections with { Starboard = sections.Port } } };
-        }, selected: pairedFlanks);
+        }, selected: pairedFlanks, style: ControlStyle.Toggle);
         Button(new(781, 672, 184, 35), "FACTORY PARTS", () => Draft = Draft with { Frame = frame with { Sections = default } },
             sections != default, disabledReason: "ALREADY FACTORY");
     }

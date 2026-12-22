@@ -10,8 +10,7 @@ internal sealed partial class FarClaimGame
     private bool routeRecordOpen;
 
     private void DrawRouteRecordToggle() =>
-        Control(new(1264, 709, 120, 42), "ROUTE RECORD", () => routeRecordOpen = !routeRecordOpen, true, routeRecordOpen,
-            glyph: Mark.Haul, visible: "RECORD",
+        Control(new(1264, 709, 120, 42), "ROUTE RECORD", () => routeRecordOpen = !routeRecordOpen, true, routeRecordOpen, visible: "RECORD",
             accessibleText: routeRecordOpen ? "Show traffic in and out of the sector" : "Show deliveries, losses and margin for routes through the sector");
 
     private void DrawRouteRecords(Sector sector)

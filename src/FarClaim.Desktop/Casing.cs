@@ -12,6 +12,8 @@ internal static class Casing
 {
     private const int CacheLimit = 4096;
     private const int LongestName = 4;
+    // Control characters have no glyph and no width.
+    private const char Silent = '\u0001';
 
     private static readonly FrozenSet<string> Acronyms =
         new[] { "ETA", "ID", "UI", "AI", "HUD", "FC", "LB", "RB", "LT", "RT", "LS", "RS", "LMB", "RMB", "MMB", "FPS", "VO", "OK", "II", "III" }.ToFrozenSet();
@@ -29,11 +31,13 @@ internal static class Casing
     private static readonly FrozenDictionary<string, string> Keys = new Dictionary<string, string>
     {
         ["SPACE"] = "Space", ["SHIFT"] = "Shift", ["ENTER"] = "Enter", ["TAB"] = "Tab", ["ESC"] = "Esc", ["LEFT"] = "Left",
-        ["RIGHT"] = "Right", ["ARROWS"] = "Arrows", ["LEFT/RIGHT"] = "Left/Right"
+        ["RIGHT"] = "Right", ["ARROWS"] = "Arrows", ["LEFT/RIGHT"] = "Left/Right",
+        ["CROSS"] = "Cross", ["CIRCLE"] = "Circle", ["SQUARE"] = "Square", ["TRIANGLE"] = "Triangle", ["OPTIONS"] = "Options",
+        ["SHARE"] = "Share", ["VIEW"] = "View", ["MENU"] = "Menu"
     }.ToFrozenDictionary();
 
     private static readonly HashSet<string> marks = [];
-    private static readonly Dictionary<string, string> names = [];
+    private static readonly Dictionary<string, string> names = new() { ["FAR CLAIM"] = "Far Claim" };
     private static readonly Dictionary<string, string> cache = [];
     private static readonly Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> cached =
         cache.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -57,7 +61,7 @@ internal static class Casing
     /// <summary>The text as it is drawn. Text that is already mixed case comes back unchanged.</summary>
     public static ReadOnlySpan<char> Present(ReadOnlySpan<char> text)
     {
-        if (!HasCapitalRun(text)) return text;
+        if (!HasCapitalRun(text) && !HasWideSeparator(text)) return text;
         if (cached.TryGetValue(text, out var known)) return known;
         if (cache.Count >= CacheLimit) cache.Clear();
         var key = text.ToString();
@@ -73,6 +77,30 @@ internal static class Casing
         return false;
     }
 
+    private static bool HasWideSeparator(ReadOnlySpan<char> text) =>
+        text.Contains(" / ", StringComparison.Ordinal) || text.Contains("  /", StringComparison.Ordinal) || text.Contains("  ·", StringComparison.Ordinal);
+
+    // "RELAY OFFLINE / OUT OF CELLS" separates two phrases; "3 / 5" is a ratio.
+    private static bool JoinsPhrases(ReadOnlySpan<char> text, int i) =>
+        i > 1 && i + 2 < text.Length && text[i - 1] == ' ' && text[i + 1] == ' ' &&
+        (text[i - 2] == ' ' || text[i + 2] == ' ' ||
+         char.IsAsciiLetterOrDigit(text[i - 2]) && char.IsAsciiLetterUpper(text[i + 2]) ||
+         char.IsAsciiLetter(text[i - 2]) && char.IsAsciiDigit(text[i + 2]));
+
+    // Authored separators carry extra spaces around a slash or a dot. Every one reads as a single middle dot;
+    // the spare spaces become a silent character so indices into the authored text still hold.
+    private static void JoinSeparators(string authored, char[] text)
+    {
+        for (var i = 2; i < text.Length; i++)
+        {
+            if (text[i] is not ('/' or '·') || !JoinsPhrases(authored, i)) continue;
+            text[i] = '·';
+            for (var left = i - 2; left >= 0 && text[left] == ' '; left--) text[left] = Silent;
+            for (var right = i + 2; right < text.Length && text[right] == ' '; right++)
+                text[right] = Silent;
+        }
+    }
+
     private static string Convert(string text)
     {
         var result = text.ToCharArray();
@@ -83,6 +111,7 @@ internal static class Casing
             ConvertPhrase(text, result, start, i);
             start = i + 1;
         }
+        JoinSeparators(text, result);
         return new string(result);
     }
 
@@ -126,6 +155,7 @@ internal static class Casing
             while (from < to && !char.IsLetterOrDigit(text[from]) && text[from] != '+' && text[from] != '-') from++;
             while (to > from && !char.IsLetterOrDigit(text[to - 1])) to--;
             if (from == to) continue;
+            opening |= w > 0 && text[words[w - 1].End - 1] == '.';
             var word = text[from..to];
             var afterNumber = w > 0 && char.IsAsciiDigit(text[words[w - 1].End - 1]);
             if (Units.Contains(word) && (afterNumber || word.StartsWith("U/", StringComparison.Ordinal) || word is "CR/T" or "DEG/S"))
@@ -134,7 +164,7 @@ internal static class Casing
                 Lower(result, from + digits, to);
             else if (prose && Keys.TryGetValue(word, out var key)) key.CopyTo(0, result, from, key.Length);
             else if (prose && !word.All(char.IsAsciiLetterUpper)) { }
-            else if (!Keep(word) || word == "A" && w > 0 && w < count - 1 && words[w - 1].End - words[w - 1].Start > 2 &&
+            else if (!Keep(word) || word == "A" && !opening && w < count - 1 && words[w - 1].End - words[w - 1].Start > 2 &&
                      text[words[w - 1].Start..words[w - 1].End] is not ("PRESS" or "HOLD" or "TAP"))
             {
                 if (Fixed.TryGetValue(word, out var exact)) exact.CopyTo(0, result, from, exact.Length);

@@ -1377,7 +1377,7 @@ internal sealed partial class FarClaimGame : Game
             var map = atlasOverviewViewport;
             var name = campaign.Spec(selectedSector).Name;
             draw.Begin();
-            Section("SELECTED SECTOR", map.X, map.Y - 60, Cyan, Mark.Atlas);
+            Section("SELECTED SECTOR", map.X, map.Y - 60);
             draw.Head(name, map.X, map.Y - 39, 31, Ink.Text);
             if (routeDraft is null && postureDraft is null)
                 DrawMapFocusHint(map.Right, MapMarkerHasFocus && map.Width < 380 ? map.Bottom + 40 : map.Y - 63);
@@ -1716,14 +1716,13 @@ internal sealed partial class FarClaimGame : Game
                 var label = board is null ? $"BOARD {prize.Name} · 1 CREW" :
                     $"BOARDING · {(Campaign.BoardingTicks - (campaign.State.Tick - board.StartedAt)) / 60f:0.0}s";
                 Control(CharterAction, label, () => Apply(new BoardShip(prize.Id)), board is null,
-                    style: ControlStyle.Hazard, glyph: Mark.Assault, disabledReason: "Stay within 240 u until capture.");
+                    style: ControlStyle.Hazard, disabledReason: "Stay within 240 u until capture.");
             }
             else if (practice == null && campaign.RevocationSecondsLeft is { } review)
                 Control(CharterAction, $"CHARTER REVIEW {review / 60}:{review % 60:00} [F3]", () => Navigate(Deck.Charter),
-                    style: ControlStyle.Hazard, glyph: Mark.Warning);
+                    style: ControlStyle.Hazard);
             else if (practice == null && ShowCharterAward)
-                Control(CharterAction, "CHARTER AWARD", () => Navigate(Deck.Charter), style: ControlStyle.Primary,
-                    glyph: Mark.Charter, shortcut: CharterKey.Length == 0 ? null : CharterKey);
+                Control(CharterAction, "CHARTER AWARD", () => Navigate(Deck.Charter), style: ControlStyle.Primary, shortcut: CharterKey.Length == 0 ? null : CharterKey);
             if (!promoProbe && deck is not (Deck.Recovery or Deck.Setup or Deck.Ending or Deck.FirstRun))
             {
                 if (practice is { } run) DrawDrillScore(run);
@@ -1732,7 +1731,7 @@ internal sealed partial class FarClaimGame : Game
             }
             if (!promoProbe && !stackedAtlas && !AdaptiveConsole) DrawToast();
             if (!promoProbe && whatsNewOpen) DrawWhatsNew();
-            if (!promoProbe && clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
+            if (!promoProbe && clampLeft > 0 && deck == Deck.Cockpit && !clamping) DrawBerthClamps();
             draw.End();
         }
         if (directDossier) RenderDossierFrame();

@@ -12,7 +12,7 @@ internal sealed partial class FarClaimGame
         void Select(string title, string value, CargoSystems next, string effect)
         {
             Label(title, 62, y + 10);
-            Button(new(218, y, 195, 36), value.ToUpperInvariant(), () => Draft = Draft with { CargoGear = next });
+            Cycler(new(218, y, 195, 36), value.ToUpperInvariant(), () => Draft = Draft with { CargoGear = next });
             DrawTrimmed(effect, 434, y + 10, 532, 15, Ink.Text);
             y += 43;
         }
@@ -36,7 +36,7 @@ internal sealed partial class FarClaimGame
             $"Keep {gear.FuelFloor()} fuel aboard · lean limits collector range");
         Select("PROSPECTING", gear.Search.ToString(), gear with { Search = NextEnum(gear.Search) },
             $"Nearby search · {gear.SearchHops(deliveries)} hops · veteran needs 3 trips ({deliveries} logged)");
-        Label($"LAUNCH BAY   /   {gear.Price()} CR   ·   {gear.Mass()} T   ·   {gear.Draw()} POWER", 62, 635, Ink.Amber);
+        Label($"LAUNCH BAY {gear.Price()} CR · {gear.Mass()} T · {gear.Draw()} POWER", 62, 635, Ink.Text);
         Label("G fetches · Y cuts a marked or aimed seam · stay in sector.", 62, 680);
         Button(new(737, 664, 228, 39), "BACK TO PARTS", () => cargoPage = false);
     }

@@ -82,7 +82,7 @@ public sealed partial class Campaign
             ? $"Recover above {StandingEmbargo} with a goodwill mission, treaty or relief delivery."
             : standing >= MaximumStanding
                 ? "Fully favored: freights, preference, bonds and transit are at their best terms."
-                : $"Next freights and treaties improve terms; {MaximumStanding - standing} standing to maximum.";
+                : $"Freight and treaties raise standing. {MaximumStanding - standing} left to the maximum.";
         var tier = atWar ? "At war" : embargoed ? "Embargo" : standing >= 50 ? "Favored" :
             standing >= 20 ? "Welcome" : standing > StandingEmbargo ? "Neutral" : "Embargo";
         return new(counterparty, standing, tier, embargoed, atWar, tenderEligible, preference, perUnit,
@@ -95,7 +95,7 @@ public sealed partial class Campaign
         if (terms.AtWar) return "Negotiate a ceasefire or status quo peace before goodwill envoys can meet.";
         if (terms.Standing >= MaximumStanding) return "No recovery needed: this house is fully favored.";
         var quote = QuoteGoodwillMission(counterparty);
-        return quote.Blocker ?? $"Send a goodwill mission ({quote.Cost} cr, +{quote.Gain} standing, cooldown {quote.CooldownSeconds}s).";
+        return quote.Blocker ?? $"Goodwill mission: {quote.Cost} cr for +{quote.Gain} standing" + (quote.CooldownSeconds > 0 ? $", ready in {quote.CooldownSeconds} s." : ".");
     }
 
     public GoodwillQuote QuoteGoodwillMission(Banner target)

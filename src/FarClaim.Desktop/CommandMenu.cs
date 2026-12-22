@@ -7,7 +7,7 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     private bool commandMenuOpen;
-    private Rectangle CommandToggle => new(26, 17, controllerActive ? 140 : 96, 50);
+    private Rectangle CommandToggle => new(26, 17, (controllerActive ? 140 : 96) + (settings.UiScalePercent - 100), 50);
     private bool ExpandedCommands => commandMenuOpen || campaign.State.TacticalPaused || fleetOutlinerExpanded ||
         flightTacticsExpanded && deck == Deck.Cockpit;
 
@@ -29,8 +29,7 @@ internal sealed partial class FarClaimGame
             ToggleCommands();
             if (paused) Apply(new SetTacticalPause(false));
         }
-        Control(box, "COMMAND MENU", Select, selected: open, style: ControlStyle.Tab,
-            glyph: Mark.Menu, visible: campaign.State.TacticalPaused ? "RESUME" : open ? "CLOSE" : "COMMAND",
+        Control(box, "COMMAND MENU", Select, selected: open, style: ControlStyle.Tab, visible: campaign.State.TacticalPaused ? "RESUME" : open ? "CLOSE" : "COMMAND",
             accessibleText: campaign.State.TacticalPaused ? "Resume tactics and close commands" : open ? "Close command menu" : "Open decks, settings and fleet commands");
     }
 
@@ -59,11 +58,11 @@ internal sealed partial class FarClaimGame
             {
                 var help = cockpitPointerActive
                     ? $"{PadLabel(Buttons.A)} select    {PadLabel(Buttons.B)} fly"
-                    : $"Tap {PadLabel(Buttons.Back)} for Atlas    Hold for Command";
+                    : $"Atlas: tap {PadLabel(Buttons.Back)}    Command: hold";
                 DrawTrimmed(help, 493, 32, 446, 17, Ink.Text);
             }
-            var atlas = new Rectangle(controllerActive ? 178 : 134, 17, 268, 50);
-            Control(atlas, "ATLAS TAB", () => Navigate(Deck.Atlas), style: ControlStyle.Tab, glyph: Mark.Atlas,
+            var atlas = new Rectangle(CommandToggle.Right + 12, 17, 268, 50);
+            Control(atlas, "ATLAS TAB", () => Navigate(Deck.Atlas), style: ControlStyle.Tab,
                 visible: sector.Name, shortcut: controllerActive ? null : Shortcut(Bind.Atlas),
                 accessibleText: $"Atlas · {sector.Name}");
         }
@@ -78,8 +77,7 @@ internal sealed partial class FarClaimGame
         }
         if (planningPaused && IsPlanningConsole)
         {
-            Control(new(961, 19, 160, 45), "RESUME CAMPAIGN", TogglePlanningPause,
-                glyph: Mark.Standby, shortcut: Shortcut(Bind.Pause), visible: "RESUME");
+            Control(new(961, 19, 160, 45), "RESUME CAMPAIGN", TogglePlanningPause, shortcut: Shortcut(Bind.Pause), visible: "RESUME");
             draw.Text($"CYC {campaign.State.Tick / Campaign.TicksPerSecond:0000}", 1138, 34, 14, Ink.Dim);
         }
         else if (CanWaitAtPort)

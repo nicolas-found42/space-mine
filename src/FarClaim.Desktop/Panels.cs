@@ -28,7 +28,7 @@ internal sealed partial class FarClaimGame
         draw.Rect(0, 0, Width, 84, Ink.Background);
         draw.Rect(0, 83, Width, 1, Ink.Line);
         DrawCommandToggle();
-        Control(new(controllerActive ? 178 : 134, 17, 104, 50), "SETTINGS ESC", OpenSettings, selected: deck == Deck.Settings,
+        Control(new(CommandToggle.Right + 4, 17, 88, 50), "SETTINGS ESC", OpenSettings, selected: deck == Deck.Settings,
             style: ControlStyle.Tab, shortcut: controllerActive ? PadLabel(Buttons.Start) : null, visible: controllerActive ? "MENU" : "SETTINGS",
             accessibleText: $"Settings · {Shortcut(Bind.Back)}");
         DrawDeckTabs();
@@ -52,13 +52,15 @@ internal sealed partial class FarClaimGame
         }
         else
         {
-            if (CanWaitAtPort)
+            if (CanWaitAtPort && deck != Deck.Cockpit)
             {
                 var fast = controllerActive ? lastGamepad.Triggers.Right > .8f : lastKeyboard.IsKeyDown(Keys.RightShift);
                 var wait = fast ? "TIME ×4" : $"HOLD {WaitKey} ×4";
                 draw.Text(wait, cycleLeft, 17, RibbonTextSize(wait, creditLeft - cycleLeft - 7, 12), fast ? Ink.Amber : Ink.Dim);
             }
-            draw.Text(cycle, cycleLeft, 40, RibbonTextSize(cycle, creditLeft - cycleLeft - 7, 14), Ink.Dim);
+            // The cockpit keeps its tactics tab here.
+            if (deck != Deck.Cockpit)
+                draw.Text(cycle, cycleLeft, 40, RibbonTextSize(cycle, creditLeft - cycleLeft - 7, 14), Ink.Dim);
         }
         DrawRibbonCredits(campaign.Credits, creditLeft, 1336, 28, 21, Ink.Text);
         if (creditDeltaSeconds > 0)
@@ -117,7 +119,7 @@ internal sealed partial class FarClaimGame
             var homeAction = new Rectangle(61 + titleWidth, 84, 210, CommandAlertRow.Height);
             DrawTrimmed(alert.Heading, 61, textY, titleWidth - 8, textSize, Ink.Red);
             Control(homeAction, alert.Defence is null ? "OPEN HOME IN ATLAS" : "REVIEW HOME DEFENCE", OpenHomeDefence,
-                shortcut: "F7", tint: Ink.Red, style: ControlStyle.Tab);
+                shortcut: "F7", style: ControlStyle.Tab);
             messageStart = homeAction.Right + 17;
             if (alert.Defence is { } defence)
             {
@@ -211,21 +213,11 @@ internal sealed partial class FarClaimGame
         orderStart = orderEnd = Catalog.Home;
     }
 
-    private void Illustration(Microsoft.Xna.Framework.Graphics.Texture2D image, Rectangle area, int opacity) =>
-        draw.Batch.Draw(image, area, IllustrationSource(image, area), Ink.Alpha(Color.White, opacity));
-
-    // Centre crop that covers `area`; proportional, so it holds for plates baked at any density.
-    private static Rectangle IllustrationSource(Microsoft.Xna.Framework.Graphics.Texture2D image, Rectangle area)
-    {
-        var scale = Math.Max(area.Width / (float)image.Width, area.Height / (float)image.Height);
-        var w = Math.Min(image.Width, (int)MathF.Round(area.Width / scale));
-        var h = Math.Min(image.Height, (int)MathF.Round(area.Height / scale));
-        return new((image.Width - w) / 2, (image.Height - h) / 2, w, h);
-    }
-
     private void DrawDeck()
     {
-        draw.Rect(0, 84, Width, canvasHeight - 84, Ink.Background);
+        // Decks without the ribbon own the whole canvas.
+        var top = deck is Deck.Ending or Deck.Recovery ? 0 : 84;
+        draw.Rect(0, top, Width, canvasHeight - top, Ink.Background);
         switch (deck)
         {
             case Deck.Atlas: DrawAtlas(); break;
@@ -245,23 +237,23 @@ internal sealed partial class FarClaimGame
         if (campaign.State.Progress.LastRecovery is not { } recovery) return;
         var loss = campaign.Spec(recovery.LostAt).Name;
         var refuge = campaign.Spec(recovery.Refuge).Name;
-        Surface(new(359, 235, 722, 458), Ink.Red);
-        Fill(new(386, 257, 668, 149), Ink.Mix(Instrument, Ink.Red, .15f));
-        Section("DISTRESS TUG DISPATCHED", 403, 276, Ink.Red, Mark.Warning);
+        Surface(new(359, 235, 722, 458));
+        draw.Text("DISTRESS TUG DISPATCHED", 403, 276, 17, Ink.Red);
+        draw.Rect(403, 418, 633, 1, Ink.Line);
         var shipSize = Math.Min(48, 48 * 393 / Math.Max(1, draw.Display.Measure(recovery.LostShip, 48)));
         draw.Head(recovery.LostShip, 402, 311, shipSize, Ink.Text);
         StatusTag("VESSEL LOST", new(403, 377, 164, 29), Ink.Red);
         var loaner = campaign.Flagship;
         var center = new Vector2(942, 327);
         DrawShipAssembly(loaner, center, 117, 0, detail: true);
-        draw.Center("LOANER · " + Catalog.Ship(loaner.Hull).Name.ToUpperInvariant(), new(942, 383), 13, Ink.Mint);
+        draw.Center("LOANER · " + Catalog.Ship(loaner.Hull).Name.ToUpperInvariant(), new(942, 383), 13, Ink.Dim);
         Metric(new(403, 432, 296, 60), "LOSS SECTOR", loss, Ink.Text);
         Metric(new(721, 432, 315, 60), "CARGO ABOARD AT LOSS", $"{recovery.CargoAboard:N0} T", Ink.Red);
         draw.Head(refuge, 403, 518, 31, Ink.Text);
-        Label(loaner.Docked ? "RECOVERY BERTH" : "RECOVERY SECTOR", 403, 564, Ink.Mint);
+        Label(loaner.Docked ? "RECOVERY BERTH" : "RECOVERY SECTOR", 403, 564);
         draw.Right($"BALANCE {campaign.Credits:N0} CR", 1035, 564, 15, Ink.Text);
         Control(new(403, 611, 633, 42), campaign.Flagship.Docked ? "GO TO STATION [ENTER]" : "RETURN TO FLIGHT [ENTER]",
-            AcceptRecovery, selected: true, style: ControlStyle.Primary, glyph: Mark.Station);
+            AcceptRecovery, selected: true, style: ControlStyle.Primary);
     }
 
     private void DrawToast()
@@ -289,11 +281,20 @@ internal sealed partial class FarClaimGame
             : new((Width - width) / 2, canvasHeight - 48, width, 36);
     }
 
-    private void RectPanel(Rectangle rect) => Surface(rect);
-
     private void Button(Rectangle box, string label, Action action, bool enabled = true, bool selected = false,
-        Mark glyph = Mark.None, string? disabledReason = null) =>
-        Control(box, label, action, enabled, selected, glyph: glyph, disabledReason: disabledReason);
+        string? disabledReason = null) =>
+        Control(box, label, action, enabled, selected, disabledReason: disabledReason);
+
+    private void Fact(float x, float y, float width, string label, string value, Color? tone = null)
+    {
+        draw.Text(label, x, y, 15, Ink.Dim);
+        draw.Right(Trim(value, width - draw.Body.Measure(label, 15) - 12, 15), x + width, y, 15, tone ?? Ink.Text);
+    }
+
+    // Shows a value and moves to the next one when pressed.
+    private void Cycler(Rectangle box, string label, Action action, bool enabled = true, bool selected = false,
+        string? disabledReason = null) =>
+        Control(box, label, action, enabled, selected, ControlStyle.Cycle, disabledReason: disabledReason);
 
     private void TabButton(Rectangle box, string label, Action action, bool enabled, bool selected,
         string? disabledReason = null) =>

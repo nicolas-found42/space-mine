@@ -2383,7 +2383,7 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Command);
                 break;
             case 1744:
-                if (deck != Deck.Command || hotspots.All(item => item.Label != "MINING   V"))
+                if (deck != Deck.Command || hotspots.All(item => item.Label != "MINING [V]"))
                     throw new InvalidOperationException("V did not open the consolidated Command Mining operations deck.");
                 captureNext = "71-command-mining";
                 break;

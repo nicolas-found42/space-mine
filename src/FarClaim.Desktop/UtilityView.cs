@@ -136,7 +136,7 @@ internal sealed partial class FarClaimGame
         var limit = RigPair.Limit(mockup.Hull);
         var dorsal = Catalog.Mounts(mockup.Hull).Utilities == 3;
         Label($"CALIBRATION {pair.Calibration()}/{limit}   ·   {pair.Mass()} T   ·   {pair.Draw()} POWER   ·   {pair.Price()} CR",
-            62, 355, pair.Calibration() > limit ? Ink.Red : Ink.Amber);
+            62, 355, pair.Calibration() > limit ? Ink.Red : Ink.Text);
         Label("Select a mount again to release it. One of each kit per ship.", 62, 387);
         // Seven kits share the rows above the online toggles at y 673, so rows step 36 rather than 43.
         var y = 418;
@@ -146,7 +146,7 @@ internal sealed partial class FarClaimGame
             var spec = RigPair.Spec(kit);
             Label(spec.Name, 62, y + 7, Ink.Text);
             Label(spec.Effect, 229, y + 7);
-            Label($"{spec.Calibration} CAL  {spec.Draw} PWR  {spec.Price} CR", 537, y + 7, Ink.Amber);
+            Label($"{spec.Calibration} CAL · {spec.Draw} PWR · {spec.Price} CR", 537, y + 7);
             void Mount(bool left)
             {
                 var mounted = (left ? pair.Port : pair.Starboard) == kit;

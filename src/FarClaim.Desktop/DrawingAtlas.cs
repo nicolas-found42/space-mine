@@ -10,7 +10,6 @@ internal sealed class DrawingAtlas : IDisposable
     public Rectangle Display { get; }
     public Rectangle Pixel { get; }
     public Rectangle Glow { get; }
-    public Rectangle SurfaceLight { get; }
     public Rectangle VerticalGradient { get; }
     public Rectangle HorizontalGradient { get; }
     public Rectangle Vignette { get; }
@@ -61,13 +60,6 @@ internal sealed class DrawingAtlas : IDisposable
         Body = LoadFont("Text");
         Pixel = Add(1, 1, (_, _) => Color.White);
         Glow = Add(96, 96, PaintGlow);
-        SurfaceLight = Add(64, 96, (x, y) =>
-        {
-            var t = y / 95f;
-            var inset = Math.Min(1, Math.Min(x, 63 - x) / 4f) * Math.Min(1, Math.Min(y, 95 - y) / 4f);
-            var sheen = 34 * MathF.Exp(-3.6f * t) + 7 * t * t;
-            return new Color(150, 178, 203, (int)(inset * sheen));
-        });
         VerticalGradient = Add(1, 64, (_, y) => new Color(255, 255, 255, (int)((1f - y / 63f) * 255f)));
         HorizontalGradient = Add(64, 1, (x, _) => new Color(255, 255, 255, (int)((1f - x / 63f) * 255f)));
         Vignette = Add(192, 192, (x, y) =>
