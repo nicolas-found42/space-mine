@@ -73,7 +73,7 @@ internal sealed partial class FarClaimGame
         Meter(444, 331, 137, 6, ship.Cargo.Total / (float)ship.Capacity, Cyan);
         if (ship.Id != campaign.Flagship.Id)
         {
-            Label($"FUEL {ship.Fuel} HOPS", 619, 309);
+            Label($"FUEL {HopCount(ship.Fuel)}", 619, 309);
             Meter(619, 331, 130, 6, ship.Fuel / 23f, Ink.Amber);
         }
         if (ship.Freight is { } contract)
@@ -90,7 +90,7 @@ internal sealed partial class FarClaimGame
             draw.Head("Delivery receipt", 63, 378, 32, Ink.Text);
             DrawManifestRoute(delivered.Terms, 425);
             DrawFreightTerms(delivered.Terms, 526);
-            StatusTag($"CONTRACT {delivered.Id.Value} · DELIVERED", new(64, 605, 353, 35), Ink.Mint);
+            StatusTag($"CONTRACT {delivered.Id.Value} · DELIVERED", new(64, 605, 353, 35), Ink.Mint, 0);
             Label("No new funded depot requests.", 64, 689, Ink.Dim);
             return;
         }
@@ -157,7 +157,7 @@ internal sealed partial class FarClaimGame
         var time = (int)Math.Ceiling(Math.Max(0, contract.Deadline - campaign.State.Tick) / (double)Campaign.TicksPerSecond);
         var at = campaign.Spec(next);
         draw.Head(loaded ? "Cargo committed" : "Pickup reserved", 63, 378, 33, Ink.Text);
-        StatusTag($"{time}S LEFT", new(775, 382, 183, 30), time < 12 ? Ink.Red : Ink.Amber);
+        StatusTag($"{time}S LEFT", new(775, 382, 183, 30), time < 12 ? Ink.Red : Ink.Amber, 1);
         DrawManifestRoute(terms, 425);
         var scale = terms.Seconds;
         Meter(64, 516, 893, 7, time / (float)Math.Max(1, scale), time < 12 ? Ink.Red : Ink.Amber);
@@ -201,7 +201,7 @@ internal sealed partial class FarClaimGame
         DrawMark(Mark.Transit, new(665, y + 62), 6, Cyan);
         var tint = Procedural.Materials[(int)terms.Material];
         var hops = campaign.FindLane(terms.Supplier, terms.Destination, Banner.Freehold, false, out _, out var count)
-            ? $" · {count} {(count == 1 ? "HOP" : "HOPS")}" : " · ROUTE CLOSED";
+            ? $" · {HopCount(count)}" : " · ROUTE CLOSED";
         StatusTag($"{terms.Units} T {ShortMaterial(terms.Material)}{hops}", new(350, y + 15, 318, 30), tint);
     }
 

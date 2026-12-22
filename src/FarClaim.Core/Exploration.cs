@@ -258,7 +258,7 @@ public sealed partial class Campaign
         Governance.OperationalData -= BlueprintResearchData;
         if (cmd.MaterialEfficiency) bp.MaterialEfficiency++;
         else bp.TimeEfficiency = Math.Min(20, bp.TimeEfficiency + 2);
-        return ActionResult.Accept($"{Catalog.Ship(cmd.Hull).Name} BPO researched to ME {bp.MaterialEfficiency} / TE {bp.TimeEfficiency}.");
+        return ActionResult.Accept($"{Catalog.Ship(cmd.Hull).Name} blueprint researched to material {bp.MaterialEfficiency} and time {bp.TimeEfficiency}.");
     }
 
     public string? BlueprintInventionBlocker(Hull hull)

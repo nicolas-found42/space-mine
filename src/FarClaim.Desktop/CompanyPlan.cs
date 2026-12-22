@@ -67,7 +67,7 @@ internal sealed partial class FarClaimGame
         if (home is { Owner: Banner.Freehold, Level: < 3 } && home.Has(Facility.Refinery))
         {
             var cost = Campaign.UpgradeCost(home.Level);
-            DrawTrimmed($"Expand Wake for faster refining · {cost.Alloy} alloy + {cost.Cells} cells + {Campaign.UpgradePrice(home.Level)} cr",
+            DrawTrimmed($"Expand Wake for faster refining · {cost.Alloy} alloy + {Counted(cost.Cells, "cell")} + {Campaign.UpgradePrice(home.Level)} cr",
                 152, 151, 867, 16, Ink.Text);
             Control(new(1055, 136, 225, 39), "WAKE FACILITIES", () => Visit(11));
         }
@@ -81,7 +81,7 @@ internal sealed partial class FarClaimGame
             var working = fleet.FirstOrDefault(s => s.Order.Duty == Duty.Mine && s.Order.Material == material &&
                 s.Order.SettleAtExchange == sell && s.Id != campaign.Flagship.Id);
             var purpose = sell ? "Exchange pays credits as buyers make room." : material == Material.Ice
-                ? $"Wake · {home?.Stock.Ice ?? 0} ice → {home?.Stock.Cells ?? 0} cells in stock."
+                ? $"Wake · {home?.Stock.Ice ?? 0} ice → {Counted(home?.Stock.Cells ?? 0, "cell")} in stock."
                 : $"Wake · {home?.Stock.Ore ?? 0} ore → {home?.Stock.Alloy ?? 0} alloy for ships.";
             Control(new(152, y, 215, 39), label, () =>
             {
@@ -114,7 +114,7 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Atlas);
                 SelectChartSector(sector.Id);
             });
-            DrawTrimmed($"{status} · {port.Stock.Cells} cells · {port.SupplySeconds:0}s", 400, y + 10, 270, 15, Ink.Text);
+            DrawTrimmed($"{status} · {Counted(port.Stock.Cells, "cell")} · {port.SupplySeconds:0}s", 400, y + 10, 270, 15, Ink.Text);
             var reason = hauler != null ? $"{hauler.Name} · {hauler.Status}" : supply.Plan is { } h
                 ? $"{h.Ship.Name} from {campaign.Spec(h.Order.Source).Mark} · " +
                   (h.Ship.Order.Duty == Duty.Standby ? "idle" : h.Ship.Order.Duty == Duty.Haul

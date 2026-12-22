@@ -50,4 +50,4 @@ The scenario runner uses a bounded parallel worker pool by default, serializes t
 | [Scenarios](tests/FarClaim.Scenarios/) | Simulation checks and recorded campaign routes |
 | [Documentation](docs/index.md) | [Build and publish the manual](docs/publishing.md), [implementation notes](docs/implementation/) and [historical research](docs/research/) |
 
-The bundled font atlases use [Barlow Condensed](src/FarClaim.Desktop/Assets/barlowcondensed-OFL.txt) and [IBM Plex Mono](src/FarClaim.Desktop/Assets/ibmplexmono-OFL.txt) under the SIL Open Font License.
+The bundled font atlases use [Barlow](src/FarClaim.Desktop/Assets/barlow-OFL.txt) and [Barlow Condensed](src/FarClaim.Desktop/Assets/barlowcondensed-OFL.txt) under the SIL Open Font License.

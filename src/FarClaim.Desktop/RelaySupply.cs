@@ -58,7 +58,7 @@ internal sealed partial class FarClaimGame
         return idle != priorIdle ? idle : hops < prior.Hops;
     }
 
-    private static string SupplyHops(int hops) => $"{hops} FUEL {(hops == 1 ? "HOP" : "HOPS")}";
+    private static string SupplyHops(int hops) => Counted(hops, "FUEL HOP");
 
     private void DrawRelayRecovery(Sector sector, Port port)
     {
@@ -67,7 +67,7 @@ internal sealed partial class FarClaimGame
         var cellsAboard = AvailableConstructionCargo(ship).Cells;
         if (here && ship.Docked && (cellsAboard > 0 || port.Has(Facility.Exchange) && port.MarketStock.Cells > 0))
         {
-            Control(new(1035, 665, 349, 32), "OPEN FLUX CELL TICKET", () =>
+            Control(new(1035, 670, 349, 31), "OPEN FLUX CELL TICKET", () =>
             {
                 SelectFluxCellTicket();
                 Navigate(Deck.Station);
@@ -75,12 +75,13 @@ internal sealed partial class FarClaimGame
         }
         else if (cellsAboard > 0)
         {
-            Label("FLUX CELLS ABOARD · DOCK TO STORE", 1036, 667, Ink.Amber);
+            Label("FLUX CELLS ABOARD · DOCK TO STORE", 1036, 674, Ink.Amber);
         }
         else
         {
-            Control(new(1035, 665, 349, 32), "FIND FLUX CELLS", OpenFluxCellMarkets,
-                style: ControlStyle.Primary, primaryFocus: true);
+            // A crew that can haul the cells comes first; buying them is the fallback.
+            Control(new(1035, 670, 349, 31), "FIND FLUX CELLS", OpenFluxCellMarkets,
+                style: cellHaulOffered ? ControlStyle.Secondary : ControlStyle.Primary, primaryFocus: !cellHaulOffered);
         }
     }
 
@@ -126,9 +127,12 @@ internal sealed partial class FarClaimGame
         return route.Condition == RouteCondition.Ready && route.Approach.Length + route.Transfer.Length <= ship.Fuel;
     }
 
+    private bool cellHaulOffered;
+
     private int DrawRelaySupplyOffer(Sector destination, int y)
     {
         var (plan, blocker) = SuggestRelaySupply(destination);
+        cellHaulOffered = plan is not null;
         if (plan is not { } offer)
         {
             Label("No cell hauler assigned.", 1036, y);
@@ -178,7 +182,7 @@ internal sealed partial class FarClaimGame
                 InspectorFact(536, "Round trip", $"{roundTrip} HOPS · +{cellYield} per cell", Ink.Text);
                 InspectorFact(560, "Refuels at", $"{campaign.RefuelAt(ship)} HOPS OR LESS", Ink.Text);
             }
-            DrawWrapped("Moves your own stock between your depots, so it pays nothing. Transmitting replaces the active order.",
+            DrawWrapped("Moves your own stock, so it pays nothing. Replaces the active order.",
                 1036, 596, 346, 15, Ink.Dim);
         }
         else

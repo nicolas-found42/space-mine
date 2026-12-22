@@ -7,6 +7,7 @@ internal sealed partial class FarClaimGame
 {
     private bool fleetOutlinerExpanded;
     private bool flightTacticsExpanded;
+    private static readonly Rectangle FlightTacticsPanel = new(1056, CommandAlertBottom, 352, 188);
     private bool confirmDoctrineReset;
     private int fleetOfficerOffset;
     private int focusCandidateOffset;
@@ -30,7 +31,7 @@ internal sealed partial class FarClaimGame
 
         if (flightTacticsExpanded && deck == Deck.Cockpit)
         {
-            var panel = new Rectangle(1056, CommandAlertBottom, 352, 188);
+            var panel = FlightTacticsPanel;
             Popover(panel);
             DrawTacticalFocus(campaign.Flagship.Sector, 1072, panel.Y + 14, 320);
             Control(new(1072, panel.Bottom - 50, 320, 34), "OPEN FLEET TACTICS", () =>
@@ -252,7 +253,11 @@ internal sealed partial class FarClaimGame
         DrawTrimmed(directiveEffect, 489, 768, 880, 13, Ink.Dim);
     }
 
-    private static string HopCount(int hops) => hops == 1 ? "1 HOP" : $"{hops} HOPS";
+    private static string HopCount(int hops) => Counted(hops, "HOP");
+
+    // The noun is written the way the label is, in capitals or in prose.
+    private static string Counted(int amount, string noun) =>
+        amount == 1 ? $"1 {noun}" : $"{amount} {noun}{(char.IsUpper(noun[^1]) ? "S" : "s")}";
 
     private static string HumanName<T>(T value) where T : Enum
     {

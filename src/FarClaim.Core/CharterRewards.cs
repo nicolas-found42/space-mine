@@ -107,7 +107,7 @@ public sealed partial class Campaign
             var hubBlocker = blocker ?? Charter_HubLicenseBlocker(hubSector);
             return
             [
-                new(CharterRewardKind.Blueprint, $"Hull blueprint: {Catalog.Ship(hull).Name} BPO", 0, blocker),
+                new(CharterRewardKind.Blueprint, $"Hull blueprint: {Catalog.Ship(hull).Name}", 0, blocker),
                 new(CharterRewardKind.HubLicense, Charter_HubLicenseLabel(hubSector), 0, hubBlocker)
             ];
         }
@@ -276,7 +276,7 @@ public sealed partial class Campaign
     private string Charter_TangibleLabel(int award, CharterRewardKind kind, SectorId? hubSector) => kind switch
     {
         CharterRewardKind.Cash => "Cash grant",
-        CharterRewardKind.Blueprint => $"Hull blueprint: {Catalog.Ship(Charter_BlueprintHullFor(award)).Name} BPO",
+        CharterRewardKind.Blueprint => $"Hull blueprint: {Catalog.Ship(Charter_BlueprintHullFor(award)).Name}",
         CharterRewardKind.Officer => Charter_OfficerAwardLabel(award),
         CharterRewardKind.Probes => "Scan probe pack (3 deep-belt sweeps)",
         CharterRewardKind.HubLicense => Charter_HubLicenseLabel(hubSector),
@@ -311,6 +311,15 @@ public sealed partial class Campaign
         Branch.Diplomacy => OfficerTrait.SiegeBreaker,
         _ => OfficerTrait.Quartermaster
     };
+
+    /// <summary>The officer an officer reward would recruit: who they are, where they serve and what they add.</summary>
+    public (string Name, OfficerTrait Trait, string Post, string Benefit) QuoteOfficerReward(int award)
+    {
+        var role = Charter_OfficerRoleFor(award);
+        var trait = Charter_OfficerTraitFor(award);
+        return (Charter_OfficerName(Charter_ProspectiveOfficerId()), trait,
+            OfficerAssignmentRules.Assignment(trait, role), OfficerAssignmentRules.Benefit(trait, role));
+    }
 
     private string Charter_OfficerAwardLabel(int award)
     {
@@ -386,7 +395,7 @@ public sealed partial class Campaign
         if (existing is null)
         {
             GrantBlueprint(hull, isOriginal: true, runs: -1);
-            return $"Hull blueprint unlocked: {Catalog.Ship(hull).Name} BPO.";
+            return $"Hull blueprint unlocked: {Catalog.Ship(hull).Name}.";
         }
         if (existing is { IsOriginal: true, MaterialEfficiency: >= 10, TimeEfficiency: >= 20 })
             return $"{Catalog.Ship(hull).Name} blueprint is already at maximum efficiency.";
@@ -394,11 +403,11 @@ public sealed partial class Campaign
         {
             existing.IsOriginal = true;
             existing.RunsRemaining = -1;
-            return $"{Catalog.Ship(hull).Name} blueprint converted to an original BPO.";
+            return $"{Catalog.Ship(hull).Name} blueprint converted to an original.";
         }
         existing.MaterialEfficiency = Math.Min(10, existing.MaterialEfficiency + 2);
         existing.TimeEfficiency = Math.Min(20, existing.TimeEfficiency + 4);
-        return $"{Catalog.Ship(hull).Name} BPO refined to ME {existing.MaterialEfficiency} / TE {existing.TimeEfficiency}.";
+        return $"{Catalog.Ship(hull).Name} blueprint refined to material {existing.MaterialEfficiency} and time {existing.TimeEfficiency}.";
     }
 
     private string ApplyCharterOfficer(int award, out OfficerId? officerId, out OfficerRole? roleOut, out OfficerTrait? traitOut)

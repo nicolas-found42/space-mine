@@ -48,10 +48,11 @@ internal sealed partial class FarClaimGame
     private void Section(string title, int x, int y, Color? warning = null) =>
         draw.Head(title, x, y - 2, 20, warning ?? Ink.Text);
 
-    private void StatusTag(string label, Rectangle box, Color tint)
+    // A state or a cost is text, never a box, so it cannot be taken for a button. The anchor runs from 0 at the left to 1 at the right.
+    private void StatusTag(string label, Rectangle box, Color tint, float anchor = .5f)
     {
-        Fill(box, Ink.Mix(Ink.Raised, tint, .05f));
-        draw.Center(Trim(label, box.Width - 12, 14), new(box.Center.X, box.Center.Y - 14 * draw.UiScale * .6f), 14, tint);
+        var text = Trim(label, box.Width, 16);
+        draw.Text(text, box.X + (box.Width - draw.Body.Measure(text, 16)) * anchor, box.Center.Y - 16 * draw.UiScale * .6f, 16, tint);
     }
 
     private const int KeyTextSize = 14;
@@ -60,7 +61,12 @@ internal sealed partial class FarClaimGame
         deck == Deck.Help && handbookPage == HandbookPage.Controller ||
         deck == Deck.Settings && showControllerBindings;
 
-    private int KeyWidth(string key) => UsingPadIcons && IsPadKey(key) ? PadKeyWidth(key) : Math.Max(24, (int)MathF.Ceiling(draw.Body.Measure(key, KeyTextSize)) + 12);
+    private int KeyWidth(string key) => UsingPadIcons && IsPadKey(key) ? PadKeyWidth(key) : CapWidth(key);
+
+    // Key caps have a fixed height, so their letters stop growing at 16 px.
+    private float KeyCapSize => Math.Min(KeyTextSize, 16 / draw.UiScale);
+
+    private int CapWidth(string key) => Math.Max(24, (int)MathF.Ceiling(draw.Body.Measure(key, KeyCapSize)) + 12);
 
     private void Keycap(string key, int x, int y, Color tint)
     {
@@ -69,10 +75,18 @@ internal sealed partial class FarClaimGame
             PadIcon(key, x, y);
             return;
         }
-        var box = new Rectangle(x, y, KeyWidth(key), 22);
+        KeyCap(key, x, y, KeyWidth(key), tint);
+    }
+
+    // A keyboard or mouse key, whichever device is in use.
+    private Rectangle KeyCap(string key, int x, int y, int limit, Color? tone = null)
+    {
+        var tint = tone ?? Ink.Text;
+        var size = KeyCapSize;
+        var box = new Rectangle(x, y, Math.Min(limit, CapWidth(key)), 22);
         draw.RoundOutline(box, 3, Ink.Alpha(tint, 130));
-        var size = Math.Min(KeyTextSize, 16 / draw.UiScale);
-        draw.Center(key, new(box.Center.X, box.Center.Y - size * draw.UiScale * .6f), size, tint);
+        draw.Center(Trim(key, box.Width - 6, size), new(box.Center.X, box.Center.Y - size * draw.UiScale * .6f), size, tint);
+        return box;
     }
 
     // One quiet bar for every quantity: a track and a fill.
@@ -167,8 +181,13 @@ internal sealed partial class FarClaimGame
         if (toggle && (text.EndsWith(" ON", StringComparison.Ordinal) || text.EndsWith(" OFF", StringComparison.Ordinal)))
             text = drawn = text[..text.LastIndexOf(' ')].TrimEnd(' ', '·', ':');
         const int pad = 12;
-        var left = box.X + Math.Min(pad, box.Width / 8);
-        var right = box.Right - Math.Min(pad, box.Width / 8);
+        // A tab has no edge to keep clear of, so a narrow one gives its width to the word.
+        var inset = Math.Min(pad, box.Width / (tab ? 20 : 8));
+        var left = box.X + inset;
+        var right = box.Right - inset;
+        // The words matter more than the reminder of their key.
+        if (shortcut is not null && text.Length > 0 && !tab &&
+            draw.Display.Measure(text, SmallestText / draw.UiScale) > right - left - KeyWidth(shortcut) - 8) shortcut = null;
         if (shortcut is not null && text.Length == 0)
             Keycap(shortcut, box.Center.X - KeyWidth(shortcut) / 2, box.Center.Y - 11, foreground);
         else if (shortcut is not null && box.Width >= KeyWidth(shortcut) + 31)
@@ -202,6 +221,13 @@ internal sealed partial class FarClaimGame
             var y = box.Center.Y - 16 * draw.UiScale * .6f;
             draw.Text(text[..divide], left, y, 16, enabled ? Ink.Dim : foreground);
             draw.Right(text[(divide + 3)..], right, y, 16, foreground);
+        }
+        else if (text is "<" or ">")
+        {
+            var reach = text == "<" ? -5 : 5;
+            var tip = new Vector2(box.Center.X + reach / 2f, box.Center.Y);
+            draw.Line(tip - new Vector2(reach, 5), tip, foreground, 1.5f);
+            draw.Line(tip - new Vector2(reach, -5), tip, foreground, 1.5f);
         }
         else if (text.Length > 0)
         {
@@ -270,6 +296,9 @@ internal sealed partial class FarClaimGame
         Math.Max(1, Math.Min(Math.Min(nominal, height / draw.UiScale),
             nominal * width / Math.Max(1, font.Measure(text, nominal))));
 
+    // Captions and hints are drawn over the finished frame, so they have to grow with the window themselves.
+    private float OverlayScale => stackedAtlas || AdaptiveConsole ? 1 : Math.Max(1, viewport.Width / (float)Width);
+
     private void PresentDisabledReason(int width, int height)
     {
         if (width < 100 || height < 80) return;
@@ -286,31 +315,34 @@ internal sealed partial class FarClaimGame
             anchor = FocusPosition(logical);
         else if (!MapPointBetween(logical, new(0, 0, Width, canvasHeight), viewport, out anchor)) return;
 
-        const int textHeight = 15;
+        var scale = OverlayScale;
+        var textHeight = 15 * scale;
+        var pad = (int)(12 * scale);
         var label = hint.Reason;
         var maxWidth = width - 16;
-        var panelWidth = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(label, textHeight)) + 24,
+        var panelWidth = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(label, textHeight)) + pad * 2,
             Math.Min(80, maxWidth), maxWidth);
         var lines = new List<string>();
         var remaining = label.AsSpan();
         while (!remaining.IsEmpty)
         {
-            var fit = Math.Max(1, draw.Body.Fit(remaining, textHeight, panelWidth - 24));
+            var fit = Math.Max(1, draw.Body.Fit(remaining, textHeight, panelWidth - pad * 2));
             if (fit < remaining.Length && remaining[..fit].LastIndexOf(' ') is var space && space > 0) fit = space;
             lines.Add(remaining[..fit].ToString());
             remaining = remaining[fit..].TrimStart();
         }
         var pitch = (int)MathF.Ceiling(draw.Body.LineHeight(textHeight));
-        var panelHeight = lines.Count * pitch + 12;
+        var panelHeight = lines.Count * pitch + pad;
         var x = Math.Clamp((int)anchor.X - panelWidth / 2, 8, width - panelWidth - 8);
-        var y = (int)anchor.Y + 22;
-        if (y + panelHeight > height - 6) y = Math.Max(6, (int)anchor.Y - 22 - panelHeight);
+        var drop = (int)(22 * scale);
+        var y = (int)anchor.Y + drop;
+        if (y + panelHeight > height - 6) y = Math.Max(6, (int)anchor.Y - drop - panelHeight);
         var strip = new Rectangle(x, y, panelWidth, panelHeight);
         draw.Begin();
         Fill(strip, Ink.Raised);
         Frame(strip, Ink.BorderBright);
         for (var i = 0; i < lines.Count; i++)
-            draw.Text(lines[i], strip.X + 12, strip.Y + 6 + i * pitch, textHeight, Ink.Text);
+            draw.Text(lines[i], strip.X + pad, strip.Y + pad / 2 + i * pitch, textHeight, Ink.Text);
         draw.End();
     }
 

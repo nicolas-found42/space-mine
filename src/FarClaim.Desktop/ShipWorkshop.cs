@@ -224,7 +224,7 @@ internal sealed partial class FarClaimGame
         if (hull == ship.Hull)
         {
             var cost = Campaign.DesignDelta(current, Draft).NetCost;
-            Control(new(716, 770, 249, 41), $"FIT FC-{ship.Id.Value:000}  {PriceLabel(cost)}", () => Apply(single),
+            Control(new(716, 770, 249, 41), $"FIT FC-{ship.Id.Value:000} · {PriceLabel(cost)}", () => Apply(single),
                 blocker is null, style: ControlStyle.Primary, disabledReason: blocker);
         }
         else
@@ -294,7 +294,7 @@ internal sealed partial class FarClaimGame
         if (naming == null)
         {
             Button(new(1114, 242, 127, 38), "UNDO EDIT", () => ReviewSketch(revision - 1), revision > 0, disabledReason: "NOTHING TO UNDO");
-            Button(new(1250, 242, 127, 38), "REDO EDIT", () => ReviewSketch(revision + 1), revision + 1 < history.Count,
+            Button(new(1250, 242, 131, 38), "REDO EDIT", () => ReviewSketch(revision + 1), revision + 1 < history.Count,
                 disabledReason: "NOTHING TO REDO");
         }
         DrawTrimmed(same ? $"FC-{ship.Id.Value:000} · {ship.Name}" : "FACTORY REFERENCE", 1035, 290, 345, 15, Ink.Dim);
@@ -313,21 +313,21 @@ internal sealed partial class FarClaimGame
         {
             Label(label, 1035, y);
             draw.Right(left, 1270, y, 15, Ink.Dim);
-            draw.Right(right, 1377, y, 15, alert ? Ink.Red : right == left ? Ink.Text : Ink.Amber);
-            y += 25;
+            draw.Right(right, 1381, y, 15, alert ? Ink.Red : right == left ? Ink.Text : Ink.Amber);
+            y += 24;
         }
         Label($"LOAD {tons} T", 1035, y);
         draw.Right(same ? "SHIP" : "STOCK", 1270, y, 15, Ink.Dim);
-        draw.Right("DRAFT", 1377, y, 15, Ink.Dim);
-        y += 25;
+        draw.Right("DRAFT", 1381, y, 15, Ink.Dim);
+        y += 24;
         Row("POWER", $"{Catalog.Draw(current)}/{Catalog.CoreCapacity(current)}", $"{Catalog.Draw(Draft)}/{Catalog.CoreCapacity(Draft)}",
             Catalog.Draw(Draft) > Catalog.CoreCapacity(Draft));
         Row("Hold, t", $"{Catalog.CargoCapacity(hull, current)}", $"{mockup.Capacity}", mockup.Cargo.Total > mockup.Capacity);
         if (naming == null)
-            Button(new(1035, 729, 172, 35), handlingStats ? "MINING STATS" : "HANDLING STATS",
+            Button(new(1035, 725, 172, 35), handlingStats ? "MINING STATS" : "HANDLING STATS",
                 () => handlingStats = !handlingStats);
         if (naming == null)
-            Button(new(1214, 729, 163, 35), "GHOST FITTING", () => ShowBench(Bench.Ghost), true, bench == Bench.Ghost);
+            Button(new(1215, 725, 166, 35), "GHOST FITTING", () => ShowBench(Bench.Ghost), true, bench == Bench.Ghost);
         if (handlingStats)
         {
             Row("Loaded, t", $"{before.LoadedMass:0.#}", $"{after.LoadedMass:0.#}");

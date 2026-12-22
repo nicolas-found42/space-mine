@@ -121,7 +121,7 @@ internal sealed partial class FarClaimGame
             if (sector.Id == Catalog.Home) draw.Circle(point, 10, Ink.Mint, 2, 16);
             draw.Circle(point, 7, color, 2, 16);
             if (drift) draw.Line(point - new Vector2(7), point + new Vector2(7), color, 2);
-            draw.Center(chart.Geography![sector.Id.Value].Mark, point + new Vector2(0, 9), 13, Ink.Text);
+            draw.Center(Casing.Verbatim(chart.Geography![sector.Id.Value].Mark), point + new Vector2(0, 9), 13, Ink.Text);
         }
         DrawTrimmed("Ringed green is home. Red marks rivals. A slash marks a transit-only system.", 746, 598, 584, 15, Ink.Dim);
         Label(setup.Ironman ? "Ironman autosaves. In-flight restore is disabled." :

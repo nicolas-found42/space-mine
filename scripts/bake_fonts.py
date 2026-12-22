@@ -20,7 +20,7 @@ from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
 
 ASSETS = Path(__file__).resolve().parents[1] / "src/FarClaim.Desktop/Assets"
-CHARACTERS = [chr(c) for c in range(32, 127)] + list("·…→×—–°±≤≥−←↑↓•’“”é")
+CHARACTERS = [chr(c) for c in range(32, 127)] + list("·…→×²—–°±≤≥−←↑↓•’“”é")
 SHEET_WIDTH = 1000
 OVERSAMPLE = 8
 TEXT_STRIKES = [11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 26, 28, 30, 32, 36, 44]

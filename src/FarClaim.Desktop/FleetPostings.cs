@@ -52,7 +52,7 @@ internal sealed partial class FarClaimGame
             draw.Head($"{PostingName(terms.Duty)} · {campaign.Spec(terms.Depot).Name}", 489, y, 24, Ink.Text);
             var source = campaign.Spec(terms.Source).Name;
             var depot = campaign.Spec(terms.Depot).Name;
-            DrawTrimmed($"{source} → {depot} · {terms.Hops} FUEL HOPS · {terms.Seconds}s TERM", 489, y + 36, 598, 15, Ink.Dim);
+            DrawTrimmed($"{source} → {depot} · {Counted(terms.Hops, "FUEL HOP")} · {terms.Seconds}s TERM", 489, y + 36, 598, 15, Ink.Dim);
             Label(PostingTerms(terms), 489, y + 60, Ink.Text);
             Button(new(1129, y + 22, 240, 40), $"ACCEPT OFFER {i + 1}", () => Apply(new TakePosting(ship.Id, terms)));
             y += 116;

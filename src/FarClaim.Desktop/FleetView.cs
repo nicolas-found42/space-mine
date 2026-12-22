@@ -223,6 +223,8 @@ internal sealed partial class FarClaimGame
             }
         }
         var peaceBlocker = campaign.AssaultAwaitingWar(ship);
+        // While an assault waits on a war declaration, that review is the step to take next.
+        var warReviewNext = peaceBlocker is not null && orderDuty == Duty.Assault;
         var haulOrigin = ship.Order.Duty == Duty.Haul ? campaign.At(ship.Order.Source).Port : null;
         var routeBlocker = BlockedHaulPort(ship);
         var depotWaiting = WaitingForDepotRoom(ship);
@@ -253,7 +255,7 @@ internal sealed partial class FarClaimGame
         Metric(new(489, 386, 205, 48), "CREW", $"{ship.Crew}/{ship.RequiredCrew}", ship.Crew < ship.RequiredCrew ? Ink.Amber : Ink.Text,
             ship.Crew / (float)ship.RequiredCrew);
         var fuel = ship.Fuel / 23f;
-        Metric(new(714, 386, 205, 48), "FUEL", owner ? "HELM" : $"{ship.Fuel} HOPS", ship.Fuel == 0 ? Ink.Red : fuel < .2f ? Ink.Amber : Ink.Text,
+        Metric(new(714, 386, 205, 48), "FUEL", owner ? "HELM" : HopCount(ship.Fuel), ship.Fuel == 0 ? Ink.Red : fuel < .2f ? Ink.Amber : Ink.Text,
             owner ? null : fuel);
         Metric(new(939, 386, 205, 48), "HOLD", $"{ship.Cargo.Total}/{ship.Capacity} T", Ink.Text,
             ship.Cargo.Total / (float)ship.Capacity);
@@ -296,7 +298,7 @@ internal sealed partial class FarClaimGame
         else if (stockBlocked)
         {
             var material = MaterialLabel(ship.Order.Material);
-            DrawTrimmed(depotOrigin ? $"Add {material} above the depot reserve, or choose another origin." :
+            DrawTrimmed(depotOrigin ? $"Add {material} above the depot reserve, or pick another origin." :
                 $"Choose an Exchange with {material} in stock.", 508, 350, 580, 15, Ink.Dim);
         }
         else if (AtStockTarget(ship))
@@ -304,7 +306,7 @@ internal sealed partial class FarClaimGame
         else if (depotWaiting)
             Label("Crew retries delivery when the depot has room.", 508, 350, Ink.Dim);
         else if (depotDelivery)
-            DrawTrimmed($"{deliverySpec.Name} depot · Unpaid stock. Sell at Exchange pays for new loads.",
+            DrawTrimmed($"{deliverySpec.Name} depot · Unpaid stock. Exchange sales pay.",
                 508, 350, 580, 15, Ink.Dim);
         else if (ship.SuspendedOrder is { } suspendedOrder && ship.Order.Duty != Duty.Standby)
             DrawTrimmed($"TEMPORARY ORDER · RESUMES {suspendedOrder.Duty.ToString().ToUpperInvariant()} · " +
@@ -462,7 +464,7 @@ internal sealed partial class FarClaimGame
                 orderDuty == Duty.Haul && orderStart == orderEnd ? "PICK TWO DIFFERENT PORTS" : null;
             // A pointer edit and keyboard confirmation may arrive before the next draw.
             Control(new(489, 678, 283, 42), "TRANSMIT ORDER", () => Apply(new Assign(captured, FleetOrderDraft())),
-                canTransmit, style: unchangedBlockedDraft ? ControlStyle.Secondary : ControlStyle.Primary,
+                canTransmit, style: unchangedBlockedDraft || warReviewNext ? ControlStyle.Secondary : ControlStyle.Primary,
                 primaryFocus: !unchangedBlockedDraft && !needsCrew && canTransmit,
                 disabledReason: canTransmit ? null : transmitBlocker, pending: pending);
             var hire = campaign.QuoteCrewHire(ship.Sector, ship.RequiredCrew - ship.Crew);
@@ -540,7 +542,7 @@ internal sealed partial class FarClaimGame
             if (campaign.AssaultAwaitingWar(ship) is not { } banner) return;
             ChooseAtlasLayer(ChartLayer.Markets);
             OpenPostureReview(ship.Sector, banner, Relation.War);
-        }, style: peaceBlocker is null ? ControlStyle.Secondary : ControlStyle.Primary);
+        }, style: warReviewNext ? ControlStyle.Primary : ControlStyle.Secondary);
         if (!owner) DrawHaulFuelPlan(ship);
     }
 
@@ -573,7 +575,7 @@ internal sealed partial class FarClaimGame
         var hostile = campaign.Between(ship.Banner, target.Owner) == Relation.War;
         draw.Head(campaign.HouseName(target.Owner), 505, 565, 20, Ink.Text);
         DrawTrimmed(hostile ? "At war" : "At peace", 505, 594, 276, 15, hostile ? Ink.Red : Ink.Amber);
-        DrawTrimmed(hostile ? "The crew engages in siege range." : "The crew stages until you declare war.", 505, 616, 276, 15, Ink.Dim);
+        DrawTrimmed(hostile ? "The crew engages in siege range." : "Waits until you declare war.", 505, 616, 276, 15, Ink.Dim);
     }
 
     private static bool IsCargoDuty(Duty duty) => duty is Duty.Mine or Duty.Haul or Duty.Salvage;
@@ -912,7 +914,7 @@ internal sealed partial class FarClaimGame
         Cycler(new(1165, 526, 204, 36), HumanName(draftChiefTrait), () =>
             draftChiefTrait = draftChiefTrait == OfficerTrait.ChiefMetallurgist ? OfficerTrait.Quartermaster : OfficerTrait.ChiefMetallurgist);
         DrawTrimmed("A captain runs one ship and a chief runs one station. The menus set the trait you hire for.",
-            489, 574, 630, 13, Ink.Dim);
+            489, 574, gov.Officers.Count > 5 ? 630 : 880, 13, Ink.Dim);
         var oy = 602;
         if (gov.Officers.Count > 5)
         {

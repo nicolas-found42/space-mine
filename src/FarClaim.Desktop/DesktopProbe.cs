@@ -888,7 +888,8 @@ internal sealed partial class FarClaimGame
             case 1111:
                 ProbeClick(1195, 699);
                 if (toastGood || !toast.Contains("same sector", StringComparison.Ordinal) || ToastBounds().Top < 843 ||
-                    hotspots.Any(item => item.Rect.Intersects(ToastBounds())))
+                    // Tall windows draw the notice on the window itself, clear of the pane row stored in this strip.
+                    !portraitConsole && hotspots.Any(item => item.Rect.Intersects(ToastBounds())))
                     throw new InvalidOperationException("The remote helm denial did not fit the status area beneath Fleet.");
                 captureNext = "57-fleet-feedback";
                 break;
@@ -1189,7 +1190,7 @@ internal sealed partial class FarClaimGame
             case 1440:
                 if (!portraitConsole || consolePane != ConsolePane.Overview)
                     throw new InvalidOperationException("Tall station did not show its overview with an adaptive pane control.");
-                ReadInput(0, default, ProbePointer(1003, 196, wheel: 120, left: ButtonState.Pressed), true);
+                ReadInput(0, default, ProbePointer(720, 872, wheel: 120, left: ButtonState.Pressed), true);
                 if (consolePane != ConsolePane.Main) throw new InvalidOperationException("Tall workspace toggle did not activate.");
                 break;
             case 1443:

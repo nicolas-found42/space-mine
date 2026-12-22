@@ -108,7 +108,7 @@ internal sealed partial class FarClaimGame
         {
             draw.Text($"{anomaly.Kind} · EXCAVATION {anomaly.StagesDone}/{anomaly.StagesTotal}", 1036, y, 13, Ink.Text);
             var hasShip = campaign.State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold && s.Sector == sector.Id);
-            draw.Right(hasShip ? "SITE CREWED" : "NO SHIP HERE", 1383, y + 1, 11, hasShip ? Ink.Mint : Ink.Amber);
+            draw.Right(hasShip ? "SITE CREWED" : "NO SHIP HERE", 1383, y, 13, hasShip ? Ink.Mint : Ink.Amber);
             Button(new(1036, y + 17, 113, 24), "SALVAGE",
                 () => Apply(new ResolveAnomaly(anomaly.Id, AnomalyChoice.SalvageMaterials)));
             Button(new(1154, y + 17, 113, 24), "DATA",
@@ -165,7 +165,7 @@ internal sealed partial class FarClaimGame
             var status = !homeRelay ? "REQUIRES A FREEHOLD RELAY IN THIS SECTOR" :
                 marked is null ? "MARK A SCANNED SEAM IN MINING (V)" :
                 $"SEAM #{marked.Id.Value} · {marked.Grade}G · {marked.Units} T {ShortMaterial(marked.Material)}";
-            draw.Text(status, 1036, deepY + 20, 12, homeRelay && marked is not null ? Ink.Mint : Ink.Amber);
+            draw.Text(status, 1036, deepY + 19, 13, homeRelay && marked is not null ? Ink.Mint : Ink.Amber);
             draw.Text("SURVEY CONSUMES 1 ALLOY + 1 CELL", 1036, deepY + 36, 13, Ink.Dim);
             var boreBlock = !homeRelay ? "Requires a Freehold relay in this sector." : "Mark a scanned seam in Mining (V).";
             Control(new(1036, deepY + 58, 347, 28), "BORE MARKED SEAM",

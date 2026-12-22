@@ -63,7 +63,7 @@ internal sealed partial class FarClaimGame
             if (ratio < textContrastLowest)
                 (textContrastLowest, textContrastLowestAt) = (ratio, $"\"{text.Text}\" in {capture}");
             textContrastReport.Append(CultureInfo.InvariantCulture,
-                $"{capture}\t{text.Text.Replace('\n', ' ').Replace('\t', ' ')}\t{text.Size:0.#}\t{(text.Display ? "head" : "mono")}\t" +
+                $"{capture}\t{text.Text.Replace('\n', ' ').Replace('\t', ' ')}\t{text.Size:0.#}\t{(text.Display ? "head" : "body")}\t" +
                 $"{text.Tint.R},{text.Tint.G},{text.Tint.B},{text.Tint.A}\t{background.R},{background.G},{background.B}\t" +
                 $"{measured:0.00}\t{expected:0.00}\t{ratio:0.00}\t{floor:0.0}\t{text.Bounds.X / scale},{text.Bounds.Y / scale}\n");
             if (ratio < floor)

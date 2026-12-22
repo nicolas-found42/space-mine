@@ -46,7 +46,7 @@ internal sealed partial class FarClaimGame
         var pilot = campaign.Flagship;
         pilot.Position = new(-1300, 300);
         pilot.Velocity = default;
-        var spots = new System.Numerics.Vector2[] { new(-740, 10), new(-760, 560), new(-1860, 520), new(-1840, 40) };
+        var spots = new System.Numerics.Vector2[] { new(-740, 130), new(-760, 450), new(-1860, 440), new(-1840, 150) };
         foreach (var banner in Catalog.Banners)
         {
             campaign.State.Ships.Add(new()

@@ -59,7 +59,7 @@ public sealed partial class Campaign
     {
         var contract = new EscrowedFreightPlan(false, null, 0, 0, 0, 0, 0, 0, -1, -1, false);
         if (QuoteFreight(ship.Banner, origin, destination, material) is not { } terms)
-            return contract with { Blocker = "No funded freight offer at this destination" };
+            return contract with { Blocker = "No funded freight offer here" };
         var eta = FreightPlanEta(hasPickup, pickup, delivery, travel);
         var net = terms.Payout - terms.Purchase;
         return new EscrowedFreightPlan(true, null, terms.Units, terms.Purchase, terms.Payout, net,

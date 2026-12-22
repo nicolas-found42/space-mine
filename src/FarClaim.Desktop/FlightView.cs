@@ -56,7 +56,8 @@ internal sealed partial class FarClaimGame
             ? "Complete the first Exchange sale to unlock Fleet."
             : !SecondHullReady ? "Commission or crew a second hull to unlock Fleet." : null;
     private bool RadialOpen => radialPinned || radialHeld;
-    private static Vector2 RadialCenter => new(Width / 2f, 420f);
+    // Above the message lane, however short the window is.
+    private Vector2 RadialCenter => new(Width / 2f, MathF.Min(420, 692 + FlightHudOffset - 156));
 
     private string ScanKey => controllerActive ? FlightKey(Buttons.X) : Shortcut(Bind.Scan);
     private bool MouseFlightHints => !controllerActive && mouseSteering && mouseMovedInCockpit &&
@@ -1016,7 +1017,7 @@ internal sealed partial class FarClaimGame
         var width = Math.Max(204, (int)MathF.Ceiling(draw.Display.Measure(name, 23)) + 51);
         foreach (var offset in sides)
         {
-            var height = compact ? 52 : 70;
+            var height = (int)((compact ? 52 : 70) * draw.UiScale);
             var extent = offset.X == 0 ? height / 2f : width / 2f;
             var center = position + offset * (radius * FlightZoom + extent + 35);
             var card = new Rectangle((int)center.X - width / 2, (int)center.Y - height / 2, width, height);
@@ -1030,10 +1031,10 @@ internal sealed partial class FarClaimGame
                 draw.Circle(aim, 3, tint, 1.3f, 12);
             }
             Fill(card, Instrument);
-            Glyph(port.Owner, new(card.Left + 20, card.Top + 18), 7, tint);
+            Glyph(port.Owner, new(card.Left + 20, card.Top + 18 * draw.UiScale), 7, tint);
             draw.Head(name, card.Left + 35, card.Top + 3, 23, Ink.Text);
-            DrawTrimmed($"DIST {range:0} U", card.Left + 35, card.Top + 28, width - 42, 17, tint);
-            if (!compact) DrawTrimmed($"BERTH {port.Level} · {port.Integrity}/{port.MaximumIntegrity}", card.Left + 15, card.Top + 50, width - 30, 13, Ink.Dim);
+            DrawTrimmed($"DIST {range:0} U", card.Left + 35, card.Top + 28 * draw.UiScale, width - 42, 17, tint);
+            if (!compact) DrawTrimmed($"BERTH {port.Level} · {port.Integrity}/{port.MaximumIntegrity}", card.Left + 15, card.Top + 50 * draw.UiScale, width - 30, 13, Ink.Dim);
             break;
         }
     }
@@ -1448,10 +1449,21 @@ internal sealed partial class FarClaimGame
             : [Vector2.Zero, -across * 52, across * 52, -direction * 116, direction * 116,
                 -across * 104, across * 104, -direction * 220, -direction * 220 - across * 52, -direction * 220 + across * 52];
         foreach (var shift in shifts)
+            if (Place(visible ? pin + shift : Vector2.Clamp(pin + shift, min, max))) return true;
+        if (visible) return false;
+        // On a short window the usual spots can all be taken. Any free spot still tells the pilot which way to go.
+        for (var reach = 60; reach <= 660; reach += 60)
+            for (var turn = 0; turn < 12; turn++)
+            {
+                var (sin, cos) = MathF.SinCos(turn * MathF.Tau / 12);
+                if (Place(Vector2.Clamp(pin + new Vector2(cos, sin) * reach, min, max))) return true;
+            }
+        return false;
+
+        bool Place(Vector2 at)
         {
-            var at = visible ? pin + shift : Vector2.Clamp(pin + shift, min, max);
             var box = new Rectangle((int)at.X - width / 2, (int)at.Y - cueHeight / 2, width, cueHeight);
-            if (!Reserve(box, 8)) continue;
+            if (!Reserve(box, 8)) return false;
             if (visible)
             {
                 var edge = Vector2.Clamp(pt, new(box.Left, box.Top), new(box.Right, box.Bottom));
@@ -1459,9 +1471,10 @@ internal sealed partial class FarClaimGame
                 draw.Line(marker, edge, Ink.Alpha(Ink.Amber, 140), 1.25f);
             }
             Fill(box, Instrument);
-            var tip = new Vector2(box.Left + (emphasized ? 22 : 15), box.Center.Y);
             var normal = new Vector2(-direction.Y, direction.X);
             var arm = emphasized ? 10 : 7;
+            // Turn the chevron about its own centre so it stays level with the text whichever way it points.
+            var tip = new Vector2(box.Left + (emphasized ? 20 : 15), box.Center.Y) + direction * arm / 2;
             var half = emphasized ? 7 : 5;
             var stroke = emphasized ? 2.8f : 1.65f;
             draw.Line(tip - direction * arm + normal * half, tip, Ink.Amber, stroke);
@@ -1471,7 +1484,6 @@ internal sealed partial class FarClaimGame
             sortieTargetPresented = markVisible;
             return true;
         }
-        return false;
     }
 
     private bool ControllerApproach(SortieTask task, Ship ship) =>
@@ -1564,15 +1576,18 @@ internal sealed partial class FarClaimGame
 
     private static int CompassDegrees(int degrees) => (degrees % 360 + 360) % 360;
 
+    // Large text may not push a card's title into the line of figures below it.
+    private void CardTitle(string text) => draw.Head(text, 1015, 768, Math.Min(28, 30 / draw.UiScale), Ink.Text);
+
     private void DrawAnchorCard(Ship ship, AnchorApproach anchor)
     {
         var bearing = CompassDegrees((int)MathF.Round(MathHelper.ToDegrees(MathF.Atan2(-ship.Position.Y, -ship.Position.X))));
         Topic("CONSTRUCTION ANCHOR", 1015, 747);
-        draw.Head("Deploy an orbital", 1015, 771, 28, Ink.Text);
+        CardTitle("Deploy an orbital");
         if (!anchor.InRange) draw.Right($"BRG {bearing:000} DEG", 1381, 776, 13, Cyan);
         draw.Text(anchor.InRange ? "WITHIN RANGE" : $"{anchor.Distance - Campaign.AnchorRange} U TO LIMIT",
-            1015, 802, 13, anchor.InRange ? Ink.Mint : Ink.Amber);
-        draw.Right($"DRIFT {anchor.Speed}/{Campaign.AnchorSpeed} U/S MAX", 1380, 802, 13,
+            1015, 800, 13, anchor.InRange ? Ink.Mint : Ink.Amber);
+        draw.Right($"DRIFT {anchor.Speed}/{Campaign.AnchorSpeed} U/S MAX", 1380, 800, 13,
             anchor.BelowSpeedLimit ? Ink.Mint : Ink.Amber);
         var label = anchor.Ready ? "OPEN FACILITIES" : !anchor.InRange ? "APPROACH ANCHOR" : "BRAKE AT ANCHOR";
         Control(new(1015, 824, 366, 34), label, OpenLocalStation, anchor.Ready, style: ControlStyle.Primary, shortcut: anchor.Ready ? StationKey : null, yHitOffset: FlightHudOffset,
@@ -1586,7 +1601,7 @@ internal sealed partial class FarClaimGame
         if (ClaimCourseInterrupted && claimCourse is { } blocked)
         {
             Topic("CLAIM COURSE INTERRUPTED", 1015, 747, Ink.Amber);
-            draw.Head(campaign.Spec(blocked.Destination).Name, 1015, 771, 28, Ink.Text);
+            CardTitle(campaign.Spec(blocked.Destination).Name);
             var reason = campaign.At(blocked.Destination).Port is { } port
                 ? $"{Catalog.Faction(port.Owner).ShortName.ToUpperInvariant()} PORT OCCUPIES THE ANCHOR"
                 : "ANCHOR NO LONGER AVAILABLE";
@@ -1601,12 +1616,12 @@ internal sealed partial class FarClaimGame
         var bearing = ((int)MathF.Round(MathF.Atan2(direction.Y, direction.X) * 180 / MathF.PI) + 360) % 360;
         var ready = remaining == 0 && ship.JumpCooldown <= 0;
         var subject = claimCourse is { } course
-            ? $"TO {campaign.Spec(course.Destination).Name.ToUpperInvariant()} · {course.Hops} {(course.Hops == 1 ? "HOP" : "HOPS")}"
+            ? $"TO {campaign.Spec(course.Destination).Name.ToUpperInvariant()} · {HopCount(course.Hops)}"
             : $"{(campaign.HasJumpGateLink(ship.Sector, selectedJump) ? "PAIRED JUMP GATE" : "LOCKED GATE")} · {target.Mark}";
         if (CombatInterrupt(ship))
             Topic("EVADE TO THE GATE", 1015, 747, Ink.Red);
         else Topic(subject, 1015, 747);
-        draw.Head(target.Name, 1015, 771, 28, Ink.Text);
+        CardTitle(target.Name);
         draw.Right($"BRG {bearing:000} DEG", 1381, 776, 13, Ink.Dim);
         Meter(1015, 804, 366, 4, 1 - remaining / 2200f, Ink.Amber);
         var label = remaining > 0 ? $"{remaining:0} U TO JUMP ENVELOPE" :
@@ -1632,7 +1647,7 @@ internal sealed partial class FarClaimGame
         var port = sector.Port;
         var tint = port is null ? Ink.Amber : Procedural.Banners[(int)port.Owner];
         Topic(ship.Docked ? "BERTH SECURE" : "BERTH CONTROL", 1015, 747, width: 220);
-        draw.Head(PortName(sector.Id), 1015, 771, 28, Ink.Text);
+        CardTitle(PortName(sector.Id));
         if (port is not null)
         {
             draw.Right($"INTEGRITY {port.Integrity:0}", 1381, 747, 14, Ink.Dim);
@@ -1645,16 +1660,16 @@ internal sealed partial class FarClaimGame
             if (!inRange)
             {
                 var bearing = ((int)MathF.Round(MathHelper.ToDegrees(MathF.Atan2(-ship.Position.Y, -ship.Position.X))) + 360) % 360;
-                draw.Right($"BRG {bearing:000} DEG", 1380, 774, 14, tint);
+                draw.Right($"BRG {bearing:000} DEG", 1381, 776, 13, tint);
             }
             draw.Text(inRange ? "IN BERTH RING" : $"{GapToBerthRing(distance)} U TO BERTH RING",
-                1015, 795, 13, inRange ? Ink.Mint : Ink.Amber);
-            draw.Right($"DRIFT {MathF.Ceiling(speed):0}/{Campaign.MaximumDockSpeed} U/S MAX", 1380, 795, 13,
+                1015, 798, 13, inRange ? Ink.Mint : Ink.Amber);
+            draw.Right($"DRIFT {MathF.Ceiling(speed):0}/{Campaign.MaximumDockSpeed} U/S MAX", 1380, 798, 13,
                 speed > Campaign.MaximumDockSpeed ? Ink.Amber : Ink.Mint);
         }
         if (ship.Docked)
         {
-            draw.Right($"{DockKey} · DEPART", 1380, 795, 13, Ink.Text);
+            draw.Right($"{DockKey} · DEPART", 1380, 798, 13, Ink.Text);
             Control(DockControl, "OPEN STATION SERVICES", OpenLocalStation,
                 style: ControlStyle.Primary, yHitOffset: FlightHudOffset,
                 shortcut: StationKey);
@@ -1667,12 +1682,12 @@ internal sealed partial class FarClaimGame
             var canDock = inRing && slowEnough && accessible;
             var label = !accessible ? "BERTH CLOSED" : !inRing && !slowEnough ? "CLOSE AND BRAKE" :
                 !inRing ? "APPROACH BERTH RING" : !slowEnough ? "SLOW FOR CLEARANCE" : "REQUEST DOCK";
-            var box = accessible && !canDock ? new Rectangle(1015, 816, 365, 27) : DockControl;
+            var box = accessible && !canDock ? new Rectangle(1015, 819, 366, 26) : DockControl;
             var dockReason = !accessible ? "Dock access denied for your banner." :
                 !inRing ? $"Close within {Campaign.BerthRadius} u of the berth ring." :
                 !slowEnough ? $"Brake below {Campaign.MaximumDockSpeed:0} u/s to dock." : null;
             Control(box, label, ToggleHelmBerth, canDock, style: ControlStyle.Primary, shortcut: canDock ? DockKey : null, yHitOffset: FlightHudOffset, disabledReason: dockReason);
-            if (accessible && !canDock) DrawTrimmed(MovementHint, 1015, 847, 365, 13, Ink.Text);
+            if (accessible && !canDock) DrawTrimmed(MovementHint, 1015, 848, 366, 13, Ink.Text);
         }
     }
 
@@ -1806,7 +1821,7 @@ internal sealed partial class FarClaimGame
     private static string MaterialLabel(Material material) =>
         material == Material.Ice ? FuelIce : Campaign.MaterialName(material);
     private static string DisplayStatus(string text) =>
-        text.Replace(Campaign.MaterialName(Material.Ice), FuelIce, StringComparison.Ordinal);
+        Casing.Words(text.Replace(Campaign.MaterialName(Material.Ice), FuelIce, StringComparison.Ordinal));
 
     private static string ShortMaterial(Material material) => material switch
     {
@@ -1926,7 +1941,7 @@ internal sealed partial class FarClaimGame
                         $"Track {campaign.Spec(lead.Buyer).Name}, then take the {campaign.Spec(lead.NextHop).Mark} gate.",
                     SortieTask.FindExchange => "Check Atlas for an open exchange that bids on your cargo.",
                     SortieTask.Depart => $"Release clamps with {DockKey} and collect {needed} t of saleable material.",
-                    SortieTask.Berth => $"Inside the ring, brake with {BrakeKey} to {Campaign.MaximumDockSpeed} u/s or less. Press {DockKey} to dock.",
+                    SortieTask.Berth => $"In the ring, brake with {BrakeKey} to {Campaign.MaximumDockSpeed} u/s, then press {DockKey} to dock.",
                     _ => $"Collect {Math.Max(0, needed - ship.Payload)} t more, then return to an exchange."
                 };
                 detail = saleLead is { } buyer
@@ -1952,9 +1967,10 @@ internal sealed partial class FarClaimGame
         var keyWidth = KeyWidth(promptKey);
         var headingWidth = Math.Max(160, box.Width - 40 - keyWidth - 120);
         draw.Head(heading, box.X + 16, box.Y + 9, TextSizeInside(draw.Display, heading, 24, headingWidth, 30), Ink.Text);
-        draw.Right($"STEP {step} OF 5", box.Right - (promptKey.Length > 0 ? keyWidth + 26 : 16), box.Y + 14, 14, Ink.Dim);
-        if (sortie == SortieTask.FindExchange && saleLead is { Hops: > 0 } track)
-            Control(new(box.Right - 262, box.Y + 9, 160, 28), "TRACK FIRST BUYER",
+        var tracking = sortie == SortieTask.FindExchange && saleLead is { Hops: > 0 };
+        draw.Right($"STEP {step} OF 5", box.Right - (tracking ? 186 : promptKey.Length > 0 ? keyWidth + 26 : 16), box.Y + 14, 14, Ink.Dim);
+        if (tracking && saleLead is { } track)
+            Control(new(box.Right - 176, box.Y + 9, 160, 28), "TRACK FIRST BUYER",
                 () => RefreshCourse(new(track.Buyer, 0, false)), true);
         else if (promptKey.Length > 0)
             Keycap(promptKey, box.Right - keyWidth - 16, box.Y + 11, Ink.Text);
@@ -2013,14 +2029,14 @@ internal sealed partial class FarClaimGame
         }
         if (step is 2 or 3 && ship.Heat >= 80 && mining?.Job != MiningJob.Extracting)
         {
-            var box = new Rectangle(748, 666, 258, 25);
+            var box = new Rectangle(748, 656, 258, 25);
             if (Reserve(box, 4))
             {
                 Fill(box, Instrument);
                 Frame(box, Ink.Alpha(Ink.Amber, 190));
                 var output = FlightPerformance.ThrustOutput(ship.Heat);
-                var cooling = controllerActive ? "COAST" : $"{Shortcut(Bind.Vent)} VENTS";
-                draw.Center($"HEAT 80%+ · OUTPUT {output:0%} · {cooling}", new Vector2(box.Center.X, box.Y + 5), 13, Ink.Amber);
+                var cooling = controllerActive ? "Coast to cool" : $"Press {Shortcut(Bind.Vent)} to vent";
+                draw.Center($"THRUST {output:0%} · {cooling}", new Vector2(box.Center.X, box.Y + 5), 13, Ink.Amber);
             }
         }
     }

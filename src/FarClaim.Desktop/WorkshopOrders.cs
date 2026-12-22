@@ -33,7 +33,7 @@ internal sealed partial class FarClaimGame
         if (port == null) { BackToOrders(); return; }
         var plan = campaign.QuoteSupply(yard, hull, copies, Draft);
         var price = Campaign.DesignPrice(hull, Draft) * copies;
-        draw.Head($"Batch supplies for {copies} hulls", 62, 355, 29, Ink.Text);
+        draw.Head($"Batch supplies for {Counted(copies, "hull")}", 62, 355, 29, Ink.Text);
         BackToOrders();
         Label("MATERIAL", 62, 419);
         Label("NEED", 314, 419);

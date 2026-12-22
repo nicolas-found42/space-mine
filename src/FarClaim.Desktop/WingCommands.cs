@@ -77,8 +77,11 @@ internal sealed partial class FarClaimGame
         }
         if (!WingOrderBadgeShown) return;
         var strip = WingStrip;
+        var text = $"{WingOrderLabel()}   {WingOrderHint} ATTACK/COVER/REGROUP/HOLD";
+        var width = Math.Min(strip.Width, (int)MathF.Ceiling(draw.Body.Measure(text, 14)) + 26);
+        strip = new(strip.Center.X - width / 2, strip.Y, width, strip.Height);
         Fill(strip, Instrument);
-        DrawTrimmed($"{WingOrderLabel()}   {WingOrderHint} ATTACK/COVER/REGROUP/HOLD", strip.Left + 12, strip.Top + 7,
+        DrawTrimmed(text, strip.Left + 12, strip.Top + 7,
             strip.Width - 24, 14, Ink.Text);
     }
 }

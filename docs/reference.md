@@ -261,6 +261,10 @@ Enable low flash during a [probe](learn.md#rendering-and-diagnostics).
 
 Show audio captions during a [probe](learn.md#rendering-and-diagnostics).
 
+### FAR_CLAIM_CAPTURE_SCALE
+
+Draw the [capture run](learn.md#rendering-and-diagnostics) with 115 or 130 percent interface text.
+
 ### FAR_CLAIM_HELM_CAPTURE
 
 Exercise flight controls in the [capture run](learn.md#rendering-and-diagnostics).

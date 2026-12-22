@@ -194,7 +194,8 @@ internal sealed partial class FarClaimGame
         overviewWorldCuePresented = true;
 
         var offset = fix.Position - pilot.Position;
-        const int width = 258;
+        var label = $"{fix.Label} · {offset.Length():0} U";
+        var width = Math.Min(258, (int)MathF.Ceiling(draw.Body.Measure(label, 14)) + 18);
         const int height = 27;
         ReadOnlySpan<Vector2> choices = [new(23, -42), new(23, 22), new(-width - 23, -42), new(-width - 23, 22),
             new(70, -70), new(70, 64)];
@@ -205,7 +206,7 @@ internal sealed partial class FarClaimGame
                 Math.Clamp((int)at.Y, FlightSafe.Top, FlightSafe.Bottom - height), width, height);
             if (box.Intersects(bracket) || !Reserve(box, 5)) continue;
             Fill(box, Instrument);
-            DrawTrimmed($"{fix.Label} · {offset.Length():0} U", box.X + 8, box.Y + 5, box.Width - 16, 14, Ink.Text);
+            DrawTrimmed(label, box.X + 9, box.Y + 5, box.Width - 16, 14, Ink.Text);
             break;
         }
     }

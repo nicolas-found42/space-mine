@@ -136,7 +136,7 @@ internal sealed partial class FarClaimGame
             22 when LowRelay() is { Port.Stock.Cells: <= 2 } relay && CellCarrier(relay.Id) is { } carrier =>
                 $"{carrier.Name} → {campaign.Spec(relay.Id).Name} · {carrier.Status}",
             22 when LowRelay() is { Port.Stock.Cells: <= 2 } low =>
-                $"{campaign.Spec(low.Id).Name} has {low.Port.Stock.Cells} cells. See Field Notes for supply.",
+                $"{campaign.Spec(low.Id).Name} has {Counted(low.Port.Stock.Cells, "cell")}. See Field Notes for supply.",
             22 when campaign.AssessCorridor().Claims > ribbonClaims => "Atlas · Routes · Check hostiles, fuel and missing links.",
             22 when AcquisitionTarget() is { } market => $"Atlas · {campaign.Spec(market.Id).Name} · Embassy · Acquire Port.",
             22 => "Extend a connected lane. Build and supply a relay.",

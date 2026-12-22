@@ -10,7 +10,7 @@ internal sealed partial class FarClaimGame
 {
     private const int TerritoryCell = 8;
     private const float TerritoryReach = 128f;
-    private static readonly Rectangle TerritoryArea = new(62, 232, 914, 550);
+    private static readonly Rectangle TerritoryArea = new(62, 248, 914, 544);
     private static readonly int TerritoryColumns = TerritoryArea.Width / TerritoryCell + 1;
     private static readonly int TerritoryRows = TerritoryArea.Height / TerritoryCell + 1;
     private Campaign? territoryCampaign;

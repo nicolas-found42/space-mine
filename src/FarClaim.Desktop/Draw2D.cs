@@ -25,6 +25,7 @@ internal sealed class AtlasFont : IDisposable
     private const float StrikeSlack = 1.04f;
     // A slot this close under a step takes the step.
     private const float StepSlack = 1f;
+    private const float UnitGap = .18f;
 
     private readonly List<Strike> strikes = [];
     private readonly Dictionary<char, float> widths = [];
@@ -94,6 +95,9 @@ internal sealed class AtlasFont : IDisposable
                 if (strike.Glyphs.TryGetValue(stand, out var glyph)) strike.Glyphs.TryAdd(symbol, glyph);
         }
         for (var i = 0; i < DirectCount; i++) direct[i] = widths.GetValueOrDefault((char)i, widths['?']);
+        // A unit written against its number, "20t", still gets the thin space a reader expects.
+        for (var digit = '0'; digit <= '9'; digit++)
+            foreach (var unit in "tsucm") kerning[digit * KernSide + unit] = UnitGap;
     }
 
     /// <summary>Baseline-to-baseline distance used for '\n' at the given size.</summary>
@@ -108,6 +112,8 @@ internal sealed class AtlasFont : IDisposable
     /// </summary>
     private float Step(float size)
     {
+        // Large text may shrink below the first step to fit, though never under that step on screen.
+        if (size < ramp[0] && uiScale > 1) return Math.Max(size, ramp[0] / uiScale);
         var step = ramp[0];
         foreach (var candidate in ramp)
         {
@@ -667,12 +673,14 @@ internal sealed partial class Drawing : IDisposable
         Rect(rect.X + radius, rect.Bottom - thickness, rect.Width - radius * 2, thickness, color);
         Rect(rect.X, rect.Y + radius, thickness, rect.Height - radius * 2, color);
         Rect(rect.Right - thickness, rect.Y + radius, thickness, rect.Height - radius * 2, color);
-        var turn = radius - thickness / 2;
+        // At 1x a hairline chord can fall between pixel centres, so the corners carry a little extra weight.
+        var bend = MathF.Max(thickness, 1.45f / RasterScale);
+        var turn = radius - bend / 2;
         var segments = Math.Max(4, (int)radius);
-        Arc(new(rect.X + radius, rect.Y + radius), turn, MathF.PI, MathF.PI / 2, color, thickness, segments);
-        Arc(new(rect.Right - radius, rect.Y + radius), turn, -MathF.PI / 2, MathF.PI / 2, color, thickness, segments);
-        Arc(new(rect.Right - radius, rect.Bottom - radius), turn, 0, MathF.PI / 2, color, thickness, segments);
-        Arc(new(rect.X + radius, rect.Bottom - radius), turn, MathF.PI / 2, MathF.PI / 2, color, thickness, segments);
+        Arc(new(rect.X + radius, rect.Y + radius), turn, MathF.PI, MathF.PI / 2, color, bend, segments);
+        Arc(new(rect.Right - radius, rect.Y + radius), turn, -MathF.PI / 2, MathF.PI / 2, color, bend, segments);
+        Arc(new(rect.Right - radius, rect.Bottom - radius), turn, 0, MathF.PI / 2, color, bend, segments);
+        Arc(new(rect.X + radius, rect.Bottom - radius), turn, MathF.PI / 2, MathF.PI / 2, color, bend, segments);
     }
 
     public void Vignette(int width, int height, Color tint) =>

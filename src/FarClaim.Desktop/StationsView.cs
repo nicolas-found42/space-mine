@@ -117,7 +117,7 @@ internal sealed partial class FarClaimGame
         else
         {
             draw.Head("Port summary", 1034, 245, 34, Ink.Text);
-            StatusTag("UNBUILT ANCHOR", new(1035, 300, 199, 24), Ink.Amber);
+            StatusTag("UNBUILT ANCHOR", new(1035, 300, 199, 24), Ink.Amber, 0);
             if (campaign.AssessAnchor(sector.Id) is { } approach)
             {
                 Metric(new(1035, 335, 162, 60), "ANCHOR RANGE", $"{approach.Distance}/{Campaign.AnchorRange} U",
@@ -446,7 +446,7 @@ internal sealed partial class FarClaimGame
         var accessBlocker = port is { Owner: not Banner.Freehold } ? "FOREIGN PORT" : port is { Integrity: <= 0 } ? "REPAIR STATION" : null;
         if (port is null)
         {
-            Label("Build with carried hull alloy, flux cells, and credits.", 61, 282);
+            Label("Build with carried hull alloy, flux cells, and credits.", 61, 287);
             var anchor = campaign.AssessAnchor(sector.Id);
             accessBlocker = campaign.IsDeadspace(sector.Id) ? "NO STABLE ANCHOR" :
                 !local ? "REACH THIS SECTOR" : anchor is not { InRange: true } ? "APPROACH ANCHOR" :
@@ -470,9 +470,9 @@ internal sealed partial class FarClaimGame
             DrawTrimmed(spec.Effect, 119, y + 33, item is Facility.Refinery or Facility.Relay ? 405 : 538, 13, Ink.Dim);
             if (!installed)
             {
-                StatusTag($"{spec.Cost.Alloy} ALLOY", new(409, y + 3, 111, 28), materialStock.Alloy >= spec.Cost.Alloy ? Ink.Mint : Ink.Red);
-                StatusTag($"{spec.Cost.Cells} CELLS", new(531, y + 3, 111, 28), materialStock.Cells >= spec.Cost.Cells ? Ink.Mint : Ink.Red);
-                StatusTag($"{price} CR", new(653, y + 3, 111, 28), campaign.Credits >= price ? Ink.Mint : Ink.Red);
+                StatusTag($"{spec.Cost.Alloy} ALLOY", new(409, y + 3, 111, 28), materialStock.Alloy >= spec.Cost.Alloy ? Ink.Mint : Ink.Red, 1);
+                StatusTag(Counted(spec.Cost.Cells, "CELL"), new(531, y + 3, 111, 28), materialStock.Cells >= spec.Cost.Cells ? Ink.Mint : Ink.Red, 1);
+                StatusTag($"{price} CR", new(653, y + 3, 111, 28), campaign.Credits >= price ? Ink.Mint : Ink.Red, 1);
             }
             if (item == Facility.Refinery)
             {
@@ -483,11 +483,11 @@ internal sealed partial class FarClaimGame
                     DrawTollRefining(sector.Id, 534, y + 1);
                 }
                 else if (installed && port is { Integrity: > 0 }) DrawRefineryInputs(sector.Id, port, y);
-                else DrawTrimmed(port is { Owner: not Banner.Freehold } ? "2 ORE→1 ALLOY · 2 ICE→1 CELL" :
-                    "ORE→ALLOY · ICE→CELL · SILICA→KIT", 534, y + 34, 240, 13, tint);
+                else draw.Right(port is { Owner: not Banner.Freehold } ? "2 ORE→1 ALLOY · 2 ICE→1 CELL" :
+                    "ORE→ALLOY · ICE→CELL · SILICA→KIT", 763, y + 34, 13, tint);
             }
             if (item == Facility.Relay && !installed)
-                draw.Text("STORE EXTRA CELLS TO POWER THE RELAY", 526, y + 34, 13, Ink.Amber);
+                draw.Right("STORE EXTRA CELLS TO POWER IT", 763, y + 34, 13, Ink.Amber);
             if (item == Facility.Relay && installed && port is { } relay)
             {
                 DrawTrimmed($"{relay.SupplySeconds} S CHARGE · {relay.Stock.Cells} T DEPOT CELLS", 534, y + 34, 241, 13, tint);
@@ -508,8 +508,10 @@ internal sealed partial class FarClaimGame
             var status = online ? "ONLINE" : installed ? "OFFLINE" : blocker ?? "BUILD";
             var action = canBuild && item == Facility.Refinery ? "BUILD REFINERY" : status;
             Control(new(783, y + 3, 183, 39), action, () => Apply(new Construct(sector.Id, item)),
-                canBuild, installed, style: deployRelay ? ControlStyle.Primary : ControlStyle.Secondary, primaryFocus: deployRelay, visible: status,
-                disabledReason: installed ? "ALREADY INSTALLED" : blocker);
+                canBuild, installed, style: deployRelay ? ControlStyle.Primary : installed ? ControlStyle.Item : ControlStyle.Secondary,
+                primaryFocus: deployRelay, visible: installed ? "" : status, disabledReason: installed ? "ALREADY INSTALLED" : blocker);
+            // A finished facility reports its state; only something that can be built looks like a button.
+            if (installed) StatusTag(status, new(783, y + 3, 183, 39), online ? Ink.Mint : Ink.Amber);
             y += 71;
         }
         if (port is { } existing)
@@ -521,9 +523,14 @@ internal sealed partial class FarClaimGame
             if (existing.Level < 3)
                 Label($"{cost.Alloy} ALLOY + {cost.Cells} CELLS · {Campaign.UpgradePrice(existing.Level)} CR · +110 T STORAGE",
                     72, 792, Ink.Dim);
-            Control(new(783, 767, 171, 42), "EXPAND PORT", () => Apply(new Upgrade(sector.Id)),
-                existing.Owner == Banner.Freehold && existing.Level < 3, style: ControlStyle.Primary,
-                disabledReason: existing.Owner != Banner.Freehold ? "FREEHOLD STATION REQUIRED" : "STATION AT MAXIMUM LEVEL");
+            var expansionBlocker = existing.Owner != Banner.Freehold ? "FREEHOLD STATION REQUIRED" :
+                existing.Level >= 3 ? "STATION AT MAXIMUM LEVEL" :
+                existing.Integrity <= 0 || existing.Integrity * 4 < existing.MaximumIntegrity ? "REPAIR STATION FIRST" :
+                !existing.Stock.Covers(cost) ? (existing.Stock + unreserved).Covers(cost) && local ? "STORE MATERIALS FIRST" : "NEED MATERIALS" :
+                campaign.Credits < Campaign.UpgradePrice(existing.Level) ? "NEED CREDITS" : null;
+            var shortfall = expansionBlocker is "REPAIR STATION FIRST" or "STORE MATERIALS FIRST" or "NEED MATERIALS" or "NEED CREDITS";
+            Control(new(783, 767, 171, 42), "EXPAND PORT", () => Apply(new Upgrade(sector.Id)), expansionBlocker is null,
+                style: ControlStyle.Primary, visible: shortfall ? expansionBlocker : "EXPAND PORT", disabledReason: expansionBlocker);
         }
         else Label("The build uses its cells. Store extra cells in the new depot to power the relay.", 63, 780, Ink.Amber);
     }
@@ -538,7 +545,7 @@ internal sealed partial class FarClaimGame
             selected: !specialists, style: ControlStyle.Tab);
         Control(new(780, 243, 185, 42), "SPECIALISTS", () => yardPreview = Hull.Surveyor,
             selected: specialists, style: ControlStyle.Tab);
-        const int hullRight = 432, holdRight = 507, crewRight = 582, alloyRight = 636, cellsRight = 692, priceRight = 768;
+        const int hullRight = 420, holdRight = 494, crewRight = YardCrewRight, alloyRight = 619, cellsRight = 672, priceRight = 768;
         foreach (var (title, right) in new[] { ("HULL", hullRight), ("HOLD", holdRight), ("CREW", crewRight), ("ALLOY", alloyRight),
             ("CELLS", cellsRight), ("PRICE", priceRight) })
             draw.Right(title, right, 287, 13, Ink.Dim);
@@ -654,8 +661,8 @@ internal sealed partial class FarClaimGame
             var workColor = work.ToolsRunning ? Ink.Mint : Ink.Amber;
             Label($"{project.Work}/{project.WorkTarget} WORK", 1048, 400, workColor);
             Meter(1048, 438, 320, 4, work.WorkFraction, workColor);
-            StatusTag($"{project.Materials.Alloy - yard.Missing.Alloy}/{project.Materials.Alloy} ALLOY", new(1035, 579, 162, 29), yard.Missing.Alloy > 0 ? Ink.Red : Ink.Mint);
-            StatusTag($"{project.Materials.Cells - yard.Missing.Cells}/{project.Materials.Cells} CELLS", new(1217, 579, 164, 29), yard.Missing.Cells > 0 ? Ink.Red : Ink.Mint);
+            StatusTag($"{project.Materials.Alloy - yard.Missing.Alloy}/{project.Materials.Alloy} ALLOY", new(1035, 579, 162, 29), yard.Missing.Alloy > 0 ? Ink.Red : Ink.Mint, 0);
+            StatusTag($"{project.Materials.Cells - yard.Missing.Cells}/{project.Materials.Cells} CELLS", new(1217, 579, 164, 29), yard.Missing.Cells > 0 ? Ink.Red : Ink.Mint, 0);
             if (yard.MissingCredits > 0)
                 Label($"FUNDING SHORT {yard.MissingCredits} CR", 1035, 621, Ink.Red);
             DrawTrimmed(YardWorkers(work), 1035, 476, 346, 14, work.ToolsRunning ? Ink.Mint : Ink.Amber);
@@ -734,9 +741,9 @@ internal sealed partial class FarClaimGame
             var drawRating = Catalog.Draw(ship.Fit);
             var power = Catalog.Part(ship.Fit.Core).Rating;
             var fitted = Campaign.DescribeFlight(ship.Hull, ship.Fit, cargo);
-            Label($"CURRENT  ·  LOADED {fitted.LoadedMass:0.#} T  ·  POWER {drawRating}/{power}  ·  SLOTS {Catalog.Ship(ship.Hull).Slots}", 62, 369, Ink.Text);
-            Label($"ACCEL {fitted.ColdAcceleration:0} U/S^2   TURN {fitted.TurnRate * 180 / MathF.PI:0} DEG/S   " +
-                $"BRAKE {fitted.BrakeSeconds:0.00} S   COOL NET HEAT {fitted.ThrustHeatPerSecond:+0;-0;0}%/S", 62, 394);
+            DrawTrimmed($"CURRENT  ·  LOADED {fitted.LoadedMass:0.#} T  ·  POWER {drawRating}/{power}  ·  SLOTS {Catalog.Ship(ship.Hull).Slots}", 62, 369, 568, 15, Ink.Text);
+            DrawTrimmed($"ACCEL {fitted.ColdAcceleration:0} U/S²   TURN {fitted.TurnRate * 180 / MathF.PI:0} DEG/S   " +
+                $"BRAKE {fitted.BrakeSeconds:0.00} S   COOL NET HEAT {fitted.ThrustHeatPerSecond:+0;-0;0}%/s", 62, 394, 568, 15, Ink.Dim);
         }
         if (slot == Slot.Plant && !Catalog.Ship(ship.Hull).SupportsSlot(slot))
             StatusTag("NO PLANT MOUNT", new(800, 368, 164, 34), Ink.Amber);
@@ -930,7 +937,7 @@ internal sealed partial class FarClaimGame
         }
         var bonus = campaign.EvaluateSupplyLineBonus(sector.Id);
         Label($"{campaign.Spec(sector.Id).Name} · {(port.Specialization == HubSpecialization.None ? "NO HUB ROLE" : $"{port.Specialization.ToString().ToUpperInvariant()} HUB")}", 1035, 286, Ink.Text);
-        DrawTrimmed(bonus.ConnectedSpecializedHubs == 0 ? "Linked hubs raise part tier and hull strength." :
+        DrawTrimmed(bonus.ConnectedSpecializedHubs == 0 ? "Linked hubs raise part tier and hull." :
             $"{bonus.ConnectedSpecializedHubs} LINKED HUB{(bonus.ConnectedSpecializedHubs == 1 ? "" : "S")} · PART TIER {bonus.PartTier} · +{MathF.Round((bonus.HullMultiplier - 1f) * 100)}% HULL",
             1035, 308, 346, 13, Ink.Dim);
         var y = 332;
@@ -987,7 +994,7 @@ internal sealed partial class FarClaimGame
         {
             var active = selected == priority;
             var caption = priority == PortSupplyPriority.Industry ? "INDUSTRY" : priority.ToString().ToUpperInvariant();
-            Control(new(x, 651, 84, 26), caption, () => Apply(new SetPortSupplyPriority(sector, active ? null : priority)),
+            Control(new(x, 654, 84, 25), caption, () => Apply(new SetPortSupplyPriority(sector, active ? null : priority)),
                 selected: active, style: ControlStyle.Tab);
             x += 87;
         }
@@ -1000,7 +1007,7 @@ internal sealed partial class FarClaimGame
         var processing = port.Processing;
         var status = processing.UpkeepUnfunded ? "FUNDS SHORT · 60% OUTPUT" : processing.UpkeepThrottled
             ? "ALLOY / SILICA SHORT · 60% OUTPUT" : $"DUE IN {Math.Max(1, 120 - processing.UpkeepSeconds)}S";
-        DrawTrimmed($"UPKEEP {cost} CR + 1 ALLOY + 1 SILICA · {status}", 1035, y, 346, 12,
+        DrawTrimmed($"UPKEEP {cost} CR + 1 ALLOY + 1 SILICA · {status}", 1035, y, 346, 13,
             processing.UpkeepThrottled ? Ink.Amber : Ink.Dim);
     }
 
@@ -1156,7 +1163,7 @@ internal sealed partial class FarClaimGame
             var local = order.Sector == sector.Id;
             draw.Card(new(1035, ry - 2, 346, 30), Ink.Raised);
             var line = $"{(order.IsBuy ? "BUY" : "SELL")} {order.UnitsRemaining}T {ShortMaterial(order.Material)} @ {order.LimitPrice} CR · {campaign.Spec(order.Sector).Mark}";
-            DrawTrimmed(line, 1047, ry + 5, 268, 12, local ? Ink.Text : Ink.Dim);
+            DrawTrimmed(line, 1047, ry + 5, 268, 13, local ? Ink.Text : Ink.Dim);
             var id = order.Id;
             Control(new(1324, ry - 2, 52, 29), $"CANCEL ORDER {id}", () => Apply(new CancelLimitOrder(id)),
                 style: ControlStyle.Hazard, visible: "×");
@@ -1241,13 +1248,13 @@ internal sealed partial class FarClaimGame
         var defense = campaign.AssessBattery(sector);
         var strike = defense.NextStrikeSeconds is { } due ? $" · STRIKE IN {due}S" :
             defense.Interrupted > 0 ? " · STRIKE INTERRUPTED" : "";
-        DrawTrimmed($"{defense.Cells}/{defense.Supply.Stock} CELLS READY · {defense.PossibleShots} SHOTS ({Campaign.BatteryCellsPerShot} PER)",
+        DrawTrimmed($"{defense.Cells}/{defense.Supply.Stock} CELLS READY · {Counted(defense.PossibleShots, "SHOT")} ({Campaign.BatteryCellsPerShot} PER)",
             1035, y, 345, 13, Ink.Dim);
-        DrawTrimmed($"{defense.Threats} ASSAULTERS{strike}", 1035, y + 17, 345, 13,
+        DrawTrimmed($"{Counted(defense.Threats, "ASSAULTER")}{strike}", 1035, y + 17, 345, 13,
             defense.Cells == 0 ? Ink.Red : Ink.Amber);
         var supply = defense.Supply.ArrivalSeconds is { } eta ? $"{defense.Supply.Inbound} CELLS BOOKED · ETA {eta}S" :
             defense.DeliveryBlocker ?? "";
-        DrawTrimmed(supply, 1035, y + 36, 345, 12, defense.Supply.ArrivalSeconds is null ? Ink.Dim : Ink.Mint);
+        DrawTrimmed(supply, 1035, y + 34, 345, 13, defense.Supply.ArrivalSeconds is null ? Ink.Dim : Ink.Mint);
         var fire = defense.Policy == BatteryPolicy.FireWhenReady;
         Control(new(1035, y + 53, 346, 28), fire ? "BATTERY · FIRE WHEN READY" : "BATTERY · HOLD FOR ASSAULTS",
             () => Apply(new SetBatteryPolicy(sector, fire ? BatteryPolicy.HoldForAssaults : BatteryPolicy.FireWhenReady)),
@@ -1350,10 +1357,10 @@ internal sealed partial class FarClaimGame
             var rating = Catalog.Part(offered.Core).Rating;
             var demand = Catalog.Draw(offered);
             Compare(0, "POWER", $"{Catalog.Draw(current)}/{Catalog.Part(current.Core).Rating}", $"{demand}/{rating}", demand > rating ? Ink.Red : Ink.Text);
-            Compare(1, "ACCEL U/S^2", $"{before.ColdAcceleration:0}", $"{after.ColdAcceleration:0}", after.ColdAcceleration < before.ColdAcceleration ? Ink.Amber : Ink.Mint);
-            Compare(2, "HEAT %/S", $"{before.ThrustHeatPerSecond:+0;-0;0}", $"{after.ThrustHeatPerSecond:+0;-0;0}", after.ThrustHeatPerSecond > before.ThrustHeatPerSecond ? Ink.Amber : Ink.Mint);
+            Compare(1, "ACCEL, u/s²", $"{before.ColdAcceleration:0}", $"{after.ColdAcceleration:0}", after.ColdAcceleration < before.ColdAcceleration ? Ink.Amber : Ink.Mint);
+            Compare(2, "HEAT, %/s", $"{before.ThrustHeatPerSecond:+0;-0;0}", $"{after.ThrustHeatPerSecond:+0;-0;0}", after.ThrustHeatPerSecond > before.ThrustHeatPerSecond ? Ink.Amber : Ink.Mint);
             var room = Catalog.Ship(ship.Hull).EffectiveCargoCapacity(Catalog.Part(offered.Hold));
-            Compare(3, "HOLD T", $"{cargo}/{ship.Capacity}", $"{cargo}/{room}", room < cargo ? Ink.Red : Ink.Text);
+            Compare(3, "HOLD, t", $"{cargo}/{ship.Capacity}", $"{cargo}/{room}", room < cargo ? Ink.Red : Ink.Text);
             return;
         }
         var half = (width - 18) / 2;
@@ -1369,14 +1376,14 @@ internal sealed partial class FarClaimGame
         var heat = after.ThrustHeatPerSecond - before.ThrustHeatPerSecond;
         var thermalInk = after.ThrustHeatPerSecond > 0 ? Ink.Amber : Cyan;
         draw.Text("NET THRUST HEAT", left, top + 72, 13, Ink.Dim);
-        draw.Right($"{after.ThrustHeatPerSecond:+0;-0;0}%/S ({heat:+0;-0;0})", 1381, top + 72, 13, thermalInk);
+        draw.Right($"{after.ThrustHeatPerSecond:+0;-0;0}%/s ({heat:+0;-0;0})", 1381, top + 72, 13, thermalInk);
         var thermalSpan = width * .5f;
         var thermalCenter = left + thermalSpan;
         var thermalOffset = thermalSpan * Math.Clamp(after.ThrustHeatPerSecond / 20f, -1, 1);
         draw.Rect(left, top + 91, width, 6, Ink.Line);
         draw.Rect(thermalCenter + Math.Min(0, thermalOffset), top + 91, Math.Abs(thermalOffset), 6, thermalInk);
         draw.Rect(thermalCenter - 1, top + 89, 2, 10, Ink.Dim);
-        DrawTrimmed($"ACCEL {after.ColdAcceleration:0} U/S^2 ({acceleration:+0;-0;0}) · MASS {after.LoadedMass:0.#} T",
+        DrawTrimmed($"ACCEL {after.ColdAcceleration:0} U/S² ({acceleration:+0;-0;0}) · MASS {after.LoadedMass:0.#} T",
             left, top + 115, width, 13, acceleration < 0 ? Ink.Red : acceleration > 0 ? Ink.Mint : Ink.Text);
         DrawTrimmed($"TURN {MathHelper.ToDegrees(after.TurnRate):0} DEG/S · BRAKE {after.BrakeSeconds:0.00} S", left, top + 140, width, 13, Ink.Dim);
         if (preview is not null)

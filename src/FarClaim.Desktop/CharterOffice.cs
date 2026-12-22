@@ -71,16 +71,20 @@ internal sealed partial class FarClaimGame
         Label("CONNECTED FOR VICTORY", 61, 628);
         draw.Head($"{corridor.Connected} / {CorridorClaimGoal} sectors", 61, 650, 30, Ink.Text);
         Meter(61, 694, 265, 6, corridor.Connected / (float)CorridorClaimGoal, Ink.Amber);
-        DrawTrimmed(log.Won ? $"RECORDED HOLD {corridor.Hold}/{ratification.HoldSeconds} S"
-            : $"{corridor.Claims - corridor.Supplied} DARK · HOLD {corridor.Hold}/{ratification.HoldSeconds} S", 61, 713, 265, 13, Ink.Dim);
-        Meter(61, 736, 265, 6, corridor.Hold / (float)ratification.HoldSeconds, Ink.Mint);
-        if (campaign.RevocationSecondsLeft is { } review)
+        var review = campaign.RevocationSecondsLeft;
+        // A charter review replaces the hold counter: it is the only deadline that matters then.
+        if (review is null && campaign.State.Revocation is null)
         {
-            Label($"CHARTER REVIEW · REVOKED IN {review / 60}:{review % 60:00}", 61, 758, Ink.Red);
-            DrawTrimmed($"Supply a claim or hold {Campaign.RevocationCreditFloor} cr.", 61, 780, 265, 13, Ink.Text);
+            DrawTrimmed(log.Won ? $"RECORDED HOLD {corridor.Hold}/{ratification.HoldSeconds} S"
+                : $"{corridor.Claims - corridor.Supplied} DARK · HOLD {corridor.Hold}/{ratification.HoldSeconds} S", 61, 710, 265, 13, Ink.Dim);
+            Meter(61, 731, 265, 6, corridor.Hold / (float)ratification.HoldSeconds, Ink.Mint);
         }
-        else if (campaign.State.Revocation is not null)
-            Label("CHARTER REVOKED · RATIFICATION CLOSED", 61, 758, Ink.Red);
+        else
+        {
+            Label(review is { } left ? $"REVOKED IN {left / 60}:{left % 60:00}" : "CHARTER REVOKED", 61, 708, Ink.Red);
+            DrawTrimmed(review is null ? "Ratification is closed." : $"Supply a claim or hold {Campaign.RevocationCreditFloor} cr.",
+                61, 728, 265, 13, Ink.Text);
+        }
         var pending = log.Earned & ~log.Settled;
         var canRedeem = pending != 0;
         var canFile = campaign.CanFileRatification;
@@ -89,7 +93,7 @@ internal sealed partial class FarClaimGame
         var wakeAward = next == Campaign.Charters[Campaign.WakeAward];
         var action = canFile ? "CLAIM BLUEPRINT" : wakeAward ? "REVIEW WAKE AWARD" : "REDEEM NEXT AWARD";
         var actionIdentity = next is null ? action : $"{action} · {next.Name}";
-        Control(new(61, 760, 265, 48), actionIdentity,
+        Control(new(61, 753, 265, 44), actionIdentity,
             () =>
             {
                 if (canFile) Apply(new ChooseCharterReward(Campaign.RatificationAward, CharterRewardKind.Blueprint, 0));
@@ -107,13 +111,13 @@ internal sealed partial class FarClaimGame
             disabledReason: campaign.State.Revocation is not null ? "CHARTER REVOKED"
                 : !canRedeem ? "NO AWARD EARNED YET · DELIVER A CHARTER GOAL"
                 : "CHARTER FUNDS EXHAUSTED");
-        if (canFile) DrawTrimmed("FRIGATE · OR CHOOSE HUB IN SECURITY", 61, 813, 265, 13, Ink.Amber);
+        if (canFile) DrawTrimmed("Stave frigate. Hub license is in Security.", 61, 802, 265, 13, Ink.Amber);
         else if (canRedeem)
         {
             DrawTrimmed(next is { } item ? $"{item.Name} · {item.Reward:N0} CR BASE" : "CHARTER FUNDS EXHAUSTED",
-                61, 813, 265, 13, Ink.Amber);
+                61, 802, 265, 13, Ink.Amber);
             if (funding.Reserve == 0 && funding.HomeTreasury > 0)
-                DrawTrimmed($"HOME BACKING {funding.HomeTreasury:N0} CR", 61, 829, 265, 13, Ink.Dim);
+                DrawTrimmed($"HOME BACKING {funding.HomeTreasury:N0} CR", 61, 819, 265, 13, Ink.Dim);
         }
         draw.Head(branch.ToString(), 398, 242, 30, Ink.Text);
         if (log.Won) DrawRatificationSeal(canFile);
@@ -123,7 +127,7 @@ internal sealed partial class FarClaimGame
             var destination = campaign.Spec(run.Destination).Mark;
             DrawTrimmed($"FIRST SOLO RUN · {source} → {destination} · {run.Units} T {run.Material.ToString().ToUpperInvariant()}",
                 398, 283, 624, 13, Ink.Mint);
-            DrawTrimmed($"{run.BookedSeconds} S · {run.FuelHops} FUEL HOPS · {run.WaitingSeconds} S WAIT · {run.Margin:+0;-0;0} CR BEFORE WAGES",
+            DrawTrimmed($"{run.BookedSeconds} S · {Counted(run.FuelHops, "FUEL HOP")} · {run.WaitingSeconds} S WAIT · {run.Margin:+0;-0;0} CR BEFORE WAGES",
                 398, 300, 950, 13, Ink.Dim);
             Control(new(1135, 239, 235, 32), "REVIEW FLEET ORDERS", () =>
             {
@@ -144,7 +148,7 @@ internal sealed partial class FarClaimGame
         if (branch == Branch.Security)
         {
             Label(log.Won ? "Recorded proof qualified. Current claims are shown at left." :
-                Trim(corridor.Status, 971, 15), 398, 288, Ink.Mint);
+                Trim(char.ToUpperInvariant(corridor.Status[0]) + corridor.Status[1..], 971, 15), 398, 288, Ink.Mint);
             if (!log.Won)
             {
                 var nextPath = NextEnum(campaign.State.RatificationPath);
@@ -407,20 +411,20 @@ internal sealed partial class FarClaimGame
         {
             var offer = offers[i];
             var x = 398 + (count == 1 ? 0 : i * 497);
-            var card = new Rectangle(x - 3, 741, width, 86);
-            Fill(card, Ink.Raised);
             var selected = offer;
-            Control(new(x, 747, width - 12, 34), offer.Label, () =>
+            var officer = offer.Kind == CharterRewardKind.Officer ? campaign.QuoteOfficerReward(award) : default;
+            Control(new(x, 745, width, 34), offer.Label, () =>
                     Apply(new ChooseCharterReward(award, selected.Kind, selected.Cash)),
-                offer.Blocker is null, style: i == 0 ? ControlStyle.Primary : ControlStyle.Secondary, rewardChoice: true, disabledReason: offer.Blocker);
-            var detail = offer.Blocker ?? (offer.Cash > 0
+                offer.Blocker is null, rewardChoice: true, disabledReason: offer.Blocker,
+                visible: officer.Name is null ? null : $"Recruit {officer.Name}");
+            var detail = offer.Blocker ?? (officer.Name is not null ? DisplayStatus($"{officer.Trait} · {officer.Benefit}") : offer.Cash > 0
                 ? $"{offer.Cash:N0} CR · PAID ON FILING"
-                : $"{offer.Kind.ToString().ToUpperInvariant()} · GRANTED ON FILING");
-            DrawTrimmed(detail, x, 788, width - 16, 13, offer.Blocker is null ? Ink.Dim : Ink.Amber);
+                : $"{(offer.Kind == CharterRewardKind.HubLicense ? "HUB LICENSE" : offer.Kind.ToString().ToUpperInvariant())} · GRANTED ON FILING");
+            DrawTrimmed(detail, x, 787, width, 13, offer.Blocker is null ? Ink.Dim : Ink.Amber);
             if (offer.Blocker is null)
                 DrawTrimmed(offer.Kind == CharterRewardKind.Cash
-                    ? "CREDITS TO FREEHOLD TREASURY" : "TANGIBLE ASSET · NO CASH PAYOUT",
-                    x, 807, width - 16, 13, Ink.Dim);
+                    ? "CREDITS TO FREEHOLD TREASURY" : officer.Name is not null ? $"Post as {officer.Post}" : "TANGIBLE ASSET · NO CASH PAYOUT",
+                    x, 806, width, 13, Ink.Dim);
         }
     }
     private void DrawWakeAwardTray(IReadOnlyList<CharterRewardOffer> grants)
@@ -483,7 +487,7 @@ internal sealed partial class FarClaimGame
     {
         var scored = record.Grade is { } grade ? $"GRADE {grade} · SCORE {record.Score:N0} · " : "";
         DrawTrimmed($"{scored}{ElapsedLabel(record.Tick)} · SEED {campaign.State.Seed} · {ratification.Name.ToUpperInvariant()} · " +
-            $"{record.Delivered} T DELIVERED · {record.FreightContracts} CONTRACTS · {record.HullLosses} HULLS LOST",
+            $"{record.Delivered} T DELIVERED · {record.FreightContracts} CONTRACTS · {record.HullLosses} {(record.HullLosses == 1 ? "HULL" : "HULLS")} LOST",
             398, 797, 974, 15, Ink.Mint);
         if (record.Milestones is not { } milestones) return;
         var outcomes = new List<string>();

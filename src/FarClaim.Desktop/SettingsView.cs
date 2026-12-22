@@ -7,6 +7,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly Rectangle TutorialAction = new(572, 128, 208, 44);
     private static readonly Rectangle[] SettingsActions =
         [new(788, 128, 167, 44), new(963, 128, 180, 44), new(1151, 128, 253, 44)];
     private static readonly string[] ColorblindPresetNames =
@@ -322,7 +323,7 @@ internal sealed partial class FarClaimGame
     {
         if (modMenu) { DrawMods(); return; }
         Heading("Settings", controllerActive ? ControllerDeckHint : $"{Shortcut(Bind.Back)} returns to the previous deck · {Shortcut(Bind.Handbook)} opens the Pilot Handbook.");
-        Control(new(572, 128, 208, 44), "TUTORIAL", () => OpenTraining(),
+        Control(TutorialAction, "TUTORIAL", () => OpenTraining(),
             shortcut: controllerActive ? PadLabel(Buttons.Y) : null);
         Control(SettingsActions[0], "DATA MODS", () => modMenu = true);
         Control(SettingsActions[1], "PRACTICE", OpenDrills);
@@ -463,15 +464,16 @@ internal sealed partial class FarClaimGame
         row += rowStep;
         DrawSettingSlider(new Rectangle(left, row, half, height), "UI / RADIO");
         DrawSettingSlider(new Rectangle(left + half + 15, row, half, height), "AMBIENCE");
-        Control(new(left + width - 257, box.Bottom - 58, 257, 34), "FIELD LEGIBILITY", ToggleFieldLegibility,
+        var toggleWidth = Math.Min(292, half);
+        Control(new(MacVoiceOver.Supported ? left + half + 15 : left, box.Bottom - 86, toggleWidth, 34), "FIELD LEGIBILITY", ToggleFieldLegibility,
             selected: settings.FieldLegibility, style: ControlStyle.Toggle,
             accessibleText: settings.FieldLegibility ? "Field legibility on" : "Field legibility off");
         if (MacVoiceOver.Supported)
-            Control(new(left, box.Bottom - 81, Math.Min(292, half), 30), "VOICEOVER ANNOUNCEMENTS", ToggleVoiceOver,
+            Control(new(left, box.Bottom - 86, toggleWidth, 34), "VOICEOVER ANNOUNCEMENTS", ToggleVoiceOver,
                 selected: settings.VoiceOverAnnouncements, style: ControlStyle.Toggle,
                 visible: "VOICEOVER", accessibleText: settings.VoiceOverAnnouncements ? "VoiceOver announcements on" : "VoiceOver announcements off");
         DrawTrimmed(controllerActive ? "Left or Right adjusts the focused slider." : "Shift + Left or Right adjusts the focused slider.",
-            left, box.Bottom - 47, width - 268, 13, Ink.Dim);
+            left, box.Bottom - 42, width, 13, Ink.Dim);
     }
 
     private void DrawSettingSlider(Rectangle box, string label)

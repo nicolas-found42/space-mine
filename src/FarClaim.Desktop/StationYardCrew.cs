@@ -5,11 +5,13 @@ namespace FarClaim.Desktop;
 internal sealed partial class FarClaimGame
 {
     // Recruiting the hull's complement at this yard: cost at today's labor pressure, amber when it outruns rested hands.
+    private const int YardCrewRight = 565;
+
     private void DrawYardCrewCost(SectorId at, int crew, int y)
     {
         var quote = campaign.QuoteCrewHire(at, crew);
         if (quote.Count == 0) return;
-        draw.Right($"HIRE {quote.Cost} CR", 582, y + 33, 13, crew > quote.Rested ? Ink.Amber : Ink.Dim);
+        draw.Right($"HIRE {quote.Cost} CR", YardCrewRight, y + 33, 13, crew > quote.Rested ? Ink.Amber : Ink.Dim);
     }
 
     private void DrawYardCrewPool(SectorId at)

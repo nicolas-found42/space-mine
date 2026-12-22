@@ -68,7 +68,7 @@ internal sealed partial class FarClaimGame
             x -= 10;
         }
         draw.Text(title, 59, middle - 22, 17, Ink.Text);
-        DrawTrimmed(detail, 59, middle + 2, x - 79, 15, tone ?? Ink.Dim);
+        DrawTrimmed(DisplayStatus(detail), 59, middle + 2, x - 79, 15, tone ?? Ink.Dim);
         draw.Rect(59, y + operationsPitch - 1, 1325, 1, Ink.Line);
         operationsY += operationsPitch;
     }
@@ -167,14 +167,14 @@ internal sealed partial class FarClaimGame
         var site = campaign.DiscoverySites.FirstOrDefault(s => s.Status is DiscoveryStatus.Reported or DiscoveryStatus.Verified or DiscoveryStatus.Reserved);
         var quote = site is null ? default : campaign.QuoteSite(site.Id);
         OperationRow("Discovery site", site is null ? "No open site. Launch a scan probe to find one."
-            : $"{HumanName(site.Kind)} at {campaign.Spec(site.Sector).Name} · {site.Status} · {site.Remaining} units", null,
+            : $"{HumanName(site.Kind)} at {campaign.Spec(site.Sector).Name} · {site.Status} · {Counted(site.Remaining, "unit")}", null,
             new Operation("LAUNCH PROBE", () => RunOperation(() => campaign.Execute(new LaunchScanProbe(campaign.Flagship.Sector)))),
             new Operation("VERIFY SITE",
                 () => { if (site is not null) RunOperation(() => campaign.Execute(new VerifySite(site.Id))); },
                 site is null ? "NO SITE" : site.Status != DiscoveryStatus.Reported ? "ALREADY VERIFIED" : null));
         OperationRow("Site work", site is null
             ? campaign.DiscoverySites.Count > 0
-                ? $"{campaign.DiscoverySites.Count} sites on record, none open." : "Verify a site before you claim or work it."
+                ? $"{Counted(campaign.DiscoverySites.Count, "site")} on record, none open." : "Verify a site before you claim or work it."
             : quote.Outcomes, null,
             new Operation("CLAIM SAFE OUTCOME",
                 () => { if (site is not null) RunOperation(() => campaign.Execute(new ChooseSite(site.Id, SafeSiteAction(campaign, site)))); },

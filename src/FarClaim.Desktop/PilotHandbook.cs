@@ -169,23 +169,25 @@ internal sealed partial class FarClaimGame
             row += 38;
         }
         var keyColumn = spacious ? 285 : 160;
-        var keySize = spacious ? 18 : 15;
         var bodySize = spacious ? 19 : 15;
         foreach (var (keys, description) in section.Rows)
         {
             var tags = keys.Where(key => !bindings.Map.TryGetValue(key, out var value) || value != Keys.None)
                 .Select(key => bindings.Map.ContainsKey(key) ? Shortcut(key) : key);
-            var caption = string.Join(" · ", tags);
-            if (handbookPage == HandbookPage.Controller)
+            var at = left;
+            var held = false;
+            foreach (var tag in tags)
             {
-                var at = left;
-                foreach (var key in keys)
+                // Keys held together are joined by a plus; separate keys stand apart.
+                if (held)
                 {
-                    Keycap(key, at, row, Ink.Text);
-                    at += KeyWidth(key) + 12;
+                    draw.Text("+", at, row + 2, 15, Ink.Dim);
+                    at += (int)MathF.Ceiling(draw.Body.Measure("+", 15)) + 5;
                 }
+                var cap = KeyCap(tag, at, row, Math.Max(24, left + keyColumn - 8 - at));
+                at = cap.Right + 5;
+                held = tag is "SHIFT" or "CTRL" or "ALT";
             }
-            else DrawTrimmed(caption, left, row, keyColumn - 12, keySize, Ink.Text);
             row += Math.Max(spacious ? WideHandbook ? 32 : 47 : WideHandbook ? 33 : 48,
                 DrawGuideParagraph(description, left + keyColumn, row, width - keyColumn, bodySize, Ink.Dim) + 5);
         }

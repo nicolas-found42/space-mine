@@ -1305,6 +1305,7 @@ internal sealed partial class FarClaimGame : Game
                 (int)dossierLimit);
             atlasOverviewViewport = FitRegion(new(body.X, body.Y + 58, body.Width - dossierWidth - 14, body.Height - 116),
                 AtlasChartSource.Width, AtlasChartSource.Height);
+            atlasOverviewViewport.Y = body.Y + 72;
             body = new(body.Right - dossierWidth, body.Y, dossierWidth, body.Height);
         }
         atlasBodyViewport = FitRegion(body, atlasBodySource.Width, atlasBodySource.Height);
@@ -1398,13 +1399,27 @@ internal sealed partial class FarClaimGame : Game
         }
         if (toastSeconds <= 0) return;
         var tone = ToastTint;
-        var fit = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(toast, 14)) + 26, 120, width - 32);
-        var box = new Rectangle((width - fit) / 2, height - 28, fit, 24);
+        var box = NoticeBounds(width, height);
         draw.Begin();
         Fill(box, Instrument);
         Frame(box, tone);
         DrawTrimmed(toast, box.X + 12, box.Y + 3, box.Width - 22, 14, Ink.Text);
         draw.End();
+    }
+
+    private Rectangle NoticeBounds(int width, int height)
+    {
+        var fit = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(toast, 14)) + 26, 120, width - 32);
+        return new((width - fit) / 2, height - 28, fit, 24);
+    }
+
+    // Where the toast sits in the window, whether or not one is showing.
+    private Rectangle PresentedToast(int width, int height)
+    {
+        if (stackedAtlas || AdaptiveConsole) return NoticeBounds(width, height);
+        var box = ToastBounds();
+        var scale = viewport.Width / (float)Width;
+        return new(viewport.X + (int)(box.X * scale), viewport.Y + (int)(box.Y * scale), (int)MathF.Ceiling(box.Width * scale), (int)MathF.Ceiling(box.Height * scale));
     }
 
     private void KeepPilotInFrame(Ship ship)
@@ -1738,7 +1753,8 @@ internal sealed partial class FarClaimGame : Game
         if (stackedAtlas && !atlasDossier)
             nextHotspots.RemoveAll(hotspot => hotspot.Rect.Top >= AtlasMastheadHeight && !AtlasChartSource.Contains(hotspot.Rect));
         if (portraitConsole && consolePane != ConsolePane.Overview)
-            nextHotspots.RemoveAll(hotspot => hotspot.Rect.Top >= ConsoleToolbarSource.Bottom && !consoleSource.Contains(hotspot.Rect));
+            nextHotspots.RemoveAll(hotspot => hotspot.Rect.Top >= ConsoleToolbarSource.Bottom &&
+                !consoleSource.Contains(hotspot.Rect) && !ConsolePaneSource.Contains(hotspot.Rect));
         var previous = focus >= 0 && focus < hotspots.Count ? hotspots[focus] : null;
         focus = previous is null ? -1 : nextHotspots.FindIndex(item =>
             item.Focusable && item.Rect == previous.Rect && item.Label == previous.Label);

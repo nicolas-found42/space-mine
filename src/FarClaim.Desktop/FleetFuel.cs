@@ -59,7 +59,7 @@ internal sealed partial class FarClaimGame
             cells = current.Stock.Cells;
         }
 
-        var tripReadout = trip is { } hops ? $"{hops} HOPS ROUND TRIP" : "ROUND TRIP UNAVAILABLE";
+        var tripReadout = trip is { } hops ? $"{HopCount(hops)} ROUND TRIP" : "ROUND TRIP UNAVAILABLE";
         var reserve = campaign.RefuelAt(ship);
         var cellYield = cells >= 0 ? campaign.FuelHopsPerCell(ship, depot) : HopsPerFuelCell;
         DrawTrimmed($"{heading} · {tripReadout} · {ship.Fuel} IN TANK · REFUELS AT {reserve} · +{cellYield} PER CELL",

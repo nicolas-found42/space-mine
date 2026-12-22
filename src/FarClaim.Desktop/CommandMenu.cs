@@ -78,7 +78,7 @@ internal sealed partial class FarClaimGame
         if (planningPaused && IsPlanningConsole)
         {
             Control(new(961, 19, 160, 45), "RESUME CAMPAIGN", TogglePlanningPause, shortcut: Shortcut(Bind.Pause), visible: "RESUME");
-            draw.Text($"CYC {campaign.State.Tick / Campaign.TicksPerSecond:0000}", 1138, 34, 14, Ink.Dim);
+            DrawTrimmed($"CYCLE {campaign.State.Tick / Campaign.TicksPerSecond}", 1138, 34, 92, 14, Ink.Dim);
         }
         else if (CanWaitAtPort)
         {
@@ -98,7 +98,13 @@ internal sealed partial class FarClaimGame
         {
             var left = cockpit ? 955 : 1230;
             var right = cockpit ? 1166 : 1402;
-            if (cockpit) Fill(new(left - 8, 12, right - left + 16, 64), Instrument);
+            if (cockpit)
+            {
+                var plate = (int)MathF.Ceiling(MathF.Max(draw.Body.Measure($"{campaign.Credits:N0} CR", 21),
+                    draw.Body.Measure($"{creditDelta:+#,0;-#,0;0} CR", 14))) + 24;
+                plate = Math.Min(plate, right - left + 24);
+                Fill(new(right + 12 - plate, 12, plate, 58), Instrument);
+            }
             DrawRibbonCredits(campaign.Credits, left, right, creditDeltaSeconds > 0 ? 18 : 28, 21, Ink.Text);
             if (creditDeltaSeconds > 0)
                 DrawRibbonCredits(creditDelta, left, right, 46, 14, creditDelta > 0 ? Ink.Mint : Ink.Red, showSign: true);

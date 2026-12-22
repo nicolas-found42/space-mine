@@ -23,6 +23,13 @@ internal sealed partial class FarClaimGame
         currentImpact = ImpactOutcome.None;
     }
 
+    private void ApplyCaptureScale()
+    {
+        if (!int.TryParse(Environment.GetEnvironmentVariable("FAR_CLAIM_CAPTURE_SCALE"), out var scale) || scale is not (115 or 130)) return;
+        settings.UiScalePercent = scale;
+        ApplyUiScale(scale);
+    }
+
     private void UpdateFlightPresentation(float dt)
     {
         ResetPresentationForCampaign();
@@ -35,6 +42,7 @@ internal sealed partial class FarClaimGame
                     Ink.SetColorblindMode(palette);
                 settings.LowFlash |= Environment.GetEnvironmentVariable("FAR_CLAIM_CAPTURE_LOW_FLASH") == "1";
                 settings.AudioCaptions |= Environment.GetEnvironmentVariable("FAR_CLAIM_CAPTURE_CAPTIONS") == "1";
+                ApplyCaptureScale();
             }
         }
         if (art.RefreshPalette(campaign)) ClearFragmentTextures();
@@ -155,14 +163,27 @@ internal sealed partial class FarClaimGame
         var impact = impactLeft > 0 && currentImpact != ImpactOutcome.None;
         if (!settings.AudioCaptions && !(deck == Deck.Cockpit && impact)) return;
         var message = settings.AudioCaptions ? soundCaption : ImpactCaption(currentImpact);
-        var captionWidth = (int)MathF.Ceiling(draw.Body.Measure(message, 14)) + 24;
-        var bottom = deck == Deck.Cockpit ? Math.Min(height, viewport.Bottom) : height - 30;
-        var box = new Rectangle((width - captionWidth) / 2, bottom - 29, captionWidth, 25);
+        var scale = OverlayScale;
+        var captionWidth = (int)MathF.Ceiling(draw.Body.Measure(message, 14 * scale) + 24 * scale);
+        var captionHeight = (int)(24 * scale);
+        // Captions use the toast's row, which every screen keeps clear. They sit beside a toast, or above one that fills the row.
+        const int gap = 8;
+        var notice = PresentedToast(width, height);
+        var box = new Rectangle((width - captionWidth) / 2, notice.Center.Y - captionHeight / 2, captionWidth, captionHeight);
+        if (ToastVisible)
+        {
+            var before = notice.Left - gap - box.Width;
+            var after = notice.Right + gap;
+            // In flight the space to the right belongs to the action plate and its readouts.
+            if (after + box.Width <= width - gap && (deck != Deck.Cockpit || before < gap)) box.X = after;
+            else if (before >= gap) box.X = before;
+            else box.Y = notice.Top - gap / 2 - box.Height;
+        }
         var tint = impact ? Ink.Amber : Ink.Cyan;
         draw.Begin();
         Fill(box, Ink.Background);
         Frame(box, tint);
-        draw.Text(message, box.X + 12, box.Y + 4, 14, Ink.Text);
+        draw.Text(message, box.X + 12 * scale, box.Y + 3 * scale, 14 * scale, Ink.Text);
         draw.End();
     }
 }

@@ -130,7 +130,7 @@ internal sealed partial class FarClaimGame
         }
 
         if (draft.Target == Relation.Trade)
-            DrawTrimmed($"{campaign.HouseName(draft.Banner)} keeps its ports.", 1036, 672, 230, 14, Ink.Dim);
+            DrawTrimmed($"{campaign.HouseName(draft.Banner)} keeps its ports.", 1036, 672, 346, 14, Ink.Dim);
         if (closing && !showOperations)
         {
             if (berthReleases)
@@ -178,10 +178,10 @@ internal sealed partial class FarClaimGame
         return terms;
     }
 
-    private void DrawInspectorEmbassy(Banner banner)
+    private void DrawInspectorEmbassy(Banner banner, Rectangle box)
     {
         var dossier = campaign.RivalIntelligence(banner);
-        Control(new(1035, 817, 349, 24), "OPEN EMBASSY", () => OpenEmbassy(selectedSector, banner),
+        Control(box, "OPEN EMBASSY", () => OpenEmbassy(selectedSector, banner),
             style: ControlStyle.Secondary,
             visible: dossier.WarWarningSeconds is { } warning ? $"BORDER ULTIMATUM · {warning}S" : "EMBASSY · TREATIES AND INTEL");
     }

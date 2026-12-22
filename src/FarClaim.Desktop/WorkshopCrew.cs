@@ -18,7 +18,7 @@ internal sealed partial class FarClaimGame
         Cycler(new(62, 389, 240, 39), $"FUEL · {fuelName}", () =>
             Draft = Draft with { CrewPlan = plan with { Fuel = NextEnum(plan.Fuel) } });
         Label(plan.Fuel == FuelPolicy.FollowHelm ? "Use the flagship's fuel rule. The flagship defaults to 10." :
-            $"Buy or draw a fuel cell at {campaign.RefuelAt(mockup)} hops left or fewer.", 323, 400);
+            $"Buy or draw a fuel cell at {Counted(campaign.RefuelAt(mockup), "hop")} left or fewer.", 323, 400);
         Cycler(new(62, 440, 240, 39), $"RETURN · {plan.Dispatch.ToString().ToUpperInvariant()}", () =>
             Draft = Draft with { CrewPlan = plan with { Dispatch = NextEnum(plan.Dispatch) } });
         Label($"Mining crews return at {Campaign.DispatchAt(mockup)} t of {mockup.Capacity} t aboard.", 323, 452);
@@ -55,7 +55,7 @@ internal sealed partial class FarClaimGame
         if (paletteOrder is { } pending && (pending.Yard != selectedSector ||
             pending.Colors != Draft.Paintwork || !pending.Ships.SequenceEqual(fleet))) paletteOrder = null;
         var confirmPaint = paletteOrder != null;
-        Button(new(62, 654, 290, 40), confirmPaint ? $"CONFIRM · {fleet.Length} SHIPS" : "COPY COLORS TO YARD", () =>
+        Button(new(62, 654, 290, 40), confirmPaint ? $"CONFIRM · {Counted(fleet.Length, "SHIP")}" : "COPY COLORS TO YARD", () =>
         {
             if (paletteOrder is { } order)
             {

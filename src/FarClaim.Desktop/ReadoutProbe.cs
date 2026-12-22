@@ -247,7 +247,8 @@ internal sealed partial class FarClaimGame
             case 27:
                 Expect("Release ", "A full hold hid the pulse release warning.");
                 Expect("100% VENTS", "A full hold hid the pulse energy band.");
-                if (Shown("Cutting paused") || Shown("HOLD FULL"))
+                // The sound caption also says the hold is full, so only the strip's own label counts.
+                if (Shown("Cutting paused") || draw.DrawnStrings?.Contains("HOLD FULL") == true)
                     throw new InvalidOperationException("The cockpit reported a stopped cutter during an active pulse.");
                 break;
             case 30:
@@ -316,11 +317,11 @@ internal sealed partial class FarClaimGame
                 var port = campaign.At(Catalog.Home).Port!;
                 if (Campaign.DepotSpendable(port, Material.Ore, PortSupplyPriority.Industry) != 1)
                     throw new InvalidOperationException("The refinery probe expected one spendable ton of ore.");
-                foreach (var header in new[] { "AVAIL", "RESV", "INBD", "BATCH" })
+                foreach (var header in new[] { "AVAILABLE", "RESERVED", "INBOUND" })
                     Expect(header, "The refinery input table lost a column header.");
                 Expect("3 T", "The refinery did not show the reserved ore.");
                 Expect("+6 T", "The refinery did not show inbound ore.");
-                Expect("NEED ORE · CELLS", "The refinery status did not name the starved line.");
+                Expect("NEED 2 T ORE · CELLS", "The refinery status did not name the starved line.");
                 captureNext = "165-refinery-inputs";
                 break;
             }
@@ -675,7 +676,7 @@ internal sealed partial class FarClaimGame
                 if (!seen.Contains(LaneRisk.Watch) || !seen.Contains(LaneRisk.High) || !seen.Contains(LaneRisk.Strike) || !seen.Contains(LaneRisk.None))
                     throw new InvalidOperationException($"Lane risk tiers were not all present: {string.Join(", ", seen)}.");
                 Expect("STRIKE 6S", "A lane with a raider strike warning did not show its countdown.");
-                Expect("HATCH RAID RISK", "The Routes legend did not explain the raid-risk hatching.");
+                Expect("HATCHING · RAID RISK", "The Routes legend did not explain the raid-risk hatching.");
                 captureNext = "175-routes-lane-risk";
                 break;
             }

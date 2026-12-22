@@ -42,7 +42,7 @@ internal sealed partial class FarClaimGame
         Meter(1010, 48, 70, 4, claims / (float)CorridorClaimGoal, Ink.Amber);
         const int cycleLeft = 1102;
         const int creditLeft = 1231;
-        var cycle = $"CYC {campaign.State.Tick / Campaign.TicksPerSecond:0000}";
+        var cycle = $"CYCLE {campaign.State.Tick / Campaign.TicksPerSecond}";
         if (planningPaused && IsPlanningConsole)
         {
             var pausedCycle = $"PAUSED · {cycle}";
@@ -112,11 +112,13 @@ internal sealed partial class FarClaimGame
             DrawGuideButton(alertRight + 12, 315, CurrentLesson());
         }
         var textSize = portraitConsole ? 19 : 15;
-        var textY = portraitConsole ? 87 : 89;
+        // Larger text grows from the middle of the strip, so it stays level with the button beside it.
+        int Level(int size) => (int)MathF.Round(CommandAlertRow.Center.Y + 1 - size * draw.UiScale * .6f);
+        var textY = Level(textSize);
         if (homeAlert is { } alert)
         {
             var titleWidth = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(alert.Heading, textSize)) + 18, 303, 473);
-            var homeAction = new Rectangle(61 + titleWidth, 84, 210, CommandAlertRow.Height);
+            var homeAction = new Rectangle(61 + titleWidth, CommandAlertRow.Y + 3, (int)(210 * draw.UiScale), CommandAlertRow.Height - 3);
             DrawTrimmed(alert.Heading, 61, textY, titleWidth - 8, textSize, Ink.Red);
             Control(homeAction, alert.Defence is null ? "OPEN HOME IN ATLAS" : "REVIEW HOME DEFENCE", OpenHomeDefence,
                 shortcut: "F7", style: ControlStyle.Tab);
@@ -131,9 +133,9 @@ internal sealed partial class FarClaimGame
         {
             var age = radio.Age(campaign.State.Tick) / Campaign.TicksPerSecond;
             var stamp = age == 0 ? "RADIO" : $"RADIO / {age}S AGO";
-            draw.Text(stamp, messageStart, 89, 13, Ink.Dim);
+            draw.Text(stamp, messageStart, Level(13), 13, Ink.Dim);
             var body = messageStart + (int)draw.Body.Measure(stamp, 13) + 12;
-            DrawTrimmed(NamedRadioText(radio), body, 89, alertRight - body, 13, Ink.Text);
+            DrawTrimmed(DisplayStatus(NamedRadioText(radio)), body, Level(13), alertRight - body, 13, Ink.Text);
         }
     }
 
@@ -238,11 +240,11 @@ internal sealed partial class FarClaimGame
         var loss = campaign.Spec(recovery.LostAt).Name;
         var refuge = campaign.Spec(recovery.Refuge).Name;
         Surface(new(359, 235, 722, 458));
-        draw.Text("DISTRESS TUG DISPATCHED", 403, 276, 17, Ink.Red);
+        draw.Text("DISTRESS TUG DISPATCHED", 403, 276, 17, Ink.Dim);
         draw.Rect(403, 418, 633, 1, Ink.Line);
         var shipSize = Math.Min(48, 48 * 393 / Math.Max(1, draw.Display.Measure(recovery.LostShip, 48)));
         draw.Head(recovery.LostShip, 402, 311, shipSize, Ink.Text);
-        StatusTag("VESSEL LOST", new(403, 377, 164, 29), Ink.Red);
+        Label("VESSEL LOST", 403, 381, Ink.Red);
         var loaner = campaign.Flagship;
         var center = new Vector2(942, 327);
         DrawShipAssembly(loaner, center, 117, 0, detail: true);
@@ -256,13 +258,14 @@ internal sealed partial class FarClaimGame
             AcceptRecovery, selected: true, style: ControlStyle.Primary);
     }
 
+    private bool ToastVisible => toastSeconds > 0 && (deck != Deck.Cockpit ||
+        !(CombatInterrupt(campaign.Flagship) && lockedGateCuePresented && toast.StartsWith("Lane locked · ", StringComparison.Ordinal)) &&
+        !(toastGood && toastTrade && (nearestHostile != null || showHelm)) &&
+        !(ClaimCourseInterrupted && toast.StartsWith("Lane clear.", StringComparison.Ordinal)));
+
     private void DrawToast()
     {
-        if (deck == Deck.Cockpit && CombatInterrupt(campaign.Flagship) && lockedGateCuePresented &&
-            toast.StartsWith("Lane locked · ", StringComparison.Ordinal)) return;
-        if (toastGood && toastTrade && deck == Deck.Cockpit && (nearestHostile != null || showHelm)) return;
-        if (toastSeconds <= 0 || deck == Deck.Cockpit && ClaimCourseInterrupted &&
-            toast.StartsWith("Lane clear.", StringComparison.Ordinal)) return;
+        if (!ToastVisible) return;
         var box = ToastBounds();
         var tint = ToastTint;
         var opacity = reducedMotion ? 1 : Math.Clamp(toastSeconds / .24f, 0, 1);
@@ -277,7 +280,7 @@ internal sealed partial class FarClaimGame
     {
         var width = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(toast, 16)) + 32, 200, Width - 76);
         return deck == Deck.Cockpit
-            ? new((Width - width) / 2, 703 + FlightHudOffset, width, 30)
+            ? new((Width - width) / 2, 692 + FlightHudOffset, width, 30)
             : new((Width - width) / 2, canvasHeight - 48, width, 36);
     }
 
@@ -300,10 +303,10 @@ internal sealed partial class FarClaimGame
         string? disabledReason = null) =>
         Control(box, label, action, enabled, selected, ControlStyle.Tab, disabledReason: disabledReason);
 
-    private void Heading(string title, string caption)
+    private void Heading(string title, string caption, int captionWidth = 1339)
     {
-        draw.Head(title, 38, 116, TextSizeInside(draw.Display, title, 38, 1030, 51), Ink.Text);
-        DrawTrimmed(caption, 38, 172, 1339, 16, Ink.Dim);
+        draw.Head(title, 38, 120, TextSizeInside(draw.Display, title, 38, 1030, 51), Ink.Text);
+        DrawTrimmed(caption, 38, 172, captionWidth, 16, Ink.Dim);
     }
 
     private void Label(string text, float x, float y, Color? color = null) => draw.Text(text, x, y, 15, color ?? Ink.Dim);

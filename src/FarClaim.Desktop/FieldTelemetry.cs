@@ -42,7 +42,7 @@ internal sealed partial class FarClaimGame
         }
         Surface(new(41, 254, 780, 580));
         Section(campaign.Spec(sector).Name.ToUpperInvariant(), 66, 280);
-        draw.Right($"{Words(campaign.GetSecurityTier(sector).ToString())} · {live.Count} contacts", 795, 280, 15, Ink.Dim);
+        draw.Right($"{Words(campaign.GetSecurityTier(sector).ToString())} · {Counted(live.Count, "contact")}", 795, 280, 15, Ink.Dim);
         foreach (var page in Enum.GetValues<OverviewTab>())
             TabButton(new(66 + (int)page * 184, 318, 177, 36), page.ToString().ToUpperInvariant(), () =>
             {

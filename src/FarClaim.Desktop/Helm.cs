@@ -286,7 +286,7 @@ internal sealed partial class FarClaimGame
         draw.Text(Trim(name.ToUpperInvariant(), 178, 15), left, y, 15, Cyan);
         draw.Text($"{mode.ToUpperInvariant()}    {motion.Distance:0} U    CLOSE {motion.Closing:+0;-0;0}    SLIP {motion.Slip:+0;-0;0}", left + 190, y, 15, Ink.Text);
         draw.Text($"{Shortcut(Bind.MatchVelocity)} Match   {Shortcut(Bind.Approach)} Approach   {Shortcut(Bind.HoldStation)} Hold   " +
-            $"{Shortcut(Bind.Orbit)} Orbit / reverse   {Shortcut(Bind.RangeIn)}{Shortcut(Bind.RangeOut)} {HoldRange} u", left, y + 24, 14, Ink.Text);
+            $"{Shortcut(Bind.Orbit)} Orbit / reverse   {Shortcut(Bind.RangeIn)} / {Shortcut(Bind.RangeOut)} range {HoldRange} u", left, y + 24, 14, Ink.Text);
         var range = Math.Max(HoldRange, fix.Clearance);
         var hint = reference == Reference.Cargo && maneuver == Maneuver.Approach
             ? "Recover drift after pickup" : $"Turn limit {motion.TurnSpeed:0} u/s at {range:0} u";

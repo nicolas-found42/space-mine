@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Text.RegularExpressions;
 using FarClaim.Core;
 
 namespace FarClaim.Desktop;
@@ -8,7 +9,7 @@ namespace FarClaim.Desktop;
 /// technology. On screen they read as sentence case: "TRANSMIT ORDER" becomes "Transmit order". The mapping keeps the
 /// length of the text, so measuring, trimming and drawing agree on every index.
 /// </summary>
-internal static class Casing
+internal static partial class Casing
 {
     private const int CacheLimit = 4096;
     private const int LongestName = 4;
@@ -21,11 +22,11 @@ internal static class Casing
     private static readonly FrozenSet<string> ShortWords =
         new[] { "AM", "AN", "AS", "AT", "BE", "BY", "DO", "IF", "IN", "IS", "IT", "LV", "MY", "NO", "OF", "ON", "OR", "SO", "TO", "UP", "US", "VS", "WE" }.ToFrozenSet();
     private static readonly FrozenSet<string> Units =
-        new[] { "T", "CR", "U", "S", "U/S", "U/S^2", "DEG", "DEG/S", "CR/T", "T/S", "CR/CYCLE", "CELLS/M", "T/60S", "V", "M", "HOPS", "HOP" }.ToFrozenSet();
+        new[] { "T", "CR", "U", "S", "U/S", "U/S²", "DEG", "DEG/S", "CR/T", "T/S", "CR/CYCLE", "CELLS/M", "T/60S", "V", "M", "HOPS", "HOP" }.ToFrozenSet();
     private static readonly FrozenDictionary<string, string> Fixed = new Dictionary<string, string>
     {
         ["ESC"] = "Esc", ["PGUP"] = "PgUp", ["PGDN"] = "PgDn", ["CREATE"] = "Create", ["FREEHOLD"] = "Freehold", ["MERIDIAN"] = "Meridian",
-        ["CINDER"] = "Cinder", ["VESPER"] = "Vesper", ["DUALSENSE"] = "DualSense", ["XBOX"] = "Xbox", ["VOICEOVER"] = "VoiceOver"
+        ["RSHIFT"] = "RShift", ["LSHIFT"] = "LShift", ["CINDER"] = "Cinder", ["VESPER"] = "Vesper", ["DUALSENSE"] = "DualSense", ["XBOX"] = "Xbox", ["VOICEOVER"] = "VoiceOver"
     }.ToFrozenDictionary();
 
     private static readonly FrozenDictionary<string, string> Keys = new Dictionary<string, string>
@@ -35,6 +36,41 @@ internal static class Casing
         ["CROSS"] = "Cross", ["CIRCLE"] = "Circle", ["SQUARE"] = "Square", ["TRIANGLE"] = "Triangle", ["OPTIONS"] = "Options",
         ["SHARE"] = "Share", ["VIEW"] = "View", ["MENU"] = "Menu"
     }.ToFrozenDictionary();
+
+    // Messages from the simulation name game terms by their identifier, such as "GunneryChief".
+    private static readonly FrozenDictionary<string, string> Terms = typeof(Campaign).Assembly.GetTypes()
+        .Where(type => type.IsEnum).SelectMany(Enum.GetNames).Distinct()
+        .Where(name => name.Skip(1).Any(char.IsUpper))
+        .ToFrozenDictionary(name => name, name => string.Concat(name.Select((letter, index) =>
+            index > 0 && char.IsUpper(letter) ? $" {char.ToLowerInvariant(letter)}" : letter.ToString())));
+
+    [GeneratedRegex(@"(?<![\d.,/])(\d[\d,]*) ((?:[A-Za-z-]+ ){0,3}[A-Za-z-]+)\(s\)")]
+    private static partial Regex OptionalPlural();
+    [GeneratedRegex(@"(?<![\d.,/])1 (hop|hull|unit|cell|ship)s\b")]
+    private static partial Regex PluralOne();
+
+    /// <summary>
+    /// Writes a simulation message as ordinary words: "GunneryChief" becomes "Gunnery chief" and "2 hull(s)" becomes "2 hulls".
+    /// </summary>
+    public static string Words(string text)
+    {
+        if (text.Contains("(s)", StringComparison.Ordinal))
+            text = OptionalPlural().Replace(text, match => $"{match.Groups[1]} {match.Groups[2]}{(match.Groups[1].Value == "1" ? "" : "s")}");
+        if (text.Contains("1 ", StringComparison.Ordinal)) text = PluralOne().Replace(text, "1 $1");
+        for (var i = 1; i < text.Length; i++)
+        {
+            if (!char.IsUpper(text[i]) || !char.IsLower(text[i - 1])) continue;
+            var start = i;
+            while (start > 0 && char.IsLetter(text[start - 1])) start--;
+            while (i < text.Length && char.IsLetter(text[i])) i++;
+            if (!Terms.TryGetValue(text[start..i], out var words)) continue;
+            // Inside a sentence the term is an ordinary noun.
+            if (start > 1 && text[start - 1] == ' ' && char.IsLower(text[start - 2])) words = char.ToLowerInvariant(words[0]) + words[1..];
+            text = string.Concat(text.AsSpan(0, start), words, text.AsSpan(i));
+            i = start + words.Length;
+        }
+        return text;
+    }
 
     private static readonly HashSet<string> marks = [];
     private static readonly Dictionary<string, string> names = new() { ["FAR CLAIM"] = "Far Claim" };
@@ -58,9 +94,13 @@ internal static class Casing
         if (marks.Add(mark)) cache.Clear();
     }
 
+    /// <summary>Text that keeps its capitals, such as a sector mark that has not been registered.</summary>
+    public static string Verbatim(string text) => Silent + text;
+
     /// <summary>The text as it is drawn. Text that is already mixed case comes back unchanged.</summary>
     public static ReadOnlySpan<char> Present(ReadOnlySpan<char> text)
     {
+        if (!text.IsEmpty && text[0] == Silent) return text;
         if (!HasCapitalRun(text) && !HasWideSeparator(text)) return text;
         if (cached.TryGetValue(text, out var known)) return known;
         if (cache.Count >= CacheLimit) cache.Clear();
@@ -162,9 +202,10 @@ internal static class Casing
                 Lower(result, from, to);
             else if (AttachedUnit(word) is > 0 and var digits)
                 Lower(result, from + digits, to);
-            else if (prose && Keys.TryGetValue(word, out var key)) key.CopyTo(0, result, from, key.Length);
+            // "60 S LEFT" is time remaining, not the arrow key.
+            else if (prose && !(word is "LEFT" or "RIGHT" && CountsDown(text, words[..count], w)) && Keys.TryGetValue(word, out var key)) key.CopyTo(0, result, from, key.Length);
             else if (prose && !word.All(char.IsAsciiLetterUpper)) { }
-            else if (!Keep(word) || word == "A" && !opening && w < count - 1 && words[w - 1].End - words[w - 1].Start > 2 &&
+            else if (!Keep(word) || word == "GO" && w + 1 < count && text[words[w + 1].Start..words[w + 1].End] == "TO" || word == "A" && !opening && w < count - 1 && words[w - 1].End - words[w - 1].Start > 2 &&
                      text[words[w - 1].Start..words[w - 1].End] is not ("PRESS" or "HOLD" or "TAP"))
             {
                 if (Fixed.TryGetValue(word, out var exact)) exact.CopyTo(0, result, from, exact.Length);
@@ -173,6 +214,9 @@ internal static class Casing
             opening = false;
         }
     }
+
+    private static bool CountsDown(string text, ReadOnlySpan<(int Start, int End)> words, int at) =>
+        at > 0 && char.IsAsciiDigit(text[words[at - 1].Start]) || at > 1 && char.IsAsciiDigit(text[words[at - 2].Start]);
 
     private static bool Keep(string word)
     {

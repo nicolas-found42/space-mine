@@ -56,7 +56,7 @@ internal sealed partial class FarClaimGame
         var left = panel.X + 22;
         var width = panel.Width - 44;
         Section("SAVE HISTORY", left, panel.Y + 18);
-        DrawTrimmed($"The newest {Campaign.SaveGenerationsKept} saves. A restored one saves on as a new generation.",
+        DrawTrimmed($"The newest {Campaign.SaveGenerationsKept} saves. Restoring one saves it again as the newest.",
             left, panel.Y + 48, width, 14, Ink.Dim);
 
         var y = panel.Y + 84;

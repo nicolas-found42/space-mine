@@ -25,7 +25,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
-    private Rectangle FlightSafe => new(42, CommandAlertBottom, 1356, 703 - CommandAlertBottom + FlightHudOffset);
+    private Rectangle FlightSafe => new(42, CommandAlertBottom, 1356, 692 - CommandAlertBottom + FlightHudOffset);
     private static readonly Rectangle ContactSummary = new(47, 111, 319, 82);
     private static readonly Rectangle CharterAction = new(1150, CommandAlertBottom + 6, 258, 38);
     private const int ContactColumns = 3;
@@ -251,6 +251,7 @@ internal sealed partial class FarClaimGame
         }
         else if (WingOrderBadgeShown) Protect(WingStrip, 4);
         if (ShowCharterAward) Protect(CharterAction, 6);
+        if (flightTacticsExpanded) Protect(FlightTacticsPanel, 6);
         Protect(ContactSummary, 10);
         if (sector.Port is { } port)
         {
@@ -361,10 +362,9 @@ internal sealed partial class FarClaimGame
         {
             if (groupSizes[bucket] == 0) continue;
             var center = groupCenters[bucket] / groupSizes[bucket];
-            var entries = 0;
+            var width = 8;
             foreach (var banner in Catalog.Banners)
-                if (groupCounts[bucket, (int)banner] > 0) entries++;
-            var width = 12 + entries * 44;
+                if (groupCounts[bucket, (int)banner] is > 0 and var count) width += GroupEntryWidth(count);
             if (PlaceGroup(center, width, out var box))
             {
                 contactGroups.Add((box, bucket));
@@ -443,6 +443,8 @@ internal sealed partial class FarClaimGame
         if (compressedContacts)
         {
             var center = view.Origin;
+            // Behind the ship, where neither the course line nor the aim marks run.
+            var astern = -(leadDirection ?? X(Campaign.Unit(campaign.Flagship.Heading)));
             foreach (var range in new[] { 100, 220, 400 })
             {
                 var radius = range * FlightZoom;
@@ -450,16 +452,18 @@ internal sealed partial class FarClaimGame
                 draw.Circle(center, radius, Ink.Alpha(Cyan, 65), 1.1f, 40);
                 // A backplate keeps the ring label legible over bright nebula (it measured 1.5:1 without one).
                 var ringLabel = $"{range} u";
-                draw.Box(new((int)(center.X + radius + 1), (int)(center.Y - 19),
-                    (int)MathF.Ceiling(draw.Body.Measure(ringLabel, 12)) + 6, 17), Ink.Alpha(Ink.Background, 205));
-                draw.Text(ringLabel, center.X + radius + 4, center.Y - 17, 13, Ink.Dim);
+                var width = (int)MathF.Ceiling(draw.Body.Measure(ringLabel, 13)) + 8;
+                var at = center + astern * radius;
+                var plate = new Rectangle((int)at.X - width / 2, (int)at.Y - 9, width, 18);
+                draw.Box(plate, Ink.Alpha(Ink.Background, 205));
+                draw.Center(ringLabel, new(plate.Center.X, plate.Y + 1), 13, Ink.Dim);
             }
         }
         Span<char> line = stackalloc char[64];
         if (summaryShown)
         {
             Surface(ContactSummary);
-            if (line.TryWrite($"{sectorContactCount} CONTACTS · {groupedContacts} GROUPED", out var used))
+            if (line.TryWrite($"{sectorContactCount} {(sectorContactCount == 1 ? "CONTACT" : "CONTACTS")} · {groupedContacts} GROUPED", out var used))
                 draw.Text(line[..used], 60, 124, 15, Ink.Text);
             var x = 67f;
             foreach (var banner in Catalog.Banners)
@@ -501,19 +505,19 @@ internal sealed partial class FarClaimGame
             draw.Circle(centroid, 10, groupInk, 1.6f, 6);
             Fill(box, Ink.Alpha(Ink.Background, 239));
             Frame(box, groupInk, 1.4f);
-            var x = box.Left + 10;
+            var x = box.Left + 14;
             foreach (var banner in Catalog.Banners)
             {
                 var count = groupCounts[bucket, (int)banner];
                 if (count == 0) continue;
                 var tint = Procedural.Banners[(int)banner];
                 Glyph(banner, new(x, box.Center.Y), 6, tint);
-                if (count.TryFormat(line, out var used)) draw.Text(line[..used], x + 9, box.Top + 6, 14, tint);
-                x += 44;
+                if (count.TryFormat(line, out var used)) draw.Text(line[..used], x + 10, box.Top + 6, 14, tint);
+                x += GroupEntryWidth(count);
             }
         }
         const float titleSize = 15;
-        const float rangeSize = 12;
+        const float rangeSize = 13;
         var own = campaign.Flagship;
         var pointer = cursor.ToPoint();
         highlightedHostile = false;
@@ -571,6 +575,14 @@ internal sealed partial class FarClaimGame
                     wardTag is null ? Ink.Dim : wardTag.EndsWith("READY", StringComparison.Ordinal) ? Ink.Mint : Ink.Amber);
         }
         view.DrawBearings(this);
+    }
+
+    // One banner's glyph and count inside a contact group tag, with the gap before the next.
+    private int GroupEntryWidth(int count)
+    {
+        Span<char> digits = stackalloc char[8];
+        count.TryFormat(digits, out var used);
+        return (int)MathF.Ceiling(draw.Body.Measure(digits[..used], 14)) + 28;
     }
 
     private void DrawContactLeader(Vector2 anchor, Rectangle box, Color tint)

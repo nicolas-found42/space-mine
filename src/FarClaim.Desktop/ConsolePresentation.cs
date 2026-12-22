@@ -9,6 +9,9 @@ internal sealed partial class FarClaimGame
 
     private static readonly Rectangle ConsoleHeaderSource = new(0, 0, Width, CommandAlertBottom);
     private static readonly Rectangle ConsoleToolbarSource = new(0, CommandAlertBottom, Width, 213 - CommandAlertBottom);
+    // Tall windows show the page's own tabs in the toolbar and this row of panes under it. The canvas strip below the
+    // panels is free on these pages, because the notice they would put there is drawn on the window instead.
+    private static readonly Rectangle ConsolePaneSource = new(30, 847, 1383, 50);
     private static readonly Rectangle ExpandedFittingSource = new(583, 218, 822, 625);
     private Rectangle consoleHeader;
     private Rectangle consoleToolbar;
@@ -46,6 +49,7 @@ internal sealed partial class FarClaimGame
             consoleSource = new(28, CommandAlertBottom, Width - 56, 850 - CommandAlertBottom);
             var available = new Rectangle(6, consoleHeader.Bottom, width - 12, height - consoleHeader.Height - 30);
             consoleBody = FitRegion(available, consoleSource.Width, consoleSource.Height);
+            consoleBody.Y = available.Y + Math.Min(14, consoleBody.Y - available.Y);
             return;
         }
         if (landscapeConsole)
@@ -66,21 +70,28 @@ internal sealed partial class FarClaimGame
             (Deck.Charter, ConsolePane.Sidebar) => new(38, 218, 311, 625),
             _ => new(38, 218, 1367, 625)
         };
-        var region = new Rectangle(14, consoleToolbar.Bottom + 5, width - 28, height - consoleToolbar.Bottom - 36);
+        // The strip reaches a little past the panels on each side, so a focus ring is never cut off.
+        var paneScale = (width - 28) / 1367f;
+        var panes = new Rectangle((int)MathF.Round(14 - 8 * paneScale), consoleToolbar.Bottom - 3,
+            (int)MathF.Round(ConsolePaneSource.Width * paneScale), (int)MathF.Round(ConsolePaneSource.Height * paneScale));
+        sideControls[0] = (ConsolePaneSource, panes);
+        sideControlCount = 1;
+        var region = new Rectangle(14, panes.Bottom + 6, width - 28, height - panes.Bottom - 37);
         consoleBody = FitRegion(region, consoleSource.Width, consoleSource.Height);
         if (consolePane == ConsolePane.Overview)
             consoleBody.Y = region.Y + Math.Min(14, Math.Max(0, region.Height - consoleBody.Height));
     }
 
-    private Rectangle LandscapeTitleSource => deck == Deck.Fleet ? new(36, 109, 520, 95) : new(36, 109, 638, 95);
+    // The page name alone. Its caption and any button beside it would be cut off at the edge of the rail.
+    private Rectangle LandscapeTitleSource => new(36, 116, deck == Deck.Station ? 440 : 330, 56);
 
+    // Short, wide windows put the page's own controls in a rail beside it. Every item keeps the page's scale and one
+    // left edge, so the rail reads as part of the page.
     private void FitLandscapeConsole(int width, int height)
     {
+        const int edge = 15;
         var railWidth = (int)MathF.Round(width * .205f);
         var top = consoleHeader.Bottom + 12;
-        var pitch = Math.Clamp((height - top - 124) / 5, 40, 98);
-        var toolbarHeight = Math.Max(55, pitch);
-        consoleToolbar = FitRegion(new(15, top, railWidth - 19, toolbarHeight), LandscapeTitleSource.Width, LandscapeTitleSource.Height);
         consoleSource = deck switch
         {
             Deck.Settings => new(34, 204, 1372, 640),
@@ -91,26 +102,38 @@ internal sealed partial class FarClaimGame
         consoleBody = FitRegion(bodyArea, consoleSource.Width, consoleSource.Height);
         sideControlCount = deck switch
         {
-            Deck.Station => 4, Deck.Fleet or Deck.Atlas => 5, Deck.Settings => 3, Deck.Command => 4, _ => 0
+            Deck.Station => 4, Deck.Fleet or Deck.Atlas => 5, Deck.Settings => 4, Deck.Command => 3, _ => 0
         };
+        var limit = railWidth - edge;
+        var scale = consoleBody.Width / (float)consoleSource.Width;
         for (var i = 0; i < sideControlCount; i++)
         {
-            var source = deck switch
+            sideControls[i].Source = deck switch
             {
                 Deck.Station => new Rectangle(705 + 172 * i, 143, 163, 40),
                 Deck.Atlas when i == 4 => AtlasPauseControl,
                 Deck.Atlas => AtlasLayerControls[i],
-                Deck.Settings => SettingsActions[i],
-                Deck.Command when i == 3 => new Rectangle(734, 206, 664, 36),
+                Deck.Settings => i == 0 ? TutorialAction : SettingsActions[i - 1],
                 Deck.Command => MiningActions[i],
                 Deck.Fleet when i == 4 => FleetCommandAction,
-                _ => new Rectangle(720 + 171 * i, 129, 167, 65)
+                _ => new Rectangle(720 + 171 * i, 129, 150, 65)
             };
-            var firstRow = top + toolbarHeight + 14;
-            var dest = deck == Deck.Fleet && i < 4
-                ? new Rectangle(14 + i % 2 * (railWidth / 2), firstRow + i / 2 * pitch, railWidth / 2 - 14, pitch - 6)
-                : new Rectangle(15, firstRow + (deck == Deck.Fleet ? 2 : i) * pitch, railWidth - 20, pitch - 6);
-            sideControls[i] = (source, FitRegion(dest, source.Width, source.Height));
+            scale = MathF.Min(scale, limit / (float)sideControls[i].Source.Width);
+        }
+        consoleToolbar = Placed(LandscapeTitleSource, edge, top);
+        var metrics = deck == Deck.Fleet ? 4 : 0;
+        var y = consoleToolbar.Bottom + 14;
+        for (var i = 0; i < sideControlCount; i++)
+        {
+            var source = sideControls[i].Source;
+            sideControls[i].Destination = Placed(source, i < metrics && i % 2 == 1 ? edge + limit / 2 : edge, y);
+            if (i >= metrics || i % 2 == 1) y = sideControls[i].Destination.Bottom + 10;
+        }
+
+        Rectangle Placed(Rectangle source, int x, int at)
+        {
+            var fit = MathF.Min(scale, limit / (float)source.Width);
+            return new(x, at, (int)MathF.Round(source.Width * fit), (int)MathF.Round(source.Height * fit));
         }
     }
 
@@ -136,9 +159,9 @@ internal sealed partial class FarClaimGame
         var main = deck == Deck.Fleet ? "COMMAND" : deck == Deck.Charter ? "DOSSIERS" : "WORKSPACE";
         var side = deck == Deck.Fleet ? "REGISTRY" : deck == Deck.Charter ? "FILING OFFICE" :
             service == ServicePage.Fittings ? "HULL PREVIEW" : "PORT DETAILS";
-        DrawConsolePaneControl(new(730, 184, 176, 27), "OVERVIEW", ConsolePane.Overview);
-        DrawConsolePaneControl(new(916, 184, 206, 27), main, ConsolePane.Main);
-        DrawConsolePaneControl(new(1132, 184, 251, 27), side, ConsolePane.Sidebar);
+        DrawConsolePaneControl(new(38, 853, 449, 38), "OVERVIEW", ConsolePane.Overview);
+        DrawConsolePaneControl(new(497, 853, 449, 38), main, ConsolePane.Main);
+        DrawConsolePaneControl(new(956, 853, 449, 38), side, ConsolePane.Sidebar);
     }
 
     private void DrawConsolePaneControl(Rectangle box, string label, ConsolePane pane)
@@ -147,15 +170,14 @@ internal sealed partial class FarClaimGame
         {
             consolePane = pane;
             FitViewport();
-        }, selected: consolePane == pane, style: ControlStyle.Tab);
+        }, selected: consolePane == pane, style: ControlStyle.Item);
     }
 
     private void PresentConsole()
     {
         var size = GraphicsDevice.PresentationParameters;
-        var sector = campaign.Spec(campaign.Flagship.Sector);
-        draw.Batch.Draw(art.Sky(sector.Biome), new Rectangle(0, 0, size.BackBufferWidth, size.BackBufferHeight),
-            Ink.Mix(Ink.Background, Color.White, .20f));
+        // The page's own flat backdrop, so the regions join without a seam.
+        draw.Rect(0, 0, size.BackBufferWidth, size.BackBufferHeight, Ink.Background);
         PresentSceneRegion(consoleHeader, ConsoleHeaderSource);
         if (!splitHeader && !WideAtlas) PresentSceneRegion(consoleToolbar, landscapeConsole ? LandscapeTitleSource : ConsoleToolbarSource);
         PresentSceneRegion(consoleBody, consoleSource);

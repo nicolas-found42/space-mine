@@ -165,11 +165,11 @@ internal sealed partial class FarClaimGame
         Surface(new(495, 254, 448, 578));
         Section("MOON DRILL", 516, 280);
         var installed = campaign.HasDrill(sector.Id);
-        StatusTag(!home ? "NO RELAY" : !installed ? "NOT INSTALLED" : sector.Lift == null ? "FEEDING" : "LIFTING", new(790, 274, 131, 27), installed && home ? Ink.Mint : Ink.Dim);
+        StatusTag(!home ? "NO RELAY" : !installed ? "NOT INSTALLED" : sector.Lift == null ? "FEEDING" : "LIFTING", new(790, 274, 131, 27), installed && home ? Ink.Mint : Ink.Dim, 1);
         Fact(516, 320, 405, "Ore", MaterialLabel(spec.Ore));
         Fact(516, 347, 405, "Trace", MaterialLabel(spec.Trace));
         Fact(516, 374, 405, "Passive feed", "Up to 3 t every 5 s");
-        if (home) Fact(516, 401, 405, "Depot", $"{port!.Stock.Cells} cells · {port.Stock.Silica} silica");
+        if (home) Fact(516, 401, 405, "Depot", $"{Counted(port!.Stock.Cells, "cell")} · {port.Stock.Silica} silica");
         else Fact(516, 401, 405, "Depot", "Needs a Freehold relay", Ink.Amber);
         if (installed && home)
         {
@@ -197,8 +197,8 @@ internal sealed partial class FarClaimGame
             draw.Head(late ? "Trap waiting for room" : lifting ? $"Surfacing in {wait} s" : $"Open within {wait} s", 516, 580, 26, Ink.Text);
             var fraction = lifting ? (float)(tick - lift.Started) / (lift.Ready - lift.Started) : (float)(lift.Deadline - tick) / (lift.Deadline - lift.Ready);
             Meter(516, 618, 405, 4, fraction, lifting ? Ink.Dim : Ink.Mint);
-            Label($"{lift.Pieces} seams · {lift.Tons} t · feed paused", 516, 636);
-            Label(late ? $"Needs {lift.Tons / 3} t free in depot" : slots > 0 ? $"Clear {slots} rocks for the cluster" :
+            Label($"{Counted(lift.Pieces, "seam")} · {lift.Tons} t · feed paused", 516, 636);
+            Label(late ? $"Needs {lift.Tons / 3} t free in depot" : slots > 0 ? $"Clear {Counted(slots, "rock")} for the cluster" :
                 $"Missed window · trap keeps {lift.Tons / 3} t", 516, 664, late || slots > 0 ? Ink.Amber : Ink.Dim);
             Control(new(516, 732, 405, 46), "OPEN INTO BELT", () =>
             {
@@ -308,8 +308,8 @@ internal sealed partial class FarClaimGame
             draw.Head("Below the seam", 984, 490, 24, Ink.Text);
             DrawGuideParagraph("A bore finds a buried deposit. Its extractor runs while you fly. Drain the 12 t bin to the depot.",
                 984, 528, 392, 15, Ink.Dim);
-            Fact(984, 590, 392, "Cost", "1 alloy + 1 cell");
-            if (home) Fact(984, 617, 392, "Depot", $"{sector.Port!.Stock.Alloy} alloy · {sector.Port.Stock.Cells} cells");
+            Fact(984, 616, 392, "Cost", "1 alloy + 1 cell");
+            if (home) Fact(984, 641, 392, "Depot", $"{sector.Port!.Stock.Alloy} alloy · {Counted(sector.Port.Stock.Cells, "cell")}");
             if (!home || marked is not { Bored: false })
                 Label(!home ? "Needs a Freehold relay." : marked == null ? "Mark a seam to begin." : "This seam is spent. Mark a fresh one.", 984, 720, Ink.Amber);
             Button(new(984, 747, 392, 42), "BORE MARKED SEAM", () => Run(TapAction.Survey), home && marked is { Bored: false },

@@ -51,8 +51,8 @@ internal sealed partial class FarClaimGame
         {
             var start = ship.TransitSeconds > 0 ? ship.Next : ship.Sector;
             var reachable = campaign.FindLane(start, at, ship.Banner, true, out _, out var hops);
-            var route = !reachable ? "NO APPROACH LANE" : hops > ship.Fuel ? $"NEEDS {hops} HOPS · HAS {ship.Fuel}" :
-                hops == 0 ? "ON STATION" : $"{hops} {(hops == 1 ? "HOP" : "HOPS")} TO TARGET";
+            var route = !reachable ? "NO APPROACH LANE" : hops > ship.Fuel ? $"NEEDS {HopCount(hops)} · HAS {ship.Fuel}" :
+                hops == 0 ? "ON STATION" : $"{HopCount(hops)} TO TARGET";
             DrawTrimmed($"{ship.Name.ToUpperInvariant()} · {route}", 1036, 593, 346, 13, Ink.Dim);
             Control(new(1035, 615, 349, 42), "DRAFT FLEET ASSAULT", () => DraftClaimAssault(at, ship.Id),
                 style: ControlStyle.Primary, primaryFocus: true);

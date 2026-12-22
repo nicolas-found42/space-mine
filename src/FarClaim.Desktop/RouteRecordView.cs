@@ -32,7 +32,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed($"{from} → {to}", 1036, y, 270, 14, record.Source == sector.Id ? Ink.Text : Ink.Dim);
             draw.Right(record.Deliveries == 1 ? "1 RUN" : $"{record.Deliveries} RUNS", 1383, y + 1, 13, Ink.Mint);
             var margin = record.Margin switch { > 0 => $"+{record.Margin:N0}", < 0 => $"{record.Margin:N0}", _ => "0" };
-            DrawTrimmed($"{record.Tons:N0} T · {record.Losses} LOST ({record.LossPercent}%)", 1036, y + 15, 220, 12,
+            DrawTrimmed($"{record.Tons:N0} T · {record.Losses} LOST ({record.LossPercent}%)", 1036, y + 15, 220, 13,
                 record.Losses > 0 ? Ink.Red : Ink.Dim);
             draw.Right($"MARGIN {margin} CR", 1383, y + 15, 13, record.Margin < 0 ? Ink.Amber : Ink.Dim);
             y += 30;

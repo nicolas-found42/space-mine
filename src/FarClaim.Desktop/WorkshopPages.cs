@@ -167,7 +167,7 @@ internal sealed partial class FarClaimGame
         var issue = problem ?? (!yard ? "Select your yard or dock at a host yard." : port!.Build is { } project ? DescribeWorkshopBuild(project) :
             hull == Hull.Frigate && port.Level < 2 || hull == Hull.Capital && port.Level < 3 ? "Upgrade the yard first." : null);
         Button(new(62, 616, 62, 41), "-", () => copies--, copies > 1, disabledReason: "AT LEAST ONE SHIP");
-        draw.Center(copies == 1 ? "1 SHIP" : $"{copies} SHIPS", new(180, 629), 15, Ink.Text);
+        draw.Center(Counted(copies, "SHIP"), new(180, 629), 15, Ink.Text);
         Button(new(237, 616, 62, 41), "+", () => copies++, copies < 10, disabledReason: "AT MOST TEN SHIPS PER ORDER");
         Label($"TOTAL {price * copies:N0} CR", 337, 629, Ink.Text);
         Button(new(706, 616, 258, 41), $"QUEUE {copies} AT YARD", () =>

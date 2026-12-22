@@ -256,6 +256,7 @@ internal sealed partial class FarClaimGame
                 if (Math.Abs(level - settings.MasterLevel - .05f) > .001f || hotspots[focus].Label != "MASTER")
                     throw new InvalidOperationException("Controller slider adjustment lost focus or changed by the wrong amount.");
                 Pad(0);
+                settings.UiScalePercent = 100;
                 focus = hotspots.FindIndex(item => item.Label == "UI SCALE");
                 Pad(Buttons.A);
                 Pad(0);
@@ -377,6 +378,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "144-settings-1920x1200";
                 break;
             case 43:
+                ApplyCaptureScale();
                 campaign.State.Config ??= new CampaignConfig();
                 campaign.State.Config.Ironman = true;
                 break;
