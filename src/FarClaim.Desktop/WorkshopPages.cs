@@ -12,7 +12,7 @@ internal sealed partial class FarClaimGame
         void Setting(string label, Enum value, ShipTuning next, string effect, bool enabled = true, string? disabledReason = null)
         {
             Label(label, 62, y + 10);
-            Button(new(218, y, 195, 36), value.ToString().ToUpperInvariant(),
+            Cycler(new(218, y, 195, 36), value.ToString().ToUpperInvariant(),
                 () => Draft = Draft with { Tune = next }, enabled, disabledReason: disabledReason);
             DrawTrimmed(effect, 434, y + 10, 532, 15, Ink.Text);
             y += 43;
@@ -57,7 +57,7 @@ internal sealed partial class FarClaimGame
             var x = 62 + count % 2 * 462;
             var y = 365 + count / 2 * 57;
             Label(title, x, y + 11);
-            Button(new(x + 141, y, 236, 40), value.ToString().ToUpperInvariant(), () => Draft = Draft with { Paintwork = next });
+            Cycler(new(x + 141, y, 236, 40), value.ToString().ToUpperInvariant(), () => Draft = Draft with { Paintwork = next });
             if (value is Paint pigment)
                 draw.Rect(x + 390, y + 6, 27, 27, Procedural.Pigment(pigment, Procedural.Banners[(int)Banner.Freehold]));
             count++;
@@ -73,8 +73,8 @@ internal sealed partial class FarClaimGame
         Picker("NOZZLES", look.Engines, look with { Engines = NextEnum(look.Engines) });
         Button(new(524, 593, 132, 40), "DETAILS", () => detailing = true);
         Button(new(665, 593, 236, 40), "RESET LIVERY", () => Draft = Draft with { Paintwork = default });
-        Label(campaign.State.Exploration?.VaneSource is { } found ? $"SALVAGED VANES   /   RECOVERED AT {campaign.Spec(found).Name}" :
-            "SALVAGED VANES   /   RECOVER FROM A PROBE SITE IN COMMAND [F6]", 62, 657, Ink.Amber);
+        Label(campaign.State.Exploration?.VaneSource is { } found ? $"Salvaged vanes recovered at {campaign.Spec(found).Name}." :
+            "Salvaged vanes come from probe sites in Command.", 62, 657);
         Label("Bodywork is cosmetic. Save a design to reuse the colors and silhouette.", 62, 684);
     }
 
@@ -102,7 +102,7 @@ internal sealed partial class FarClaimGame
         libraryPage = Math.Clamp(libraryPage, 0, Math.Max(0, (count - 1) / 5));
         Button(new(62, 406, 152, 35), "BLUEPRINT LAB", () => blueprintLab = true);
         Button(new(225, 406, 166, 35), hullOnly ? "THIS HULL" : "ALL HULLS", () => { hullOnly = !hullOnly; libraryPage = 0; }, true, hullOnly);
-        Button(new(401, 406, 176, 35), filter?.ToString().ToUpperInvariant() ?? "ALL TAGS", CycleFilter);
+        Cycler(new(401, 406, 176, 35), filter?.ToString().ToUpperInvariant() ?? "ALL TAGS", CycleFilter);
         Button(new(587, 406, 220, 35), search.Length == 0 ? "SEARCH" : Trim(search, 185, 15), () => BeginName(Naming.Search));
         Button(new(817, 406, 147, 35), "CLEAR", ResetLibrary);
         if (count == 0) Label("No matches. Clear filters or save a design with Save As.", 62, 480);
@@ -112,7 +112,7 @@ internal sealed partial class FarClaimGame
             var y = 450 + i * 42;
             Label(Trim(design.Name, 248, 15), 62, y + 10, Ink.Text);
             Label(design.Parts == default ? Catalog.Ship(design.Hull).Name : "Part set", 322, y + 10);
-            Label(design.Tag.ToString(), 461, y + 10, Ink.Amber);
+            Label(design.Tag.ToString(), 461, y + 10);
             Button(new(563, y, 114, 35), design.Parts == default ? "LOAD" : "OVERLAY", () =>
             {
                 if (design.Parts == default) ChangeDraft(design.Hull, design.Fit);
@@ -149,8 +149,8 @@ internal sealed partial class FarClaimGame
         Button(new(493, 350, 222, 39), "SELECT HULLS", () => orderView = OrderView.Roster, eligible.Length > 0,
             disabledReason: "NO HULLS OF THIS CLASS AT THIS YARD");
         Button(new(726, 350, 238, 39), $"SERVICE FC-{ship.Id.Value:000}", () => orderView = OrderView.Service);
-        Label($"{group.Length}/{eligible.Length} hulls selected · {quote.ChangedShips} to change · net {PriceLabel(quote.NetCost)}", 62, 403, Ink.Amber);
-        DrawTrimmed(string.Join("  /  ", group.Select(id => $"FC-{id.Value:000} {campaign.Find(id)!.Name}")), 62, 434, 900, 15, Ink.Dim);
+        Label($"{group.Length}/{eligible.Length} hulls selected · {quote.ChangedShips} to change · net {PriceLabel(quote.NetCost)}", 62, 403, Ink.Text);
+        DrawTrimmed(string.Join(", ", group.Select(id => $"FC-{id.Value:000} {campaign.Find(id)!.Name}")), 62, 434, 900, 15, Ink.Dim);
         DrawTrimmed(quote.Blocker ?? "Applies all parts, paint and tuning. Undo per ship.", 62, 476, 617, 15,
             quote.Blocker == null ? Ink.Dim : Ink.Amber);
         Button(new(706, 464, 258, 41), $"REFIT GROUP · {quote.ChangedShips}", () => Apply(order), quote.Blocker is null,
@@ -161,21 +161,22 @@ internal sealed partial class FarClaimGame
             disabledReason: "SELECT A SECTOR WITH A PORT");
         var price = Campaign.DesignPrice(hull, Draft);
         var materials = campaign.QuoteHullInputs(hull, Draft);
-        Label($"Each   {price:N0} cr   /   {materials.Alloy} t alloy   /   {materials.Cells} t cells   ·   funded one hull at a time", 62, 584);
+        Label($"{price:N0} cr, {materials.Alloy} t alloy and {materials.Cells} t cells each. Hulls are funded one at a time.", 62, 584);
         var yard = port is not null && port.Has(Facility.Shipyard) && (port.Owner == Banner.Freehold ||
             campaign.IsHostedYard(selectedSector) && campaign.Flagship.Docked && campaign.Flagship.Sector == selectedSector);
         var issue = problem ?? (!yard ? "Select your yard or dock at a host yard." : port!.Build is { } project ? DescribeWorkshopBuild(project) :
             hull == Hull.Frigate && port.Level < 2 || hull == Hull.Capital && port.Level < 3 ? "Upgrade the yard first." : null);
         Button(new(62, 616, 62, 41), "-", () => copies--, copies > 1, disabledReason: "AT LEAST ONE SHIP");
-        Label(copies == 1 ? "1 SHIP" : $"{copies} SHIPS", 145, 629, Ink.Text);
+        draw.Center(Counted(copies, "SHIP"), new(180, 629), 15, Ink.Text);
         Button(new(237, 616, 62, 41), "+", () => copies++, copies < 10, disabledReason: "AT MOST TEN SHIPS PER ORDER");
-        Label($"TOTAL   {price * copies:N0} CR", 337, 629, Ink.Amber);
+        Label($"TOTAL {price * copies:N0} CR", 337, 629, Ink.Text);
         Button(new(706, 616, 258, 41), $"QUEUE {copies} AT YARD", () =>
         {
             if (Apply(new BuildDesign(selectedSector, hull, Draft, copies)).Ok) service = ServicePage.Shipyard;
         }, issue is null, disabledReason: issue);
-        DrawTrimmed(issue ?? $"First hull shortfall   {Math.Max(0, price - campaign.Credits)} cr   /   " +
-            $"{Math.Max(0, materials.Alloy - port!.Stock.Alloy)} t alloy   /   {Math.Max(0, materials.Cells - port.Stock.Cells)} t cells",
+        DrawTrimmed(issue ?? (price <= campaign.Credits && materials.Alloy <= port!.Stock.Alloy && materials.Cells <= port.Stock.Cells
+            ? "The depot and treasury cover the first hull." : $"First hull still needs {Math.Max(0, price - campaign.Credits):N0} cr, " +
+            $"{Math.Max(0, materials.Alloy - port!.Stock.Alloy)} t alloy and {Math.Max(0, materials.Cells - port.Stock.Cells)} t cells."),
             62, 678, 896, 15, issue == null ? Ink.Dim : Ink.Amber);
     }
 }

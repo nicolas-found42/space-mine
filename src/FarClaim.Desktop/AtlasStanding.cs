@@ -36,19 +36,12 @@ internal sealed partial class FarClaimGame
         _ => null
     };
 
-    // Secured nodes get a solid outer collar, set apart from the segmented contested collar at the
-    // same radius; threats get a badge at the upper left, clear of the layer pills on the right.
+    // A secured node needs no extra mark; its text says so. Threats get a badge at the upper left, clear of the layer pills on the right.
     private void DrawNodeStanding(Vector2 position, NodeStanding standing, Banner? contender)
     {
-        if (standing == NodeStanding.Secured)
-        {
-            draw.Circle(position, 34, Ink.Alpha(Ink.Mint, 165), 1.4f);
-            return;
-        }
-        if (standing == NodeStanding.None) return;
+        if (standing is NodeStanding.None or NodeStanding.Secured) return;
         var badge = position + new Vector2(-27, -27);
-        draw.Circle(badge, 5, Ink.Background, 11);
-        draw.Circle(badge, 10, Ink.Alpha(Ink.Text, 150), 1.2f);
+        Dot(badge, 10, Ink.Raised);
         if (contender is { } banner) Glyph(banner, badge, 6.5f, AtlasBoard.BannerColor(banner));
         else DrawMark(Mark.Warning, badge, 6.5f, Ink.Text);
     }

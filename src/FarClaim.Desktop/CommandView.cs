@@ -24,16 +24,16 @@ internal sealed partial class FarClaimGame
         var telemetry = commandTab == CommandTab.Telemetry;
         if (telemetry) Heading("Field instruments", "Track local contacts, set a navigation fix or activate a recovered relic.");
         else Heading("Mining operations", $"{ScanKey} surveys nearby seams. Mark a face to guide matching crews.");
-        TabButton(MiningActions[0], $"MINING   {OperationsKey}", () => commandTab = CommandTab.Mining, true, !telemetry);
+        TabButton(MiningActions[0], $"MINING [{OperationsKey}]", () => commandTab = CommandTab.Mining, true, !telemetry);
         TabButton(MiningActions[1], "FIELD INSTRUMENTS", () =>
         {
             overviewOrdering.Clear();
             commandTab = CommandTab.Telemetry;
         }, true, telemetry);
         var focused = campaign.State.DirectionalScan;
-        TabButton(MiningActions[2], focused ? "SURVEY   /   FORWARD 60 DEG" : "SURVEY   /   FULL CIRCLE",
-            () => Apply(new SetDirectionalScan(!focused)), true, focused);
-        DrawTrimmed($"{campaign.SurveyReach:0} U COLD   ·   {(focused ? "Point the bow at distant seams" : "Choose forward scan for 60% more range")}",
+        Cycler(MiningActions[2], focused ? "SURVEY · FORWARD 60°" : "SURVEY · FULL CIRCLE",
+            () => Apply(new SetDirectionalScan(!focused)));
+        DrawTrimmed($"Reach {campaign.SurveyReach:0} u cold. {(focused ? "Point the bow at distant seams." : "A forward scan reaches 60% further.")}",
             736, 215, 645, 15, Ink.Dim);
         if (telemetry) DrawTelemetry();
         else DrawMining();

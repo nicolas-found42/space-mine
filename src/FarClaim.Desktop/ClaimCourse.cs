@@ -61,7 +61,7 @@ internal sealed partial class FarClaimGame
         var duty = campaign.Flagship.Payload > 0 && route.Hops > 0
             ? campaign.MeridianTransitDuty(campaign.Flagship.Sector, route.Next) : 0;
         var customs = duty > 0 ? $"   ·   Next crossing customs {duty} CR" : "";
-        return $"{tip} · {route.Hops} {(route.Hops == 1 ? "hop" : "hops")}   ·   {stop}{fuel}{customs}";
+        return $"{tip} · {Counted(route.Hops, "hop")}   ·   {stop}{fuel}{customs}";
     }
 
     private void MarkWaypoint()
@@ -80,7 +80,7 @@ internal sealed partial class FarClaimGame
         waypoint = selectedSector;
         var sector = campaign.At(selectedSector);
         var stock = sector.Port is { Owner: Banner.Freehold } port ? $"{port.Stock.Cells} depot cells" : "no Freehold depot";
-        Toast($"Via {campaign.Spec(selectedSector).Name} · {route.Hops} hops · {stock}. Select destination and press {PlotKey}.", true);
+        Toast($"Via {campaign.Spec(selectedSector).Name} · {Counted(route.Hops, "hop")} · {stock}. Select destination and press {PlotKey}.", true);
     }
 
     private void PlotFlight()
@@ -123,7 +123,7 @@ internal sealed partial class FarClaimGame
         if (laneLocked) selectedJump = route.Next;
         else Toast($"Arrived in {campaign.Spec(course.Destination).Name}.", true);
         if (course.Via != via)
-            Toast($"Reached waypoint. {route.Hops} hops left. Check escort fuel before jumping.", true);
+            Toast($"Reached waypoint. {Counted(route.Hops, "hop")} left. Check escort fuel before jumping.", true);
         return true;
     }
 

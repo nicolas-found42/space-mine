@@ -96,53 +96,28 @@ internal sealed partial class FarClaimGame
     private void DrawMiningJobStrip(Ship ship)
     {
         if (mining == null) return;
-        var strip = new Rectangle(997, 696, 411, 34);
-        var tint = CutterBlocked ? Ink.Amber : mining.Value.Job == MiningJob.Extracting ? Ink.Mint : Cyan;
-        CutFill(strip, 6, Instrument);
-        DrawMark(CutterBlocked ? Mark.Lock : Mark.Mine, new(1019, 713), 9, tint);
-        DrawTrimmed(CutterLabel, 1040, 703, 230, 18, tint);
+        var strip = new Rectangle(996, 694, 412, 32);
+        Fill(strip, Instrument);
+        DrawTrimmed(CutterLabel, 1015, 703, 250, 16, CutterBlocked ? Ink.Amber : Ink.Text);
         var meter = mining.Value.Job is MiningJob.Cooling or MiningJob.Suspended ? $"{ship.Heat:0}% HEAT" :
             $"{Math.Max(0, ship.Capacity - ship.Cargo.Total)} T FREE";
-        draw.Right(meter, 1388, 705, 15, Ink.Text);
+        draw.Right(meter, 1381, 704, 14, Ink.Dim);
     }
 
-    // A queued edit that has not reached the ship yet: a dashed amber rim and a corner tag, so a
+    // A queued edit that has not reached the ship yet: an amber rim and a corner tag, so a
     // selected tab or an armed button is not mistaken for the order the ship is flying.
-    private void DrawPendingMark(Rectangle box)
-    {
-        var inner = box;
-        inner.Inflate(-3, -3);
-        const int dash = 6;
-        for (var x = inner.Left; x < inner.Right; x += dash * 2)
-        {
-            var length = Math.Min(dash, inner.Right - x);
-            draw.Rect(x, inner.Top, length, 1, Ink.Amber);
-            draw.Rect(x, inner.Bottom - 1, length, 1, Ink.Amber);
-        }
-        for (var y = inner.Top; y < inner.Bottom; y += dash * 2)
-        {
-            var length = Math.Min(dash, inner.Bottom - y);
-            draw.Rect(inner.Left, y, 1, length, Ink.Amber);
-            draw.Rect(inner.Right - 1, y, 1, length, Ink.Amber);
-        }
-        const string tag = "PENDING";
-        var width = (int)MathF.Ceiling(draw.Mono.Measure(tag, 9)) + 8;
-        var chip = new Rectangle(box.Right - width - 8, box.Y - 6, width, 12);
-        draw.Rect(chip.X, chip.Y, chip.Width, chip.Height, Ink.Amber);
-        draw.Text(tag, chip.X + 4, chip.Y + 1, 9, Ink.Background);
-    }
+    // An edited order that the ship has not received yet.
+    private void DrawPendingMark(Rectangle box) => Dot(new(box.Right - 9, box.Y + 9), 4, Ink.Amber);
 
     // The refinery spends only depot stock that the port's supply priority leaves to industry, two
-    // tons per batch. Showing the reserved share and inbound freight beside the batch size explains
+    // tons per batch. Showing the reserved share and inbound freight, and naming the missing batch, explains
     // a line that idles with ore visibly in the depot.
     private void DrawRefineryInputs(SectorId sector, Port port, int y)
     {
-        draw.Text("INPUT", 534, y - 5, 10, Ink.Dim);
-        draw.Right("AVAIL", 621, y - 5, 10, Ink.Dim);
-        draw.Right("RESV", 664, y - 5, 10, Ink.Dim);
-        draw.Right("INBD", 712, y - 5, 10, Ink.Dim);
-        draw.Right("BATCH", 772, y - 5, 10, Ink.Dim);
-        var row = y + 9;
+        draw.Right("AVAILABLE", 634, y - 9, 13, Ink.Dim);
+        draw.Right("RESERVED", 709, y - 9, 13, Ink.Dim);
+        draw.Right("INBOUND", 779, y - 9, 13, Ink.Dim);
+        var row = y + 6;
         var status = new List<string>(2);
         var starved = false;
         foreach (var (input, output, work) in new[]
@@ -153,16 +128,15 @@ internal sealed partial class FarClaimGame
             var forecast = campaign.ForecastSupply(sector, input, StockPool.Depot);
             var shortfall = spendable < RefineryBatch;
             starved |= shortfall;
-            draw.Text(ShortMaterial(input), 534, row, 11, shortfall ? Ink.Amber : Ink.Text);
-            draw.Right($"{spendable} T", 621, row, 11, shortfall ? Ink.Amber : Ink.Mint);
-            draw.Right(reserved > 0 ? $"{reserved} T" : "—", 664, row, 11, reserved > 0 ? Ink.Amber : Ink.Dim);
-            draw.Right(forecast.Inbound > 0 ? $"+{forecast.Inbound} T" : "—", 712, row, 11, forecast.Inbound > 0 ? Cyan : Ink.Dim);
-            draw.Right($"{RefineryBatch} T", 772, row, 11, Ink.Text);
-            status.Add(shortfall ? $"NEED {ShortMaterial(input)}" : $"{output} {work:P0}");
-            row += 14;
+            draw.Text(ShortMaterial(input), 534, row, 13, shortfall ? Ink.Amber : Ink.Text);
+            draw.Right($"{spendable} T", 634, row, 13, shortfall ? Ink.Amber : Ink.Mint);
+            draw.Right(reserved > 0 ? $"{reserved} T" : "—", 709, row, 13, reserved > 0 ? Ink.Amber : Ink.Dim);
+            draw.Right(forecast.Inbound > 0 ? $"+{forecast.Inbound} T" : "—", 779, row, 13, forecast.Inbound > 0 ? Cyan : Ink.Dim);
+            status.Add(shortfall ? $"NEED {RefineryBatch} T {ShortMaterial(input)}" : $"{output} {work:P0}");
+            row += 15;
         }
         if (port.Owner == Banner.Freehold) status.Add(SensorKitStatus(port));
-        DrawTrimmed(string.Join(" · ", status), 534, row + 1, 240, 11, starved ? Ink.Amber : Ink.Mint);
+        draw.Right(Trim(string.Join(" · ", status), 390, 13), 779, row, 13, starved ? Ink.Amber : Ink.Mint);
     }
 
     private const int RefineryBatch = 2;
@@ -207,16 +181,11 @@ internal sealed partial class FarClaimGame
             var tint = outlook.Blocker is null ? Ink.Amber : Ink.Red;
             for (var i = 1; i < count; i++)
                 draw.Dash(MapPoint(path[i - 1]), MapPoint(path[i]), Ink.Alpha(tint, 220), 9, 2.6f, -phase);
-            var a = MapPoint(path[0]);
-            var b = MapPoint(path[Math.Min(1, count - 1)]);
-            var along = b - a;
-            var normal = along.LengthSquared() > 1 ? Vector2.Normalize(new(-along.Y, along.X)) : new(0, -1);
-            if (normal.Y > 0) normal = -normal;
             // The flagship's arrival depends on the pilot, so only fleet carriers show an estimate.
             var detail = outlook.Blocker ?? (ship.Id != campaign.Flagship.Id && outlook.ArrivalSeconds is { } eta ? $"ETA {eta}S" :
                 job.Phase == FreightPhase.Loaded ? "LOADED" : "AWAITING PICKUP");
-            DrawMapPill(a + along * .42f + normal * 16, $"{terms.Units} T {ShortMaterial(terms.Material)} · {outlook.RemainingSeconds}S · {detail}",
-                10, tint);
+            atlasLots.Add((Array.ConvertAll(path[..count].ToArray(), MapPoint),
+                $"{terms.Units} T {ShortMaterial(terms.Material)} · {outlook.RemainingSeconds}S · {detail}", tint));
         }
     }
 
@@ -302,6 +271,7 @@ internal sealed partial class FarClaimGame
     // heat, and a strike countdown pill while raiders are tracking a ship on the lane.
     private void DrawLaneRiskPatterns()
     {
+        atlasStrikes.Clear();
         for (var index = 0; index < atlasBoard.LaneCount; index++)
         {
             var lane = atlasBoard.Lanes[index];
@@ -324,8 +294,10 @@ internal sealed partial class FarClaimGame
                 // Slanted ticks read as hatching even where a lane runs parallel to a flow arrow.
                 draw.Line(at - normal * half - axis * 2f, at + normal * half + axis * 2f, Ink.Alpha(tint, 200), 1.4f);
             }
-            if (strike is { } seconds)
-                DrawMapPill((a + b) * .5f - normal * 14f, $"STRIKE {seconds}S", 10, Ink.Red);
+            // The warning belongs to a sector, and every lane that meets it is hatched. One countdown is enough.
+            if (strike is { } seconds &&
+                atlasStrikes.Add(campaign.AssessLaneRaid(lane.A).WarningSeconds == seconds ? lane.A : lane.B))
+                atlasLots.Add(([a, b], $"STRIKE {seconds}S", Ink.Red));
         }
     }
 }

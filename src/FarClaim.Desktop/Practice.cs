@@ -54,15 +54,15 @@ internal sealed partial class FarClaimGame
 
     private void DrawDrillMenu()
     {
-        Surface(new(216, 123, 1008, 655), Cyan);
+        Surface(new(216, 123, 1008, 655));
         draw.Head("Practice range", 273, 168, 52, Ink.Text);
-        Label("TIME-MEDALED DRILLS    /    CAMPAIGN PROGRESS IS UNCHANGED", 275, 251, Cyan);
+        Label("Timed drills with medals. Your campaign does not change.", 275, 242);
 
         foreach (var category in DrillCategories)
         {
             var index = (int)category;
             Control(new(274 + index * 190, 280, 182, 32), $"DRILL CATEGORY {index}",
-                () => drillCategory = category, selected: category == drillCategory,
+                () => drillCategory = category, selected: category == drillCategory, style: ControlStyle.Tab,
                 visible: DrillCategoryNames[index]);
         }
 
@@ -74,13 +74,12 @@ internal sealed partial class FarClaimGame
             var progress = drillProgress.Get(drill.Id);
             var medal = progress?.Medal ?? MedalTier.None;
             var best = progress is null ? "—" : $"{progress.BestTime:0.0}s";
-            Control(new(274, y, 420, 50), $"DRILL {drill.Id} {drill.Name}", () => BeginDrill(drill),
-                glyph: Mark.Pilot, primaryFocus: y == firstRow,
-                visible: $"{drill.Id}. {drill.Name.ToUpperInvariant()}",
+            Control(new(274, y, 420, 50), $"DRILL {drill.Id} {drill.Name}", () => BeginDrill(drill), primaryFocus: y == firstRow,
+                visible: $"{drill.Id} · {drill.Name.ToUpperInvariant()}",
                 accessibleText: $"{drill.Name}. {drill.Objective}. Best {best}, medal {MedalLabel(medal)}.");
             Label(drill.Objective, 710, y + 4, Ink.Text);
-            Label($"BEST {best}   {MedalLabel(medal)}   GOLD {drill.GoldTime:0}s  SILVER {drill.SilverTime:0}s  BRONZE {drill.BronzeTime:0}s",
-                710, y + 26, Ink.Amber);
+            Label($"Best {best} · {MedalLabel(medal)} · Gold {drill.GoldTime:0} s, silver {drill.SilverTime:0} s, bronze {drill.BronzeTime:0} s",
+                710, y + 26);
             y += 62;
         }
 
@@ -88,7 +87,7 @@ internal sealed partial class FarClaimGame
         {
             drillMenu = false;
             Navigate(drillReturn);
-        }, glyph: Mark.Menu);
+        });
     }
 
     private void BeginDrill(DrillDefinition drill)
@@ -164,8 +163,8 @@ internal sealed partial class FarClaimGame
         if (run.Allows(Deck.Fleet))
             Control(new(218, 16, 166, 50), "FLEET", () => Navigate(Deck.Fleet), shortcut: Shortcut(Bind.Fleet));
         Control(new(420, 16, 600, 50),
-            $"PRACTICE · {drill.Name.ToUpperInvariant()}   /   {remaining:0}s LEFT   /   {pace} PACE   /   END DRILL",
-            EndDrill, glyph: Mark.Pilot, shortcut: Shortcut(Bind.Back));
+            $"PRACTICE · {drill.Name.ToUpperInvariant()}   /   {remaining:0} S LEFT   /   {pace} PACE   /   END DRILL",
+            EndDrill, shortcut: Shortcut(Bind.Back));
         var objective = drill.Id == 2 ? $"{drill.Objective} · {run.GatesPassed}/5" : drill.Objective;
         Label(objective.ToUpperInvariant(), 40, 72, Ink.Text);
     }

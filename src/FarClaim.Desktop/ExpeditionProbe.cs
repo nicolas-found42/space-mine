@@ -30,13 +30,15 @@ internal sealed partial class FarClaimGame
             case 5:
                 ProbeClick(633, 382);
                 break;
-            case 6: Select("CORE SECURITY   /   1 HOP FROM HOME"); break;
+            case 6: Select("CORE SECURITY · 1 HOP FROM HOME"); break;
             case 7:
                 ProbeClick(520, 633);
                 captureNext = "01-expedition-setup";
                 break;
             case 9:
                 if (campaign.State.Tick != 0) throw new InvalidDataException("Setup advanced the clock.");
+                ReadInput(0, new KeyboardState(Keys.PageDown), default, true);
+                ReadInput(0, default, default, true);
                 ReadInput(0, new KeyboardState(Keys.Enter), default, true);
                 if (deck != Deck.Cockpit || !campaign.IsIronman ||
                     campaign.State.Config is not { SecurityRadius: 2, Uncharted.Count: 1, DeadspaceSectors.Count: 1 })
@@ -49,7 +51,7 @@ internal sealed partial class FarClaimGame
                 break;
             case 11: Select("FIELD INSTRUMENTS"); break;
             case 12:
-                Select("SURVEY   /   FULL CIRCLE");
+                Select("SURVEY · FULL CIRCLE");
                 Select("TOGGLE OVERVIEW TOOLS");
                 break;
             case 13:
@@ -86,7 +88,7 @@ internal sealed partial class FarClaimGame
                 RunTicks(.1, default);
                 if (!campaign.State.TacticalPaused || campaign.State.Tick != tick)
                     throw new InvalidDataException("Tactical orders did not stop the clock.");
-                Select("RESUME TACTICS");
+                Select("PAUSE FOR ORDERS");
                 break;
             case 33:
                 if (campaign.State.TacticalPaused) throw new InvalidDataException("Tactical pause did not release.");
@@ -209,7 +211,7 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Setup);
                 break;
             case 107:
-                Select("LANES   /   STANDARD");
+                Select("LANES · STANDARD");
                 captureNext = "15-seeded-setup";
                 break;
             case 109:

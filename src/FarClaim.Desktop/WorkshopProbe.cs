@@ -205,7 +205,7 @@ internal sealed partial class FarClaimGame
                 break;
             }
             case 200:
-                Expect("SECTIONS   /", "The sections page did not total the fitted sections.");
+                Expect("SECTIONS   ·", "The sections page did not total the fitted sections.");
                 Expect(Catalog.Ship(mockup.Fit.Frame.Sections.Keel!.Value).Name.ToUpperInvariant(), "The keel row did not name its donor.");
                 Expect("PAIRED FLANKS", "The flank pairing toggle was missing.");
                 (bench, mockup.Fit) = (footprintProbe.Bench, sectionProbe);

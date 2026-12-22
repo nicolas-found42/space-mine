@@ -90,14 +90,14 @@ internal sealed partial class FarClaimGame
     private void DrawExchangeFiles()
     {
         if (communityListings) { DrawCommunityListings(); return; }
-        Label("IMPORT A DESIGN   /   ADDS A COPY TO THIS LIBRARY WITHOUT INSTALLING IT", 62, 364, Ink.Amber);
+        Label("Importing adds a copy to this library. It does not install it.", 62, 364);
         Button(new(733, 390, 232, 37), "BLUEPRINT EXCHANGE", OpenCommunityListings);
         Label("Place .ship.json files in Blueprints beside this campaign save.", 62, 402);
         if (blueprintFiles.Length == 0) Label("No files here yet. Paste a code or refresh after copying a file.", 62, 490);
         for (var i = 0; i < 5 && filePage * 5 + i < blueprintFiles.Length; i++)
         {
             var path = blueprintFiles[filePage * 5 + i];
-            Button(new(62, 440 + 42 * i, 900, 36), $"IMPORT   /   {Path.GetFileName(path)}", () => ImportPlan(path));
+            Button(new(62, 440 + 42 * i, 900, 36), $"IMPORT · {Path.GetFileName(path)}", () => ImportPlan(path));
         }
         Button(new(62, 661, 137, 39), "NEWER", () => filePage--, filePage > 0, disabledReason: "ALREADY AT THE NEWEST FILES");
         Button(new(209, 661, 137, 39), "OLDER", () => filePage++, (filePage + 1) * 5 < blueprintFiles.Length,

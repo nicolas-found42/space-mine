@@ -8,16 +8,11 @@ internal sealed partial class FarClaimGame
     private void DrawAskTrace(Rectangle box, SectorId sector, Material material, int ask)
     {
         var history = campaign.GetPriceHistory(sector, material);
-        var tint = Procedural.Materials[(int)material];
-        draw.Text("BUY HISTORY", box.X, box.Y, 11, Ink.Dim);
-        draw.Right($"{ask} CR/T", box.Right, box.Y, 12, tint);
-        var plot = new Rectangle(box.X, box.Y + 19, box.Width, box.Height - 19);
-        draw.Rect(plot.X, plot.Bottom - 1, plot.Width, 1, Ink.Line);
-        if (history.Count < 2)
-        {
-            draw.Rect(plot.Right - 3, plot.Center.Y, 3, 3, tint);
-            return;
-        }
+        // One price is not a history yet.
+        if (history.Count < 2) return;
+        var tint = Ink.Dim;
+        draw.Text("ASK TREND", box.X, box.Y + 10, 13, Ink.Dim);
+        var plot = new Rectangle(box.X + 74, box.Y + 6, box.Width - 74, box.Height - 12);
         var minimum = Math.Min(history.Min(), ask);
         var spread = Math.Max(2, Math.Max(history.Max(), ask) - minimum);
         Vector2 Position(int index, int price) => new(
@@ -31,7 +26,7 @@ internal sealed partial class FarClaimGame
             previous = point;
         }
         var latest = Position(history.Count, ask);
-        draw.Line(previous, latest, Ink.Mix(tint, Ink.Dim, .5f), 1.5f);
-        draw.Rect(latest.X - 1, latest.Y - 1, 3, 3, tint);
+        draw.Line(previous, latest, tint, 1.5f);
+        Dot(latest, 3, Ink.Text);
     }
 }

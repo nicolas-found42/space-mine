@@ -69,12 +69,12 @@ internal sealed partial class FarClaimGame
     private void DrawControllerPanel()
     {
         draw.Rect(0, 0, Width, Height, Ink.Alpha(Ink.Background, 194));
-        Surface(new(96, 68, 1248, 764), Cyan);
-        Section(fitReview == null ? "COMMAND   /   PAUSED" : "STATION   /   FITTINGS   /   PAUSED", 155, 119, Cyan, Mark.Menu);
+        Surface(new(96, 68, 1248, 764));
+        Label("PAUSED", 155, 119);
         DrawRibbonCredits(campaign.Credits, 977, 1282, 115, 24, Ink.Text);
         if (fitReview is { } review) DrawFitReview(review);
         else DrawDestinations();
-        draw.Rect(154, 737, 1132, 1, Ink.Border);
+        draw.Rect(154, 737, 1132, 1, Ink.Line);
         if (controllerActive)
         {
             void Hint(int x, string key, string text)
@@ -87,7 +87,7 @@ internal sealed partial class FarClaimGame
             Hint(749, PadLabel(Buttons.A), "Select");
             Hint(1041, PadLabel(Buttons.B), "Go back");
         }
-        else Label("Arrow keys to move   ·   Enter to select   ·   Esc to go back", 155, 768, Ink.Text);
+        else Label("Arrow keys move · Enter selects · Esc goes back", 155, 768);
     }
 
     private void OpenControllerLayout()
@@ -101,7 +101,7 @@ internal sealed partial class FarClaimGame
     {
         draw.Head("Where do you want to go?", 151, 154, 47, Ink.Text);
         var ship = campaign.Flagship;
-        DrawTrimmed($"{ship.Name}   /   {campaign.Spec(ship.Sector).Name}   /   {(ship.Docked ? "Docked" : "In flight")}   /   {ship.Cargo.Total} of {ship.Capacity} t aboard",
+        DrawTrimmed($"{ship.Name} · {campaign.Spec(ship.Sector).Name} · {(ship.Docked ? "Docked" : "In flight")} · {ship.Cargo.Total} of {ship.Capacity} t aboard",
             156, 219, 1120, 18, Ink.Dim);
 
         void Tile(int index, string title, string detail, Mark icon, Action open, string? locked = null)
@@ -111,19 +111,16 @@ internal sealed partial class FarClaimGame
             var hot = HasKeyboardFocus(box, label) || (!controllerActive || menuPointer != null) && box.Contains(cursor.ToPoint());
             nextHotspots.Add(new(box, label, () => { SetControllerPanel(); open(); }, locked == null,
                 DisabledReason: locked, AccessibleText: $"{title}. {detail}"));
-            draw.Rect(box.X, box.Y, box.Width, box.Height,
-                hot ? Ink.Mix(Ink.Raised, Cyan, .16f) : locked == null ? Ink.Raised : Ink.Inset);
+            Fill(box, hot ? Ink.Select : locked == null ? Ink.Raised : Ink.Inset);
             if (hot)
             {
-                draw.AaRect(box.X, box.Y, box.Width, box.Height, Ink.Amber, 2);
+                Frame(box, Ink.Amber, 2);
                 if (locked != null) disabledHint = (box, locked);
                 else PadIcon(PadLabel(Buttons.A), box.Right - 45, box.Y + 30);
             }
-            var accent = locked != null ? Ink.Dim : hot ? Ink.Amber : Cyan;
-            draw.Rect(box.Left, box.Top, 4, box.Height, accent);
-            DrawMark(locked != null ? Mark.Lock : icon, new(box.X + 39, box.Y + 44), 16, accent);
-            draw.Head(title, box.X + 74, box.Y + 22, TextSizeInside(draw.Display, title, 33, 232, 43), Ink.Text);
-            DrawTrimmed(detail, box.X + 23, box.Y + 85, 322, 17, hot ? Ink.Text : Ink.Dim);
+            DrawMark(locked != null ? Mark.Lock : icon, new(box.X + 39, box.Y + 44), 15, locked != null ? Ink.Dim : Ink.Text);
+            draw.Head(title, box.X + 74, box.Y + 26, TextSizeInside(draw.Display, title, 30, 232, 43), locked != null ? Ink.Dim : Ink.Text);
+            DrawTrimmed(detail, box.X + 23, box.Y + 85, 322, 17, Ink.Dim);
         }
         Tile(0, "Pilot", "Fly your ship", Mark.Pilot, () => Navigate(Deck.Cockpit));
         Tile(1, "Atlas", "Plan a route", Mark.Atlas, () => Navigate(Deck.Atlas));
@@ -142,8 +139,7 @@ internal sealed partial class FarClaimGame
         });
         Tile(8, "Settings", "Controls, audio and display", Mark.Menu, OpenSettings);
         if (controllerActive)
-            Control(new(1030, 160, 254, 48), "BUTTON LAYOUT", OpenControllerLayout,
-                glyph: Mark.Menu, shortcut: PadLabel(Buttons.X), visible: "Button layout");
+            Control(new(1030, 160, 254, 48), "BUTTON LAYOUT", OpenControllerLayout, shortcut: PadLabel(Buttons.X), visible: "Button layout");
     }
 
     private void DrawFitReview(FitReview review)
@@ -161,10 +157,10 @@ internal sealed partial class FarClaimGame
         var after = Campaign.DescribeFlight(ship.Hull, plan, ship.Payload);
         var title = $"Fit {spec.Name}?";
         draw.Head(title, 151, 158, TextSizeInside(draw.Display, title, 49, 1120, 61), Ink.Text);
-        DrawTrimmed($"{ship.Name}   /   {spec.Effect}", 155, 231, 1120, 20, Cyan);
-        Section("WHAT CHANGES", 155, 299, Ink.Dim, Mark.Drive);
-        Section("NOW", 618, 299, Ink.Dim, Mark.Pilot);
-        Section("AFTER INSTALL", 954, 299, Ink.Amber, Mark.Check);
+        DrawTrimmed($"{ship.Name} · {spec.Effect}", 155, 231, 1120, 18, Ink.Dim);
+        Label("WHAT CHANGES", 156, 306);
+        Label("NOW", 619, 306);
+        Label("AFTER INSTALL", 955, 306);
         void Row(int y, string name, string from, string to)
         {
             draw.Rect(155, y - 9, 1128, 1, Ink.Line);
@@ -175,7 +171,7 @@ internal sealed partial class FarClaimGame
         Row(346, spec.Slot.ToString(), old is { } previous ? Catalog.Part(previous).Name : "Empty", spec.Name);
         Row(395, "Power used / available", $"{Catalog.Draw(ship.Fit)} / {Catalog.Part(ship.Fit.Core).Rating}", $"{Catalog.Draw(plan)} / {Catalog.Part(plan.Core).Rating}");
         if (spec.Slot == Slot.Drive)
-            Row(444, "Acceleration", $"{before.ColdAcceleration:0.#} u/s^2", $"{after.ColdAcceleration:0.#} u/s^2");
+            Row(444, "Acceleration", $"{before.ColdAcceleration:0.#} u/s²", $"{after.ColdAcceleration:0.#} u/s²");
         else if (spec.Slot == Slot.Hold)
             Row(444, "Cargo capacity", $"{ship.Capacity} t", $"{Catalog.Ship(ship.Hull).EffectiveCargoCapacity(spec)} t");
         else
@@ -184,14 +180,14 @@ internal sealed partial class FarClaimGame
         Row(542, "Credits", $"{campaign.Credits:N0} cr", $"{(long)campaign.Credits - cost:N0} cr");
         var note = tradeIn ? "Full trade-in" : offer.FromSpares ? "From yard spares" :
             offer.ToSpares ? "Old part goes to yard spares" : old == null ? "New part" : "Market trade-in";
-        DrawTrimmed(reason ?? $"{note}   ·   {(cost < 0 ? "Refund" : "Cost")} {Math.Abs((long)cost):N0} cr", 155, 592, 1126, 19, reason == null ? Ink.Text : Ink.Red);
-        Control(new(155, 647, 497, 62), "KEEP CURRENT", () => SetControllerPanel(), glyph: Mark.Pilot);
+        DrawTrimmed(reason ?? $"{note} · {(cost < 0 ? "Refund" : "Cost")} {Math.Abs((long)cost):N0} cr", 155, 592, 1126, 19, reason == null ? Ink.Text : Ink.Red);
+        Control(new(155, 647, 497, 62), "KEEP CURRENT", () => SetControllerPanel());
         Control(new(676, 647, 609, 62), "INSTALL PART", () =>
         {
             SetControllerPanel();
             if (tradeIn) Apply(exchange);
             else Apply(new Equip(ship.Id, part));
-        }, reason == null, glyph: Mark.Check, disabledReason: reason,
+        }, reason == null, style: ControlStyle.Primary, disabledReason: reason,
             accessibleText: $"Install {spec.Name} on {ship.Name}. Balance {(long)campaign.Credits - cost:N0} credits.");
     }
 }

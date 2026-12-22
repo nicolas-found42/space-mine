@@ -108,25 +108,6 @@ internal sealed partial class FarClaimGame
             Ink.Alpha(work.ToolsRunning ? Cyan : Ink.Amber, 140), 8f, 1.2f);
     }
 
-    private void DrawYardGantry(Rectangle rail, YardWorkStatus work)
-    {
-        var progress = work.WorkFraction;
-        var travel = work.ToolsRunning && !reducedMotion && !planningPaused
-            ? 2.1f * MathF.Sin(worldTime * (.8f + work.Assessment.WorkPerSecond * .44f))
-            : 0;
-        var x = rail.Left + 39 + progress * (rail.Width - 78) + travel;
-        var active = work.ToolsRunning && !planningPaused;
-        var tint = active && !work.UpkeepLimited ? Cyan : Ink.Amber;
-        var top = rail.Y + rail.Height * .23f;
-        var bottom = rail.Y + rail.Height * .77f;
-        draw.Line(new(x, top), new(x, bottom), Ink.Alpha(tint, 140), 2);
-        draw.Rect(x - 8, top - 3, 16, 6, tint);
-        draw.Rect(x - 8, bottom - 3, 16, 6, tint);
-        draw.Circle(new(x, rail.Center.Y), 4, tint, 1.5f, 8);
-        if (active && !reducedMotion && !settings.LowFlash)
-            draw.Glow(new(x, rail.Center.Y), 12 + MathF.Abs(travel) * 4, Ink.Alpha(tint, 90));
-    }
-
     private bool DrawAtlasYardWork(SectorId id, Port port, int y)
     {
         if (port.Build is not { Buyer: Banner.Freehold }) return false;
@@ -135,7 +116,7 @@ internal sealed partial class FarClaimGame
         var color = work.ToolsRunning ? Ink.Mint : Ink.Amber;
         DrawTrimmed($"{Catalog.Ship(project.Hull).Name.ToUpperInvariant()} · {project.Work}/{project.WorkTarget} WORK",
             1036, y, 347, 13, color);
-        DrawTrimmed(YardSupplyHint(id, work), 1036, y + 18, 347, 12, Ink.Dim);
+        DrawTrimmed(YardSupplyHint(id, work), 1036, y + 18, 347, 13, Ink.Dim);
         return true;
     }
 }

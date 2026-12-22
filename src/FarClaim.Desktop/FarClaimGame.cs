@@ -1305,6 +1305,7 @@ internal sealed partial class FarClaimGame : Game
                 (int)dossierLimit);
             atlasOverviewViewport = FitRegion(new(body.X, body.Y + 58, body.Width - dossierWidth - 14, body.Height - 116),
                 AtlasChartSource.Width, AtlasChartSource.Height);
+            atlasOverviewViewport.Y = body.Y + 72;
             body = new(body.Right - dossierWidth, body.Y, dossierWidth, body.Height);
         }
         atlasBodyViewport = FitRegion(body, atlasBodySource.Width, atlasBodySource.Height);
@@ -1377,7 +1378,7 @@ internal sealed partial class FarClaimGame : Game
             var map = atlasOverviewViewport;
             var name = campaign.Spec(selectedSector).Name;
             draw.Begin();
-            Section("SELECTED SECTOR", map.X, map.Y - 60, Cyan, Mark.Atlas);
+            Section("SELECTED SECTOR", map.X, map.Y - 60);
             draw.Head(name, map.X, map.Y - 39, 31, Ink.Text);
             if (routeDraft is null && postureDraft is null)
                 DrawMapFocusHint(map.Right, MapMarkerHasFocus && map.Width < 380 ? map.Bottom + 40 : map.Y - 63);
@@ -1398,14 +1399,27 @@ internal sealed partial class FarClaimGame : Game
         }
         if (toastSeconds <= 0) return;
         var tone = ToastTint;
-        var fit = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(toast, 14)) + 49, 220, width - 32);
-        var box = new Rectangle((width - fit) / 2, height - 28, fit, 24);
+        var box = NoticeBounds(width, height);
         draw.Begin();
-        CutFill(box, 5, Instrument);
-        CutOutline(box, 5, tone);
-        DrawMark(toastGood ? Mark.Radio : Mark.Warning, new(box.X + 14, box.Center.Y), 6, tone);
-        DrawTrimmed(toast, box.X + 30, box.Y + 3, box.Width - 40, 14, Ink.Text);
+        Fill(box, Instrument);
+        Frame(box, tone);
+        DrawTrimmed(toast, box.X + 12, box.Y + 3, box.Width - 22, 14, Ink.Text);
         draw.End();
+    }
+
+    private Rectangle NoticeBounds(int width, int height)
+    {
+        var fit = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(toast, 14)) + 26, 120, width - 32);
+        return new((width - fit) / 2, height - 28, fit, 24);
+    }
+
+    // Where the toast sits in the window, whether or not one is showing.
+    private Rectangle PresentedToast(int width, int height)
+    {
+        if (stackedAtlas || AdaptiveConsole) return NoticeBounds(width, height);
+        var box = ToastBounds();
+        var scale = viewport.Width / (float)Width;
+        return new(viewport.X + (int)(box.X * scale), viewport.Y + (int)(box.Y * scale), (int)MathF.Ceiling(box.Width * scale), (int)MathF.Ceiling(box.Height * scale));
     }
 
     private void KeepPilotInFrame(Ship ship)
@@ -1661,6 +1675,7 @@ internal sealed partial class FarClaimGame : Game
     {
         var began = Stopwatch.GetTimestamp();
         ProbeBeginDraw();
+        LearnNames();
         if (benchmarkProbe) OnBenchmarkDraw(began);
         if (art.RefreshPalette(campaign)) ClearFragmentTextures();
         art.BeginModels();
@@ -1716,14 +1731,13 @@ internal sealed partial class FarClaimGame : Game
                 var label = board is null ? $"BOARD {prize.Name} · 1 CREW" :
                     $"BOARDING · {(Campaign.BoardingTicks - (campaign.State.Tick - board.StartedAt)) / 60f:0.0}s";
                 Control(CharterAction, label, () => Apply(new BoardShip(prize.Id)), board is null,
-                    style: ControlStyle.Hazard, glyph: Mark.Assault, disabledReason: "Stay within 240 u until capture.");
+                    style: ControlStyle.Hazard, disabledReason: "Stay within 240 u until capture.");
             }
             else if (practice == null && campaign.RevocationSecondsLeft is { } review)
                 Control(CharterAction, $"CHARTER REVIEW {review / 60}:{review % 60:00} [F3]", () => Navigate(Deck.Charter),
-                    style: ControlStyle.Hazard, glyph: Mark.Warning);
+                    style: ControlStyle.Hazard);
             else if (practice == null && ShowCharterAward)
-                Control(CharterAction, "CHARTER AWARD", () => Navigate(Deck.Charter), style: ControlStyle.Primary,
-                    glyph: Mark.Charter, shortcut: CharterKey.Length == 0 ? null : CharterKey);
+                Control(CharterAction, "CHARTER AWARD", () => Navigate(Deck.Charter), style: ControlStyle.Primary, shortcut: CharterKey.Length == 0 ? null : CharterKey);
             if (!promoProbe && deck is not (Deck.Recovery or Deck.Setup or Deck.Ending or Deck.FirstRun))
             {
                 if (practice is { } run) DrawDrillScore(run);
@@ -1732,14 +1746,15 @@ internal sealed partial class FarClaimGame : Game
             }
             if (!promoProbe && !stackedAtlas && !AdaptiveConsole) DrawToast();
             if (!promoProbe && whatsNewOpen) DrawWhatsNew();
-            if (!promoProbe && clampLeft > 0 && (deck == Deck.Cockpit || clamping && deck == Deck.Station)) DrawBerthClamps();
+            if (!promoProbe && clampLeft > 0 && deck == Deck.Cockpit && !clamping) DrawBerthClamps();
             draw.End();
         }
         if (directDossier) RenderDossierFrame();
         if (stackedAtlas && !atlasDossier)
             nextHotspots.RemoveAll(hotspot => hotspot.Rect.Top >= AtlasMastheadHeight && !AtlasChartSource.Contains(hotspot.Rect));
         if (portraitConsole && consolePane != ConsolePane.Overview)
-            nextHotspots.RemoveAll(hotspot => hotspot.Rect.Top >= ConsoleToolbarSource.Bottom && !consoleSource.Contains(hotspot.Rect));
+            nextHotspots.RemoveAll(hotspot => hotspot.Rect.Top >= ConsoleToolbarSource.Bottom &&
+                !consoleSource.Contains(hotspot.Rect) && !ConsolePaneSource.Contains(hotspot.Rect));
         var previous = focus >= 0 && focus < hotspots.Count ? hotspots[focus] : null;
         focus = previous is null ? -1 : nextHotspots.FindIndex(item =>
             item.Focusable && item.Rect == previous.Rect && item.Label == previous.Label);

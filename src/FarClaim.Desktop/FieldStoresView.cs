@@ -12,9 +12,9 @@ internal sealed partial class FarClaimGame
         {
             FieldStoresCondition.Short or FieldStoresCondition.DepotDry => Ink.Amber,
             FieldStoresCondition.Exempt => Ink.Dim,
-            FieldStoresCondition.Drawing => Cyan,
-            _ => Ink.Mint
+            FieldStoresCondition.Drawing => Ink.Dim,
+            _ => Ink.Dim
         };
-        DrawTrimmed(stores.Summary, x, y, 220, 12, tone);
+        DrawTrimmed(stores.Summary, x, y, 205, 14, tone);
     }
 }

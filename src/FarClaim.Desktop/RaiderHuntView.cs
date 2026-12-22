@@ -13,7 +13,7 @@ internal sealed partial class FarClaimGame
     {
         if (ship.Hunt is { } hunt)
             DrawTrimmed($"HUNTING {campaign.RaiderHuntLabel(hunt.Fleet).ToUpperInvariant()} · {campaign.Spec(hunt.Sector).Mark}",
-                489, y - 20, 880, 13, Ink.Red);
+                489, y - 20, 880, 13, Ink.Text);
         var fleets = campaign.RaiderFleets;
         if (fleets.Count == 0)
         {
@@ -25,10 +25,10 @@ internal sealed partial class FarClaimGame
         var blocker = Campaign.CanHunt(ship) ? null : "NEEDS A CREWED ARMED HULL";
         var label = Campaign.RaiderFleetLabel(target).ToUpperInvariant();
         Control(new(489, y, 440, 32), $"HUNT · {label}", () => Apply(new HuntRaiderFleet(target.Id, Ship: ship.Id)),
-            blocker is null, ship.Hunt?.Fleet == target.Id, glyph: Mark.Battery, tint: Ink.Red, disabledReason: blocker);
+            blocker is null, ship.Hunt?.Fleet == target.Id, disabledReason: blocker);
         var squad = campaign.State.Squadrons?.Find(squadron => squadron.Members.Contains(ship.Id));
         Control(new(937, y, 330, 32), squad is null ? "SQUADRON HUNT" : $"SQUADRON HUNT · {squad.Name}", () =>
-            Apply(new HuntRaiderFleet(target.Id, Squadron: squad!.Id)), squad is not null, glyph: Mark.Fleet,
+            Apply(new HuntRaiderFleet(target.Id, Squadron: squad!.Id)), squad is not null,
             disabledReason: "SHIP IS NOT IN A SQUADRON");
         Control(new(1275, y, 94, 32), "NEXT", () => huntFleetOffset = (index + 1) % fleets.Count,
             fleets.Count > 1, disabledReason: "ONLY ONE FLOTILLA");

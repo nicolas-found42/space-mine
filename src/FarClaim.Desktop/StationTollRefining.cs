@@ -14,13 +14,13 @@ internal sealed partial class FarClaimGame
                 campaign.TollSecondsLeft > 0 ? $"TOLL BATCH · {batch.Alloy} T ALLOY IN {campaign.TollSecondsLeft}s" :
                 ship.Capacity - ship.Payload < batch.Alloy ? $"CLEAR {batch.Alloy} T HOLD TO COLLECT" :
                 $"DOCK TO COLLECT {batch.Alloy} T ALLOY";
-            DrawTrimmed(text, x, y + 5, 240, 12, Ink.Amber);
+            DrawTrimmed(text, x, y + 5, 240, 13, Ink.Amber);
             return;
         }
         var quote = campaign.QuoteTollRefining(at);
         var label = quote.Ore >= 2 ? $"TOLL {quote.Ore} T · {quote.Toll} CR" : "TOLL REFINE ORE";
         Control(new(x, y, 236, 27), label, () => Apply(new TollRefine(at)), quote.Blocker is null,
-            style: ControlStyle.Secondary, glyph: Mark.Refinery, disabledReason: quote.Blocker,
+            style: ControlStyle.Secondary, disabledReason: quote.Blocker,
             accessibleText: quote.Ore >= 2
                 ? $"Toll refine {quote.Ore} tonnes of ore into {quote.Alloy} tonnes of alloy for {quote.Toll} credits"
                 : "Toll refine ore");

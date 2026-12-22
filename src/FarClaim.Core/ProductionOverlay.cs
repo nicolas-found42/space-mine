@@ -31,16 +31,16 @@ public sealed record ProductionOverlay(Material Commodity, int WindowSeconds, IR
         if (port.Has(Facility.Refinery))
             parts.Add(material switch
             {
-                Material.Ore => "REFINES ORE → ALLOY",
-                Material.Ice => "REFINES FUEL ICE → CELLS",
+                Material.Ore => "REFINED TO ALLOY",
+                Material.Ice => "REFINED TO CELLS",
                 Material.Alloy or Material.Cells => "REFINERY OUTPUT",
                 _ => "REFINERY STOCK"
             });
-        if (port.Has(Facility.Shipyard)) parts.Add("SHIPYARD USES ALLOY+CELLS");
-        if (port.Has(Facility.Relay)) parts.Add(material == Material.Cells ? "RELAY BURNS CELLS" : "RELAY DEPOT");
-        if (port.Has(Facility.Battery) && material == Material.Cells) parts.Add("BATTERY CELL RESERVE");
-        if (port.Has(Facility.Exchange)) parts.Add("EXCHANGE DEMAND");
-        return parts.Count == 0 ? $"NO {material} RECIPE" : string.Join(" · ", parts);
+        if (port.Has(Facility.Shipyard) && material is Material.Alloy or Material.Cells) parts.Add("SHIPYARD");
+        if (port.Has(Facility.Relay) && material == Material.Cells) parts.Add("RELAY");
+        if (port.Has(Facility.Battery) && material == Material.Cells) parts.Add("BATTERY");
+        if (port.Has(Facility.Exchange)) parts.Add("EXCHANGE");
+        return parts.Count == 0 ? "NOT USED AT THIS PORT" : string.Join(" · ", parts);
     }
 }
 

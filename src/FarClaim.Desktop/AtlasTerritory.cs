@@ -10,13 +10,14 @@ internal sealed partial class FarClaimGame
 {
     private const int TerritoryCell = 8;
     private const float TerritoryReach = 128f;
-    private static readonly Rectangle TerritoryArea = new(62, 232, 914, 550);
+    private static readonly Rectangle TerritoryArea = new(62, 248, 914, 544);
     private static readonly int TerritoryColumns = TerritoryArea.Width / TerritoryCell + 1;
     private static readonly int TerritoryRows = TerritoryArea.Height / TerritoryCell + 1;
     private Campaign? territoryCampaign;
     private sbyte[] TerritoryNearest = [];
     private readonly Banner?[] territoryControllers = new Banner?[Catalog.SectorCount];
     private readonly List<(Banner Banner, Vector2 A, Vector2 B)> territorySegments = [];
+    private readonly List<(Banner Banner, Rectangle Area)> territoryFill = [];
     private bool territoryTraced;
 
     private sbyte[] BuildTerritoryNearest()
@@ -70,9 +71,19 @@ internal sealed partial class FarClaimGame
     {
         territoryTraced = true;
         territorySegments.Clear();
+        territoryFill.Clear();
         foreach (var banner in Catalog.Banners)
         {
             if (Array.IndexOf(territoryControllers, banner) < 0) continue;
+            for (var row = 0; row < TerritoryRows; row++)
+            for (var column = 0; column < TerritoryColumns; column++)
+            {
+                if (!Owns(column, row, banner)) continue;
+                var from = column;
+                while (column + 1 < TerritoryColumns && Owns(column + 1, row, banner)) column++;
+                territoryFill.Add((banner, new(TerritoryArea.X + from * TerritoryCell - TerritoryCell / 2,
+                    TerritoryArea.Y + row * TerritoryCell - TerritoryCell / 2, (column - from + 1) * TerritoryCell, TerritoryCell)));
+            }
             for (var row = 0; row + 1 < TerritoryRows; row++)
             for (var column = 0; column + 1 < TerritoryColumns; column++)
             {
@@ -109,13 +120,11 @@ internal sealed partial class FarClaimGame
     private bool Owns(int column, int row, Banner banner) =>
         TerritoryNearest[row * TerritoryColumns + column] is var sector and >= 0 && territoryControllers[sector] == banner;
 
-    private void DrawTerritoryBorders()
+    // A flat wash and one border per controller.
+    private void DrawTerritory()
     {
-        foreach (var (banner, a, b) in TerritoryBorders())
-        {
-            var tint = AtlasBoard.BannerColor(banner);
-            draw.Line(a, b, Ink.Alpha(tint, 52), 5f);
-            draw.Line(a, b, Ink.Alpha(tint, 190), 1.5f);
-        }
+        var borders = TerritoryBorders();
+        foreach (var (banner, area) in territoryFill) draw.Box(area, Ink.Alpha(AtlasBoard.BannerColor(banner), 26));
+        foreach (var (banner, a, b) in borders) draw.Line(a, b, Ink.Alpha(AtlasBoard.BannerColor(banner), 170), 1.5f);
     }
 }

@@ -73,6 +73,10 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("The cockpit did not show the charter review countdown.");
                 if (hotspots.Single(item => item.Label == "QUICK-CUT RADIAL").Rect.Intersects(CharterAction))
                     throw new InvalidOperationException("The charter action intercepted a cutter control.");
+                Navigate(Deck.Charter);
+                captureNext = "172a-charter-office-under-review";
+                break;
+            case 75:
                 campaign.State.Tick = (Campaign.RevocationGraceSeconds + 10) * Campaign.TicksPerSecond;
                 campaign.State.InsolventSince = campaign.State.Tick - (Campaign.RevocationGraceSeconds - 1) * Campaign.TicksPerSecond;
                 for (var tick = 0; tick < 2 * Campaign.TicksPerSecond; tick++) RunTicks(Campaign.StepTime, default);
@@ -82,7 +86,7 @@ internal sealed partial class FarClaimGame
                 campaign.State.Config.Ironman = true;
                 captureNext = "173-ironman-revocation";
                 break;
-            case 75:
+            case 76:
                 if (hotspots.Any(item => item.Label == "FLY ON [ENTER]") || hotspots.All(item => item.Label != "RETURN TO TITLE [ENTER]"))
                     throw new InvalidOperationException("The Ironman revocation offered a way back into the campaign.");
                 ReadInput(0, default, default, true);
@@ -97,7 +101,7 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Cockpit);
                 RunTicks(Campaign.StepTime, default);
                 break;
-            case 76:
+            case 77:
                 if (deck != Deck.Ending || hotspots.All(item => item.Label != "FLY ON [ENTER]"))
                     throw new InvalidOperationException("A standard revocation did not offer to fly on.");
                 ReadInput(0, default, default, true);
@@ -106,7 +110,7 @@ internal sealed partial class FarClaimGame
                     throw new InvalidOperationException("Fly On did not close a standard revocation.");
                 Console.WriteLine("Charter review counted down in the cockpit; Ironman revocation stayed final; standard revocation flew on.");
                 break;
-            case 77:
+            case 78:
                 campaign = Campaign.Legacy();
                 campaign.Flagship.Docked = true;
                 campaign.Of(Banner.Freehold).Losses = 1;
@@ -120,13 +124,13 @@ internal sealed partial class FarClaimGame
                 service = ServicePage.Exchange;
                 Navigate(Deck.Station);
                 break;
-            case 78:
+            case 79:
                 if (hotspots.Find(item => item.Label == "FREIGHT CONTRACTS") is not { Enabled: true })
                     throw new InvalidOperationException("The exchange did not point to the relief haul.");
                 click("FREIGHT CONTRACTS");
                 captureNext = "174-relief-haul";
                 break;
-            case 79:
+            case 80:
                 click("ACCEPT RELIEF HAUL");
                 if (campaign.State.Relief is not { Phase: ReliefPhase.Loaded })
                     throw new InvalidOperationException("The freight office did not load the relief crates.");
@@ -134,15 +138,15 @@ internal sealed partial class FarClaimGame
                 setup.RelaxedDeadlines = false;
                 Navigate(Deck.Setup);
                 break;
-            case 80:
-                if (hotspots.Find(item => item.Rect.Y == 255 + 8 * 52 && item.Label == "OFF") is not { } relaxed)
+            case 81:
+                if (hotspots.Find(item => item.Label == "RELAXED DEADLINES") is not { } relaxed)
                     throw new InvalidOperationException("The setup chart did not offer relaxed deadlines.");
                 relaxed.Activate();
                 if (!setup.RelaxedDeadlines || !PreviewConfig().RelaxedDeadlines)
                     throw new InvalidOperationException("The relaxed deadline toggle did not reach the launch chart.");
                 captureNext = "175-setup-relaxed-deadlines";
                 break;
-            case 81:
+            case 82:
                 setup.RelaxedDeadlines = false;
                 Console.WriteLine("Setup chart toggled relaxed deadlines into the launch config.");
                 campaign = Campaign.Legacy();
@@ -153,14 +157,14 @@ internal sealed partial class FarClaimGame
                 OpenEmbassy(selectedSector, Banner.Vesper);
                 toastSeconds = 0;
                 break;
-            case 82:
+            case 83:
                 if (postureDraft is not { Embassy: true, Banner: Banner.Vesper })
                     throw new InvalidOperationException("The Atlas did not open the Vesper embassy.");
                 if (hotspots.Find(item => item.Label == $"LAUNCH INTEL PROBE · {campaign.ScanProbePrice} CR") is null)
                     throw new InvalidOperationException("The embassy probe button did not quote credits with no sensor kit.");
                 captureNext = "176-embassy-standing";
                 break;
-            case 83:
+            case 84:
                 var refinery = campaign.At(Catalog.Home).Port!;
                 refinery.Facilities |= Facilities.Refinery;
                 refinery.Specialization = HubSpecialization.Industrial;
@@ -173,15 +177,15 @@ internal sealed partial class FarClaimGame
                 toastSeconds = 0;
                 Navigate(Deck.Station);
                 break;
-            case 84:
+            case 85:
                 captureNext = "177-refinery-sensor-kits";
                 break;
-            case 85:
+            case 86:
                 selectedSector = campaign.State.Sectors.First(sector => sector.Port?.Owner == Banner.Vesper).Id;
                 Navigate(Deck.Atlas);
                 OpenEmbassy(selectedSector, Banner.Vesper);
                 break;
-            case 86:
+            case 87:
                 if (hotspots.Find(item => item.Label == "LAUNCH INTEL PROBE · 1 SENSOR KIT") is not { Enabled: true } launch)
                     throw new InvalidOperationException("The embassy probe button did not offer the stocked sensor kit: " + string.Join(" | ", hotspots.Select(item => item.Label)) + $" deck={deck} kits={campaign.SensorKitsStocked}");
                 var credits = campaign.Credits;
@@ -205,32 +209,32 @@ internal sealed partial class FarClaimGame
                 toastSeconds = 0;
                 Navigate(Deck.Station);
                 break;
-            case 87:
+            case 88:
                 if (hotspots.Find(item => item.Label == "TOLL 20 T · 30 CR") is not { Enabled: true } toll)
                     throw new InvalidOperationException("The foreign refinery row did not offer a toll for the flagship's ore.");
                 captureNext = "178-toll-refining-offer";
                 break;
-            case 88:
+            case 89:
                 hotspots.Find(item => item.Label == "TOLL 20 T · 30 CR")!.Activate();
                 if (campaign.State.TollBatch is not { Alloy: 10 } || campaign.Credits != 470)
                     throw new InvalidOperationException("The toll button did not start a paid batch.");
                 toastSeconds = 0;
                 break;
-            case 89:
+            case 90:
                 captureNext = "179-toll-batch-running";
                 Console.WriteLine("Toll refining took the flagship's ore and fee at a Meridian refinery.");
                 break;
-            case 90:
+            case 91:
                 selectedSector = Catalog.Home;
                 service = ServicePage.Shipyard;
                 Navigate(Deck.Station);
                 if (campaign.QuoteCrewHire(Catalog.Home, 6) is not { Count: 6, Rested: 8, Pool: 8 })
                     throw new InvalidOperationException("The Home yard did not quote a rested crew pool.");
                 break;
-            case 91:
+            case 92:
                 captureNext = "180-yard-crew-quote";
                 break;
-            case 92:
+            case 93:
                 campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 campaign.Of(Banner.Freehold).Credits = 3000;
@@ -252,14 +256,14 @@ internal sealed partial class FarClaimGame
                 toastSeconds = 0;
                 Navigate(Deck.Station);
                 break;
-            case 93:
+            case 94:
                 var torchOffer = campaign.QuoteRefit(campaign.Flagship, Module.Torch);
                 if (torchOffer is not { FromSpares: true, NetCost: 0 })
                     throw new InvalidOperationException($"The torch row did not quote the yard spare: {torchOffer}.");
                 captureNext = "181-yard-spare-parts";
                 Console.WriteLine("The Home yard stored a removed torch and quoted it back from spares at no charge.");
                 break;
-            case 94:
+            case 95:
                 campaign = Campaign.Legacy();
                 SelectShip(campaign.Flagship);
                 var belt = campaign.At(Catalog.Home);
@@ -281,8 +285,6 @@ internal sealed partial class FarClaimGame
                 exchangeLedgerOpen = true;
                 toastSeconds = 0;
                 Navigate(Deck.Station);
-                break;
-            case 95:
                 captureNext = "182-seam-renewal-ledger";
                 Console.WriteLine("A long-stripped Home belt renewed a seam and the exchange ledger lists it.");
                 break;

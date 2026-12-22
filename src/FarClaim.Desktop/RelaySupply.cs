@@ -58,7 +58,7 @@ internal sealed partial class FarClaimGame
         return idle != priorIdle ? idle : hops < prior.Hops;
     }
 
-    private static string SupplyHops(int hops) => $"{hops} FUEL {(hops == 1 ? "HOP" : "HOPS")}";
+    private static string SupplyHops(int hops) => Counted(hops, "FUEL HOP");
 
     private void DrawRelayRecovery(Sector sector, Port port)
     {
@@ -67,20 +67,21 @@ internal sealed partial class FarClaimGame
         var cellsAboard = AvailableConstructionCargo(ship).Cells;
         if (here && ship.Docked && (cellsAboard > 0 || port.Has(Facility.Exchange) && port.MarketStock.Cells > 0))
         {
-            Control(new(1035, 665, 349, 32), "OPEN FLUX CELL TICKET", () =>
+            Control(new(1035, 670, 349, 31), "OPEN FLUX CELL TICKET", () =>
             {
                 SelectFluxCellTicket();
                 Navigate(Deck.Station);
-            }, style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
+            }, style: ControlStyle.Primary, primaryFocus: true);
         }
         else if (cellsAboard > 0)
         {
-            Label("FLUX CELLS ABOARD · DOCK TO STORE", 1036, 667, Ink.Amber);
+            Label("FLUX CELLS ABOARD · DOCK TO STORE", 1036, 674, Ink.Amber);
         }
         else
         {
-            Control(new(1035, 665, 349, 32), "FIND FLUX CELLS", OpenFluxCellMarkets,
-                style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
+            // A crew that can haul the cells comes first; buying them is the fallback.
+            Control(new(1035, 670, 349, 31), "FIND FLUX CELLS", OpenFluxCellMarkets,
+                style: cellHaulOffered ? ControlStyle.Secondary : ControlStyle.Primary, primaryFocus: !cellHaulOffered);
         }
     }
 
@@ -126,9 +127,12 @@ internal sealed partial class FarClaimGame
         return route.Condition == RouteCondition.Ready && route.Approach.Length + route.Transfer.Length <= ship.Fuel;
     }
 
+    private bool cellHaulOffered;
+
     private int DrawRelaySupplyOffer(Sector destination, int y)
     {
         var (plan, blocker) = SuggestRelaySupply(destination);
+        cellHaulOffered = plan is not null;
         if (plan is not { } offer)
         {
             Label("No cell hauler assigned.", 1036, y);
@@ -147,7 +151,7 @@ internal sealed partial class FarClaimGame
                 return;
             }
             routeDraft = new(offer.Ship.Id, offer.Order, destination.Id, RouteField.Origin, RelaySupply: true);
-        }, style: ControlStyle.Primary, glyph: Mark.Cells, primaryFocus: true);
+        }, style: ControlStyle.Primary, primaryFocus: true);
         return y + 93;
     }
 
@@ -158,41 +162,34 @@ internal sealed partial class FarClaimGame
         var source = campaign.At(order.Source).Port;
         var inbound = campaign.Inventory(order.Destination, Material.Cells);
         var canSend = ValidateRelaySupply(draft.Ship, order);
-        draw.Head("Relay supply order", 1035, 245, 33, Ink.Text);
-        DrawTrimmed(ship?.Name ?? "CARRIER UNAVAILABLE", 1036, 297, 347, 18, Cyan);
-        DrawTrimmed(ship is null ? "Select another supply plan." :
-            $"ACTIVE ORDER · {ship.Order.Duty.ToString().ToUpperInvariant()}", 1036, 325, 347, 14, Ink.Dim);
-
-        Surface(new(1035, 357, 349, 66), Cyan);
-        Section("PICKUP DEPOT", 1048, 367, Cyan, Mark.Depot);
-        DrawTrimmed(campaign.Spec(order.Source).Name, 1048, 394, 215, 16, Ink.Text);
-        draw.Right($"{Math.Max(0, (source?.Stock.Cells ?? 0) - DepotHaulReserve)} T AVAILABLE", 1372, 394, 13, Ink.Mint);
-        DrawMark(Mark.Transit, new(1206, 438), 8, Cyan);
-
-        Surface(new(1035, 453, 349, 68), Ink.Amber);
-        Section("DELIVER FLUX CELLS", 1048, 463, Ink.Amber, Mark.Cells);
-        DrawTrimmed(campaign.Spec(order.Destination).Name, 1048, 491, 190, 16, Ink.Text);
-        draw.Right($"{order.StockTarget} T STOCK TARGET", 1372, 491, 13, Ink.Amber);
-
-        Label($"{inbound.Private} T IN DEPOT · {inbound.PrivateInbound} T BOOKED", 1036, 546, Cyan);
-        Label("Unpaid transfer between owned depots.", 1036, 574, Ink.Dim);
+        draw.Head("Relay supply order", 1035, 238, 32, Ink.Text);
+        InspectorFact(284, "Carrier", ship?.Name ?? "CARRIER UNAVAILABLE", Ink.Text);
+        InspectorFact(308, "Active order", ship is null ? "Select another supply plan." : ship.Order.Duty.ToString(), Ink.Text);
+        draw.Rect(1035, 338, 349, 1, Ink.Line);
+        Section("PICKUP DEPOT", 1036, 350);
+        InspectorFact(378, campaign.Spec(order.Source).Name, $"{Math.Max(0, (source?.Stock.Cells ?? 0) - DepotHaulReserve)} T AVAILABLE", Ink.Text);
+        Section("DELIVER FLUX CELLS", 1036, 418);
+        InspectorFact(446, campaign.Spec(order.Destination).Name, $"{order.StockTarget} T STOCK TARGET", Ink.Text);
+        InspectorFact(470, "In depot now", $"{inbound.Private} T · {inbound.PrivateInbound} T BOOKED", Ink.Text);
+        draw.Rect(1035, 500, 349, 1, Ink.Line);
         if (canSend)
         {
             var hops = routePreview.Approach.Length + routePreview.Transfer.Length;
-            Label($"{SupplyHops(hops)} TO DELIVER · {routePreview.Fuel} ABOARD", 1036, 607, Ink.Mint);
-            Label("Transmit to replace the active order.", 1036, 643, Ink.Amber);
+            InspectorFact(512, "Fuel to deliver", $"{SupplyHops(hops)} · {routePreview.Fuel} ABOARD", Ink.Text);
             if (ship is not null && HaulRoundTrip(ship.Banner, order.Source, order.Destination) is { } roundTrip)
             {
                 var cellYield = campaign.FuelHopsPerCell(ship, order.Source);
-                Label($"{roundTrip} HOPS ROUND TRIP · +{cellYield} PER SOURCE CELL", 1036, 681, Cyan);
-                Label($"AUTO-REFUEL AT {campaign.RefuelAt(ship)} HOPS OR LESS", 1036, 708, Ink.Dim);
+                InspectorFact(536, "Round trip", $"{roundTrip} HOPS · +{cellYield} per cell", Ink.Text);
+                InspectorFact(560, "Refuels at", $"{campaign.RefuelAt(ship)} HOPS OR LESS", Ink.Text);
             }
+            DrawWrapped("Moves your own stock, so it pays nothing. Replaces the active order.",
+                1036, 596, 346, 15, Ink.Dim);
         }
         else
-            Label("Plan changed · cancel to review.", 1036, 607, Ink.Amber);
+            Label("Plan changed. Cancel to review it again.", 1036, 512, Ink.Amber);
 
-        Control(new(1035, 756, 111, 44), "CANCEL", CancelRouteDraft, shortcut: "ESC");
-        Control(new(1157, 756, 227, 44), "TRANSMIT ORDER", () =>
+        Control(new(1035, 756, 143, 42), "CANCEL", CancelRouteDraft, shortcut: "ESC");
+        Control(new(1188, 756, 196, 42), "TRANSMIT ORDER", () =>
         {
             if (!ValidateRelaySupply(draft.Ship, order))
             {

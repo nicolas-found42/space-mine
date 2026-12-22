@@ -250,16 +250,15 @@ internal sealed partial class FarClaimGame
         var chapter = lessonIndex / LessonsPerChapter;
         var first = chapter * LessonsPerChapter;
         var lesson = Briefing(lessonIndex);
-        Surface(new(104, 72, 1232, 750), Cyan);
-        Section("FAR CLAIM    /    TRAINING CAMPAIGN", 152, 113, Ink.Amber, Mark.Pilot);
+        Surface(new(104, 72, 1232, 750));
+        Label("TRAINING CAMPAIGN", 152, 117);
         draw.Head(Chapters[chapter], 149, 152, 46, Ink.Text);
         var finished = lessonIndex == 23 && campaign.State.RatificationRecord != null && CurrentLesson() == 23;
-        draw.Right(finished ? "COMPLETE" : $"{lessonIndex + 1:00}  /  {Lessons.Length}", 1284, 170, 20, finished ? Ink.Mint : Cyan);
+        draw.Right(finished ? "COMPLETE" : $"{lessonIndex + 1} / {Lessons.Length}", 1284, 170, 20, finished ? Ink.Mint : Ink.Dim);
         if (CanReviewCompany)
-            Control(new(570, 145, 254, 54), "COMPANY PLAN", ToggleCompanyPlan, tint: Cyan,
+            Control(new(570, 145, 254, 54), "COMPANY PLAN", ToggleCompanyPlan,
                 shortcut: controllerActive ? PadLabel(Buttons.X) : null);
-        Control(new(840, 145, 284, 54), "FIELD NOTES", () => { fieldNotes = true; focus = -1; },
-            glyph: Mark.Pilot, shortcut: controllerActive ? PadLabel(Buttons.Y) : null);
+        Control(new(840, 145, 284, 54), "FIELD NOTES", () => { fieldNotes = true; focus = -1; }, shortcut: controllerActive ? PadLabel(Buttons.Y) : null);
         for (var i = 0; i < Chapters.Length; i++)
         {
             var tab = i;
@@ -271,14 +270,23 @@ internal sealed partial class FarClaimGame
             var page = i;
             var done = LessonMet(i);
             Control(new(151, 322 + (i - first) * 55, 386, 47), $"LESSON {i + 1}", () => lessonIndex = page,
-                selected: i == lessonIndex, glyph: done ? Mark.Check : Mark.None,
-                visible: $"{i + 1:00}   {Lessons[i]}");
+                selected: i == lessonIndex, style: ControlStyle.Item, visible: "", accessibleText: $"{i + 1}. {Lessons[i]}{(done ? ", done" : "")}");
+            var row = new Rectangle(151, 322 + (i - first) * 55, 386, 47);
+            if (i == lessonIndex)
+            {
+                Fill(row, Ink.Select);
+                Frame(row, Ink.Amber);
+            }
+            else draw.Rect(row.X, row.Bottom + 3, row.Width, 1, Ink.Line);
+            draw.Text($"{i + 1}", row.X + 14, row.Y + 14, 16, i == lessonIndex ? Ink.Text : Ink.Dim);
+            DrawTrimmed(Lessons[i], row.X + 50, row.Y + 14, 276, 16, Ink.Text);
+            if (done) DrawMark(Mark.Check, new(row.Right - 20, row.Center.Y), 8, Ink.Mint);
         }
         var goal = LessonMet(lessonIndex) ? "DONE" : "GOAL";
-        Section(goal, 578, 327, Ink.Mint, Mark.Charter);
-        DrawTrimmed(lesson.Goal, 674, 326, 600, 18, Ink.Text);
-        var y = 367 + DrawGuideParagraph(lesson.Why, 578, 367, 696, 16, Ink.Text);
-        DrawGuideParagraph(lesson.How, 578, y + 12, 696, 16, Cyan);
+        draw.Text(goal, 578, 327, 16, goal == "DONE" ? Ink.Mint : Ink.Dim);
+        DrawTrimmed(lesson.Goal, 640, 325, 634, 18, Ink.Text);
+        var y = 367 + DrawGuideParagraph(lesson.Why, 578, 367, 696, 16, Ink.Dim);
+        DrawGuideParagraph(lesson.How, 578, y + 12, 696, 16, Ink.Text);
         if (lesson.Drill > 0)
             Control(new(578, 605, 410, 43), "PRACTISE LESSON", () =>
             {
@@ -289,7 +297,7 @@ internal sealed partial class FarClaimGame
                 previousCutMode = cutMode;
                 cutMode = lesson.Drill == 7 ? 1 : 0;
                 BeginDrill(DrillCatalog.Single(d => d.Id == lesson.Drill));
-            }, glyph: Mark.Pilot, visible: $"PRACTISE · {DrillCatalog.Single(d => d.Id == lesson.Drill).Name}");
+            }, visible: $"PRACTISE · {DrillCatalog.Single(d => d.Id == lesson.Drill).Name}");
         var tracking = IsSpecialization(settings.TrackedLesson) && !LessonMet(settings.TrackedLesson);
         if (tracking || IsSpecialization(lessonIndex) && !LessonMet(lessonIndex) && FirstSaleComplete)
         {
@@ -308,7 +316,7 @@ internal sealed partial class FarClaimGame
             visible: "CURRENT LESSON");
         DrawLessonLink(new(621, 730, 354, 53));
         Control(new(990, 730, 291, 53), "START TRAINING", () => LeaveTraining(false),
-            primaryFocus: true, glyph: Mark.Pilot, style: ControlStyle.Primary,
+            primaryFocus: true, style: ControlStyle.Primary,
             visible: settings.GuidedCampaign ? "RETURN" : "RESUME GUIDE");
     }
 }

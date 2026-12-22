@@ -74,9 +74,12 @@
 /implementation/presentation/#art-workbench-automation
 /implementation/presentation/#bloom-and-sector-light
 /implementation/presentation/#blueprint-plate-density
+/implementation/presentation/#cockpit-heat-bands-and-gauges
 /implementation/presentation/#cockpit-heat-bands-and-hold-bays
 /implementation/presentation/#display-filter
 /implementation/presentation/#flight-presentation-and-audio
+/implementation/presentation/#hull-and-rock-texture-density
+/implementation/presentation/#interface-system
 /implementation/presentation/#native-retina-presentation
 /implementation/presentation/#off-screen-incoming-hits
 /implementation/presentation/#render-interpolation
@@ -175,6 +178,7 @@
 /reference/#FAR_CLAIM_CAPTURE_CAPTIONS
 /reference/#FAR_CLAIM_CAPTURE_COLORBLIND
 /reference/#FAR_CLAIM_CAPTURE_LOW_FLASH
+/reference/#FAR_CLAIM_CAPTURE_SCALE
 /reference/#FAR_CLAIM_CAPTURE_SIZE
 /reference/#FAR_CLAIM_CAPTURE_STANDARD_RASTER
 /reference/#FAR_CLAIM_COMPACT_CAPTURE

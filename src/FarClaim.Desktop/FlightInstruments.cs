@@ -26,33 +26,24 @@ internal sealed partial class FarClaimGame
             ship.ScanCooldown > 0 ? $"Scan in {ship.ScanCooldown / (float)Campaign.TicksPerSecond:0.0} s" :
             "Scan for seams";
         var mode = cone ? "CONE" : "360";
-        var label = outside ? $"SEAM  {MathF.Ceiling(delta.Length() - reach):0} U BEYOND REACH" :
-            turn ? $"TURN TO SEAM  {bearing:000} DEG" :
-            rock == null ? $"SURVEY {mode}   /   {reach:0} U" :
-            $"{mode}   BRG {bearing:000}   {delta.Length():0} / {reach:0} U";
+        var label = outside ? $"NEAREST ROCK · {MathF.Ceiling(delta.Length() - reach):0} U BEYOND REACH" :
+            turn ? $"NEAREST ROCK · TURN TO {bearing:000} DEG" :
+            rock == null ? $"SURVEY {mode} · {reach:0} U" :
+            $"NEAREST ROCK · {delta.Length():0} OF {reach:0} U · BRG {bearing:000}";
         if (controllerActive && !detailed && ready && !outside && !turn && rock != null)
             label = settings.OnboardingEnabled && !FirstSaleComplete
-                ? $"FIRST JOB   /   BRING HOME {Campaign.FirstSaleTons} T"
-                : $"ROCK IN RANGE   /   {delta.Length():0} U";
-        draw.Center(label, new(1201, 740), TextSizeInside(draw.Mono, label, 18, 370, 22), Ink.Text);
-        if (rock != null && reach > 0)
-        {
-            // Scanner range, independent of the ship's heading and the radar zoom.
-            var fraction = Math.Min(delta.Length() / reach, 1);
-            draw.Rect(1016, 765, 370, 2, Ink.BorderBright);
-            draw.Rect(1016, 765, 370 * fraction, 2, tint);
-            for (var i = 0; i <= 10; i++)
-                draw.Rect(1016 + i * 37, 763, 1, i % 5 == 0 ? 7 : 4, Ink.Dim);
-            draw.Rect(1015 + fraction * 370, 761, 3, 9, outside ? Ink.Red : Ink.Text);
-        }
-        Control(new(1016, 777, 370, 45), "SURVEY SCAN", () => pendingSurvey = true,
+                ? $"FIRST JOB · BRING HOME {Campaign.FirstSaleTons} T"
+                : $"ROCK IN RANGE · {delta.Length():0} U";
+        DrawTrimmed(label, 1015, 745, 366, 14, outside ? Ink.Amber : Ink.Dim);
+        if (rock != null && reach > 0) Meter(1015, 767, 366, 4, 1 - Math.Min(delta.Length() / reach, 1), outside ? Ink.Red : Ink.Text);
+        Control(new(1015, 780, 366, 44), "SURVEY SCAN", () => pendingSurvey = true,
             ready && !ship.Docked && !campaign.State.TacticalPaused && !planningPaused && !RadialOpen,
-            style: ControlStyle.Tab, selected: ready, glyph: Mark.Scanner, shortcut: ready && !controllerActive ? ScanKey : null,
+            style: ControlStyle.Primary, shortcut: ready && !controllerActive ? ScanKey : null,
             visible: controllerActive && ready ? $"Press {ScanKey} · {prompt}" : prompt, accessibleText: ready ? $"Press {ScanKey} to scan" : prompt, yHitOffset: FlightHudOffset,
             disabledReason: ready ? "Return to flight" : prompt);
-        draw.Center(MovementHint, new(1201, 832), TextSizeInside(draw.Mono, MovementHint, 15, 370, 20), Ink.Text);
+        draw.Center(MovementHint, new(1198, 836), TextSizeInside(draw.Body, MovementHint, 14, 366, 20), Ink.Dim);
         // The scanner and radar share one world scale and orientation.
-        var scope = detailed ? new Vector2(102, 802) : FlightScope;
+        var scope = FlightScope;
         var radius = Math.Min(50, reach / RadarUnitsPerPixel);
         var start = cone ? ship.Heading - Campaign.ScanHalfAngle : 0;
         if (radius > 0)
@@ -91,20 +82,17 @@ internal sealed partial class FarClaimGame
             return;
         }
         var label = OfflineLabel(ship);
-        var width = (int)MathF.Ceiling(draw.Mono.Measure(label, 21)) + 52;
+        var width = (int)MathF.Ceiling(draw.Body.Measure(label, 21)) + 52;
         for (var side = 1; side >= -1; side -= 2)
         {
             var at = (int)center.Y + side * (pilotHit.Height / 2 + 64);
             var box = new Rectangle((int)center.X - width / 2, at - 38, width, 76);
             if (!Reserve(box, 6)) continue;
-            CutFill(box, 8, Instrument);
-            CutOutline(box, 8, Ink.Red, 2);
-            CutFill(new(box.Left + 2, box.Top + 2, width - 4, 37), 6, Ink.Red);
-            draw.Rect(box.Left + 10, at + 2, box.Width - 20, 1, Ink.Alpha(Ink.Red, 126));
-            DrawMark(Mark.Gun, new(box.Left + 21, at - 17), 11, Ink.Background);
-            draw.Center(label, new(box.Center.X + 12, at - 29), 21, Ink.Background);
-            var action = $"EVADE   [{ThrustKey}] THRUST";
-            draw.Center(action, new(box.Center.X, at + 7), TextSizeInside(draw.Mono, action, 17, width - 18, 23), Ink.Text);
+            Fill(box, Instrument);
+            Frame(box, Ink.Red, 2);
+            draw.Center(label, new(box.Center.X, at - 29), 21, Ink.Red);
+            var action = $"Evade with {ThrustKey}";
+            draw.Center(action, new(box.Center.X, at + 7), TextSizeInside(draw.Body, action, 17, width - 18, 23), Ink.Text);
             draw.Line(new(center.X, at - side * 38), new(center.X, at - side * 54), Ink.Red, 2);
             presentedFault = label;
             faultAtSight = true;
@@ -120,13 +108,7 @@ internal sealed partial class FarClaimGame
         var delta = MathHelper.WrapAngle(MathF.Atan2(bearing.Y, bearing.X) - angle);
         var start = angle + Math.Min(delta, 0);
         draw.Arc(center, radius, start, Math.Abs(delta), Ink.Alpha(Ink.Background, 167), 6, 40);
-        draw.Arc(center, radius, start, Math.Abs(delta), Cyan, 2, 40);
-        for (var i = 0; i < 24; i++)
-        {
-            var axis = X(Campaign.Unit(i * MathF.Tau / 24));
-            draw.Line(center + axis * (i % 6 == 0 ? 57 : 62), center + axis * radius,
-                i % 6 == 0 ? Ink.Text : Ink.Alpha(Ink.Text, 150), 2);
-        }
+        draw.Arc(center, radius, start, Math.Abs(delta), Ink.Amber, 2, 40);
         draw.Line(center + bow * 54, center + bow * 76, Ink.Text, 3);
         draw.Circle(center + bearing * radius, 6, Ink.Background, 5);
         draw.Circle(center + bearing * radius, 4, Ink.Amber, 4);
@@ -143,8 +125,8 @@ internal sealed partial class FarClaimGame
         var heads = aim.Total > 1 ? $"  {aim.Aligned}/{aim.Total} ON" : "";
         var detail = CutterBlocked ? CutterAdvice : $"{mode}{heads}  ·  {room}";
         var hot = ship.Heat >= Campaign.CutterHeatLimit * .8f;
-        if (hot && !CutterBlocked) label += $"  /  {ship.Heat:0}% HEAT";
-        var width = (int)MathF.Ceiling(Math.Max(draw.Mono.Measure(label, 20) + 56, draw.Mono.Measure(detail, 15) + 32));
+        if (hot && !CutterBlocked) label += $" · {ship.Heat:0}% HEAT";
+        var width = (int)MathF.Ceiling(Math.Max(draw.Body.Measure(label, 21) + 28, draw.Body.Measure(detail, 14) + 28));
         if (mining?.Job == MiningJob.Extracting)
         {
             var work = Campaign.SpallProgress(rock);
@@ -164,18 +146,9 @@ internal sealed partial class FarClaimGame
             if (!Reserve(box, 5)) continue;
             var edge = Vector2.Clamp(center, new(box.Left, box.Top), new(box.Right, box.Bottom));
             draw.Line(center + Vector2.Normalize(shift) * radius, edge, tint, 2);
-            CutFill(box, 6, Instrument);
-            CutOutline(box, 6, tint, 1.5f);
-            DrawMark(CutterBlocked ? Mark.Lock : CommodityMarks[(int)rock.Material], new(box.Left + 18, at - 12), 9, tint);
-            draw.Text(label, box.Left + 37, at - 24, 20, hot ? Ink.Amber : tint);
-            // The upper slivers show thermal headroom. The lower line tracks fracture.
-            var step = (width - 16) / 12f;
-            for (var i = 0; i < 12; i++)
-                draw.Rect(box.Left + 8 + i * step, box.Top + 1, step - 2, 3,
-                    ship.Heat > Campaign.CutterHeatLimit * i / 12f ? hot ? Ink.Amber : Cyan : Ink.BorderBright);
-            draw.Text(detail, box.Left + 15, at + 5, 15, Ink.Text);
-            if (!CutterBlocked && ActiveTool != 3)
-                draw.Rect(box.Left + 6, box.Bottom - 4, (width - 12) * Campaign.SpallProgress(rock), 4, tint);
+            Fill(box, Instrument);
+            draw.Text(label, box.Left + 14, at - 26, 21, hot || CutterBlocked ? Ink.Amber : Ink.Text);
+            draw.Text(detail, box.Left + 14, at + 6, 14, Ink.Dim);
             return;
         }
     }

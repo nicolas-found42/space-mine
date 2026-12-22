@@ -81,9 +81,9 @@ internal sealed partial class FarClaimGame
         {
             atlasDeskOrders = false;
             SyncAtlasDeskSector(sector.Id);
-        }, true, !atlasDeskOrders, ControlStyle.Tab, Mark.Scanner);
+        }, true, !atlasDeskOrders, ControlStyle.Tab);
         Control(new(1212, 390, 172, 28), "LIMIT ORDERS", ResetAtlasLimitTicket,
-            true, atlasDeskOrders, ControlStyle.Tab, Mark.Exchange);
+            true, atlasDeskOrders, ControlStyle.Tab);
         if (atlasDeskOrders)
             DrawAtlasLimitOrderTicket(sector);
         else
@@ -93,15 +93,14 @@ internal sealed partial class FarClaimGame
     private void DrawAtlasIntelPanel(Sector sector, int idx, bool validIdx, Port? port)
     {
         var exp = campaign.State.Exploration;
-        Section("PROBES & INTEL", 1036, 422, Cyan, Mark.Scanner);
+        Section("PROBES & INTEL", 1036, 422);
         var foreign = port?.Owner ?? sector.Controller;
         if (foreign is { } owner && owner != Banner.Freehold)
             draw.Right($"INTEL {campaign.GetIntelTier(owner)} · {campaign.GetBannerIntel(owner)}",
                 1383, 423, 12, AtlasBoard.BannerColor(owner));
 
         Control(new(1036, 444, 347, 30), $"LAUNCH SCAN PROBE · {ProbeCost()}",
-            () => Apply(new LaunchScanProbe(sector.Id)), true, style: ControlStyle.Primary,
-            glyph: Mark.Scanner, tint: campaign.CanLaunchScanProbe ? null : Ink.Amber);
+            () => Apply(new LaunchScanProbe(sector.Id)), true, style: ControlStyle.Primary);
 
         var anomaly = exp?.Anomalies.Find(a => !a.Resolved && a.Sector == sector.Id);
         var y = 478;
@@ -109,7 +108,7 @@ internal sealed partial class FarClaimGame
         {
             draw.Text($"{anomaly.Kind} · EXCAVATION {anomaly.StagesDone}/{anomaly.StagesTotal}", 1036, y, 13, Ink.Text);
             var hasShip = campaign.State.Ships.Any(s => s.Alive && s.Banner == Banner.Freehold && s.Sector == sector.Id);
-            draw.Right(hasShip ? "SITE CREWED" : "NO SHIP HERE", 1383, y + 1, 11, hasShip ? Ink.Mint : Ink.Amber);
+            draw.Right(hasShip ? "SITE CREWED" : "NO SHIP HERE", 1383, y, 13, hasShip ? Ink.Mint : Ink.Amber);
             Button(new(1036, y + 17, 113, 24), "SALVAGE",
                 () => Apply(new ResolveAnomaly(anomaly.Id, AnomalyChoice.SalvageMaterials)));
             Button(new(1154, y + 17, 113, 24), "DATA",
@@ -120,26 +119,24 @@ internal sealed partial class FarClaimGame
         }
         else
         {
-            draw.Text("NO ACTIVE ANOMALY SIGNAL", 1036, y, 12, Ink.Dim);
+            draw.Text("NO ACTIVE ANOMALY SIGNAL", 1036, y, 13, Ink.Dim);
             y += 18;
         }
 
         var deepY = Math.Max(y + 4, 496);
-        Section("DEEP SURVEY", 1036, deepY, Cyan, Mark.Found);
+        Section("DEEP SURVEY", 1036, deepY);
         var homeRelay = port is { Owner: Banner.Freehold } home && home.Has(Facility.Relay);
         var tap = sector.Deposit;
         if (tap is not null)
         {
             draw.Text($"BORE #{tap.Anchor.Value} · {tap.Remaining} T {ShortMaterial(tap.Feed)} · BIN {tap.Stored}/{Deposit.BinSize}",
-                1036, deepY + 20, 12, Ink.Text);
+                1036, deepY + 20, 13, Ink.Text);
             if (tap.Nest)
             {
                 Control(new(1036, deepY + 40, 170, 28), "PROTECT NEST",
-                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Preserve)), homeRelay,
-                    glyph: Mark.None, disabledReason: "Requires a Freehold relay in this sector.");
+                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Preserve)), homeRelay, disabledReason: "Requires a Freehold relay in this sector.");
                 Control(new(1212, deepY + 40, 171, 28), "CLEAR NEST",
-                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Clear)), homeRelay,
-                    glyph: Mark.None, disabledReason: "Requires a Freehold relay in this sector.");
+                    () => Apply(new WorkDeposit(sector.Id, tap.Anchor, TapAction.Clear)), homeRelay, disabledReason: "Requires a Freehold relay in this sector.");
             }
             else
             {
@@ -168,12 +165,12 @@ internal sealed partial class FarClaimGame
             var status = !homeRelay ? "REQUIRES A FREEHOLD RELAY IN THIS SECTOR" :
                 marked is null ? "MARK A SCANNED SEAM IN MINING (V)" :
                 $"SEAM #{marked.Id.Value} · {marked.Grade}G · {marked.Units} T {ShortMaterial(marked.Material)}";
-            draw.Text(status, 1036, deepY + 20, 12, homeRelay && marked is not null ? Ink.Mint : Ink.Amber);
-            draw.Text("SURVEY CONSUMES 1 ALLOY + 1 CELL", 1036, deepY + 36, 12, Ink.Dim);
+            draw.Text(status, 1036, deepY + 19, 13, homeRelay && marked is not null ? Ink.Mint : Ink.Amber);
+            draw.Text("SURVEY CONSUMES 1 ALLOY + 1 CELL", 1036, deepY + 36, 13, Ink.Dim);
             var boreBlock = !homeRelay ? "Requires a Freehold relay in this sector." : "Mark a scanned seam in Mining (V).";
             Control(new(1036, deepY + 58, 347, 28), "BORE MARKED SEAM",
                 () => Apply(new WorkDeposit(sector.Id, marked?.Id ?? default, TapAction.Survey)),
-                homeRelay && marked is not null, glyph: Mark.Found, disabledReason: boreBlock);
+                homeRelay && marked is not null, disabledReason: boreBlock);
         }
     }
 
@@ -202,7 +199,7 @@ internal sealed partial class FarClaimGame
         {
             atlasLimitMaterial = nextMaterial;
             SyncAtlasLimitPrice();
-        }, glyph: CommodityMarks[(int)atlasLimitMaterial], tint: Procedural.Materials[(int)atlasLimitMaterial]);
+        });
 
         Control(new(1036, 472, 170, 26), "BUY", () =>
         {
@@ -231,14 +228,14 @@ internal sealed partial class FarClaimGame
         var side = atlasLimitBuy ? "BUY" : "SELL";
         Control(new(1036, 562, 347, 30), $"PLACE {side} LIMIT · {atlasLimitUnits} T @ {atlasLimitPrice} CR",
             () => Apply(new PlaceLimitOrder(sector.Id, atlasLimitMaterial, atlasLimitBuy, atlasLimitPrice, atlasLimitUnits)),
-            exchange, style: ControlStyle.Primary, glyph: Mark.Exchange,
+            exchange, style: ControlStyle.Primary,
             disabledReason: "Requires a working Freehold exchange and depot.");
 
         var status = !exchange ? "REQUIRES A WORKING FREEHOLD EXCHANGE" :
             latest is null ? "NO ACTIVE LIMIT ORDERS IN THIS SECTOR" :
             $"#{latest.Id} {(latest.IsBuy ? "BUY" : "SELL")} {latest.UnitsRemaining}T {ShortMaterial(latest.Material)} @ {latest.LimitPrice}";
         var tone = !exchange ? Ink.Amber : latest is not null ? Ink.Mint : Ink.Dim;
-        DrawTrimmed(status, 1036, 598, latest is null ? 347 : 239, 12, tone);
+        DrawTrimmed(status, 1036, 598, latest is null ? 347 : 239, 13, tone);
         if (latest is { } active)
             Control(new(1275, 594, 108, 24), "CANCEL LIMIT", () => Apply(new CancelLimitOrder(active.Id)),
                 style: ControlStyle.Hazard);
@@ -394,31 +391,30 @@ internal sealed partial class FarClaimGame
         }
         var ship = campaign.Find(draft.Ship);
         var order = draft.Order;
-        draw.Head("Plot fleet order", 1035, 240, 33, Ink.Text);
-        draw.SectionRule(1035, 279, 349, "DISPATCH CONSOLE", Ink.Amber);
-        Button(new(1035, 298, 349, 38), ship is null ? "CHOOSE SHIP" : $"SHIP · {ship.Name}", () => CycleDraftShip(draft));
-        Button(new(1035, 345, 168, 35), order.Duty.ToString().ToUpperInvariant(), () =>
+        draw.Head("Plot fleet order", 1035, 238, 32, Ink.Text);
+        Cycler(new(1035, 284, 349, 36), ship is null ? "CHOOSE SHIP" : $"SHIP · {ship.Name}", () => CycleDraftShip(draft));
+        Cycler(new(1035, 328, order.Duty is Duty.Haul or Duty.Mine ? 170 : 349, 36), $"DUTY · {order.Duty.ToString().ToUpperInvariant()}", () =>
         {
             var next = DraftDuties[(Array.IndexOf(DraftDuties, order.Duty) + 1) % DraftDuties.Length];
             routeDraft = draft with { Order = NormalizeAtlasDraft(order with { Duty = next }, next) };
         });
         if (order.Duty is Duty.Haul or Duty.Mine)
-            Button(new(1214, 345, 170, 35), ShortMaterial(order.Material),
+            Cycler(new(1214, 328, 170, 36), $"CARGO · {ShortMaterial(order.Material)}",
                 () => routeDraft = draft with { Order = order with { Material = Catalog.Materials[((int)order.Material + 1) % Catalog.Materials.Length] } });
         var (originName, destinationName) = DraftFieldNames(order);
         var retainsAtBelt = order.Autonomy.Mode == OrderMode.MineUntilFull;
-        Button(new(1035, 400, 349, 39), $"{originName} · {campaign.Spec(order.Source).Name}",
+        Button(new(1035, 380, 349, 38), $"{originName} · {campaign.Spec(order.Source).Name}",
             () => routeDraft = draft with { Field = RouteField.Origin }, true, draft.Field == RouteField.Origin);
-        Button(new(1035, 450, 349, 39), retainsAtBelt ? "HOLD CARGO AT THE BELT" : $"{destinationName} · {campaign.Spec(order.Destination).Name}",
+        Button(new(1035, 426, 349, 38), retainsAtBelt ? "HOLD CARGO AT THE BELT" : $"{destinationName} · {campaign.Spec(order.Destination).Name}",
             () => routeDraft = draft with { Field = RouteField.Destination }, !retainsAtBelt, draft.Field == RouteField.Destination,
             disabledReason: "MINE UNTIL FULL KEEPS CARGO AT THE BELT");
-        Label($"CHOOSE {(draft.Field == RouteField.Origin ? originName : destinationName)} ON THE MAP", 1036, 507, Ink.Amber);
+        Label($"PICK ON THE MAP · {(draft.Field == RouteField.Origin ? originName : destinationName)}", 1036, 472);
         DrawDraftDutyFields(draft, ship);
         if (order.Duty is Duty.Haul or Duty.Mine or Duty.Salvage)
         {
             var foreign = campaign.At(order.Destination).Port is { Owner: not Banner.Freehold };
             var modeSettles = order.Autonomy.Mode is OrderMode.SellAboveReserve or OrderMode.MineUntilFull;
-            Button(new(1035, 535, 349, 31), foreign ? "FOREIGN BUYER · EXCHANGE" :
+            Button(new(1035, 504, 349, 34), foreign ? "FOREIGN BUYER · EXCHANGE" :
                 order.SettleAtExchange ? "DELIVER TO EXCHANGE" : "DELIVER TO DEPOT",
                 () => routeDraft = draft with { Order = order with { SettleAtExchange = !order.SettleAtExchange } },
                 !foreign && !modeSettles, disabledReason: foreign ? "FOREIGN PORT NEEDS EXCHANGE SETTLEMENT" :
@@ -426,17 +422,17 @@ internal sealed partial class FarClaimGame
             if (order.Duty is Duty.Haul or Duty.Mine)
             {
                 var mode = order.Autonomy.Mode;
-                Control(new(1035, 570, 196, 30), AtlasOrderModeLabel(mode), () => AdvanceAtlasAutonomy(draft, ship), true,
-                    mode != OrderMode.Recurring, ControlStyle.Tab, Mark.Fleet);
+                Control(new(1035, 546, mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve || order.Duty == Duty.Mine ? 196 : 349, 34),
+                    AtlasOrderModeLabel(mode), () => AdvanceAtlasAutonomy(draft, ship), true);
                 if (mode is OrderMode.DeliverOnce or OrderMode.SellAboveReserve)
                 {
                     var limit = mode == OrderMode.DeliverOnce
                         ? Math.Min(Math.Max(1, ship?.Capacity ?? 1), OrderAutonomy.MaximumTons) : OrderAutonomy.MaximumTons;
                     var floor = mode == OrderMode.DeliverOnce ? 1 : 0;
-                    Button(new(1236, 570, 36, 30), "-", () => AdjustAtlasRouteTons(draft, -1), order.Autonomy.Tons > floor,
+                    Button(new(1239, 546, 36, 34), "-", () => AdjustAtlasRouteTons(draft, -1), order.Autonomy.Tons > floor,
                         disabledReason: "AT THE MINIMUM QUANTITY");
-                    draw.Center($"{order.Autonomy.Tons} T", new(1306, 585), 12, Cyan);
-                    Button(new(1338, 570, 46, 30), "+", () => AdjustAtlasRouteTons(draft, 1), order.Autonomy.Tons < limit,
+                    draw.Center($"{order.Autonomy.Tons} T", new(1311, 554), 15, Ink.Text);
+                    Button(new(1348, 546, 36, 34), "+", () => AdjustAtlasRouteTons(draft, 1), order.Autonomy.Tons < limit,
                         disabledReason: "AT THE MAXIMUM QUANTITY");
                 }
             }
@@ -445,7 +441,7 @@ internal sealed partial class FarClaimGame
         var condition = routePreview.Condition switch
         {
             RouteCondition.Ready => routePreview.NextHops == 0 ? $"ON STATION · {routePreview.Fuel} FUEL ABOARD" :
-                $"{routePreview.NextHops} HOPS · USE {routePreview.NextHops}/{routePreview.Fuel} FUEL",
+                $"{HopCount(routePreview.NextHops)} · USE {routePreview.NextHops}/{routePreview.Fuel} FUEL",
             RouteCondition.WaitingForFuel => $"NEEDS {routePreview.NextHops} FUEL · CARRIES {routePreview.Fuel}",
             RouteCondition.WaitingForLane => "ROUTE WAITS FOR A SAFE LANE",
             RouteCondition.MissingPort => "ROUTE WAITS FOR ACCESSIBLE PORTS",
@@ -457,7 +453,8 @@ internal sealed partial class FarClaimGame
             routePreview.Transfer.All(atlasBoard.Telemetry.IsLive);
         if (!liveApproach && routePreview.Condition is not (RouteCondition.Invalid or RouteCondition.MissingCrew))
             condition = "PLANNED ROUTE · TRAFFIC UNVERIFIED";
-        draw.Text(condition, 1036, 602, 14, liveApproach && routePreview.Condition == RouteCondition.Ready ? Ink.Mint : Ink.Amber);
+        draw.Rect(1035, 592, 349, 1, Ink.Line);
+        DrawTrimmed(condition, 1036, 600, 347, 15, liveApproach && routePreview.Condition == RouteCondition.Ready ? Ink.Text : Ink.Amber);
         var details = new List<string>();
         if (order.Duty is Duty.Haul or Duty.Mine or Duty.Salvage)
             details.Add(order.Autonomy.Mode == OrderMode.DeliverOnce
@@ -468,50 +465,42 @@ internal sealed partial class FarClaimGame
                 ? $"ETA {routePreview.MinArrivalSeconds}s" : $"ETA {routePreview.MinArrivalSeconds}-{routePreview.MaxArrivalSeconds}s");
         else details.Add("ETA OPEN");
         if (routePreview.FuelShortfall > 0)
-            details.Add($"NEED {routePreview.ReplacementCells} CELL(S) · {routePreview.FuelShortfall} HOPS SHORT");
+            details.Add($"NEED {routePreview.ReplacementCells} CELL{(routePreview.ReplacementCells == 1 ? "" : "S")} · {HopCount(routePreview.FuelShortfall)} SHORT");
         var temporary = ship is not null && order.Autonomy.Mode == OrderMode.DeliverOnce &&
             (ship.SuspendedOrder is not null || ship.Order.Duty != Duty.Standby && ship.Order != order);
         var detailText = (temporary ? "TEMPORARY · RESTORES STANDING ORDER · " : "") +
             (routePreview.CommittedHop is { } next ? $"HOP {campaign.Spec(next).Name} · " : "") + string.Join(" · ", details);
-        DrawTrimmed(detailText, 1036, 621, 347, 12,
-            routePreview.FuelShortfall > 0 || routePreview.Condition != RouteCondition.Ready ? Ink.Amber : Cyan);
+        DrawTrimmed(detailText, 1036, 621, 347, 14,
+            routePreview.FuelShortfall > 0 || routePreview.Condition != RouteCondition.Ready ? Ink.Amber : Ink.Dim);
         if (order.Duty == Duty.Haul)
         {
             var plan = campaign.QuoteFreightPlan(draft.Ship, order.Source, order.Destination, order.Material);
             var spot = plan.Spot;
             var contract = plan.Contract;
-            var spotText = spot.Available
-                ? $"SPOT {spot.Units} T · BUY {spot.PurchaseCost} · SELL {spot.Proceeds} · NET {spot.Net:+#;-#;0} · {spot.EtaSeconds}s"
-                : $"SPOT · {spot.Blocker}";
-            DrawTrimmed(spotText, 1036, 645, 347, 12, spot.Available ? Ink.Mint : Ink.Dim);
-            var contractText = contract.Available
-                ? $"LOCKED {contract.Units} T · PAYS {contract.Payout} · BUY {contract.Purchase} · NET {contract.Net:+#;-#;0} · DUE {contract.DeadlineSeconds}s" +
-                  (contract.OnTime ? "" : " · LATE") +
-                  (contract.Collateral > 0 ? $" · LOSE {contract.Collateral}" : " · NO PENALTY")
-                : $"CONTRACT · {contract.Blocker}";
-            DrawTrimmed(contractText, 1036, 662, 347, 12,
-                contract.Available ? contract.OnTime ? Ink.Mint : Ink.Amber : Ink.Dim);
+            InspectorFact(645, "Spot sale", spot.Available
+                ? $"{spot.Units} T in {spot.EtaSeconds}s · net {spot.Net:+#;-#;0} CR" : spot.Blocker ?? "Unavailable",
+                spot.Available ? spot.Net >= 0 ? Ink.Mint : Ink.Red : Ink.Dim);
+            InspectorFact(667, "Contract", contract.Available
+                ? $"{contract.Units} T by {contract.DeadlineSeconds}s{(contract.OnTime ? "" : " (late)")} · net {contract.Net:+#;-#;0} CR"
+                : contract.Blocker ?? "Unavailable", contract.Available ? contract.OnTime ? Ink.Mint : Ink.Amber : Ink.Dim);
             var alt = (ship?.Cargo[order.Material] > 0 || atlasBoard.Telemetry.IsLive(order.Source))
                 ? campaign.FindAlternateBuyer(draft.Ship, order, atlasBoard.Telemetry.IsLive) : null;
             if (alt is { } buyer)
             {
                 if (ship?.Shipment is { Sale: true } booked)
-                    Label($"BOOKED {booked.Payout} CR · {booked.Units} T", 1036, 679, Ink.Dim);
-                var hops = buyer.HopChange is { } change ? $" · {change:+0;-0;0} HOPS" : "";
-                DrawTrimmed($"ALT {campaign.Spec(buyer.Destination).Mark} {buyer.Units} T · NET {buyer.Net} CR · BUY {buyer.Cost} {hops}",
-                    1036, 696, 347, 12, Ink.Dim);
-                Button(new(1035, 714, 349, 30),
+                    InspectorFact(689, "Booked on ship", $"{booked.Units} T · {booked.Payout} CR", Ink.Text);
+                else InspectorFact(689, "Better buyer", $"{campaign.Spec(buyer.Destination).Name} · net {buyer.Net} CR", Ink.Text);
+                Button(new(1035, 713, 349, 34),
                     $"PLOT ALT · {campaign.Spec(buyer.Destination).Mark} · {buyer.Units} T",
                     () => routeDraft = draft with { Order = order with { Destination = buyer.Destination, SettleAtExchange = true } });
             }
-            else DrawTrimmed("BOOKED PAYOUT SHOWN ON SHIP · OTHER ROWS ARE ESTIMATES", 1036, 688, 347, 11, Ink.Dim);
         }
         else
         {
-            Label("APPROACH", 1036, 677, Ink.Amber);
-            draw.Right("STANDING ROUTE", 1384, 677, 15, Ink.Mint);
+            RouteKey(1036, "Approach", Ink.Amber);
+            RouteKey(1150, "Standing route", Ink.Mint);
         }
-        Control(new(1035, 756, 143, 44), "CANCEL", CancelRouteDraft, shortcut: "ESC");
+        Control(new(1035, 756, 143, 42), "CANCEL", CancelRouteDraft, shortcut: "ESC");
         var transmitBlocker = routePreview.Condition switch
         {
             RouteCondition.MissingCrew => "RECRUIT THE REQUIRED CREW",
@@ -520,8 +509,15 @@ internal sealed partial class FarClaimGame
             _ => null
         };
         // An open route draft is never live until it is transmitted.
-        Control(new(1190, 756, 194, 44), "TRANSMIT ORDER", () => TransmitRouteDraft(draft), routePreview.CanTransmit, true,
+        Control(new(1188, 756, 196, 42), "TRANSMIT ORDER", () => TransmitRouteDraft(draft), routePreview.CanTransmit, style: ControlStyle.Primary,
             disabledReason: transmitBlocker, pending: true);
+    }
+
+    // Names the two dash colours drawn for a draft on the map.
+    private void RouteKey(int x, string label, Color tone)
+    {
+        draw.Rect(x, 666, 18, 3, tone);
+        draw.Text(label, x + 26, 658, 14, Ink.Dim);
     }
 
     // Each duty names its two map picks for what they mean to that duty, so a patrol reads as two
@@ -548,24 +544,24 @@ internal sealed partial class FarClaimGame
             {
                 var wardName = order.Ward is { } ward ? campaign.Find(ward)?.Name ?? "WARD LOST" : "NONE · LANE SCREEN";
                 var canWard = ship is not null && OwnedFleet().Any(candidate => campaign.CanEscortWard(ship, candidate));
-                Control(new(1035, 535, 349, 31), $"WARD · {wardName}", () =>
+                Cycler(new(1035, 504, 349, 34), $"WARD · {wardName}", () =>
                 {
                     if (ship is null) return;
                     var candidates = OwnedFleet().Where(candidate => campaign.CanEscortWard(ship, candidate)).ToArray();
                     var index = Array.FindIndex(candidates, candidate => candidate.Id == order.Ward) + 1;
                     routeDraft = draft with { Order = order with { Ward = index < candidates.Length ? candidates[index].Id : null } };
-                }, canWard || order.Ward is not null, order.Ward is not null, glyph: Mark.Fleet,
+                }, canWard || order.Ward is not null,
                     disabledReason: "NO LIVING FREIGHTER OR FLAGSHIP TO ESCORT");
                 break;
             }
             case Duty.Mine:
-                Control(new(1236, 570, 148, 30), order.ProspectNearby ? "PROSPECT · NEARBY" : "PROSPECT · FIXED",
+                Control(new(1239, 546, 145, 34), order.ProspectNearby ? "PROSPECT · NEARBY" : "PROSPECT · FIXED",
                     () => routeDraft = draft with { Order = order with { ProspectNearby = !order.ProspectNearby } },
-                    true, order.ProspectNearby, ControlStyle.Tab);
+                    true, order.ProspectNearby);
                 break;
             case Duty.Patrol:
                 Label(order.Source == order.Destination ? "HOLDS IN THE FIRST WATCH SECTOR" : "ALTERNATES BETWEEN BOTH WATCH SECTORS",
-                    1036, 545, Cyan);
+                    1036, 510, Ink.Dim);
                 break;
             case Duty.Assault:
             {
@@ -574,7 +570,7 @@ internal sealed partial class FarClaimGame
                     target.Owner == Banner.Freehold ? "TARGET IS A FREEHOLD PORT" :
                     $"TARGET HELD BY {Catalog.Faction(target.Owner).ShortName.ToUpperInvariant()} · " +
                     (campaign.Between(Banner.Freehold, target.Owner) == Relation.War ? "AT WAR" : "STAGES UNTIL WAR");
-                DrawTrimmed(text, 1036, 545, 347, 13, target is { Owner: not Banner.Freehold } &&
+                DrawTrimmed(text, 1036, 510, 347, 15, target is { Owner: not Banner.Freehold } &&
                     campaign.Between(Banner.Freehold, target.Owner) == Relation.War ? Ink.Red : Ink.Amber);
                 break;
             }

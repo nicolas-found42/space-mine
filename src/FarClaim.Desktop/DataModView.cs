@@ -62,11 +62,11 @@ internal sealed partial class FarClaimGame
 
     private void DrawMods()
     {
-        Surface(new(92, 111, 1256, 677), Cyan);
+        Surface(new(92, 111, 1256, 677));
         draw.Head("Data mods", 140, 151, 48, Ink.Text);
-        Label($"ACTIVE    /    {Catalog.ActivePack?.Id ?? "STANDARD"}", 143, 220, Cyan);
-        Label("Place JSON files in Mods beside your save. Restart to switch slots.", 143, 256, Ink.Text);
-        Control(new(1010, 158, 288, 48), "BACK", () => modMenu = false, glyph: Mark.Menu);
+        Label($"Active now: {Catalog.ActivePack?.Id ?? "standard campaign"}", 143, 220, Ink.Text);
+        Label("Place JSON files in Mods beside your save. Restart to switch slots.", 143, 248);
+        Control(new(1010, 158, 288, 48), "BACK", () => modMenu = false);
         Control(new(143, 311, 310, 47), "DISABLE MODS", () => ChooseMod(null), selected: nextMod == null);
         Label("Use the standard campaign on next launch.", 486, 326, Ink.Dim);
         var row = 0;
@@ -74,8 +74,8 @@ internal sealed partial class FarClaimGame
         {
             var y = 378 + row++ * 65;
             Control(new(143, y, 310, 47), pack.Id, () => ChooseMod(pack.Id), selected: nextMod == pack.Id);
-            Label($"{pack.Modules.Length} MODULES    {pack.Hulls.Length} HULLS    {pack.Prices.Count} PRICES" +
-                (nextMod == pack.Id ? "    /    NEXT LAUNCH" : ""), 486, y + 14, Ink.Text);
+            Label($"{Count(pack.Modules.Length, "module")} · {Count(pack.Hulls.Length, "hull")} · {Count(pack.Prices.Count, "price")}" +
+                (nextMod == pack.Id ? " · next launch" : ""), 486, y + 14, Ink.Text);
         }
         if (dataMods.Count == 0) Label("No valid data mods found.", 143, 405, Ink.Dim);
         if (dataMods.Count > 4)
@@ -85,6 +85,8 @@ internal sealed partial class FarClaimGame
             Control(new(340, 646, 180, 43), "NEXT", () => modPage++, (modPage + 1) * 4 < dataMods.Count,
                 disabledReason: (modPage + 1) * 4 < dataMods.Count ? null : "LAST MOD PAGE");
         }
-        DrawTrimmed(modNotice.Length > 0 ? modNotice : ModsFolder, 143, 722, 1140, 16, Ink.Amber);
+        DrawTrimmed(modNotice.Length > 0 ? modNotice : ModsFolder, 143, 722, 1140, 15, modNotice.Length > 0 ? Ink.Amber : Ink.Dim);
     }
+
+    private static string Count(int amount, string noun) => $"{amount} {noun}{(amount == 1 ? "" : "s")}";
 }

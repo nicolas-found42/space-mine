@@ -8,13 +8,13 @@ internal sealed partial class FarClaimGame
 {
     private void DrawFirstMission()
     {
-        Surface(new(186, 128, 1068, 644), Cyan);
-        Section($"GUIDED CAMPAIGN    /    {campaign.Spec(Catalog.Home).Name.ToUpperInvariant()}", 248, 182, Cyan, Mark.Pilot);
+        Surface(new(186, 128, 1068, 644));
+        Label("GUIDED CAMPAIGN", 248, 186);
         draw.Head("First shift at Wake Exchange", 244, 225, 46, Ink.Text);
         DrawGuideParagraph("Bring 12 tonnes of cargo home. The Exchange pays for the ore you sell. Use those credits to put your first crew to work.",
             248, 305, 928, 19, Ink.Text);
         draw.Rect(248, 398, 940, 1, Ink.Line);
-        Section("FIRST OBJECTIVE", 248, 429, Ink.Amber, Mark.Charter);
+        Section("FIRST OBJECTIVE", 248, 429);
         DrawGuideParagraph(Briefing(0).How, 248, 468, 928, 18, Ink.Text);
         DrawGuideParagraph(controllerActive
             ? $"Menus: move the left stick to point, {PadLabel(Buttons.A)} to select. {PadLabel(Buttons.RightShoulder)} highlights a suggested action. {PadLabel(Buttons.Start)} then {PadLabel(Buttons.Y)} opens your current lesson."
@@ -23,7 +23,7 @@ internal sealed partial class FarClaimGame
         Control(new(248, 658, 330, 56), "SKIP TUTORIAL", () => LeaveTraining(true),
             shortcut: controllerActive ? PadLabel(Buttons.B) : Shortcut(Bind.Back));
         Control(new(612, 658, 576, 56), "START TRAINING", () => LeaveTraining(false),
-            primaryFocus: true, glyph: Mark.Pilot, style: ControlStyle.Primary, visible: "START GUIDED CAMPAIGN");
+            primaryFocus: true, style: ControlStyle.Primary, visible: "START GUIDED CAMPAIGN");
     }
 
     private string MissionProgress(int index)
@@ -136,7 +136,7 @@ internal sealed partial class FarClaimGame
             22 when LowRelay() is { Port.Stock.Cells: <= 2 } relay && CellCarrier(relay.Id) is { } carrier =>
                 $"{carrier.Name} → {campaign.Spec(relay.Id).Name} · {carrier.Status}",
             22 when LowRelay() is { Port.Stock.Cells: <= 2 } low =>
-                $"{campaign.Spec(low.Id).Name} has {low.Port.Stock.Cells} cells. See Field Notes for supply.",
+                $"{campaign.Spec(low.Id).Name} has {Counted(low.Port.Stock.Cells, "cell")}. See Field Notes for supply.",
             22 when campaign.AssessCorridor().Claims > ribbonClaims => "Atlas · Routes · Check hostiles, fuel and missing links.",
             22 when AcquisitionTarget() is { } market => $"Atlas · {campaign.Spec(market.Id).Name} · Embassy · Acquire Port.",
             22 => "Extend a connected lane. Build and supply a relay.",
@@ -361,8 +361,11 @@ internal sealed partial class FarClaimGame
     private void DrawGuideButton(int x, int width, int index)
     {
         var name = CurrentLessonTitle(index);
-        Control(new(x, 85, width, 23), GuideButton, () => OpenTraining(), style: ControlStyle.Tab,
-            tint: Ink.Amber, visible: name, shortcut: controllerActive ? PadLabel(Buttons.Y) : null);
+        var key = controllerActive ? KeyWidth(PadLabel(Buttons.Y)) + 8 : 0;
+        Control(new(x, 84, width, 25), GuideButton, () => OpenTraining(), style: ControlStyle.Item, visible: "", accessibleText: name);
+        var title = Trim(name, width - 14 - key, 15);
+        draw.Text(title, x + 4, 88, 15, Ink.Text);
+        if (key > 0) Keycap(PadLabel(Buttons.Y), x + 12 + (int)draw.Body.Measure(title, 15), 85, Ink.Text);
     }
 
     private void DrawMissionStrip()
@@ -371,14 +374,14 @@ internal sealed partial class FarClaimGame
         if (!CanShowLesson && !helm) return;
         var index = CurrentLesson();
         draw.Rect(0, 84, Width, 25, Instrument);
-        if (helm) DrawTrimmed(CurrentLessonTitle(index), 40, 88, 300, 15, Ink.Amber);
+        if (helm) DrawTrimmed(CurrentLessonTitle(index), 40, 88, 300, 15, Ink.Text);
         else DrawGuideButton(36, 306, index);
         var step = MissionStep(index);
         DrawTrimmed(step, 350, 88, 700, RibbonTextSize(step, 700, 15), Ink.Text);
         if (helm)
         {
             var keys = controllerActive ? $"{PadLabel(Buttons.Start)} then {PadLabel(Buttons.Y)}" : $"{Shortcut(Bind.Back)} then Tutorial";
-            DrawTrimmed($"{keys} for details", 1054, 88, 355, 14, Cyan);
+            DrawTrimmed($"{keys} for details", 1054, 88, 355, 14, Ink.Dim);
             ProbeStrip(CurrentLessonTitle(index), step, $"{keys} for details");
             return;
         }
@@ -386,7 +389,7 @@ internal sealed partial class FarClaimGame
         var hint = !controllerActive ? MissionProgress(index) : canFocus
             ? $"{PadLabel(Buttons.Y)} lesson · {PadLabel(Buttons.RightShoulder)} focus · {PadLabel(Buttons.A)} confirm"
             : $"{PadLabel(Buttons.Y)} lesson · LS cursor · {PadLabel(Buttons.A)} select";
-        DrawTrimmed(hint, 1054, 88, 355, RibbonTextSize(hint, 355, 14), Cyan);
+        DrawTrimmed(hint, 1054, 88, 355, RibbonTextSize(hint, 355, 14), Ink.Dim);
         ProbeStrip(CurrentLessonTitle(index), step, hint);
     }
 }

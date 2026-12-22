@@ -75,19 +75,16 @@ internal sealed partial class FarClaimGame
 
     private void DrawOverviewMap(IReadOnlyList<OverviewRow> live)
     {
-        Section("LOCAL TACTICAL MAP", 867, 280, Cyan, Mark.Atlas);
+        Section("LOCAL TACTICAL MAP", 867, 280);
         var pilot = campaign.Flagship;
         var selectedLive = ObserveOverviewContact();
         var extent = Math.Max(800, 1.06f * live.Select(row => row.Distance).DefaultIfEmpty().Max());
         if (overviewObservation is { } observation)
             extent = Math.Max(extent, 1.06f * Numerics.Distance(observation.Position, pilot.Position));
         var center = OverviewMapPlot.Center.ToVector2();
-        draw.Box(OverviewMapPlot, Ink.Background);
-        draw.Outline(OverviewMapPlot, Ink.BorderBright);
+        Fill(OverviewMapPlot, Ink.Inset);
         for (var ring = 1; ring <= 3; ring++)
             draw.Circle(center, ring * 50, Ink.Line, 1, 48);
-        draw.Dash(new(OverviewMapPlot.Left + 10, center.Y), new(OverviewMapPlot.Right - 10, center.Y), Ink.Line, 11, 1);
-        draw.Dash(new(center.X, OverviewMapPlot.Top + 10), new(center.X, OverviewMapPlot.Bottom - 10), Ink.Line, 11, 1);
         DrawMark(Mark.Pilot, center, 8, Ink.Text);
 
         var marks = new List<(OverviewContact Id, Vector2 At)>(live.Count);
@@ -116,21 +113,20 @@ internal sealed partial class FarClaimGame
         {
             var at = OverviewMapPoint(pilot.Position, fix.Position, extent);
             draw.Dash(center, at, Ink.Amber, 8, 1.55f);
-            draw.CornerBrackets(Around(at, 12), Ink.Amber, 6);
-            if (!selectedLive) draw.Circle(at, 6, Ink.Amber, 1.5f, 18);
+            draw.Circle(at, selectedLive ? 11 : 6, Ink.Amber, selectedLive ? 2 : 1.5f, 24);
             var offset = fix.Position - pilot.Position;
             var bearing = ((int)MathF.Round(MathF.Atan2(offset.Y, offset.X) * 180 / MathF.PI) + 360) % 360;
-            var caption = selectedLive ? $"{offset.Length():0} U   BRG {bearing:000} DEG" :
+            var caption = selectedLive ? $"{offset.Length():0} U · BEARING {bearing:000} DEG" :
                 $"LAST KNOWN · {(campaign.State.Tick - fix.Tick) / (float)Campaign.TicksPerSecond:0.0} S AGO";
-            DrawTrimmed(fix.Label.ToUpperInvariant(), 867, 698, 503, 19, Ink.Amber);
-            draw.Text(caption, 867, 724, 14, Ink.Text);
+            DrawTrimmed(fix.Label.ToUpperInvariant(), 867, 698, 503, 19, Ink.Text);
+            draw.Text(caption, 867, 726, 14, Ink.Dim);
         }
         else DrawTrimmed("Select a contact on the map or in the list.", 867, 707, 503, 16, Ink.Dim);
 
         if (marks.Count > 0)
         {
             if (HasKeyboardFocus(OverviewMapPlot, "TACTICAL MAP"))
-                draw.CornerBrackets(OverviewMapPlot, Ink.Text, 9);
+                Frame(OverviewMapPlot, Ink.Text, 2);
             nextHotspots.Add(new(OverviewMapPlot, "TACTICAL MAP", () =>
             {
                 if (!pointerActivation)
@@ -145,8 +141,7 @@ internal sealed partial class FarClaimGame
                 if (nearest is { } contact) SelectOverviewContact(contact, revealRow: true);
             }, true, AccessibleText: "Tactical map. Use the contact list to select a plotted object."));
         }
-        Control(new(867, 772, 245, 33), "RETURN TO FLIGHT", () => Navigate(Deck.Cockpit),
-            glyph: Mark.Pilot, shortcut: controllerActive ? null : Shortcut(Bind.Pilot));
+        Control(new(867, 772, 245, 33), "RETURN TO FLIGHT", () => Navigate(Deck.Cockpit), shortcut: controllerActive ? null : Shortcut(Bind.Pilot));
         Control(new(1128, 772, 247, 33), "CLEAR CONTACT", () =>
         {
             selectedOverviewContact = null;
@@ -192,14 +187,15 @@ internal sealed partial class FarClaimGame
         var pin = Vector2.Clamp(point, min, max);
         var bracket = Around(pin, 13);
         // Contact bodies and the berth ring reserve label space. Keep the tracking
-        // bracket on the actual selected position, while its text can move away.
+        // ring on the actual selected position, while its text can move away.
         if (pilotHit.Intersects(bracket)) return;
-        draw.CornerBrackets(bracket, Ink.Background, 7, 3);
-        draw.CornerBrackets(bracket, Ink.Amber, 7);
+        draw.Circle(pin, 13, Ink.Background, 4, 28);
+        draw.Circle(pin, 13, Ink.Amber, 2, 28);
         overviewWorldCuePresented = true;
 
         var offset = fix.Position - pilot.Position;
-        const int width = 258;
+        var label = $"{fix.Label} · {offset.Length():0} U";
+        var width = Math.Min(258, (int)MathF.Ceiling(draw.Body.Measure(label, 14)) + 18);
         const int height = 27;
         ReadOnlySpan<Vector2> choices = [new(23, -42), new(23, 22), new(-width - 23, -42), new(-width - 23, 22),
             new(70, -70), new(70, 64)];
@@ -209,9 +205,8 @@ internal sealed partial class FarClaimGame
             var box = new Rectangle(Math.Clamp((int)at.X, FlightSafe.Left, FlightSafe.Right - width),
                 Math.Clamp((int)at.Y, FlightSafe.Top, FlightSafe.Bottom - height), width, height);
             if (box.Intersects(bracket) || !Reserve(box, 5)) continue;
-            CutFill(box, 4, Instrument);
-            CutOutline(box, 4, Ink.Amber);
-            DrawTrimmed($"{fix.Label} · {offset.Length():0} U", box.X + 8, box.Y + 5, box.Width - 16, 14, Ink.Text);
+            Fill(box, Instrument);
+            DrawTrimmed(label, box.X + 9, box.Y + 5, box.Width - 16, 14, Ink.Text);
             break;
         }
     }

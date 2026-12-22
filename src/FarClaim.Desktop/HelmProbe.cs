@@ -256,6 +256,7 @@ internal sealed partial class FarClaimGame
                 if (Math.Abs(level - settings.MasterLevel - .05f) > .001f || hotspots[focus].Label != "MASTER")
                     throw new InvalidOperationException("Controller slider adjustment lost focus or changed by the wrong amount.");
                 Pad(0);
+                settings.UiScalePercent = 100;
                 focus = hotspots.FindIndex(item => item.Label == "UI SCALE");
                 Pad(Buttons.A);
                 Pad(0);
@@ -263,8 +264,7 @@ internal sealed partial class FarClaimGame
                 if (settings.UiScalePercent != 130)
                     throw new InvalidOperationException("Controller could not activate the enlarged UI setting.");
                 if (!showControllerBindings) throw new InvalidOperationException("Controller bindings should open first.");
-                Click("SWITCH BINDING DEVICE");
-                Click("SWITCH BINDING DEVICE");
+                Click("KEYBOARD BINDINGS");
                 captureNext = "140-settings-scale-130";
                 break;
             case 33:
@@ -378,6 +378,7 @@ internal sealed partial class FarClaimGame
                 captureNext = "144-settings-1920x1200";
                 break;
             case 43:
+                ApplyCaptureScale();
                 campaign.State.Config ??= new CampaignConfig();
                 campaign.State.Config.Ironman = true;
                 break;
@@ -435,7 +436,7 @@ internal sealed partial class FarClaimGame
                 Click("RESET KEY BINDINGS");
                 if (bindings.Get(Bind.Thrust) != InputBindings.CreateDefault().Get(Bind.Thrust))
                     throw new InvalidOperationException("Keyboard reset failed.");
-                Click("SWITCH BINDING DEVICE");
+                Click("CONTROLLER BINDINGS");
                 break;
             case 50:
                 Click("PAD PRESET");

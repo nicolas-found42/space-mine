@@ -9,12 +9,12 @@ internal sealed partial class FarClaimGame
     private void DrawCivicAccount(SectorId at, int y)
     {
         var account = campaign.CivicAccountOf(at);
-        draw.Card(new(1035, y, 346, 74), Ink.CardTop, Ink.Inset, Ink.Border, Ink.Amber, 3);
+        draw.Card(new(1035, y, 346, 74), Ink.Raised);
         DrawTrimmed(account.Name.ToUpperInvariant(), 1047, y + 7, 210, 13, Ink.Text);
         draw.Right($"{account.Balance:N0} CR", 1371, y + 6, 15, Ink.Amber);
-        DrawTrimmed(CivicFlowSummary("IN", account.TotalReceived, account.Sources), 1047, y + 30, 326, 12,
+        DrawTrimmed(CivicFlowSummary("IN", account.TotalReceived, account.Sources), 1047, y + 29, 326, 13,
             account.TotalReceived > 0 ? Ink.Mint : Ink.Dim);
-        DrawTrimmed(CivicFlowSummary("PAID", account.TotalPaid, account.Uses), 1047, y + 50, 326, 12,
+        DrawTrimmed(CivicFlowSummary("PAID", account.TotalPaid, account.Uses), 1047, y + 49, 326, 13,
             account.TotalPaid > 0 ? Ink.Text : Ink.Dim);
     }
 

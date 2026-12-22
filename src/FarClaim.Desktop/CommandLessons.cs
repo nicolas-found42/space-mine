@@ -55,7 +55,7 @@ internal sealed partial class FarClaimGame
         var stock = sector.Port?.Stock ?? default;
         var stage = campaign.State.Endgame?.Megastructures.Where(m => m.Sector == sector.Id).Max(m => (int?)m.Stage) ?? 0;
         var receipt = stage == 0 && FinishedAmbition is { } project ? AmbitionReceipt(project) + " " : "";
-        return ($"{receipt}{campaign.Spec(sector.Id).Name} · Stage {stage}/3 · {stock.Alloy} alloy · {stock.Cells} cells. Each stage costs {Campaign.MegastructureStageCredits} credits, 25 alloy and 15 cells from this depot.",
+        return ($"{receipt}{campaign.Spec(sector.Id).Name} · Stage {stage}/3 · {stock.Alloy} alloy · {Counted(stock.Cells, "cell")}. Each stage costs {Campaign.MegastructureStageCredits} credits, 25 alloy and 15 cells from this depot.",
             "Facilities → Open Sector. Pick one project three times. A drydock speeds up a yard. Short at Wake? In Company Plan use Mine Ore for alloy or Mine Ice for cells. Haulers leave only ten cells.",
             "A gate links two owned ports. The first stage fixes the other end. A deep-core stripper mines a finite deposit. In Frontier, survey it, unload the buffer and service the machine.");
     }

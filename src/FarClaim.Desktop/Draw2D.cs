@@ -1,11 +1,4 @@
-// Draw2D.cs: font atlas, 2D primitives and the palette. Already guarded; changes are narrow.
-// Was shallow: arcs used the caller's chord count at any radius, so large rings read as polygons; a surrogate pair
-// drew two fallback glyphs and Fit could cut between its halves.
-// Now: an arc uses at least ceil(|sweep| / (2 acos(1 - ArcTolerance / r))) chords (sagitta <= 0.25 units), capped at
-// MaxArcSegments; a low surrogate has zero advance and draws nothing, so a pair is one fallback and is never split.
-// Behaviour changes: circles of radius above ~9 units get more segments than requested; text containing surrogate
-// pairs measures one fallback narrower per pair. Left out: anti-aliased strokes and mip-mapped text (need a shader or
-// atlas padding data this file cannot see).
+// The interface's typefaces, 2D primitives and palette.
 using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -14,32 +7,34 @@ namespace FarClaim.Desktop;
 
 internal sealed class AtlasFont : IDisposable
 {
-    // Value-type glyph: the Latin-1 table below stays contiguous, so the per-character lookup in
-    // Measure/Draw is one bounds-checked array read with no hashing and no pointer chase.
-    private readonly record struct Glyph(Rectangle Texture, float Left, float Top, float Advance)
+    private readonly record struct Glyph(Rectangle Texture, float Left, float Top)
     {
-        public bool Visible => Texture.Width > 0 && Texture.Height > 0;
+        public bool Visible => Texture.Width > 0;
     }
 
+    // One baked pixel size. Widths belong to the face, so text measures the same whichever strike draws it.
+    private sealed record Strike(float Size, Dictionary<char, Glyph> Glyphs);
+
     private const int DirectCount = 256;
-    private const int FieldCount = 8;
+    private const int KernSide = 128;
+    private const int FieldCount = 7;
     private const int TabColumns = 4;
-    // Fraction of the ascent (capped at the em) from the top of the layout box down to the baseline.
-    private const float BaselineFactor = 0.82f;
     // Baseline-to-baseline distance for '\n', in ems.
     private const float LineSpacing = 1.25f;
-    // Metric values are clamped to this before integer conversion so a corrupt row cannot overflow.
-    private const float MetricLimit = 1_000_000f;
+    // A strike may be enlarged this much before the next size up is the better source.
+    private const float StrikeSlack = 1.04f;
+    // A slot this close under a step takes the step.
+    private const float StepSlack = 1f;
+    private const float UnitGap = .18f;
 
-    private readonly Dictionary<char, Glyph> glyphs = [];
-    private readonly Glyph[] direct = new Glyph[DirectCount];
+    private readonly List<Strike> strikes = [];
+    private readonly Dictionary<char, float> widths = [];
+    private readonly float[] direct = new float[DirectCount];
+    private readonly float[] kerning = new float[KernSide * KernSide];
     private readonly Texture2D atlas;
     private readonly Rectangle region;
-    private readonly float nativeSize;
     private readonly float ascent;
-    private readonly float baselineOffset;
-    private readonly float tabAdvance;
-    private readonly Glyph fallback;
+    private readonly float[] ramp;
     private float uiScale = 1f;
     private bool disposed;
 
@@ -50,56 +45,83 @@ internal sealed class AtlasFont : IDisposable
         set => uiScale = float.IsFinite(value) && value > 0f ? Math.Clamp(value, 0.25f, 4f) : 1f;
     }
 
-    public AtlasFont(Texture2D atlas, Rectangle region, string name)
+    public AtlasFont(Texture2D atlas, Rectangle region, string name, float[] ramp)
     {
+        this.ramp = ramp;
         this.atlas = atlas;
         this.region = region;
         var assembly = typeof(AtlasFont).Assembly;
-        var prefix = $"FarClaim.Desktop.Assets.{name}";
-
-        Span<float> field = stackalloc float[FieldCount];
-        using var stream = assembly.GetManifestResourceStream(prefix + ".txt")
-            ?? throw new InvalidOperationException($"Font metrics '{prefix}.txt' are not embedded in {assembly.GetName().Name}.");
+        var resource = $"FarClaim.Desktop.Assets.{name}.txt";
+        using var stream = assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException($"Font metrics '{resource}' are not embedded in {assembly.GetName().Name}.");
         using var reader = new StreamReader(stream);
-        if (reader.ReadLine() is not { } header || ReadFields(header, field) < 2)
-            throw new InvalidDataException($"Font metrics '{prefix}.txt' need a '<size> <ascent>' header line.");
-
-        // A non-positive em would turn every scale into Infinity/NaN; fall back to a unit em.
-        nativeSize = field[0] > 0f ? field[0] : 1f;
-        ascent = field[1];
-        baselineOffset = Math.Min(ascent * BaselineFactor, nativeSize * BaselineFactor);
-
+        var field = new float[FieldCount];
         while (reader.ReadLine() is { } line)
         {
-            // Blank, truncated or non-numeric rows are skipped instead of aborting the whole font.
-            if (ReadFields(line, field) < FieldCount) continue;
-            var code = ToInt(field[0]);
-            if (code is < char.MinValue or > char.MaxValue) continue;
-            var texture = Clip(field[1], field[2], field[3], field[4], out var trimLeft, out var trimTop);
-            // Last definition wins; a duplicated code point must not take the game down at boot.
-            glyphs[(char)code] = new Glyph(texture, field[5] + trimLeft, field[6] + trimTop, field[7]);
+            var space = line.IndexOf(' ');
+            if (space <= 0) continue;
+            void Read(string row, float[] into, int least)
+            {
+                if (ReadFields(row, into) < least) throw Malformed();
+            }
+            switch (line[..space])
+            {
+                case "face": Read(line[space..], field, 1); ascent = field[0]; break;
+                case "advance": Read(line[space..], field, 2); widths[(char)field[0]] = field[1]; break;
+                case "kern":
+                    Read(line[space..], field, 3);
+                    if (field[0] < KernSide && field[1] < KernSide) kerning[(int)field[0] * KernSide + (int)field[1]] = field[2];
+                    break;
+                case "strike": Read(line[space..], field, 1); strikes.Add(new(field[0], [])); break;
+                default:
+                    if (strikes.Count == 0) throw Malformed();
+                    Read(line, field, FieldCount);
+                    var cell = new Rectangle((int)field[1], (int)field[2], (int)field[3], (int)field[4]);
+                    if (cell.Width <= 0 || cell.Height <= 0 || !new Rectangle(0, 0, region.Width, region.Height).Contains(cell)) throw Malformed();
+                    cell.Offset(region.Location);
+                    strikes[^1].Glyphs[(char)field[0]] = new(cell, field[5], field[6]);
+                    break;
+            }
+
+            InvalidDataException Malformed() => new($"Font metrics '{resource}' have a malformed line: {line}");
         }
+        if (strikes.Count == 0 || !widths.ContainsKey('?')) throw new InvalidDataException($"Font metrics '{resource}' define no usable strike.");
 
-        // These mathematical and typographic labels share shapes with the shipped ASCII set.
-        foreach (var (symbol, ascii) in new[] { ('−', '-'), ('–', '-'), ('‹', '<'), ('›', '>') })
-            if (glyphs.TryGetValue(ascii, out var replacement)) glyphs.TryAdd(symbol, replacement);
-
-        // Unknown characters render as '?'. Without one they become an invisible space-wide gap,
-        // which keeps layout stable instead of throwing mid-frame.
-        fallback = glyphs.TryGetValue('?', out var question)
-            ? question
-            : new Glyph(default, 0f, 0f, glyphs.TryGetValue(' ', out var blank) ? blank.Advance : nativeSize * 0.5f);
-        var space = glyphs.TryGetValue(' ', out var gap) ? gap : fallback;
-        tabAdvance = space.Advance * TabColumns;
-        if (!glyphs.ContainsKey('\u00A0'))
-            glyphs['\u00A0'] = new Glyph(default, 0f, 0f, space.Advance);
-
-        for (var i = 0; i < DirectCount; i++)
-            direct[i] = glyphs.TryGetValue((char)i, out var known) ? known : fallback;
+        // These typographic characters share shapes with the baked set.
+        foreach (var (symbol, stand) in new[] { ('‹', '<'), ('›', '>'), ('\u00A0', ' ') })
+        {
+            widths.TryAdd(symbol, widths[stand]);
+            foreach (var strike in strikes)
+                if (strike.Glyphs.TryGetValue(stand, out var glyph)) strike.Glyphs.TryAdd(symbol, glyph);
+        }
+        for (var i = 0; i < DirectCount; i++) direct[i] = widths.GetValueOrDefault((char)i, widths['?']);
+        // A unit written against its number, "20t", still gets the thin space a reader expects.
+        for (var digit = '0'; digit <= '9'; digit++)
+            foreach (var unit in "tsucm") kerning[digit * KernSide + unit] = UnitGap;
     }
 
     /// <summary>Baseline-to-baseline distance used for '\n' at the given size.</summary>
-    public float LineHeight(float size) => IsDrawableSize(size) ? size * uiScale * LineSpacing : 0f;
+    public float LineHeight(float size) => IsDrawableSize(size) ? Step(size) * uiScale * LineSpacing : 0f;
+
+    /// <summary>Distance from the top of the layout box to the baseline at the given size.</summary>
+    public float Baseline(float size) => ascent * Step(size) * uiScale;
+
+    /// <summary>
+    /// The type scale. Callers ask for the size a slot wants and get the step that belongs to the face, so a screen
+    /// reads as a handful of sizes and nothing prints below the smallest legible one.
+    /// </summary>
+    private float Step(float size)
+    {
+        // Large text may shrink below the first step to fit, though never under that step on screen.
+        if (size < ramp[0] && uiScale > 1) return Math.Max(size, ramp[0] / uiScale);
+        var step = ramp[0];
+        foreach (var candidate in ramp)
+        {
+            if (candidate > size + StepSlack) break;
+            step = candidate;
+        }
+        return step;
+    }
 
     public float Measure(string text, float size) => Measure(text.AsSpan(), size);
 
@@ -107,30 +129,28 @@ internal sealed class AtlasFont : IDisposable
     public float Measure(ReadOnlySpan<char> text, float size)
     {
         if (text.IsEmpty || !IsDrawableSize(size)) return 0f;
+        text = Casing.Present(text);
         var widest = 0f;
         var width = 0f;
+        var previous = '\0';
         foreach (var character in text)
         {
             if (character == '\n')
             {
-                if (width > widest) widest = width;
+                widest = Math.Max(widest, width);
                 width = 0f;
-                continue;
             }
-            width += Advance(character);
+            else width += Kern(previous, character) + Advance(character);
+            previous = character;
         }
-        if (width > widest) widest = width;
-        return widest * (size * uiScale) / nativeSize;
+        return Math.Max(widest, width) * Step(size) * uiScale;
     }
 
     /// <summary>Width of the widest line and the total height of all lines.</summary>
     public Vector2 MeasureBlock(ReadOnlySpan<char> text, float size)
     {
         if (text.IsEmpty || !IsDrawableSize(size)) return Vector2.Zero;
-        var breaks = 0;
-        foreach (var character in text)
-            if (character == '\n') breaks++;
-        return new Vector2(Measure(text, size), size * uiScale * (1f + breaks * LineSpacing));
+        return new Vector2(Measure(text, size), Step(size) * uiScale * (1f + text.Count('\n') * LineSpacing));
     }
 
     /// <summary>
@@ -140,114 +160,100 @@ internal sealed class AtlasFont : IDisposable
     public int Fit(ReadOnlySpan<char> text, float size, float maxWidth)
     {
         if (text.IsEmpty || !IsDrawableSize(size) || !(maxWidth > 0f)) return 0;
-        // Compare in native atlas units so the loop does no per-glyph scaling.
-        var budget = maxWidth * nativeSize / (size * uiScale);
+        text = Casing.Present(text);
+        var budget = maxWidth / (Step(size) * uiScale);
         var width = 0f;
+        var previous = '\0';
         for (var i = 0; i < text.Length; i++)
         {
             if (text[i] == '\n') return i;
-            width += Advance(text[i]);
+            width += Kern(previous, text[i]) + Advance(text[i]);
             if (width > budget) return i;
+            previous = text[i];
         }
         return text.Length;
     }
 
-    private Glyph Get(char character) =>
-        character < DirectCount ? direct[character]
-        : glyphs.TryGetValue(character, out var glyph) ? glyph : fallback;
-
     // Control characters occupy no width (a stray '\r' must not print as '?'); tab is four spaces.
+    // The second half of a surrogate pair is silent: the first already drew the fallback.
     private float Advance(char character) =>
-        char.IsLowSurrogate(character) ? 0f : character >= ' ' ? Get(character).Advance : character == '\t' ? tabAdvance : 0f;
+        char.IsLowSurrogate(character) ? 0f :
+        character < ' ' ? character == '\t' ? direct[' '] * TabColumns : 0f :
+        character < DirectCount ? direct[character] : widths.GetValueOrDefault(character, direct['?']);
 
-    public void Draw(SpriteBatch batch, string text, Vector2 position, float size, Color tint) =>
-        Draw(batch, text.AsSpan(), position, size, tint);
+    private float Kern(char left, char right) =>
+        left < KernSide && right < KernSide ? kerning[left * KernSide + right] : 0f;
 
-    public void Draw(SpriteBatch batch, ReadOnlySpan<char> text, Vector2 position, float size, Color tint)
+    private Strike StrikeFor(float pixels)
+    {
+        foreach (var strike in strikes)
+            if (strike.Size * StrikeSlack >= pixels) return strike;
+        return strikes[^1];
+    }
+
+    public void Draw(SpriteBatch batch, string text, Vector2 position, float size, Color tint, int rasterScale = 1) =>
+        Draw(batch, text.AsSpan(), position, size, tint, rasterScale);
+
+    /// <summary>Draws from the strike nearest the size the text reaches in the bound raster.</summary>
+    public void Draw(SpriteBatch batch, ReadOnlySpan<char> text, Vector2 position, float size, Color tint, int rasterScale = 1)
     {
         if (disposed || text.IsEmpty || !IsDrawableSize(size)) return;
         if (!float.IsFinite(position.X) || !float.IsFinite(position.Y)) return;
-        var scaled = size * uiScale;
-        var scale = scaled / nativeSize;
+        text = Casing.Present(text);
+        var scaled = Step(size) * uiScale;
+        var strike = StrikeFor(scaled * rasterScale);
+        var scale = scaled / strike.Size;
         var x = position.X;
-        var baseline = position.Y + baselineOffset * scale;
-        var lineAdvance = scaled * LineSpacing;
+        // Horizontal strokes stay crisp when every line sits on a whole raster row.
+        var baseline = Snap(position.Y + ascent * scaled);
+        var previous = '\0';
         foreach (var character in text)
         {
-            if (character < ' ')
+            if (character == '\n')
             {
-                if (character == '\n')
-                {
-                    x = position.X;
-                    baseline += lineAdvance;
-                }
-                else if (character == '\t')
-                    x += tabAdvance * scale;
-                continue;
+                x = position.X;
+                baseline = Snap(baseline + scaled * LineSpacing);
             }
-            if (char.IsLowSurrogate(character)) continue; // second half of a pair: the first already drew the fallback
-            var glyph = Get(character);
-            if (glyph.Visible)
-                batch.Draw(atlas, new Vector2(x + glyph.Left * scale, baseline + glyph.Top * scale),
-                    glyph.Texture, tint, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
-            x += glyph.Advance * scale;
+            else
+            {
+                x += Kern(previous, character) * scaled;
+                if (character > ' ' && !char.IsLowSurrogate(character) &&
+                    (strike.Glyphs.TryGetValue(character, out var glyph) || !widths.ContainsKey(character) && strike.Glyphs.TryGetValue('?', out glyph)) &&
+                    glyph.Visible)
+                    batch.Draw(atlas, new Vector2(x + glyph.Left * scale, baseline + glyph.Top * scale),
+                        glyph.Texture, tint, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+                x += Advance(character) * scaled;
+            }
+            previous = character;
         }
+
+        float Snap(float y) => MathF.Round(y * rasterScale) / rasterScale;
     }
 
-    public void Dispose()
-    {
-        if (disposed) return;
-        disposed = true;
-    }
+    public void Dispose() => disposed = true;
 
     // !(size > 0) also rejects NaN, which would otherwise poison every vertex in the batch.
     private static bool IsDrawableSize(float size) => size > 0f && !float.IsPositiveInfinity(size);
 
-    private static int ToInt(float value) => (int)Math.Clamp(value, -MetricLimit, MetricLimit);
-
-    // Parses up to fields.Length whitespace-separated invariant-culture numbers without allocating.
-    // Returns how many were read, or -1 if a token is not a finite number.
+    // Parses up to fields.Length space-separated invariant-culture numbers; -1 if a token is not a number.
     private static int ReadFields(ReadOnlySpan<char> line, Span<float> fields)
     {
         var count = 0;
-        var index = 0;
-        while (count < fields.Length)
+        foreach (var part in line.Split(' '))
         {
-            while (index < line.Length && char.IsWhiteSpace(line[index])) index++;
-            if (index >= line.Length) break;
-            var start = index;
-            while (index < line.Length && !char.IsWhiteSpace(line[index])) index++;
-            if (!float.TryParse(line[start..index], NumberStyles.Float | NumberStyles.AllowThousands,
-                    CultureInfo.InvariantCulture, out var value) || !float.IsFinite(value))
-                return -1;
+            if (line[part].IsEmpty) continue;
+            if (count == fields.Length) break;
+            if (!float.TryParse(line[part], NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !float.IsFinite(value)) return -1;
             fields[count++] = value;
         }
         return count;
-    }
-
-    // Clips a glyph cell to the atlas so a bad row can never sample neighbouring glyphs or clamp
-    // smear. The trimmed amount is handed back so the bearing shifts and the glyph stays in place.
-    private Rectangle Clip(float cellX, float cellY, float cellWidth, float cellHeight, out float trimLeft, out float trimTop)
-    {
-        trimLeft = 0f;
-        trimTop = 0f;
-        int x = ToInt(cellX), y = ToInt(cellY), width = ToInt(cellWidth), height = ToInt(cellHeight);
-        if (width <= 0 || height <= 0) return default;
-        var left = Math.Clamp(x, 0, region.Width);
-        var top = Math.Clamp(y, 0, region.Height);
-        var right = Math.Clamp(x + width, 0, region.Width);
-        var bottom = Math.Clamp(y + height, 0, region.Height);
-        if (right <= left || bottom <= top) return default;
-        trimLeft = left - x;
-        trimTop = top - y;
-        return new Rectangle(region.X + left, region.Y + top, right - left, bottom - top);
     }
 }
 
 internal sealed partial class Drawing : IDisposable
 {
     public SpriteBatch Batch { get; }
-    public AtlasFont Mono { get; }
+    public AtlasFont Body { get; }
     public AtlasFont Display { get; }
     private readonly DrawingAtlas atlas;
     private readonly RasterizerState clipped;
@@ -292,8 +298,8 @@ internal sealed partial class Drawing : IDisposable
                 AlphaBlendFunction = BlendFunction.Add
             };
             sheet = new DrawingAtlas(device);
-            Mono = new AtlasFont(sheet.Texture, sheet.Mono, "Mono");
-            Display = new AtlasFont(sheet.Texture, sheet.Display, "Display");
+            Body = new AtlasFont(sheet.Texture, sheet.Body, "Text", [13f, 14f, 16f, 18f, 21f, 25f, 30f]);
+            Display = new AtlasFont(sheet.Texture, sheet.Display, "Display", [16f, 18f, 20f, 24f, 30f, 38f, 48f, 60f]);
         }
         catch
         {
@@ -314,10 +320,10 @@ internal sealed partial class Drawing : IDisposable
     /// <summary>Font-only UI scale (1f default). Scales glyph metrics and drawing consistently through both atlases.</summary>
     public float UiScale
     {
-        get => Mono.UiScale;
+        get => Body.UiScale;
         set
         {
-            Mono.UiScale = value;
+            Body.UiScale = value;
             Display.UiScale = value;
         }
     }
@@ -500,8 +506,6 @@ internal sealed partial class Drawing : IDisposable
             new Vector2(size / region.Width, size / region.Height), SpriteEffects.None, 0f);
     }
 
-    public void SurfaceSheen(Rectangle box, Color tint) => Batch.Draw(atlas.Texture, box, atlas.SurfaceLight, tint);
-
     /// <summary>
     /// Sub-pixel softened line: a crisp core plus one low-alpha shoulder quad either side so rotated
     /// brackets, radar ticks and vector glyphs do not stair-step at high window scales.
@@ -552,21 +556,6 @@ internal sealed partial class Drawing : IDisposable
 
     public void AaRect(Rectangle rect, Color color, float thickness = 1f) =>
         AaRect(rect.X, rect.Y, rect.Width, rect.Height, color, thickness);
-
-    /// <summary>Crisp sub-pixel registration brackets around <paramref name="rect"/>.</summary>
-    public void AaBrackets(Rectangle rect, Color color, float arm = 9f, float thickness = 1.5f)
-    {
-        if (rect.Width <= 0 || rect.Height <= 0 || !(arm > 0f) || !(thickness > 0f)) return;
-        var a = MathF.Min(arm, MathF.Min(rect.Width * 0.5f, rect.Height * 0.5f));
-        AaLine(new(rect.Left, rect.Top), new(rect.Left + a, rect.Top), color, thickness);
-        AaLine(new(rect.Left, rect.Top), new(rect.Left, rect.Top + a), color, thickness);
-        AaLine(new(rect.Right, rect.Top), new(rect.Right - a, rect.Top), color, thickness);
-        AaLine(new(rect.Right, rect.Top), new(rect.Right, rect.Top + a), color, thickness);
-        AaLine(new(rect.Left, rect.Bottom), new(rect.Left + a, rect.Bottom), color, thickness);
-        AaLine(new(rect.Left, rect.Bottom), new(rect.Left, rect.Bottom - a), color, thickness);
-        AaLine(new(rect.Right, rect.Bottom), new(rect.Right - a, rect.Bottom), color, thickness);
-        AaLine(new(rect.Right, rect.Bottom), new(rect.Right, rect.Bottom - a), color, thickness);
-    }
 
     /// <summary>
     /// Selective emitter bloom: three additive-style radial glow layers local to the emitter. UI text is never
@@ -655,177 +644,43 @@ internal sealed partial class Drawing : IDisposable
     public void GradRect(Rectangle rect, Color top, Color bottom) =>
         GradRect(rect.X, rect.Y, rect.Width, rect.Height, top, bottom);
 
-    /// <summary>Horizontal linear gradient from <paramref name="left"/> to <paramref name="right"/>.</summary>
-    public void HorizGradRect(Rectangle rect, Color left, Color right)
+    /// <summary>Flat rounded card: one surface step above the panel it sits on.</summary>
+    public void Card(Rectangle rect, Color fill, float radius = 4f) => Round(rect, radius, fill);
+
+    /// <summary>Filled rectangle with rounded corners. Rows never overlap, so translucent fills stay even.</summary>
+    public void Round(Rectangle rect, float radius, Color color)
     {
         if (rect.Width <= 0 || rect.Height <= 0) return;
-        Batch.Draw(PrimitiveTexture, rect, SolidPixel, right);
-        Batch.Draw(atlas.Texture, new Vector2(rect.X, rect.Y), atlas.HorizontalGradient, left, 0f, Vector2.Zero,
-            new Vector2((float)rect.Width / atlas.HorizontalGradient.Width, rect.Height), SpriteEffects.None, 0f);
-    }
-
-    /// <summary>Corner registration L-brackets around <paramref name="rect"/>.</summary>
-    public void CornerBrackets(Rectangle rect, Color color, int arm = 9, int thickness = 2)
-    {
-        if (rect.Width <= 0 || rect.Height <= 0 || arm <= 0 || thickness <= 0) return;
-        var a = Math.Min(arm, Math.Min(rect.Width / 2, rect.Height / 2));
-        // Top-left
-        Rect(rect.Left, rect.Top, a, thickness, color);
-        Rect(rect.Left, rect.Top, thickness, a, color);
-        // Top-right
-        Rect(rect.Right - a, rect.Top, a, thickness, color);
-        Rect(rect.Right - thickness, rect.Top, thickness, a, color);
-        // Bottom-left
-        Rect(rect.Left, rect.Bottom - thickness, a, thickness, color);
-        Rect(rect.Left, rect.Bottom - a, thickness, a, color);
-        // Bottom-right
-        Rect(rect.Right - a, rect.Bottom - thickness, a, thickness, color);
-        Rect(rect.Right - thickness, rect.Bottom - a, thickness, a, color);
-    }
-
-    /// <summary>Architectural sci-fi panel with drop shadow, vertical gradient, optional grid, specular bevel, and corner brackets.</summary>
-    public void BevelPanel(Rectangle rect, Color top, Color bottom, Color border, Color accent,
-        bool corners = true, bool grid = true, bool shadow = true)
-    {
-        if (rect.Width <= 0 || rect.Height <= 0) return;
-        if (shadow)
+        radius = Math.Clamp(radius, 0f, Math.Min(rect.Width, rect.Height) / 2f);
+        const float row = .5f;
+        var rows = (int)MathF.Ceiling(radius / row);
+        for (var i = 0; i < rows; i++)
         {
-            Box(new(rect.X + 2, rect.Y + 4, rect.Width, rect.Height), Ink.Shadow);
-            Box(new(rect.X - 1, rect.Y + 1, rect.Width + 2, rect.Height + 2), Ink.Alpha(Ink.Shadow, 75));
+            var rise = radius - (i + .5f) * row;
+            var inset = radius - MathF.Sqrt(Math.Max(0f, radius * radius - rise * rise));
+            Rect(rect.X + inset, rect.Y + i * row, rect.Width - inset * 2, row, color);
+            Rect(rect.X + inset, rect.Bottom - (i + 1) * row, rect.Width - inset * 2, row, color);
         }
-        GradRect(rect, top, bottom);
-        if (grid && rect.Height > 40)
-        {
-            var gridColor = Ink.Alpha(Ink.Border, 24);
-            for (var gy = rect.Top + 44; gy < rect.Bottom - 8; gy += 44)
-                Rect(rect.Left + 1, gy, rect.Width - 2, 1, gridColor);
-            for (var gx = rect.Left + 64; gx < rect.Right - 8; gx += 64)
-                Rect(gx, rect.Top + 1, 1, rect.Height - 2, Ink.Alpha(Ink.Border, 14));
-        }
-        Outline(rect, border);
-        Rect(rect.Left + 1, rect.Top + 1, Math.Max(0, rect.Width - 2), 1, Ink.Bevel);
-        if (corners) CornerBrackets(rect, accent, 10, 2);
+        Rect(rect.X, rect.Y + rows * row, rect.Width, rect.Height - rows * row * 2, color);
     }
 
-    /// <summary>Compact framed card with optional left semantic stripe.</summary>
-    public void Card(Rectangle rect, Color top, Color bottom, Color border, Color? leftAccent = null, int accentWidth = 3)
+    /// <summary>Border drawn inside a rounded rectangle.</summary>
+    public void RoundOutline(Rectangle rect, float radius, Color color, float thickness = 1f)
     {
-        if (rect.Width <= 0 || rect.Height <= 0) return;
-        GradRect(rect, top, bottom);
-        Outline(rect, border);
-        Rect(rect.Left + 1, rect.Top + 1, Math.Max(0, rect.Width - 2), 1, Ink.Alpha(Ink.Bevel, 36));
-        if (leftAccent is { } accent && accentWidth > 0 && rect.Width > accentWidth)
-            Rect(rect.Left + 1, rect.Top + 1, accentWidth, Math.Max(0, rect.Height - 2), accent);
-    }
-
-    /// <summary>Diagonal caution stripes clipped within <paramref name="rect"/>.</summary>
-    public void HazardStrip(Rectangle rect, Color tint, float phase = 0f)
-    {
-        if (rect.Width <= 0 || rect.Height <= 0) return;
-        var shift = ((int)MathF.Floor(phase) % 16 + 16) % 16;
-        var x = rect.X;
-        var remaining = rect.Width;
-        var h = Math.Min(rect.Height, atlas.HazardStripe.Height);
-        while (remaining > 0)
-        {
-            var chunk = Math.Min(remaining, atlas.HazardStripe.Width - shift);
-            Batch.Draw(atlas.Texture, new Rectangle(x, rect.Y, chunk, rect.Height),
-                new Rectangle(atlas.HazardStripe.X + shift, atlas.HazardStripe.Y, chunk, h), tint);
-            x += chunk;
-            remaining -= chunk;
-            shift = 0;
-        }
-    }
-
-    /// <summary>Segmented aerospace gauge with recessed track, specular tip, cell dividers, and optional critical hazard overlay.</summary>
-    public void SegmentedBar(float x, float y, float width, float height, float fraction, Color fill, Color track,
-        int segments = 10, bool hazard = false, float phase = 0f)
-    {
-        if (!(width > 0f) || !(height > 0f)) return;
-        Rect(x, y, width, height, track);
-        Rect(x, y, width, 1f, Ink.Alpha(Ink.Shadow, 165));
-        var filled = fraction > 0f ? Math.Min(fraction, 1f) : 0f;
-        var fillW = width * filled;
-        if (fillW > 0.5f)
-        {
-            var bright = Ink.Mix(fill, Ink.Text, 0.28f);
-            GradRect(x, y, fillW, height, bright, fill);
-            if (hazard && height >= 4f)
-            {
-                var hazardRect = new Rectangle((int)x, (int)y, Math.Max(1, (int)fillW), Math.Max(1, (int)height));
-                HazardStrip(hazardRect, Ink.Alpha(Ink.Text, 85), phase);
-            }
-            if (fillW >= 2f)
-                Rect(x + fillW - 1.5f, y, 1.5f, height, Ink.Mix(fill, Color.White, 0.65f));
-        }
-        if (segments > 1 && width >= segments * 5f)
-        {
-            var step = width / segments;
-            var cut = Ink.Alpha(Ink.Background, 210);
-            for (var i = 1; i < segments; i++)
-                Rect(x + step * i - 0.5f, y, 1.5f, height, cut);
-        }
-        Rect(x, y + height - 1f, width, 1f, Ink.Alpha(Ink.Border, 90));
-    }
-
-    /// <summary>Crisp uppercase status pill badge; returns its measured pixel width.</summary>
-    public int Badge(float x, float y, string text, Color accent, bool solid = false, float fontSize = 12f)
-    {
-        var padX = 8;
-        var w = (int)MathF.Ceiling(Mono.Measure(text, fontSize)) + padX * 2;
-        var h = (int)MathF.Ceiling(fontSize + 8f);
-        var box = new Rectangle((int)x, (int)y, w, h);
-        Box(box, solid ? Ink.Alpha(accent, 78) : Ink.Alpha(Ink.Inset, 240));
-        Outline(box, Ink.Alpha(accent, solid ? 225 : 175));
-        Rect(box.X + 1, box.Y + 1, 2, Math.Max(0, box.Height - 2), accent);
-        Text(text, box.X + padX + 1, box.Y + 3f, fontSize, solid ? Ink.Text : accent);
-        return w;
-    }
-
-    public int BadgeRight(float rightX, float y, string text, Color accent, bool solid = false, float fontSize = 12f)
-    {
-        var w = (int)MathF.Ceiling(Mono.Measure(text, fontSize)) + 16;
-        return Badge(rightX - w, y, text, accent, solid, fontSize);
-    }
-
-    /// <summary>Structured KPI telemetry tile with top accent rule, label, value, and optional gauge bar.</summary>
-    public void KpiTile(Rectangle rect, string label, string value, Color valueColor, float? barFraction = null, Color? barColor = null)
-    {
-        Card(rect, Ink.CardTop, Ink.CardBottom, Ink.Border);
-        Rect(rect.X + 1, rect.Y + 1, Math.Max(0, rect.Width - 2), 2, Ink.Alpha(barColor ?? valueColor, 140));
-        Text(label, rect.X + 10, rect.Y + 7, 11f, Ink.Dim);
-        var valueSize = rect.Height >= 54 ? 17f : 14f;
-        Text(value, rect.X + 10, rect.Y + (rect.Height >= 54 ? 23 : 21), valueSize, valueColor);
-        if (barFraction is { } frac)
-            SegmentedBar(rect.X + 10, rect.Bottom - 9, Math.Max(8, rect.Width - 20), 4, frac, barColor ?? valueColor, Ink.Line, 6);
-    }
-
-    /// <summary>Section header with accent pip, uppercase title, hairline rule, and optional right tag.</summary>
-    public void SectionRule(float x, float y, float width, string title, Color accent, string? rightTag = null)
-    {
-        Rect(x, y + 2, 4, 13, accent);
-        Text(title, x + 10, y, 13f, accent);
-        var titleW = Mono.Measure(title, 13f) + 18f;
-        var rightW = rightTag is null ? 0f : Mono.Measure(rightTag, 12f) + 10f;
-        var ruleW = width - titleW - rightW;
-        if (ruleW > 8f)
-            Rect(x + titleW, y + 7, ruleW, 1, Ink.Line);
-        if (rightTag is not null)
-            Right(rightTag, x + width, y + 1, 12f, Ink.Dim);
-    }
-
-    /// <summary>Beveled keyboard keycap badge for control prompts.</summary>
-    public void Keycap(float x, float y, string key, Color accent, float minWidth = 28f)
-    {
-        var textW = Mono.Measure(key, 12f);
-        var w = Math.Max(minWidth, textW + 16f);
-        var box = new Rectangle((int)x, (int)y, (int)MathF.Ceiling(w), 22);
-        GradRect(box, Ink.CyanFillTop, Ink.Inset);
-        Outline(box, Ink.Alpha(accent, 210));
-        Rect(box.X + 1, box.Y + 1, Math.Max(0, box.Width - 2), 1, Ink.Alpha(accent, 140));
-        Rect(box.X + 1, box.Y + 1, 2, Math.Max(0, box.Height - 2), accent);
-        Rect(box.X + 1, box.Bottom - 2, Math.Max(0, box.Width - 2), 1, Ink.Shadow);
-        Center(key, new(box.Center.X + 1, box.Y + 4), 12f, Ink.Text);
+        if (rect.Width <= 0 || rect.Height <= 0 || !(thickness > 0f)) return;
+        radius = Math.Clamp(radius, thickness, Math.Min(rect.Width, rect.Height) / 2f);
+        Rect(rect.X + radius, rect.Y, rect.Width - radius * 2, thickness, color);
+        Rect(rect.X + radius, rect.Bottom - thickness, rect.Width - radius * 2, thickness, color);
+        Rect(rect.X, rect.Y + radius, thickness, rect.Height - radius * 2, color);
+        Rect(rect.Right - thickness, rect.Y + radius, thickness, rect.Height - radius * 2, color);
+        // At 1x a hairline chord can fall between pixel centres, so the corners carry a little extra weight.
+        var bend = MathF.Max(thickness, 1.45f / RasterScale);
+        var turn = radius - bend / 2;
+        var segments = Math.Max(4, (int)radius);
+        Arc(new(rect.X + radius, rect.Y + radius), turn, MathF.PI, MathF.PI / 2, color, bend, segments);
+        Arc(new(rect.Right - radius, rect.Y + radius), turn, -MathF.PI / 2, MathF.PI / 2, color, bend, segments);
+        Arc(new(rect.Right - radius, rect.Bottom - radius), turn, 0, MathF.PI / 2, color, bend, segments);
+        Arc(new(rect.X + radius, rect.Bottom - radius), turn, MathF.PI / 2, MathF.PI / 2, color, bend, segments);
     }
 
     public void Vignette(int width, int height, Color tint) =>
@@ -835,35 +690,35 @@ internal sealed partial class Drawing : IDisposable
 
     public void Text(string value, float x, float y, float size, Color tint)
     {
-        Mono.Draw(Batch, value, new(x, y), size, tint);
+        Body.Draw(Batch, value, new(x, y), size, tint, RasterScale);
         DrawnStrings?.Add(value.ToString());
-        if (TextLog is not null) NoteText(Mono, value, x, y, size, tint, false);
+        if (TextLog is not null) NoteText(Body, value, x, y, size, tint, false);
     }
     public void Head(string value, float x, float y, float size, Color tint)
     {
-        Display.Draw(Batch, value, new(x, y), size, tint);
+        Display.Draw(Batch, value, new(x, y), size, tint, RasterScale);
         DrawnStrings?.Add(value.ToString());
         if (TextLog is not null) NoteText(Display, value, x, y, size, tint, true);
     }
-    public void Right(string value, float x, float y, float size, Color tint) => Text(value, x - Mono.Measure(value, size), y, size, tint);
-    public void Center(string value, Vector2 center, float size, Color tint) => Text(value, center.X - Mono.Measure(value, size) / 2, center.Y, size, tint);
+    public void Right(string value, float x, float y, float size, Color tint) => Text(value, x - Body.Measure(value, size), y, size, tint);
+    public void Center(string value, Vector2 center, float size, Color tint) => Text(value, center.X - Body.Measure(value, size) / 2, center.Y, size, tint);
 
     // Span overloads: per-frame readouts can be formatted into a stackalloc buffer and drawn
     // without creating a string each frame.
     public void Text(ReadOnlySpan<char> value, float x, float y, float size, Color tint)
     {
-        Mono.Draw(Batch, value, new(x, y), size, tint);
+        Body.Draw(Batch, value, new(x, y), size, tint, RasterScale);
         DrawnStrings?.Add(value.ToString());
-        if (TextLog is not null) NoteText(Mono, value, x, y, size, tint, false);
+        if (TextLog is not null) NoteText(Body, value, x, y, size, tint, false);
     }
     public void Head(ReadOnlySpan<char> value, float x, float y, float size, Color tint)
     {
-        Display.Draw(Batch, value, new(x, y), size, tint);
+        Display.Draw(Batch, value, new(x, y), size, tint, RasterScale);
         DrawnStrings?.Add(value.ToString());
         if (TextLog is not null) NoteText(Display, value, x, y, size, tint, true);
     }
-    public void Right(ReadOnlySpan<char> value, float x, float y, float size, Color tint) => Text(value, x - Mono.Measure(value, size), y, size, tint);
-    public void Center(ReadOnlySpan<char> value, Vector2 center, float size, Color tint) => Text(value, center.X - Mono.Measure(value, size) / 2, center.Y, size, tint);
+    public void Right(ReadOnlySpan<char> value, float x, float y, float size, Color tint) => Text(value, x - Body.Measure(value, size), y, size, tint);
+    public void Center(ReadOnlySpan<char> value, Vector2 center, float size, Color tint) => Text(value, center.X - Body.Measure(value, size) / 2, center.Y, size, tint);
 
     public void Dispose()
     {
@@ -872,124 +727,57 @@ internal sealed partial class Drawing : IDisposable
         Batch.Dispose();
         uiBlend.Dispose();
         clipped.Dispose();
-        Mono.Dispose();
+        Body.Dispose();
         Display.Dispose();
         atlas.Dispose();
     }
 }
 
+/// <summary>
+/// Neutral graphite surfaces carry the interface and one amber accent marks what is selected or what to do next.
+/// Mint, red and blue report state: good, bad and shields or information. They never decorate.
+/// </summary>
 internal static class Ink
 {
-    private static int colorblindMode;
+    // Surfaces, darkest to lightest. Panels keep a little of the scene behind them.
+    public static readonly Color Background = new(13, 15, 18);
+    public static readonly Color Inset = new(17, 20, 23, 248);
+    public static readonly Color Panel = new(23, 26, 30, 246);
+    public static readonly Color Raised = new(37, 42, 48);
+    public static readonly Color Select = new(52, 58, 65);
+    public static readonly Color Line = new(43, 48, 55);
+    public static readonly Color Border = new(61, 68, 76);
+    public static readonly Color BorderBright = new(96, 105, 115);
+    public static readonly Color Text = new(238, 236, 230);
+    public static readonly Color Dim = new(172, 178, 184);
+    public static readonly Color Faint = new(134, 142, 150);
 
-    // Mutable backing properties: SetColorblindMode swaps semantic accent hues (and their derived fills) while the
-    // structural dark surfaces, text and alpha helpers stay stable.
-    public static Color Background { get; private set; } = new(7, 12, 22);
-    public static Color Panel { get; private set; } = new(13, 23, 36, 244);
-    public static Color PanelTop { get; private set; } = new(17, 30, 46, 246);
-    public static Color PanelBottom { get; private set; } = new(9, 16, 27, 248);
-    public static Color CardTop { get; private set; } = new(21, 36, 53, 242);
-    public static Color CardBottom { get; private set; } = new(13, 23, 35, 246);
-    public static Color Inset { get; private set; } = new(8, 14, 23, 245);
-    public static Color Raised { get; private set; } = new(20, 34, 49);
-    public static Color Border { get; private set; } = new(55, 72, 88);
-    public static Color BorderBright { get; private set; } = new(82, 108, 132);
-    public static Color Bevel { get; private set; } = new(142, 178, 210, 48);
-    public static Color Shadow { get; private set; } = new(2, 5, 10, 155);
-    public static Color Line { get; private set; } = new(40, 58, 74);
-    public static Color Text { get; private set; } = new(236, 235, 217);
-    public static Color Dim { get; private set; } = new(164, 183, 193);
-    public static Color Faint { get; private set; } = new(113, 140, 158);
-    public static Color Amber { get; private set; } = new(251, 198, 104);
-    public static Color Mint { get; private set; } = new(114, 219, 185);
-    public static Color Red { get; private set; } = new(255, 131, 104);
-    public static Color Cyan { get; private set; } = new(104, 208, 240);
-    public static Color AmberFillTop { get; private set; } = new(72, 54, 30);
-    public static Color AmberFillBottom { get; private set; } = new(42, 31, 18);
-    public static Color CyanFillTop { get; private set; } = new(32, 56, 78);
-    public static Color CyanFillBottom { get; private set; } = new(19, 35, 51);
-    public static Color BtnFillTop { get; private set; } = new(23, 39, 57);
-    public static Color BtnFillBottom { get; private set; } = new(14, 25, 38);
+    public static int ColorblindMode { get; private set; }
+    public static Color Amber { get; private set; }
+    public static Color Mint { get; private set; }
+    public static Color Red { get; private set; }
+    public static Color Cyan { get; private set; }
 
-    public static int ColorblindMode => colorblindMode;
+    static Ink() => SetColorblindMode(0);
 
     /// <summary>
     /// 0 default, 1 deuteranopia, 2 protanopia, 3 tritanopia. Out-of-range values fall back to default.
+    /// Surfaces and text stay the same, so contrast holds across palettes.
     /// </summary>
     public static void SetColorblindMode(int mode)
     {
-        if (mode is < 0 or > 3) mode = 0;
-        colorblindMode = mode;
-
-        // Structural surfaces remain constant so legibility and layout contrast hold across palettes.
-        Background = new(7, 12, 22);
-        Panel = new(13, 23, 36, 244);
-        PanelTop = new(17, 30, 46, 246);
-        PanelBottom = new(9, 16, 27, 248);
-        CardTop = new(21, 36, 53, 242);
-        CardBottom = new(13, 23, 35, 246);
-        Inset = new(8, 14, 23, 245);
-        Raised = new(20, 34, 49);
-        Border = new(55, 72, 88);
-        BorderBright = new(82, 108, 132);
-        Bevel = new(142, 178, 210, 48);
-        Shadow = new(2, 5, 10, 155);
-        Line = new(40, 58, 74);
-        Text = new(236, 235, 217);
-        Dim = new(164, 183, 193);
-        Faint = new(113, 140, 158);
-        BtnFillTop = new(23, 39, 57);
-        BtnFillBottom = new(14, 25, 38);
-
-        if (mode == 0)
+        ColorblindMode = mode is < 0 or > 3 ? 0 : mode;
+        (Amber, Mint, Red, Cyan) = ColorblindMode switch
         {
-            Amber = new(251, 198, 104);
-            Mint = new(114, 219, 185);
-            Red = new(255, 131, 104);
-            Cyan = new(104, 208, 240);
-            AmberFillTop = new(72, 54, 30);
-            AmberFillBottom = new(42, 31, 18);
-            CyanFillTop = new(32, 56, 78);
-            CyanFillBottom = new(19, 35, 51);
-            return;
-        }
-
-        Color amber, mint, red, cyan;
-        switch (mode)
-        {
-            case 1: // deuteranopia: separate warning/success/danger with yellow, teal-blue and vermillion-orange
-                amber = new(246, 208, 72);
-                mint = new(76, 198, 186);
-                red = new(255, 132, 58);
-                cyan = new(120, 186, 255);
-                break;
-            case 2: // protanopia: brighter warm accents plus aqua/sky blue for non-danger signals
-                amber = new(248, 212, 82);
-                mint = new(90, 206, 200);
-                red = new(255, 148, 78);
-                cyan = new(128, 204, 255);
-                break;
-            default: // tritanopia: avoid blue-yellow confusion with orange, green, pink and teal
-                amber = new(255, 170, 78);
-                mint = new(112, 222, 148);
-                red = new(255, 100, 156);
-                cyan = new(96, 214, 218);
-                break;
-        }
-        Amber = amber;
-        Mint = mint;
-        Red = red;
-        Cyan = cyan;
-        AmberFillTop = Scale(amber, 0.288f);
-        AmberFillBottom = Scale(amber, 0.168f);
-        CyanFillTop = Scale(cyan, 0.305f);
-        CyanFillBottom = Scale(cyan, 0.200f);
+            // Separate warning, success and danger with yellow, teal-blue and vermillion.
+            1 => (new Color(246, 208, 72), new Color(76, 198, 186), new Color(255, 132, 58), new Color(120, 186, 255)),
+            // Brighter warm accents, aqua and sky blue for everything that is not danger.
+            2 => (new Color(248, 212, 82), new Color(90, 206, 200), new Color(255, 148, 78), new Color(128, 204, 255)),
+            // Avoid blue-yellow confusion with orange, green, pink and teal.
+            3 => (new Color(255, 170, 78), new Color(112, 222, 148), new Color(255, 100, 156), new Color(96, 214, 218)),
+            _ => (new Color(244, 176, 74), new Color(134, 202, 148), new Color(246, 124, 100), new Color(142, 188, 216))
+        };
     }
-
-    private static Color Scale(Color color, float factor) => new(
-        (int)Math.Clamp(MathF.Round(color.R * factor), 0f, 255f),
-        (int)Math.Clamp(MathF.Round(color.G * factor), 0f, 255f),
-        (int)Math.Clamp(MathF.Round(color.B * factor), 0f, 255f));
 
     public static Color Alpha(Color color, int a) => new(color.R, color.G, color.B, (byte)Math.Clamp(a, 0, 255));
 

@@ -30,6 +30,10 @@ public sealed class EndgameState
 
 public sealed partial class Campaign
 {
+    // "GrandDrydock" reads as "Grand drydock" in a message.
+    private static string Words(Enum value) => string.Concat(value.ToString().Select((letter, index) =>
+        index > 0 && char.IsUpper(letter) ? $" {char.ToLowerInvariant(letter)}" : letter.ToString()));
+
     public const int MegastructureStageCredits = 600;
     public const float GrandDrydockWorkMultiplier = 1.5f;
     public const int JumpGateCooldownTicks = 80;
@@ -200,7 +204,7 @@ public sealed partial class Campaign
         }
 
         return project.Complete
-            ? ActionResult.Accept($"Completed Megastructure: {cmd.Kind} at {Spec(cmd.Sector).Name}!")
+            ? ActionResult.Accept($"{Words(cmd.Kind)} complete at {Spec(cmd.Sector).Name}.")
             : ActionResult.Accept($"Advanced {cmd.Kind} at {Spec(cmd.Sector).Name} to Stage {project.Stage}/3.");
     }
 

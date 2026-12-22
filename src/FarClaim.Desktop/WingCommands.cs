@@ -72,14 +72,16 @@ internal sealed partial class FarClaimGame
             if (FlightSafe.Contains(Around(at, 4)))
             {
                 draw.Circle(at, ring, Ink.Red, 2, 24);
-                draw.Center("WING", new(at.X, at.Y - ring - 18), 11, Ink.Red);
+                draw.Center("WING", new(at.X, at.Y - ring - 18), 13, Ink.Red);
             }
         }
         if (!WingOrderBadgeShown) return;
         var strip = WingStrip;
-        CutFill(strip, 6, Instrument);
-        CutOutline(strip, 6, Ink.Alpha(Ink.Amber, 123));
-        DrawTrimmed($"{WingOrderLabel()}   {WingOrderHint} ATTACK/COVER/REGROUP/HOLD", strip.Left + 12, strip.Top + 7,
-            strip.Width - 24, 13, Ink.Amber);
+        var text = $"{WingOrderLabel()}   {WingOrderHint} ATTACK/COVER/REGROUP/HOLD";
+        var width = Math.Min(strip.Width, (int)MathF.Ceiling(draw.Body.Measure(text, 14)) + 26);
+        strip = new(strip.Center.X - width / 2, strip.Y, width, strip.Height);
+        Fill(strip, Instrument);
+        DrawTrimmed(text, strip.Left + 12, strip.Top + 7,
+            strip.Width - 24, 14, Ink.Text);
     }
 }

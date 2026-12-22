@@ -155,8 +155,8 @@ internal sealed partial class FarClaimGame
         {
             var trigger = key is "LT" or "RT" or "L2" or "R2" or "ZL" or "ZR";
             var box = new Rectangle(x + 1, y + (trigger ? 0 : 2), width - 2, trigger ? 22 : 18);
-            CutFill(box, 4, Ink.Background);
-            CutOutline(box, 4, ink, 1.5f);
+            Fill(box, Ink.Background);
+            Frame(box, ink, 1.5f);
             Caption(key, ink);
             return;
         }

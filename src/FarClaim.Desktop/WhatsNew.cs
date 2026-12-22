@@ -46,25 +46,25 @@ internal sealed partial class FarClaimGame
         draw.Rect(0, 0, Width, canvasHeight, Ink.Alpha(Ink.Background, 196));
         // Text under the scrim is covered, so the contrast gate judges only the panel.
         draw.TextLog?.Clear();
-        var panel = new Rectangle(300, 170, 840, 92 + (WhatsNewText.Length - 1) * 44 + 70);
-        Surface(panel, Cyan);
-        Section("WHAT'S NEW", panel.X + 26, panel.Y + 22, Ink.Amber, Mark.Charter);
+        var height = 92 + (WhatsNewText.Length - 1) * 44 + 70;
+        var panel = new Rectangle(300, Math.Max(40, (canvasHeight - height) / 2), 840, height);
+        Surface(panel);
+        Section("WHAT'S NEW", panel.X + 26, panel.Y + 22);
         DrawTrimmed(WhatsNewRelease, panel.X + 26, panel.Y + 50, panel.Width - 52, 15, Ink.Dim);
         DrawWhatsNewLines(panel.X + 26, panel.Y + 84, panel.Width - 52);
         var buttons = panel.Bottom - 60;
         Control(new(panel.X + 26, buttons, 380, 40), "CLOSE WHAT'S NEW", () => CloseWhatsNew(false),
-            style: ControlStyle.Primary, glyph: Mark.Check, primaryFocus: true, visible: "CONTINUE");
-        Control(new(panel.Right - 406, buttons, 380, 40), "OPEN WHAT'S NEW IN HANDBOOK", () => CloseWhatsNew(true),
-            glyph: Mark.Menu, visible: "KEEP IN HANDBOOK");
+            style: ControlStyle.Primary, primaryFocus: true, visible: "CONTINUE");
+        Control(new(panel.Right - 406, buttons, 380, 40), "OPEN WHAT'S NEW IN HANDBOOK", () => CloseWhatsNew(true), visible: "KEEP IN HANDBOOK");
     }
 
     private void DrawWhatsNewLines(int x, int y, int width)
     {
         for (var i = 1; i < WhatsNewText.Length; i++)
         {
-            DrawMark(Mark.Check, new(x + 7, y + 9), 6, Ink.Mint);
+            Dot(new(x + 6, y + 10), 2.5f, Ink.Dim);
             var line = WhatsNewText[i];
-            var fit = draw.Mono.Fit(line, 15, width - 24);
+            var fit = draw.Body.Fit(line, 15, width - 24);
             if (fit < line.Length && line.AsSpan(0, fit).LastIndexOf(' ') is var space and > 0) fit = space;
             draw.Text(line.AsSpan(0, fit), x + 24, y, 15, Ink.Text);
             if (fit < line.Length) DrawTrimmed(line.AsSpan(fit).TrimStart(), x + 24, y + 19, width - 24, 15, Ink.Text);
@@ -75,8 +75,8 @@ internal sealed partial class FarClaimGame
     private void DrawWhatsNewPage()
     {
         var area = new Rectangle(38, 260, 1364, 92 + (WhatsNewText.Length - 1) * 44);
-        Surface(area, Cyan);
-        Section("WHAT'S NEW", area.X + 22, area.Y + 20, Ink.Amber, Mark.Charter);
+        Surface(area);
+        Section("WHAT'S NEW", area.X + 22, area.Y + 20);
         DrawTrimmed(WhatsNewRelease, area.X + 22, area.Y + 48, area.Width - 44, 15, Ink.Dim);
         DrawWhatsNewLines(area.X + 22, area.Y + 80, area.Width - 44);
     }

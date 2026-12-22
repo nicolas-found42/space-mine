@@ -17,14 +17,14 @@ internal sealed partial class FarClaimGame
 
     private void DrawDemoEnd()
     {
-        Surface(new(256, 174, 928, 528), Ink.Amber);
-        Section("FAR CLAIM   /   END OF DEMO", 308, 225, Ink.Amber, Mark.Charter);
+        Surface(new(256, 174, 928, 528));
+        Label("END OF DEMO", 309, 236);
         draw.Head(campaign.DemoPassageDone ? "Passage complete" : "Your watch is over", 306, 279, 54, Ink.Text);
-        Label($"{campaign.DemoChartersEarned} / {Campaign.DemoCharterCount} PASSAGE CHARTERS    ·    {ElapsedLabel(campaign.State.Tick)}", 310, 367, Cyan);
-        Label("The full campaign takes your crew beyond the opening contracts.", 310, 440, Ink.Text);
-        Label("Build a refinery, defend supply lines and ratify a seven-sector claim.", 310, 478, Ink.Text);
+        Label($"{campaign.DemoChartersEarned} / {Campaign.DemoCharterCount} Passage charters · {ElapsedLabel(campaign.State.Tick)}", 310, 367, Ink.Text);
+        Label("The full campaign takes your crew beyond the opening contracts.", 310, 440);
+        Label("Build a refinery, defend supply lines and ratify a seven-sector claim.", 310, 468);
         Control(new(310, 581, 492, 56), "CHART ANOTHER EXPEDITION", () => demoEnded = false,
-            style: ControlStyle.Primary, glyph: Mark.Atlas, primaryFocus: true);
-        Control(new(828, 581, 296, 56), "QUIT DEMO", Exit, glyph: Mark.Menu);
+            style: ControlStyle.Primary, primaryFocus: true);
+        Control(new(828, 581, 296, 56), "QUIT DEMO", Exit);
     }
 }

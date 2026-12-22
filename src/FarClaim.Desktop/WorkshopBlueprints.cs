@@ -51,7 +51,7 @@ internal sealed partial class FarClaimGame
             DrawTrimmed($"RELIC EXPERIMENT · {Catalog.Ship(lab.Hull).Name} · {(_labSeconds(lab) > 0 ? $"{_labSeconds(lab)}s" : "ready")}",
                 62, 682, 548, 13, Ink.Mint);
             Button(new(627, 676, 338, 34), "CANCEL RELIC EXPERIMENT",
-                () => Apply(new CancelRelicLab(lab.Port)), glyph: Mark.Station);
+                () => Apply(new CancelRelicLab(lab.Port)));
         }
         else
         {
@@ -60,7 +60,7 @@ internal sealed partial class FarClaimGame
                 (relicQuote.Blocker is { } issue ? $" · {issue}" : ""), 62, 682, 548, 12, relicQuote.Blocker is null ? Ink.Dim : Ink.Amber);
             Button(new(627, 676, 338, 34), $"RUN {Catalog.Ship(hull).Name.ToUpperInvariant()} EXPERIMENT",
                 () => Apply(new StartRelicLab(Catalog.Home, hull)), relicQuote.Blocker is null,
-                disabledReason: relicQuote.Blocker, glyph: Mark.Scanner);
+                disabledReason: relicQuote.Blocker);
         }
     }
 

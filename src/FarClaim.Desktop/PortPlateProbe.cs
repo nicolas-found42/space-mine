@@ -31,7 +31,6 @@ internal sealed partial class FarClaimGame
         Donor(hybrid.Starboard, "STARBOARD");
         Donor(hybrid.Engines, "ENGINES");
         Donor(hybrid.Bridge, "BRIDGE");
-        DrawGrid(new(568, 138, 786, 635), Cyan, 48);
         draw.Sprite(model, new(958, 480), 628, 628, -.17f, Color.White);
         draw.End();
     }

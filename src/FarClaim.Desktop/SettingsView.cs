@@ -7,6 +7,7 @@ namespace FarClaim.Desktop;
 
 internal sealed partial class FarClaimGame
 {
+    private static readonly Rectangle TutorialAction = new(572, 128, 208, 44);
     private static readonly Rectangle[] SettingsActions =
         [new(788, 128, 167, 44), new(963, 128, 180, 44), new(1151, 128, 253, 44)];
     private static readonly string[] ColorblindPresetNames =
@@ -20,11 +21,6 @@ internal sealed partial class FarClaimGame
     private enum SettingsPage { Comfort, Mixer, Keyboard }
     private SettingsPage settingsPage;
     private bool CompactWorkspace => Math.Min(Window.ClientBounds.Width, viewport.Width) <= 1280;
-
-    private Texture2D BlueprintHangarArt => art.BlueprintHangar;
-    private Texture2D BlueprintMiningArt => art.BlueprintMining;
-    private Texture2D BlueprintWakeArt => art.BlueprintWake;
-    private Texture2D NebulaArt => art.Nebula;
 
     private void ApplyUiScale(int percent)
     {
@@ -327,12 +323,11 @@ internal sealed partial class FarClaimGame
     {
         if (modMenu) { DrawMods(); return; }
         Heading("Settings", controllerActive ? ControllerDeckHint : $"{Shortcut(Bind.Back)} returns to the previous deck · {Shortcut(Bind.Handbook)} opens the Pilot Handbook.");
-        Control(new(572, 128, 208, 44), "TUTORIAL", () => OpenTraining(), glyph: Mark.Pilot,
+        Control(TutorialAction, "TUTORIAL", () => OpenTraining(),
             shortcut: controllerActive ? PadLabel(Buttons.Y) : null);
-        Control(SettingsActions[0], "DATA MODS", () => modMenu = true, glyph: Mark.Menu);
-        Control(SettingsActions[1], "PRACTICE", OpenDrills, glyph: Mark.Pilot);
-        Control(SettingsActions[2], "BACK TO DECK [ESC]", CloseSettings,
-            style: ControlStyle.Primary, glyph: Mark.Pilot, shortcut: controllerActive ? PadLabel(Buttons.B) : Shortcut(Bind.Back), visible: "BACK TO DECK");
+        Control(SettingsActions[0], "DATA MODS", () => modMenu = true);
+        Control(SettingsActions[1], "PRACTICE", OpenDrills);
+        Control(SettingsActions[2], "BACK TO DECK [ESC]", CloseSettings, shortcut: controllerActive ? PadLabel(Buttons.B) : Shortcut(Bind.Back), visible: "BACK TO DECK");
 
         if (CompactWorkspace)
         {
@@ -342,8 +337,8 @@ internal sealed partial class FarClaimGame
         var top = 206;
         var leftBox = new Rectangle(38, top, 660, 300);
         var audioBox = new Rectangle(714, top, 688, 300);
-        Surface(leftBox, Cyan);
-        Surface(audioBox, Ink.Amber);
+        Surface(leftBox);
+        Surface(audioBox);
         DrawDisplayAndComfort(leftBox);
         DrawAudioMixer(audioBox);
         DrawBindingsTable(new Rectangle(38, top + 314, 1364, 320));
@@ -352,22 +347,23 @@ internal sealed partial class FarClaimGame
 
     private void DrawCompactSettings()
     {
-        Control(new(38, 210, 444, 49), "SETTINGS DISPLAY PAGE", () => settingsPage = SettingsPage.Comfort,
-            selected: settingsPage == SettingsPage.Comfort, glyph: Mark.Menu, visible: "DISPLAY & COMFORT");
-        Control(new(498, 210, 444, 49), "SETTINGS AUDIO PAGE", () => settingsPage = SettingsPage.Mixer,
-            selected: settingsPage == SettingsPage.Mixer, glyph: Mark.Radio, visible: "AUDIO MIXER");
-        Control(new(958, 210, 444, 49), "SETTINGS KEYBOARD PAGE", () => settingsPage = SettingsPage.Keyboard,
-            selected: settingsPage == SettingsPage.Keyboard, glyph: Mark.Drive, visible: "INPUT BINDINGS");
+        void Page(int x, string label, string caption, SettingsPage page) =>
+            Control(new(x, 214, 300, 46), label, () => settingsPage = page, selected: settingsPage == page,
+                style: ControlStyle.Tab, visible: caption);
+        Page(38, "SETTINGS DISPLAY PAGE", "DISPLAY & COMFORT", SettingsPage.Comfort);
+        Page(346, "SETTINGS AUDIO PAGE", "AUDIO MIXER", SettingsPage.Mixer);
+        Page(654, "SETTINGS KEYBOARD PAGE", "INPUT BINDINGS", SettingsPage.Keyboard);
+        draw.Rect(38, 260, 1364, 1, Ink.Line);
 
         var box = new Rectangle(38, 277, 1364, 555);
         switch (settingsPage)
         {
             case SettingsPage.Comfort:
-                Surface(box, Cyan);
+                Surface(box);
                 DrawDisplayAndComfort(box, spacious: true);
                 break;
             case SettingsPage.Mixer:
-                Surface(box, Ink.Amber);
+                Surface(box);
                 DrawAudioMixer(box, spacious: true);
                 break;
             case SettingsPage.Keyboard:
@@ -382,70 +378,70 @@ internal sealed partial class FarClaimGame
         var left = box.X + 22;
         var width = box.Width - 44;
         var half = (width - 12) / 2;
-        Section("DISPLAY & COMFORT", left, box.Y + 16, Cyan, Mark.Menu);
+        Section("DISPLAY & COMFORT", left, box.Y + 16);
         var row = box.Y + 52;
         // Seven rows clear the autosave line at the bottom; compact rows keep 60 px hit targets.
         var height = spacious ? 60 : 28;
         var rowStep = spacious ? 69 : 32;
         Control(new(left, row, half, height), "DISPLAY MODE", CycleDisplayMode,
-            style: ControlStyle.Secondary,
+            style: ControlStyle.Cycle,
             visible: $"DISPLAY · {DisplayModeNames[settings.DisplayMode]}");
-        Control(new(left + half + 12, row, half, height), "UI SCALE", CycleUiScale,
+        Control(new(left + half + 12, row, half, height), "UI SCALE", CycleUiScale, style: ControlStyle.Cycle,
             visible: $"UI SCALE · {settings.UiScalePercent}%");
         row += rowStep;
-        Control(new(left, row, half, height), "COLORBLIND PALETTE", CycleColorblind,
+        Control(new(left, row, half, height), "COLORBLIND PALETTE", CycleColorblind, style: ControlStyle.Cycle,
             visible: $"PALETTE · {ColorblindPresetNames[settings.ColorblindMode]}");
         Control(new(left + half + 12, row, half, height), "REDUCED MOTION", ToggleReducedMotion,
             selected: reducedMotion, style: ControlStyle.Toggle,
-            visible: reducedMotion ? "REDUCED MOTION ON" : "REDUCED MOTION OFF");
+            accessibleText: reducedMotion ? "Reduced motion on" : "Reduced motion off");
         row += rowStep;
         Control(new(left, row, half, height), "CURSOR STEERING", ToggleCursorSteering,
             selected: mouseSteering, style: ControlStyle.Toggle,
-            visible: mouseSteering ? "CURSOR STEERING ON" : "CURSOR STEERING OFF");
+            accessibleText: mouseSteering ? "Cursor steering on" : "Cursor steering off");
         Control(new(left + half + 12, row, half, height), "WAKE CHECK-OUT", ToggleOnboarding,
             selected: settings.OnboardingEnabled, style: ControlStyle.Toggle,
-            visible: settings.OnboardingEnabled ? "WAKE CHECK-OUT ON" : "WAKE CHECK-OUT OFF");
+            accessibleText: settings.OnboardingEnabled ? "Wake check-out on" : "Wake check-out off");
         row += rowStep;
         Control(new(left, row, half, height), "AUDIO CAPTIONS", () =>
         {
             settings.AudioCaptions = !settings.AudioCaptions;
             SaveSettingsQuietly();
         }, selected: settings.AudioCaptions, style: ControlStyle.Toggle,
-            visible: settings.AudioCaptions ? "CAPTIONS ON" : "CAPTIONS OFF");
+            accessibleText: settings.AudioCaptions ? "Audio captions on" : "Audio captions off");
         Control(new(left + half + 12, row, half, height), "LOW FLASH", () =>
         {
             settings.LowFlash = !settings.LowFlash;
             SaveSettingsQuietly();
         }, selected: settings.LowFlash, style: ControlStyle.Toggle,
-            visible: settings.LowFlash ? "LOW FLASH ON" : "LOW FLASH OFF");
+            accessibleText: settings.LowFlash ? "Low flash on" : "Low flash off");
         row += rowStep;
         Control(new(left, row, half, height), "PHOTOSENSITIVITY FILTER", TogglePhotosensitivity,
             selected: settings.PhotosensitivityFilter, style: ControlStyle.Toggle,
-            visible: settings.PhotosensitivityFilter ? "PHOTOSENSITIVITY FILTER ON" : "PHOTOSENSITIVITY FILTER OFF");
+            accessibleText: settings.PhotosensitivityFilter ? "Photosensitivity filter on" : "Photosensitivity filter off");
         Control(new(left + half + 12, row, half, height), "BLOOM", CycleBloom, enabled: ForcedBloom is null,
-            disabledReason: "FAR_CLAIM_BLOOM sets the bloom backend for this run.", style: ControlStyle.Secondary,
+            disabledReason: "FAR_CLAIM_BLOOM sets the bloom backend for this run.", style: ControlStyle.Cycle,
             visible: BloomCaption, accessibleText: $"{BloomCaption}. Low Flash and reduced motion suppress it.");
         row += rowStep;
-        Control(new(left, row, half, height), "DISPLAY FILTER", CycleDisplayFilter, style: ControlStyle.Secondary,
+        Control(new(left, row, half, height), "DISPLAY FILTER", CycleDisplayFilter, style: ControlStyle.Cycle,
             visible: DisplayFilterCaption, accessibleText: $"{DisplayFilterCaption}. Greyscale removes hue; high contrast deepens panels and lifts dim text.");
         Control(new(left + half + 12, row, half, height), "SAVE HISTORY", OpenSaveHistory, !campaign.IsIronman,
-            disabledReason: "Ironman keeps a single campaign.", glyph: Mark.Menu, visible: "SAVE HISTORY",
+            disabledReason: "Ironman keeps a single campaign.", visible: "SAVE HISTORY",
             accessibleText: $"Save history. The slot keeps the newest {Campaign.SaveGenerationsKept} save generations.");
         row += rowStep;
         Control(new(left, row, half, height), "SAVE CAMPAIGN", () => Save(announce: true),
-            style: ControlStyle.Primary, glyph: Mark.Check, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Save)),
+            style: ControlStyle.Primary, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Save)),
             visible: "SAVE CAMPAIGN");
         Control(new(left + half + 12, row, half, height), "LOAD CAMPAIGN", Restore, !campaign.IsIronman,
-            disabledReason: "Manual restore is disabled in Ironman.", glyph: Mark.Relay, shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Restore)),
+            disabledReason: "Manual restore is disabled in Ironman.", shortcut: InputBindings.KeyLabel(bindings.Get(Bind.Restore)),
             visible: "LOAD CAMPAIGN");
         var storage = saveProtection switch
         {
-            SaveProtection.Unreadable => "F5 REPLACES THE UNREADABLE SAVE",
-            SaveProtection.ModMismatch => "RESTORE THE ORIGINAL DATA MOD",
-            SaveProtection.NewerVersion => "CAMPAIGN NEEDS A NEWER BUILD",
-            _ => $"AUTO SAVE READY · NEXT IN {Math.Max(0, 90 - autosave):0} s"
+            SaveProtection.Unreadable => "F5 replaces the unreadable save.",
+            SaveProtection.ModMismatch => "Restore the original data mod to save.",
+            SaveProtection.NewerVersion => "This campaign needs a newer build.",
+            _ => $"Autosaves in {Math.Max(0, 90 - autosave):0} s."
         };
-        DrawTrimmed(storage, left, box.Bottom - 23, width, 12,
+        DrawTrimmed(storage, left, box.Bottom - 24, width, 13,
             saveProtection == SaveProtection.None ? Ink.Dim : Ink.Red);
     }
 
@@ -454,9 +450,9 @@ internal sealed partial class FarClaimGame
         var left = box.X + 22;
         var width = box.Width - 44;
         var half = (width - 15) / 2;
-        Section("AUDIO MIXER", left, box.Y + 16, Ink.Amber, Mark.Radio);
+        Section("AUDIO MIXER", left, box.Y + 16);
         Control(new(left + width - 132, box.Y + 10, 132, 30), "SOUND", () => muted = !muted,
-            selected: !muted, style: ControlStyle.Toggle, visible: muted ? "MUTED" : "SOUND ON");
+            selected: !muted, style: ControlStyle.Toggle, accessibleText: muted ? "Sound off" : "Sound on");
         var row = box.Y + 58;
         var rowStep = spacious ? 114 : 54;
         var height = spacious ? 83 : 42;
@@ -468,15 +464,16 @@ internal sealed partial class FarClaimGame
         row += rowStep;
         DrawSettingSlider(new Rectangle(left, row, half, height), "UI / RADIO");
         DrawSettingSlider(new Rectangle(left + half + 15, row, half, height), "AMBIENCE");
-        Control(new(left + width - 257, box.Bottom - 58, 257, 34), "FIELD LEGIBILITY", ToggleFieldLegibility,
+        var toggleWidth = Math.Min(292, half);
+        Control(new(MacVoiceOver.Supported ? left + half + 15 : left, box.Bottom - 86, toggleWidth, 34), "FIELD LEGIBILITY", ToggleFieldLegibility,
             selected: settings.FieldLegibility, style: ControlStyle.Toggle,
-            visible: settings.FieldLegibility ? "FIELD LEGIBILITY ON" : "FIELD LEGIBILITY OFF");
+            accessibleText: settings.FieldLegibility ? "Field legibility on" : "Field legibility off");
         if (MacVoiceOver.Supported)
-            Control(new(left, box.Bottom - 81, Math.Min(292, half), 30), "VOICEOVER ANNOUNCEMENTS", ToggleVoiceOver,
+            Control(new(left, box.Bottom - 86, toggleWidth, 34), "VOICEOVER ANNOUNCEMENTS", ToggleVoiceOver,
                 selected: settings.VoiceOverAnnouncements, style: ControlStyle.Toggle,
-                visible: settings.VoiceOverAnnouncements ? "VOICEOVER ON" : "VOICEOVER OFF");
-        DrawTrimmed(controllerActive ? "Left / Right adjusts the focused slider." : "Shift + Left / Right adjusts the focused slider.",
-            left, box.Bottom - 47, width - 268, 12, Ink.Dim);
+                visible: "VOICEOVER", accessibleText: settings.VoiceOverAnnouncements ? "VoiceOver announcements on" : "VoiceOver announcements off");
+        DrawTrimmed(controllerActive ? "Left or Right adjusts the focused slider." : "Shift + Left or Right adjusts the focused slider.",
+            left, box.Bottom - 42, width, 13, Ink.Dim);
     }
 
     private void DrawSettingSlider(Rectangle box, string label)
@@ -485,39 +482,42 @@ internal sealed partial class FarClaimGame
         Control(box, label, () =>
         {
             if (pointerActivation)
-                SetSettingSliderLevel(label, (cursor.X - box.X - 12) / (box.Width - 22));
+                SetSettingSliderLevel(label, (cursor.X - box.X - 12) / (box.Width - 24));
             else
             {
                 var level = SettingSliderLevel(label);
                 SetSettingSliderLevel(label, level >= 1 ? .55f : level > 0 ? 0 : 1);
             }
-        }, visible: "", accessibleText: levelText);
+        }, style: ControlStyle.Item, visible: "", accessibleText: levelText);
         var spacious = box.Height > 42;
-        var size = spacious ? 21 : 13;
-        var y = box.Y + (spacious ? 13 : 6);
-        draw.Text(label, box.X + 12, y, size, Ink.Dim);
-        draw.Right($"{SettingSliderLevel(label):P0}", box.Right - 12, y, size, Cyan);
-        Segments(box.X + 12, box.Bottom - (spacious ? 25 : 14), box.Width - 22, spacious ? 11 : 6,
-            SettingSliderLevel(label), Cyan, 20);
+        var size = spacious ? 20 : 15;
+        var y = box.Y + (spacious ? 13 : 3);
+        var level = SettingSliderLevel(label);
+        draw.Text(label == "UI / RADIO" ? "INTERFACE AND RADIO" : label, box.X + 12, y, size, Ink.Text);
+        draw.Right($"{level:P0}", box.Right - 12, y, size, Ink.Text);
+        var track = new Rectangle(box.X + 12, box.Bottom - (spacious ? 22 : 11), box.Width - 24, 4);
+        Meter(track.X, track.Y, track.Width, track.Height, level, Ink.Dim);
+        var knob = spacious ? 8 : 6;
+        Dot(new(track.X + track.Width * level, track.Y + 2), knob, Ink.Text);
     }
 
     private void DrawBindingsTable(Rectangle box, bool spacious = false)
     {
-        Surface(box, Ink.Amber);
+        Surface(box);
         var left = box.X + 18;
         var width = box.Width - 36;
-        Control(new(box.Right - 422, box.Y + 7, 201, 32), "SWITCH BINDING DEVICE", () =>
-        {
-            confirmResetKeys = false;
-            (showControllerBindings, showInputOptions) = (showControllerBindings, showInputOptions) switch
+        void Device(int x, int size, string label, string caption, bool pad, bool options) =>
+            Control(new(x, box.Y + 6, size, 34), label, () =>
             {
-                (false, false) => (true, false),
-                (true, _) => (false, true),
-                _ => (false, false)
-            };
-            pendingPadSwap = null;
-            bindingNotice = "";
-        }, visible: showInputOptions ? "KEYBOARD" : showControllerBindings ? "INPUT OPTIONS" : "CONTROLLER");
+                (showControllerBindings, showInputOptions) = (pad, options);
+                confirmResetKeys = false;
+                pendingPadSwap = null;
+                bindingNotice = "";
+            }, selected: showControllerBindings == pad && showInputOptions == options, style: ControlStyle.Tab, visible: caption);
+        Device(left - 8, 110, "KEYBOARD BINDINGS", "KEYBOARD", false, false);
+        Device(left + 106, 120, "CONTROLLER BINDINGS", "CONTROLLER", true, false);
+        Device(left + 230, 140, "INPUT OPTIONS", "INPUT OPTIONS", false, true);
+        draw.Rect(left, box.Y + 40, width, 1, Ink.Line);
         if (showInputOptions)
         {
             DrawInputOptions(box, spacious);
@@ -528,7 +528,7 @@ internal sealed partial class FarClaimGame
             DrawControllerBindings(box, spacious);
             return;
         }
-        Control(new(box.Right - 625, box.Y + 7, 192, 32), "RESET KEY BINDINGS", () =>
+        Control(new(box.Right - 412, box.Y + 5, 192, 32), "RESET KEY BINDINGS", () =>
         {
             if (!confirmResetKeys) { confirmResetKeys = true; return; }
             confirmResetKeys = false;
@@ -536,20 +536,18 @@ internal sealed partial class FarClaimGame
             bindingNotice = "KEYBOARD DEFAULTS RESTORED";
             SaveGameSettings();
         }, visible: confirmResetKeys ? "CONFIRM RESET" : "RESET KEYS", selected: confirmResetKeys);
-        Section("KEY BINDINGS", left, box.Y + 16, Ink.Amber, Mark.Drive);
         var columns = settings.UiScalePercent == 100 ? 5 : 3;
         var perPage = columns * BindingRows;
         var pages = (InputBindings.Actions.Length + perPage - 1) / perPage;
         if (bindingPage >= pages) bindingPage = 0;
         if (pages > 1)
-            Control(new(box.Right - 211, box.Y + 7, 189, 32), "KEY BINDING PAGE",
-                () => bindingPage = (bindingPage + 1) % pages, visible: $"PAGE {bindingPage + 1}/{pages} · NEXT");
-        DrawTrimmed("Select a row, then press the new key · Esc cancels.",
-            left + 200, box.Y + 18, width - 840, 12, Ink.Dim);
+            Control(new(box.Right - 211, box.Y + 5, 193, 32), "KEY BINDING PAGE", () => bindingPage = (bindingPage + 1) % pages,
+                style: ControlStyle.Cycle, visible: $"PAGE · {bindingPage + 1} of {pages}");
         DrawTrimmed(bindingNotice.Length > 0 ? bindingNotice : controllerActive ? ControllerFlightHint :
-                "Changes apply at once. Flight and deck keys may share a key; Delete clears an alternate.",
-            left, box.Y + 43, width, 12, bindingNotice.StartsWith("CONFLICT", StringComparison.Ordinal) ? Ink.Red : Ink.Amber);
-        const int gap = 10;
+                "Select a row, then press the new key. Esc cancels and Delete clears an alternate. Flight and deck keys may share a key.",
+            left, box.Y + 47, width, 13, bindingNotice.StartsWith("CONFLICT", StringComparison.Ordinal) ? Ink.Red :
+                bindingNotice.Length > 0 ? Ink.Amber : Ink.Dim);
+        const int gap = 18;
         var columnWidth = (width - gap * (columns - 1)) / columns;
         var startY = box.Y + 68;
         var rowHeight = spacious ? 53 : 30;
@@ -568,37 +566,38 @@ internal sealed partial class FarClaimGame
                     rebindingAction = id;
                     bindingNotice = $"PRESS A KEY FOR {action.Label.ToUpperInvariant()} · ESC CANCELS" +
                         (action.Optional ? " · DEL CLEARS" : "");
-                }, style: ControlStyle.Secondary, selected: rebindingAction == id,
+                }, style: ControlStyle.Item, selected: rebindingAction == id,
                 shortcut: rebindingAction == id ? "..." : InputBindings.KeyLabel(bindings.Get(id)),
                 visible: action.Label);
+            if (rebindingAction == id) Frame(rect, Ink.Amber);
+            else draw.Rect(rect.X, rect.Bottom + 1, rect.Width, 1, Ink.Line);
         }
     }
 
     private void DrawInputOptions(Rectangle box, bool spacious)
     {
         var left = box.X + 18;
-        Section("INPUT OPTIONS", left, box.Y + 16, Ink.Amber, Mark.Drive);
         var schemeName = ControlScheme.FromId(settings.KeyboardScheme)?.Name ?? "Custom";
-        var schemeRow = box.Y + 44;
-        var schemeWidth = (box.Width - 48) / 3;
+        var schemeRow = box.Y + 50;
+        var schemeWidth = (box.Width - 60) / 3;
         Control(new(left, schemeRow, schemeWidth, 32), "KEYBOARD SCHEME", CycleKeyboardScheme,
-            style: ControlStyle.Secondary,
+            style: ControlStyle.Cycle,
             visible: $"KEYS · {schemeName.ToUpperInvariant()}");
         Control(new(left + schemeWidth + 12, schemeRow, schemeWidth, 32), "PAD PRESET", CyclePadPreset,
-            style: ControlStyle.Secondary,
+            style: ControlStyle.Cycle,
             visible: $"PAD · {PadPresetInfo.FromId(settings.PadPreset).Name.ToUpperInvariant()}");
         Control(new(left + 2 * (schemeWidth + 12), schemeRow, schemeWidth, 32), "GLYPH FAMILY", CycleGlyphFamily,
-            style: ControlStyle.Secondary,
+            style: ControlStyle.Cycle,
             visible: $"ICONS · {GlyphCaption}");
-        DrawTrimmed("Toggle latches a control on a press; brake or berthing releases it. Stick changes apply at once.",
-            left, box.Y + 84, box.Width - 36, 13, Ink.Amber);
-        var height = spacious ? 63 : 34;
+        DrawTrimmed("Toggle latches a control on a press. Braking or berthing releases it.",
+            left, box.Y + 88, box.Width - 36, 13, Ink.Dim);
+        var height = spacious ? 63 : 39;
         var width = (box.Width - 46) / 2;
         Rectangle Cell(int index) =>
-            new(left + index / 5 * (width + 10), box.Y + 108 + index % 5 * height, width, height - 4);
+            new(left + index / 5 * (width + 10), box.Y + 112 + index % 5 * height, width, height - 5);
         void Toggle(int index, string label, bool value, Action flip, string on, string off) =>
-            Control(Cell(index), label, () => { flip(); SaveSettingsQuietly(); }, selected: value,
-                style: ControlStyle.Toggle, visible: value ? on : off);
+            Control(Cell(index), label, () => { flip(); SaveSettingsQuietly(); },
+                style: ControlStyle.Cycle, visible: value ? on : off);
         Toggle(0, "BOOST MODE", settings.ToggleBoost, () => settings.ToggleBoost = !settings.ToggleBoost,
             $"BOOST · TOGGLE ({Shortcut(Bind.Boost)})", $"BOOST · HOLD ({Shortcut(Bind.Boost)})");
         Toggle(1, "TRAVEL MODE", settings.ToggleTravel, () => settings.ToggleTravel = !settings.ToggleTravel,
@@ -606,20 +605,20 @@ internal sealed partial class FarClaimGame
         Toggle(2, "CURSOR AIM MODE", settings.ToggleCursorAim, () => settings.ToggleCursorAim = !settings.ToggleCursorAim,
             $"CURSOR AIM · TOGGLE ({Shortcut(Bind.CursorAim)})", $"CURSOR AIM · HOLD ({Shortcut(Bind.CursorAim)})");
         Toggle(3, "CONTROLLER RUMBLE", settings.ControllerRumble, () => settings.ControllerRumble = !settings.ControllerRumble,
-            "RUMBLE ON", "RUMBLE OFF");
-        Control(Cell(4), "STICK DEAD ZONE", CycleStickDeadZone, style: ControlStyle.Secondary,
+            "RUMBLE · On", "RUMBLE · Off");
+        Control(Cell(4), "STICK DEAD ZONE", CycleStickDeadZone, style: ControlStyle.Cycle,
             visible: $"STICK DEAD ZONE · {settings.StickDeadZonePercent}%");
         Toggle(5, "INVERT THRUST STICK", settings.InvertThrust, () => settings.InvertThrust = !settings.InvertThrust,
-            "THRUST STICK INVERTED", "THRUST STICK NORMAL");
+            "THRUST STICK · INVERTED", "THRUST STICK · NORMAL");
         Toggle(6, "INVERT AIM STICK", settings.InvertAim, () => settings.InvertAim = !settings.InvertAim,
-            "AIM STICK Y INVERTED", "AIM STICK Y NORMAL");
+            "AIM STICK Y · INVERTED", "AIM STICK Y · NORMAL");
         Toggle(7, "MOUSE STEERING MODE", settings.MouseVelocitySteering,
             () => settings.MouseVelocitySteering = !settings.MouseVelocitySteering,
             "MOUSE · VELOCITY STICK", "MOUSE · POINT TO AIM");
         Toggle(9, "STICK MOVEMENT", settings.ShipRelativeMovement,
             () => settings.ShipRelativeMovement = !settings.ShipRelativeMovement,
             $"SHIP · {AimStick} TURNS", $"SHIP · {MoveStick} STEERS");
-        Control(Cell(8), "MOUSE SENSITIVITY", CycleMouseSensitivity, style: ControlStyle.Secondary,
+        Control(Cell(8), "MOUSE SENSITIVITY", CycleMouseSensitivity, style: ControlStyle.Cycle,
             visible: $"MOUSE SENSITIVITY · {settings.MouseSensitivityPercent}%",
             accessibleText: $"Mouse sensitivity {settings.MouseSensitivityPercent}%. Sets how far the velocity stick moves per pixel.");
     }

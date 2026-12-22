@@ -75,10 +75,10 @@ internal sealed partial class FarClaimGame
         {
             var label = name.ToUpperInvariant();
             const int size = 13;
-            var width = (int)MathF.Ceiling(draw.Mono.Measure(label, size)) + 14;
+            var width = (int)MathF.Ceiling(draw.Body.Measure(label, size)) + 14;
             var box = new Rectangle((int)point.X - width / 2, (int)(point.Y + diameter * .5f) + 8, width, 21);
             if (!Reserve(box, 6)) continue;
-            CutFill(box, 3, Instrument);
+            Fill(box, Instrument);
             draw.Center(label, new(box.Center.X, box.Top + 3), size, Ink.Dim);
         }
     }

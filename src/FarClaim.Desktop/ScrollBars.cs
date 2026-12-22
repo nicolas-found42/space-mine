@@ -17,10 +17,9 @@ internal sealed partial class FarClaimGame
         var thumb = new Rectangle(track.X, thumbY, track.Width, thumbHeight);
         var hovered = (!controllerActive || menuPointer != null) && track.Contains(cursor.ToPoint());
         var focused = HasKeyboardFocus(track, label);
-        draw.Rect(track.X, track.Y, track.Width, track.Height, Ink.Alpha(Ink.Background, 170));
-        draw.Rect(track.Center.X, track.Y, 1, track.Height, Ink.Alpha(Cyan, hovered ? 90 : 46));
-        draw.Rect(thumb.X, thumb.Y, thumb.Width, thumb.Height, Ink.Alpha(Cyan, hovered || focused ? 235 : 160));
-        if (focused) CutOutline(track, 2, Color.White);
+        draw.Round(track, track.Width / 2f, Ink.Line);
+        draw.Round(thumb, thumb.Width / 2f, hovered || focused ? Ink.Text : Ink.BorderBright);
+        if (focused) Frame(track, Color.White);
         nextHotspots.Add(new(track, label, () =>
         {
             var pointer = cursor.ToPoint();

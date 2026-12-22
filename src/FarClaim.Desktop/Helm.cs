@@ -197,8 +197,8 @@ internal sealed partial class FarClaimGame
         var detail = fresh ? $"CENTER {phase} · {stream.Seconds:0.0} S" : $"{scan} CHECK CENTER";
         var box = new Rectangle(48, FlightSafe.Bottom - 42, 384, 31);
         if (!Reserve(box, 4)) return;
-        CutFill(box, 6, Instrument);
-        DrawTrimmed($"STREAM {direction} {strength,4:0%} · {detail}", box.Left + 12, box.Top + 7, box.Width - 22, 14, tint);
+        Fill(box, Instrument);
+        DrawTrimmed($"STREAM {direction} {strength,4:0%} · {detail}", box.Left + 12, box.Top + 7, box.Width - 22, 14, stream.Surge ? tint : Ink.Text);
     }
 
     private void DrawDriftWarning(Ship ship)
@@ -213,13 +213,13 @@ internal sealed partial class FarClaimGame
             : $"{brake} STOP {track.BrakeDistance:0} U    REVERSE ~{track.ReverseDistance:0} U";
         var tint = danger ? track.ImpactIn <= 1 ? Ink.Red : Ink.Amber : Cyan;
         var y = (showHelm ? HelmBounds.Bottom : CommandAlertBottom) + 12;
-        var width = Math.Clamp((int)MathF.Ceiling(draw.Mono.Measure(text, 14)) + 24, 362, 550);
+        var width = Math.Clamp((int)MathF.Ceiling(draw.Body.Measure(text, 14)) + 24, 362, 550);
         var box = new Rectangle((Width - width) / 2, y, width, 31);
         if (FlightSafe.Contains(box))
         {
             Protect(box, 6);
-            CutFill(box, 6, Instrument);
-            CutOutline(box, 6, Ink.Alpha(tint, settings.FieldLegibility ? 244 : 123), settings.FieldLegibility ? 2 : 1);
+            Fill(box, Instrument);
+            Frame(box, Ink.Alpha(tint, settings.FieldLegibility ? 244 : 123), settings.FieldLegibility ? 2 : 1);
             draw.Center(text, new(box.Center.X, y + 7), 14, tint);
         }
         var axis = Vector2.Normalize(X(ship.Velocity));
@@ -236,8 +236,7 @@ internal sealed partial class FarClaimGame
     {
         if (!showHelm) return;
         var box = HelmBounds;
-        CutFill(box, 8, Instrument);
-        CutOutline(box, 8, Ink.Alpha(Cyan, 123));
+        Fill(box, Instrument);
         var left = box.Left + 18;
         var y = box.Top + 12;
         var status = campaign.WingReadiness();
@@ -245,7 +244,7 @@ internal sealed partial class FarClaimGame
         {
             var wing = campaign.State.Wing;
             var strip = WingStrip;
-            CutFill(strip, 6, Instrument);
+            Fill(strip, Instrument);
             var jumpKey = Shortcut(Bind.Jump);
             var detail = $"[ {wing.Shape}   ] {wing.Spacing} u   {status.Ready}/{status.Total} ready   {WingOrderLabel()} {WingOrderHint}   SHIFT {jumpKey} all   CTRL {jumpKey} ready";
             DrawTrimmed(detail.ToUpperInvariant(), strip.Left + 12, strip.Top + 7, strip.Width - 24, 13, Ink.Amber);
@@ -287,7 +286,7 @@ internal sealed partial class FarClaimGame
         draw.Text(Trim(name.ToUpperInvariant(), 178, 15), left, y, 15, Cyan);
         draw.Text($"{mode.ToUpperInvariant()}    {motion.Distance:0} U    CLOSE {motion.Closing:+0;-0;0}    SLIP {motion.Slip:+0;-0;0}", left + 190, y, 15, Ink.Text);
         draw.Text($"{Shortcut(Bind.MatchVelocity)} Match   {Shortcut(Bind.Approach)} Approach   {Shortcut(Bind.HoldStation)} Hold   " +
-            $"{Shortcut(Bind.Orbit)} Orbit / reverse   {Shortcut(Bind.RangeIn)}{Shortcut(Bind.RangeOut)} {HoldRange} u", left, y + 24, 14, Ink.Text);
+            $"{Shortcut(Bind.Orbit)} Orbit / reverse   {Shortcut(Bind.RangeIn)} / {Shortcut(Bind.RangeOut)} range {HoldRange} u", left, y + 24, 14, Ink.Text);
         var range = Math.Max(HoldRange, fix.Clearance);
         var hint = reference == Reference.Cargo && maneuver == Maneuver.Approach
             ? "Recover drift after pickup" : $"Turn limit {motion.TurnSpeed:0} u/s at {range:0} u";

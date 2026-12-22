@@ -9,7 +9,7 @@ internal sealed partial class FarClaimGame
     private MiningPick miningPick;
 
     private void DrawMiningPick() =>
-        Control(new(1201, 729, 132, 28), miningPick == MiningPick.Bulk ? "CUT / BULK" : "CUT / HIGH GRADE",
+        Control(new(1089, 628, 264, 32), miningPick == MiningPick.Bulk ? "CUT / BULK" : "CUT / HIGH GRADE",
             () => miningPick = miningPick == MiningPick.Bulk ? MiningPick.Grade : MiningPick.Bulk, true,
             miningPick == MiningPick.Bulk, visible: miningPick == MiningPick.Bulk ? "BULK CUT" : "HIGH GRADE",
             accessibleText: miningPick == MiningPick.Bulk
