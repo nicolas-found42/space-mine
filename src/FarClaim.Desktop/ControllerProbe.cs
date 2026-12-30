@@ -328,8 +328,8 @@ internal sealed partial class FarClaimGame
                 Console.WriteLine("Cross opened Button layout and confirmed a claim route with its destination.");
                 captureNext = "course-set";
                 break;
-            case 44:
-                Exit();
+            case >= 44:
+                ControllerToolsProbe(++controllerToolsFrame);
                 break;
         }
         draw.DrawnStrings?.Clear();

@@ -64,7 +64,19 @@ With Standard, the left stick moves the ship relative to the screen. The right s
 
 Tap **Create** (DualSense) or **View** (Xbox) for Atlas. Hold it in campaign flight to open **Command**, then let go. The game pauses while you choose. **Field guide** shows your next task. To point at flight controls, select **Cockpit cursor**. Press **Circle** or **B** to fly again. In Atlas, press **Square** or **X** to add or remove a stop. Click the **left stick** to plot the course, or click it at your current sector to clear the course. On management screens, press the right stick to open Command. Choose **More commands** for the expanded bar.
 
+Hold **Triangle** (DualSense) or **Y** (Xbox) in flight to open **Flight tools**; a tap still opens **Mining**. The panel pauses while it is open. **L1/R1** or **LB/RB** switch the **Flight**, **Helm** and **Convoy** pages, and the tabs are also reachable with the stick or D-pad. Every tool is one named tile, so no two-button chord is needed:
+
+| Page | Actions |
+| --- | --- |
+| Flight | Dash forward, left or right; vent heat; drift toggle; power bus; launch cutter; launch tender; operate plant; flight computer; pause and plan; Pilot Handbook. |
+| Helm | Track berth, gate, seam, fuel ice, an escort or cargo; match velocity; approach; hold station; orbit and reverse; tighten or widen range. |
+| Convoy | Formation; spacing; jump all or ready escorts; wing attack, cover, regroup or hold; release flight computer; save campaign; Mining operations; Field guide. |
+
+Disabled tiles name what is missing, such as assigning an escort or choosing a helm reference. The flight computer shows the same actions while it is open. Drift in Flight tools latches until you tap it again or brake; all other held states release when you brake or berth.
+
 Tilt the left stick slightly for fine control. The ring turns amber over a control and shows a slash over an unavailable choice. The D-pad moves from the choice under the ring. Swapping the flight sticks leaves the menu cursor on the left stick. The right stick has no effect on the fixed cutter.
+
+Under **Settings → Input Options**, **Cut** and **Fire** triggers can be set to **Toggle** instead of hold. Press once to start and once more, or brake, to stop. **Stick response** cycles 50, 75, 100, 125 and 150%: lower values give finer small tilts while full deflection stays at full output. **Stick dead zone** remains 6–34%.
 
 At **Station → Fittings**, choose **Compare** to check the new part and the credits you would have left. **Keep current** is selected first. Only **Install part** completes the purchase. Back closes the comparison or the current station tool before leaving the station.
 

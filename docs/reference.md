@@ -202,7 +202,7 @@ Choose a [capture or benchmark](learn.md#rendering-and-diagnostics) size. The de
 
 ### FAR_CLAIM_CONTROLLER_CAPTURE
 
-Set to `1` with [capture mode](learn.md#rendering-and-diagnostics) to exercise the [controller route](research/45-controller-interface.md) with simulated gamepad states and save rendered frames. Includes a funded station fixture.
+Set to `1` with [capture mode](learn.md#rendering-and-diagnostics) to exercise the [controller route](research/45-controller-interface.md) and [Flight tools](research/47-controller-flight-tools.md) with simulated gamepad states and save rendered frames. Includes a funded station fixture.
 
 ### FAR_CLAIM_VIRTUAL_PAD
 

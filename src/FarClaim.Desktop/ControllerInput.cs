@@ -1,6 +1,7 @@
 using FarClaim.Core;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using Numerics = System.Numerics.Vector2;
 
 namespace FarClaim.Desktop;
 
@@ -9,19 +10,23 @@ internal sealed partial class FarClaimGame
     private bool controllerActive;
     private Vector2? menuPointer;
     private double cockpitPointerHold;
+    private double cockpitToolsHold;
     private bool cockpitPointerActive;
 
-    // Tap for Atlas. A longer press opens the command grid and consumes the release.
+    // Tap Back for Atlas, hold Back for the command grid. Tap Y for Mining operations,
+    // hold Y for Flight tools. Holding consumes the release once the panel opens.
     private bool ReadCockpitPointer(GamePadState pad, GamePadState previous, double elapsed)
     {
         if (deck != Deck.Cockpit || !pad.IsConnected || !controllerActive || whatsNewOpen)
         {
             cockpitPointerHold = 0;
+            cockpitToolsHold = 0;
             cockpitPointerActive = false;
             return false;
         }
         if (cockpitPointerActive && practice == null)
         {
+            cockpitToolsHold = 0;
             if (GamepadPressed(pad, previous, Buttons.B) || GamepadPressed(pad, previous, Buttons.Back))
             {
                 cockpitPointerActive = false;
@@ -53,12 +58,37 @@ internal sealed partial class FarClaimGame
             }
             return true;
         }
-        if (!previous.IsButtonDown(Buttons.Back)) return false;
-        if (cockpitPointerHold > 0 && !cockpitPointerActive) Navigate(Deck.Atlas);
-        menuPointer = null;
-        cockpitPointerActive = false;
-        cockpitPointerHold = 0;
-        return true;
+        if (previous.IsButtonDown(Buttons.Back))
+        {
+            if (cockpitPointerHold > 0 && !cockpitPointerActive) Navigate(Deck.Atlas);
+            menuPointer = null;
+            cockpitPointerActive = false;
+            cockpitPointerHold = 0;
+            return true;
+        }
+        if (!cockpitPointerActive && FlightDown(pad, Buttons.Y))
+        {
+            cockpitToolsHold += Math.Clamp(elapsed, 0, .1);
+            if (cockpitToolsHold >= .24)
+            {
+                SetControllerPanel(tools: true);
+                return true;
+            }
+            return false;
+        }
+        if (!cockpitPointerActive && FlightDown(previous, Buttons.Y))
+        {
+            var tapped = cockpitToolsHold > 0 && cockpitToolsHold < .24;
+            cockpitToolsHold = 0;
+            if (tapped)
+            {
+                OpenMiningOperations();
+                return true;
+            }
+            return false;
+        }
+        cockpitToolsHold = 0;
+        return false;
     }
     private Point controllerDirection;
     private float controllerRepeat;
@@ -73,6 +103,7 @@ internal sealed partial class FarClaimGame
 
     private static float stickDeadZone = .18f;
     private static readonly int[] StickDeadZoneSteps = [6, 12, 18, 26, 34];
+    private static readonly int[] StickResponseSteps = [50, 75, 100, 125, 150];
     private float rumbleLow;
     private float rumbleHigh;
     private bool rumbleSent;
@@ -89,6 +120,30 @@ internal sealed partial class FarClaimGame
         settings.StickDeadZonePercent = StickDeadZoneSteps[next < 0 ? 0 : next];
         stickDeadZone = settings.StickDeadZonePercent / 100f;
         SaveSettingsQuietly();
+    }
+
+    private void CycleStickResponse()
+    {
+        var next = Array.FindIndex(StickResponseSteps, step => step > settings.StickResponsePercent);
+        settings.StickResponsePercent = StickResponseSteps[next < 0 ? 0 : next];
+        SaveSettingsQuietly();
+    }
+
+    // A shaped response keeps full deflection while making smaller tilts finer (50%)
+    // or quicker to reach (150%). The default 100% is the original linear axis.
+    private float ShapeResponse(float axis)
+    {
+        var percent = settings.StickResponsePercent;
+        if (percent == 100 || axis == 0) return axis;
+        return MathF.Sign(axis) * MathF.Pow(MathF.Abs(axis), 100f / percent);
+    }
+
+    private Numerics ShapeDemand(float x, float y)
+    {
+        var length = MathF.Sqrt(x * x + y * y);
+        if (length <= 0) return default;
+        var shaped = ShapeResponse(length) / length;
+        return new Numerics(x * shaped, y * shaped);
     }
 
     private void AddRumble(float low, float high)

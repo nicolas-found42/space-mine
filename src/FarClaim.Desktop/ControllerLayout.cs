@@ -152,9 +152,10 @@ internal sealed partial class FarClaimGame
             draw.DrawnStrings?.Add(shown);
         }
         DrawPadButtons(center, half, left.Concat(right).Concat(middle));
-        var pulse = $"Pulse cut: hold {PadLabel(bindings.FlightButtons[Buttons.LeftTrigger])} and {PadLabel(bindings.FlightButtons[Buttons.LeftShoulder])}.";
-        var menus = $"Left stick or D-pad to point. {PadLabel(Buttons.A)} selects. {PadLabel(Buttons.B)} goes back. Click the left stick to plot in Atlas.";
-        DrawTrimmed(menus + "  " + pulse, area.X + 20, area.Bottom - footer + 6, area.Width - 40, 14, Ink.Dim);
+        var pulse = $"Pulse cut: hold {FlightKey(Buttons.LeftTrigger)} and {FlightKey(Buttons.LeftShoulder)}.";
+        var tools = $"Hold {FlightKey(Buttons.Y)} in flight for Flight tools: helm computer, escorts, drift, dash, vent and power.";
+        var menus = $"Left stick or D-pad points. {PadLabel(Buttons.A)} selects. {PadLabel(Buttons.B)} backs. Click the left stick to plot in Atlas.";
+        DrawTrimmed(menus + "  " + tools + "  " + pulse, area.X + 20, area.Bottom - footer + 6, area.Width - 40, 14, Ink.Dim);
     }
 
     private Texture2D? padOutlineTexture;

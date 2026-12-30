@@ -420,8 +420,11 @@ internal sealed class GameSettings
     public float UiLevel { get; set; } = 1f;
     public bool ToggleBoost { get; set; }
     public bool ToggleTravel { get; set; }
+    public bool ToggleCut { get; set; }
+    public bool ToggleFire { get; set; }
     public bool ToggleCursorAim { get; set; }
     public int StickDeadZonePercent { get; set; } = 18;
+    public int StickResponsePercent { get; set; } = 100;
     public bool ShipRelativeMovement { get; set; }
     public bool InvertThrust { get; set; }
     public bool InvertAim { get; set; }
@@ -482,6 +485,7 @@ internal sealed class GameSettings
         MusicLevel = Math.Clamp(MusicLevel, 0f, 1f);
         UiLevel = Math.Clamp(UiLevel, 0f, 1f);
         StickDeadZonePercent = Math.Clamp(StickDeadZonePercent, 6, 34);
+        StickResponsePercent = Math.Clamp(StickResponsePercent, 50, 150);
         if (LastSeenRelease is { Length: > 120 }) LastSeenRelease = null;
         BloomMode = Math.Clamp(BloomMode, 0, 2);
         DisplayFilter = Math.Clamp(DisplayFilter, 0, 3);
