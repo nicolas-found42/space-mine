@@ -821,8 +821,15 @@ internal sealed partial class FarClaimGame : Game
         var thrust = (Down(Bind.Thrust) || Down(Bind.ThrustAlt) ? 1 : 0) -
             (Down(Bind.Reverse) ? 1 : 0) + padThrust;
         var strafe = (Down(Bind.StrafeRight) ? 1 : 0) - (Down(Bind.StrafeLeft) ? 1 : 0) + padStrafe;
-        if (pendingDash && pendingDashDirection != 0) strafe = Math.Clamp(strafe + pendingDashDirection, -1f, 1f);
         var brake = padFlight && FlightDown(pad, Buttons.LeftShoulder) || Down(Bind.Brake) || Down(Bind.BrakeAlt) || Down(Bind.BrakeArrow);
+        if (pendingDash && deck == Deck.Cockpit && navCooldown == 0)
+        {
+            // The selected tile owns the dash direction; live axes cannot cancel or turn it.
+            thrust = 0f;
+            strafe = pendingDashDirection;
+            padThrust = 0f;
+            padStrafe = 0f;
+        }
         var cockpitFlight = deck == Deck.Cockpit && !campaign.Flagship.Docked;
         // Toggle mode latches on a press; braking, berthing or leaving the cockpit releases the latch.
         bool Latch(bool toggle, ref bool latched, bool pressed, bool held)

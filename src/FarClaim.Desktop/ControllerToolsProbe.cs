@@ -142,13 +142,19 @@ internal sealed partial class FarClaimGame
                 SwitchPage(Buttons.RightShoulder, 0);
                 break;
             case 9:
-                RequireTool("FLIGHT TOOL DASH FORWARD");
+                RequireTool("FLIGHT TOOL DASH RIGHT");
                 ship.Shield = ship.MaximumShield;
                 ship.DashCooldown = 0;
                 ship.Velocity = default;
-                ClickTool("FLIGHT TOOL DASH FORWARD");
-                if (ship.DashCooldown == 0 || pendingDash || pendingDashDirection != 0)
-                    throw new InvalidOperationException($"Dash tool did not burst once: cooldown {ship.DashCooldown}, pending {pendingDash}.");
+                PointTo("FLIGHT TOOL DASH RIGHT");
+                // Keep the movement stick fully left while confirming; Dash right must own its direction.
+                Input(Buttons.A, stick: new Vector2(-1f, 0f));
+                Input(stick: new Vector2(-1f, 0f));
+                if (ControllerPanelOpen)
+                    throw new InvalidOperationException("Dash right left the controller panel open.");
+                if (ship.DashCooldown == 0 || pendingDash || pendingDashDirection != 0 ||
+                    ship.Velocity.Y <= 100f || Math.Abs(ship.Velocity.X) > 80f)
+                    throw new InvalidOperationException($"Dash right did not own its direction: cooldown {ship.DashCooldown}, pending {pendingDash}, dir {pendingDashDirection}, velocity {ship.Velocity}.");
                 break;
             case 10:
                 OpenTools();
