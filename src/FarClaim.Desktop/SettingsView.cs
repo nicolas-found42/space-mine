@@ -591,34 +591,47 @@ internal sealed partial class FarClaimGame
             visible: $"ICONS · {GlyphCaption}");
         DrawTrimmed("Toggle latches a control on a press. Braking or berthing releases it.",
             left, box.Y + 88, box.Width - 36, 13, Ink.Dim);
+        const int columns = 3, gap = 10;
         var height = spacious ? 63 : 39;
-        var width = (box.Width - 46) / 2;
+        var width = (box.Width - 36 - gap * (columns - 1)) / columns;
         Rectangle Cell(int index) =>
-            new(left + index / 5 * (width + 10), box.Y + 112 + index % 5 * height, width, height - 5);
+            new(left + index % columns * (width + gap), box.Y + 112 + index / columns * height, width, height - 5);
+        string PadOrKey(Buttons button, string action) => controllerActive ? FlightKey(button) : Shortcut(action);
         void Toggle(int index, string label, bool value, Action flip, string on, string off) =>
             Control(Cell(index), label, () => { flip(); SaveSettingsQuietly(); },
                 style: ControlStyle.Cycle, visible: value ? on : off);
         Toggle(0, "BOOST MODE", settings.ToggleBoost, () => settings.ToggleBoost = !settings.ToggleBoost,
-            $"BOOST · TOGGLE ({Shortcut(Bind.Boost)})", $"BOOST · HOLD ({Shortcut(Bind.Boost)})");
+            $"BOOST · TOGGLE ({PadOrKey(Buttons.RightShoulder, Bind.Boost)})",
+            $"BOOST · HOLD ({PadOrKey(Buttons.RightShoulder, Bind.Boost)})");
         Toggle(1, "TRAVEL MODE", settings.ToggleTravel, () => settings.ToggleTravel = !settings.ToggleTravel,
-            $"TRAVEL · TOGGLE ({Shortcut(Bind.Travel)})", $"TRAVEL · HOLD ({Shortcut(Bind.Travel)})");
-        Toggle(2, "CURSOR AIM MODE", settings.ToggleCursorAim, () => settings.ToggleCursorAim = !settings.ToggleCursorAim,
+            $"TRAVEL · TOGGLE ({PadOrKey(Buttons.LeftStick, Bind.Travel)})",
+            $"TRAVEL · HOLD ({PadOrKey(Buttons.LeftStick, Bind.Travel)})");
+        Toggle(2, "CUT TRIGGER", settings.ToggleCut, () => settings.ToggleCut = !settings.ToggleCut,
+            $"CUT · TOGGLE ({PadOrKey(Buttons.LeftTrigger, Bind.Cut)})",
+            $"CUT · HOLD ({PadOrKey(Buttons.LeftTrigger, Bind.Cut)})");
+        Toggle(3, "FIRE TRIGGER", settings.ToggleFire, () => settings.ToggleFire = !settings.ToggleFire,
+            $"FIRE · TOGGLE ({PadOrKey(Buttons.RightTrigger, Bind.Fire)})",
+            $"FIRE · HOLD ({PadOrKey(Buttons.RightTrigger, Bind.Fire)})");
+        Toggle(4, "CURSOR AIM MODE", settings.ToggleCursorAim, () => settings.ToggleCursorAim = !settings.ToggleCursorAim,
             $"CURSOR AIM · TOGGLE ({Shortcut(Bind.CursorAim)})", $"CURSOR AIM · HOLD ({Shortcut(Bind.CursorAim)})");
-        Toggle(3, "CONTROLLER RUMBLE", settings.ControllerRumble, () => settings.ControllerRumble = !settings.ControllerRumble,
+        Toggle(5, "CONTROLLER RUMBLE", settings.ControllerRumble, () => settings.ControllerRumble = !settings.ControllerRumble,
             "RUMBLE · On", "RUMBLE · Off");
-        Control(Cell(4), "STICK DEAD ZONE", CycleStickDeadZone, style: ControlStyle.Cycle,
+        Control(Cell(6), "STICK DEAD ZONE", CycleStickDeadZone, style: ControlStyle.Cycle,
             visible: $"STICK DEAD ZONE · {settings.StickDeadZonePercent}%");
-        Toggle(5, "INVERT THRUST STICK", settings.InvertThrust, () => settings.InvertThrust = !settings.InvertThrust,
+        Control(Cell(7), "STICK RESPONSE", CycleStickResponse, style: ControlStyle.Cycle,
+            visible: $"STICK RESPONSE · {settings.StickResponsePercent}%",
+            accessibleText: $"Stick response {settings.StickResponsePercent}%. Lower is finer; full deflection is unchanged.");
+        Toggle(8, "INVERT THRUST STICK", settings.InvertThrust, () => settings.InvertThrust = !settings.InvertThrust,
             "THRUST STICK · INVERTED", "THRUST STICK · NORMAL");
-        Toggle(6, "INVERT AIM STICK", settings.InvertAim, () => settings.InvertAim = !settings.InvertAim,
+        Toggle(9, "INVERT AIM STICK", settings.InvertAim, () => settings.InvertAim = !settings.InvertAim,
             "AIM STICK Y · INVERTED", "AIM STICK Y · NORMAL");
-        Toggle(7, "MOUSE STEERING MODE", settings.MouseVelocitySteering,
-            () => settings.MouseVelocitySteering = !settings.MouseVelocitySteering,
-            "MOUSE · VELOCITY STICK", "MOUSE · POINT TO AIM");
-        Toggle(9, "STICK MOVEMENT", settings.ShipRelativeMovement,
+        Toggle(10, "STICK MOVEMENT", settings.ShipRelativeMovement,
             () => settings.ShipRelativeMovement = !settings.ShipRelativeMovement,
             $"SHIP · {AimStick} TURNS", $"SHIP · {MoveStick} STEERS");
-        Control(Cell(8), "MOUSE SENSITIVITY", CycleMouseSensitivity, style: ControlStyle.Cycle,
+        Toggle(11, "MOUSE STEERING MODE", settings.MouseVelocitySteering,
+            () => settings.MouseVelocitySteering = !settings.MouseVelocitySteering,
+            "MOUSE · VELOCITY STICK", "MOUSE · POINT TO AIM");
+        Control(Cell(12), "MOUSE SENSITIVITY", CycleMouseSensitivity, style: ControlStyle.Cycle,
             visible: $"MOUSE SENSITIVITY · {settings.MouseSensitivityPercent}%",
             accessibleText: $"Mouse sensitivity {settings.MouseSensitivityPercent}%. Sets how far the velocity stick moves per pixel.");
     }

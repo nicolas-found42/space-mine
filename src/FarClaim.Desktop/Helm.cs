@@ -51,6 +51,62 @@ internal sealed partial class FarClaimGame
         };
     }
 
+    private void ToggleFlightComputer()
+    {
+        if (showHelm) ReleaseHelm();
+        else showHelm = true;
+    }
+
+    private void SelectHelmReference(Reference next)
+    {
+        var ship = campaign.Flagship;
+        if (ship.Docked) { ReleaseHelm(); return; }
+        recoverTicks = 0;
+        var cycle = reference == next;
+        maneuver = Maneuver.Manual;
+        reference = next;
+        showHelm = true;
+        var local = campaign.Local;
+        switch (next)
+        {
+            case Reference.Gate:
+                if (LockedGate(ship) == null) ChooseNearestGate();
+                break;
+            case Reference.Seam:
+            case Reference.Cloud:
+                var candidates = local.Rocks.Where(r => next == Reference.Seam || r.Scanned && r.Material == Material.Ice)
+                    .OrderBy(r => Numerics.DistanceSquared(ship.Position, r.Position));
+                helmRock = !cycle && next == Reference.Seam && campaign.AimedRock() is { } aimed
+                    ? aimed : CycleFix(candidates, cycle ? helmRock : null);
+                break;
+            case Reference.Wing:
+                leader = CycleFix(campaign.State.Ships.Where(s => s != ship && s.Alive && s.Banner == ship.Banner &&
+                    s.Sector == ship.Sector && s.TransitSeconds == 0), cycle ? leader : null);
+                break;
+            case Reference.Cargo:
+                pickup = CycleFix(local.Flotsam.OrderBy(f => Numerics.DistanceSquared(ship.Position, f.Position)),
+                    cycle ? pickup : null);
+                break;
+        }
+        if (ResolveFix() == null)
+        {
+            Toast(next == Reference.Cloud ? $"Survey ice with {(controllerActive ? FlightKey(Buttons.X) : Shortcut(Bind.Scan))} to track a cloud." : $"No local {next.ToString().ToLowerInvariant()} to track.", false);
+            reference = Reference.None;
+        }
+    }
+
+    private void SelectHelmManeuver(Maneuver next)
+    {
+        maneuver = next;
+        if (next == Maneuver.Approach) inboundDrift = campaign.Flagship.Velocity;
+    }
+
+    private void ToggleHelmOrbit() =>
+        maneuver = maneuver == Maneuver.Clockwise ? Maneuver.Counterclockwise : Maneuver.Clockwise;
+
+    private void AdjustHelmRange(int step) =>
+        holdRanges[(int)campaign.Flagship.Hull] = Math.Clamp(HoldRange + step * 25, 100, 450);
+
     private void ReadHelm(KeyboardState keys, FlightInput input)
     {
         bool Press(string action) => bindings.Get(action) is var key && key != Keys.None &&
@@ -63,59 +119,19 @@ internal sealed partial class FarClaimGame
             var formation = Press(Bind.Formation) ? NextEnum(wing.Shape) : wing.Shape;
             if (Apply(new FormWing(formation, wing.Wide ^ Press(Bind.Spacing))).Ok) showHelm = true;
         }
-        if (Press(Bind.HelpGuide))
-        {
-            if (showHelm) ReleaseHelm();
-            else showHelm = true;
-        }
+        if (Press(Bind.HelpGuide)) ToggleFlightComputer();
         for (var i = 1; i <= Bind.HelmReferences.Length; i++)
         {
             if (!Press(Bind.HelmReferences[i - 1]) || CtrlHeld(keys)) continue;
-            recoverTicks = 0;
-            var next = (Reference)i;
-            var cycle = reference == next;
-            maneuver = Maneuver.Manual;
-            reference = next;
-            showHelm = true;
-            var local = campaign.Local;
-            switch (next)
-            {
-                case Reference.Gate:
-                    if (LockedGate(ship) == null) ChooseNearestGate();
-                    break;
-                case Reference.Seam:
-                case Reference.Cloud:
-                    var candidates = local.Rocks.Where(r => next == Reference.Seam || r.Scanned && r.Material == Material.Ice)
-                        .OrderBy(r => Numerics.DistanceSquared(ship.Position, r.Position));
-                    helmRock = !cycle && next == Reference.Seam && campaign.AimedRock() is { } aimed
-                        ? aimed : CycleFix(candidates, cycle ? helmRock : null);
-                    break;
-                case Reference.Wing:
-                    leader = CycleFix(campaign.State.Ships.Where(s => s != ship && s.Alive && s.Banner == ship.Banner &&
-                        s.Sector == ship.Sector && s.TransitSeconds == 0), cycle ? leader : null);
-                    break;
-                case Reference.Cargo:
-                    pickup = CycleFix(local.Flotsam.OrderBy(f => Numerics.DistanceSquared(ship.Position, f.Position)),
-                        cycle ? pickup : null);
-                    break;
-            }
-            if (ResolveFix() == null)
-            {
-                Toast(next == Reference.Cloud ? $"Survey ice with {(controllerActive ? FlightKey(Buttons.X) : Shortcut(Bind.Scan))} to track a cloud." : $"No local {next.ToString().ToLowerInvariant()} to track.", false);
-                reference = Reference.None;
-            }
+            SelectHelmReference((Reference)i);
         }
         if (reference == Reference.None) return;
         var step = (Press(Bind.RangeOut) ? 1 : 0) - (Press(Bind.RangeIn) ? 1 : 0);
-        if (step != 0) holdRanges[(int)ship.Hull] = Math.Clamp(HoldRange + step * 25, 100, 450);
-        if (Press(Bind.MatchVelocity)) maneuver = Maneuver.Match;
-        if (Press(Bind.Approach))
-        {
-            maneuver = Maneuver.Approach;
-            inboundDrift = ship.Velocity;
-        }
-        if (Press(Bind.HoldStation)) maneuver = Maneuver.Hold;
-        if (Press(Bind.Orbit)) maneuver = maneuver == Maneuver.Clockwise ? Maneuver.Counterclockwise : Maneuver.Clockwise;
+        if (step != 0) AdjustHelmRange(step);
+        if (Press(Bind.MatchVelocity)) SelectHelmManeuver(Maneuver.Match);
+        if (Press(Bind.Approach)) SelectHelmManeuver(Maneuver.Approach);
+        if (Press(Bind.HoldStation)) SelectHelmManeuver(Maneuver.Hold);
+        if (Press(Bind.Orbit)) ToggleHelmOrbit();
         if (input.ManualOverride) maneuver = Maneuver.Manual;
     }
 
@@ -246,18 +262,31 @@ internal sealed partial class FarClaimGame
             var strip = WingStrip;
             Fill(strip, Instrument);
             var jumpKey = Shortcut(Bind.Jump);
-            var detail = $"[ {wing.Shape}   ] {wing.Spacing} u   {status.Ready}/{status.Total} ready   {WingOrderLabel()} {WingOrderHint}   SHIFT {jumpKey} all   CTRL {jumpKey} ready";
+            var detail = controllerActive
+                ? $"[ {wing.Shape}   ] {wing.Spacing} u   {status.Ready}/{status.Total} ready   {WingOrderLabel()} {WingOrderHint}   {FlightKey(Buttons.B)} jump"
+                : $"[ {wing.Shape}   ] {wing.Spacing} u   {status.Ready}/{status.Total} ready   {WingOrderLabel()} {WingOrderHint}   SHIFT {jumpKey} all   CTRL {jumpKey} ready";
             DrawTrimmed(detail.ToUpperInvariant(), strip.Left + 12, strip.Top + 7, strip.Width - 24, 13, Ink.Amber);
         }
         if (recoverTicks > 0)
         {
             draw.Head("Recovering drift", left, y, 30, Cyan);
             draw.Text($"Cargo aboard · returning to {inboundDrift.Length():0} u/s", left, y + 40, 15, Ink.Text);
-            draw.Text($"Steer to cancel    {Shortcut(Bind.HelpGuide)} release", left, y + 68, 15, Ink.Amber);
+            var release = controllerActive ? $"Hold {FlightKey(Buttons.Y)}: Flight tools release" : $"{Shortcut(Bind.HelpGuide)} release";
+            draw.Text($"Steer to cancel    {release}", left, y + 68, 15, Ink.Amber);
             return;
         }
         if (ResolveFix() is not { } fix)
         {
+            if (controllerActive)
+            {
+                draw.Text($"FLIGHT COMPUTER     HOLD {FlightKey(Buttons.Y)}: FLIGHT TOOLS", left, y, 14, Cyan);
+                DrawTrimmed("Track berth, gate, seam, ice, ship or cargo; match, approach, hold, orbit and range.",
+                    left, y + 23, box.Width - 32, 14, Ink.Text);
+                DrawTrimmed("Drift, dash, vent, power, launches and escorts use the same panel.",
+                    left, y + 46, box.Width - 32, 14, Ink.Text);
+                draw.Text($"{WingOrderHint} wing orders · {FlightKey(Buttons.B)} jump · {FlightKey(Buttons.DPadDown)} assist", left, y + 69, 14, Ink.Amber);
+                return;
+            }
             draw.Text($"FLIGHT COMPUTER     {Shortcut(Bind.TrackBerth)} BERTH   {Shortcut(Bind.TrackGate)} GATE   " +
                 $"{Shortcut(Bind.TrackSeam)} SEAM   {Shortcut(Bind.TrackIce)} ICE   {Shortcut(Bind.TrackWing)} SHIP   {Shortcut(Bind.TrackCargo)} CARGO", left, y, 14, Cyan);
             DrawTrimmed($"{Shortcut(Bind.Reverse)} reverse · {Shortcut(Bind.StrafeLeft)} / {Shortcut(Bind.StrafeRight)} slide · {Shortcut(Bind.FlightAssist)} assist · {Shortcut(Bind.Retro)} stop",
@@ -285,12 +314,16 @@ internal sealed partial class FarClaimGame
         };
         draw.Text(Trim(name.ToUpperInvariant(), 178, 15), left, y, 15, Cyan);
         draw.Text($"{mode.ToUpperInvariant()}    {motion.Distance:0} U    CLOSE {motion.Closing:+0;-0;0}    SLIP {motion.Slip:+0;-0;0}", left + 190, y, 15, Ink.Text);
-        draw.Text($"{Shortcut(Bind.MatchVelocity)} Match   {Shortcut(Bind.Approach)} Approach   {Shortcut(Bind.HoldStation)} Hold   " +
-            $"{Shortcut(Bind.Orbit)} Orbit / reverse   {Shortcut(Bind.RangeIn)} / {Shortcut(Bind.RangeOut)} range {HoldRange} u", left, y + 24, 14, Ink.Text);
+        var helmControls = controllerActive
+            ? $"Hold {FlightKey(Buttons.Y)}: Flight tools · match, approach, hold, orbit, range {HoldRange} u, release"
+            : $"{Shortcut(Bind.MatchVelocity)} Match   {Shortcut(Bind.Approach)} Approach   {Shortcut(Bind.HoldStation)} Hold   " +
+                $"{Shortcut(Bind.Orbit)} Orbit / reverse   {Shortcut(Bind.RangeIn)} / {Shortcut(Bind.RangeOut)} range {HoldRange} u";
+        DrawTrimmed(helmControls, left, y + 24, box.Width - 32, 14, Ink.Text);
         var range = Math.Max(HoldRange, fix.Clearance);
         var hint = reference == Reference.Cargo && maneuver == Maneuver.Approach
             ? "Recover drift after pickup" : $"Turn limit {motion.TurnSpeed:0} u/s at {range:0} u";
-        DrawTrimmed($"{hint} · steer to cancel · {Shortcut(Bind.HelpGuide)} release", left, y + 48, box.Width - 32, 14, Ink.Amber);
+        var releaseHint = controllerActive ? $"Hold {FlightKey(Buttons.Y)}: Flight tools release" : $"{Shortcut(Bind.HelpGuide)} release";
+        DrawTrimmed($"{hint} · steer to cancel · {releaseHint}", left, y + 48, box.Width - 32, 14, Ink.Amber);
         var at = Project(fix.Position);
         var pin = Vector2.Clamp(at, new(FlightSafe.Left + 12, FlightSafe.Top + 12), new(FlightSafe.Right - 12, FlightSafe.Bottom - 12));
         if (!box.Contains(pin.ToPoint()) && !pilotHit.Contains(pin.ToPoint()))

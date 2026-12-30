@@ -9,17 +9,26 @@ internal sealed partial class FarClaimGame
     private bool CanOpenDestinations => deck is Deck.Atlas or Deck.Command or Deck.Fleet or Deck.Station or Deck.Charter &&
         !ExpandedCommands && !whatsNewOpen && naming == null && practice == null;
     private bool destinationsOpen;
+    private bool flightToolsOpen;
+    private int flightToolsPage;
     private sealed record FitReview(Ship Ship, Module Part, bool TradeIn);
     private FitReview? fitReview;
-    private bool ControllerPanelOpen => destinationsOpen || fitReview != null;
+    private bool ControllerPanelOpen => destinationsOpen || fitReview != null || flightToolsOpen;
 
     // Panels own the entire canvas, even over a split Atlas or a zoomed station.
     // Drop the previous hit list immediately, before another update can use it.
-    private void SetControllerPanel(bool destinations = false, FitReview? review = null)
+    private void SetControllerPanel(bool destinations = false, FitReview? review = null, bool tools = false)
     {
         destinationsOpen = destinations;
         fitReview = review;
+        flightToolsOpen = tools;
+        if (tools)
+        {
+            flightToolsPage = 0;
+            cutLatched = fireLatched = false;
+        }
         cockpitPointerHold = 0;
+        cockpitToolsHold = 0;
         cockpitPointerActive = false;
         menuPointer = null;
         focus = -1;
@@ -28,8 +37,8 @@ internal sealed partial class FarClaimGame
         FitViewport();
         if (ControllerPanelOpen && controllerActive)
         {
-            // Start beside the text on Field guide or Keep current.
-            var initial = destinations ? new Vector2(829, 489) : new Vector2(569, 678);
+            // Start beside the text on Field guide, Keep current or the first flight tool.
+            var initial = tools ? new Vector2(310, 338) : destinations ? new Vector2(829, 489) : new Vector2(569, 678);
             MapPointBetween(initial, new(0, 0, Width, Height), viewport, out var start);
             menuPointer = start;
             TryMapPointer(menuPointer.Value, out cursor);
@@ -49,6 +58,16 @@ internal sealed partial class FarClaimGame
         if (destinationsOpen && GamepadPressed(pad, previous, Buttons.X))
         {
             OpenControllerLayout();
+            return;
+        }
+        if (flightToolsOpen && GamepadPressed(pad, previous, Buttons.LeftShoulder))
+        {
+            CycleFlightToolsPage(-1);
+            return;
+        }
+        if (flightToolsOpen && GamepadPressed(pad, previous, Buttons.RightShoulder))
+        {
+            CycleFlightToolsPage(1);
             return;
         }
         if (ReadMenuPointer(pad, previous, elapsed)) return;
@@ -72,7 +91,8 @@ internal sealed partial class FarClaimGame
         Surface(new(96, 68, 1248, 764));
         Label("PAUSED", 155, 119);
         DrawRibbonCredits(campaign.Credits, 977, 1282, 115, 24, Ink.Text);
-        if (fitReview is { } review) DrawFitReview(review);
+        if (flightToolsOpen) DrawFlightTools();
+        else if (fitReview is { } review) DrawFitReview(review);
         else DrawDestinations();
         draw.Rect(154, 737, 1132, 1, Ink.Line);
         if (controllerActive)

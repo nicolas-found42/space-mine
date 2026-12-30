@@ -58,7 +58,7 @@ internal sealed partial class FarClaimGame
             {
                 var help = cockpitPointerActive
                     ? $"{PadLabel(Buttons.A)} select    {PadLabel(Buttons.B)} fly"
-                    : $"Atlas: tap {PadLabel(Buttons.Back)}    Command: hold";
+                    : $"Tap {PadLabel(Buttons.Back)} atlas · Hold {PadLabel(Buttons.Back)} command · Hold {FlightKey(Buttons.Y)} tools";
                 DrawTrimmed(help, 493, 32, 446, 17, Ink.Text);
             }
             var atlas = new Rectangle(CommandToggle.Right + 12, 17, 268, 50);

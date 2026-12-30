@@ -26,7 +26,7 @@ Start with **Bulk**. Survey, aim at a rock and move closer until its brackets th
 | Xbox | X | Left stick turns the ship, right stick aims guns | Push left stick farther | LB | LT | A | A |
 | Classic keyboard | Q | A / D | W | Space | R | E | Enter |
 
-Point with the left stick in menus or use the D-pad. On DualSense, tap **Create** for the Atlas or hold it to point at cockpit controls. Press **Options**, then **Triangle** for your current objective, optional skills or **Stop Guidance**.
+Point with the left stick in menus or use the D-pad. On DualSense, tap **Create** for the Atlas or hold it to point at cockpit controls. Hold **Triangle** (Y on Xbox) in flight for **Flight tools**, a single-press panel for dash, vent, drift, power, launches, the flight computer, escorts and other keyboard-only flight actions. Press **Options**, then **Triangle** for your current objective, optional skills or **Stop Guidance**.
 
 - [Learn how cargo, credit and claims fit together](docs/learn.md).
 - [Give a crew its first mining order](docs/crew.md).

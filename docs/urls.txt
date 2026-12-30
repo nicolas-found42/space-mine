@@ -47,6 +47,7 @@
 /implementation/controls/
 /implementation/controls/#compact-desktop-and-first-crew-delivery-review
 /implementation/controls/#controller-button-capture
+/implementation/controls/#controller-flight-tools-and-hold-options
 /implementation/controls/#desktop-controls-and-onboarding
 /implementation/controls/#keyboard-contexts-and-alternates
 /implementation/controls/#macos-voiceover-announcements

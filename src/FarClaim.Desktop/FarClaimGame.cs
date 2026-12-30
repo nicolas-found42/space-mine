@@ -777,8 +777,8 @@ internal sealed partial class FarClaimGame : Game
                 padAim = campaign.Flagship.Position + Numerics.Normalize(steer) * 320f;
             if (settings.ShipRelativeMovement)
             {
-                padThrust = ControllerAxis(-move.Y);
-                padStrafe = ControllerAxis(move.X);
+                padThrust = ShapeResponse(ControllerAxis(-move.Y));
+                padStrafe = ShapeResponse(ControllerAxis(move.X));
             }
             else
             {
@@ -787,8 +787,9 @@ internal sealed partial class FarClaimGame : Game
                 if (power > 0)
                 {
                     var demand = Numerics.Normalize(move) * power;
-                    padThrust = -demand.Y;
-                    padStrafe = demand.X;
+                    var shaped = ShapeDemand(demand.X, demand.Y);
+                    padThrust = -shaped.Y;
+                    padStrafe = shaped.X;
                 }
                 if (sight.LengthSquared() > stickDeadZone * stickDeadZone && !campaign.Flagship.Docked)
                     manualGunBearing = MathF.Atan2(sight.Y, sight.X);
@@ -808,7 +809,6 @@ internal sealed partial class FarClaimGame : Game
                 campaign.Local.Port == null && campaign.AssessAnchor(campaign.Flagship.Sector) is { Ready: true })) OpenLocalStation();
             else if (campaign.Flagship.Docked && CharterLockReason is null && FlightPressed(Buttons.LeftShoulder))
                 Navigate(Deck.Charter);
-            else if (FlightPressed(Buttons.Y)) OpenMiningOperations();
             else if (ReadControllerWingOrder(FlightPressed, FlightDown(pad, Buttons.LeftShoulder))) { }
             else if (FlightPressed(Buttons.DPadUp)) ChooseNearestGate();
             else if (FlightPressed(Buttons.DPadDown)) ToggleFlightAssist();
@@ -822,6 +822,28 @@ internal sealed partial class FarClaimGame : Game
             (Down(Bind.Reverse) ? 1 : 0) + padThrust;
         var strafe = (Down(Bind.StrafeRight) ? 1 : 0) - (Down(Bind.StrafeLeft) ? 1 : 0) + padStrafe;
         var brake = padFlight && FlightDown(pad, Buttons.LeftShoulder) || Down(Bind.Brake) || Down(Bind.BrakeAlt) || Down(Bind.BrakeArrow);
+        if (pendingDash && deck == Deck.Cockpit && navCooldown == 0)
+        {
+            // The selected tile owns the dash direction; live axes cannot cancel or turn it.
+            thrust = 0f;
+            strafe = pendingDashDirection;
+            padThrust = 0f;
+            padStrafe = 0f;
+        }
+        var cockpitFlight = deck == Deck.Cockpit && !campaign.Flagship.Docked;
+        // Toggle mode latches on a press; braking, berthing or leaving the cockpit releases the latch.
+        bool Latch(bool toggle, ref bool latched, bool pressed, bool held)
+        {
+            if (!toggle)
+            {
+                latched = false;
+                return held;
+            }
+            if (!cockpitFlight || brake) return latched = false;
+            if (pressed) latched = !latched;
+            return latched;
+        }
+        if (!cockpitFlight || brake) controllerDrift = false;
         var shiftHeld = Down(Bind.CursorAim) || Down(Bind.CursorAimAlt);
         if (settings.ToggleCursorAim)
         {
@@ -837,7 +859,16 @@ internal sealed partial class FarClaimGame : Game
             PickWorldOverviewContact(cursor);
         var mouseMine = overFlight && !contactPicking && !usedClick && mouse.LeftButton == ButtonState.Pressed && !RadialOpen;
         var mouseFire = overFlight && mouse.RightButton == ButtonState.Pressed && !RadialOpen;
-        var cutHeld = mouseMine || Down(Bind.Cut) || padMine;
+        var cutRaw = mouseMine || Down(Bind.Cut) || padMine;
+        var fireRaw = mouseFire || Down(Bind.Fire) || padFire;
+        var cutPressed = padFlight && FlightPressed(Buttons.LeftTrigger) ||
+            deck == Deck.Cockpit && PressBind(Bind.Cut) ||
+            deck == Deck.Cockpit && mouseMine && lastMouse.LeftButton == ButtonState.Released;
+        var firePressed = padFlight && FlightPressed(Buttons.RightTrigger) ||
+            deck == Deck.Cockpit && PressBind(Bind.Fire) ||
+            deck == Deck.Cockpit && mouseFire && lastMouse.RightButton == ButtonState.Released;
+        var cutHeld = Latch(settings.ToggleCut, ref cutLatched, cutPressed, cutRaw);
+        var fire = Latch(settings.ToggleFire, ref fireLatched, firePressed, fireRaw);
         var mineInput = cutMode == 0 && cutHeld;
         var assayInput = Down(Bind.Precision) || cutMode == 1 && cutHeld;
         var stripInput = Down(Bind.Strip) || cutMode == 2 && cutHeld;
@@ -851,30 +882,16 @@ internal sealed partial class FarClaimGame : Game
         else if (PressBind(Bind.Scan) || padFlight && FlightPressed(Buttons.X))
             pendingSurvey = true;
         var scanInput = Down(Bind.Scan) || padScan;
-        var fire = mouseFire || Down(Bind.Fire) || padFire;
         var boost = padFlight && FlightDown(pad, Buttons.RightShoulder) || Down(Bind.Boost);
         var travel = padFlight && FlightDown(pad, Buttons.LeftStick) || Down(Bind.Travel);
-        var cockpitFlight = deck == Deck.Cockpit && !campaign.Flagship.Docked;
         boost = Latch(settings.ToggleBoost, ref boostLatched,
             padFlight && FlightPressed(Buttons.RightShoulder) || deck == Deck.Cockpit && PressBind(Bind.Boost), boost);
         travel = Latch(settings.ToggleTravel, ref travelLatched,
             padFlight && FlightPressed(Buttons.LeftStick) || deck == Deck.Cockpit && PressBind(Bind.Travel), travel);
-        // Toggle mode latches on a press; braking, berthing or leaving the cockpit releases the latch.
-        bool Latch(bool toggle, ref bool latched, bool pressed, bool held)
-        {
-            if (!toggle)
-            {
-                latched = false;
-                return held;
-            }
-            if (!cockpitFlight || brake) return latched = false;
-            if (pressed) latched = !latched;
-            return latched;
-        }
         var retro = padFlight && FlightDown(pad, Buttons.RightStick) || Down(Bind.Retro);
-        drifting = Down(Bind.Drift);
-        var dash = PressBind(Bind.Dash);
-        var vent = PressBind(Bind.Vent);
+        drifting = Down(Bind.Drift) || controllerDrift;
+        var dash = PressBind(Bind.Dash) || pendingDash;
+        var vent = PressBind(Bind.Vent) || pendingVent;
         var helmReferencePressed = !CtrlHeld(keyboard) && Array.Exists(Bind.HelmReferences, PressBind);
         var explicitAim = shiftHeld || mouseMine || mouseFire;
         var passiveAim = mouseSteering && mouseMovedInCockpit && !controllerActive &&
@@ -1105,6 +1122,15 @@ internal sealed partial class FarClaimGame : Game
         var previousIce = campaign.Flagship.Cargo.Ice;
         var steps = Math.Min(maxSteps, flightClock.Advance(elapsed));
         ProbeHelm(input, steps);
+        if (steps > 0)
+        {
+            if (pendingDash && input.Dash)
+            {
+                pendingDash = false;
+                pendingDashDirection = 0;
+            }
+            if (pendingVent && input.Vent) pendingVent = false;
+        }
         if (steps > 0 || !cutterHeld) observedCut = null;
         if (steps > 0 && pendingSurvey)
         {
