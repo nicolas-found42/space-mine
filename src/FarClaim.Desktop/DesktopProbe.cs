@@ -3201,7 +3201,7 @@ internal sealed partial class FarClaimGame
         Console.WriteLine($"Atlas layout verified at {viewport.Width}×{viewport.Height} across {atlasLayoutChecks} frames without foreground overlap or clipping.");
         Console.WriteLine($"Flight layout verified at {viewport.Width}×{viewport.Height} across {flightLayoutChecks} frames. " +
             $"Peak active non-player contacts {highestContactCount}. Dense mode rendered up to {mostDetailContacts} full hulls " +
-            $"and {mostGroups} groups, with zero layout-bound or contact-overlap violations.");
+            $"and {mostGroups} groups, with no duplicate hulls or overlapping group markers.");
     }
 
     private void StageCapture(string image)

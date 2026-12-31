@@ -122,7 +122,8 @@ internal sealed partial class FarClaimGame
         var bearing = leadDirection;
         if (bearing == null)
         {
-            var destination = LockedGate(ship) ?? CutterTarget?.Position;
+            var destination = GuideToBerth(SortieTaskFor(ship, sector))
+                ? System.Numerics.Vector2.Zero : LockedGate(ship) ?? CutterTarget?.Position;
             if (destination == null && SortieTaskFor(ship, sector) == SortieTask.Survey)
                 destination = sector.Rocks.MinBy(rock => System.Numerics.Vector2.DistanceSquared(rock.Position, ship.Position))?.Position;
             if (destination is { } target && target != ship.Position) bearing = Vector2.Normalize(X(target - ship.Position));

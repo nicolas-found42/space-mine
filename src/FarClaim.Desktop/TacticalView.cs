@@ -13,8 +13,7 @@
 // than a quarter of its range); HostileWeight .5 (a hostile ranks as if at half range); HeldWeight .85.
 // Behaviour changes: which contacts get detail differs (threat and motion aware, sorted in every mode, not only when
 // compressed); compressed mode ends later than it starts; new edge chevrons and a second label line are drawn; label
-// boxes are taller when the range line fits. Accounting (grouped + covered + detailed = sector contacts) and every
-// invariant checked by VerifyTacticalLayout are unchanged.
+// boxes are taller when the range line fits. Accounting (grouped + covered + detailed = sector contacts) is independent of label placement.
 // Left out (needs other files): weapon range and firing arcs (Core exposes no gun stats here), and drawing radar pips
 // for these contacts (the radar lives in FlightView).
 using FarClaim.Core;
@@ -33,6 +32,7 @@ internal sealed partial class FarClaimGame
     private readonly List<(Ship Ship, Vector2 Screen, Rectangle Hit, float Score)> contacts = new(Campaign.MaximumShips);
     private readonly List<(Ship Ship, Rectangle Hit)> detailContacts = new(24);
     private readonly HashSet<ShipId> detailedIds = new(24);
+    private int sceneryStart, sceneryEnd;
     private readonly List<Rectangle> protectedBounds = new(48);
     private readonly List<(Rectangle Box, int Bucket)> contactGroups = new(ContactColumns * ContactRows);
     private readonly int[,] groupCounts = new int[ContactColumns * ContactRows, 4];
@@ -208,7 +208,7 @@ internal sealed partial class FarClaimGame
     {
         if (ship.Docked) return true;
         var distance = ship.Position.LengthSquared();
-        if (sector.Port is null || distance >= 520 * 520) return false;
+        if (sector.Port is null || distance >= BerthApproachRange * BerthApproachRange) return false;
         return distance <= Campaign.BerthRadius * Campaign.BerthRadius ||
             campaign.State.Progress.Sold + ship.Cargo.Total >= Campaign.FirstSaleTons ||
             ship.Cargo.Total >= ship.Capacity;
@@ -253,6 +253,7 @@ internal sealed partial class FarClaimGame
         if (ShowCharterAward) Protect(CharterAction, 6);
         if (flightTacticsExpanded) Protect(FlightTacticsPanel, 6);
         Protect(ContactSummary, 10);
+        sceneryStart = protectedBounds.Count;
         if (sector.Port is { } port)
         {
             var radius = VisibleStationRadius(port, sector, flagship);
@@ -263,6 +264,7 @@ internal sealed partial class FarClaimGame
             var obstacle = WorldBox(rock.Position, rock.Radius * 1.44f);
             if (FlightSafe.Contains(obstacle)) Protect(obstacle, 3);
         }
+        sceneryEnd = protectedBounds.Count;
         var pointerLive = cursor.X is > 0 and < Width && cursor.Y > 0 && cursor.Y < FlightHeight;
         var pointer = cursor.ToPoint();
         foreach (var ship in campaign.State.Ships)
@@ -297,10 +299,22 @@ internal sealed partial class FarClaimGame
             return score != 0 ? score : a.Ship.Id.Value.CompareTo(b.Ship.Id.Value);
         });
         var detailedBudget = compressedContacts ? FlightZoom < .69f ? 4 : 7 : 14;
+        // A hull is world geometry. Its label can yield to a rock, a station or
+        // another ship, but the hull must stay visible all the way through contact.
+        // In fleet view spend detail slots on close traffic before distant groups.
+        foreach (var contact in contacts)
+        {
+            if (contact.Ship.Docked || !SceneryBounds.Intersects(contact.Hit)) continue;
+            if (compressedContacts && (!contact.Hit.Intersects(pilotHit) || detailContacts.Count >= detailedBudget)) continue;
+            Protect(contact.Hit, 13);
+            detailContacts.Add((contact.Ship, contact.Hit));
+            detailedIds.Add(contact.Ship.Id);
+        }
         if (compressedContacts)
         {
             Span<bool> represented = stackalloc bool[4];
             represented.Clear();
+            foreach (var (nearby, _) in detailContacts) represented[(int)nearby.Banner] = true;
             foreach (var contact in contacts)
             {
                 var index = (int)contact.Ship.Banner;
@@ -425,13 +439,16 @@ internal sealed partial class FarClaimGame
         protectedBounds.Add(rect);
     }
 
-    private bool Reserve(Rectangle rect, int padding)
+    private bool Reserve(Rectangle rect, int padding, bool overScenery = false)
     {
         if (!FlightSafe.Contains(rect)) return false;
         var enlarged = rect;
         enlarged.Inflate(padding, padding);
-        foreach (var obstacle in protectedBounds)
-            if (enlarged.Intersects(obstacle)) return false;
+        for (var i = 0; i < protectedBounds.Count; i++)
+        {
+            if (overScenery && i >= sceneryStart && i < sceneryEnd) continue;
+            if (enlarged.Intersects(protectedBounds[i])) return false;
+        }
         protectedBounds.Add(enlarged);
         return true;
     }
@@ -630,12 +647,10 @@ internal sealed partial class FarClaimGame
         if (!FlightSafe.Contains(pilotHit)) throw new InvalidOperationException("The flagship crossed the flight safe bounds.");
         for (var i = 0; i < detailContacts.Count; i++)
         {
-            var box = detailContacts[i].Hit;
-            if (!FlightSafe.Contains(box) || box.Intersects(pilotHit) ||
-                ShowCharterAward && box.Intersects(CharterAction))
-                throw new InvalidOperationException("Contact hull crossed an occupied flight region.");
+            var (ship, box) = detailContacts[i];
+            if (!SceneryBounds.Intersects(box)) throw new InvalidOperationException("Detailed hull outside the scene.");
             for (var j = 0; j < i; j++)
-                if (box.Intersects(detailContacts[j].Hit)) throw new InvalidOperationException("Contact hulls overlap.");
+                if (ship.Id == detailContacts[j].Ship.Id) throw new InvalidOperationException("Contact drawn twice.");
         }
         for (var i = 0; i < contactGroups.Count; i++)
         {

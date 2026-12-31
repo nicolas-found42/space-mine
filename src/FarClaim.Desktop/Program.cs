@@ -36,7 +36,7 @@ internal static class Program
     private const string AudioSwitch = "--audio-probe";
     private const string SealProbeSwitch = "--seal-probe";
     private const string SaveSwitch = "--save-file";
-    private const string Usage = "Usage: FarClaim.Desktop [--demo | --save-file path | --capture directory [--only fleet|stations|hardpoints|mining|combat|smoke] | --benchmark directory | --playtest directory | --opening-ui directory | --promo directory | --audio-probe | --seal-probe session-directory exit-code]";
+    private const string Usage = "Usage: FarClaim.Desktop [--demo | --save-file path | --capture directory [--only fleet|stations|hardpoints|mining|approach|combat|smoke] | --benchmark directory | --playtest directory | --opening-ui directory | --promo directory | --audio-probe | --seal-probe session-directory exit-code]";
     private const int UsageExitCode = 2;
     private const int FaultExitCode = 70;
     private const int PosixStatusMask = 0xFF;

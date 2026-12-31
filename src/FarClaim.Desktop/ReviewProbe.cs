@@ -13,6 +13,7 @@ internal sealed partial class FarClaimGame
         ["stations"] = ["ports", "architecture", "frontier"],
         ["hardpoints"] = ["beam", "equipment", "loadouts"],
         ["mining"] = ["cutters"],
+        ["approach"] = ["survey", "cut", "collect", "nearby", "return", "brake", "dock", "keyboard"],
         ["combat"] = ["volley"],
         ["smoke"] = ["beam", "assembly", "hulls", "loadouts", "ports", "architecture", "frontier", "volley", "cutters"]
     };
@@ -61,6 +62,49 @@ internal sealed partial class FarClaimGame
                 Navigate(Deck.Cockpit);
                 PrepareCutterBank();
                 break;
+            case "survey" or "cut" or "collect":
+                captureLayer = CaptureLayer.Scene;
+                Navigate(Deck.Cockpit);
+                settings = new GameSettings { GlyphFamily = "playstation", GuidedCampaign = true };
+                controllerActive = true;
+                var miner = campaign.Flagship;
+                SelectShip(miner);
+                camera = X(miner.Position);
+                zoom = desiredZoom = 1;
+                if (scene != "survey") campaign.Step(new(0, 0, false, true, false, false));
+                if (scene == "collect")
+                    campaign.Local.Flotsam.Add(new() { Material = Material.Ore, Units = 3, TicksLeft = 300,
+                        Position = miner.Position + new System.Numerics.Vector2(170, 35) });
+                break;
+            case "nearby" or "return" or "brake" or "dock" or "keyboard":
+                captureLayer = CaptureLayer.Scene;
+                Navigate(Deck.Cockpit);
+                settings = new GameSettings { GlyphFamily = "playstation" };
+                controllerActive = scene != "keyboard";
+                var pilot = campaign.Flagship;
+                SelectShip(pilot);
+                pilot.Cargo = new(Ore: pilot.Capacity);
+                pilot.Position = scene switch
+                {
+                    "nearby" => new(-310, 200),
+                    "return" => new(-200, 245),
+                    _ => new(-100, 65)
+                };
+                pilot.Velocity = new(scene == "brake" ? 130 : scene == "keyboard" ? Campaign.MaximumDockSpeed : 35, 0);
+                if (scene == "keyboard") pilot.Position = new(-Campaign.BerthRadius, 0);
+                camera = X(pilot.Position);
+                zoom = desiredZoom = 1;
+                laneLocked = true;
+                selectedJump = FirstLane(pilot.Sector);
+                campaign.State.Ships.Add(new Ship
+                {
+                    Id = new(campaign.State.NextShip++), Name = "Tern 07", Banner = Banner.Cinder, Hull = Hull.Hauler,
+                    Sector = pilot.Sector, Next = pilot.Sector, Fit = Catalog.DefaultFit(Hull.Hauler),
+                    Position = pilot.Position + new System.Numerics.Vector2(70, -24), Heading = MathF.PI,
+                    HitPoints = Catalog.Ship(Hull.Hauler).HullPoints, Crew = Catalog.Ship(Hull.Hauler).Crew,
+                    Order = new(Duty.Standby, pilot.Sector, pilot.Sector)
+                });
+                break;
             case "volley":
                 PrepareDriveProbe();
                 campaign.Flagship.Position = new(600, 0);
@@ -88,10 +132,27 @@ internal sealed partial class FarClaimGame
             "ports" => "Houses of the frontier",
             "architecture" => "Station architecture",
             "frontier" when campaign.Local.Port != null => campaign.Spec(campaign.Flagship.Sector).Name,
+            "survey" => "SURVEY THE BELT",
+            "cut" => "FIRST CUT",
+            "collect" => "COLLECT THE FRAGMENTS",
+            "nearby" or "return" => "Return to Wake Exchange",
+            "brake" => "Hold L1 to brake",
+            "dock" => "Press CROSS to dock",
+            "keyboard" => "Press E to dock",
             "volley" when campaign.Flagship.Hull == Hull.Capital => $"{campaign.Flagship.HitPoints:0}/{campaign.Flagship.MaximumHull}",
             "cutters" => "EXTRACTING",
             _ => throw new InvalidOperationException($"Unknown capture {scene}")
         };
+        if (captureGroup == "approach" && laneLocked)
+        {
+            Expect("STEP 4 OF 5", "The station obscured the first sale lesson.");
+            if (lockedGateCuePresented || Shown("LOCKED GATE") || !Shown("BERTH CONTROL"))
+                throw new InvalidOperationException("An old gate displaced the local exchange.");
+            if (hotspots.Any(h => h.Label == "REQUEST DOCK" && h.Enabled) != (scene is "dock" or "keyboard"))
+                throw new InvalidOperationException("Docking availability disagreed with the lesson.");
+            if (detailContacts.All(c => c.Ship.Name != "Tern 07"))
+                throw new InvalidOperationException("Nearby hauler disappeared on approach.");
+        }
         Expect(marker, $"Wrong scene for {scene}.");
         if (scene == "cutters") Expect("3/3 ON", "Missing aligned heads.");
         draw.DrawnStrings = null;
