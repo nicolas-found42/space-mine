@@ -69,7 +69,17 @@ public sealed partial class Campaign
             if (!fixedA) ship.TurnSpeed = Math.Clamp(ship.TurnSpeed - leverA * impulse * spinA, -MaxContactSpin, MaxContactSpin);
             if (!fixedB) other.TurnSpeed = Math.Clamp(other.TurnSpeed + leverB * impulse * spinB, -MaxContactSpin, MaxContactSpin);
 
-            if (friendly || closing <= RamSpeed) continue;
+            if (friendly || closing <= RamSpeed)
+            {
+                // Give a perceptible bump the same feedback as a glancing rock strike.
+                // Ignore resting overlap so the spring cannot chatter every tick.
+                if (closing > 10f && (ship.Id == State.Flagship || other.Id == State.Flagship))
+                {
+                    var pilot = ship.Id == State.Flagship ? ship : other;
+                    Emit(NoticeKind.Hit, point, pilot.Position, pilot.Banner, impact: ImpactOutcome.Scrape, subject: pilot.Id);
+                }
+                continue;
+            }
             var bump = Math.Max(1, (int)MathF.Round((closing - RamSpeed) / RamDamagePer));
             var total = massA + massB;
             var severity = MathF.Min(2.2f, closing * closing / (4f * RamSpeed * RamSpeed));

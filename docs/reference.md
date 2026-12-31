@@ -38,7 +38,7 @@ Write hidden-window [captures](learn.md#rendering-and-diagnostics) to a director
 
 ### --only {#desktop-only}
 
-Append `--only fleet` after a desktop capture directory to render one group of [diagnostic scenes](learn.md#rendering-and-diagnostics). See [all six capture groups](checks.md#review-flight-art). This selector takes an exact group name.
+Append `--only fleet` after a desktop capture directory to render one group of [diagnostic scenes](learn.md#rendering-and-diagnostics). See [all capture groups](checks.md#review-flight-art). This selector takes an exact group name.
 
 ### --benchmark
 

@@ -410,6 +410,35 @@ internal static class CombatSimulationScenarios
         Check.That(rejected, "A fault timer with no subsystem was accepted.");
     }
 
+    public static void NeutralTraffic()
+    {
+        var game = Campaign.New(41702);
+        var pilot = game.Flagship;
+        game.Local.Rocks.Clear();
+        pilot.Position = new(-300, 200);
+        pilot.Heading = 0;
+        var hauler = Spawn(game, Banner.Cinder, Hull.Hauler, new(-254, 200), Duty.Standby, MathF.PI);
+        Check.That(game.Between(pilot.Banner, hauler.Banner) == Relation.Neutral, "Expected neutral traffic.");
+        pilot.Velocity = new(150, 0);
+        Check.Tick(game, 2);
+        Check.That(pilot.Position.X < hauler.Position.X, "Hull ordering reversed during contact.");
+        Check.That(pilot.Velocity.X < 90 && hauler.Velocity.X > 20, "The flagship passed through a neutral hauler.");
+
+        pilot.Position = new(-400, 200);
+        pilot.Velocity = hauler.Velocity = default;
+        pilot.Heading = 0;
+        var shield = hauler.Shield;
+        var hull = hauler.HitPoints;
+        Check.Tick(game, 1, new(Fire: true, Turn: 0, Thrust: 0, Brake: false, Scan: false, Mine: false));
+        Check.That(game.State.Shots.Count == 1, "The flagship did not fire.");
+        var impact = false;
+        Check.Tick(game, 18, observe: signal => impact |= signal is { Kind: NoticeKind.Hit, Impact: ImpactOutcome.Scrape } &&
+            signal.Subject == hauler.Id && signal.Source == pilot.Id);
+        Check.That(game.State.Shots.Count == 0 && impact, "The flagship round passed through a neutral hauler without an impact.");
+        Check.That(hauler.Shield == shield && hauler.HitPoints == hull &&
+            game.Between(pilot.Banner, hauler.Banner) == Relation.Neutral, "A stray round damaged neutral traffic or started a war.");
+    }
+
     public static void HullContact()
     {
         (Campaign Game, Ship Player, Ship Other) Meet(Banner banner, Vector2 offset, Vector2 velocity)
@@ -454,6 +483,15 @@ internal static class CombatSimulationScenarios
         Check.That(Vector2.Distance(drifter.Position, neighbour.Position) > 35 &&
             Health(drifter) == drifterHealth && Health(neighbour) == neighbourHealth,
             "A slow overlap did not part softly.");
+
+        var (bump, slow, traffic) = Meet(Banner.Cinder, new(40, 0), new(40, 0));
+        var before = Health(slow) + Health(traffic);
+        var feedback = 0;
+        Check.Tick(bump, 4, observe: signal =>
+        {
+            if (signal.Subject == slow.Id && signal.Impact == ImpactOutcome.Scrape) feedback++;
+        });
+        Check.That(feedback == 1 && Health(slow) + Health(traffic) == before, "A gentle bump needs one cue and no damage.");
 
         // The flagship's own traffic gives way to it without either hull taking damage, and a berthed hull is
         // never shoved.

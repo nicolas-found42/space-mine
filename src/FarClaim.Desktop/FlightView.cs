@@ -10,6 +10,7 @@ internal sealed partial class FarClaimGame
 {
     private static readonly Rectangle DockControl = new(1015, 818, 366, 40);
     private Rectangle DockAction => new(DockControl.X, DockControl.Y + FlightHudOffset, DockControl.Width, DockControl.Height);
+    private const int BerthApproachRange = 520;
     private const int BerthRingBounds = Campaign.BerthRadius + 3;
     private const int BerthBeaconBounds = 24;
     private bool berthRangePresented;
@@ -81,6 +82,12 @@ internal sealed partial class FarClaimGame
         ? $"{MoveStick} steer · {AimStick} guns · {BrakeKey} brake"
         : $"{TurnHint} · {ThrustKey} thrust · {BrakeKey} brake";
     private bool GuidingReturn => settings.OnboardingEnabled && !FirstSaleComplete && TonsToLoad == 0;
+    // A lane selected before loading cargo should not compete with the local
+    // buyer. Preserve a fresh navigation request and any plotted course.
+    private bool gateChosenOnReturn;
+    private bool GuideToBerth(SortieTask task) => task == SortieTask.Berth && settings.OnboardingEnabled &&
+        practice == null && claimCourse == null && reference != Reference.Gate && !(laneLocked && gateChosenOnReturn);
+
     private int TonsToLoad => Math.Max(0, Campaign.FirstSaleTons - campaign.State.Progress.Sold - campaign.Flagship.Payload);
 
     private bool CheckoutDone(int step)
@@ -482,6 +489,7 @@ internal sealed partial class FarClaimGame
         seismographEnergy = 0;
         mining = AssessMiningJob(ship, current);
         PrepareFlightLayout(current, ship);
+        var sortie = SortieTaskFor(ship, current);
         var sceneryBounds = SceneryBounds;
         draw.UseWorldPrimitives(fragmentAtlas.WorldPrimitives(GraphicsDevice));
         GraphicsDevice.ScissorRectangle = ScenePixels(sceneryBounds);
@@ -516,7 +524,7 @@ internal sealed partial class FarClaimGame
             if (!ClearFlightBounds(point, 211)) continue;
             var color = at == selectedJump ? Ink.Amber : Ink.Faint;
             var center = X(point);
-            var locked = laneLocked && at == selectedJump;
+            var locked = laneLocked && at == selectedJump && !GuideToBerth(sortie);
             var express = campaign.HasJumpGateLink(current.Id, at);
             draw.Circle(center, locked ? Campaign.JumpRadius : Campaign.JumpRadius * .79f,
                 Ink.Alpha(color, locked ? 205 : 118), locked ? 2.8f : 1.6f);
@@ -616,13 +624,14 @@ internal sealed partial class FarClaimGame
         draw.Begin();
         if (!promoProbe && !ExpandedCommands && practice == null)
             draw.GradRect(0, 0, Width, 94, Ink.Alpha(Ink.Background, 236), Color.Transparent);
-        DrawCheckoutHud(ship, current);
+        DrawCheckoutHud(ship, current, sortie);
+        if (GuideToBerth(sortie) && ship.Position.LengthSquared() > Campaign.BerthRadius * Campaign.BerthRadius)
+            DrawBearing(ship, Numerics.Zero, Ink.Amber, guide: true);
         DrawContactMarkers();
         DrawHelm();
         DrawWingOrder(ship);
         DrawDriftWarning(ship);
         DrawStreamReport(ship);
-        var sortie = SortieTaskFor(ship, current);
         var needsCourseCue = claimCourse is not null || constructionAnchor == current.Id;
         if (needsCourseCue) DrawWaypoint(ship, current, sortie);
         DrawBerthRange(ship, current);
@@ -1240,7 +1249,7 @@ internal sealed partial class FarClaimGame
                 Campaign.AnchorRange, showRangeAtTarget: true);
             return;
         }
-        if (LockedGate(ship) is { } gate)
+        if (!GuideToBerth(sortie) && LockedGate(ship) is { } gate)
         {
             lockedGateCuePresented = DrawWaypointMarker(ship, gate, campaign.Spec(selectedJump).Name, 211, false,
                 Campaign.JumpRadius, showRangeAtTarget: claimCourse is not null);
@@ -1284,7 +1293,7 @@ internal sealed partial class FarClaimGame
             {
                 if (ControllerApproach(sortie, ship) && mining is (MiningJob.WaitingForRange, 0))
                     DrawCutterBearing(ship);
-                if (settings.GuidedCampaign && aimed == null)
+                if (settings.OnboardingEnabled && aimed == null)
                     DrawBearing(ship, rock.Position, Ink.Amber, guide: true);
                 var label = aimed == rock ? "CUTTER ON SEAM" : "SURVEYED SEAM";
                 DrawWaypointMarker(ship, rock.Position, label, rock.Bounds, true, seam: rock);
@@ -1294,7 +1303,10 @@ internal sealed partial class FarClaimGame
         if (sortie == SortieTask.Collect)
         {
             if (LooseSample(ship, sector) is { } sample)
-                DrawWaypointMarker(ship, sample.Position, "LOOSE ORE", 18, true);
+            {
+                if (settings.OnboardingEnabled) DrawBearing(ship, sample.Position, Ink.Amber, guide: true);
+                DrawWaypointMarker(ship, sample.Position, "LOOSE CARGO", 18, true);
+            }
             return;
         }
         if (sortie == SortieTask.Berth)
@@ -1355,7 +1367,11 @@ internal sealed partial class FarClaimGame
             // Keep the seam bearing on that ring even when a station occupies the approach.
             if (!guide) return;
             point = origin + direction * 75;
+            // Move the arrow past crossing traffic instead of painting over its hull.
+            foreach (var (_, hit) in detailContacts)
+                if (hit.Intersects(Around(point, 24))) point = origin + direction * 153;
             if (!FlightSafe.Contains(Around(point, 17))) return;
+            Protect(Around(point, 24), 3);
         }
         var cross = new Vector2(-direction.Y, direction.X);
         var ahead = point + direction * 9;
@@ -1498,8 +1514,9 @@ internal sealed partial class FarClaimGame
         var detailed = ExpandedCommands || showHelm;
         var scoop = !GuidingReturn && campaign.State.PulseTarget == null ? SkimTarget() : null;
         var task = SortieTaskFor(ship, sector);
-        var dockAction = ShowDockAction(ship, sector);
-        var gateTarget = LockedGate(ship);
+        var returning = GuideToBerth(task);
+        var dockAction = returning || ShowDockAction(ship, sector);
+        var gateTarget = returning ? null : LockedGate(ship);
         var freeFlight = gateTarget == null && !dockAction && constructionAnchor != sector.Id;
         var core = CutterTarget is { Scanned: true } aimed &&
             (campaign.State.PulseTarget != null || freeFlight && task is SortieTask.Cut or SortieTask.Complete)
@@ -1686,7 +1703,8 @@ internal sealed partial class FarClaimGame
             var dockReason = !accessible ? "Dock access denied for your banner." :
                 !inRing ? $"Close within {Campaign.BerthRadius} u of the berth ring." :
                 !slowEnough ? $"Brake below {Campaign.MaximumDockSpeed:0} u/s to dock." : null;
-            Control(box, label, ToggleHelmBerth, canDock, style: ControlStyle.Primary, shortcut: canDock ? DockKey : null, yHitOffset: FlightHudOffset, disabledReason: dockReason);
+            Control(box, label, () => ToggleHelmBerth(preselectSale: true), canDock, style: ControlStyle.Primary,
+                shortcut: canDock ? DockKey : null, yHitOffset: FlightHudOffset, disabledReason: dockReason);
             if (accessible && !canDock) DrawTrimmed(MovementHint, 1015, 848, 366, 13, Ink.Text);
         }
     }
@@ -1710,7 +1728,7 @@ internal sealed partial class FarClaimGame
 
     private (string Topic, string Action, string Hint) FlightInstruction(Ship ship, Sector sector)
     {
-        if (LockedGate(ship) is { } gate)
+        if (LockedGate(ship) is { } gate && !GuideToBerth(SortieTaskFor(ship, sector)))
         {
             var direction = gate - ship.Position;
             var bearing = ((int)MathF.Round(MathF.Atan2(direction.Y, direction.X) * 180 / MathF.PI) + 360) % 360;
@@ -1800,7 +1818,7 @@ internal sealed partial class FarClaimGame
         var left = new Vector2(-heading.Y, heading.X);
         draw.Polyline([center - heading * 3 + left * 4, center + heading * 9, center - heading * 3 - left * 4],
             Ink.Text, 1.6f, closed: true);
-        if (LockedGate(ship) is { } gate)
+        if (LockedGate(ship) is { } gate && !GuideToBerth(SortieTaskFor(ship, sector)))
         {
             var delta = X(gate - ship.Position);
             if (delta.LengthSquared() > 1)
@@ -1831,7 +1849,27 @@ internal sealed partial class FarClaimGame
 
     private bool showHelmLessonStrip;
 
-    private void DrawCheckoutHud(Ship ship, Sector sector)
+    private (string Heading, string Action, string Detail, string Key) BerthLesson(Ship ship)
+    {
+        var gap = GapToBerthRing(ship.Position.Length());
+        var speed = (int)MathF.Ceiling(ship.Velocity.Length());
+        var port = PortName(ship.Sector);
+        var limit = Campaign.MaximumDockSpeed;
+        if (speed > limit && gap <= BerthApproachRange - Campaign.BerthRadius)
+            return ("SLOW DOWN", $"Hold {BrakeKey} to brake to {limit} u/s or less.",
+                gap == 0 ? $"Inside the ring · {speed} u/s · Stay inside to dock." :
+                    $"{speed} u/s · {gap} u to the ring at {port}.", BrakeKey);
+        if (gap == 0)
+            return ("DOCK NOW", $"Press {DockKey} to dock at {port}.",
+                "Then choose Exchange and confirm Sell Hold.", DockKey);
+        var steer = controllerActive && !settings.ShipRelativeMovement
+            ? $"Push {MoveStick} toward the gold arrow."
+            : $"Point your nose at the gold arrow. Use {ThrustKey} to fly.";
+        return ($"Return to {port}", steer,
+            $"{gap} u to the ring · Release to coast. Hold {BrakeKey} to brake.", ThrustKey);
+    }
+
+    private void DrawCheckoutHud(Ship ship, Sector sector, SortieTask sortie)
     {
         showHelmLessonStrip = settings.GuidedCampaign && FirstSaleComplete && settings.OnboardingEnabled && practice == null;
         if (promoProbe || showHelm || compressedContacts || deck != Deck.Cockpit) return;
@@ -1843,9 +1881,11 @@ internal sealed partial class FarClaimGame
                 accessibleText: $"Cutter tools · {CutModeNames[ActiveTool].Label} · {(RadialOpen ? "close" : "open")}");
         }
         DrawSeismograph();
-        if (CombatInterrupt(ship) || CutterBlocked && SortieTaskFor(ship, sector) == SortieTask.Cut) return;
-        if (!settings.OnboardingEnabled || practice != null) return;
-        if (!ship.Docked && ship.Cargo.Ice > 0 && fuelTipShownFor == campaign.State.Progress && fuelTipSeconds > 0 &&
+        if (!settings.OnboardingEnabled || practice != null || CombatInterrupt(ship)) return;
+        if (CutterBlocked && sortie == SortieTask.Cut) return;
+        if (sortie == SortieTask.Berth && (!GuideToBerth(sortie) || campaign.State.PulseTarget != null)) return;
+        if (sortie is SortieTask.Survey or SortieTask.Cut or SortieTask.Collect && LockedGate(ship) != null) return;
+        if (!GuidingReturn && !ship.Docked && ship.Cargo.Ice > 0 && fuelTipShownFor == campaign.State.Progress && fuelTipSeconds > 0 &&
             !ShowDockAction(ship, sector) && LockedGate(ship) == null &&
             !(controllerActive && (mining is (MiningJob.WaitingForRange, 0) ||
                 ship.Velocity.LengthSquared() >= 8 * 8 && campaign.PredictDrift().Contact != null)))
@@ -1860,10 +1900,10 @@ internal sealed partial class FarClaimGame
                 return;
             }
         }
-        var sortie = SortieTaskFor(ship, sector);
         var step = sortie switch
         {
             SortieTask.Survey => 1,
+            SortieTask.Collect => 3,
             SortieTask.Berth or SortieTask.Sell or SortieTask.FindExchange or SortieTask.Depart => 4,
             _ => CheckoutStep
         };
@@ -1883,13 +1923,15 @@ internal sealed partial class FarClaimGame
             return;
         }
         if (step > 5) return;
-        // The controller shows the approach and the next input together on the work card.
-        if (ControllerApproach(sortie, ship)) return;
-        if (step <= 3 && (sortie == SortieTask.Survey || sortie == SortieTask.Cut &&
-            CutterTarget is { Scanned: true } && ActiveTool != 4)) return;
+        if (sortie == SortieTask.Cut && (ActiveTool is 1 or 2 or 3 && CutterTarget is { Scanned: true } ||
+            ActiveTool == 4 && SkimTarget() == null)) return;
         var box = new Rectangle(420, 152, 616, settings.UiScalePercent == 100 ? 88 : 101);
-        if (!Reserve(box, 6)) return;
-        Fill(box, Instrument);
+        // Scenery can pass behind the lesson. Leave the hulls and instruments clear.
+        if (!Reserve(box, 6, overScenery: step <= 4))
+        {
+            box.Y = FlightSafe.Top + 8;
+            if (step > 4 || !Reserve(box, 6, overScenery: true)) return;
+        }
         var progress = campaign.State.Progress;
         string heading;
         string action;
@@ -1900,13 +1942,21 @@ internal sealed partial class FarClaimGame
         {
             case 1:
                 heading = "SURVEY THE BELT";
-                action = $"Press {ScanKey} to reveal seams. Bring {Campaign.FirstSaleTons} t back to the Exchange.";
-                detail = MovementHint;
-                promptKey = ScanKey;
+                var rock = sector.Rocks.MinBy(r => Numerics.DistanceSquared(r.Position, ship.Position));
+                if (rock == null || !ScanAvailable(ship)) return;
+                var offset = rock.Position - ship.Position;
+                var reach = campaign.SurveyReach * FlightPerformance.ThrustOutput(ship.Heat);
+                var approach = offset.LengthSquared() > reach * reach;
+                var turnToScan = campaign.State.DirectionalScan &&
+                    Numerics.Dot(offset, ship.Forward) < offset.Length() * MathF.Cos(Campaign.ScanHalfAngle);
+                action = approach ? "Follow the gold arrow until the rock is in range." :
+                    turnToScan ? "Point the nose along the gold arrow to scan." :
+                    $"Press {ScanKey} to reveal what you can mine.";
+                detail = $"Cut rock, collect {Campaign.FirstSaleTons} t, then sell at Wake Exchange.";
+                promptKey = approach ? ThrustKey : turnToScan ? "" : ScanKey;
                 break;
             case 2:
             case 3:
-                if (ActiveTool == 4 && SkimTarget() == null) return;
                 if (SkimTarget() != null)
                 {
                     heading = $"FUEL ICE · LOAD {TonsToLoad} T MORE";
@@ -1915,17 +1965,32 @@ internal sealed partial class FarClaimGame
                     detail = $"Brake with {BrakeKey} · Stay at {Campaign.SkimSpeed} u/s or less and below {Campaign.SkimHeat}% heat.";
                     break;
                 }
-                var collecting = sortie == SortieTask.Collect;
-                heading = collecting ? "PICK UP LOOSE CARGO" : step == 2 ? "FIRST CUT" : $"LOAD {TonsToLoad} T MORE";
-                promptKey = collecting ? ThrustKey : CutKey;
-                action = collecting ? "Fly slowly past the loose pieces. Your tractor picks them up." :
-                    settings.GuidedCampaign && cutMode == 0 && campaign.AimedRock() == null ?
-                    $"Follow the gold arrow. Brake with {BrakeKey} near the rock." :
-                    cutMode == 0 ? $"Aim at the rock. Hold {CutKey} when the brackets thicken." :
-                    controllerActive ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} to select Bulk · Hold {CutKey} to cut." :
-                    $"Select Bulk above, then hold {CutKey} to cut.";
+                if (sortie == SortieTask.Collect)
+                {
+                    heading = "COLLECT THE FRAGMENTS";
+                    action = "Fly slowly over loose cargo. Your tractor picks it up.";
+                    detail = $"{TonsToLoad} t left to load · Hold {BrakeKey} if you overshoot.";
+                    promptKey = ThrustKey;
+                    break;
+                }
+                heading = step == 2 ? "FIRST CUT" : $"LOAD {TonsToLoad} T MORE";
+                var turn = controllerActive ? settings.ShipRelativeMovement ? AimStick : MoveStick :
+                    MouseFlightHints ? "Mouse" : $"{Shortcut(Bind.TurnLeft)}/{Shortcut(Bind.TurnRight)}";
+                var inReach = mining is (MiningJob.WaitingForRange, 0);
+                var onTarget = CutterTarget is { Scanned: true };
+                promptKey = ActiveTool != 0 ? "" : onTarget ? CutKey : inReach ? turn : ThrustKey;
+                action = ActiveTool != 0 ? controllerActive
+                    ? $"{FlightKey(Buttons.DPadLeft)}/{FlightKey(Buttons.DPadRight)} to select Bulk · Hold {CutKey} to cut."
+                    : $"Select Bulk above, then hold {CutKey} to cut." :
+                    onTarget ? $"Hold {CutKey} to break off cargo. Release to cool." :
+                    inReach ? $"Turn with {turn} to point the nose at the seam." :
+                    $"Follow the gold arrow. Brake with {BrakeKey} near the rock.";
                 detail = ship.Heat >= 80 ? $"HEAT {ship.Heat:0}% · Release the cutter and brake with {BrakeKey} to cool." :
-                    MovementHint;
+                    onTarget ? "Fly through the pieces to fill your hold." :
+                    $"The cutter fires straight ahead. Hold {CutKey} when aligned.";
+                break;
+            case 4 when sortie == SortieTask.Berth:
+                (heading, action, detail, promptKey) = BerthLesson(ship);
                 break;
             case 4:
                 heading = "BERTH & EXCHANGE SALE";
@@ -1941,7 +2006,6 @@ internal sealed partial class FarClaimGame
                         $"Track {campaign.Spec(lead.Buyer).Name}, then take the {campaign.Spec(lead.NextHop).Mark} gate.",
                     SortieTask.FindExchange => "Check Atlas for an open exchange that bids on your cargo.",
                     SortieTask.Depart => $"Release clamps with {DockKey} and collect {needed} t of saleable material.",
-                    SortieTask.Berth => $"In the ring, brake with {BrakeKey} to {Campaign.MaximumDockSpeed} u/s, then press {DockKey} to dock.",
                     _ => $"Collect {Math.Max(0, needed - ship.Payload)} t more, then return to an exchange."
                 };
                 detail = saleLead is { } buyer
@@ -1964,6 +2028,7 @@ internal sealed partial class FarClaimGame
                     : CharterKey;
                 break;
         }
+        Fill(box, Instrument);
         var keyWidth = KeyWidth(promptKey);
         var headingWidth = Math.Max(160, box.Width - 40 - keyWidth - 120);
         draw.Head(heading, box.X + 16, box.Y + 9, TextSizeInside(draw.Display, heading, 24, headingWidth, 30), Ink.Text);

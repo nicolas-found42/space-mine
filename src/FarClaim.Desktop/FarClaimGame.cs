@@ -1501,6 +1501,7 @@ internal sealed partial class FarClaimGame : Game
         if (reference == Reference.Gate) maneuver = Maneuver.Manual;
         selectedJump = destination;
         laneLocked = true;
+        gateChosenOnReturn = SortieTaskFor(campaign.Flagship, campaign.Local) == SortieTask.Berth;
         claimCourse = null;
         constructionAnchor = null;
         Toast("Lane locked · " + campaign.Spec(destination).Name, true);

@@ -21,7 +21,7 @@ On DualSense use **Square** to survey, **L1** to brake, **L2** to cut and **Cros
 1. Press **Q** or **X** on the controller to [survey](learn.md#survey-and-recovery). Follow the marked seam.
 2. On a controller, tilt the **left stick** slightly to point the cutter, then push farther to fly. On a keyboard, turn with **A/D** and tap **W** to thrust along the nose. Brake with **Space** or **LB** before you hit the rock.
 3. When the brackets thicken, hold **R** or **LT**. Aim at solid rock again if the beam passes through a gap. Fly slowly past the pieces to collect them.
-4. Bring **12 t** back to Wake Exchange. Brake to **105 u/s or slower** inside the ring and press **E** or the controller’s **A** to dock.
+4. Once you have **12 t**, follow the gold arrow back to Wake Exchange. Release thrust to coast. Hold **Space** or **LB** to slow to **105 u/s or less**. When **Dock now** appears inside the ring, press **E** or **A**.
 5. Check that **Sell Hold** is selected in the Exchange, then press **Enter** or **A**. After the first 12 t sale, select **Charters** to review **Cash at the Wake**.
 
 The blue rock holds [fuel ice](learn.md#fuel-ice). Hold the same cutter inside its vapor ring and aim clear of solid targets to skim. Keep the ice for sale or open Mining to review fuel options.

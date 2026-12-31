@@ -43,6 +43,7 @@ dotnet run --project src/FarClaim.Desktop -c Release -- --capture "$run" --only 
 | `stations` | Yards, outposts, five specializations and a live approach |
 | `hardpoints` | Data-pack cutter in preview and after reload, equipment and loadouts |
 | `mining` | Three aligned cutters and the extraction readout |
+| `approach` | First survey, cutting, pickup, close traffic, braking and docking with gamepad and keyboard |
 | `combat` | Capital ship firing a four-shot volley |
 | `smoke` | Nine representative scenes including connection and equipment checks |
 

@@ -33,7 +33,7 @@ Choose a layout under **Input Options**. On a fresh install, you can also choose
 | R or left mouse | Bulk cuts rock or [skims fuel ice](learn.md#fuel-ice) when aimed clear inside a surveyed cloud. Hold the middle button and use 1–5 or the wheel to switch modes. |
 | Z, T, X + Space | Precision cut, strip with material loss, steady a core pulse. |
 | H, Y, G, K | Force a vapor skim, launch a cutter, launch a tender, operate a fitted plant. |
-| F or right mouse | Fire. Loose cargo and rocks can intercept shots. |
+| F or right mouse | Fire. Rocks, loose cargo and other factions’ ships can intercept your shots. Rounds spark harmlessly against neutral and trading partners’ hulls. |
 | E | Dock or release. Follow the [berth approach](index.md#make-your-first-sale). |
 | O, C, J | Flight guide, lock a gate, jump in range. |
 

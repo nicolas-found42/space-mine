@@ -171,7 +171,7 @@ internal sealed class ShipGrid
     }
 
     internal bool TrySweepHit(
-        int warMask,
+        int collisionMask,
         Banner shotBanner,
         long ownerId,
         Vector2 from,
@@ -198,14 +198,14 @@ internal sealed class ShipGrid
         for (var x = minX; x <= maxX; x++)
         {
             ref readonly var cell = ref cells[y * Side + x];
-            if (cell.Stamp != gen || (cell.Banners & warMask) == 0) continue;
+            if (cell.Stamp != gen || (cell.Banners & collisionMask) == 0) continue;
             var end = cell.End;
             for (var k = cell.Start; k < end; k++)
             {
                 var index = items[k];
                 if (gridId[index] == ownerId) continue;
                 var banner = gridBanner[index];
-                if (shotBannerValue == banner || (warMask & (1 << banner)) == 0) continue;
+                if (shotBannerValue == banner || (collisionMask & (1 << banner)) == 0) continue;
                 var candidate = gridShips[index];
                 if (!candidate.Alive || candidate.Docked) continue;
                 var radius = gridRadius[index];
@@ -1189,8 +1189,11 @@ public sealed partial class Campaign
                 continue;
             }
             var next = shot.PositionRef + shot.VelocityRef * StepTime;
+            // A pilot's round stops at the first foreign hull, even in peacetime.
+            // Automated fire keeps its existing hostile-only targeting and collision rules.
+            var enemies = warMasks[(int)shot.Banner];
             var found = boltGrid.TrySweepHit(
-                    warMasks[(int)shot.Banner],
+                    shot.Owner == State.Flagship ? ~0 : enemies,
                     shot.Banner,
                     shot.Owner.Value,
                     shot.PositionRef,
@@ -1237,6 +1240,12 @@ public sealed partial class Campaign
             {
                 deferredShotLive[i] = false;
                 deferredShotRemovals++;
+                if ((enemies & (1 << (int)hit.Banner)) == 0)
+                {
+                    Emit(NoticeKind.Hit, impactPoint, hit.Position, hit.Banner, source: shot.Owner,
+                        impact: ImpactOutcome.Scrape, subject: hit.Id, emitter: shot.Emitter);
+                    continue;
+                }
                 var energyFactor = shot.TicksLeft >= TacticalRuntime.FalloffTicks
                     ? 1f
                     : 0.74f + 0.26f * (shot.TicksLeft / (float)TacticalRuntime.FalloffTicks);
